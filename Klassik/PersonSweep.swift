@@ -307,7 +307,10 @@ final class PersonSweep {
         let before = portrait(of: person)
         let isNew = store.cache.checked[person.key] == nil
         var ok: Bool
-        if missesPicture(person), let qid = qid(of: person) {
+        if let qid = qid(of: person), let facts = store.cache.people[qid], facts.sitelinkCount == nil {
+            // Cached matches need measures even without a completed background check.
+            ok = await store.refresh(qid)
+        } else if missesPicture(person), let qid = qid(of: person) {
             ok = await store.retryPicture(qid)
         } else {
             switch person.kind {

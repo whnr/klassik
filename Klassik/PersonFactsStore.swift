@@ -24,7 +24,7 @@ final class PersonFactsStore {
 
     struct Cache: Codable, Sendable {
         /// Facts need a new version when parsing rules require another lookup.
-        static let version = 2
+        static let version = 3
         var version = Cache.version
         var people: [String: PersonFacts] = [:]
         /// The resolution of each composer tag.
@@ -84,6 +84,19 @@ final class PersonFactsStore {
             if version < 2 {
                 for (qid, facts) in people where facts.portrait == nil { people[qid]?.pictureUnread = true }
             }
+            // Best known needs one background refresh of matched facts from caches without its measures.
+            if version < 3 {
+                var keys = composers.compactMap { tag, resolution -> String? in
+                    guard case .person(let qid) = resolution, people[qid]?.sitelinkCount == nil else { return nil }
+                    return "composer:\(tag)"
+                }
+                keys += performers.compactMap { tag, qid in
+                    !qid.isEmpty && people[qid]?.sitelinkCount == nil ? "performer:\(tag)" : nil
+                }
+                for key in keys {
+                    due[key] = .distantPast
+                }
+            }
             version = Cache.version
         }
     }
@@ -109,6 +122,21 @@ final class PersonFactsStore {
     }
 
     // MARK: Reading
+
+    func bestKnown(in index: WorkIndex) -> BestKnown.People {
+        func measures(_ facts: PersonFacts?) -> BestKnown.Measures {
+            .init(sitelinks: facts?.sitelinkCount, pageViews: facts?.pageViews)
+        }
+        return BestKnown.People(
+            composers: Dictionary(
+                uniqueKeysWithValues: index.composers.map {
+                    ($0.name, measures(facts(ofComposer: $0.name)))
+                }),
+            performers: Dictionary(
+                uniqueKeysWithValues: index.performers.map {
+                    ($0.name, measures(facts(ofPerformer: $0.name)))
+                }))
+    }
 
     func resolution(ofComposer tag: String) -> ComposerResolution? {
         cache.composers[tag]

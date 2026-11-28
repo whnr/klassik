@@ -252,7 +252,8 @@ struct PersonSweepTests {
         let sweep = PersonSweep(store: store, now: { clock.now }, sleep: { _ in })
         await sweep.run([Self.bach])
         // The second try of the pass asks Commons only.
-        #expect(sent.names.filter { $0.contains("en.wikipedia.org") }.count == 1)
+        #expect(sent.names.filter { $0.contains("en.wikipedia.org/api/rest_v1/page/summary/") }.count == 1)
+        #expect(sent.names.filter { $0.contains("metrics/pageviews/per-article/") }.count == 1)
         #expect(sent.names.filter { $0.contains("commons.wikimedia.org") }.count == PersonSweep.triesPerPass)
         let before = sent.names.count
         clock.advance(days: PersonSweep.pictureWaitHours / 24)
@@ -309,6 +310,26 @@ struct PersonSweepTests {
         await sweep.finish()
         #expect(stub.requests.contains { $0.contains("commons.wikimedia.org") })
         #expect(store.facts(ofComposer: Self.bach.tag)?.portrait != nil)
+        #expect(sweep.plan([Self.bach]).due.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func factsWithoutBestKnownMeasuresRefreshEvenWhenTheListenerChoseTheMatch(checked: Bool) async throws {
+        let saved = cache(tag: Self.bach.tag, born: 1685, died: 1750, checked: Self.start)
+            .replacingOccurrences(of: "\"Q1\"", with: "\"Q1339\"")
+            .replacingOccurrences(of: "\"chosen\":[]", with: "\"chosen\":[\"Johann Sebastian Bach\"]")
+            .replacingOccurrences(of: "\"version\":\(PersonFactsStore.Cache.version)", with: "\"version\":2")
+        var object = try #require(JSONSerialization.jsonObject(with: Data(saved.utf8)) as? [String: Any])
+        if !checked { object["checked"] = [String: Date]() }
+        let stored = String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+        let (store, stub) = try makeStore(cache: stored)
+        let sweep = PersonSweep(store: store, now: { Self.start })
+        #expect((checked ? sweep.plan([Self.bach]).due : sweep.plan([Self.bach]).new) == [Self.bach])
+        await sweep.run([Self.bach])
+        await sweep.finish()
+        #expect(store.facts(ofComposer: Self.bach.tag)?.sitelinkCount == 1)
+        #expect(store.cache.chosen == [Self.bach.tag])
+        #expect(!stub.requests.contains { $0.contains("list=search") })
         #expect(sweep.plan([Self.bach]).due.isEmpty)
     }
 

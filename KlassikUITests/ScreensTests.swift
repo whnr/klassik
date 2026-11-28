@@ -82,6 +82,11 @@ final class PlacesScreens: ScreensTestCase {
         used.tap()
         XCTAssertEqual(app.buttons["library-row-composers"].label, "Composers")
         app.buttons["filter-back"].tap()
+        app.buttons["edit-field-sort"].tap()
+        XCTAssertTrue(app.buttons["edit-choice-best"].waitForExistence(timeout: 5))
+        app.buttons["edit-choice-best"].tap()
+        XCTAssertEqual(app.buttons["library-row-composers"].label, "Best known composers")
+        snap(app, "02v-library-best-known")
 
         // Add row puts the new row below the selected row, and the tab shows it at once.
         app.buttons["edit-back"].tap()

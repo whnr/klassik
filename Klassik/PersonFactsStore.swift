@@ -94,8 +94,7 @@ final class PersonFactsStore {
                     !qid.isEmpty && people[qid]?.sitelinkCount == nil ? "performer:\(tag)" : nil
                 }
                 for key in keys {
-                    checked[key] = nil
-                    due[key] = nil
+                    due[key] = .distantPast
                 }
             }
             version = Cache.version

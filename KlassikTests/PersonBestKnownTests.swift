@@ -14,8 +14,8 @@ struct PersonBestKnownTests {
         cache.checked = ["composer:Composer": .now, "performer:Performer": .now]
         cache.due = ["composer:Composer": .distantFuture, "performer:Performer": .distantFuture]
         let migrated = try JSONDecoder().decode(PersonFactsStore.Cache.self, from: JSONEncoder().encode(cache))
-        #expect(migrated.checked.isEmpty)
-        #expect(migrated.due.isEmpty)
+        #expect(migrated.checked == cache.checked)
+        #expect(migrated.due == ["composer:Composer": .distantPast, "performer:Performer": .distantPast])
         #expect(migrated.chosen == ["Composer"])
         #expect(migrated.people["Q1"]?.name == "Person")
         cache.version = PersonFactsStore.Cache.version

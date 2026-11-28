@@ -77,9 +77,9 @@ struct LibraryEditingTests {
         #expect(row == LibraryRowSetup(kind: .composers, id: row.id))
     }
 
-    @Test func sortsThatHaveNoDataYetAreNotOffered() {
+    @Test func peopleOfferBestKnownWhileUnbuiltSortsStayHidden() {
         let sorts = LibraryRowSetup(kind: .composers).choices(for: .sort).map(\.id)
-        #expect(sorts == ["random", "az"])
+        #expect(sorts == ["random", "best", "az"])
         #expect(!LibraryRowSetup(kind: .albums).choices(for: .sort).map(\.id).contains("heard"))
         #expect(LibraryRowSetup(kind: .heard).choices(for: .sort).map(\.id).contains("heard"))
     }

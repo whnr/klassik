@@ -13,16 +13,18 @@
       save: "Save",
       deleted: "Note deleted",
       undo: "Undo",
+      delete: "Delete",
     },
     de: {
       add: "Hier eine Notiz hinzufügen",
       write: "Notiz schreiben",
-      start: "Hier beginnen",
-      end: "Hier enden",
+      start: "Start",
+      end: "Ende",
       cancel: "Abbrechen",
       save: "Speichern",
       deleted: "Notiz gelöscht",
       undo: "Rückgängig",
+      delete: "Löschen",
     },
   };
   const t = (key) => TEXT[lang][key];
@@ -39,22 +41,32 @@
     n.span = to - from || undefined;
   }
 
-  // A note in the list: its time plays from there, its text opens the note for editing.
-  function row(n, { play, edit }) {
-    return el(
+  const TRASH =
+    '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M6 1h4l.5 1.5H14V4H2V2.5h3.5zM3 5h10l-.7 9.2a1 1 0 0 1-1 .8H4.7a1 1 0 0 1-1-.8z"/></svg>';
+
+  // A note in the list: its time plays from there, its text opens the note for editing. A swipe reveals Delete under
+  // the row. The row's own tint stays in place and only the note slides over it.
+  function row(n, { play, edit, swiped = false }) {
+    const note = el(
       "div",
       { class: "note t-subheadline" },
       el("button", { class: "at nums", onclick: play }, when(n)),
       el("button", { class: "text", onclick: edit }, n.text),
     );
+    return el(
+      "div",
+      { class: "note-swipe" + (swiped ? " swiped" : "") },
+      note,
+      el("button", { class: "delete-action destructive t-subheadline", html: TRASH + `<span>${t("delete")}</span>` }),
+    );
   }
 
-  // The open note, for a new note and an edited note alike. Start here shows only when a note is edited in the
-  // playing row, and End here wherever a time can be set.
-  function editor(n, { isNew, canMark, now, onSave, onCancel, onText }) {
+  // The open note, for a new note and an edited note alike. Start and End show wherever a time can be set: the
+  // player, where the listener scrubs to the place and taps. A row that does not play has neither.
+  function editor(n, { canMark, now, onSave, onCancel, onText, onMark }) {
     const at = el("span", { class: "at nums t-subheadline" }, when(n));
     const input = el("textarea", {
-      class: "note-input t-body",
+      class: "note-input t-subheadline",
       placeholder: t("write"),
       enterkeyhint: "done",
       rows: 1,
@@ -78,13 +90,13 @@
           onclick: () => {
             mark(n, which, Math.floor(now()));
             at.textContent = when(n);
+            onMark?.();
           },
         },
         t(which),
       );
     const marks = [];
-    if (canMark && !isNew) marks.push(marker("start"));
-    if (canMark) marks.push(marker("end"));
+    if (canMark) marks.push(marker("start"), marker("end"));
     return {
       input,
       node: el(
@@ -110,16 +122,17 @@
     return el("button", { class: "add-note t-subheadline", onclick }, t("add"));
   }
 
-  // The toast that follows a delete. Text and Undo share one size.
+  // The toast that follows a delete, as the app draws it today: a capsule of material, the text in the subheadline
+  // and Undo in the headline, in the tint.
   function toast(onUndo) {
     return el(
       "div",
       { class: "undo-toast" },
       el(
         "div",
-        { class: "box t-subheadline", role: "status" },
-        el("span", { class: "message" }, t("deleted")),
-        el("button", { class: "undo", onclick: onUndo }, t("undo")),
+        { class: "box", role: "status" },
+        el("span", { class: "message t-subheadline" }, t("deleted")),
+        el("button", { class: "undo t-headline", onclick: onUndo }, t("undo")),
       ),
     );
   }

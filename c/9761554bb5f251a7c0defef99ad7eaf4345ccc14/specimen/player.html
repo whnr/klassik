@@ -7,7 +7,9 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="../tokens.css?v=52" />
     <link rel="stylesheet" href="specimen.css?v=52" />
+    <link rel="stylesheet" href="notes.css?v=52" />
     <script src="specimen.js?v=52"></script>
+    <script src="notes.js?v=52"></script>
   </head>
   <body>
     <!--
@@ -17,6 +19,13 @@
   - A tapped row does not move. The view scrolls back to the playing row only after a quiet spell.
   - A note is written in the playing row, never in a modal.
   - The timeline shows the whole work or album and never opens the player.
+  - An open note shows its draft range above the movement bar before Save, for both adding and editing.
+  - Start here and End here update that mark immediately. The draft replaces the edited note's saved mark.
+  - Cancel restores the saved mark; Save keeps the draft range as a saved mark.
+  - The draft mark is a thin outline, 1 px, no fill, with the size and place of a saved mark.
+  - Notes that overlap stack in lanes above the bar, as the app stacks them: each mark takes the lowest free lane,
+    9 px above the one below, and the bar's row makes room for the lanes.
+  - For approval: ?note=create or ?note=edit opens a draft.
 -->
     <style>
       .wash {
@@ -81,19 +90,6 @@
       .open-body:empty {
         display: none;
       }
-      .notes {
-        display: grid;
-        gap: var(--space-xs);
-      }
-      .note {
-        display: flex;
-        gap: var(--space-s);
-        text-align: left;
-      }
-      .note .at {
-        flex: none;
-        color: var(--color-tint);
-      }
       .bar-box {
         display: grid;
         gap: var(--space-xs);
@@ -140,6 +136,11 @@
         height: 4px;
         border-radius: 2px;
         background: var(--color-text-secondary);
+      }
+      .mv-bar .draft {
+        background: transparent;
+        box-shadow: inset 0 0 0 1px var(--color-tint);
+        pointer-events: none;
       }
       .mv-times {
         display: flex;
@@ -207,27 +208,6 @@
         background: var(--color-fill-quiet);
         color: var(--color-text-secondary);
       }
-      .add-note {
-        justify-self: start;
-        color: var(--color-tint);
-      }
-      .note-edit {
-        display: grid;
-        gap: var(--space-xs);
-      }
-      .note-line {
-        display: flex;
-        gap: var(--space-s);
-        align-items: baseline;
-      }
-      .note-actions {
-        display: flex;
-        gap: var(--space-l);
-        justify-content: flex-end;
-      }
-      .save-note {
-        color: var(--color-tint);
-      }
       .disclose {
         flex: none;
         display: inline-flex;
@@ -243,25 +223,6 @@
       }
       [aria-expanded="true"] .disclose {
         transform: rotate(90deg);
-      }
-      .note-edit .at {
-        flex: none;
-        color: var(--color-tint);
-      }
-      .end-note {
-        flex: none;
-        color: var(--color-tint);
-      }
-      .note-input {
-        flex: 1 1 0;
-        width: 0;
-        min-width: 0;
-        border: 0;
-        border-bottom: 1px solid var(--color-separator);
-        background: none;
-        color: var(--color-text-primary);
-        padding: var(--space-xxs) 0;
-        outline: none;
       }
       .rise-out {
         transform: translateY(-40px);
@@ -300,12 +261,19 @@
     <script>
       K.start(() => {
         const { el, href, ICON, M } = K;
-        const NOTES = K.store("notes") || {
+        const preview = ["create", "edit"].includes(K.params.get("note")) && K.params.get("playing") === "recording";
+        const NOTES = (preview ? null : K.store("notes")) || {
           "640qawSbxRzx7BX6z3M2wM|1": [
             { at: 92, text: "The cellos and violas take the theme." },
+            { at: 120, span: 60, text: "The second violins answer in canon." },
             { at: 300, span: 40, text: "Brass fanfare in C major." },
+            { at: 310, text: "The timpani enter under it." },
           ],
         };
+        if (preview) {
+          Object.assign(K.P, { item: 0, index: 1, pos: K.params.get("note") === "edit" ? 400 : 240, paused: true });
+          K.emit();
+        }
         const notesOf = (i) => NOTES[`${item.album.id}|${i}`] || [];
 
         function pageItem() {
@@ -560,123 +528,123 @@
           return block;
         }
 
-        // A note shows inline, its time as a prefix. A tap on a note plays from its time.
-        function noteRows(s, i, notes) {
-          return notes.length
-            ? el(
-                "div",
-                { class: "notes" },
-                ...notes.map((n) =>
-                  el(
-                    "button",
-                    {
-                      class: "note t-subheadline",
-                      onclick: (e) => {
-                        e.stopPropagation();
-                        playFrom(i, n.at);
-                      },
-                    },
-                    el("span", { class: "at nums" }, K.time(n.at) + (n.span ? `–${K.time(n.at + n.span)}` : "")),
-                    el("span", {}, n.text),
-                  ),
-                ),
-              )
-            : null;
-        }
-
-        function noteMark(n, s) {
+        // Lane 0 sits next to the bar; each lane above it is 9 px higher (ListeningNotes.lanes).
+        const LANE = 9;
+        function noteMark(n, s, lane) {
           const mark = el("div", { class: n.span ? "note-span" : "note-dot" });
           mark.style.left = (n.at / s.duration) * 100 + "%";
+          mark.style.top = (n.span ? -8 : -9) - LANE * lane + "px";
           if (n.span) mark.style.width = (n.span / s.duration) * 100 + "%";
           return mark;
         }
 
-        // A note is written while its movement plays. One tap starts it at the playing time and opens the text field.
-        // "End here" is optional and turns the note into a span. Return or a tap elsewhere saves it.
+        // Each note takes the lowest lane that is free. A mark covers at least 6 px, so two dots close together
+        // do not cover each other.
+        function lanesOf(notes, s, width) {
+          const half = ((6 / width) * s.duration) / 2;
+          const ends = [];
+          return [...notes]
+            .sort((x, y) => x.at - y.at)
+            .map((n) => {
+              const from = n.at - half;
+              const to = n.at + (n.span || 0) + half;
+              let lane = ends.findIndex((end) => end < from);
+              if (lane < 0) lane = ends.length;
+              ends[lane] = to;
+              return [n, lane];
+            });
+        }
+
+        // A note shows inline, its time as a prefix. A tap on the time plays from there; a tap on the text opens the
+        // note in its row, with the layout of a new note. One note is open at a time, so its text is never lost.
+        // Start here and End here show in the playing row only: a time is set from the playing time.
         let editing = null;
-        function noteControl(s, i) {
-          if (editing && editing.i === i) {
-            const when = el("span", { class: "at nums t-subheadline" });
-            const show = () =>
-              (when.textContent = K.time(editing.at) + (editing.span ? `–${K.time(editing.at + editing.span)}` : ""));
-            show();
-            const input = el("input", {
-              class: "note-input t-body",
-              placeholder: "Write the note",
-              enterkeyhint: "done",
-              value: editing.text,
-            });
-            input.addEventListener("input", () => (editing.text = input.value));
-            const save = () => {
-              const n = editing;
-              editing = null;
-              if (n.text.trim()) {
-                const key = `${item.album.id}|${n.i}`;
-                NOTES[key] = [...(NOTES[key] || []), { at: n.at, span: n.span || undefined, text: n.text.trim() }].sort(
-                  (a, b) => a.at - b.at,
-                );
-                K.store("notes", NOTES);
-              }
-              render();
-            };
-            input.addEventListener("keydown", (e) => {
-              if (e.key === "Enter") save();
-            });
-            // The note stays open without the keyboard, so the listener can scrub to find the end.
-            const end = el(
-              "button",
-              {
-                class: "end-note t-subheadline",
-                onclick: () => {
-                  // An end before the start swaps the two, so a scrub back still gives a span.
-                  if (K.P.index === i) {
-                    const now = Math.floor(K.P.pos),
-                      a = Math.min(now, editing.at),
-                      b = Math.max(now, editing.at);
-                    editing.at = a;
-                    editing.span = b - a;
-                  }
-                  show();
-                },
+        if (preview && K.embedded) {
+          const ref = K.params.get("note") === "edit" ? notesOf(1)[2] : null;
+          editing = {
+            i: 1,
+            ref,
+            draft: ref ? { ...ref, span: 100 } : { at: 144, span: 96, text: "The theme returns." },
+          };
+        }
+
+        // Draws the marks and returns the room that the lanes above the first one take.
+        function drawNoteMarks(bar, s, i) {
+          for (const mark of bar.querySelectorAll(".note-dot, .note-span")) mark.remove();
+          const shown = notesOf(i).filter((n) => !(editing?.i === i && editing.ref === n));
+          if (editing?.i === i) shown.push(editing.draft);
+          const placed = lanesOf(shown, s, bar.offsetWidth || 345);
+          for (const [n, lane] of placed) {
+            const mark = noteMark(n, s, lane);
+            if (n === editing?.draft) mark.classList.add("draft");
+            bar.append(mark);
+          }
+          return LANE * Math.max(Math.max(0, ...placed.map(([, lane]) => lane + 1)) - 1, 0);
+        }
+        function noteBlock(s, i, playing) {
+          const notes = notesOf(i);
+          const key = `${item.album.id}|${i}`;
+          const close = () => {
+            editing = null;
+            render();
+          };
+          const save = () => {
+            const open = editing;
+            editing = null;
+            const text = open.draft.text.trim();
+            if (text) {
+              const kept = NOTES[key] || [];
+              const saved = { at: open.draft.at, span: open.draft.span || undefined, text };
+              NOTES[key] = (open.ref ? kept.map((n) => (n === open.ref ? saved : n)) : [...kept, saved]).sort(
+                (x, y) => x.at - y.at,
+              );
+              K.store("notes", NOTES);
+            }
+            render();
+          };
+          const form = () => {
+            const { node, input } = K.notes.editor(editing.draft, {
+              canMark: playing,
+              now: () => K.P.pos,
+              onMark: () => {
+                const t = tick.parts;
+                if (t?.i === i) t.barBox.style.paddingTop = drawNoteMarks(t.bar, s, i) + "px";
               },
-              "End here",
-            );
-            return el(
-              "div",
-              { class: "note-edit" },
-              el("div", { class: "note-line" }, when, input),
-              el(
-                "div",
-                { class: "note-actions" },
-                end,
-                el(
-                  "button",
-                  {
-                    class: "end-note t-subheadline",
-                    onclick: () => {
-                      editing = null;
-                      render();
-                    },
+              onSave: save,
+              onCancel: close,
+            });
+            editing.input = input;
+            return node;
+          };
+          const rows = notes.map((n) =>
+            editing && editing.i === i && editing.ref === n
+              ? form()
+              : K.notes.row(n, {
+                  play: (e) => {
+                    e.stopPropagation();
+                    playFrom(i, n.at);
                   },
-                  "Cancel",
-                ),
-                el("button", { class: "save-note t-headline", onclick: save }, "Save"),
-              ),
+                  edit: (e) => {
+                    e.stopPropagation();
+                    editing = editing || { i, ref: n, draft: { ...n } };
+                    render();
+                    editing.input?.focus();
+                  },
+                }),
+          );
+          if (playing) {
+            rows.push(
+              editing && editing.i === i && !editing.ref
+                ? form()
+                : K.notes.addButton(() => {
+                    editing = { i, ref: null, draft: { at: Math.floor(K.P.pos), text: "" } };
+                    render();
+                    // iOS opens the keyboard only for a focus inside the tap itself.
+                    editing.input.focus();
+                  }),
             );
           }
-          return el(
-            "button",
-            {
-              class: "add-note t-subheadline",
-              onclick: () => {
-                editing = { i, at: Math.floor(K.P.pos), span: 0, text: "" };
-                render();
-                // iOS opens the keyboard only for a focus inside the tap itself.
-                body.querySelector(".note-input").focus();
-              },
-            },
-            "Add a note here",
-          );
+          return rows.length ? el("div", { class: "notes" }, ...rows) : null;
         }
 
         function hasContent(s, i) {
@@ -686,7 +654,7 @@
         // A row that does not play shows what it holds, with no bar: a bar belongs to the playing movement only.
         function details(s, i) {
           const box = el("div", { class: "open-body" });
-          box.append(...[performerRows(s), noteRows(s, i, notesOf(i))].filter(Boolean));
+          box.append(...[performerRows(s), noteBlock(s, i, false)].filter(Boolean));
           return box;
         }
 
@@ -702,8 +670,7 @@
             buffered,
             fill,
           );
-          const notes = notesOf(i);
-          for (const n of notes) bar.append(noteMark(n, s));
+          const room = drawNoteMarks(bar, s, i);
           bar.addEventListener("pointerdown", (e) => {
             // A scrub must not take focus, so an open note field stays open while the listener finds the end.
             e.preventDefault();
@@ -763,11 +730,21 @@
                 )
               : null;
           const barBox = el("div", { class: "bar-box" }, bar, el("div", { class: "mv-under" }, times, status), quality);
+          barBox.style.paddingTop = room + "px";
           box.append(barBox, controls);
-          const noteList = noteRows(s, i, notes);
-          if (noteList) box.append(noteList);
-          box.append(noteControl(s, i));
-          tick.parts = { fill, buffered, state, barBox, now: times.firstChild, left: times.lastChild, pause, s, i };
+          box.append(noteBlock(s, i, true));
+          tick.parts = {
+            bar,
+            fill,
+            buffered,
+            state,
+            barBox,
+            now: times.firstChild,
+            left: times.lastChild,
+            pause,
+            s,
+            i,
+          };
           tick();
           return box;
         }
@@ -930,6 +907,7 @@
         });
         last = [K.current()?.id, K.P.index, K.P.paused].join("|");
         render();
+        if (preview && K.embedded) requestAnimationFrame(() => rowAt(1)?.scrollIntoView({ block: "start" }));
 
         // After a quiet spell without touches, the view brings the playing row back.
         var quiet = Date.now();

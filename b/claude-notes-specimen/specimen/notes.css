@@ -44,22 +44,57 @@
   flex: none;
   color: var(--color-tint);
 }
+/* The field has the font, line and place of the rendered note, so opening a note moves nothing. The tint underline
+   and the caret say that the note is open; neither takes room. */
 .note-input {
   flex: 1 1 0;
   width: 0;
   min-width: 0;
+  margin: 0;
+  padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--color-separator);
+  border-radius: 0;
   background: none;
   color: var(--color-text-primary);
-  padding: var(--space-xxs) 0;
+  caret-color: var(--color-tint);
+  box-shadow: 0 1px 0 var(--color-tint);
   outline: none;
   resize: none;
   field-sizing: content;
   overflow-wrap: anywhere;
 }
-/* The four buttons share one size and never wrap a word. Marking buttons are on the first line, left. Cancel and Save
-   are on the second line, right. Creating and editing keep these two lines, so German and large text change nothing. */
+/* A swipe reveals Delete beside the note. The ground of the row stays, so the tint does not step. */
+.note-swipe {
+  --swipe: 80px;
+  position: relative;
+}
+.note-swipe .note {
+  position: relative;
+}
+.note-swipe .delete-action {
+  display: none;
+  position: absolute;
+  top: calc(var(--space-xs) / -2);
+  bottom: calc(var(--space-xs) / -2);
+  right: calc(-1 * var(--space-l));
+  width: var(--swipe);
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xxs);
+  flex-direction: column;
+  background: currentColor;
+}
+.note-swipe .delete-action > * {
+  color: #fff;
+}
+.note-swipe.swiped .delete-action {
+  display: flex;
+}
+.note-swipe.swiped .note {
+  transform: translateX(calc(-1 * var(--swipe)));
+}
+/* The buttons share one size and never wrap a word. Marking buttons are on the first line, left. Cancel and Save
+   are on the second line, right. Creating and editing keep these two lines. */
 .note-actions {
   display: grid;
   gap: var(--space-xs);
@@ -82,14 +117,15 @@
   font-weight: var(--type-headline-weight);
 }
 
-/* The Undo toast floats above the tab bar. Its ground is the reverse of the page, so it reads in every room. */
+/* The Undo toast as the app draws it today: a capsule of material at the foot of the list, directly above the tab bar.
+   The app has no gap there and no ground of its own beyond the material. */
 .undo-toast {
   position: fixed;
   z-index: 50;
-  left: var(--space-l);
-  right: var(--space-l);
-  /* The tab bar is 56 px tall (system chrome); the toast keeps one gap above it. */
-  bottom: calc(max(env(safe-area-inset-bottom), var(--space-s)) + 56px + var(--space-m));
+  left: 0;
+  right: 0;
+  /* The tab bar is 56 px tall (system chrome). */
+  bottom: calc(max(env(safe-area-inset-bottom), var(--space-s)) + 56px);
   display: flex;
   justify-content: center;
   pointer-events: none;
@@ -98,28 +134,25 @@
   right: calc(var(--edge-pill-width) + var(--space-s));
 }
 :root.has-edge-pill[data-side="left"] .undo-toast {
-  right: var(--space-l);
+  right: 0;
   left: calc(var(--edge-pill-width) + var(--space-s));
 }
 .undo-toast .box {
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: var(--space-l);
-  padding: 0 var(--space-l);
+  gap: var(--space-m);
+  padding: var(--space-m);
   border-radius: var(--radius-full);
-  background: var(--color-text-primary);
-  color: var(--color-background-page);
-  box-shadow: 0 4px 18px rgb(0 0 0 / 0.24);
+  background: color-mix(in srgb, var(--color-background-page) 70%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+  color: var(--color-text-primary);
 }
 .undo-toast .message {
   white-space: nowrap;
-  padding: var(--space-m) 0;
 }
 .undo-toast .undo {
-  min-height: var(--size-hitTarget);
-  padding-left: var(--space-l);
-  border-left: 1px solid color-mix(in srgb, var(--color-background-page) 35%, transparent);
-  font-weight: var(--type-headline-weight);
+  color: var(--color-tint);
   white-space: nowrap;
 }

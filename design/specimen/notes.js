@@ -51,7 +51,7 @@
 
   // The open note, for a new note and an edited note alike. Start here shows only when a note is edited in the
   // playing row, and End here wherever a time can be set.
-  function editor(n, { isNew, canMark, now, onSave, onCancel, onText }) {
+  function editor(n, { isNew, canMark, now, onSave, onCancel, onText, onMark }) {
     const at = el("span", { class: "at nums t-subheadline" }, when(n));
     const input = el("textarea", {
       class: "note-input t-body",
@@ -78,6 +78,7 @@
           onclick: () => {
             mark(n, which, Math.floor(now()));
             at.textContent = when(n);
+            onMark?.();
           },
         },
         t(which),

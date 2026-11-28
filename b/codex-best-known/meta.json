@@ -1,7 +1,7 @@
 {
-  "sha": "e1a10a5871238dd930998f526d32729267b543d9",
+  "sha": "59d85df385563574c9a0a49cf5b573696a851073",
   "branch": "codex-best-known",
   "path": "codex-best-known",
-  "subject": "[sz-augz.9] Add Best known for people rows",
-  "ts": 1795889922
+  "subject": "[sz-augz.9] Refresh cached Best known data",
+  "ts": 1795891435
 }

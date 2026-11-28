@@ -18,8 +18,8 @@
     de: {
       add: "Hier eine Notiz hinzufügen",
       write: "Notiz schreiben",
-      start: "Start",
-      end: "Ende",
+      start: "Start hier",
+      end: "Ende hier",
       cancel: "Abbrechen",
       save: "Speichern",
       deleted: "Notiz gelöscht",
@@ -122,19 +122,8 @@
     return el("button", { class: "add-note t-subheadline", onclick }, t("add"));
   }
 
-  // The toast that follows a delete, as the app draws it today: a capsule of material, the text in the subheadline
-  // and Undo in the headline, in the tint.
   function toast(onUndo) {
-    return el(
-      "div",
-      { class: "undo-toast" },
-      el(
-        "div",
-        { class: "box", role: "status" },
-        el("span", { class: "message t-subheadline" }, t("deleted")),
-        el("button", { class: "undo t-headline", onclick: onUndo }, t("undo")),
-      ),
-    );
+    return K.toast(t("deleted"), { label: t("undo"), onclick: onUndo });
   }
 
   K.notes = { lang, t, when, row, editor, addButton, toast };

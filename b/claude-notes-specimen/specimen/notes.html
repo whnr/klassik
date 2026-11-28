@@ -5,25 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Listening notes</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=52" />
-    <link rel="stylesheet" href="specimen.css?v=52" />
-    <link rel="stylesheet" href="notes.css?v=52" />
-    <script src="specimen.js?v=52"></script>
-    <script src="notes.js?v=52"></script>
+    <link rel="stylesheet" href="../tokens.css?v=53" />
+    <link rel="stylesheet" href="specimen.css?v=53" />
+    <link rel="stylesheet" href="notes.css?v=53" />
+    <script src="specimen.js?v=53"></script>
+    <script src="notes.js?v=53"></script>
   </head>
   <body>
     <!--
-  The listening notes and the Undo toast, in English and German (`?lang=de`), as the app shows them today.
+  The listening notes and the Undo toast, in English and German (`?lang=de`), for approval.
   - Only the row that plays is tinted: on the recording page its title, its pause button and its notes. No other row
     and no note of another row is tinted. The tint is the ground of the row and stays whole under a swipe.
   - A note is edited in its row, in any row of the recording, never in a modal. The field has the size and the place
     of the rendered note, with a tint underline and a caret: nothing moves.
   - A note is added only in the player, on the track that plays, and only there are Start and End. Both show when
     the note is new or edited: the listener scrubs and taps either. The player screens show the bar.
-  - The buttons share one size and never wrap. Marks left, Cancel and Save right, each group on its own line.
+  - The buttons share one size and one row. Marks left, Cancel and Save right.
   - An open note has no ground of its own and the gap of two notes to its neighbours.
-  - The Undo toast is what the app draws today: a capsule of material directly above the tab bar, the text in the
-    subheadline and Undo in the headline. A redesign waits for a session with Flo.
+  - The shared toast is a contrasting pill centered on the content area, excluding the timeline.
+    Its message and action share one font size. The app's UndoBanner must follow this page after approval.
   - After a delete the toast stays 6 seconds. A second delete adds to the first and starts the 6 seconds again.
     Undo restores the latest note and does not start the time again. The toast fades out; Reduce Motion only cuts it.
     VoiceOver announces the text as a status, not as a focus change.

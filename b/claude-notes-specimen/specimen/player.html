@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Player</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=52" />
-    <link rel="stylesheet" href="specimen.css?v=52" />
-    <link rel="stylesheet" href="notes.css?v=52" />
-    <script src="specimen.js?v=52"></script>
-    <script src="notes.js?v=52"></script>
+    <link rel="stylesheet" href="../tokens.css?v=53" />
+    <link rel="stylesheet" href="specimen.css?v=53" />
+    <link rel="stylesheet" href="notes.css?v=53" />
+    <script src="specimen.js?v=53"></script>
+    <script src="notes.js?v=53"></script>
   </head>
   <body>
     <!--
@@ -23,6 +23,7 @@
   - Start here and End here update that mark immediately. The draft replaces the edited note's saved mark.
   - Cancel restores the saved mark; Save keeps the draft range as a saved mark.
   - The draft mark is a thin outline, 1 px, no fill, with the size and place of a saved mark.
+  - A range starts and ends at the centers of its rounded caps, so even a short range stays visible.
   - Notes that overlap stack in lanes above the bar, as the app stacks them: each mark takes the lowest free lane,
     9 px above the one below, and the bar's row makes room for the lanes.
   - For approval: ?note=create or ?note=edit opens a draft.
@@ -134,6 +135,7 @@
         position: absolute;
         top: -8px;
         height: 4px;
+        margin-left: -2px;
         border-radius: 2px;
         background: var(--color-text-secondary);
       }
@@ -534,7 +536,7 @@
           const mark = el("div", { class: n.span ? "note-span" : "note-dot" });
           mark.style.left = (n.at / s.duration) * 100 + "%";
           mark.style.top = (n.span ? -8 : -9) - LANE * lane + "px";
-          if (n.span) mark.style.width = (n.span / s.duration) * 100 + "%";
+          if (n.span) mark.style.width = `calc(${(n.span / s.duration) * 100}% + 4px)`;
           return mark;
         }
 

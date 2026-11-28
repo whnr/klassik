@@ -93,17 +93,18 @@
 .note-swipe.swiped .note {
   transform: translateX(calc(-1 * var(--swipe)));
 }
-/* The buttons share one size and never wrap a word. Marking buttons are on the first line, left. Cancel and Save
-   are on the second line, right. Creating and editing keep these two lines. */
+/* Start and End share one row with Cancel and Save, for both creating and editing. */
 .note-actions {
-  display: grid;
-  gap: var(--space-xs);
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-s);
 }
 .note-actions .group {
   display: flex;
-  gap: var(--space-l);
+  gap: var(--space-s);
 }
 .note-actions .group:last-child {
+  margin-left: auto;
   justify-content: flex-end;
 }
 .note-actions .group:empty {
@@ -115,44 +116,4 @@
 }
 .note-actions .save-note {
   font-weight: var(--type-headline-weight);
-}
-
-/* The Undo toast as the app draws it today: a capsule of material at the foot of the list, directly above the tab bar.
-   The app has no gap there and no ground of its own beyond the material. */
-.undo-toast {
-  position: fixed;
-  z-index: 50;
-  left: 0;
-  right: 0;
-  /* The tab bar is 56 px tall (system chrome). */
-  bottom: calc(max(env(safe-area-inset-bottom), var(--space-s)) + 56px);
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
-}
-:root.has-edge-pill .undo-toast {
-  right: calc(var(--edge-pill-width) + var(--space-s));
-}
-:root.has-edge-pill[data-side="left"] .undo-toast {
-  right: 0;
-  left: calc(var(--edge-pill-width) + var(--space-s));
-}
-.undo-toast .box {
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--space-m);
-  padding: var(--space-m);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-background-page) 70%, transparent);
-  -webkit-backdrop-filter: blur(24px) saturate(1.8);
-  backdrop-filter: blur(24px) saturate(1.8);
-  color: var(--color-text-primary);
-}
-.undo-toast .message {
-  white-space: nowrap;
-}
-.undo-toast .undo {
-  color: var(--color-tint);
-  white-space: nowrap;
 }

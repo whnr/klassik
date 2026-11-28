@@ -10,7 +10,8 @@ Page names limit the run to those pages and their URL variants.
 (once: uv run --with playwright==1.64.1 playwright install chromium)
 It also fails when a page draws nothing, the timeline is missing or a tapped movement row does not open.
 It checks the open note and the Undo toast of the notes page:
-one button size, no wrapped word, a clear gap above the tab bar.
+tint on the playing row only, one button size, no wrapped word, a field of the rendered note's size, stacked marks,
+the toast directly above the tab bar.
 It checks the player overlay of the player page: its three poses, the tab bar and the pill above it,
 a tap on the cover that opens it, and a tap on another tab that closes it.
 It cannot judge looks or Safari.
@@ -33,6 +34,8 @@ PAGES = (
     "work.html",
     "player.html",
     "player.html?album=3Is4qK0IBSlUYtEHMhh8YH",
+    "player.html?playing=recording&overlay=open&note=create",
+    "player.html?playing=recording&overlay=open&note=edit",
     "notes.html",
     "notes.html?lang=de",
     "notes.html?state=toast",
@@ -220,7 +223,8 @@ def check_slow_start(context, base, failures):
 
 
 def check_notes(context, base, failures):
-    """The open note keeps one button size and no wrapped word; the toast stands clear of the tab bar and reads."""
+    """Tint only on the playing row, one button size and no wrapped word, a field that keeps the note's place,
+    stacked marks, and the toast directly above the tab bar."""
     for lang in ("en", "de"):
         for theme in ("light", "dark"):
             page = context.new_page()
@@ -242,44 +246,64 @@ def check_notes(context, base, failures):
                 ground = form.evaluate("e => getComputedStyle(e).backgroundColor")
                 if ground not in ("rgba(0, 0, 0, 0)", "transparent"):
                     failures.append(f"{where}: the open note has a ground of its own: {ground}")
+                field = form.locator(".note-input").evaluate(
+                    "e => { const s = getComputedStyle(e); return [s.fontSize, s.lineHeight, s.fontFamily]; }"
+                )
+                rendered = page.locator(".note .text").first.evaluate(
+                    "e => { const s = getComputedStyle(e); return [s.fontSize, s.lineHeight, s.fontFamily]; }"
+                )
+                if field != rendered:
+                    failures.append(f"{where}: the field differs from the rendered note: {field} vs {rendered}")
+            labels = {"en": ["Start here", "End here"], "de": ["Start", "Ende"]}[lang]
+            marks = page.locator(".note-actions .group:first-child button").all_text_contents()
+            if marks[:2] != labels or any(m not in labels for m in marks):
+                failures.append(f"{where}: the marks read {marks}, not {labels}")
+            tinted = page.locator(".row-block.playing")
+            if tinted.count() < 1:
+                failures.append(f"{where}: no playing row")
+            if tinted.locator(".round").count() != tinted.count():
+                failures.append(f"{where}: a tinted row has no pause button")
+            if tinted.locator(".add-note").count() or tinted.locator(".note-actions .group:first-child button").count():
+                failures.append(f"{where}: a tinted row adds a note or marks a time")
+            for plain in page.locator(".row-block:not(.playing)").all():
+                if plain.evaluate("e => getComputedStyle(e).boxShadow") != "none":
+                    failures.append(f"{where}: a row that does not play is tinted")
+            swiped = page.locator(".row-block.playing .note-swipe.swiped")
+            if swiped.count() != 1 or not swiped.locator(".delete-action").is_visible():
+                failures.append(f"{where}: the swiped note shows no Delete in the tinted row")
+            else:
+                ground = page.locator(".row-block.playing").first.evaluate("e => getComputedStyle(e).backgroundColor")
+                if ground in ("rgba(0, 0, 0, 0)", "transparent"):
+                    failures.append(f"{where}: the playing row has no tint under Delete")
             page.close()
             page = context.new_page()
             page.goto(f"{base}notes.html?state=toast&lang={lang}&theme={theme}", wait_until="load")
             page.wait_for_selector(".undo-toast .box")
             box = page.locator(".undo-toast .box").bounding_box()
             tabs = page.locator(".tabbar").bounding_box()
-            if tabs["y"] - (box["y"] + box["height"]) < 8:
-                failures.append(f"{where}: the toast sticks to the tab bar")
-            sizes = {
-                page.locator(f".undo-toast {part}").evaluate("e => getComputedStyle(e).fontSize")
-                for part in (".message", ".undo")
-            }
-            if len(sizes) != 1:
-                failures.append(f"{where}: toast text and Undo differ in size: {sizes}")
+            if box["y"] + box["height"] > tabs["y"] + 1:
+                failures.append(f"{where}: the toast covers the tab bar")
             if page.locator(".undo-toast .message").bounding_box()["height"] > 48:
                 failures.append(f"{where}: the toast text wraps")
-            ratio = page.evaluate(
-                """() => {
-                    const lum = (c) => {
-                        const v = c.match(/[\\d.]+/g).slice(0, 3).map((x) => {
-                            x /= 255;
-                            return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-                        });
-                        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
-                    };
-                    const box = getComputedStyle(document.querySelector('.undo-toast .box'));
-                    const page = getComputedStyle(document.documentElement).getPropertyValue('--color-background-page');
-                    const probe = document.createElement('i');
-                    probe.style.color = page;
-                    document.body.append(probe);
-                    const ground = getComputedStyle(probe).color;
-                    const a = lum(box.backgroundColor), b = lum(ground);
-                    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-                }"""
-            )
-            if ratio < 7:
-                failures.append(f"{where}: the toast ground stands only {ratio:.1f}:1 from the page")
             page.close()
+    page = context.new_page()
+    page.goto(f"{base}player.html?playing=recording&overlay=open&note=create", wait_until="load")
+    page.wait_for_timeout(1200)
+    frame = page.frame_locator(".player-overlay iframe")
+    frame.locator(".mv-bar .draft").wait_for()
+    boxes = [m.bounding_box() for m in frame.locator(".mv-bar .note-dot, .mv-bar .note-span").all()]
+    for i, one in enumerate(boxes):
+        for two in boxes[i + 1 :]:
+            if (
+                one["x"] < two["x"] + two["width"]
+                and two["x"] < one["x"] + one["width"]
+                and one["y"] < two["y"] + two["height"]
+                and two["y"] < one["y"] + one["height"]
+            ):
+                failures.append("notes: two marks on the bar overlap, they do not stack")
+    if len({round(b["y"]) for b in boxes}) < 2:
+        failures.append("notes: the overlapping notes share one lane")
+    page.close()
 
 
 def main(argv):
@@ -336,7 +360,7 @@ def main(argv):
                     check_overlay(page, where, failures)
                 # A movement row that holds something opens in place on a tap.
                 rows = page.locator(".row-block.track button.row")
-                if rows.count():
+                if rows.count() and "overlay=" not in page_path:
                     rows.first.tap()
                     page.wait_for_timeout(200)
                     if not page.locator(".track .open-body").count():

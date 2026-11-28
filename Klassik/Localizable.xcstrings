@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@, %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, %@"
+          }
+        }
+      }
+    },
     "%@ of %@": {
       "localizations": {
         "de": {
@@ -161,6 +171,16 @@
         }
       }
     },
+    "A to Z": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A bis Z"
+          }
+        }
+      }
+    },
     "A track is classical if one of the classical rules matches. A rule matches if all of its checks match. An album is classical if most of its tracks are; then all of its tracks count. Klassik keeps the rules on this iPhone.": {
       "localizations": {
         "de": {
@@ -177,6 +197,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein ganzes Album, als ein Werk gespielt. Jeder Titel unten zeigt seinen eigenen Werkschlüssel."
+          }
+        }
+      }
+    },
+    "Albums A to Z": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alben von A bis Z"
           }
         }
       }
@@ -371,16 +401,6 @@
         }
       }
     },
-    "Available offline": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Offline verfügbar"
-          }
-        }
-      }
-    },
     "Back": {
       "localizations": {
         "de": {
@@ -407,6 +427,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Barock"
+          }
+        }
+      }
+    },
+    "best known": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bekannteste zuerst"
+          }
+        }
+      }
+    },
+    "Best known composers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bekannteste Komponisten"
+          }
+        }
+      }
+    },
+    "Best known performers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bekannteste Interpreten"
           }
         }
       }
@@ -711,6 +761,16 @@
         }
       }
     },
+    "Composers A to Z": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komponisten von A bis Z"
+          }
+        }
+      }
+    },
     "Composers appear here when Wikidata gives their life dates.": {
       "localizations": {
         "de": {
@@ -797,6 +857,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nachweise"
+          }
+        }
+      }
+    },
+    "Daily pick": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipp des Tages"
           }
         }
       }
@@ -1121,12 +1191,32 @@
         }
       }
     },
+    "Favourites A to Z": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favoriten von A bis Z"
+          }
+        }
+      }
+    },
     "File page": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Dateiseite"
+          }
+        }
+      }
+    },
+    "Filter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter"
           }
         }
       }
@@ -1401,6 +1491,16 @@
         }
       }
     },
+    "last heard first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zuletzt gehört zuerst"
+          }
+        }
+      }
+    },
     "Last Sync": {
       "localizations": {
         "de": {
@@ -1477,6 +1577,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Grenze"
+          }
+        }
+      }
+    },
+    "Link list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkliste"
           }
         }
       }
@@ -1707,6 +1817,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neu"
+          }
+        }
+      }
+    },
+    "Newest favourites": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neueste Favoriten"
+          }
+        }
+      }
+    },
+    "newest first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "neueste zuerst"
+          }
+        }
+      }
+    },
+    "Newest recordings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neueste Aufnahmen"
+          }
+        }
+      }
+    },
+    "Newest works": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neueste Werke"
           }
         }
       }
@@ -2231,6 +2381,16 @@
         }
       }
     },
+    "Performers A to Z": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interpreten von A bis Z"
+          }
+        }
+      }
+    },
     "Picture": {
       "localizations": {
         "de": {
@@ -2341,6 +2501,16 @@
         }
       }
     },
+    "Playlists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlists"
+          }
+        }
+      }
+    },
     "Plum": {
       "localizations": {
         "de": {
@@ -2371,12 +2541,52 @@
         }
       }
     },
+    "random": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zufällig"
+          }
+        }
+      }
+    },
+    "Random albums": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zufällige Alben"
+          }
+        }
+      }
+    },
     "Recent": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zuletzt"
+          }
+        }
+      }
+    },
+    "Recently added": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kürzlich hinzugefügt"
+          }
+        }
+      }
+    },
+    "Recently heard": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kürzlich gehört"
           }
         }
       }
@@ -2427,6 +2637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufnahmen"
+          }
+        }
+      }
+    },
+    "Recordings A to Z": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufnahmen von A bis Z"
           }
         }
       }
@@ -2551,6 +2771,16 @@
         }
       }
     },
+    "Roles": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rollen"
+          }
+        }
+      }
+    },
     "Romantic": {
       "localizations": {
         "de": {
@@ -2587,6 +2817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Speichern"
+          }
+        }
+      }
+    },
+    "Saved search": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Suche"
           }
         }
       }
@@ -3171,6 +3411,46 @@
         }
       }
     },
+    "Today from your library: %@ by %@, with %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute aus deiner Bibliothek: %@ von %@ mit %@."
+          }
+        }
+      }
+    },
+    "Today from your library: %@ by %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute aus deiner Bibliothek: %@ von %@."
+          }
+        }
+      }
+    },
+    "Today from your library: %@, with %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute aus deiner Bibliothek: %@ mit %@."
+          }
+        }
+      }
+    },
+    "Today from your library: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute aus deiner Bibliothek: %@."
+          }
+        }
+      }
+    },
     "Touch and hold the back button to jump to any page behind this one.": {
       "localizations": {
         "de": {
@@ -3321,6 +3601,16 @@
         }
       }
     },
+    "Various artists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschiedene Interpreten"
+          }
+        }
+      }
+    },
     "Version": {
       "localizations": {
         "de": {
@@ -3361,12 +3651,12 @@
         }
       }
     },
-    "While music plays, the timeline runs on this screen edge. Album keeps the loudness steps between the movements of a work. Work plays all movements of a recording at one level. ReplayGain Off removes the gain stage from the signal path. Show Audio Quality adds a line under the playback bar: the file format, the bit rate, the output rate, whether the file is lossy, and whether anything changes the samples. Scrobbles count played movements on your server. Your server can send them to linked listening services.": {
+    "While music plays, the timeline runs on this screen edge. Album keeps the loudness steps between the movements of a work. Work plays all movements of one recording at one level. Each recording of a work has its own level. ReplayGain Off removes the gain stage from the signal path. Show Audio Quality adds a line under the playback bar: the file format, the bit rate, the output rate, whether the file is lossy, and whether anything changes the samples. Scrobbles count played movements on your server. Your server can send them to linked listening services.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Während Musik läuft, steht die Zeitleiste an diesem Bildschirmrand. „Album“ behält die Lautstärkestufen zwischen den Sätzen eines Werks. „Werk“ spielt alle Sätze einer Aufnahme auf einem Pegel. „ReplayGain aus“ entfernt die Verstärkungsstufe aus dem Signalweg. „Audioqualität anzeigen“ fügt unter der Wiedergabeleiste eine Zeile hinzu: das Dateiformat, die Bitrate, die Ausgaberate, ob die Datei verlustbehaftet ist und ob etwas die Samples verändert. Scrobbles zählen gespielte Sätze auf deinem Server. Dein Server kann sie an verknüpfte Hördienste senden."
+            "value": "Während Musik läuft, steht die Zeitleiste an diesem Bildschirmrand. „Album“ behält die Lautstärkestufen zwischen den Sätzen eines Werks. „Werk“ spielt alle Sätze einer Aufnahme auf einem Pegel. Jede Aufnahme eines Werks hat ihren eigenen Pegel. „ReplayGain aus“ entfernt die Verstärkungsstufe aus dem Signalweg. „Audioqualität anzeigen“ fügt unter der Wiedergabeleiste eine Zeile hinzu: das Dateiformat, die Bitrate, die Ausgaberate, ob die Datei verlustbehaftet ist und ob etwas die Samples verändert. Scrobbles zählen gespielte Sätze auf deinem Server. Dein Server kann sie an verknüpfte Hördienste senden."
           }
         }
       }
@@ -3467,6 +3757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Werke"
+          }
+        }
+      }
+    },
+    "Works A to Z": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werke von A bis Z"
           }
         }
       }
@@ -4267,6 +4567,486 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bearbeitet die Notiz"
+          }
+        }
+      }
+    },
+    "Edit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeiten"
+          }
+        }
+      }
+    },
+    "Edit Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bibliothek bearbeiten"
+          }
+        }
+      }
+    },
+    "Add row": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reihe hinzufügen"
+          }
+        }
+      }
+    },
+    "Source": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quelle"
+          }
+        }
+      }
+    },
+    "Sort": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortierung"
+          }
+        }
+      }
+    },
+    "Form": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Darstellung"
+          }
+        }
+      }
+    },
+    "Count": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anzahl"
+          }
+        }
+      }
+    },
+    "Whole library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ganze Bibliothek"
+          }
+        }
+      }
+    },
+    "Random": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zufällig"
+          }
+        }
+      }
+    },
+    "Best known": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bekannteste zuerst"
+          }
+        }
+      }
+    },
+    "Newest first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neueste zuerst"
+          }
+        }
+      }
+    },
+    "Last heard first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt gehört zuerst"
+          }
+        }
+      }
+    },
+    "Strip of faces": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streifen mit Gesichtern"
+          }
+        }
+      }
+    },
+    "Tiles of covers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kacheln mit Covern"
+          }
+        }
+      }
+    },
+    "Strip of faces and covers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streifen mit Gesichtern und Covern"
+          }
+        }
+      }
+    },
+    "Strip of covers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streifen mit Covern"
+          }
+        }
+      }
+    },
+    "Sentence, from the whole library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Satz, aus der ganzen Bibliothek"
+          }
+        }
+      }
+    },
+    "No links": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Links"
+          }
+        }
+      }
+    },
+    "%lld tiles": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Kacheln"
+          }
+        }
+      }
+    },
+    "%lld faces": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Gesichter"
+          }
+        }
+      }
+    },
+    "%lld faces and covers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Gesichter und Cover"
+          }
+        }
+      }
+    },
+    "%lld covers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Cover"
+          }
+        }
+      }
+    },
+    "Nothing to show yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nichts zu zeigen"
+          }
+        }
+      }
+    },
+    "Already on the tab": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schon im Tab"
+          }
+        }
+      }
+    },
+    "One recording a day, as a sentence": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Aufnahme am Tag, als Satz"
+          }
+        }
+      }
+    },
+    "Faces, with their number of works": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesichter, mit der Zahl ihrer Werke"
+          }
+        }
+      }
+    },
+    "Faces, with their number of recordings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesichter, mit der Zahl ihrer Aufnahmen"
+          }
+        }
+      }
+    },
+    "Covers, with their composer": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover, mit ihrem Komponisten"
+          }
+        }
+      }
+    },
+    "Covers, with their lead performer": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover, mit ihrem Hauptinterpreten"
+          }
+        }
+      }
+    },
+    "Covers, newest first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover, neueste zuerst"
+          }
+        }
+      }
+    },
+    "Faces and covers, mixed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesichter und Cover, gemischt"
+          }
+        }
+      }
+    },
+    "Covers of what you added last": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover von dem, was du zuletzt hinzugefügt hast"
+          }
+        }
+      }
+    },
+    "Covers of what you played last": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover von dem, was du zuletzt gespielt hast"
+          }
+        }
+      }
+    },
+    "Tiles with counts, a way into each page": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kacheln mit Zahlen, ein Weg zu jeder Seite"
+          }
+        }
+      }
+    },
+    "Move up": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach oben"
+          }
+        }
+      }
+    },
+    "Move down": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach unten"
+          }
+        }
+      }
+    },
+    "Nothing to set up yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nichts einzustellen."
+          }
+        }
+      }
+    },
+    "The title follows these settings: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Titel folgt diesen Einstellungen: %@."
+          }
+        }
+      }
+    },
+    "%lld rows": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Reihe"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Reihen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld row"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rows"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "One complete recording or album a day. Nothing starts playback.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine vollständige Aufnahme oder ein Album am Tag. Nichts startet die Wiedergabe."
+          }
+        }
+      }
+    },
+    "%lld terms": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld term"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld terms"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Begriff"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Begriffe"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "filtered": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gefiltert"
           }
         }
       }

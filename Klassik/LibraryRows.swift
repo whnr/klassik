@@ -1,24 +1,25 @@
 import Foundation
 import Observation
 
-/// A row of the Library place that the tab draws today. Playlists will be another (CONTEXT.md: Library).
+/// A row of the default Library, in default order. The stored name keeps the order of older builds readable.
 enum LibraryRow: String, CaseIterable, Identifiable, Sendable {
+    case pick
     case composers
     case favourites
+    case links
+    case added
+    case heard
 
     var id: Self { self }
 
-    var title: String {
-        switch self {
-        case .composers: L("Composers")
-        case .favourites: L("Favourites")
-        }
-    }
-
     var kind: LibraryRowKind {
         switch self {
+        case .pick: .pick
         case .composers: .composers
         case .favourites: .favourites
+        case .links: .links
+        case .added: .added
+        case .heard: .heard
         }
     }
 }
@@ -27,15 +28,6 @@ enum LibraryRow: String, CaseIterable, Identifiable, Sendable {
 /// row fall away.
 enum LibraryRowKind: String, Codable, CaseIterable, Sendable {
     case pick, composers, performers, works, recordings, albums, favourites, added, heard, saved, links
-
-    /// The row of the tab that draws this kind, if the tab draws it yet.
-    var drawn: LibraryRow? {
-        switch self {
-        case .composers: .composers
-        case .favourites: .favourites
-        default: nil
-        }
-    }
 }
 
 /// The kind of item that a row lists, or the whole library for the rows that mix kinds.
@@ -161,6 +153,8 @@ struct LibrarySetup: Codable, Equatable, Sendable {
         var hasPick = false
         var accepted: [LibraryRowSetup] = []
         for row in try values.decode([Lossy].self, forKey: .rows).compactMap(\.row) {
+            // Works stay under their composer, so a stored Works row falls away.
+            guard row.kind != .works else { continue }
             guard seen.insert(row.id).inserted, !(row.kind == .pick && hasPick) else { continue }
             hasPick = hasPick || row.kind == .pick
             accepted.append(row)
@@ -219,10 +213,13 @@ final class LibraryRows {
         defaults.removeObject(forKey: Self.legacyKey)
     }
 
+    /// The default rows, with identities that stay the same between launches.
+    static var standard: [LibraryRowSetup] { LibraryRow.allCases.map(LibraryRowSetup.init(standard:)) }
+
     /// The rows in tab order. A file without a setup, or with a newer one, shows the default rows.
     var rows: [LibraryRowSetup] {
         if let setup = file.data.library, setup.version <= LibrarySetup.version { return setup.rows }
-        return LibraryRow.allCases.map(LibraryRowSetup.init(standard:))
+        return Self.standard
     }
 
     /// A newer build wrote the setup. This build leaves it alone.
@@ -230,7 +227,7 @@ final class LibraryRows {
 
     /// A tab has at most one Daily pick.
     func canInsert(_ kind: LibraryRowKind) -> Bool {
-        !isLocked && (kind != .pick || !rows.contains { $0.kind == .pick })
+        !isLocked && kind != .works && (kind != .pick || !rows.contains { $0.kind == .pick })
     }
 
     /// Puts a new row of `kind` below the row `id`, or at the top when no row has that identity. A second Daily
@@ -278,14 +275,15 @@ final class LibraryRows {
     /// The rows named in `stored`, then the others in their default order. Unknown names and repeats fall away.
     static func legacyOrder(stored: [String]) -> [LibraryRow] {
         var result: [LibraryRow] = []
-        for row in stored.compactMap(LibraryRow.init(rawValue:)) + LibraryRow.allCases where !result.contains(row) {
+        let order = stored.compactMap(LibraryRow.init(rawValue:)) + LibraryRow.allCases
+        for row in order where !result.contains(row) {
             result.append(row)
         }
         return result
     }
 
     /// A device file that refuses the write keeps the old rows.
-    private func change(_ edit: (inout [LibraryRowSetup]) -> Void) {
+    func change(_ edit: (inout [LibraryRowSetup]) -> Void) {
         guard !isLocked else { return }
         var list = rows
         edit(&list)

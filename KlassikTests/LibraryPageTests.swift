@@ -1,0 +1,235 @@
+import Foundation
+import Testing
+
+@testable import Klassik
+
+@MainActor
+struct LibraryPageTests {
+    static func song(
+        _ id: String, composer: String = "Frédéric Chopin", work: String? = nil, album: String? = nil,
+        conductor: String? = nil, created: String? = nil, track: Int = 1, playCount: Int? = nil,
+        played: String? = nil
+    ) -> Song {
+        var song = Song(
+            id: id, title: "Track \(id)", album: album ?? "Album \(id)", albumId: "album-\(album ?? id)",
+            displayAlbumArtist: conductor, track: track, discNumber: 1, displayComposer: composer,
+            contributors: conductor.map {
+                [Song.Contributor(role: "conductor", artist: Song.Artist(id: $0, name: $0))]
+            },
+            works: work.map { [Song.Work(name: $0)] }, playCount: playCount, created: created, played: played)
+        song.year = 2000
+        return song
+    }
+
+    /// Eleven composers, one work and one album each.
+    static let songs: [Song] = (1...11).map {
+        song(
+            "s\($0)", composer: "Composer \(String(format: "%02d", $0))", work: "Work \($0)",
+            conductor: "Conductor \($0)", created: "2026-09-\(String(format: "%02d", $0))T10:00:00Z")
+    }
+    static let index = WorkIndex(songs: songs)
+
+    static func page(
+        rows: [LibraryRowSetup] = LibraryRows.standard, favourites: LibraryPage.Favourites = .init(),
+        day: Int = 10, unbuiltLinks: Bool = false, index: WorkIndex = LibraryPageTests.index,
+        pickDefaults: UserDefaults? = nil
+    ) -> LibraryPage {
+        var parts = DateComponents(year: 2026, month: 11, day: day, hour: 12)
+        parts.calendar = Calendar(identifier: .gregorian)
+        return LibraryPage(
+            index: index, favourites: favourites, rows: rows, date: parts.date!, calendar: parts.calendar!,
+            unbuiltLinks: unbuiltLinks, pickDefaults: pickDefaults)
+    }
+
+    private func row(_ kind: LibraryRowKind, id: String = "r", configure: (inout LibraryRowSetup) -> Void = { _ in })
+        -> LibraryRowSetup
+    {
+        var row = LibraryRowSetup(kind: kind, id: id)
+        configure(&row)
+        return row
+    }
+
+    @Test func defaultRowsAreComposersFavouritesLinksAndRecentlyAdded() {
+        let index = Self.index
+        let favourites = LibraryPage.Favourites(composers: [index.composers[0]])
+        let page = Self.page(favourites: favourites)
+        #expect(page.sections.map(\.title) == [nil, L("Composers"), L("Favourites"), nil, L("Recently added")])
+        #expect(page.sections.first?.pick != nil)
+    }
+
+    @Test func rowsWithNothingToShowHide() {
+        let page = Self.page()
+        #expect(!page.sections.contains { $0.title == L("Favourites") })
+        let bare = Self.page(index: WorkIndex(songs: [Self.song("x")]))
+        // No track has a date, so Recently added has nothing; the link list still has Albums.
+        #expect(bare.sections.map(\.title) == [nil, L("Composers"), nil])
+        // Only the link list stays: it is not empty while it has tiles.
+        #expect(Self.page(index: WorkIndex()).sections.map(\.title) == [nil])
+    }
+
+    @Test func composerCardsShowWorkCountAndTheNineLimit() throws {
+        let page = Self.page(rows: [row(.composers)])
+        let cards = try #require(page.sections.first?.cards)
+        #expect(cards.count == 9)
+        #expect(Set(cards.map(\.fact)) == [L("\(1) works")])
+        guard case .composer(let name) = cards[0].page else {
+            Issue.record("not a composer page")
+            return
+        }
+        #expect(name == cards[0].name)
+    }
+
+    @Test func factLineIsOneKindForTheWholeRow() throws {
+        let performers = Self.page(rows: [row(.performers)])
+        #expect(Set(try #require(performers.sections.first?.cards).map(\.fact)) == [L("\(1) recordings")])
+        let albums = Self.page(rows: [row(.albums)])
+        let card = try #require(albums.sections.first?.cards.first)
+        #expect(card.fact.hasPrefix("Conductor "))
+        let works = Self.page(rows: [row(.works)])
+        #expect(try #require(works.sections.first?.cards).allSatisfy { $0.fact.hasPrefix("Composer ") })
+    }
+
+    @Test func favouritesMixKindsAndNameTheKindInTheFactLine() throws {
+        let index = Self.index
+        let work = index.composers[2].works[0]
+        let favourites = LibraryPage.Favourites(
+            composers: [index.composers[0]], albums: [index.albums[1]],
+            recordings: [.init(work: work, recording: work.recordings[0])])
+        let page = Self.page(rows: [row(.favourites)], favourites: favourites)
+        let cards = try #require(page.sections.first?.cards)
+        #expect(Set(cards.map(\.fact)) == [L("Composer"), L("Album"), L("Recording")])
+        #expect(page.sections.first?.look == .mixed)
+    }
+
+    @Test func randomOrderHoldsForADayAndChangesWithTheDate() throws {
+        let names = { (page: LibraryPage) in try #require(page.sections.first?.cards).map(\.name) }
+        let today = Self.page(rows: [row(.composers)])
+        let again = Self.page(rows: [row(.composers)])
+        #expect(try names(today) == names(again))
+        let other = (11...14).map { Self.page(rows: [row(.composers)], day: $0) }
+        #expect(try other.contains { try names($0) != names(today) })
+        let second = Self.page(rows: [row(.composers, id: "other")])
+        #expect(try names(second) != names(today))
+    }
+
+    @Test func recentlyAddedListsAlbumsNewestFirstAndSkipsUndated() throws {
+        var songs = Self.songs
+        songs.append(Self.song("undated", composer: "Composer 99"))
+        let page = Self.page(rows: [row(.added)], index: WorkIndex(songs: songs))
+        let cards = try #require(page.sections.first?.cards)
+        #expect(cards.count == 9)
+        #expect(cards.first?.name == "Album s11")
+        #expect(!cards.contains { $0.name == "Album undated" })
+    }
+
+    /// Recording `n` of the heard fixtures was played on 2026-10-`n`; the others have no play.
+    private static func heardIndex(_ days: [Int], unheard: Int = 2) -> WorkIndex {
+        let heard = days.map {
+            song(
+                "h\($0)", composer: "Heard \($0)", work: "Heard work \($0)", conductor: "Lead \($0)",
+                playCount: 1, played: "2026-10-\(String(format: "%02d", $0))T08:00:00.123456789Z")
+        }
+        let never = (0..<unheard).map { song("n\($0)", composer: "Never \($0)", work: "Never work \($0)") }
+        return WorkIndex(songs: heard + never)
+    }
+
+    @Test func recentlyHeardListsRecordingsByLastHeardNewestFirst() throws {
+        let page = Self.page(rows: [row(.heard)], index: Self.heardIndex([3, 12, 7]))
+        let cards = try #require(page.sections.first?.cards)
+        #expect(cards.map(\.fact) == ["Lead 12", "Lead 7", "Lead 3"])
+        #expect(cards.map(\.name) == ["Heard work 12", "Heard work 7", "Heard work 3"])
+        #expect(page.sections.first?.title == L("Recently heard"))
+    }
+
+    @Test func recentlyHeardLeavesOutRecordingsNeverHeard() throws {
+        let page = Self.page(rows: [row(.heard)], index: Self.heardIndex([5]))
+        #expect(try #require(page.sections.first?.cards).count == 1)
+    }
+
+    @Test(arguments: [LibrarySort.random, .az])
+    func recentlyHeardAlternativeSortsExcludeUnheardRecordings(sort: LibrarySort) throws {
+        let page = Self.page(rows: [row(.heard) { $0.sort = sort }], index: Self.heardIndex([3, 7]))
+        let cards = try #require(page.sections.first?.cards)
+        #expect(Set(cards.map(\.name)) == ["Heard work 3", "Heard work 7"])
+        if sort == .az { #expect(cards.map(\.name) == ["Heard work 3", "Heard work 7"]) }
+    }
+
+    @Test(arguments: [LibrarySort.random, .az])
+    func recentlyHeardAlternativeSortsHideWhenNothingIsHeard(sort: LibrarySort) {
+        let page = Self.page(rows: [row(.heard) { $0.sort = sort }], index: Self.heardIndex([]))
+        #expect(page.sections.isEmpty)
+    }
+
+    @Test func recentlyHeardLeavesOutARecordingWithTooFewMovementsHeard() {
+        // One of three movements heard is not "heard".
+        let songs = (1...3).map {
+            Self.song(
+                "m\($0)", composer: "Composer", work: "Symphony", album: "Album", track: $0,
+                playCount: $0 == 1 ? 1 : nil, played: $0 == 1 ? "2026-10-01T08:00:00Z" : nil)
+        }
+        let page = Self.page(rows: [row(.heard)], index: WorkIndex(songs: songs))
+        #expect(page.sections.isEmpty)
+    }
+
+    @Test func recentlyHeardHidesWhenNothingIsHeard() {
+        #expect(Self.page(rows: [row(.heard)]).sections.isEmpty)
+        #expect(Self.page(rows: [row(.heard)], index: Self.heardIndex([])).sections.isEmpty)
+    }
+
+    @Test func recentlyHeardKeepsAHeardRecordingWithoutADateAfterTheDatedOnes() throws {
+        var songs = Self.heardIndex([4]).composers.flatMap(\.works).flatMap(\.recordings).flatMap(\.songs)
+        songs.append(Self.song("u", composer: "Undated", work: "Undated work", conductor: "Lead U", playCount: 2))
+        let page = Self.page(rows: [row(.heard)], index: WorkIndex(songs: songs))
+        #expect(try #require(page.sections.first?.cards).map(\.fact) == ["Lead 4", "Lead U"])
+    }
+
+    @Test func recentlyHeardFollowsTheCountAndIsDefaultAndLast() throws {
+        let page = Self.page(rows: [row(.heard) { $0.count = 6 }], index: Self.heardIndex(Array(1...9)))
+        #expect(try #require(page.sections.first?.cards).count == 6)
+        #expect(LibraryRows.standard.last?.kind == .heard)
+        let index = Self.heardIndex([2])
+        let all = Self.page(rows: LibraryRows.standard, index: index)
+        #expect(all.sections.last?.title == L("Recently heard"))
+    }
+
+    @Test func titleIsOneWholeStringPerKindAndSort() {
+        let plain = Self.page(rows: [row(.albums)])
+        #expect(plain.sections.first?.title == L("Albums"))
+        let az = Self.page(rows: [row(.albums) { $0.sort = .az }])
+        #expect(az.sections.first?.title == L("Albums A to Z"))
+        let composersAZ = Self.page(rows: [row(.composers) { $0.sort = .az }])
+        #expect(composersAZ.sections.first?.title == L("Composers A to Z"))
+    }
+
+    @Test func linkListShowsOnlyBuiltPagesUntilFlagged() throws {
+        let page = Self.page(rows: [row(.links)])
+        let links = try #require(page.sections.first?.links)
+        #expect(links.map(\.title) == [L("Albums")])
+        #expect(links.first?.count == Self.index.albums.count)
+        #expect(links.first?.page == .albums(classical: true))
+        let flagged = Self.page(rows: [row(.links)], unbuiltLinks: true)
+        #expect(try #require(flagged.sections.first?.links).count == LibraryRowSetup.defaultLinks.count)
+    }
+
+    @Test func countCutsTheRowAndTilesUseTheirOwnCounts() throws {
+        let six = Self.page(rows: [row(.albums) { $0.count = 6 }])
+        #expect(six.sections.first?.cards.count == 6)
+        let tiles = Self.page(rows: [row(.albums) { ($0.form, $0.count) = (.tiles, 3) }])
+        #expect(tiles.sections.first?.cards.count == 3)
+        #expect(tiles.sections.first?.isTiles == true)
+    }
+
+    @Test func kindsWithoutDrawingYetStayHidden() {
+        let page = Self.page(rows: [row(.saved)])
+        #expect(page.sections.isEmpty)
+    }
+
+    @Test func longNamesBreakAtHyphenationPoints() {
+        let german = Hyphenation.soften("Staatskapelle Dresden", locale: Locale(identifier: "de"))
+        #expect(german.contains("\u{00AD}"))
+        #expect(german.replacingOccurrences(of: "\u{00AD}", with: "") == "Staatskapelle Dresden")
+        let english = Hyphenation.soften("Philharmonic Orchestra", locale: Locale(identifier: "en"))
+        #expect(english.contains("\u{00AD}"))
+        #expect(Hyphenation.soften("Bach", locale: Locale(identifier: "en")) == "Bach")
+    }
+}

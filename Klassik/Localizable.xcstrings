@@ -201,6 +201,16 @@
         }
       }
     },
+    "Albums A to Z": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alben von A bis Z"
+          }
+        }
+      }
+    },
     "API version": {
       "localizations": {
         "de": {
@@ -427,6 +437,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "bekannteste zuerst"
+          }
+        }
+      }
+    },
+    "Best known composers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bekannteste Komponisten"
+          }
+        }
+      }
+    },
+    "Best known performers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bekannteste Interpreten"
           }
         }
       }
@@ -727,6 +757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Komponisten"
+          }
+        }
+      }
+    },
+    "Composers A to Z": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komponisten von A bis Z"
           }
         }
       }
@@ -1147,6 +1187,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Favoriten"
+          }
+        }
+      }
+    },
+    "Favourites A to Z": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favoriten von A bis Z"
           }
         }
       }
@@ -1771,12 +1821,42 @@
         }
       }
     },
+    "Newest favourites": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neueste Favoriten"
+          }
+        }
+      }
+    },
     "newest first": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "neueste zuerst"
+          }
+        }
+      }
+    },
+    "Newest recordings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neueste Aufnahmen"
+          }
+        }
+      }
+    },
+    "Newest works": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neueste Werke"
           }
         }
       }
@@ -2301,6 +2381,16 @@
         }
       }
     },
+    "Performers A to Z": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interpreten von A bis Z"
+          }
+        }
+      }
+    },
     "Picture": {
       "localizations": {
         "de": {
@@ -2461,6 +2551,16 @@
         }
       }
     },
+    "Random albums": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zufällige Alben"
+          }
+        }
+      }
+    },
     "Recent": {
       "localizations": {
         "de": {
@@ -2537,6 +2637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufnahmen"
+          }
+        }
+      }
+    },
+    "Recordings A to Z": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufnahmen von A bis Z"
           }
         }
       }
@@ -3541,12 +3651,12 @@
         }
       }
     },
-    "While music plays, the timeline runs on this screen edge. Album keeps the loudness steps between the movements of a work. Work plays all movements of a recording at one level. ReplayGain Off removes the gain stage from the signal path. Show Audio Quality adds a line under the playback bar: the file format, the bit rate, the output rate, whether the file is lossy, and whether anything changes the samples. Scrobbles count played movements on your server. Your server can send them to linked listening services.": {
+    "While music plays, the timeline runs on this screen edge. Album keeps the loudness steps between the movements of a work. Work plays all movements of one recording at one level. Each recording of a work has its own level. ReplayGain Off removes the gain stage from the signal path. Show Audio Quality adds a line under the playback bar: the file format, the bit rate, the output rate, whether the file is lossy, and whether anything changes the samples. Scrobbles count played movements on your server. Your server can send them to linked listening services.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Während Musik läuft, steht die Zeitleiste an diesem Bildschirmrand. „Album“ behält die Lautstärkestufen zwischen den Sätzen eines Werks. „Werk“ spielt alle Sätze einer Aufnahme auf einem Pegel. „ReplayGain aus“ entfernt die Verstärkungsstufe aus dem Signalweg. „Audioqualität anzeigen“ fügt unter der Wiedergabeleiste eine Zeile hinzu: das Dateiformat, die Bitrate, die Ausgaberate, ob die Datei verlustbehaftet ist und ob etwas die Samples verändert. Scrobbles zählen gespielte Sätze auf deinem Server. Dein Server kann sie an verknüpfte Hördienste senden."
+            "value": "Während Musik läuft, steht die Zeitleiste an diesem Bildschirmrand. „Album“ behält die Lautstärkestufen zwischen den Sätzen eines Werks. „Werk“ spielt alle Sätze einer Aufnahme auf einem Pegel. Jede Aufnahme eines Werks hat ihren eigenen Pegel. „ReplayGain aus“ entfernt die Verstärkungsstufe aus dem Signalweg. „Audioqualität anzeigen“ fügt unter der Wiedergabeleiste eine Zeile hinzu: das Dateiformat, die Bitrate, die Ausgaberate, ob die Datei verlustbehaftet ist und ob etwas die Samples verändert. Scrobbles zählen gespielte Sätze auf deinem Server. Dein Server kann sie an verknüpfte Hördienste senden."
           }
         }
       }
@@ -3647,6 +3757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Werke"
+          }
+        }
+      }
+    },
+    "Works A to Z": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werke von A bis Z"
           }
         }
       }

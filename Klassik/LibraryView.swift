@@ -11,6 +11,7 @@ struct LibraryView: View {
         let library = model.library
         let order = model.recordingOrder
         let rows = model.libraryRows.rows
+        let people = model.people.bestKnown(in: library.index)
         let favourites = LibraryPage.Favourites(
             composers: order.favouriteComposers, performers: order.favouritePerformers,
             albums: order.favouriteAlbums, works: order.favouriteWorks, recordings: order.favouriteRecordings)
@@ -18,11 +19,11 @@ struct LibraryView: View {
             for: PageKey(
                 indexVersion: library.indexVersion, filterRevision: library.searchFilters.revision,
                 favourites: favourites.signature, rows: rows,
-                day: Calendar.current.startOfDay(for: .now))
+                day: Calendar.current.startOfDay(for: .now), people: people)
         ) {
             LibraryPage(
                 index: library.index, favourites: favourites, rows: rows, date: .now, pickDefaults: .standard,
-                searchFilters: library.searchFilters)
+                searchFilters: library.searchFilters, people: people)
         }
         ScrollViewReader { proxy in
             PageList {
@@ -85,6 +86,7 @@ private struct PageKey: Equatable {
     var favourites: [String]
     var rows: [LibraryRowSetup]
     var day: Date
+    var people: BestKnown.People
 }
 
 /// Holds the last page, so that a body pass without a change does not build it again. It is not observed: a view

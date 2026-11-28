@@ -5,6 +5,45 @@ import Testing
 
 @MainActor
 struct LibraryPageTests {
+    @Test func bestKnownUsesSeparatePeopleMediansAndPutsMissingDataLast() throws {
+        let index = WorkIndex(songs: [
+            Self.song("a", composer: "A", conductor: "A"),
+            Self.song("b", composer: "B", conductor: "B"),
+            Self.song("c", composer: "C", conductor: "C"),
+            Self.song("d", composer: "D", conductor: "D"),
+        ])
+        let people = BestKnown.People(
+            composers: [
+                "B": .init(sitelinks: 100, pageViews: 1),
+                "C": .init(sitelinks: 1, pageViews: 100),
+                "D": .init(sitelinks: 1, pageViews: 1),
+            ],
+            performers: [
+                "B": .init(sitelinks: 1, pageViews: 100),
+                "C": .init(sitelinks: 100, pageViews: 1),
+                "D": .init(sitelinks: 100, pageViews: 1),
+            ])
+        let page = LibraryPage(
+            index: index, favourites: .init(),
+            rows: [row(.composers) { $0.sort = .best }, row(.performers) { $0.sort = .best }],
+            date: .now, people: people)
+        #expect(page.sections[0].cards.map(\.name) == ["B", "C", "D", "A"])
+        #expect(page.sections[1].cards.map(\.name) == ["B", "C", "D", "A"])
+        #expect(page.sections[0].title == "Composers, best known")
+        #expect(page.sections[0].cards.allSatisfy { $0.fact == L("\(1) works") })
+    }
+
+    @Test func bestKnownIsAnOptInChoiceForPeopleOnly() {
+        for kind in [LibraryRowKind.composers, .performers] {
+            var setup = LibraryRowSetup(kind: kind)
+            #expect(setup.sort == .random)
+            #expect(setup.choices(for: .sort).contains { $0.id == "best" })
+            setup.choose("best", for: .sort)
+            #expect(setup.sort == .best)
+        }
+        #expect(!LibraryRowSetup(kind: .albums).choices(for: .sort).contains { $0.id == "best" })
+    }
+
     static func song(
         _ id: String, composer: String = "Frédéric Chopin", work: String? = nil, album: String? = nil,
         conductor: String? = nil, created: String? = nil, track: Int = 1, playCount: Int? = nil,

@@ -1,9 +1,10 @@
-Klassik 0.25.0
+Klassik 0.26.0
 
-- ReplayGain Work keeps one volume adjustment across a recording's movements, preserving their relative loudness; existing ReplayGain choices stay saved.
-- Tap a Search section title to hide its results, then tap again to show them; each section folds independently.
-- Work pages separate partial recordings from complete recordings when movement tags identify missing movements.
-- Edit listening notes and their times, delete notes with a swipe, and restore deleted notes with Undo.
-- An open note keeps your draft when you tap another note; consecutive deletions each remain available through Undo.
-- Seeking, skipping and track changes use brief, smooth fades; pause and resume also fade gently.
-- Search filters have adjusted spacing around their header and conditions.
+- Library shows configurable rows of composer faces, favourites, album covers and links; empty rows stay hidden.
+- Add, reorder, remove and configure rows in a live edit sheet; your setup stays saved for each account.
+- Filter individual rows with Search conditions; row titles and subtitles follow your choices in English and German.
+- Daily pick offers one complete recording for the day; Recently heard brings back recordings from your listening history.
+- Best known sorts people by prominence without showing scores.
+- Search filters show wrapping condition chips and a result count; results list Composers, Works, Albums, then Performers.
+- Note swipes keep Delete available; the player restores its movement separator, and ReplayGain help clarifies recording levels.
+- Library stays calm without loading and offline indicators; server status stays in Settings.

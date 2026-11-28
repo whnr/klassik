@@ -67,7 +67,7 @@ struct PersonTextLanguageTests {
         #expect(facts.textKey == "de>en")
         let request = try #require(stub.requests.first)
         #expect(request.contains("languages=de|en"))
-        #expect(request.contains("sitefilter=dewiki|enwiki"))
+        #expect(!request.contains("sitefilter="))
     }
 
     @Test func theFallbackGivesWhatTheAppLanguageLacks() async throws {

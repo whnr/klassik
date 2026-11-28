@@ -236,6 +236,8 @@ def check_notes(context, base, failures):
                 sizes = {b.evaluate("e => getComputedStyle(e).fontSize") for b in buttons}
                 if len(sizes) != 1:
                     failures.append(f"{where}: the note buttons differ in size: {sizes}")
+                if len({round(b.bounding_box()["y"], 1) for b in buttons}) != 1:
+                    failures.append(f"{where}: the note actions use more than one row")
                 for b in buttons:
                     box = b.bounding_box()
                     line = float(b.evaluate("e => parseFloat(getComputedStyle(e).lineHeight) || 0"))
@@ -254,7 +256,7 @@ def check_notes(context, base, failures):
                 )
                 if field != rendered:
                     failures.append(f"{where}: the field differs from the rendered note: {field} vs {rendered}")
-            labels = {"en": ["Start here", "End here"], "de": ["Start", "Ende"]}[lang]
+            labels = {"en": ["Start here", "End here"], "de": ["Start hier", "Ende hier"]}[lang]
             marks = page.locator(".note-actions .group:first-child button").all_text_contents()
             if marks[:2] != labels or any(m not in labels for m in marks):
                 failures.append(f"{where}: the marks read {marks}, not {labels}")
@@ -277,14 +279,42 @@ def check_notes(context, base, failures):
                     failures.append(f"{where}: the playing row has no tint under Delete")
             page.close()
             page = context.new_page()
-            page.goto(f"{base}notes.html?state=toast&lang={lang}&theme={theme}", wait_until="load")
-            page.wait_for_selector(".undo-toast .box")
-            box = page.locator(".undo-toast .box").bounding_box()
+            side = "left" if theme == "dark" else "right"
+            page.goto(f"{base}notes.html?state=toast&lang={lang}&theme={theme}&side={side}", wait_until="load")
+            page.wait_for_selector(".toast .box")
+            box = page.locator(".toast .box").bounding_box()
             tabs = page.locator(".tabbar").bounding_box()
             if box["y"] + box["height"] > tabs["y"] + 1:
                 failures.append(f"{where}: the toast covers the tab bar")
-            if page.locator(".undo-toast .message").bounding_box()["height"] > 48:
+            if page.locator(".toast .message").bounding_box()["height"] > 48:
                 failures.append(f"{where}: the toast text wraps")
+            styles = page.locator(".toast .box").evaluate("""e => {
+                const box = e.getBoundingClientRect();
+                const css = getComputedStyle(e);
+                const luminance = color => {
+                    const rgb = color.match(/[0-9.]+/g).slice(0, 3).map(Number).map(v => {
+                        v /= 255;
+                        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+                    });
+                    return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+                };
+                const bg = luminance(css.backgroundColor), fg = luminance(css.color);
+                return {
+                    contrast: (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05),
+                    size: getComputedStyle(e.querySelector('.message')).fontSize,
+                    action: getComputedStyle(e.querySelector('.action')).fontSize,
+                    radius: parseFloat(css.borderRadius), height: box.height,
+                    center: box.x + box.width / 2,
+                };
+            }""")
+            timeline = page.locator(".timeline .bar").bounding_box()
+            center = (timeline["x"] + timeline["width"] + 393) / 2 if side == "left" else timeline["x"] / 2
+            if abs(styles["center"] - center) > 1:
+                failures.append(f"{where}: the toast is not centered on the content")
+            if styles["size"] != styles["action"]:
+                failures.append(f"{where}: the toast font sizes differ")
+            if styles["contrast"] < 7 or styles["radius"] < styles["height"] / 2:
+                failures.append(f"{where}: the toast lacks a contrasting pill")
             page.close()
     page = context.new_page()
     page.goto(f"{base}player.html?playing=recording&overlay=open&note=create", wait_until="load")
@@ -303,6 +333,19 @@ def check_notes(context, base, failures):
                 failures.append("notes: two marks on the bar overlap, they do not stack")
     if len({round(b["y"]) for b in boxes}) < 2:
         failures.append("notes: the overlapping notes share one lane")
+    player = page.frames[1]
+    player.evaluate("K.seek(K.P.index, 144)")
+    frame.get_by_role("button", name="Start here", exact=True).click()
+    player.evaluate("K.seek(K.P.index, 145)")
+    frame.get_by_role("button", name="End here", exact=True).click()
+    geometry = frame.locator(".mv-bar .draft").evaluate("""e => {
+        const bar = e.parentElement.getBoundingClientRect(), mark = e.getBoundingClientRect();
+        const duration = K.current().songs[K.P.index].duration;
+        return { width: mark.width, expected: bar.width / duration + 4,
+            start: mark.x + 2, expectedStart: bar.x + bar.width * 144 / duration };
+    }""")
+    if abs(geometry["width"] - geometry["expected"]) > 0.1 or abs(geometry["start"] - geometry["expectedStart"]) > 0.1:
+        failures.append("notes: a short range does not center its times on the rounded caps")
     page.close()
 
 

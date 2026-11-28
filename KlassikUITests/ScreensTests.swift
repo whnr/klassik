@@ -1237,30 +1237,42 @@ final class BrowseScreens: ScreensTestCase {
 
 /// A recording, the player, the queue and the downloads.
 final class PlaybackScreens: ScreensTestCase {
+    @MainActor
+    private func seekPopup(_ side: String, _ share: String, dark: Bool = false) throws -> XCUIApplication {
+        let arguments = ["-\(timelineSideKey)", side, "-pinScrub", share] + (dark ? ["-darkRoom"] : [])
+        let app = try launchAndConnect(arguments: arguments)
+        _ = pausedPlayerInLibrary(app)
+        XCTAssertTrue(timeline(app).exists)
+        return app
+    }
+
     /// Pinned seeks keep the popup visible for captures at both clamps and between them.
     @MainActor
     func testSeekPopupAtTimelineEdgesAndMiddle() throws {
-        @MainActor
-        func popup(_ side: String, _ share: String, dark: Bool = false) throws -> XCUIApplication {
-            let arguments = ["-\(timelineSideKey)", side, "-pinScrub", share] + (dark ? ["-darkRoom"] : [])
-            let app = try launchAndConnect(arguments: arguments)
-            _ = pausedPlayerInLibrary(app)
-            XCTAssertTrue(timeline(app).exists)
-            return app
-        }
-
-        snap(try popup("right", "0"), "05s-seek-popup-right-top-light")
-        snap(try popup("right", "0.5"), "05s-seek-popup-right-middle-light")
-        snap(try popup("right", "1"), "05s-seek-popup-right-bottom-light")
-        snap(try popup("left", "0"), "05s-seek-popup-left-top-light")
-        snap(try popup("left", "0.5"), "05s-seek-popup-left-middle-light")
-        snap(try popup("left", "1"), "05s-seek-popup-left-bottom-light")
-        snap(try popup("right", "0", dark: true), "05s-seek-popup-right-top-dark")
-        snap(try popup("right", "0.5", dark: true), "05s-seek-popup-right-middle-dark")
-        snap(try popup("right", "1", dark: true), "05s-seek-popup-right-bottom-dark")
-        snap(try popup("left", "0", dark: true), "05s-seek-popup-left-top-dark")
-        snap(try popup("left", "0.5", dark: true), "05s-seek-popup-left-middle-dark")
-        snap(try popup("left", "1", dark: true), "05s-seek-popup-left-bottom-dark")
+        var app = try seekPopup("right", "0")
+        snap(app, "05s-seek-popup-right-top-light")
+        app = try seekPopup("right", "0.5")
+        snap(app, "05s-seek-popup-right-middle-light")
+        app = try seekPopup("right", "1")
+        snap(app, "05s-seek-popup-right-bottom-light")
+        app = try seekPopup("left", "0")
+        snap(app, "05s-seek-popup-left-top-light")
+        app = try seekPopup("left", "0.5")
+        snap(app, "05s-seek-popup-left-middle-light")
+        app = try seekPopup("left", "1")
+        snap(app, "05s-seek-popup-left-bottom-light")
+        app = try seekPopup("right", "0", dark: true)
+        snap(app, "05s-seek-popup-right-top-dark")
+        app = try seekPopup("right", "0.5", dark: true)
+        snap(app, "05s-seek-popup-right-middle-dark")
+        app = try seekPopup("right", "1", dark: true)
+        snap(app, "05s-seek-popup-right-bottom-dark")
+        app = try seekPopup("left", "0", dark: true)
+        snap(app, "05s-seek-popup-left-top-dark")
+        app = try seekPopup("left", "0.5", dark: true)
+        snap(app, "05s-seek-popup-left-middle-dark")
+        app = try seekPopup("left", "1", dark: true)
+        snap(app, "05s-seek-popup-left-bottom-dark")
     }
 
     /// Music that arrives far below its bitrate shows the slow-connection line in place of the times (ADR 0060).

@@ -95,10 +95,9 @@ extension LibraryRowSetup {
         }
     }
 
-    /// Best known and last heard first wait for their data: a row sorted by them has nothing to show yet.
     private var sortOptions: [LibrarySort] {
         switch kind {
-        case .composers, .performers: [.random, .az]
+        case .composers, .performers: [.random, .best, .az]
         case .works, .recordings: [.random, .az, .newest]
         case .albums: [.newest, .random, .az]
         case .favourites: [.random, .az, .newest]

@@ -86,7 +86,7 @@ struct LibraryPage {
     init(
         index: WorkIndex, favourites: Favourites, rows: [LibraryRowSetup], date: Date,
         calendar: Calendar = .current, unbuiltLinks: Bool = false, pickDefaults: UserDefaults? = nil,
-        searchFilters: SearchFilters? = nil
+        searchFilters: SearchFilters? = nil, people: BestKnown.People = .init()
     ) {
         let day = calendar.dateComponents([.year, .month, .day], from: date)
         let dayKey = "\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)"
@@ -98,7 +98,8 @@ struct LibraryPage {
                 section = Self.linkList(
                     row, index: index, favourites: favourites, includesUnbuilt: unbuiltLinks)
             case .composers, .performers, .works, .recordings, .albums, .favourites, .added, .heard:
-                section = Self.strip(row, index: index, favourites: favourites, dayKey: dayKey, filters: filters)
+                section = Self.strip(
+                    row, index: index, favourites: favourites, dayKey: dayKey, filters: filters, people: people)
             case .pick:
                 section = Self.dailyPick(row, index: index, dayKey: dayKey, defaults: pickDefaults)
             // Other kinds wait for their own work. They keep their place in the setup.
@@ -210,7 +211,8 @@ struct LibraryPage {
     }
 
     private static func strip(
-        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, dayKey: String, filters: SearchFilters?
+        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, dayKey: String, filters: SearchFilters?,
+        people: BestKnown.People
     ) -> Section {
         let items = filteredItems(row, index: index, favourites: favourites, filters: filters)
         let look: Look =
@@ -219,7 +221,9 @@ struct LibraryPage {
             case .favourites: .mixed
             default: .covers
             }
-        let ordered = order(items, by: row.sort, seed: "\(dayKey)|\(row.id)")
+        let measures = row.kind == .composers ? people.composers : people.performers
+        let scores = row.sort == .best ? BestKnown.scores(measures) : [:]
+        let ordered = order(items, by: row.sort, seed: "\(dayKey)|\(row.id)", scores: scores)
         return Section(
             id: row.id, kindName: row.kind.rawValue, title: title(of: row), titlePage: titlePage(of: row.kind),
             look: look, isTiles: row.form == .tiles, cards: Array(ordered.prefix(Self.limit(of: row))).map(\.card))
@@ -279,7 +283,7 @@ struct LibraryPage {
         return allowed.contains(row.count) ? row.count : 9
     }
 
-    private static func order(_ items: [Item], by sort: LibrarySort, seed: String) -> [Item] {
+    private static func order(_ items: [Item], by sort: LibrarySort, seed: String, scores: [String: Double]) -> [Item] {
         switch sort {
         case .random:
             var generator = SeededGenerator(seed: seed)
@@ -304,8 +308,14 @@ struct LibraryPage {
                 case (nil, nil): $0.offset < $1.offset
                 }
             }.map(\.element)
-        case .az, .best:
-            // Best known has no data yet, so every person is "without data" and the names decide.
+        case .best:
+            return items.sorted {
+                let a = scores[$0.card.name]
+                let b = scores[$1.card.name]
+                if a != b { return (a ?? -1) > (b ?? -1) }
+                return $0.card.name.localizedStandardCompare($1.card.name) == .orderedAscending
+            }
+        case .az:
             return items.sorted { $0.card.name.localizedStandardCompare($1.card.name) == .orderedAscending }
         }
     }

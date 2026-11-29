@@ -347,7 +347,8 @@ final class TrackStore {
                 if aheadLoads[recording.id] === ahead { aheadLoads[recording.id] = nil }
             }
             let meter = Task {
-                while !Task.isCancelled {
+                while !Task.isCancelled, generation == self.generation {
+                    guard tasks[recording.id]?.isCancelled == false else { return }
                     updateProgress(recording)
                     do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
                 }

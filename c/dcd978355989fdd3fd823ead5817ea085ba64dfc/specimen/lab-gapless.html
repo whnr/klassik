@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Playback Lab · Gapless experiment</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../tokens.css?v=52" />
+    <link rel="stylesheet" href="specimen.css?v=52" />
+    <script src="specimen.js?v=52"></script>
+  </head>
+  <body>
+    <!--
+      Proposed Lab controls reuse the shared grouped Form components.
+      Gapless metadata and lossless formats bypass detection, trimming and result storage.
+      Only complete cached headerless MP3 movements from one recording qualify.
+      Ambiguous edges retain every sample. Cuts retain the guard on each edge.
+      Results belong to cached tracks and parameter values, never the files or library.
+      Values below illustrate states; they are not iPhone measurements. This page plays no audio.
+    -->
+    <script>
+      K.start(() => {
+        const { el, form } = K;
+        const { group, value, toggle, menu, slider, button } = form;
+        const { scroll } = K.page({
+          tab: "library",
+          title: "Playback Lab",
+          back: { label: "Specimen", href: "index.html" },
+          grouped: true,
+        });
+        let enabled = false;
+        let scenario = "tagless";
+        let scanned = false;
+        let guardMilliseconds = 1;
+        const results = el("div");
+        const comparison = el("div");
+        const scenarios = {
+          tagless: "Headerless MP3",
+          ambiguous: "Ambiguous edge",
+          lame: "LAME / Xing",
+          id3: "ID3 iTunSMPB",
+          m4a: "M4A iTunSMPB",
+          lossless: "Lossless",
+          incomplete: "Incomplete file",
+        };
+        const paint = () => {
+          const bypass = ["lame", "id3", "m4a", "lossless"].includes(scenario);
+          const ready = enabled && !bypass && scenario !== "incomplete";
+          const detected = ready && scanned && scenario === "tagless";
+          const scan = button("Scan cached boundary", { disabled: !ready });
+          scan.addEventListener("click", () => {
+            scanned = true;
+            paint();
+          });
+          const gate = bypass
+            ? `Skipped: ${scenarios[scenario]}`
+            : !enabled
+              ? "Off"
+              : scenario === "incomplete"
+                ? "Waiting for complete files"
+                : "Eligible";
+          const state = bypass
+            ? "No detection, cut or stored result. Existing playback stays unchanged."
+            : ready && scanned
+              ? detected
+                ? `Illustrative result. The guard retains ${guardMilliseconds} ms on each edge.`
+                : "Ambiguous: keep everything. Room noise and real sound stay."
+              : "Enable the experiment and scan complete cached movements from one recording.";
+          results.replaceChildren(
+            group(
+              "Movement 3 → 4",
+              [
+                value("Gate", gate),
+                value("Detected tail", detected ? "24 ms" : "—"),
+                value("Detected head", detected ? "13 ms" : "—"),
+                value("Proposed tail cut", detected ? `${24 - guardMilliseconds} ms` : "0 ms"),
+                value("Proposed head cut", detected ? `${13 - guardMilliseconds} ms` : "0 ms"),
+                scan,
+              ],
+              state,
+            ),
+          );
+          const status = value("Playback", "Stopped");
+          const a = button("A · Play boundary without cut", { disabled: !ready || !scanned });
+          const b = button("B · Play boundary with proposed cut", { disabled: !detected });
+          for (const [control, label] of [
+            [a, "A · Without cut"],
+            [b, "B · Proposed cut"],
+          ]) {
+            control.addEventListener("click", () => {
+              status.querySelector(".trail").textContent = label;
+            });
+          }
+          comparison.replaceChildren(
+            group(
+              "Compare by ear",
+              [a, b, status],
+              "Replay the same boundary with equal gain. This specimen plays no audio.",
+            ),
+          );
+        };
+        scroll.append(
+          el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Playback Lab")),
+          group(
+            "Test case",
+            [
+              value("Recording", "Beethoven 5"),
+              value("Boundary", "Movement 3 → 4"),
+              menu("Specimen state", scenarios, scenario, (next) => {
+                scenario = next;
+                scanned = false;
+                paint();
+              }),
+            ],
+            "Proposed controls. All results are examples for review, not measurements.",
+          ),
+          group(
+            "Gapless experiment",
+            [
+              toggle("Enable padding experiment", enabled, (event) => {
+                enabled = event.target.checked;
+                scanned = false;
+                paint();
+              }),
+              slider("Threshold", { min: -100, max: -80, step: 1, value: -80, format: (v) => `${v} dBFS` }),
+              slider("Scan window", { min: 60, max: 100, step: 10, value: 80, format: (v) => `${v} ms` }),
+              slider("Retained guard", { min: 1, max: 5, step: 1, value: 1, format: (v) => `${v} ms` }),
+            ],
+            "Off by default. Only encoder padding qualifies. Intended pauses stay. Nothing changes the files or library.",
+          ),
+          results,
+          comparison,
+        );
+        for (const input of scroll.querySelectorAll('input[type="range"]')) {
+          input.addEventListener("input", () => {
+            if (input.getAttribute("aria-label") === "Retained guard") guardMilliseconds = Number(input.value);
+            scanned = false;
+            paint();
+          });
+        }
+        paint();
+      });
+    </script>
+  </body>
+</html>

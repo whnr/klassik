@@ -1346,8 +1346,7 @@ private struct NoteEditor: View {
 }
 
 /// The open note: its time, its text and its buttons. "Start here" and "End here" take the playing time, so they
-/// show only in the playing row; the listener scrubs to find the second. A new note starts at the playing time and
-/// has no "Start here".
+/// show only in the playing row; the listener scrubs to find the second. New and edited notes share this layout.
 private struct NoteDraftForm: View {
     @Environment(AppModel.self) private var model
     @Binding var draft: NoteDraft?
@@ -1358,7 +1357,6 @@ private struct NoteDraftForm: View {
     @FocusState private var isWriting: Bool
     @ScaledMetric(space: .xs) private var lineGap: CGFloat
     @ScaledMetric(space: .s) private var gap: CGFloat
-    @ScaledMetric(space: .l) private var actionGap: CGFloat
     @ScaledMetric(space: .xxs) private var fieldPadding: CGFloat
 
     var body: some View {
@@ -1380,15 +1378,9 @@ private struct NoteDraftForm: View {
                         .overlay(alignment: .bottom) { Divider().overlay(Palette.separator) }
                         .accessibilityIdentifier("note-field")
                 }
-                // Four buttons wrap onto lines of their own when the text is large.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: actionGap) {
-                        Spacer()
-                        actions(current)
-                    }
-                    VStack(alignment: .trailing, spacing: lineGap) {
-                        actions(current)
-                    }
+                // One row for new and edited notes: the marks lead, Cancel and Save trail. The labels never wrap.
+                HStack(spacing: gap) {
+                    actions(current)
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(Palette.tint)
@@ -1403,21 +1395,24 @@ private struct NoteDraftForm: View {
     }
 
     @ViewBuilder private func actions(_ current: NoteDraft) -> some View {
-        if canMark && current.editing != nil {
+        if canMark {
             Button("Start here") { draft?.start(at: elapsed()) }
                 .typeStyle(.subheadline)
+                .fixedSize()
                 .accessibilityIdentifier("start-note")
-        }
-        if canMark {
             Button("End here") { draft?.end(at: elapsed()) }
                 .typeStyle(.subheadline)
+                .fixedSize()
                 .accessibilityIdentifier("end-note")
         }
+        Spacer(minLength: 0)
         Button("Cancel") { draft = nil }
             .typeStyle(.subheadline)
+            .fixedSize()
             .accessibilityIdentifier("cancel-note")
         Button("Save", action: commit)
             .typeStyle(.headline)
+            .fixedSize()
             .accessibilityIdentifier("save-note")
     }
 

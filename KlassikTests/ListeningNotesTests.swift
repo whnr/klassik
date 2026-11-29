@@ -58,7 +58,7 @@ struct ListeningNotesTests {
     @Test func aRangeRunsFromCapCenterToCapCenter() {
         // A one-second range on an hour-long movement is under a point wide, and the caps keep it visible.
         let width = ListeningNotes.spanWidth(from: 100, to: 100.08)
-        #expect(width == Layout.noteSpan + 0.08)
+        #expect(abs(width - (Double(Layout.noteSpan) + 0.08)) < 0.0001)
         #expect(width > Layout.noteSpan)
     }
 

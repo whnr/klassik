@@ -1,0 +1,7 @@
+{
+  "sha": "c3c5e5b0771cf8cf8ed90271f6129980bfced86d",
+  "branch": "claude-download-retry",
+  "path": "claude-download-retry",
+  "subject": "[sz-rs30.1.168.10] Retry a download once after a lost connection",
+  "ts": 1795938915
+}

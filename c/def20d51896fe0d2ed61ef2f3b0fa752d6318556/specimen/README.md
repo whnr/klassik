@@ -17,10 +17,13 @@ The specimen is the design reference of Klassik: what is decided, in light, dark
 - `library.html`: the Library tab, drawn from a list of rows (`library.js`, `library.css`). `?rows=all` draws every row kind; `?rows=composers,albums` draws the kinds named. `?edit=1` opens the edit sheet on load; `?edit=row` opens the settings of the Composers row; `?edit=empty` adds a row with nothing to show. The edit sheet is `library-edit.js` and `library-edit.css`; its Filter level is the Search filter sheet (`filters.js`, `filters.css`). The specimen bar has Reset rows.
 - `work.html`: a work page. `?work=<composer>|<work>` picks another work.
 - `player.html`: a recording or album page. `?embed=player` is the player overlay. `?recording=<id>` or `?album=<id>` picks another.
+- Live note range approval: `player.html?playing=recording&overlay=open&note=create`. Use `note=edit` for editing. Scrub, then tap Start here or End here. The draft is a thin outline on the bar and updates before Save. Cancel restores the saved mark. Overlapping notes stack in lanes.
+- `notes.html`: the listening notes of the playing row (viewing, creating, editing) and the Undo toast, in English and German (`?lang=de`). `?state=toast` shows the toast above the tab bar, for approval. `notes.js` and `notes.css` hold the shared parts; the player page draws the same notes. The shared frame holds the toast for notes and Library links.
 - `chronology.html`: one composer among the contemporaries, and the overview (`?level=overview`).
 - `search.html`: Search and its Filters sheet, built on the shared frame. `?filters=example` opens it on three conditions, with the third marked and the Performers picker open. Scroll the sheet to see the picker stick under the header.
 - `person.html`: a composer or performer page. `?name=<artist name>`.
 - `settings.html`, `lookup.html`, `storage.html`, `server.html`, `rules.html`, `swipe.html`: Settings and its pages.
+- `lab-gapless.html`: proposed Playback Lab padding controls, pending Flo’s approval. Results illustrate states and play no audio.
 - `tokens.html`: the token sheet: every colour in the four themes, contrast, type scale, spacing, radius, size and motion.
 - `sheet.html`: the shared sheet frame at its two levels, and its rules. `sheet.css` and `sheet.js` hold the frame. `filters.js` and `filters.css` hold the filter sheet that Search and the Library edit sheet share.
 - `menu.html`: the page menu, one page per variant, drawn open. `?for=recording`, `album`, `work` or `player`; `?state=none`, `downloading`, `downloaded` or `offline`.

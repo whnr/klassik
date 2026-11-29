@@ -376,8 +376,8 @@
 
   // ---------- Drawing ----------
   const toast = (text) => {
-    document.querySelector(".lib-toast")?.remove();
-    const t = el("div", { class: "lib-toast t-subheadline", role: "status" }, text);
+    document.querySelector(".toast")?.remove();
+    const t = K.toast(text);
     document.body.append(t);
     setTimeout(() => t.remove(), 1600);
   };

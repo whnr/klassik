@@ -242,25 +242,33 @@ window.Filters = (() => {
       );
     }
     function kindSeg(onKind) {
-      const seg = el("div", { class: "seg" });
-      seg.draw = () =>
-        seg.replaceChildren(
-          ...Object.keys(KINDS).map((k) =>
-            el(
-              "button",
-              {
-                class: "t-footnote" + (k === fx.kind ? " on" : ""),
-                onclick: () => {
-                  fx.kind = k;
-                  seg.draw();
-                  onKind();
-                },
-              },
-              text(KINDS[k]),
-            ),
-          ),
-        );
-      seg.draw();
+      const seg = el("div", { class: "seg", role: "group", "aria-label": text("Filter type") });
+      const buttons = Object.keys(KINDS).map((k) =>
+        el(
+          "button",
+          {
+            class: "t-footnote" + (k === fx.kind ? " on" : ""),
+            "aria-pressed": String(k === fx.kind),
+            onclick: () => {
+              fx.kind = k;
+              for (const [i, button] of buttons.entries()) {
+                const selected = Object.keys(KINDS)[i] === k;
+                button.classList.toggle("on", selected);
+                button.setAttribute("aria-pressed", String(selected));
+              }
+              const button = buttons[Object.keys(KINDS).indexOf(k)];
+              seg.scrollTo({ left: button.offsetLeft - seg.offsetLeft, behavior: "instant" });
+              onKind();
+            },
+          },
+          text(KINDS[k]),
+        ),
+      );
+      seg.append(...buttons);
+      requestAnimationFrame(() => {
+        const selected = buttons[Object.keys(KINDS).indexOf(fx.kind)];
+        seg.scrollLeft = selected.offsetLeft - seg.offsetLeft;
+      });
       return seg;
     }
     function narrowField(onNarrow) {
@@ -296,12 +304,16 @@ window.Filters = (() => {
       fx.redraw = () => list.replaceChildren(...termRows(fx.marked));
       const narrow = narrowField(fx.redraw);
       fx.clearNarrow = narrow.reset;
+      const kindLabel = el("p", { class: "filter-kind t-body", "aria-live": "polite" });
+      const showKind = () => (kindLabel.textContent = text("Filter by") + ": " + text(KINDS[fx.kind]));
+      showKind();
       const seg = kindSeg(() => {
+        showKind();
         narrow.reset();
         fx.redraw();
       });
       fx.condsBox = condsBox;
-      return [condsBox, el("div", { class: "hs-stick" }, seg, narrow), list];
+      return [condsBox, el("div", { class: "hs-stick" }, seg, kindLabel, narrow), list];
     };
     // Redraws the paragraph and the term list after the conditions changed.
     fx.draw = () => {

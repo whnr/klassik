@@ -1489,8 +1489,23 @@ const K = (() => {
       el("button", { class: "row form-button" + (destructive ? " destructive" : ""), type: "button", disabled }, label),
   };
 
+  // The Undo banner and the Library's unopened links use one toast.
+  function toast(message, action) {
+    return el(
+      "div",
+      { class: "toast" },
+      el(
+        "div",
+        { class: "box t-subheadline", role: "status" },
+        el("span", { class: "message" }, message),
+        action ? el("button", { class: "action", onclick: action.onclick }, action.label) : null,
+      ),
+    );
+  }
+
   return {
     start,
+    toast,
     page,
     form,
     el,

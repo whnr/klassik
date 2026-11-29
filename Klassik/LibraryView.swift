@@ -292,10 +292,9 @@ private struct LibraryCardView: View {
                     .typeStyle(Layout.libraryName)
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(Layout.libraryNameLines)
-                Text(verbatim: card.fact)
+                fact
                     .typeStyle(Layout.libraryFact)
                     .foregroundStyle(Palette.textSecondary)
-                    .lineLimit(1)
             }
             .multilineTextAlignment(isFace && look == .faces ? .center : .leading)
             .padding(.top, Layout.libraryCaptionTop)
@@ -303,6 +302,15 @@ private struct LibraryCardView: View {
         .frame(maxWidth: .infinity, alignment: .top)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("library-card")
+    }
+
+    @ViewBuilder
+    private var fact: some View {
+        switch card.fact {
+        case .text(let text): Text(verbatim: text)
+        case .works(let count): Text("\(count) works")
+        case .recordings(let count): Text("\(count) recordings")
+        }
     }
 
     @ViewBuilder
@@ -344,6 +352,7 @@ private struct FaceImage: View {
                         .typeStyle(.footnote)
                         .foregroundStyle(Palette.textSecondary)
                         .frame(maxHeight: .infinity)
+                        .accessibilityHidden(true)
                 }
             }
             .clipShape(Circle())

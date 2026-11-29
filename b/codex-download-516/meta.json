@@ -1,7 +1,7 @@
 {
-  "sha": "e6f3109c9c14d936d09270f27dd6f1caef8c7caa",
+  "sha": "6190a868d495208218f60d077ed035bee688f692",
   "branch": "codex-download-516",
   "path": "codex-download-516",
-  "subject": "[sz-vx4x] Correct regression test setup",
-  "ts": 1795952801
+  "subject": "[sz-vx4x] Format the download regression fixture",
+  "ts": 1795952905
 }

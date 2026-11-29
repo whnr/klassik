@@ -1065,3 +1065,31 @@ h1[class] {
 :root.grouped .legend + .legend::before {
   left: calc(var(--space-l) + var(--space-s) + var(--space-m));
 }
+
+/* One contrasting pill for Undo and the specimen's unopened links. Content margins exclude the timeline. */
+.toast {
+  position: fixed;
+  z-index: 50;
+  left: var(--pad-left);
+  right: var(--pad-right);
+  /* The tab bar is 56 px tall (system chrome). Keep a gap above it. */
+  bottom: calc(max(env(safe-area-inset-bottom), var(--space-s)) + 56px + var(--space-m));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.toast .box {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+  padding: var(--space-m) var(--space-l);
+  border-radius: var(--radius-full);
+  background: var(--color-text-primary);
+  color: var(--color-background-page);
+}
+.toast .action {
+  color: inherit;
+  font-weight: var(--type-headline-weight);
+  white-space: nowrap;
+}

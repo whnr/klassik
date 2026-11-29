@@ -21,6 +21,16 @@
         }
       }
     },
+    "%@ / %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ / %@"
+          }
+        }
+      }
+    },
     "%@ of %@": {
       "localizations": {
         "de": {
@@ -1056,7 +1066,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hier enden"
+            "value": "Ende hier"
           }
         }
       }
@@ -4596,7 +4606,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hier beginnen"
+            "value": "Start hier"
           }
         }
       }

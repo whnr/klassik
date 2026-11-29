@@ -1,7 +1,7 @@
 {
-  "sha": "f22869f1a943ee2ae639de6beaf708eba4b1c79a",
+  "sha": "dfedff71ffcfb3fcedb34014b02dcf351910b004",
   "branch": "main",
   "path": "main",
-  "subject": "Merge pull request #284 from whnr/codex-best-known",
-  "ts": 1795896023
+  "subject": "Draw listening notes and the Undo toast in the specimen (#272)",
+  "ts": 1795921035
 }

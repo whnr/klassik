@@ -15,7 +15,7 @@ struct LibraryPage {
     struct Card: Identifiable {
         enum Fact: Hashable {
             case text(String)
-            // SwiftUI must resolve the plural before it expands the text for localization checks.
+            // Keep the quantity for catalog plural selection when the view draws it.
             case works(Int)
             case recordings(Int)
         }

@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 import Observation
 import Synchronization
@@ -145,6 +146,16 @@ final class Localization: @unchecked Sendable {
         return String(localized: key, bundle: bundle(for: language), locale: locale(for: language))
     }
 
+    /// Bundle debugging doubles plural format markers before resolution. Resolve the catalog quantity first,
+    /// then double the complete text, so the debug language retains the catalog's plural rules and word order.
+    func quantity(_ key: String, count: Int, in language: AppLanguage? = nil, doubled: Bool? = nil) -> String {
+        let language = language ?? self.language
+        let catalogBundle = CFBundleCreate(nil, bundle(for: language).bundleURL as CFURL)!
+        let format = CFBundleCopyLocalizedString(catalogBundle, key as CFString, nil, nil)!
+        let text = String(format: format as String, locale: locale(for: language), arguments: [Int64(count)])
+        return (doubled ?? defaults.bool(forKey: "NSDoubleLocalizedStrings")) ? "\(text) \(text)" : text
+    }
+
     /// A text of the engine library, which holds no catalog, in the app language. A text that the catalog lacks stays.
     func translated(_ english: String) -> String {
         let http = "The server answered with HTTP "
@@ -168,6 +179,11 @@ final class Localization: @unchecked Sendable {
 // swift-format-ignore: AlwaysUseLowerCamelCase
 func L(_ key: String.LocalizationValue) -> String {
     Localization.shared.string(key)
+}
+
+// swift-format-ignore: AlwaysUseLowerCamelCase
+func L(_ key: String, count: Int) -> String {
+    Localization.shared.quantity(key, count: count)
 }
 
 // MARK: Formats of the app language

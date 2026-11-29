@@ -151,26 +151,6 @@
         }
       }
     },
-    "1 recording": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 Aufnahme"
-          }
-        }
-      }
-    },
-    "1 work": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 Werk"
-          }
-        }
-      }
-    },
     "A composer page lists a work with no complete recording under Partial works. Favourite works, listening notes, recent searches and the changes that wait stay on this iPhone, for this server and user. Sign-out keeps them.": {
       "localizations": {
         "de": {
@@ -2671,16 +2651,6 @@
         }
       }
     },
-    "recordings": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aufnahmen"
-          }
-        }
-      }
-    },
     "Recordings A to Z": {
       "localizations": {
         "de": {
@@ -3792,16 +3762,6 @@
       }
     },
     "Works": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Werke"
-          }
-        }
-      }
-    },
-    "works": {
       "localizations": {
         "de": {
           "stringUnit": {

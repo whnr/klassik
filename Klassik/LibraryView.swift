@@ -156,10 +156,9 @@ private struct LibrarySectionView: View {
                 .padding(.trailing, edges.trailing)
                 .padding(.bottom, Layout.libraryStripBottom)
             } else {
-                // The cards align at the top. A lazy stack builds only the cards near the screen: the texts of a card
-                // far beyond the edge are no screen text for the UI tests.
+                // Every caption contributes to the strip height, including cards outside the viewport.
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: Layout.libraryStripGap) {
+                    HStack(alignment: .top, spacing: Layout.libraryStripGap) {
                         ForEach(section.cards) {
                             LibraryCardView(card: $0, look: section.look, width: Self.width(of: section.look))
                         }
@@ -288,6 +287,7 @@ private struct LibraryCardView: View {
         VStack(alignment: isFace && look == .faces ? .center : .leading, spacing: 0) {
             picture
                 .aspectRatio(1, contentMode: .fit)
+                .frame(width: width, height: width)
             VStack(alignment: isFace && look == .faces ? .center : .leading, spacing: 0) {
                 Text(verbatim: Hyphenation.soften(card.name, locale: Localization.shared.locale))
                     .typeStyle(Layout.libraryName)
@@ -302,6 +302,7 @@ private struct LibraryCardView: View {
             .padding(.top, Layout.libraryCaptionTop)
         }
         .frame(maxWidth: .infinity, alignment: .top)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("library-card")
     }
@@ -310,10 +311,8 @@ private struct LibraryCardView: View {
     private var fact: some View {
         switch card.fact {
         case .text(let text): Text(verbatim: text)
-        // Plain keys, not plural variations: a doubled catalog string keeps a plural unresolved ("#@value@").
-        case .works(let count): Text(verbatim: count == 1 ? L("1 work") : "\(count.localized()) \(L("works"))")
-        case .recordings(let count):
-            Text(verbatim: count == 1 ? L("1 recording") : "\(count.localized()) \(L("recordings"))")
+        case .works(let count): Text(verbatim: L("%lld works", count: count))
+        case .recordings(let count): Text(verbatim: L("%lld recordings", count: count))
         }
     }
 

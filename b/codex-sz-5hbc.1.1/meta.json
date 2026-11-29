@@ -1,7 +1,7 @@
 {
-  "sha": "d27f1c79933d37df7a66b67d11f7177f46b2a830",
+  "sha": "9cd13e38a6c2beeeab7a8a9b64be0f2fab3fe039",
   "branch": "codex-sz-5hbc.1.1",
   "path": "codex-sz-5hbc.1.1",
-  "subject": "[sz-5hbc.1] Resolve counts before debug expansion",
-  "ts": 1795973894
+  "subject": "[sz-5hbc.1.1] Read undoubled catalog quantities",
+  "ts": 1795989823
 }

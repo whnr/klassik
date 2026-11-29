@@ -121,12 +121,14 @@ struct TimelineBarView: View {
                 topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: Radius.xs, topTrailingRadius: top)
     }
 
-    /// Two lines: the movement, then the time. No separator.
+    /// Two lines keep the movement above its elapsed time and total duration.
     private func label(_ place: TimelineBar.Place) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let durations = model.playback.segments
+        let duration = durations.indices.contains(place.movement) ? durations[place.movement] : 0
+        return VStack(alignment: .leading, spacing: 0) {
             Text(title(of: place.movement))
                 .foregroundStyle(Palette.textPrimary)
-            Text(PlaybackProgress.time(place.seconds))
+            Text("\(PlaybackProgress.time(place.seconds)) / \(PlaybackProgress.time(duration))")
                 .foregroundStyle(Palette.textSecondary)
         }
         .typeStyle(.body)

@@ -1,7 +1,7 @@
 {
-  "sha": "6190a868d495208218f60d077ed035bee688f692",
+  "sha": "c1070e8aa1a2cbb4e421b600a7b63f25ec261c0f",
   "branch": "codex-download-516",
   "path": "codex-download-516",
-  "subject": "[sz-vx4x] Format the download regression fixture",
-  "ts": 1795952905
+  "subject": "[sz-vx4x] Stop progress with its download task",
+  "ts": 1795953583
 }

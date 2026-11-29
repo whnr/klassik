@@ -6,6 +6,7 @@ import Foundation
 final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     static let shared = BackgroundDownloads()
 
+    let progress = DownloadProgress()
     private let lock = NSLock()
     /// Every download that waits for a task. Recordings that share a track join the same task.
     private var waiters: [Int: [(id: UUID, continuation: CheckedContinuation<URL, any Error>)]] = [:]
@@ -98,7 +99,7 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
 
     private func stagedFile(_ songID: String) -> URL? {
         let file = staging.appending(path: songID)
-        return FileManager.default.fileExists(atPath: file.path()) ? file : nil
+        return FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) ? file : nil
     }
 
     func finish(_ task: URLSessionTask, error: (any Error)?) {
@@ -106,6 +107,7 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
         let joined = waiters.removeValue(forKey: task.taskIdentifier) ?? []
         let status = refused.removeValue(forKey: task.taskIdentifier)
         lock.unlock()
+        if let id = task.taskDescription { progress.remove(id) }
         guard !joined.isEmpty else { return }
         let staged = task.taskDescription.flatMap(stagedFile)
         // Each download moves its file away, so every waiter after the first gets its own copy. All copies exist
@@ -137,6 +139,14 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
     }
 
     // MARK: URLSessionDownloadDelegate
+
+    func urlSession(
+        _ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64
+    ) {
+        guard let id = downloadTask.taskDescription else { return }
+        progress.update(id, received: totalBytesWritten, expected: totalBytesExpectedToWrite)
+    }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         let status = (downloadTask.response as? HTTPURLResponse)?.statusCode

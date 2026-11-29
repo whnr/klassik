@@ -71,10 +71,16 @@ final class AppModel {
         #if DEBUG
             tracks =
                 SlowMusic.isOn
-                ? TrackStore(transport: SlowMusic.transport, background: Self.backgroundLoad)
-                : TrackStore(background: Self.backgroundLoad)
+                ? TrackStore(
+                    transport: SlowMusic.transport, background: Self.backgroundLoad,
+                    backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
+                : TrackStore(
+                    background: Self.backgroundLoad,
+                    backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
         #else
-            tracks = TrackStore(background: Self.backgroundLoad)
+            tracks = TrackStore(
+                background: Self.backgroundLoad,
+                backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
         #endif
         albumCovers = AlbumCovers(store: ImageStore.albumArt)
         playback = PlaybackSession(engine: GaplessEngine.forApp(tracks: tracks), store: tracks)

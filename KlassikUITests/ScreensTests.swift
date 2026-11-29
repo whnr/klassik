@@ -2142,9 +2142,8 @@ final class PlaybackScreens: ScreensTestCase {
         position.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
         let start = Self.seconds(position.value as? String ?? "")
         for _ in 0..<4 where !app.buttons["start-note"].isHittable { scroll(by: 120) }
-        guard position.exists, position.isHittable, app.buttons["start-note"].isHittable, app.buttons["end-note"].isHittable else {
-            return false
-        }
+        let buttons = ["start-note", "end-note"].map { app.buttons[$0] }
+        guard position.exists, position.isHittable, buttons.allSatisfy(\.isHittable) else { return false }
         app.buttons["start-note"].tap()
         for step in 1...90 {
             position.coordinate(withNormalizedOffset: CGVector(dx: 0.05 + 0.01 * Double(step), dy: 0.5)).tap()

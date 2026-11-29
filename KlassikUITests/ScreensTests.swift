@@ -2130,25 +2130,25 @@ final class PlaybackScreens: ScreensTestCase {
     /// The movement lasts a few seconds, so the walk scrubs along the bar until the shown second is the next one.
     @MainActor
     func markOneSecond(_ app: XCUIApplication, _ position: XCUIElement) -> Bool {
-        // The keyboard covers the buttons while the bar shows, and the bar leaves the screen when the page scrolls
-        // far enough to show the buttons. A short drag on the page, below the bar, shows both.
-        func scroll(by points: CGFloat) {
-            let height = app.frame.height
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6 - points / height))
-            from.press(forDuration: 0.05, thenDragTo: to)
+        // The keyboard covers the buttons while the bar shows, and the bar leaves the screen when the page scrolls to
+        // the buttons. So the walk seeks first, then taps a button, then scrolls back to the bar for the next seek.
+        func bringBar() {
+            for _ in 0..<14 {
+                if position.exists, position.frame.minY > app.frame.height * 0.15, position.isHittable { return }
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+                let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                from.press(forDuration: 0.05, thenDragTo: to)
+            }
         }
-        for _ in 0..<4 where !position.exists || !position.isHittable { scroll(by: -120) }
+        bringBar()
         position.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
         let start = Self.seconds(position.value as? String ?? "")
-        for _ in 0..<4 where !app.buttons["start-note"].isHittable { scroll(by: 120) }
-        let buttons = ["start-note", "end-note"].map { app.buttons[$0] }
-        guard position.exists, position.isHittable, buttons.allSatisfy(\.isHittable) else { return false }
-        app.buttons["start-note"].tap()
+        reveal(app.buttons["start-note"], in: app).tap()
+        bringBar()
         for step in 1...90 {
             position.coordinate(withNormalizedOffset: CGVector(dx: 0.05 + 0.01 * Double(step), dy: 0.5)).tap()
             if eventually(timeout: 1, { Self.seconds(position.value as? String ?? "") == start + 1 }) {
-                app.buttons["end-note"].tap()
+                reveal(app.buttons["end-note"], in: app).tap()
                 return true
             }
         }

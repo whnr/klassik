@@ -26,7 +26,6 @@ from pathlib import Path
 DESIGN = Path(__file__).resolve().parents[1]
 PAGES = (
     "index.html",
-    "lab-gapless.html",
     "library.html",
     "library.html?rows=all",
     "library.html?edit=1",

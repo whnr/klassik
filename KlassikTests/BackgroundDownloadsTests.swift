@@ -7,7 +7,8 @@ struct BackgroundDownloadsTests {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
 
     func makeDownloads() -> BackgroundDownloads {
-        BackgroundDownloads(identifier: "test.\(UUID().uuidString)", staging: root.appending(path: "incoming"))
+        BackgroundDownloads(
+            identifier: "test.\(UUID().uuidString)", staging: root.appending(path: "Application Support/incoming"))
     }
 
     /// A task that never runs: the tests drive the delegate by hand.
@@ -132,6 +133,27 @@ struct BackgroundDownloadsTests {
         downloads.finish(task, error: nil)
         let file = try await downloads.load("a", from: URL(string: "https://music.example.org/a")!)
         #expect(try String(contentsOf: file, encoding: .utf8) == "bytes")
+    }
+
+    @Test func byteCountsFollowDelegateDeliveryAndClearOnFailure() {
+        let downloads = makeDownloads()
+        let task = makeTask("a")
+        downloads.urlSession(
+            .shared, downloadTask: task, didWriteData: 50, totalBytesWritten: 50, totalBytesExpectedToWrite: 100)
+        #expect(downloads.progress.snapshot("a")?.received == 50)
+        #expect(downloads.progress.snapshot("a")?.expected == 100)
+        downloads.finish(task, error: URLError(.networkConnectionLost))
+        #expect(downloads.progress.snapshot("a") == nil)
+    }
+
+    @Test func foregroundCountsUseTheSongIDAndKeepUnknownLengthsUnknown() {
+        let counts = DownloadProgress(songID: "a")
+        let task = makeTask("other")
+        counts.urlSession(
+            .shared, downloadTask: task, didWriteData: 50, totalBytesWritten: 50, totalBytesExpectedToWrite: -1)
+        #expect(counts.snapshot("a")?.received == 50)
+        #expect(counts.snapshot("a")?.expected == nil)
+        #expect(counts.snapshot("other") == nil)
     }
 
     @Test func completionHandlerRunsOnceWhenTheSessionHasDeliveredItsEvents() async throws {

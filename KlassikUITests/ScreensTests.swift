@@ -1876,7 +1876,14 @@ final class PlaybackScreens: ScreensTestCase {
         let end = position.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
         beginning.press(forDuration: 0.1, thenDragTo: end)
         XCTAssertTrue(field.exists, "A scrub closed the note")
-        reveal(app.buttons["end-note"], in: app).tap()
+        XCTAssertTrue(app.buttons["start-note"].exists, "A new note has no Start here")
+        let marks = reveal(app.buttons["end-note"], in: app)
+        // Start, End, Cancel and Save share one row.
+        for id in ["start-note", "cancel-note", "save-note"] {
+            XCTAssertEqual(
+                app.buttons[id].frame.midY, marks.frame.midY, accuracy: 2, "\(id) is not in the row of End here")
+        }
+        marks.tap()
         let time = app.staticTexts["note-draft-time"]
         XCTAssertTrue(eventually(timeout: 5) { time.label.contains("–") }, "End here made no span: \(time.label)")
         let spanStart = Self.seconds(String(time.label.split(separator: "–")[0]))
@@ -2000,6 +2007,9 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertEqual(field.value as? String, "Theme")
         XCTAssertTrue(app.buttons["start-note"].exists, "The open note has no Start here")
         XCTAssertTrue(app.buttons["end-note"].exists, "The open note has no End here")
+        XCTAssertEqual(
+            app.buttons["start-note"].frame.midY, app.buttons["save-note"].frame.midY, accuracy: 2,
+            "Start here and Save are not in one row")
         field.tap()
         field.typeText(" in the violins")
         reveal(app.buttons["save-note"], in: app).tap()
@@ -2048,10 +2058,12 @@ final class PlaybackScreens: ScreensTestCase {
         }
         XCTAssertTrue(app.buttons["note-text"].firstMatch.waitForNonExistence(timeout: 10), "Delete kept a note")
         undo.tap()
+        // The banner times out six seconds after the last delete. Read it before the slow wait for the note.
+        let stayed = undo.exists
         XCTAssertTrue(
             eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 1 },
             "The first Undo did not bring back one note")
-        XCTAssertTrue(undo.exists, "The banner went after one Undo of two")
+        XCTAssertTrue(stayed, "The banner went after one Undo of two")
         undo.tap()
         XCTAssertTrue(
             eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 2 },
@@ -2321,9 +2333,11 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertFalse(menuItem(app, "Tags and Grouping").exists, "The work menu offers the tags")
         XCTAssertEqual(menuItem(app, "Play Next").label, "Play Next", "The work menu names the top recording")
         snap(app, "05k-work-menu")
-        closeMenu(app)
+        closeMenuOnEmptyPage(app)
         // A press while the work menu still fades out opens nothing, so the row waits for the menu to be gone.
         XCTAssertTrue(eventually(timeout: 5) { !queue.exists }, "The work menu stays open")
+        // The menu also counts as gone when the close tap reached a row and opened its page.
+        XCTAssertTrue(app.buttons["play-work"].exists, "Closing the work menu left the work page")
 
         let row = app.buttons.matching(identifier: "recording").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
@@ -2341,7 +2355,7 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(pageMenuItem(app, "Play Next").exists, "The recording menu has no Play Next")
         expectOrder(app, ["Play Next", "Add to Queue", "Download", "Tags and Grouping"], "recording menu")
         snap(app, "05m-recording-menu")
-        closeMenu(app)
+        closeMenuOnEmptyPage(app)
         back(app, times: 3)
 
         openClassicalAlbums(app)
@@ -3440,6 +3454,14 @@ class ScreensTestCase: XCTestCase {
     @MainActor
     func closeMenu(_ app: XCUIApplication) {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+    }
+
+    /// Closes an open menu with a tap on the empty page below the rows. A tap at the side of the list reaches the
+    /// row there when the menu is already gone, and opens its page. The top bar holds the menu itself.
+    @MainActor
+    func closeMenuOnEmptyPage(_ app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
     }
 

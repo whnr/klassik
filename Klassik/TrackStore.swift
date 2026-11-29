@@ -541,10 +541,10 @@ final class TrackStore {
                 if cancelled || error is SubsonicError || (error as? URLError)?.code == .cancelled { throw error }
                 DownloadFailure.record(error, song: song.id)
                 session.failed = true
-                temporary = try await load(song, client)
+                temporary = try await reload(song, client)
             }
         } else {
-            temporary = try await load(song, client)
+            temporary = try await reload(song, client)
         }
         defer { try? FileManager.default.removeItem(at: temporary) }
         try Task.checkCancellation()
@@ -554,8 +554,24 @@ final class TrackStore {
         try FileManager.default.moveItem(at: temporary, to: target)
     }
 
+    /// Loads a track in the app's session. A lost connection (-1005) usually means a pooled connection that the
+    /// network dropped while it idled; one more attempt opens a new one.
+    private func reload(_ song: Song, _ client: any ServerPort) async throws -> URL {
+        do {
+            return try await load(song, client)
+        } catch let error as URLError where error.code == .networkConnectionLost {
+            try Task.checkCancellation()
+            DownloadFailure.record(error, song: song.id)
+            return try await load(song, client)
+        }
+    }
+
     private static let stream: Fetch = { song, client in
-        let (temporary, response) = try await URLSession.shared.download(from: client.streamURL(songID: song.id))
+        // Not `URLSession.shared`: its pool can hold the dead connection of an earlier lost network for as long as
+        // the app runs, so every retry would fail again until a relaunch.
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        let (temporary, response) = try await session.download(from: client.streamURL(songID: song.id))
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw SubsonicError.http(status: http.statusCode)
         }

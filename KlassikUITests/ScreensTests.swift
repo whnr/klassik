@@ -2321,9 +2321,11 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertFalse(menuItem(app, "Tags and Grouping").exists, "The work menu offers the tags")
         XCTAssertEqual(menuItem(app, "Play Next").label, "Play Next", "The work menu names the top recording")
         snap(app, "05k-work-menu")
-        closeMenu(app)
+        closeMenuAboveContent(app)
         // A press while the work menu still fades out opens nothing, so the row waits for the menu to be gone.
         XCTAssertTrue(eventually(timeout: 5) { !queue.exists }, "The work menu stays open")
+        // The menu also counts as gone when the close tap reached a row and opened its page.
+        XCTAssertTrue(app.buttons["play-work"].exists, "Closing the work menu left the work page")
 
         let row = app.buttons.matching(identifier: "recording").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
@@ -2341,7 +2343,7 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(pageMenuItem(app, "Play Next").exists, "The recording menu has no Play Next")
         expectOrder(app, ["Play Next", "Add to Queue", "Download", "Tags and Grouping"], "recording menu")
         snap(app, "05m-recording-menu")
-        closeMenu(app)
+        closeMenuAboveContent(app)
         back(app, times: 3)
 
         openClassicalAlbums(app)
@@ -3440,6 +3442,14 @@ class ScreensTestCase: XCTestCase {
     @MainActor
     func closeMenu(_ app: XCUIApplication) {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+    }
+
+    /// Closes an open menu with a tap on the bar above the page. A tap at the side of the list reaches the row there
+    /// when the menu is already gone, and opens its page.
+    @MainActor
+    func closeMenuAboveContent(_ app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
     }
 

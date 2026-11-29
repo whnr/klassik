@@ -1258,10 +1258,10 @@ const K = (() => {
     };
     const show = (y, t) => {
       const s = current().songs[t.index];
-      // Two lines, the movement above its time: no separator.
+      // Two lines keep the movement above its elapsed time and total duration.
       chrome.scrubLabel.replaceChildren(
         el("span", {}, movementTitle(s, s.works?.[0]?.name)),
-        el("span", { class: "at nums" }, time(t.pos)),
+        el("span", { class: "at nums" }, `${time(t.pos)} / ${time(s.duration)}`),
       );
       // The label follows the finger but stays whole on screen: from the top of the timeline down to the tab bar.
       const half = chrome.scrubLabel.offsetHeight / 2,
@@ -1469,8 +1469,23 @@ const K = (() => {
       el("button", { class: "row form-button" + (destructive ? " destructive" : ""), type: "button", disabled }, label),
   };
 
+  // The Undo banner and the Library's unopened links use one toast.
+  function toast(message, action) {
+    return el(
+      "div",
+      { class: "toast" },
+      el(
+        "div",
+        { class: "box t-subheadline", role: "status" },
+        el("span", { class: "message" }, message),
+        action ? el("button", { class: "action", onclick: action.onclick }, action.label) : null,
+      ),
+    );
+  }
+
   return {
     start,
+    toast,
     page,
     form,
     el,

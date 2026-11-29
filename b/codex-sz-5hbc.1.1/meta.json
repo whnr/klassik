@@ -1,7 +1,7 @@
 {
-  "sha": "1c93dd908e1fb6aeab68a0eb25e26c16ee8cf8aa",
+  "sha": "5afcf6533ffdee9dc3e54775323c8d244e51c1c9",
   "branch": "codex-sz-5hbc.1.1",
   "path": "codex-sz-5hbc.1.1",
-  "subject": "[sz-5hbc.1] Skip text outside the screen",
-  "ts": 1795954966
+  "subject": "[sz-5hbc.1] Keep plural counts and square faces",
+  "ts": 1795971371
 }

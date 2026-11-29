@@ -1,7 +1,7 @@
 {
-  "sha": "9cd13e38a6c2beeeab7a8a9b64be0f2fab3fe039",
+  "sha": "c9fbd1eb8b2d337ce40647d3201d7ce726354fde",
   "branch": "codex-sz-5hbc.1.1",
   "path": "codex-sz-5hbc.1.1",
-  "subject": "[sz-5hbc.1.1] Read undoubled catalog quantities",
-  "ts": 1795989823
+  "subject": "[sz-5hbc.1.1] Resolve raw debug plural forms",
+  "ts": 1795992855
 }

@@ -40,7 +40,8 @@ struct ITunesSMPBTests {
 
     @Test func readsUTF16Comment() {
         let units = Array(("iTunSMPB\0" + Self.text).utf16)
-        let bytes = [UInt8(0xFF), 0xFE] + units.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
+        var bytes: [UInt8] = [0xFF, 0xFE]
+        for unit in units { bytes += [UInt8(unit & 0xFF), UInt8(unit >> 8)] }
         let body: [UInt8] = [1] + Array("eng".utf8) + bytes
         #expect(ITunesSMPB.parse(tag: Self.tag(frame: "COMM", body: body))?.count == 134_029)
     }

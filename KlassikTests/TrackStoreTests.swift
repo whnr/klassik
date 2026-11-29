@@ -1,6 +1,6 @@
 import Foundation
-import Testing
 import KlassikEngine
+import Testing
 
 @testable import Klassik
 
@@ -55,7 +55,7 @@ struct TrackStoreTests {
         let handle = try FileHandle(forWritingTo: file)
         defer { try? handle.close() }
         try handle.truncate(atOffset: UInt64(bytes))
-        try FileManager.default.setAttributes([.modificationDate: Date.now - age], ofItemAtPath: file.path())
+        try FileManager.default.setAttributes([.modificationDate: Date.now - age], ofItemAtPath: file.path(percentEncoded: false))
     }
 
     func exists(_ id: String, in folder: String) -> Bool {

@@ -2130,22 +2130,26 @@ final class PlaybackScreens: ScreensTestCase {
     /// The movement lasts a few seconds, so the walk scrubs along the bar until the shown second is the next one.
     @MainActor
     func markOneSecond(_ app: XCUIApplication, _ position: XCUIElement) -> Bool {
-        // The page scrolls to a button and may take the bar off the screen, so each tap brings its target back.
-        func tap(_ element: XCUIElement, at dx: Double? = nil) {
-            if !element.isHittable { reveal(element, in: app) }
-            if let dx {
-                element.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: 0.5)).tap()
-            } else {
-                element.tap()
-            }
+        // The keyboard covers the buttons while the bar shows, and the bar leaves the screen when the page scrolls
+        // far enough to show the buttons. A short drag on the page, below the bar, shows both.
+        func scroll(by points: CGFloat) {
+            let height = app.frame.height
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6 - points / height))
+            from.press(forDuration: 0.05, thenDragTo: to)
         }
-        tap(position, at: 0.05)
+        for _ in 0..<4 where !position.exists || !position.isHittable { scroll(by: -120) }
+        position.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
         let start = Self.seconds(position.value as? String ?? "")
-        tap(app.buttons["start-note"])
+        for _ in 0..<4 where !app.buttons["start-note"].isHittable { scroll(by: 120) }
+        guard position.exists, position.isHittable, app.buttons["start-note"].isHittable, app.buttons["end-note"].isHittable else {
+            return false
+        }
+        app.buttons["start-note"].tap()
         for step in 1...90 {
-            tap(position, at: 0.05 + 0.01 * Double(step))
+            position.coordinate(withNormalizedOffset: CGVector(dx: 0.05 + 0.01 * Double(step), dy: 0.5)).tap()
             if eventually(timeout: 1, { Self.seconds(position.value as? String ?? "") == start + 1 }) {
-                tap(app.buttons["end-note"])
+                app.buttons["end-note"].tap()
                 return true
             }
         }

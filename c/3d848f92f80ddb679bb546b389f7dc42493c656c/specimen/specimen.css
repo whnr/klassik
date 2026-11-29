@@ -1066,20 +1066,6 @@ h1[class] {
   left: calc(var(--space-l) + var(--space-s) + var(--space-m));
 }
 
-.section-head.fold {
-  width: 100%;
-  text-align: left;
-  color: inherit;
-  font: inherit;
-}
-.section-head.fold::after {
-  content: "\25BE";
-  color: var(--color-text-secondary);
-}
-.section-head.fold[aria-expanded="false"]::after {
-  content: "\25B8";
-}
-
 /* One contrasting pill for Undo and the specimen's unopened links. Content margins exclude the timeline. */
 .toast {
   position: fixed;

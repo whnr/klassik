@@ -69,29 +69,17 @@
   white-space: nowrap;
   padding: 0 2px;
 }
-.hsheet .seg {
-  overflow-x: auto;
-  padding: var(--space-xs);
-  gap: var(--space-xs);
-}
-.hsheet .seg button {
-  flex: none;
-  padding: var(--space-m);
-}
 .seg button.on {
   background: var(--color-background-row);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
   font-weight: 600;
-}
-.filter-kind {
-  margin-bottom: var(--space-xs);
 }
 .narrow {
   display: flex;
   align-items: center;
   gap: var(--space-s);
   min-height: 36px;
-  padding: var(--space-xs) var(--space-m);
+  padding: 0 var(--space-m);
   border-radius: 10px;
   background: var(--color-fill-quiet);
   margin-bottom: var(--space-s);
@@ -111,7 +99,7 @@
   border: 0;
   outline: 0;
   background: transparent;
-  font-size: max(16px, var(--type-body-size));
+  font-size: 16px;
 }
 .narrow input::placeholder {
   color: var(--color-text-secondary);

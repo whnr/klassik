@@ -617,26 +617,6 @@ const K = (() => {
     });
   }
 
-  // Search and list pages use the same counted, collapsible result section.
-  function resultSection(title, n, rows, inset = null, { folded = false, onFold = () => {} } = {}) {
-    const list = el("div", { class: "list", hidden: folded, style: inset ? "--sep-inset: " + inset : null }, ...rows);
-    const head = el(
-      "button",
-      {
-        class: "section-head t-footnote fold",
-        "aria-expanded": String(!folded),
-        onclick: () => {
-          list.hidden = !list.hidden;
-          head.setAttribute("aria-expanded", String(!list.hidden));
-          onFold(list.hidden);
-        },
-      },
-      el("span", {}, title),
-      el("span", { class: "count" }, "(" + n + ")"),
-    );
-    return el("section", { class: "section" }, head, list);
-  }
-
   // ---------- Names ----------
   // A surname comes from the artist's sort name; without a sort name, the full name shows.
   function surname(name) {
@@ -1278,10 +1258,10 @@ const K = (() => {
     };
     const show = (y, t) => {
       const s = current().songs[t.index];
-      // Two lines, the movement above its time: no separator.
+      // Two lines keep the movement above its elapsed time and total duration.
       chrome.scrubLabel.replaceChildren(
         el("span", {}, movementTitle(s, s.works?.[0]?.name)),
-        el("span", { class: "at nums" }, time(t.pos)),
+        el("span", { class: "at nums" }, `${time(t.pos)} / ${time(s.duration)}`),
       );
       // The label follows the finger but stays whole on screen: from the top of the timeline down to the tab bar.
       const half = chrome.scrubLabel.offsetHeight / 2,
@@ -1521,7 +1501,6 @@ const K = (() => {
     coverImage,
     coverColour,
     surname,
-    resultSection,
     M,
     P,
     current,

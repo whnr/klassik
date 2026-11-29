@@ -1,7 +1,7 @@
 {
-  "sha": "c9fbd1eb8b2d337ce40647d3201d7ce726354fde",
+  "sha": "3d848f92f80ddb679bb546b389f7dc42493c656c",
   "branch": "codex-sz-5hbc.1.1",
   "path": "codex-sz-5hbc.1.1",
-  "subject": "[sz-5hbc.1.1] Resolve raw debug plural forms",
-  "ts": 1795992855
+  "subject": "[sz-5hbc.1.1] Format quantity selection",
+  "ts": 1795992949
 }

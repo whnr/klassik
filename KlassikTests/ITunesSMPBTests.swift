@@ -1,0 +1,103 @@
+import Foundation
+import Testing
+
+@testable import KlassikEngine
+
+struct ITunesSMPBTests {
+    static let text = " 00000000 00000240 000002F3 0000000000020B8D 00000000 00000000"
+
+    /// An ID3v2.4 tag with one frame. `body` is the frame content after the 10-byte frame header.
+    static func tag(frame id: String, body: [UInt8], version: UInt8 = 4) -> [UInt8] {
+        let size = body.count
+        let frameSize: [UInt8] =
+            version == 4
+            ? [21, 14, 7, 0].map { UInt8(size >> $0 & 0x7F) }
+            : [24, 16, 8, 0].map { UInt8(size >> $0 & 0xFF) }
+        let frame = Array(id.utf8) + frameSize + [0, 0] + body
+        let total = frame.count
+        let syncsafe = [21, 14, 7, 0].map { UInt8(total >> $0 & 0x7F) }
+        return [0x49, 0x44, 0x33, version, 0, 0] + syncsafe + frame
+    }
+
+    static func comment(encoding: UInt8 = 3, text: String = text) -> [UInt8] {
+        [encoding] + Array("eng".utf8) + Array("iTunSMPB".utf8) + [0] + Array(text.utf8)
+    }
+
+    @Test func readsCommentFrame() {
+        let tag = Self.tag(frame: "COMM", body: Self.comment())
+        #expect(ITunesSMPB.parse(tag: tag) == ITunesSMPB(delay: 576, padding: 755, count: 134_029))
+    }
+
+    @Test func readsCommentFrameOfVersion23() {
+        let tag = Self.tag(frame: "COMM", body: Self.comment(encoding: 0), version: 3)
+        #expect(ITunesSMPB.parse(tag: tag)?.delay == 576)
+    }
+
+    @Test func readsUserTextFrame() {
+        let body: [UInt8] = [3] + Array("iTunSMPB".utf8) + [0] + Array(Self.text.utf8)
+        #expect(ITunesSMPB.parse(tag: Self.tag(frame: "TXXX", body: body))?.padding == 755)
+    }
+
+    @Test func readsUTF16Comment() {
+        let units = Array(("iTunSMPB\0" + Self.text).utf16)
+        let bytes = [UInt8(0xFF), 0xFE] + units.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
+        let body: [UInt8] = [1] + Array("eng".utf8) + bytes
+        #expect(ITunesSMPB.parse(tag: Self.tag(frame: "COMM", body: body))?.count == 134_029)
+    }
+
+    @Test func ignoresOtherComment() {
+        let other: [UInt8] = [3] + Array("eng".utf8) + [0] + Array("hello".utf8)
+        #expect(ITunesSMPB.parse(tag: Self.tag(frame: "COMM", body: other)) == nil)
+    }
+
+    @Test func ignoresTagWithoutFrames() {
+        #expect(ITunesSMPB.parse(tag: [0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0]) == nil)
+        #expect(ITunesSMPB.parse(tag: []) == nil)
+    }
+
+    @Test func ignoresTruncatedFrame() {
+        var tag = Self.tag(frame: "COMM", body: Self.comment())
+        tag.removeLast(20)
+        #expect(ITunesSMPB.parse(tag: tag) == nil)
+    }
+
+    @Test func ignoresShortField() {
+        let tag = Self.tag(frame: "COMM", body: Self.comment(text: " 00000000 00000240"))
+        #expect(ITunesSMPB.parse(tag: tag) == nil)
+    }
+
+    @Test func ignoresInconsistentCounts() {
+        #expect(ITunesSMPB(delay: -1, padding: 0, count: 100).isConsistent == false)
+        #expect(ITunesSMPB(delay: 576, padding: 755, count: 0).isConsistent == false)
+        #expect(ITunesSMPB(delay: 576, padding: 755, count: 134_029).isConsistent)
+    }
+
+    // The decoder guard: Apple's own decoder removes 529 samples of decoder delay.
+
+    @Test func cutsDelayWhenDecoderKeepsEverything() {
+        let smpb = ITunesSMPB(delay: 1105, padding: 1000, count: 100_000)
+        #expect(smpb.playableRange(decodedLength: 102_105) == 1105..<101_105)
+    }
+
+    @Test func cutsOnlyTheRestWhenDecoderRemovedItsOwnDelay() {
+        let smpb = ITunesSMPB(delay: 1105, padding: 1000, count: 100_000)
+        #expect(smpb.playableRange(decodedLength: 102_105 - 529) == 576..<100_576)
+    }
+
+    @Test func keepsEverythingWhenLengthMatchesNeither() {
+        let smpb = ITunesSMPB(delay: 1105, padding: 1000, count: 100_000)
+        #expect(smpb.playableRange(decodedLength: 90_000) == 0..<90_000)
+    }
+
+    @Test func keepsEverythingWhenTheTagIsInconsistent() {
+        let smpb = ITunesSMPB(delay: 1105, padding: 1000, count: 0)
+        #expect(smpb.playableRange(decodedLength: 5_000) == 0..<5_000)
+    }
+
+    @Test func readsTheTagFromAWholeFile() {
+        let tag = Self.tag(frame: "COMM", body: Self.comment())
+        let file = Data(tag + [0xFF, 0xFB, 0x50, 0xC0] + Array(repeating: 0, count: 100))
+        #expect(MP3GaplessInfo.iTunesSMPB(in: file)?.delay == 576)
+        #expect(MP3GaplessInfo.iTunesSMPB(in: Data(Array(repeating: 0, count: 50))) == nil)
+    }
+}

@@ -40,28 +40,36 @@ struct LabPaddingPlaybackTests {
     @Test func encodedMP3KeepsEncoderPrimingSeparateFromDecoderDelay() throws {
         let bundle = Bundle(for: FixtureBundle.self)
         let url = try #require(bundle.url(forResource: "encoder-priming", withExtension: "mp3"))
-        let file = try AVAudioFile(forReading: url)
-        let buffer = try #require(
-            AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
-        try file.read(into: buffer)
-        let samples = try #require(buffer.floatChannelData)[0]
+        let data = try Data(contentsOf: url)
+        let tag = try #require(MP3GaplessInfo.iTunesSMPB(in: data))
+        let size = 10 + data[6..<10].reduce(0) { $0 << 7 | Int($1 & 0x7F) }
+        let bare = URL.temporaryDirectory.appending(path: "priming-\(UUID().uuidString).mp3")
+        defer { try? FileManager.default.removeItem(at: bare) }
+        try data.dropFirst(size).write(to: bare)
         // Source: scripts/fixtures.py encode, 100000 samples of its 440 Hz sine, without Xing.
-        // The ID3 counts describe encoder priming 576 and padding 800, excluding decoder delay.
+        // The UTF-8 ID3 counts exclude decoder delay; the bare copy isolates native decoder priming.
+        for sourceURL in [url, bare] {
+            let file = try AVAudioFile(forReading: sourceURL)
+            let buffer = try #require(
+                AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+            try file.read(into: buffer)
+            let samples = try #require(buffer.floatChannelData)[0]
+            let alignment = try #require((0...1105).min { error($0) < error($1) })
+            let range = tag.playableRange(decodedLength: file.length)
+            #expect(range.lowerBound == Int64(alignment))
+            #expect(range.count == 100_000)
+
+            func error(_ offset: Int) -> Double {
+                (2000..<6000).reduce(0) { sum, index in
+                    let source = 0.125 * sin(2 * Double.pi * 440 * Double(index) / 44100)
+                    let difference = Double(samples[index + offset]) - source
+                    return sum + difference * difference
+                }
+            }
+        }
         let input = try LabPadding.inspect(url, suffix: "mp3")
         #expect(input.gate == .skip(.iTunesSMPB))
         #expect(input.scan == nil)
-        let offsets = 0...1105
-        let alignment = try #require(offsets.min { error($0) < error($1) })
-        #expect(input.range.lowerBound == Int64(alignment))
-        #expect(input.range.count == 100_000)
-
-        func error(_ offset: Int) -> Double {
-            (2000..<6000).reduce(0) { sum, index in
-                let source = 0.125 * sin(2 * Double.pi * 440 * Double(index) / 44100)
-                let difference = Double(samples[index + offset]) - source
-                return sum + difference * difference
-            }
-        }
     }
 
     @Test func overflowingMP3TagKeepsEveryDecodedFrame() throws {

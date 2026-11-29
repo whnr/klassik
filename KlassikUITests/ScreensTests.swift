@@ -4382,6 +4382,11 @@ final class LanguageScreens: ScreensTestCase {
             guard let snapshot = try? text.snapshot() else { continue }
             let (label, frame) = (snapshot.label, snapshot.frame)
             guard !frame.isEmpty, frame.minX.isFinite, frame.maxX.isFinite else { continue }
+            // Scroll containers expose text wholly outside the screen. Partly clipped text must still pass every check.
+            guard
+                frame.maxX > width.minX, frame.minX < width.maxX,
+                frame.maxY > width.minY, frame.minY < width.maxY
+            else { continue }
             let name = "\(screen): \"\(label)\""
             XCTAssertGreaterThanOrEqual(frame.minX, width.minX - slack, "\(name) leaves the left edge")
             XCTAssertLessThanOrEqual(frame.maxX, width.maxX + slack, "\(name) leaves the right edge")

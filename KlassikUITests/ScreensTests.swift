@@ -1876,7 +1876,14 @@ final class PlaybackScreens: ScreensTestCase {
         let end = position.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
         beginning.press(forDuration: 0.1, thenDragTo: end)
         XCTAssertTrue(field.exists, "A scrub closed the note")
-        reveal(app.buttons["end-note"], in: app).tap()
+        XCTAssertTrue(app.buttons["start-note"].exists, "A new note has no Start here")
+        let marks = reveal(app.buttons["end-note"], in: app)
+        // Start, End, Cancel and Save share one row.
+        for id in ["start-note", "cancel-note", "save-note"] {
+            XCTAssertEqual(
+                app.buttons[id].frame.midY, marks.frame.midY, accuracy: 2, "\(id) is not in the row of End here")
+        }
+        marks.tap()
         let time = app.staticTexts["note-draft-time"]
         XCTAssertTrue(eventually(timeout: 5) { time.label.contains("–") }, "End here made no span: \(time.label)")
         let spanStart = Self.seconds(String(time.label.split(separator: "–")[0]))
@@ -2000,6 +2007,9 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertEqual(field.value as? String, "Theme")
         XCTAssertTrue(app.buttons["start-note"].exists, "The open note has no Start here")
         XCTAssertTrue(app.buttons["end-note"].exists, "The open note has no End here")
+        XCTAssertEqual(
+            app.buttons["start-note"].frame.midY, app.buttons["save-note"].frame.midY, accuracy: 2,
+            "Start here and Save are not in one row")
         field.tap()
         field.typeText(" in the violins")
         reveal(app.buttons["save-note"], in: app).tap()

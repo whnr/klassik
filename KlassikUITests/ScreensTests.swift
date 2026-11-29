@@ -4449,6 +4449,8 @@ final class LanguageScreens: ScreensTestCase {
         XCTAssertEqual(tab(app, "Library").label, walk.text("Library"))
         let composers = app.buttons["library-composers"]
         XCTAssertEqual(composers.label, walk.text("Composers"))
+        let quantity = walk.text("%lld works", form: "one").replacingOccurrences(of: "%lld", with: "1")
+        XCTAssertTrue(app.staticTexts[quantity].firstMatch.waitForExistence(timeout: 5), "The work count is unresolved")
         snap(app, "21a-library-language")
         expectInside(app, "Library")
 
@@ -4516,8 +4518,12 @@ final class LanguageScreens: ScreensTestCase {
     /// The walk language at twice its length on the same screens. Nothing may leave the screen sideways.
     @MainActor
     func testDoubledLanguageStaysInside() throws {
-        _ = try catalog()
+        let walk = try catalog()
         let app = try launchAndConnect(openComposers: false, arguments: Self.doubled)
+        let quantity = walk.text("%lld works", form: "one").replacingOccurrences(of: "%lld", with: "1")
+        XCTAssertTrue(
+            app.staticTexts["\(quantity) \(quantity)"].firstMatch.waitForExistence(timeout: 5),
+            "The doubled work count is unresolved")
         expectInside(app, "Library, doubled")
         snap(app, "22a-library-doubled")
         app.buttons["library-settings"].tap()

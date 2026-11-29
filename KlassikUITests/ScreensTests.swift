@@ -2126,12 +2126,12 @@ final class PlaybackScreens: ScreensTestCase {
         snap(app, "42e-range-cancelled")
     }
 
-    /// Sets the open note to a range of one second: Start here at a scrubbed second, then End here one second on.
-    /// The movement lasts a few seconds, so the walk scrubs along the bar until the shown second is the next one.
+    /// Sets the open note to a range of one second: Start here at a whole second, End here one second on. A tap on the
+    /// middle of a second of the bar seeks there, and a draft keeps whole seconds, so the walk aims at the middle of
+    /// two seconds in a row. The keyboard covers the buttons while the bar shows, and the bar leaves the screen when
+    /// the page scrolls to the buttons, so each seek is followed by one button, with a scroll back to the bar between.
     @MainActor
     func markOneSecond(_ app: XCUIApplication, _ position: XCUIElement) -> Bool {
-        // The keyboard covers the buttons while the bar shows, and the bar leaves the screen when the page scrolls to
-        // the buttons. So the walk seeks first, then taps a button, then scrolls back to the bar for the next seek.
         func bringBar() {
             for _ in 0..<14 {
                 if position.exists, position.frame.minY > app.frame.height * 0.15, position.isHittable { return }
@@ -2140,17 +2140,21 @@ final class PlaybackScreens: ScreensTestCase {
                 from.press(forDuration: 0.05, thenDragTo: to)
             }
         }
+        let time = app.staticTexts["note-draft-time"]
         bringBar()
-        position.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
-        let start = Self.seconds(position.value as? String ?? "")
-        reveal(app.buttons["start-note"], in: app).tap()
-        bringBar()
-        for step in 1...90 {
-            position.coordinate(withNormalizedOffset: CGVector(dx: 0.05 + 0.01 * Double(step), dy: 0.5)).tap()
-            if eventually(timeout: 1, { Self.seconds(position.value as? String ?? "") == start + 1 }) {
-                reveal(app.buttons["end-note"], in: app).tap()
-                return true
-            }
+        let left = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '\u{2212}'")).firstMatch
+        let duration =
+            Self.seconds(position.value as? String ?? "")
+            + Self.seconds(left.label.replacingOccurrences(of: "\u{2212}", with: ""))
+        guard duration > 30 else { return false }
+        for second in [10.0, 20.0, 30.0] {
+            bringBar()
+            position.coordinate(withNormalizedOffset: CGVector(dx: (second + 0.5) / duration, dy: 0.5)).tap()
+            reveal(app.buttons["start-note"], in: app).tap()
+            bringBar()
+            position.coordinate(withNormalizedOffset: CGVector(dx: (second + 1.5) / duration, dy: 0.5)).tap()
+            reveal(app.buttons["end-note"], in: app).tap()
+            if eventually(timeout: 3, { Self.oneSecond(time.label) }) { return true }
         }
         return false
     }

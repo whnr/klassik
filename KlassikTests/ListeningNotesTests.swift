@@ -28,6 +28,40 @@ struct ListeningNotesTests {
             works: [.init(name: work)])
     }
 
+    @Test func aDraftShowsAsTheMarkOfItsRangeWhileWriting() {
+        var draft = NoteDraft(row: 0, at: 40)
+        draft.end(at: 41)
+        let shown = ListeningNotes.shown([note(10)], draft: draft)
+        #expect(shown.notes.count == 2)
+        let mark = shown.notes.first { $0.id == shown.draft }
+        #expect(mark?.at == 40)
+        #expect(mark?.end == 41)
+    }
+
+    @Test func aDraftThatEditsReplacesTheSavedMarkOfItsNote() {
+        let saved = note(10, 20)
+        var draft = NoteDraft(row: 0, editing: saved)
+        draft.end(at: 30)
+        let shown = ListeningNotes.shown([saved, note(50)], draft: draft)
+        #expect(shown.notes.count == 2)
+        #expect(shown.draft == saved.id)
+        #expect(shown.notes.first { $0.id == saved.id }?.end == 30)
+    }
+
+    @Test func noDraftLeavesTheMarksAsSaved() {
+        let saved = [note(10), note(20, 30)]
+        let shown = ListeningNotes.shown(saved, draft: nil)
+        #expect(shown.notes == saved)
+        #expect(shown.draft == nil)
+    }
+
+    @Test func aRangeRunsFromCapCenterToCapCenter() {
+        // A one-second range on an hour-long movement is under a point wide, and the caps keep it visible.
+        let width = ListeningNotes.spanWidth(from: 100, to: 100.08)
+        #expect(width == Layout.noteSpan + 0.08)
+        #expect(width > Layout.noteSpan)
+    }
+
     @Test func draftStartsAtThePlayingSecondAndMarksAMoment() {
         let draft = NoteDraft(row: 2, at: 92.7)
         #expect(draft.row == 2)

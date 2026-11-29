@@ -156,9 +156,10 @@ private struct LibrarySectionView: View {
                 .padding(.trailing, edges.trailing)
                 .padding(.bottom, Layout.libraryStripBottom)
             } else {
-                // A strip is as tall as its tallest card: the cards align at the top and the row takes the largest.
+                // The cards align at the top. A lazy stack builds only the cards near the screen: the texts of a card
+                // far beyond the edge are no screen text for the UI tests.
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: Layout.libraryStripGap) {
+                    LazyHStack(alignment: .top, spacing: Layout.libraryStripGap) {
                         ForEach(section.cards) {
                             LibraryCardView(card: $0, look: section.look, width: Self.width(of: section.look))
                         }
@@ -309,8 +310,10 @@ private struct LibraryCardView: View {
     private var fact: some View {
         switch card.fact {
         case .text(let text): Text(verbatim: text)
-        case .works(let count): Text("\(count) works")
-        case .recordings(let count): Text("\(count) recordings")
+        // Plain keys, not plural variations: a doubled catalog string keeps a plural unresolved ("#@value@").
+        case .works(let count): Text(verbatim: count == 1 ? L("1 work") : "\(count.localized()) \(L("works"))")
+        case .recordings(let count):
+            Text(verbatim: count == 1 ? L("1 recording") : "\(count.localized()) \(L("recordings"))")
         }
     }
 

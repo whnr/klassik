@@ -1,5 +1,5 @@
-import CoreFoundation
 import Foundation
+import JavaScriptCore
 import Observation
 import Synchronization
 
@@ -150,11 +150,30 @@ final class Localization: @unchecked Sendable {
     /// then double the complete text, so the debug language retains the catalog's plural rules and word order.
     func quantity(_ key: String, count: Int, in language: AppLanguage? = nil, doubled: Bool? = nil) -> String {
         let language = language ?? self.language
-        let url = Bundle.main.url(forResource: language.rawValue, withExtension: "lproj")!
-        let catalog = CFBundleCreate(nil, url as CFURL)!
-        let format = CFBundleCopyLocalizedString(catalog, key as CFString, nil, nil)!
-        let text = String(format: format as String, locale: locale(for: language), arguments: [Int64(count)])
-        return (doubled ?? defaults.bool(forKey: "NSDoubleLocalizedStrings")) ? "\(text) \(text)" : text
+        let doubles = doubled ?? defaults.bool(forKey: "NSDoubleLocalizedStrings")
+        let format = doubles
+            ? undoubledQuantityFormat(key, count: count, language: language)
+            : bundle(for: language).localizedString(forKey: key, value: nil, table: nil)
+        let text = String(format: format, locale: locale(for: language), arguments: [Int64(count)])
+        return doubles ? "\(text) \(text)" : text
+    }
+
+    /// Bundle lookup expands plural markers during debug doubling. Read their compiled forms without that transformation.
+    /// Intl selects the system's plural category; the catalog supplies the complete text and number position.
+    private func undoubledQuantityFormat(_ key: String, count: Int, language: AppLanguage) -> String {
+        let folder = Bundle.main.url(forResource: language.rawValue, withExtension: "lproj")!
+        let data = try! Data(contentsOf: folder.appendingPathComponent("Localizable.stringsdict"))
+        let catalog = try! PropertyListSerialization.propertyList(from: data, format: nil) as! [String: [String: Any]]
+        let entry = catalog[key]!
+        let select = JSContext()!.evaluateScript("(language, count) => new Intl.PluralRules(language).select(count)")!
+        let category = select.call(withArguments: [language.rawValue, count])!.toString()!
+        var format = entry["NSStringLocalizedFormatKey"] as! String
+        for (name, value) in entry {
+            guard let rule = value as? [String: String], rule["NSStringFormatSpecTypeKey"] == "NSStringPluralRuleType"
+            else { continue }
+            format = format.replacingOccurrences(of: "%#@\(name)@", with: rule[category] ?? rule["other"]!)
+        }
+        return format
     }
 
     /// A text of the engine library, which holds no catalog, in the app language. A text that the catalog lacks stays.

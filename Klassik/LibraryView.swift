@@ -292,6 +292,7 @@ private struct LibraryCardView: View {
                     .typeStyle(Layout.libraryName)
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(Layout.libraryNameLines)
+                    .fixedSize(horizontal: false, vertical: true)
                 fact
                     .typeStyle(Layout.libraryFact)
                     .foregroundStyle(Palette.textSecondary)
@@ -348,11 +349,14 @@ private struct FaceImage: View {
                         .resizable()
                         .scaledToFill()
                 } else {
-                    Text(verbatim: Self.initials(of: name))
-                        .typeStyle(.footnote)
+                    // A drawn text, not a Text view: UI tests list every Text of a scroll strip, also in hidden
+                    // views, and the initials of a card beyond the strip edge are no screen text.
+                    let initials = Text(verbatim: Self.initials(of: name))
+                        .font(.footnote)
                         .foregroundStyle(Palette.textSecondary)
-                        .frame(maxHeight: .infinity)
-                        .accessibilityHidden(true)
+                    Canvas { context, size in
+                        context.draw(initials, at: CGPoint(x: size.width / 2, y: size.height / 2))
+                    }
                 }
             }
             .clipShape(Circle())

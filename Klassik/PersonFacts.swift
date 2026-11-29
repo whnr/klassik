@@ -90,6 +90,8 @@ struct PersonFacts: Codable, Equatable, Identifiable, Sendable {
     /// The languages of the description and of the biography that the facts hold. Nil: the source language.
     var descriptionLanguage: String?
     var bioLanguage: String?
+    var sitelinkCount: Int?
+    var pageViews: Int?
     var id: String { qid }
 
     /// Added to `textKey` when a Wikipedia request failed. The key then never matches, so the texts load again.
@@ -264,6 +266,7 @@ struct PersonFactsService: Sendable {
 
     var respond: Respond = PersonFactsService.network
     var pacer = WikimediaPacer.shared
+    var now: @Sendable () -> Date = { .now }
     /// The languages of descriptions and biographies, read at each request so that a change applies at once.
     var textLanguages: @Sendable () -> TextLanguages = { Localization.shared.textLanguages }
 
@@ -346,11 +349,14 @@ struct PersonFactsService: Sendable {
                 .init(name: "action", value: "wbgetentities"), .init(name: "ids", value: qid),
                 .init(name: "props", value: "labels|descriptions|claims|sitelinks"),
                 .init(name: "languages", value: Self.labelLanguages(texts)),
-                .init(name: "sitefilter", value: texts.wanted.map { "\($0.rawValue)wiki" }.joined(separator: "|")),
                 .init(name: "format", value: "json"),
             ])
         guard let entity = Self.entity(qid, in: data) else { return nil }
         var facts = Self.parse(entity, qid: qid, languages: texts.wanted)
+        facts.sitelinkCount = (entity["sitelinks"] as? [String: Any])?.count ?? 0
+        if let title = Self.wikipediaTitle(entity) {
+            facts.pageViews = try? await pageViews(title: title)
+        }
         facts.textKey = texts.key
         facts.credits.append(
             PersonCredit(kind: .facts, text: "Wikidata, CC0", url: URL(string: "https://www.wikidata.org/wiki/\(qid)")))
@@ -386,6 +392,38 @@ struct PersonFactsService: Sendable {
             }
         }
         return facts
+    }
+
+    /// A complete UTC month avoids comparing partial months between background passes.
+    private func pageViews(title: String) async throws -> Int? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        guard let current = calendar.dateInterval(of: .month, for: now())?.start,
+            let start = calendar.date(byAdding: .month, value: -1, to: current),
+            let end = calendar.date(byAdding: .day, value: -1, to: current),
+            let segment = title.replacingOccurrences(of: " ", with: "_")
+                .addingPercentEncoding(withAllowedCharacters: Self.segmentCharacters)
+        else { return nil }
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyyMMdd'00'"
+        let base = "https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia.org/all-access/user/"
+        guard
+            let url = URL(
+                string: base + segment + "/monthly/" + formatter.string(from: start) + "/" + formatter.string(from: end)
+            )
+        else { return nil }
+        let (data, status) = try await send(Self.request(url))
+        guard (200..<300).contains(status) else { throw MusicBrainz.Failure.http(status) }
+        struct Answer: Decodable {
+            struct Item: Decodable { var views: Int }
+            var items: [Item]
+        }
+        let answer = try JSONDecoder().decode(Answer.self, from: data)
+        guard answer.items.count == 1, let views = answer.items.first?.views, views >= 0 else { return nil }
+        return views
     }
 
     // MARK: Search

@@ -11,15 +11,19 @@ struct LibraryView: View {
         let library = model.library
         let order = model.recordingOrder
         let rows = model.libraryRows.rows
+        let people = model.people.bestKnown(in: library.index)
         let favourites = LibraryPage.Favourites(
             composers: order.favouriteComposers, performers: order.favouritePerformers,
             albums: order.favouriteAlbums, works: order.favouriteWorks, recordings: order.favouriteRecordings)
         let page = pageCache.page(
             for: PageKey(
-                indexVersion: library.indexVersion, favourites: favourites.signature, rows: rows,
-                day: Calendar.current.startOfDay(for: .now))
+                indexVersion: library.indexVersion, filterRevision: library.searchFilters.revision,
+                favourites: favourites.signature, rows: rows,
+                day: Calendar.current.startOfDay(for: .now), people: people)
         ) {
-            LibraryPage(index: library.index, favourites: favourites, rows: rows, date: .now)
+            LibraryPage(
+                index: library.index, favourites: favourites, rows: rows, date: .now, pickDefaults: .standard,
+                searchFilters: library.searchFilters, people: people)
         }
         ScrollViewReader { proxy in
             PageList {
@@ -78,9 +82,11 @@ extension LibraryView {
 /// What the page depends on. The page is built again only when this changes, not on every body pass.
 private struct PageKey: Equatable {
     var indexVersion: Int
+    var filterRevision: UUID
     var favourites: [String]
     var rows: [LibraryRowSetup]
     var day: Date
+    var people: BestKnown.People
 }
 
 /// Holds the last page, so that a body pass without a change does not build it again. It is not observed: a view
@@ -120,7 +126,7 @@ private struct LibrarySectionView: View {
                         .contentShape(.rect)
                         .onTapGesture(perform: select)
                         .accessibilityElement()
-                        .accessibilityLabel(section.title ?? L("Link list"))
+                        .accessibilityLabel(section.title ?? (section.pick == nil ? L("Link list") : L("Daily pick")))
                         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
                         .accessibilityIdentifier("library-row-\(section.kindName)")
                 }
@@ -132,7 +138,9 @@ private struct LibrarySectionView: View {
             if let title = section.title {
                 head(title)
             }
-            if !section.links.isEmpty {
+            if let pick = section.pick {
+                DailyPickView(pick: pick)
+            } else if !section.links.isEmpty {
                 links
                     .padding(.top, Layout.libraryLinksTop)
             } else if section.isTiles {

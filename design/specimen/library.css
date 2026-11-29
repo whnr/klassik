@@ -164,15 +164,3 @@
   padding: var(--space-l);
   text-align: center;
 }
-
-.lib-toast {
-  background: var(--color-background-elevated);
-  border-radius: var(--radius-l);
-  bottom: 110px;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.2);
-  left: 50%;
-  padding: var(--space-m) var(--space-l);
-  position: fixed;
-  transform: translateX(-50%);
-  z-index: 70;
-}

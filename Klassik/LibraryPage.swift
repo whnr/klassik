@@ -1,7 +1,7 @@
 import Foundation
 
 /// The Library tab as data: the sections that the rows of the setup give, with their titles, cards and fact lines.
-/// Views only draw it. It reads the work index, the listener's favourites, the row setup and a date, and nothing else.
+/// Views only draw it. The stored Daily pick keeps its identity through library updates and app launches.
 struct LibraryPage {
     /// What the listener marked, as the listener data holds it.
     struct Favourites {
@@ -36,6 +36,29 @@ struct LibraryPage {
         var page: Page?
     }
 
+    /// One piece of the Daily pick sentence: plain text, or a name that opens a page.
+    enum Piece: Equatable {
+        case text(String)
+        case name(String, Page)
+
+        var string: String {
+            switch self {
+            case .text(let text), .name(let text, _): text
+            }
+        }
+    }
+
+    /// The Daily pick: one complete recording or album, as a sentence and a cover.
+    struct Pick {
+        var title: String
+        var composer: String?
+        var lead: String?
+        var cover: Song?
+        /// The recording or album that the title and the cover open, never its work.
+        var page: Page
+        var sentence: [Piece]
+    }
+
     /// The pictures of a row: faces for people, covers for the rest, both for a mixed row.
     enum Look { case faces, covers, mixed }
 
@@ -51,6 +74,8 @@ struct LibraryPage {
         var isTiles = false
         var cards: [Card] = []
         var links: [Link] = []
+        /// Set for the Daily pick, which has no heading.
+        var pick: Pick?
     }
 
     private(set) var sections: [Section] = []
@@ -60,10 +85,12 @@ struct LibraryPage {
     /// the page model tests pass `true`.
     init(
         index: WorkIndex, favourites: Favourites, rows: [LibraryRowSetup], date: Date,
-        calendar: Calendar = .current, unbuiltLinks: Bool = false
+        calendar: Calendar = .current, unbuiltLinks: Bool = false, pickDefaults: UserDefaults? = nil,
+        searchFilters: SearchFilters? = nil, people: BestKnown.People = .init()
     ) {
         let day = calendar.dateComponents([.year, .month, .day], from: date)
         let dayKey = "\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)"
+        let filters = rows.contains { !$0.conditions.isEmpty } ? searchFilters ?? SearchFilters(index: index) : nil
         for row in rows {
             let section: Section?
             switch row.kind {
@@ -71,19 +98,110 @@ struct LibraryPage {
                 section = Self.linkList(
                     row, index: index, favourites: favourites, includesUnbuilt: unbuiltLinks)
             case .composers, .performers, .works, .recordings, .albums, .favourites, .added, .heard:
-                section = Self.strip(row, index: index, favourites: favourites, dayKey: dayKey)
+                section = Self.strip(
+                    row, index: index, favourites: favourites, dayKey: dayKey, filters: filters, people: people)
+            case .pick:
+                section = Self.dailyPick(row, index: index, dayKey: dayKey, defaults: pickDefaults)
             // Other kinds wait for their own work. They keep their place in the setup.
-            case .pick, .saved:
+            case .saved:
                 section = nil
             }
-            if let section, !(section.cards.isEmpty && section.links.isEmpty) { sections.append(section) }
+            if let section, !(section.cards.isEmpty && section.links.isEmpty && section.pick == nil) {
+                sections.append(section)
+            }
         }
+    }
+
+    // MARK: Daily pick
+
+    static let dailyPickKey = "library.dailyPick"
+
+    /// Keep only today's identity. A library update must not replace an available pick during the same day.
+    private static func dailyPick(
+        _ row: LibraryRowSetup, index: WorkIndex, dayKey: String, defaults: UserDefaults?
+    ) -> Section? {
+        let stored = defaults?.dictionary(forKey: dailyPickKey) as? [String: String]
+        if stored?["day"] != dayKey { defaults?.removeObject(forKey: dailyPickKey) }
+        var candidates: [(key: String, pick: () -> Pick)] = []
+        for work in index.composers.flatMap(\.works) {
+            for recording in work.recordings where !recording.isAlbum && recording.isComplete {
+                candidates.append(
+                    (
+                        "recording|\(recording.id)",
+                        {
+                            Self.makePick(
+                                title: work.title, composer: work.composer, recording: recording,
+                                page: .recording(work: work.id, recording: recording.id))
+                        }
+                    ))
+            }
+        }
+        for album in index.albums where album.isComplete {
+            candidates.append(
+                (
+                    "album|\(album.id)",
+                    {
+                        Self.makePick(
+                            title: album.title, composer: album.composer, recording: album.recording,
+                            page: .album(album.id))
+                    }
+                ))
+        }
+        guard !candidates.isEmpty else { return nil }
+        // A fixed order, so that the seed alone decides.
+        candidates.sort { $0.key < $1.key }
+        var generator = SeededGenerator(seed: dayKey)
+        let retained = stored?["day"] == dayKey ? candidates.first { $0.key == stored?["identity"] } : nil
+        let chosen = retained ?? candidates[Int(generator.next() % UInt64(candidates.count))]
+        defaults?.set(["day": dayKey, "identity": chosen.key], forKey: dailyPickKey)
+        return Section(
+            id: row.id, kindName: row.kind.rawValue, title: nil, titlePage: nil, pick: chosen.pick())
+    }
+
+    private static func makePick(title: String, composer: String, recording: WorkIndex.Recording, page: Page) -> Pick {
+        let composer = composer.isEmpty || composer == Song.unknownComposer ? nil : composer
+        let lead = recording.performerNames.first
+        return Pick(
+            title: title, composer: composer, lead: lead, cover: recording.songs.first, page: page,
+            sentence: sentence(title: title, composer: composer, lead: lead, page: page))
+    }
+
+    /// One whole string for each case, never built from parts. The names stand in as marks and come back as pieces.
+    static func sentence(title: String, composer: String?, lead: String?, page: Page) -> [Piece] {
+        let marks = ["\u{1}T\u{1}", "\u{1}C\u{1}", "\u{1}L\u{1}"]
+        let text: String
+        switch (composer, lead) {
+        case (nil, nil): text = L("Today from your library: \(marks[0]).")
+        case (_?, nil): text = L("Today from your library: \(marks[0]) by \(marks[1]).")
+        case (nil, _?): text = L("Today from your library: \(marks[0]), with \(marks[2]).")
+        case (_?, _?): text = L("Today from your library: \(marks[0]) by \(marks[1]), with \(marks[2]).")
+        }
+        let names: [(mark: String, name: String, page: Page)] = [
+            (marks[0], title, page),
+            (marks[1], composer ?? "", .composer(composer ?? "")),
+            (marks[2], lead ?? "", .performer(lead ?? "")),
+        ]
+        var found: [(range: Range<String.Index>, name: String, page: Page)] = []
+        for entry in names {
+            if let range = text.range(of: entry.mark) { found.append((range, entry.name, entry.page)) }
+        }
+        found.sort { $0.range.lowerBound < $1.range.lowerBound }
+        var pieces: [Piece] = []
+        var rest = text.startIndex
+        for item in found {
+            if rest < item.range.lowerBound { pieces.append(.text(String(text[rest..<item.range.lowerBound]))) }
+            pieces.append(.name(item.name, item.page))
+            rest = item.range.upperBound
+        }
+        if rest < text.endIndex { pieces.append(.text(String(text[rest...]))) }
+        return pieces
     }
 
     // MARK: Strips
 
     private struct Item {
         var card: Card
+        var recordings: [String]
         /// The newest `created` of its tracks, or nil when the server gave none.
         var added: String?
         /// Heard when more than half the movements of a recording have a server play count.
@@ -93,17 +211,32 @@ struct LibraryPage {
     }
 
     private static func strip(
-        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, dayKey: String
+        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, dayKey: String, filters: SearchFilters?,
+        people: BestKnown.People
     ) -> Section {
+        let items = filteredItems(row, index: index, favourites: favourites, filters: filters)
+        let look: Look =
+            switch row.kind {
+            case .composers, .performers: .faces
+            case .favourites: .mixed
+            default: .covers
+            }
+        let measures = row.kind == .composers ? people.composers : people.performers
+        let scores = row.sort == .best ? BestKnown.scores(measures) : [:]
+        let ordered = order(items, by: row.sort, seed: "\(dayKey)|\(row.id)", scores: scores)
+        return Section(
+            id: row.id, kindName: row.kind.rawValue, title: title(of: row), titlePage: titlePage(of: row.kind),
+            look: look, isTiles: row.form == .tiles, cards: Array(ordered.prefix(Self.limit(of: row))).map(\.card))
+    }
+
+    /// The source before conditions or the display limit. The filter picker stays inside this source.
+    private static func sourceItems(_ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites) -> [Item] {
         var items: [Item]
-        var look = Look.covers
         switch row.kind {
         case .composers:
             items = index.composers.map(composerItem)
-            look = .faces
         case .performers:
             items = index.performers.map(performerItem)
-            look = .faces
         case .works:
             items = index.composers.flatMap(\.works).map(workItem)
         case .recordings, .heard:
@@ -117,14 +250,32 @@ struct LibraryPage {
             items = index.albums.map(albumItem).filter { $0.added != nil }
         default:
             items = mixed(favourites)
-            look = .mixed
         }
         if row.kind == .heard || row.sort == .heard { items = items.filter(\.isHeard) }
-        let limit = Self.limit(of: row)
-        let ordered = order(items, by: row.sort, seed: "\(dayKey)|\(row.id)")
-        return Section(
-            id: row.id, kindName: row.kind.rawValue, title: title(of: row), titlePage: titlePage(of: row.kind),
-            look: look, isTiles: row.form == .tiles, cards: Array(ordered.prefix(limit)).map(\.card))
+        return items
+    }
+
+    private static func filteredItems(
+        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, filters: SearchFilters?
+    ) -> [Item] {
+        let items = sourceItems(row, index: index, favourites: favourites)
+        guard !row.conditions.isEmpty, let filters else { return items }
+        let passing = filters.recordings(matching: row.searchConditions)
+        return items.filter { $0.recordings.contains { passing.contains($0) } }
+    }
+
+    /// Counts source items, including those beyond the row's display limit.
+    static func matchingCount(
+        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, filters: SearchFilters? = nil
+    ) -> Int {
+        filteredItems(row, index: index, favourites: favourites, filters: filters ?? SearchFilters(index: index)).count
+    }
+
+    static func filterPool(
+        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, filters: SearchFilters? = nil
+    ) -> Search.Pool {
+        (filters ?? SearchFilters(index: index)).pool(
+            recordings: Set(sourceItems(row, index: index, favourites: favourites).flatMap(\.recordings)))
     }
 
     private static func limit(of row: LibraryRowSetup) -> Int {
@@ -132,7 +283,7 @@ struct LibraryPage {
         return allowed.contains(row.count) ? row.count : 9
     }
 
-    private static func order(_ items: [Item], by sort: LibrarySort, seed: String) -> [Item] {
+    private static func order(_ items: [Item], by sort: LibrarySort, seed: String, scores: [String: Double]) -> [Item] {
         switch sort {
         case .random:
             var generator = SeededGenerator(seed: seed)
@@ -157,8 +308,14 @@ struct LibraryPage {
                 case (nil, nil): $0.offset < $1.offset
                 }
             }.map(\.element)
-        case .az, .best:
-            // Best known has no data yet, so every person is "without data" and the names decide.
+        case .best:
+            return items.sorted {
+                let a = scores[$0.card.name]
+                let b = scores[$1.card.name]
+                if a != b { return (a ?? -1) > (b ?? -1) }
+                return $0.card.name.localizedStandardCompare($1.card.name) == .orderedAscending
+            }
+        case .az:
             return items.sorted { $0.card.name.localizedStandardCompare($1.card.name) == .orderedAscending }
         }
     }
@@ -171,6 +328,7 @@ struct LibraryPage {
             card: Card(
                 id: "composer|\(composer.name)", name: composer.name, fact: L("\(composer.works.count) works"),
                 picture: .composer(composer.name), page: .composer(composer.name)),
+            recordings: composer.works.flatMap(\.recordings).map(\.id),
             added: nil, isHeard: heard.isHeard, lastHeard: heard.last)
     }
 
@@ -181,6 +339,7 @@ struct LibraryPage {
                 id: "performer|\(performer.name)", name: performer.name,
                 fact: L("\(performer.entries.count) recordings"), picture: .performer(performer.name),
                 page: .performer(performer.name)),
+            recordings: performer.entries.map { $0.recording.id },
             added: nil, isHeard: heard.isHeard, lastHeard: heard.last)
     }
 
@@ -191,7 +350,8 @@ struct LibraryPage {
             card: Card(
                 id: "work|\(work.id)", name: work.title, fact: work.composer,
                 picture: .cover(reference?.songs.first), page: .work(work.id)),
-            added: reference.flatMap(added(of:)), isHeard: heard.isHeard, lastHeard: heard.last)
+            recordings: work.recordings.map(\.id), added: reference.flatMap(added(of:)), isHeard: heard.isHeard,
+            lastHeard: heard.last)
     }
 
     private static func recordingItem(work: WorkIndex.Work, recording: WorkIndex.Recording) -> Item {
@@ -200,7 +360,7 @@ struct LibraryPage {
             card: Card(
                 id: "recording|\(recording.id)", name: work.title, fact: lead(of: recording),
                 picture: .cover(recording.songs.first), page: .recording(work: work.id, recording: recording.id)),
-            added: added(of: recording), isHeard: heard.isHeard, lastHeard: heard.last)
+            recordings: [recording.id], added: added(of: recording), isHeard: heard.isHeard, lastHeard: heard.last)
     }
 
     private static func albumItem(_ album: WorkIndex.Album) -> Item {
@@ -209,6 +369,7 @@ struct LibraryPage {
             card: Card(
                 id: "album|\(album.id)", name: album.title, fact: lead(of: album.recording),
                 picture: .cover(album.tracks.first), page: .album(album.id)),
+            recordings: Array(Set(album.tracks.map { "\(WorkIndex.workKey($0))|\($0.albumKey)" })),
             added: added(of: album.recording), isHeard: heard.isHeard, lastHeard: heard.last)
     }
 
@@ -249,39 +410,8 @@ struct LibraryPage {
 
     // MARK: Titles
 
-    /// One whole string per kind. A sort that differs from the start sort of the kind adds one qualifier, in one
-    /// format string per language.
-    static func title(of row: LibraryRowSetup) -> String {
-        let base = baseTitle(of: row.kind)
-        guard row.sort != LibraryRowSetup(kind: row.kind).sort else { return base }
-        return L("\(base), \(sortName(row.sort))")
-    }
-
-    private static func baseTitle(of kind: LibraryRowKind) -> String {
-        switch kind {
-        case .composers: L("Composers")
-        case .performers: L("Performers")
-        case .works: L("Works")
-        case .recordings: L("Recordings")
-        case .albums: L("Albums")
-        case .favourites: L("Favourites")
-        case .added: L("Recently added")
-        case .heard: L("Recently heard")
-        case .pick: L("Daily pick")
-        case .saved: L("Saved search")
-        case .links: L("Link list")
-        }
-    }
-
-    private static func sortName(_ sort: LibrarySort) -> String {
-        switch sort {
-        case .random: L("random")
-        case .best: L("best known")
-        case .newest: L("newest first")
-        case .heard: L("last heard first")
-        case .az: L("A to Z")
-        }
-    }
+    /// The title of a row; `LibraryTitles` holds the rules.
+    static func title(of row: LibraryRowSetup) -> String { LibraryTitles.title(of: row) }
 
     /// The pages that exist behind a row title.
     private static func titlePage(of kind: LibraryRowKind) -> Page? {

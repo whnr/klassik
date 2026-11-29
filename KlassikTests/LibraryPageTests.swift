@@ -5,6 +5,45 @@ import Testing
 
 @MainActor
 struct LibraryPageTests {
+    @Test func bestKnownUsesSeparatePeopleMediansAndPutsMissingDataLast() throws {
+        let index = WorkIndex(songs: [
+            Self.song("a", composer: "A", conductor: "A"),
+            Self.song("b", composer: "B", conductor: "B"),
+            Self.song("c", composer: "C", conductor: "C"),
+            Self.song("d", composer: "D", conductor: "D"),
+        ])
+        let people = BestKnown.People(
+            composers: [
+                "B": .init(sitelinks: 100, pageViews: 1),
+                "C": .init(sitelinks: 1, pageViews: 100),
+                "D": .init(sitelinks: 1, pageViews: 1),
+            ],
+            performers: [
+                "B": .init(sitelinks: 1, pageViews: 100),
+                "C": .init(sitelinks: 100, pageViews: 1),
+                "D": .init(sitelinks: 100, pageViews: 1),
+            ])
+        let page = LibraryPage(
+            index: index, favourites: .init(),
+            rows: [row(.composers) { $0.sort = .best }, row(.performers) { $0.sort = .best }],
+            date: .now, people: people)
+        #expect(page.sections[0].cards.map(\.name) == ["B", "C", "D", "A"])
+        #expect(page.sections[1].cards.map(\.name) == ["B", "C", "D", "A"])
+        #expect(page.sections[0].title == L("Best known composers"))
+        #expect(page.sections[0].cards.allSatisfy { $0.fact == L("\(1) works") })
+    }
+
+    @Test func bestKnownIsAnOptInChoiceForPeopleOnly() {
+        for kind in [LibraryRowKind.composers, .performers] {
+            var setup = LibraryRowSetup(kind: kind)
+            #expect(setup.sort == .random)
+            #expect(setup.choices(for: .sort).contains { $0.id == "best" })
+            setup.choose("best", for: .sort)
+            #expect(setup.sort == .best)
+        }
+        #expect(!LibraryRowSetup(kind: .albums).choices(for: .sort).contains { $0.id == "best" })
+    }
+
     static func song(
         _ id: String, composer: String = "Frédéric Chopin", work: String? = nil, album: String? = nil,
         conductor: String? = nil, created: String? = nil, track: Int = 1, playCount: Int? = nil,
@@ -31,13 +70,14 @@ struct LibraryPageTests {
 
     static func page(
         rows: [LibraryRowSetup] = LibraryRows.standard, favourites: LibraryPage.Favourites = .init(),
-        day: Int = 10, unbuiltLinks: Bool = false, index: WorkIndex = LibraryPageTests.index
+        day: Int = 10, unbuiltLinks: Bool = false, index: WorkIndex = LibraryPageTests.index,
+        pickDefaults: UserDefaults? = nil
     ) -> LibraryPage {
         var parts = DateComponents(year: 2026, month: 11, day: day, hour: 12)
         parts.calendar = Calendar(identifier: .gregorian)
         return LibraryPage(
             index: index, favourites: favourites, rows: rows, date: parts.date!, calendar: parts.calendar!,
-            unbuiltLinks: unbuiltLinks)
+            unbuiltLinks: unbuiltLinks, pickDefaults: pickDefaults)
     }
 
     private func row(_ kind: LibraryRowKind, id: String = "r", configure: (inout LibraryRowSetup) -> Void = { _ in })
@@ -52,7 +92,8 @@ struct LibraryPageTests {
         let index = Self.index
         let favourites = LibraryPage.Favourites(composers: [index.composers[0]])
         let page = Self.page(favourites: favourites)
-        #expect(page.sections.map(\.title) == [L("Composers"), L("Favourites"), nil, L("Recently added")])
+        #expect(page.sections.map(\.title) == [nil, L("Composers"), L("Favourites"), nil, L("Recently added")])
+        #expect(page.sections.first?.pick != nil)
     }
 
     @Test func rowsWithNothingToShowHide() {
@@ -60,7 +101,7 @@ struct LibraryPageTests {
         #expect(!page.sections.contains { $0.title == L("Favourites") })
         let bare = Self.page(index: WorkIndex(songs: [Self.song("x")]))
         // No track has a date, so Recently added has nothing; the link list still has Albums.
-        #expect(bare.sections.map(\.title) == [L("Composers"), nil])
+        #expect(bare.sections.map(\.title) == [nil, L("Composers"), nil])
         // Only the link list stays: it is not empty while it has tiles.
         #expect(Self.page(index: WorkIndex()).sections.map(\.title) == [nil])
     }
@@ -190,13 +231,13 @@ struct LibraryPageTests {
         #expect(all.sections.last?.title == L("Recently heard"))
     }
 
-    @Test func titleIsOneWholeStringPerKindWithSortQualifier() {
+    @Test func titleIsOneWholeStringPerKindAndSort() {
         let plain = Self.page(rows: [row(.albums)])
         #expect(plain.sections.first?.title == L("Albums"))
         let az = Self.page(rows: [row(.albums) { $0.sort = .az }])
-        #expect(az.sections.first?.title == L("\(L("Albums")), \(L("A to Z"))"))
+        #expect(az.sections.first?.title == L("Albums A to Z"))
         let composersAZ = Self.page(rows: [row(.composers) { $0.sort = .az }])
-        #expect(composersAZ.sections.first?.title == L("\(L("Composers")), \(L("A to Z"))"))
+        #expect(composersAZ.sections.first?.title == L("Composers A to Z"))
     }
 
     @Test func linkListShowsOnlyBuiltPagesUntilFlagged() throws {
@@ -218,7 +259,7 @@ struct LibraryPageTests {
     }
 
     @Test func kindsWithoutDrawingYetStayHidden() {
-        let page = Self.page(rows: [row(.pick), row(.saved)])
+        let page = Self.page(rows: [row(.saved)])
         #expect(page.sections.isEmpty)
     }
 

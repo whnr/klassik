@@ -9,6 +9,9 @@ Usage: uv run --with playwright==1.64.1 design/scripts/specimen_check.py [page.h
 Page names limit the run to those pages and their URL variants.
 (once: uv run --with playwright==1.64.1 playwright install chromium)
 It also fails when a page draws nothing, the timeline is missing or a tapped movement row does not open.
+It checks the open note and the Undo toast of the notes page:
+tint on the playing row only, one button size, no wrapped word, a field of the rendered note's size, stacked marks,
+the toast directly above the tab bar.
 It checks the player overlay of the player page: its three poses, the tab bar and the pill above it,
 a tap on the cover that opens it, and a tap on another tab that closes it.
 It cannot judge looks or Safari.
@@ -31,6 +34,12 @@ PAGES = (
     "work.html",
     "player.html",
     "player.html?album=3Is4qK0IBSlUYtEHMhh8YH",
+    "player.html?playing=recording&overlay=open&note=create",
+    "player.html?playing=recording&overlay=open&note=edit",
+    "notes.html",
+    "notes.html?lang=de",
+    "notes.html?state=toast",
+    "notes.html?state=toast&lang=de",
     "chronology.html",
     "chronology.html?level=overview",
     "search.html",
@@ -223,6 +232,133 @@ def check_slow_start(context, base, failures):
         page.close()
 
 
+def check_notes(context, base, failures):
+    """Tint only on the playing row, one button size and no wrapped word, a field that keeps the note's place,
+    stacked marks, and the toast directly above the tab bar."""
+    for lang in ("en", "de"):
+        for theme in ("light", "dark"):
+            page = context.new_page()
+            page.goto(f"{base}notes.html?lang={lang}&theme={theme}", wait_until="load")
+            page.wait_for_selector(".note-edit")
+            where = f"notes {lang}/{theme}"
+            for form in page.locator(".note-edit").all():
+                buttons = form.locator(".note-actions button").all()
+                sizes = {b.evaluate("e => getComputedStyle(e).fontSize") for b in buttons}
+                if len(sizes) != 1:
+                    failures.append(f"{where}: the note buttons differ in size: {sizes}")
+                if len({round(b.bounding_box()["y"], 1) for b in buttons}) != 1:
+                    failures.append(f"{where}: the note actions use more than one row")
+                for b in buttons:
+                    box = b.bounding_box()
+                    line = float(b.evaluate("e => parseFloat(getComputedStyle(e).lineHeight) || 0"))
+                    if line and box["height"] > line * 1.5:
+                        failures.append(f"{where}: '{b.text_content()}' wraps")
+                    if box["x"] < 0 or box["x"] + box["width"] > 393:
+                        failures.append(f"{where}: '{b.text_content()}' leaves the screen")
+                ground = form.evaluate("e => getComputedStyle(e).backgroundColor")
+                if ground not in ("rgba(0, 0, 0, 0)", "transparent"):
+                    failures.append(f"{where}: the open note has a ground of its own: {ground}")
+                field = form.locator(".note-input").evaluate(
+                    "e => { const s = getComputedStyle(e); return [s.fontSize, s.lineHeight, s.fontFamily]; }"
+                )
+                rendered = page.locator(".note .text").first.evaluate(
+                    "e => { const s = getComputedStyle(e); return [s.fontSize, s.lineHeight, s.fontFamily]; }"
+                )
+                if field != rendered:
+                    failures.append(f"{where}: the field differs from the rendered note: {field} vs {rendered}")
+            labels = {"en": ["Start here", "End here"], "de": ["Start hier", "Ende hier"]}[lang]
+            marks = page.locator(".note-actions .group:first-child button").all_text_contents()
+            if marks[:2] != labels or any(m not in labels for m in marks):
+                failures.append(f"{where}: the marks read {marks}, not {labels}")
+            tinted = page.locator(".row-block.playing")
+            if tinted.count() < 1:
+                failures.append(f"{where}: no playing row")
+            if tinted.locator(".round").count() != tinted.count():
+                failures.append(f"{where}: a tinted row has no pause button")
+            if tinted.locator(".add-note").count() or tinted.locator(".note-actions .group:first-child button").count():
+                failures.append(f"{where}: a tinted row adds a note or marks a time")
+            for plain in page.locator(".row-block:not(.playing)").all():
+                if plain.evaluate("e => getComputedStyle(e).boxShadow") != "none":
+                    failures.append(f"{where}: a row that does not play is tinted")
+            swiped = page.locator(".row-block.playing .note-swipe.swiped")
+            if swiped.count() != 1 or not swiped.locator(".delete-action").is_visible():
+                failures.append(f"{where}: the swiped note shows no Delete in the tinted row")
+            else:
+                ground = page.locator(".row-block.playing").first.evaluate("e => getComputedStyle(e).backgroundColor")
+                if ground in ("rgba(0, 0, 0, 0)", "transparent"):
+                    failures.append(f"{where}: the playing row has no tint under Delete")
+            page.close()
+            page = context.new_page()
+            side = "left" if theme == "dark" else "right"
+            page.goto(f"{base}notes.html?state=toast&lang={lang}&theme={theme}&side={side}", wait_until="load")
+            page.wait_for_selector(".toast .box")
+            box = page.locator(".toast .box").bounding_box()
+            tabs = page.locator(".tabbar").bounding_box()
+            if box["y"] + box["height"] > tabs["y"] + 1:
+                failures.append(f"{where}: the toast covers the tab bar")
+            if page.locator(".toast .message").bounding_box()["height"] > 48:
+                failures.append(f"{where}: the toast text wraps")
+            styles = page.locator(".toast .box").evaluate("""e => {
+                const box = e.getBoundingClientRect();
+                const css = getComputedStyle(e);
+                const luminance = color => {
+                    const rgb = color.match(/[0-9.]+/g).slice(0, 3).map(Number).map(v => {
+                        v /= 255;
+                        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+                    });
+                    return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+                };
+                const bg = luminance(css.backgroundColor), fg = luminance(css.color);
+                return {
+                    contrast: (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05),
+                    size: getComputedStyle(e.querySelector('.message')).fontSize,
+                    action: getComputedStyle(e.querySelector('.action')).fontSize,
+                    radius: parseFloat(css.borderRadius), height: box.height,
+                    center: box.x + box.width / 2,
+                };
+            }""")
+            timeline = page.locator(".timeline .bar").bounding_box()
+            center = (timeline["x"] + timeline["width"] + 393) / 2 if side == "left" else timeline["x"] / 2
+            if abs(styles["center"] - center) > 1:
+                failures.append(f"{where}: the toast is not centered on the content")
+            if styles["size"] != styles["action"]:
+                failures.append(f"{where}: the toast font sizes differ")
+            if styles["contrast"] < 7 or styles["radius"] < styles["height"] / 2:
+                failures.append(f"{where}: the toast lacks a contrasting pill")
+            page.close()
+    page = context.new_page()
+    page.goto(f"{base}player.html?playing=recording&overlay=open&note=create", wait_until="load")
+    page.wait_for_timeout(1200)
+    frame = page.frame_locator(".player-overlay iframe")
+    frame.locator(".mv-bar .draft").wait_for()
+    boxes = [m.bounding_box() for m in frame.locator(".mv-bar .note-dot, .mv-bar .note-span").all()]
+    for i, one in enumerate(boxes):
+        for two in boxes[i + 1 :]:
+            if (
+                one["x"] < two["x"] + two["width"]
+                and two["x"] < one["x"] + one["width"]
+                and one["y"] < two["y"] + two["height"]
+                and two["y"] < one["y"] + one["height"]
+            ):
+                failures.append("notes: two marks on the bar overlap, they do not stack")
+    if len({round(b["y"]) for b in boxes}) < 2:
+        failures.append("notes: the overlapping notes share one lane")
+    player = page.frames[1]
+    player.evaluate("K.seek(K.P.index, 144)")
+    frame.get_by_role("button", name="Start here", exact=True).click()
+    player.evaluate("K.seek(K.P.index, 145)")
+    frame.get_by_role("button", name="End here", exact=True).click()
+    geometry = frame.locator(".mv-bar .draft").evaluate("""e => {
+        const bar = e.parentElement.getBoundingClientRect(), mark = e.getBoundingClientRect();
+        const duration = K.current().songs[K.P.index].duration;
+        return { width: mark.width, expected: bar.width / duration + 4,
+            start: mark.x + 2, expectedStart: bar.x + bar.width * 144 / duration };
+    }""")
+    if abs(geometry["width"] - geometry["expected"]) > 0.1 or abs(geometry["start"] - geometry["expectedStart"]) > 0.1:
+        failures.append("notes: a short range does not center its times on the rounded caps")
+    page.close()
+
+
 def main(argv):
     # Imported here so the page selection runs without Playwright installed.
     from playwright.sync_api import sync_playwright
@@ -241,6 +377,9 @@ def main(argv):
         if "work.html" in names:
             print("work capsules", flush=True)
             check_work_capsules(context, base, failures)
+        if "notes.html" in names:
+            print("notes", flush=True)
+            check_notes(context, base, failures)
         if "player.html" in names:
             print("slow start", flush=True)
             check_slow_start(context, base, failures)
@@ -274,7 +413,7 @@ def main(argv):
                     check_overlay(page, where, failures)
                 # A movement row that holds something opens in place on a tap.
                 rows = page.locator(".row-block.track button.row")
-                if rows.count():
+                if rows.count() and "overlay=" not in page_path:
                     rows.first.tap()
                     page.wait_for_timeout(200)
                     if not page.locator(".track .open-body").count():

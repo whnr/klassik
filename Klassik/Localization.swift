@@ -151,7 +151,8 @@ final class Localization: @unchecked Sendable {
     func quantity(_ key: String, count: Int, in language: AppLanguage? = nil, doubled: Bool? = nil) -> String {
         let language = language ?? self.language
         let doubles = doubled ?? defaults.bool(forKey: "NSDoubleLocalizedStrings")
-        let format = doubles
+        let format =
+            doubles
             ? undoubledQuantityFormat(key, count: count, language: language)
             : bundle(for: language).localizedString(forKey: key, value: nil, table: nil)
         let text = String(format: format, locale: locale(for: language), arguments: [Int64(count)])

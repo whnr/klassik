@@ -1,10 +1,11 @@
 Klassik 0.26.0
 
-- Library shows configurable rows of composer faces, favourites, album covers and links; empty rows stay hidden.
-- Add, reorder, remove and configure rows in a live edit sheet; your setup stays saved for each account.
-- Filter individual rows with Search conditions; row titles and subtitles follow your choices in English and German.
-- Daily pick offers one complete recording for the day; Recently heard brings back recordings from your listening history.
+- Library shows configurable rows of faces, favourites, covers and links; empty rows hide.
+- Add, move, remove and filter rows live; each account keeps its setup and matching titles.
+- Daily pick offers a complete recording; Recently heard brings back your listening history.
 - Best known sorts people by prominence without showing scores.
-- Search filters show wrapping condition chips and a result count; results list Composers, Works, Albums, then Performers.
-- Note swipes keep Delete available; the player restores its movement separator, and ReplayGain help clarifies recording levels.
-- Library stays calm without loading and offline indicators; server status stays in Settings.
+- Search conditions wrap; counts match results ordered Composers, Works, Albums, Performers.
+- Note editing keeps actions together and shows live ranges; Delete stays open and Undo has a contrasting pill.
+- Seek popups show elapsed and total time; movement separators and ReplayGain help are clearer.
+- Downloads reuse saved music, show byte progress, appear in Downloads and retry lost connections.
+- Server status stays in Settings.

@@ -30,6 +30,10 @@ enum DownloadFailure {
         if let url = ns.userInfo[NSURLErrorFailingURLErrorKey] as? URL {
             text += " at \(url.host() ?? "") \(url.path())"
         }
+        // A file error (516: the target exists) says which file; only the name, never the device path.
+        if let path = ns.userInfo[NSFilePathErrorKey] as? String {
+            text += " file \((path as NSString).lastPathComponent)"
+        }
         return text
     }
 

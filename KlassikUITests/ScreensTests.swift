@@ -1237,6 +1237,44 @@ final class BrowseScreens: ScreensTestCase {
 
 /// A recording, the player, the queue and the downloads.
 final class PlaybackScreens: ScreensTestCase {
+    @MainActor
+    private func seekPopup(_ side: String, _ share: String, dark: Bool = false) throws -> XCUIApplication {
+        let arguments = ["-\(timelineSideKey)", side, "-pinScrub", share] + (dark ? ["-darkRoom"] : [])
+        let app = try launchAndConnect(arguments: arguments)
+        _ = pausedPlayerInLibrary(app)
+        XCTAssertTrue(timeline(app).exists)
+        return app
+    }
+
+    /// Pinned seeks keep the popup visible for captures at both clamps and between them.
+    @MainActor
+    func testSeekPopupAtTimelineEdgesAndMiddle() throws {
+        var app = try seekPopup("right", "0")
+        snap(app, "05s-seek-popup-right-top-light")
+        app = try seekPopup("right", "0.5")
+        snap(app, "05s-seek-popup-right-middle-light")
+        app = try seekPopup("right", "1")
+        snap(app, "05s-seek-popup-right-bottom-light")
+        app = try seekPopup("left", "0")
+        snap(app, "05s-seek-popup-left-top-light")
+        app = try seekPopup("left", "0.5")
+        snap(app, "05s-seek-popup-left-middle-light")
+        app = try seekPopup("left", "1")
+        snap(app, "05s-seek-popup-left-bottom-light")
+        app = try seekPopup("right", "0", dark: true)
+        snap(app, "05s-seek-popup-right-top-dark")
+        app = try seekPopup("right", "0.5", dark: true)
+        snap(app, "05s-seek-popup-right-middle-dark")
+        app = try seekPopup("right", "1", dark: true)
+        snap(app, "05s-seek-popup-right-bottom-dark")
+        app = try seekPopup("left", "0", dark: true)
+        snap(app, "05s-seek-popup-left-top-dark")
+        app = try seekPopup("left", "0.5", dark: true)
+        snap(app, "05s-seek-popup-left-middle-dark")
+        app = try seekPopup("left", "1", dark: true)
+        snap(app, "05s-seek-popup-left-bottom-dark")
+    }
+
     /// Music that arrives far below its bitrate shows the slow-connection line in place of the times (ADR 0060).
     @MainActor
     func testSlowConnectionLine() throws {
@@ -1838,7 +1876,14 @@ final class PlaybackScreens: ScreensTestCase {
         let end = position.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
         beginning.press(forDuration: 0.1, thenDragTo: end)
         XCTAssertTrue(field.exists, "A scrub closed the note")
-        reveal(app.buttons["end-note"], in: app).tap()
+        XCTAssertTrue(app.buttons["start-note"].exists, "A new note has no Start here")
+        let marks = reveal(app.buttons["end-note"], in: app)
+        // Start, End, Cancel and Save share one row.
+        for id in ["start-note", "cancel-note", "save-note"] {
+            XCTAssertEqual(
+                app.buttons[id].frame.midY, marks.frame.midY, accuracy: 2, "\(id) is not in the row of End here")
+        }
+        marks.tap()
         let time = app.staticTexts["note-draft-time"]
         XCTAssertTrue(eventually(timeout: 5) { time.label.contains("–") }, "End here made no span: \(time.label)")
         let spanStart = Self.seconds(String(time.label.split(separator: "–")[0]))
@@ -1962,6 +2007,9 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertEqual(field.value as? String, "Theme")
         XCTAssertTrue(app.buttons["start-note"].exists, "The open note has no Start here")
         XCTAssertTrue(app.buttons["end-note"].exists, "The open note has no End here")
+        XCTAssertEqual(
+            app.buttons["start-note"].frame.midY, app.buttons["save-note"].frame.midY, accuracy: 2,
+            "Start here and Save are not in one row")
         field.tap()
         field.typeText(" in the violins")
         reveal(app.buttons["save-note"], in: app).tap()
@@ -2010,15 +2058,111 @@ final class PlaybackScreens: ScreensTestCase {
         }
         XCTAssertTrue(app.buttons["note-text"].firstMatch.waitForNonExistence(timeout: 10), "Delete kept a note")
         undo.tap()
+        // The banner times out six seconds after the last delete. Read it before the slow wait for the note.
+        let stayed = undo.exists
         XCTAssertTrue(
             eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 1 },
             "The first Undo did not bring back one note")
-        XCTAssertTrue(undo.exists, "The banner went after one Undo of two")
+        XCTAssertTrue(stayed, "The banner went after one Undo of two")
         undo.tap()
         XCTAssertTrue(
             eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 2 },
             "The second Undo did not bring back the other note")
         XCTAssertTrue(undo.waitForNonExistence(timeout: 5), "Undo stayed after both ran")
+    }
+
+    /// The range of the open note shows on the bar while the note is written and while it is edited, as an outline of
+    /// the size and place of a saved mark. The screens show a moment, a one-second range and a longer range.
+    @MainActor
+    func testNoteRangeOnTheTimeline() throws {
+        let app = try launchAndConnect()
+        openRecording(app)
+        playPaused(app)
+        openPlayer(app)
+        let field = app.textFields["note-field"]
+        let position = app.sliders["position"]
+        let time = app.staticTexts["note-draft-time"]
+        reveal(app.buttons["add-note"], in: app).tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Add a note here opened no field")
+        field.tap()
+        dismissKeyboardTip(app)
+        field.typeText("Range")
+        snap(app, "42-range-new-moment")
+
+        // A range of one second: its caps keep it visible on the bar.
+        XCTAssertTrue(markOneSecond(app, position), "No scrub gave a range of one second")
+        XCTAssertTrue(eventually(timeout: 5) { Self.oneSecond(time.label) }, "The draft time is \(time.label)")
+        snap(app, "42a-range-new-one-second")
+
+        // A longer range.
+        let beginning = position.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+        beginning.tap()
+        app.buttons["start-note"].tap()
+        position.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+        reveal(app.buttons["end-note"], in: app).tap()
+        XCTAssertTrue(eventually(timeout: 5) { time.label.contains("–") }, "End here made no range: \(time.label)")
+        snap(app, "42b-range-new-long")
+        reveal(app.buttons["save-note"], in: app).tap()
+        let note = app.buttons["note-text"].firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 10), "The saved note does not show")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "The keyboard stayed open")
+        XCTAssertTrue(waitUntilStill(note), "The note kept moving: \(note.frame)")
+        let saved = app.buttons["note-time"].firstMatch.label
+
+        // The saved note opens: its draft mark replaces its saved mark.
+        note.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "A tap on the note opened no field")
+        XCTAssertTrue(eventually(timeout: 5) { time.label.contains("–") }, "The open note shows no range")
+        snap(app, "42c-range-edit")
+        XCTAssertTrue(markOneSecond(app, position), "No scrub gave a range of one second")
+        XCTAssertTrue(eventually(timeout: 5) { Self.oneSecond(time.label) }, "The draft time is \(time.label)")
+        snap(app, "42d-range-edit-one-second")
+
+        // Cancel restores the saved range.
+        reveal(app.buttons["cancel-note"], in: app).tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Cancel left the note open")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "The keyboard stayed open")
+        XCTAssertEqual(app.buttons["note-time"].firstMatch.label, saved, "Cancel changed the saved range")
+        snap(app, "42e-range-cancelled")
+    }
+
+    /// Sets the open note to a range of one second: Start here at a whole second, End here one second on. A tap on the
+    /// middle of a second of the bar seeks there, and a draft keeps whole seconds, so the walk aims at the middle of
+    /// two seconds in a row. The keyboard covers the buttons while the bar shows, and the bar leaves the screen when
+    /// the page scrolls to the buttons, so each seek is followed by one button, with a scroll back to the bar between.
+    @MainActor
+    func markOneSecond(_ app: XCUIApplication, _ position: XCUIElement) -> Bool {
+        func bringBar() {
+            for _ in 0..<14 {
+                if position.exists, position.frame.minY > app.frame.height * 0.15, position.isHittable { return }
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+                let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                from.press(forDuration: 0.05, thenDragTo: to)
+            }
+        }
+        let time = app.staticTexts["note-draft-time"]
+        bringBar()
+        let left = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '\u{2212}'")).firstMatch
+        let duration =
+            Self.seconds(position.value as? String ?? "")
+            + Self.seconds(left.label.replacingOccurrences(of: "\u{2212}", with: ""))
+        guard duration > 30 else { return false }
+        for second in [10.0, 20.0, 30.0] {
+            bringBar()
+            position.coordinate(withNormalizedOffset: CGVector(dx: (second + 0.5) / duration, dy: 0.5)).tap()
+            reveal(app.buttons["start-note"], in: app).tap()
+            bringBar()
+            position.coordinate(withNormalizedOffset: CGVector(dx: (second + 1.5) / duration, dy: 0.5)).tap()
+            reveal(app.buttons["end-note"], in: app).tap()
+            if eventually(timeout: 3, { Self.oneSecond(time.label) }) { return true }
+        }
+        return false
+    }
+
+    /// True for a draft time such as 0:01–0:02: a range one second long.
+    static func oneSecond(_ label: String) -> Bool {
+        let parts = label.split(separator: "–").map { seconds(String($0)) }
+        return parts.count == 2 && parts[1] - parts[0] == 1
     }
 
     /// Play on the work page plays the reference recording and the pill shows the playing state (item 25).
@@ -2283,9 +2427,11 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertFalse(menuItem(app, "Tags and Grouping").exists, "The work menu offers the tags")
         XCTAssertEqual(menuItem(app, "Play Next").label, "Play Next", "The work menu names the top recording")
         snap(app, "05k-work-menu")
-        closeMenu(app)
+        closeMenuOnEmptyPage(app)
         // A press while the work menu still fades out opens nothing, so the row waits for the menu to be gone.
         XCTAssertTrue(eventually(timeout: 5) { !queue.exists }, "The work menu stays open")
+        // The menu also counts as gone when the close tap reached a row and opened its page.
+        XCTAssertTrue(app.buttons["play-work"].exists, "Closing the work menu left the work page")
 
         let row = app.buttons.matching(identifier: "recording").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
@@ -2303,7 +2449,7 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(pageMenuItem(app, "Play Next").exists, "The recording menu has no Play Next")
         expectOrder(app, ["Play Next", "Add to Queue", "Download", "Tags and Grouping"], "recording menu")
         snap(app, "05m-recording-menu")
-        closeMenu(app)
+        closeMenuOnEmptyPage(app)
         back(app, times: 3)
 
         openClassicalAlbums(app)
@@ -3405,6 +3551,14 @@ class ScreensTestCase: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
     }
 
+    /// Closes an open menu with a tap on the empty page below the rows. A tap at the side of the list reaches the
+    /// row there when the menu is already gone, and opens its page. The top bar holds the menu itself.
+    @MainActor
+    func closeMenuOnEmptyPage(_ app: XCUIApplication) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+    }
+
     /// Opens the player from the cover of the mini player.
     @MainActor
     func openPlayer(_ app: XCUIApplication) {
@@ -4322,6 +4476,11 @@ final class LanguageScreens: ScreensTestCase {
             guard let snapshot = try? text.snapshot() else { continue }
             let (label, frame) = (snapshot.label, snapshot.frame)
             guard !frame.isEmpty, frame.minX.isFinite, frame.maxX.isFinite else { continue }
+            // Scroll containers expose text wholly outside the screen. Partly clipped text must still pass every check.
+            guard
+                frame.maxX > width.minX, frame.minX < width.maxX,
+                frame.maxY > width.minY, frame.minY < width.maxY
+            else { continue }
             let name = "\(screen): \"\(label)\""
             XCTAssertGreaterThanOrEqual(frame.minX, width.minX - slack, "\(name) leaves the left edge")
             XCTAssertLessThanOrEqual(frame.maxX, width.maxX + slack, "\(name) leaves the right edge")
@@ -4384,6 +4543,8 @@ final class LanguageScreens: ScreensTestCase {
         XCTAssertEqual(tab(app, "Library").label, walk.text("Library"))
         let composers = app.buttons["library-composers"]
         XCTAssertEqual(composers.label, walk.text("Composers"))
+        let quantity = walk.text("%lld works", form: "one").replacingOccurrences(of: "%lld", with: "1")
+        XCTAssertTrue(app.staticTexts[quantity].firstMatch.waitForExistence(timeout: 5), "The work count is unresolved")
         snap(app, "21a-library-language")
         expectInside(app, "Library")
 
@@ -4451,8 +4612,12 @@ final class LanguageScreens: ScreensTestCase {
     /// The walk language at twice its length on the same screens. Nothing may leave the screen sideways.
     @MainActor
     func testDoubledLanguageStaysInside() throws {
-        _ = try catalog()
+        let walk = try catalog()
         let app = try launchAndConnect(openComposers: false, arguments: Self.doubled)
+        let quantity = walk.text("%lld works", form: "one").replacingOccurrences(of: "%lld", with: "1")
+        XCTAssertTrue(
+            app.staticTexts["\(quantity) \(quantity)"].firstMatch.waitForExistence(timeout: 5),
+            "The doubled work count is unresolved")
         expectInside(app, "Library, doubled")
         snap(app, "22a-library-doubled")
         app.buttons["library-settings"].tap()

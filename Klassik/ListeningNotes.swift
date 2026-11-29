@@ -87,6 +87,14 @@ struct NoteDraft: Equatable, Sendable {
 }
 
 extension NoteDraft {
+    /// The note that the draft stands for on the bar. A new note has no id of its own, and one draft is open at a time.
+    nonisolated static let newMarkID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1))
+
+    /// Only the bar reads it: it draws the time, not the movement.
+    nonisolated var note: ListeningNote {
+        ListeningNote(id: editing ?? Self.newMarkID, movement: 0, at: at, end: end, text: text)
+    }
+
     /// The draft after a tap on a note's text. One draft is open at a time, so an open draft stays as it is
     /// and its typed text is never lost.
     static func opening(_ note: ListeningNote, row: Int, over open: NoteDraft?) -> NoteDraft {
@@ -208,6 +216,22 @@ final class ListeningNotes {
             }
         }
         return lanes
+    }
+
+    /// The marks on the bar while a note is open: the saved notes of the movement with the draft in place. A draft
+    /// that edits a note replaces that note's mark, so one mark shows for it. `draft` names the draft's mark.
+    nonisolated static func shown(
+        _ notes: [ListeningNote], draft: NoteDraft?
+    ) -> (notes: [ListeningNote], draft: UUID?) {
+        guard let draft else { return (notes, nil) }
+        let mark = draft.note
+        return (notes.filter { $0.id != mark.id } + [mark], mark.id)
+    }
+
+    /// The width of a range mark, in points, from the points of its start and end. Its rounded caps are centred on
+    /// both, as specimen player.html `.note-span` draws it, so a range under a point wide still shows its caps.
+    nonisolated static func spanWidth(from: Double, to: Double) -> Double {
+        max(to - from, 0) + Double(Layout.noteSpan)
     }
 
     /// The seconds that a note mark covers on a bar `width` points wide. A bar without a width has no reach.

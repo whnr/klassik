@@ -13,6 +13,13 @@ struct LibraryPage {
     }
 
     struct Card: Identifiable {
+        enum Fact: Hashable {
+            case text(String)
+            // Keep the quantity for catalog plural selection when the view draws it.
+            case works(Int)
+            case recordings(Int)
+        }
+
         enum Picture {
             case composer(String)
             case performer(String)
@@ -22,8 +29,8 @@ struct LibraryPage {
 
         var id: String
         var name: String
-        /// Exactly one line, of one kind for the whole row.
-        var fact: String
+        /// One kind for the whole row.
+        var fact: Fact
         var picture: Picture
         var page: Page
     }
@@ -326,7 +333,7 @@ struct LibraryPage {
         let heard = heardState(of: composer.works.flatMap(\.recordings))
         return Item(
             card: Card(
-                id: "composer|\(composer.name)", name: composer.name, fact: L("\(composer.works.count) works"),
+                id: "composer|\(composer.name)", name: composer.name, fact: .works(composer.works.count),
                 picture: .composer(composer.name), page: .composer(composer.name)),
             recordings: composer.works.flatMap(\.recordings).map(\.id),
             added: nil, isHeard: heard.isHeard, lastHeard: heard.last)
@@ -337,7 +344,7 @@ struct LibraryPage {
         return Item(
             card: Card(
                 id: "performer|\(performer.name)", name: performer.name,
-                fact: L("\(performer.entries.count) recordings"), picture: .performer(performer.name),
+                fact: .recordings(performer.entries.count), picture: .performer(performer.name),
                 page: .performer(performer.name)),
             recordings: performer.entries.map { $0.recording.id },
             added: nil, isHeard: heard.isHeard, lastHeard: heard.last)
@@ -348,7 +355,7 @@ struct LibraryPage {
         let heard = heardState(of: work.recordings)
         return Item(
             card: Card(
-                id: "work|\(work.id)", name: work.title, fact: work.composer,
+                id: "work|\(work.id)", name: work.title, fact: .text(work.composer),
                 picture: .cover(reference?.songs.first), page: .work(work.id)),
             recordings: work.recordings.map(\.id), added: reference.flatMap(added(of:)), isHeard: heard.isHeard,
             lastHeard: heard.last)
@@ -358,7 +365,7 @@ struct LibraryPage {
         let heard = heardState(of: [recording])
         return Item(
             card: Card(
-                id: "recording|\(recording.id)", name: work.title, fact: lead(of: recording),
+                id: "recording|\(recording.id)", name: work.title, fact: .text(lead(of: recording)),
                 picture: .cover(recording.songs.first), page: .recording(work: work.id, recording: recording.id)),
             recordings: [recording.id], added: added(of: recording), isHeard: heard.isHeard, lastHeard: heard.last)
     }
@@ -367,7 +374,7 @@ struct LibraryPage {
         let heard = heardState(of: [album.recording])
         return Item(
             card: Card(
-                id: "album|\(album.id)", name: album.title, fact: lead(of: album.recording),
+                id: "album|\(album.id)", name: album.title, fact: .text(lead(of: album.recording)),
                 picture: .cover(album.tracks.first), page: .album(album.id)),
             recordings: Array(Set(album.tracks.map { "\(WorkIndex.workKey($0))|\($0.albumKey)" })),
             added: added(of: album.recording), isHeard: heard.isHeard, lastHeard: heard.last)
@@ -392,7 +399,7 @@ struct LibraryPage {
 
     private static func relabelled(_ item: Item, _ fact: String) -> Item {
         var item = item
-        item.card.fact = fact
+        item.card.fact = .text(fact)
         return item
     }
 

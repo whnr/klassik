@@ -2130,14 +2130,22 @@ final class PlaybackScreens: ScreensTestCase {
     /// The movement lasts a few seconds, so the walk scrubs along the bar until the shown second is the next one.
     @MainActor
     func markOneSecond(_ app: XCUIApplication, _ position: XCUIElement) -> Bool {
-        position.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+        // The page scrolls to a button and may take the bar off the screen, so each tap brings its target back.
+        func tap(_ element: XCUIElement, at dx: Double? = nil) {
+            if !element.isHittable { reveal(element, in: app) }
+            if let dx {
+                element.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: 0.5)).tap()
+            } else {
+                element.tap()
+            }
+        }
+        tap(position, at: 0.05)
         let start = Self.seconds(position.value as? String ?? "")
-        reveal(app.buttons["start-note"], in: app).tap()
+        tap(app.buttons["start-note"])
         for step in 1...90 {
-            let dx = 0.05 + 0.01 * Double(step)
-            position.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: 0.5)).tap()
+            tap(position, at: 0.05 + 0.01 * Double(step))
             if eventually(timeout: 1, { Self.seconds(position.value as? String ?? "") == start + 1 }) {
-                reveal(app.buttons["end-note"], in: app).tap()
+                tap(app.buttons["end-note"])
                 return true
             }
         }

@@ -37,6 +37,48 @@ struct LabPaddingPlaybackTests {
         #expect(lossless.scan == nil)
     }
 
+    @Test func encodedMP3KeepsEncoderPrimingSeparateFromDecoderDelay() throws {
+        let bundle = Bundle(for: FixtureBundle.self)
+        let url = try #require(bundle.url(forResource: "encoder-priming", withExtension: "mp3"))
+        let file = try AVAudioFile(forReading: url)
+        let buffer = try #require(
+            AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let samples = try #require(buffer.floatChannelData)[0]
+        // Source: scripts/fixtures.py encode, 100000 samples of its 440 Hz sine, without Xing.
+        // The ID3 counts describe encoder priming 576 and padding 800, excluding decoder delay.
+        let input = try LabPadding.inspect(url, suffix: "mp3")
+        #expect(input.gate == .skip(.iTunesSMPB))
+        #expect(input.scan == nil)
+        let offsets = 0...1105
+        let alignment = try #require(offsets.min { error($0) < error($1) })
+        #expect(input.range.lowerBound == Int64(alignment))
+        #expect(input.range.count == 100_000)
+
+        func error(_ offset: Int) -> Double {
+            (2000..<6000).reduce(0) { sum, index in
+                let source = 0.125 * sin(2 * Double.pi * 440 * Double(index) / 44100)
+                let difference = Double(samples[index + offset]) - source
+                return sum + difference * difference
+            }
+        }
+    }
+
+    @Test func overflowingMP3TagKeepsEveryDecodedFrame() throws {
+        let bundle = Bundle(for: FixtureBundle.self)
+        let fixture = try #require(bundle.url(forResource: "encoder-priming", withExtension: "mp3"))
+        var data = try Data(contentsOf: fixture)
+        let field = try #require(data.range(of: Data("00000000000186A0".utf8)))
+        data.replaceSubrange(field, with: Data("7FFFFFFFFFFFFFFF".utf8))
+        let url = URL.temporaryDirectory.appending(path: "overflow-\(UUID().uuidString).mp3")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try data.write(to: url)
+        let file = try AVAudioFile(forReading: url)
+        let input = try LabPadding.inspect(url, suffix: "mp3")
+        #expect(input.range == 0..<file.length)
+        #expect(try Data(contentsOf: url) == data)
+    }
+
     @MainActor @Test func theLabRangesReachSchedulingAndSeeking() async throws {
         let first = try file()
         let second = try file()
@@ -65,3 +107,5 @@ struct LabPaddingPlaybackTests {
         #expect(engine.duration(of: 1) == Double(plan.ranges[1].count) / 44100)
     }
 }
+
+private final class FixtureBundle {}

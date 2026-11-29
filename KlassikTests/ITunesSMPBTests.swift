@@ -73,25 +73,41 @@ struct ITunesSMPBTests {
         #expect(ITunesSMPB(delay: 576, padding: 755, count: 134_029).isConsistent)
     }
 
-    // The decoder guard: Apple's own decoder removes 529 samples of decoder delay.
-
-    @Test func cutsDelayWhenDecoderKeepsEverything() {
-        let smpb = ITunesSMPB(delay: 1105, padding: 1000, count: 100_000)
-        #expect(smpb.playableRange(decodedLength: 102_105) == 1105..<101_105)
+    @Test func cutsEncoderAndDecoderDelayWhenDecoderKeepsEverything() {
+        let smpb = ITunesSMPB(delay: 576, padding: 800, count: 100_000)
+        #expect(smpb.playableRange(decodedLength: 101_376) == 1105..<101_105)
     }
 
-    @Test func cutsOnlyTheRestWhenDecoderRemovedItsOwnDelay() {
-        let smpb = ITunesSMPB(delay: 1105, padding: 1000, count: 100_000)
-        #expect(smpb.playableRange(decodedLength: 102_105 - 529) == 576..<100_576)
+    @Test func keepsEncoderPrimingWhenDecoderRemovedItsOwnDelay() {
+        let smpb = ITunesSMPB(delay: 576, padding: 800, count: 100_000)
+        #expect(smpb.playableRange(decodedLength: 100_847) == 576..<100_576)
+    }
+
+    @Test func keepsAlreadyTrimmedAudio() {
+        let smpb = ITunesSMPB(delay: 576, padding: 800, count: 100_000)
+        #expect(smpb.playableRange(decodedLength: 100_000) == 0..<100_000)
     }
 
     @Test func keepsEverythingWhenLengthMatchesNeither() {
-        let smpb = ITunesSMPB(delay: 1105, padding: 1000, count: 100_000)
-        #expect(smpb.playableRange(decodedLength: 90_000) == 0..<90_000)
+        let smpb = ITunesSMPB(delay: 576, padding: 800, count: 100_000)
+        for length: Int64 in [90_000, 101_000, 102_000] {
+            #expect(smpb.playableRange(decodedLength: length) == 0..<length)
+        }
+    }
+
+    @Test func rejectsOverflowingCounts() throws {
+        let tag = Self.tag(
+            frame: "COMM", body: Self.comment(text: "00000000 00000240 000002F3 7FFFFFFFFFFFFFFF"))
+        let smpb = try #require(ITunesSMPB.parse(tag: tag))
+        #expect(!smpb.isConsistent)
+        #expect(smpb.playableRange(decodedLength: 5_000) == 0..<5_000)
+        let overflowingDelay = ITunesSMPB(delay: .max, padding: 1, count: 1)
+        #expect(!overflowingDelay.isConsistent)
+        #expect(overflowingDelay.playableRange(decodedLength: 5_000) == 0..<5_000)
     }
 
     @Test func keepsEverythingWhenTheTagIsInconsistent() {
-        let smpb = ITunesSMPB(delay: 1105, padding: 1000, count: 0)
+        let smpb = ITunesSMPB(delay: 576, padding: 800, count: 0)
         #expect(smpb.playableRange(decodedLength: 5_000) == 0..<5_000)
     }
 

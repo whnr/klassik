@@ -16,19 +16,34 @@ public struct ITunesSMPB: Equatable, Sendable {
     /// Apple's decoder removes this many samples of its own delay before the app sees the first frame.
     static let decoderDelay: Int64 = 529
 
-    /// A tag with a negative count or no recording is no gapless data; nothing is invented from it.
-    public var isConsistent: Bool { delay >= 0 && padding >= 0 && count > 0 }
+    /// Invalid or overflowing encoder counts supply no gapless data.
+    public var isConsistent: Bool { encodedLength != nil }
 
-    /// The frames of a decoded file that belong to the recording. The length of the decoded file tells whether the
-    /// decoder already removed its own delay, so that the delay is not removed twice. A length that fits neither
-    /// case keeps every frame.
+    private var encodedLength: Int64? {
+        guard delay >= 0, padding >= 0, count > 0 else { return nil }
+        let (end, endOverflow) = delay.addingReportingOverflow(count)
+        let (total, totalOverflow) = end.addingReportingOverflow(padding)
+        return endOverflow || totalOverflow ? nil : total
+    }
+
+    /// Encoder counts exclude decoder delay. Only exact decoded lengths identify the supported decoder paths.
+    /// Unknown lengths keep every frame, including files whose decoder already applied the complete tag.
     public func playableRange(decodedLength: Int64) -> Range<Int64> {
-        guard isConsistent else { return 0..<decodedLength }
-        let total = delay + count + padding
-        if decodedLength >= total { return delay..<(delay + count) }
-        let removed = min(Self.decoderDelay, delay)
-        if decodedLength == total - removed { return (delay - removed)..<(delay - removed + count) }
-        return 0..<decodedLength
+        let whole = 0..<max(0, decodedLength)
+        guard let total = encodedLength else { return whole }
+        let start: Int64
+        if decodedLength == total {
+            let (combined, overflow) = delay.addingReportingOverflow(Self.decoderDelay)
+            guard !overflow else { return whole }
+            start = combined
+        } else if total >= Self.decoderDelay, decodedLength == total - Self.decoderDelay {
+            start = delay
+        } else {
+            return whole
+        }
+        let (end, overflow) = start.addingReportingOverflow(count)
+        guard !overflow, end <= decodedLength else { return whole }
+        return start..<end
     }
 
     /// Reads the tag from the bytes of an ID3v2.3 or v2.4 tag, or nil when it holds none or a field is short.

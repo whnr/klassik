@@ -4476,6 +4476,11 @@ final class LanguageScreens: ScreensTestCase {
             guard let snapshot = try? text.snapshot() else { continue }
             let (label, frame) = (snapshot.label, snapshot.frame)
             guard !frame.isEmpty, frame.minX.isFinite, frame.maxX.isFinite else { continue }
+            // Scroll containers expose text wholly outside the screen. Partly clipped text must still pass every check.
+            guard
+                frame.maxX > width.minX, frame.minX < width.maxX,
+                frame.maxY > width.minY, frame.minY < width.maxY
+            else { continue }
             let name = "\(screen): \"\(label)\""
             XCTAssertGreaterThanOrEqual(frame.minX, width.minX - slack, "\(name) leaves the left edge")
             XCTAssertLessThanOrEqual(frame.maxX, width.maxX + slack, "\(name) leaves the right edge")
@@ -4538,6 +4543,8 @@ final class LanguageScreens: ScreensTestCase {
         XCTAssertEqual(tab(app, "Library").label, walk.text("Library"))
         let composers = app.buttons["library-composers"]
         XCTAssertEqual(composers.label, walk.text("Composers"))
+        let quantity = walk.text("%lld works", form: "one").replacingOccurrences(of: "%lld", with: "1")
+        XCTAssertTrue(app.staticTexts[quantity].firstMatch.waitForExistence(timeout: 5), "The work count is unresolved")
         snap(app, "21a-library-language")
         expectInside(app, "Library")
 
@@ -4605,8 +4612,12 @@ final class LanguageScreens: ScreensTestCase {
     /// The walk language at twice its length on the same screens. Nothing may leave the screen sideways.
     @MainActor
     func testDoubledLanguageStaysInside() throws {
-        _ = try catalog()
+        let walk = try catalog()
         let app = try launchAndConnect(openComposers: false, arguments: Self.doubled)
+        let quantity = walk.text("%lld works", form: "one").replacingOccurrences(of: "%lld", with: "1")
+        XCTAssertTrue(
+            app.staticTexts["\(quantity) \(quantity)"].firstMatch.waitForExistence(timeout: 5),
+            "The doubled work count is unresolved")
         expectInside(app, "Library, doubled")
         snap(app, "22a-library-doubled")
         app.buttons["library-settings"].tap()

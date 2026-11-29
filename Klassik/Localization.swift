@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptCore
 import Observation
 import Synchronization
 
@@ -145,6 +146,37 @@ final class Localization: @unchecked Sendable {
         return String(localized: key, bundle: bundle(for: language), locale: locale(for: language))
     }
 
+    /// Bundle debugging doubles plural format markers before resolution. Resolve the catalog quantity first,
+    /// then double the complete text, so the debug language retains the catalog's plural rules and word order.
+    func quantity(_ key: String, count: Int, in language: AppLanguage? = nil, doubled: Bool? = nil) -> String {
+        let language = language ?? self.language
+        let doubles = doubled ?? defaults.bool(forKey: "NSDoubleLocalizedStrings")
+        let format =
+            doubles
+            ? undoubledQuantityFormat(key, count: count, language: language)
+            : bundle(for: language).localizedString(forKey: key, value: nil, table: nil)
+        let text = String(format: format, locale: locale(for: language), arguments: [Int64(count)])
+        return doubles ? "\(text) \(text)" : text
+    }
+
+    /// Bundle lookup expands plural markers during debug doubling. Read their compiled forms without that transformation.
+    /// Intl selects the system's plural category; the catalog supplies the complete text and number position.
+    private func undoubledQuantityFormat(_ key: String, count: Int, language: AppLanguage) -> String {
+        let folder = Bundle.main.url(forResource: language.rawValue, withExtension: "lproj")!
+        let data = try! Data(contentsOf: folder.appendingPathComponent("Localizable.stringsdict"))
+        let catalog = try! PropertyListSerialization.propertyList(from: data, format: nil) as! [String: [String: Any]]
+        let entry = catalog[key]!
+        let select = JSContext()!.evaluateScript("(language, count) => new Intl.PluralRules(language).select(count)")!
+        let category = select.call(withArguments: [language.rawValue, count])!.toString()!
+        var format = entry["NSStringLocalizedFormatKey"] as! String
+        for (name, value) in entry {
+            guard let rule = value as? [String: String], rule["NSStringFormatSpecTypeKey"] == "NSStringPluralRuleType"
+            else { continue }
+            format = format.replacingOccurrences(of: "%#@\(name)@", with: rule[category] ?? rule["other"]!)
+        }
+        return format
+    }
+
     /// A text of the engine library, which holds no catalog, in the app language. A text that the catalog lacks stays.
     func translated(_ english: String) -> String {
         let http = "The server answered with HTTP "
@@ -168,6 +200,11 @@ final class Localization: @unchecked Sendable {
 // swift-format-ignore: AlwaysUseLowerCamelCase
 func L(_ key: String.LocalizationValue) -> String {
     Localization.shared.string(key)
+}
+
+// swift-format-ignore: AlwaysUseLowerCamelCase
+func L(_ key: String, count: Int) -> String {
+    Localization.shared.quantity(key, count: count)
 }
 
 // MARK: Formats of the app language

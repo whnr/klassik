@@ -1,4 +1,4 @@
-// Search and list pages use the same fixed field, Filters button and reset pill.
+// Search and list pages share the find field and Filters button.
 window.FindRow = (() => {
   const { el, ICON } = K;
   const FUNNEL =
@@ -54,7 +54,7 @@ window.FindRow = (() => {
       },
     });
     const field = el("label", { class: "field" }, el("span", { html: ICON.search }), input, clear);
-    const fieldrow = el("div", { class: "fieldrow" }, field, filtersBtn, resetBtn);
+    const fieldrow = el("div", { class: "fieldrow" }, field, filtersBtn, onReset ? resetBtn : null);
     document.body.append(fieldrow);
     return { input, clear, badge, filtersBtn, resetBtn, fieldrow };
   }

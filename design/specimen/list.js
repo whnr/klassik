@@ -59,28 +59,24 @@ K.start(async () => {
     );
   }
   function conditionsLine() {
-    return (
-      "Filter: " +
-      fx.conds
-        .map((c) =>
-          c
-            .map(
-              (t, i) =>
-                (i === 0 || Filters.kindOf(t) !== Filters.kindOf(c[i - 1])
-                  ? Filters.ONE[Filters.kindOf(t)] + " is "
-                  : "") + Filters.label(t),
-            )
-            .join(" or "),
-        )
-        .join(", and ")
-    );
+    return fx.conds
+      .map((c) =>
+        c
+          .map(
+            (t, i) =>
+              (i === 0 || Filters.kindOf(t) !== Filters.kindOf(c[i - 1])
+                ? Filters.ONE[Filters.kindOf(t)] + " is "
+                : "") + Filters.label(t),
+          )
+          .join(" or "),
+      )
+      .join(", and ");
   }
   const {
     input,
     clear,
     badge,
     filtersBtn: filters,
-    resetBtn,
     fieldrow,
   } = FindRow.make({
     query,
@@ -90,12 +86,6 @@ K.start(async () => {
       update();
     },
     onFilters: openSheet,
-    onReset: () => {
-      query = "";
-      fx.conds = [];
-      fx.marked = null;
-      update();
-    },
   });
   input.addEventListener("input", () => {
     query = input.value;
@@ -105,22 +95,10 @@ K.start(async () => {
     if (event.key === "Enter") input.blur();
   });
 
-  const summary = el("button", { class: "conditions t-body", onclick: () => openSheet("filter") });
-  const showAll = el(
-    "button",
-    {
-      class: "show-all t-body",
-      onclick: () => {
-        fx.conds = [];
-        fx.marked = null;
-        update();
-      },
-    },
-    text("Show all"),
-  );
+  const summary = el("p", { class: "conditions t-body" });
   const results = el("div");
   scroll.append(
-    el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, pageTitle), summary, showAll),
+    el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, pageTitle), fieldrow, summary),
     results,
   );
 
@@ -198,7 +176,11 @@ K.start(async () => {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(p);
     }
-    results.replaceChildren(...[...groups].map(([title, members]) => section(title, members)));
+    results.replaceChildren(
+      ...(groups.size === 1
+        ? [el("div", { class: "section" }, el("div", { class: "list" }, ...shown.map(row)))]
+        : [...groups].map(([title, members]) => section(title, members))),
+    );
     if (!shown.length)
       results.append(
         el(
@@ -264,15 +246,13 @@ K.start(async () => {
   }
   function update() {
     clear.style.visibility = query ? "visible" : "hidden";
-    resetBtn.disabled = !query && !fx.conds.length;
     badge.textContent = String(fx.conds.length);
     badge.style.display = fx.conds.length && !handle ? "" : "none";
-    summary.textContent = conditionsLine();
-    summary.hidden = !fx.conds.length;
-    showAll.hidden = !fx.conds.length;
     filters.classList.toggle("on", !!handle);
     filters.setAttribute("aria-label", `${text("Filters")}${fx.conds.length ? ` (${number(fx.conds.length)})` : ""}`);
     const n = renderResults();
+    const order = { az: "name", best: "best known", heard: "last heard" }[sort];
+    summary.textContent = `${number(n)} ${pageTitle} sorted by ${order}${fx.conds.length ? ", filtered by " + conditionsLine() : ""}.`;
     if (frame) {
       frame.set({ count: resultsCount(n) });
       if (level === "filter") fx.draw();
@@ -280,7 +260,6 @@ K.start(async () => {
     }
   }
   function resize() {
-    document.body.style.setProperty("--list-top", fieldrow.getBoundingClientRect().bottom + "px");
     const vv = window.visualViewport;
     const kb = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
     document.body.style.setProperty("--list-keyboard", kb + "px");

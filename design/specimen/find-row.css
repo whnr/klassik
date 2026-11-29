@@ -78,7 +78,7 @@
   gap: var(--space-s);
   align-items: center;
   padding: 0 var(--pad-right) var(--space-s) var(--pad-left);
-  background: var(--color-background-grouped);
+  background: var(--color-background-page);
 }
 .fieldrow .field {
   min-height: 40px;
@@ -108,9 +108,9 @@
 }
 
 /* The timeline touch area must stay clear of the fixed field controls. */
-:root.has-timeline:not([data-side="left"]) .fieldrow {
+:root.has-timeline:not([data-side="left"]) .search-page .fieldrow {
   padding-right: var(--size-hitTarget);
 }
-:root.has-timeline[data-side="left"] .fieldrow {
+:root.has-timeline[data-side="left"] .search-page .fieldrow {
   padding-left: var(--size-hitTarget);
 }

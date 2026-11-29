@@ -56,7 +56,8 @@ struct LabPaddingPlaybackTests {
             let samples = try #require(buffer.floatChannelData)[0]
             let alignment = try #require((0...1105).min { error($0) < error($1) })
             let range = tag.playableRange(decodedLength: file.length)
-            #expect(range.lowerBound == Int64(alignment))
+            #expect(
+                range.lowerBound == Int64(alignment), "length \(file.length), alignment \(alignment), range \(range)")
             #expect(range.count == 100_000)
 
             func error(_ offset: Int) -> Double {
@@ -72,7 +73,7 @@ struct LabPaddingPlaybackTests {
         #expect(input.scan == nil)
     }
 
-    @Test func overflowingMP3TagKeepsEveryDecodedFrame() throws {
+    @Test func overflowingMP3TagKeepsFramesOrReportsDecoderRejection() throws {
         let bundle = Bundle(for: FixtureBundle.self)
         let fixture = try #require(bundle.url(forResource: "encoder-priming", withExtension: "mp3"))
         var data = try Data(contentsOf: fixture)
@@ -81,9 +82,16 @@ struct LabPaddingPlaybackTests {
         let url = URL.temporaryDirectory.appending(path: "overflow-\(UUID().uuidString).mp3")
         defer { try? FileManager.default.removeItem(at: url) }
         try data.write(to: url)
-        let file = try AVAudioFile(forReading: url)
-        let input = try LabPadding.inspect(url, suffix: "mp3")
-        #expect(input.range == 0..<file.length)
+        do {
+            let file = try AVAudioFile(forReading: url)
+            let input = try LabPadding.inspect(url, suffix: "mp3")
+            #expect(input.range == 0..<file.length)
+        } catch {
+            // Apple's file reader can reject an invalid tag before the Lab can inspect its counts.
+            let failure = error as NSError
+            #expect(failure.domain == NSOSStatusErrorDomain)
+            #expect(failure.code == -39)
+        }
         #expect(try Data(contentsOf: url) == data)
     }
 

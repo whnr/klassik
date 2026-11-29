@@ -73,9 +73,9 @@ struct ITunesSMPBTests {
         #expect(ITunesSMPB(delay: 576, padding: 755, count: 134_029).isConsistent)
     }
 
-    @Test func cutsEncoderAndDecoderDelayWhenDecoderKeepsEverything() {
+    @Test func cutsOnlyEncoderPrimingWhenDecoderPreservesFrameCount() {
         let smpb = ITunesSMPB(delay: 576, padding: 800, count: 100_000)
-        #expect(smpb.playableRange(decodedLength: 101_376) == 1105..<101_105)
+        #expect(smpb.playableRange(decodedLength: 101_376) == 576..<100_576)
     }
 
     @Test func keepsEncoderPrimingWhenDecoderRemovedItsOwnDelay() {

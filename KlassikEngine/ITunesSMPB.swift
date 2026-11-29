@@ -26,24 +26,19 @@ public struct ITunesSMPB: Equatable, Sendable {
         return endOverflow || totalOverflow ? nil : total
     }
 
-    /// Encoder counts exclude decoder delay. Only exact decoded lengths identify the supported decoder paths.
+    /// Encoder counts exclude decoder delay. Apple's decoder removes its own delay independently of these counts.
+    /// Native decoding can preserve the encoded frame count or shorten it by decoder delay.
     /// Unknown lengths keep every frame, including files whose decoder already applied the complete tag.
     public func playableRange(decodedLength: Int64) -> Range<Int64> {
         let whole = 0..<max(0, decodedLength)
         guard let total = encodedLength else { return whole }
-        let start: Int64
-        if decodedLength == total {
-            let (combined, overflow) = delay.addingReportingOverflow(Self.decoderDelay)
-            guard !overflow else { return whole }
-            start = combined
-        } else if total >= Self.decoderDelay, decodedLength == total - Self.decoderDelay {
-            start = delay
-        } else {
-            return whole
-        }
-        let (end, overflow) = start.addingReportingOverflow(count)
+        guard
+            decodedLength == total
+                || (total >= Self.decoderDelay && decodedLength == total - Self.decoderDelay)
+        else { return whole }
+        let (end, overflow) = delay.addingReportingOverflow(count)
         guard !overflow, end <= decodedLength else { return whole }
-        return start..<end
+        return delay..<end
     }
 
     /// Reads the tag from the bytes of an ID3v2.3 or v2.4 tag, or nil when it holds none or a field is short.

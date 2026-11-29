@@ -77,7 +77,9 @@ final class TrackStore {
     private var tasks: [String: Task<Void, Never>] = [:]
     /// The loads that run ahead inside each download. Cancel and sign-out reach them from here.
     private var aheadLoads: [String: AheadLoads] = [:]
-    private let load: Fetch
+    private let load: Fetch?
+    private var incoming: [String: DownloadProgress] = [:]
+    private let backgroundProgress: @MainActor (String) -> DownloadProgress.Bytes?
     /// Nil when a test replaced the fetch: then every track loads whole.
     private let transport: Transport?
     /// The transfers in flight, by song ID. Playback, read-ahead and downloads share them (ADR 0060).
@@ -101,10 +103,12 @@ final class TrackStore {
         cacheFolder: URL = .cachesDirectory.appending(path: "tracks"),
         downloadFolder: URL = .applicationSupportDirectory.appending(path: "downloads"),
         defaults: UserDefaults = .standard, fetch: Fetch? = nil, transport: Transport? = nil,
-        background: BackgroundLoad? = nil
+        background: BackgroundLoad? = nil,
+        backgroundProgress: @escaping @MainActor (String) -> DownloadProgress.Bytes? = { _ in nil }
     ) {
         self.background = background
-        load = fetch ?? Self.stream
+        load = fetch
+        self.backgroundProgress = backgroundProgress
         if let transport {
             self.transport = transport
         } else if fetch == nil {
@@ -303,14 +307,15 @@ final class TrackStore {
     private func localFile(_ song: Song) -> URL? {
         let name = Self.fileName(song)
         let kept = downloadFolder.appending(path: name)
-        if FileManager.default.fileExists(atPath: kept.path()) {
+        if FileManager.default.fileExists(atPath: kept.path(percentEncoded: false)) {
             loaded?(song, kept, true)
             return kept
         }
         let cached = cacheFolder.appending(path: name)
-        guard FileManager.default.fileExists(atPath: cached.path()) else { return nil }
+        guard FileManager.default.fileExists(atPath: cached.path(percentEncoded: false)) else { return nil }
         // The modification date tells the cache which file was played last.
-        try? FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: cached.path())
+        try? FileManager.default.setAttributes(
+            [.modificationDate: Date.now], ofItemAtPath: cached.path(percentEncoded: false))
         loaded?(song, cached, true)
         return cached
     }
@@ -341,6 +346,13 @@ final class TrackStore {
                 ahead.cancel()
                 if aheadLoads[recording.id] === ahead { aheadLoads[recording.id] = nil }
             }
+            let meter = Task {
+                while !Task.isCancelled {
+                    updateProgress(recording)
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                }
+            }
+            defer { meter.cancel() }
             do {
                 var bytes: Int64 = 0
                 for (index, song) in recording.songs.enumerated() {
@@ -370,12 +382,12 @@ final class TrackStore {
                             running.cancel()
                         }
                     }
-                    if !FileManager.default.fileExists(atPath: target.path()) {
+                    if !FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) {
                         let cached = cacheFolder.appending(path: Self.fileName(song))
                         // With a background session, only a transfer that runs already is shared: a new one would
                         // stop when the app is suspended.
                         if transport != nil, background == nil || transfers[song.id] != nil,
-                            !FileManager.default.fileExists(atPath: cached.path())
+                            !FileManager.default.fileExists(atPath: cached.path(percentEncoded: false))
                         {
                             // The download reuses the bytes that playback or read-ahead already loads. A wrapped
                             // rolling window lacks discarded bytes, so that track then loads whole below.
@@ -384,8 +396,8 @@ final class TrackStore {
                             try Task.checkCancellation()
                         }
                         // Another recording can publish this shared track while the transfer wait suspends.
-                        if !FileManager.default.fileExists(atPath: target.path()) {
-                            if FileManager.default.fileExists(atPath: cached.path()) {
+                        if !FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) {
+                            if FileManager.default.fileExists(atPath: cached.path(percentEncoded: false)) {
                                 try FileManager.default.createDirectory(
                                     at: downloadFolder, withIntermediateDirectories: true)
                                 // A copy keeps the cache file: the track may still play, and a later download of the
@@ -400,7 +412,7 @@ final class TrackStore {
                     try Task.checkCancellation()
                     loaded?(song, target, false)
                     bytes += Self.size(of: target)
-                    progress[recording.id] = Double(index + 1) / Double(recording.songs.count)
+                    updateProgress(recording)
                     rescan()
                 }
                 downloads.append(
@@ -443,8 +455,12 @@ final class TrackStore {
     /// Whether a track has no file and no transfer to share, so a download loads it from the server.
     private func needsOwnLoad(_ song: Song) -> Bool {
         let name = Self.fileName(song)
-        if FileManager.default.fileExists(atPath: downloadFolder.appending(path: name).path()) { return false }
-        if FileManager.default.fileExists(atPath: cacheFolder.appending(path: name).path()) { return false }
+        if FileManager.default.fileExists(atPath: downloadFolder.appending(path: name).path(percentEncoded: false)) {
+            return false
+        }
+        if FileManager.default.fileExists(atPath: cacheFolder.appending(path: name).path(percentEncoded: false)) {
+            return false
+        }
         return !(transport != nil && (background == nil || transfers[song.id] != nil))
     }
 
@@ -554,28 +570,62 @@ final class TrackStore {
         try FileManager.default.moveItem(at: temporary, to: target)
     }
 
-    /// Loads a track in the app's session. A lost connection (-1005) usually means a pooled connection that the
-    /// network dropped while it idled; one more attempt opens a new one.
+    /// A fresh session gives one lost-connection retry a separate connection pool.
     private func reload(_ song: Song, _ client: any ServerPort) async throws -> URL {
         do {
-            return try await load(song, client)
+            return try await loadTrack(song, client)
         } catch let error as URLError where error.code == .networkConnectionLost {
             try Task.checkCancellation()
             DownloadFailure.record(error, song: song.id)
-            return try await load(song, client)
+            return try await loadTrack(song, client)
         }
     }
 
-    private static let stream: Fetch = { song, client in
-        // Not `URLSession.shared`: its pool can hold the dead connection of an earlier lost network for as long as
-        // the app runs, so every retry would fail again until a relaunch.
+    private func loadTrack(_ song: Song, _ client: any ServerPort) async throws -> URL {
+        if let load { return try await load(song, client) }
+        let meter = DownloadProgress(songID: song.id)
+        incoming[song.id] = meter
         let session = URLSession(configuration: .ephemeral)
-        defer { session.finishTasksAndInvalidate() }
-        let (temporary, response) = try await session.download(from: client.streamURL(songID: song.id))
+        defer {
+            session.finishTasksAndInvalidate()
+            if incoming[song.id] === meter { incoming[song.id] = nil }
+        }
+        let (temporary, response) = try await session.download(
+            from: client.streamURL(songID: song.id), delegate: meter)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw SubsonicError.http(status: http.statusCode)
         }
         return temporary
+    }
+
+    private func updateProgress(_ recording: WorkIndex.Recording) {
+        guard progress[recording.id] != nil else { return }
+        var received: Int64 = 0
+        var expected: Int64 = 0
+        for song in recording.songs {
+            let name = Self.fileName(song)
+            let kept = downloadFolder.appending(path: name)
+            let cached = cacheFolder.appending(path: name)
+            if FileManager.default.fileExists(atPath: kept.path(percentEncoded: false)) {
+                let size = Self.size(of: kept)
+                received += size
+                expected += size
+            } else if FileManager.default.fileExists(atPath: cached.path(percentEncoded: false)) {
+                let size = Self.size(of: cached)
+                received += size
+                expected += size
+            } else {
+                let transfer = transfers[song.id]?.snapshot
+                let bytes = incoming[song.id]?.snapshot(song.id) ?? backgroundProgress(song.id)
+                let count = bytes?.received ?? transfer?.available ?? 0
+                // A percentage needs every resource length. The server tags supply lengths before requests start.
+                guard let length = bytes?.expected ?? transfer?.expected ?? song.size, length > 0 else { return }
+                received += count
+                expected += max(length, count)
+            }
+        }
+        // Only the published recording proves completion.
+        progress[recording.id] = expected > 0 ? min(0.99, Double(received) / Double(expected)) : 0
     }
 
     private func saveManifest() {

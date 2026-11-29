@@ -90,6 +90,29 @@ struct TrackStoreTests {
         #expect(file == root.appending(path: "Application Support/downloads/a.mp3"))
     }
 
+    @Test func aDownloadListsTheRecordingWhenPlaybackCachesALaterMovement() async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let requests = Requests()
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"),
+            downloadFolder: root.appending(path: "Application Support/downloads"), defaults: defaults,
+            fetch: { song, _ in
+                requests.ids.append(song.id)
+                // Playback can publish its cache file while the separate background download loads this movement.
+                if song.id == "b" { try write("b", in: "cache", bytes: 100) }
+                let file = root.appending(path: UUID().uuidString)
+                try Data(count: 100).write(to: file)
+                return file
+            })
+        defer { store.clearAll() }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        store.download(recording("r1", ["a", "b"]), title: "Work", client: client)
+        await settle(store)
+        #expect(store.failures.isEmpty)
+        #expect(store.downloads.map(\.id) == ["r1"])
+        #expect(requests.ids == ["a", "b"])
+    }
+
     @Test func progressCountsBytesBeforeTheFirstTrackFinishes() async throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let store = TrackStore(
@@ -119,6 +142,28 @@ struct TrackStoreTests {
         next.finish(nil)
         await settle(store)
         #expect(store.downloads.map(\.id) == ["r1"])
+    }
+
+    @Test func backgroundProgressCountsBytesBeforeTheFileArrives() async throws {
+        let counts = DownloadProgress()
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults,
+            background: { _, _ in
+                try await Task.sleep(for: .seconds(30))
+                throw CancellationError()
+            }, backgroundProgress: { counts.snapshot($0) })
+        defer { store.clearAll() }
+        var small = song("a")
+        small.size = 100
+        var large = song("b")
+        large.size = 900
+        counts.update("a", received: 50, expected: 100)
+        store.download(
+            WorkIndex.Recording(id: "r1", album: "Album", songs: [small, large]), title: "Work", client: client)
+        for _ in 0..<100 where store.progress["r1"] == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(abs((store.progress["r1"] ?? -1) - 0.05) < 0.001)
     }
 
     @Test func offlineFollowsBothFolders() throws {

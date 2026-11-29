@@ -1176,26 +1176,33 @@ private struct PlayerControls: View {
     }
 }
 
-/// The line that offers Undo after a note is deleted.
+/// The one toast of the app: a contrasting pill that offers Undo after a note is deleted. It sits centred in the
+/// content area beside the timeline, above the tab bar, and its message and action share one font size.
+/// css: specimen.css .toast | .toast .box
 private struct UndoBanner: View {
     let undo: () -> Void
     @ScaledMetric(space: .m) private var gap: CGFloat
+    @ScaledMetric(space: .l) private var side: CGFloat
 
     var body: some View {
         HStack(spacing: gap) {
             Text("Note deleted")
-                .typeStyle(.subheadline)
-                .foregroundStyle(Palette.textPrimary)
             Button("Undo", action: undo)
-                .typeStyle(.headline)
-                .foregroundStyle(Palette.tint)
+                .fontWeight(.semibold)
                 .buttonStyle(.borderless)
+                .foregroundStyle(Palette.backgroundPage)
                 .accessibilityIdentifier("undo-note")
         }
-        .padding(gap)
-        .background(.regularMaterial, in: .capsule)
+        .typeStyle(.subheadline)
+        .foregroundStyle(Palette.backgroundPage)
+        .padding(.vertical, gap)
+        .padding(.horizontal, side)
+        .background(Palette.textPrimary, in: .capsule)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("note-deleted")
+        .frame(maxWidth: .infinity)
+        .pagePadding()
+        .padding(.bottom, gap)
     }
 }
 

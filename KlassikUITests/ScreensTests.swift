@@ -2058,10 +2058,12 @@ final class PlaybackScreens: ScreensTestCase {
         }
         XCTAssertTrue(app.buttons["note-text"].firstMatch.waitForNonExistence(timeout: 10), "Delete kept a note")
         undo.tap()
+        // The banner times out six seconds after the last delete. Read it before the slow wait for the note.
+        let stayed = undo.exists
         XCTAssertTrue(
             eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 1 },
             "The first Undo did not bring back one note")
-        XCTAssertTrue(undo.exists, "The banner went after one Undo of two")
+        XCTAssertTrue(stayed, "The banner went after one Undo of two")
         undo.tap()
         XCTAssertTrue(
             eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 2 },

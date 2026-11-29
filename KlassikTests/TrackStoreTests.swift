@@ -280,6 +280,68 @@ struct TrackStoreTests {
         }
     }
 
+    /// A store whose background load always loses the connection and whose foreground fetch loses it `losses`
+    /// times before it delivers 10 bytes.
+    func makeLossyStore(_ defaults: UserDefaults, losses: Int, loads: Requests) -> TrackStore {
+        var remaining = losses
+        return TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults,
+            fetch: { song, _ in
+                loads.ids.append(song.id)
+                if remaining > 0 {
+                    remaining -= 1
+                    throw URLError(.networkConnectionLost)
+                }
+                let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+                try Data(count: 10).write(to: file)
+                return file
+            },
+            background: { _, _ in throw URLError(.networkConnectionLost) })
+    }
+
+    @Test func aLostConnectionIsTriedOnceMoreOnAFreshConnection() async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let loads = Requests()
+        let store = makeLossyStore(defaults, losses: 1, loads: loads)
+        let recording = recording("r1", ["a"])
+        store.download(recording, title: "Work", client: client)
+        await settle(store)
+        #expect(loads.ids == ["a", "a"])
+        #expect(store.isDownloaded(recording))
+        #expect(store.failures.isEmpty)
+    }
+
+    @Test func aLostConnectionThatStaysLostFailsAfterTheSecondTry() async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let loads = Requests()
+        let store = makeLossyStore(defaults, losses: 5, loads: loads)
+        store.download(recording("r1", ["a"]), title: "Work", client: client)
+        await settle(store)
+        #expect(loads.ids == ["a", "a"])
+        #expect(store.failures["r1"] == "-1005 connection lost")
+    }
+
+    @Test func downloadAgainAfterAFailureListsTheDownloadOnce() async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let loads = Requests()
+        let store = makeLossyStore(defaults, losses: 2, loads: loads)
+        let recording = recording("r1", ["a"])
+        store.download(recording, title: "Work", client: client)
+        await settle(store)
+        #expect(store.downloads.isEmpty)
+        store.download(recording, title: "Work", client: client)
+        await settle(store)
+        #expect(store.downloads.map(\.id) == ["r1"])
+        #expect(store.failures.isEmpty)
+        let state = PageMenu.download(
+            of: recording, parts: [], downloads: store.downloads, progress: store.progress, failures: store.failures)
+        guard case .downloaded = state else {
+            Issue.record("A finished download shows \(state), not a downloaded state")
+            return
+        }
+    }
+
     @Test func downloadFallsBackToTheForegroundSessionWhenTheBackgroundSessionFails() async throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let store = TrackStore(

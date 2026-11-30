@@ -45,6 +45,8 @@ PAGES = (
     "search.html",
     "list.html?state=default",
     "list.html?state=filtered",
+    "list.html?state=favourites",
+    'list.html?kind=performers&conds=[["role:Soprano"]]',
     "list.html?state=empty",
     "list.html?state=no-match",
     "list.html?state=keyboard",

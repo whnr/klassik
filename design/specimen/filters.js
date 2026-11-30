@@ -7,9 +7,9 @@
 window.Filters = (() => {
   const { el, ICON } = K;
   const KINDS = {
-    genre: "Genres",
     composer: "Composers",
     conductor: "Conductors",
+    genre: "Genres",
     performer: "Performers",
     role: "Roles",
   };
@@ -105,6 +105,27 @@ window.Filters = (() => {
     const { byRec } = index();
     return recordings.some((r) => byRec.has(r) && passes(byRec.get(r), list));
   };
+  // A role on a people page belongs to that person, not to another contributor on the recording.
+  const personHit = (name, recordings, list) =>
+    recordings.some((r) => {
+      const indexed = index().byRec.get(r);
+      return (
+        indexed &&
+        list.every((c) =>
+          c.some((t) =>
+            kindOf(t) !== "role"
+              ? indexed.terms.has(t)
+              : r.songs.some((s) =>
+                  (s.contributors || []).some(
+                    (p) =>
+                      p.artist.name === name &&
+                      (p.subRole || p.role).toLocaleLowerCase("en") === label(t).toLocaleLowerCase("en"),
+                  ),
+                ),
+          ),
+        )
+      );
+    });
   // The conditions read as they work: terms of one condition joined with "or", conditions with "and".
   const line = (list) => list.map((c) => c.map((t) => `${ONE[kindOf(t)]} ${label(t)}`).join(" or ")).join(" and ");
   // The same without the kind words, for a subtitle.
@@ -265,11 +286,15 @@ window.Filters = (() => {
         ),
       );
       seg.append(...buttons);
+      const strip = el("div", { class: "scope-strip" }, seg);
+      const edge = () => strip.classList.toggle("at-end", seg.scrollLeft + seg.clientWidth >= seg.scrollWidth - 1);
+      seg.addEventListener("scroll", edge, { passive: true });
+      new ResizeObserver(edge).observe(seg);
       requestAnimationFrame(() => {
         const selected = buttons[Object.keys(KINDS).indexOf(fx.kind)];
         seg.scrollLeft = selected.offsetLeft - seg.offsetLeft;
       });
-      return seg;
+      return strip;
     }
     function narrowField(onNarrow) {
       const i = el("input", {
@@ -304,16 +329,12 @@ window.Filters = (() => {
       fx.redraw = () => list.replaceChildren(...termRows(fx.marked));
       const narrow = narrowField(fx.redraw);
       fx.clearNarrow = narrow.reset;
-      const kindLabel = el("p", { class: "filter-kind t-body", "aria-live": "polite" });
-      const showKind = () => (kindLabel.textContent = text("Filter by") + ": " + text(KINDS[fx.kind]));
-      showKind();
       const seg = kindSeg(() => {
-        showKind();
         narrow.reset();
         fx.redraw();
       });
       fx.condsBox = condsBox;
-      return [condsBox, el("div", { class: "hs-stick" }, seg, kindLabel, narrow), list];
+      return [condsBox, el("div", { class: "hs-stick" }, seg, narrow), list];
     };
     // Redraws the paragraph and the term list after the conditions changed.
     fx.draw = () => {
@@ -326,5 +347,21 @@ window.Filters = (() => {
     return fx;
   }
 
-  return { KINDS, ONE, fold, words, queryTokens, matches, index, label, kindOf, passes, hit, line, short, make };
+  return {
+    KINDS,
+    ONE,
+    fold,
+    words,
+    queryTokens,
+    matches,
+    index,
+    label,
+    kindOf,
+    passes,
+    hit,
+    personHit,
+    line,
+    short,
+    make,
+  };
 })();

@@ -234,9 +234,11 @@
           const tokens = queryTokens(query);
           const hit = (x) => !tokens.length || why(x, tokens) !== null;
           poolList = [
-            ...works.filter(hit).map((x) => x.w.recordings),
-            ...[...people.values()].filter((p) => !tokens.length || matches(tokens, p.hay)).map((p) => [...p.recs]),
-            ...albums.filter(hit).map((x) => x.a.recordings),
+            ...works.filter(hit).map((x) => ({ recs: x.w.recordings })),
+            ...[...people.values()]
+              .filter((p) => !tokens.length || matches(tokens, p.hay))
+              .map((p) => ({ recs: [...p.recs], person: p.roles.has("composer") ? null : p.name })),
+            ...albums.filter(hit).map((x) => ({ recs: x.a.recordings })),
           ];
           poolKey = query;
           return poolList;
@@ -244,7 +246,9 @@
         // The number of results that the conditions leave: the rows of the page and of the footnote.
         const count = (list) => {
           const ok = new Set(recs.filter((x) => passes(x, list)).map((x) => x.r));
-          return pools().filter((rs) => rs.some((r) => ok.has(r))).length;
+          return pools().filter((p) =>
+            p.person ? Filters.personHit(p.person, p.recs, list) : p.recs.some((r) => ok.has(r)),
+          ).length;
         };
 
         // ---------- Page, field and tab bar ----------
@@ -500,7 +504,12 @@
           {
             const pl = [...people.values()]
               .filter((p) => !tokens.length || matches(tokens, p.hay))
-              .map((p) => ({ p, n: [...p.recs].filter((r) => ok.has(r)).length }))
+              .map((p) => ({
+                p,
+                n: [...p.recs].filter(
+                  (r) => ok.has(r) && (p.roles.has("composer") || Filters.personHit(p.name, [r], fx.conds)),
+                ).length,
+              }))
               .filter((x) => x.n > 0)
               .sort((a, b) => b.n - a.n || a.p.name.localeCompare(b.p.name));
             const peopleSection = (title, rows) =>

@@ -1069,8 +1069,6 @@ h1[class] {
 .section-head.fold {
   width: 100%;
   text-align: left;
-  color: inherit;
-  font: inherit;
 }
 .section-head.fold::after {
   content: "\25BE";
@@ -1106,4 +1104,9 @@ h1[class] {
   color: inherit;
   font-weight: var(--type-headline-weight);
   white-space: nowrap;
+}
+
+/* The specimen tests the Chronology title inset before app approval. */
+:root .page-head {
+  padding-top: var(--space-xs);
 }

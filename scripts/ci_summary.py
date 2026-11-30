@@ -25,6 +25,7 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 COMPILER = re.compile(r"^(.+?):(\d+(?::\d+)?): warning: (.+)")
 ERROR = re.compile(r"error:|##\[error\]|::error|Test .+ failed|Assertion|FAILED|^FAIL:|^ERROR:", re.I)
 SELF = "new-warnings-vs-main"
+COMPILER_BASELINE = "compiler-baseline"
 # actions/cache reports a failed restore or save as a warning. It is GitHub infrastructure, not code.
 INFRASTRUCTURE = re.compile(r"^Failed to (?:restore|save): ")
 # scripts/screens.sh prints this error only when a required walk fails. GitHub raw logs show ::error:: as ##[error].
@@ -80,6 +81,10 @@ def combine(groups):
     for group in groups:
         found |= counts(group)
     return records(found)
+
+
+def source_warning(warning):
+    return pathlib.PurePosixPath(warning["file"]).suffix in (".swift", ".c", ".h", ".m", ".mm", ".cpp")
 
 
 def compare(current, previous):
@@ -288,7 +293,9 @@ def baseline_warnings(client, run, workflow_id, seen=None):
             continue
         log = client.log(job["id"])
         logs.append(log)
-        found.append(job_warnings(client, job, log))
+        found.append(
+            [w for w in job_warnings(client, job, log) if job["name"] != COMPILER_BASELINE or not source_warning(w)]
+        )
     if covered := covered_run(client, run, workflow_id, jobs, logs):
         found.append(baseline_warnings(client, covered, workflow_id, seen))
     return combine(found)
@@ -326,7 +333,16 @@ def collect(client, run_id):
                 raise RuntimeError("the log is empty")
             logs.append(log)
             entry.update(job_summary(job, log))
-            entry["warnings"] = job_warnings(client, job, log)
+            if job["name"] == COMPILER_BASELINE:
+                # Each configuration needs its own count before line numbers lose their identity.
+                sections = re.split(
+                    r"^Compiler baseline configuration: (?:Debug|Release)$",
+                    "\n".join(clean(line) for line in log.splitlines()),
+                    flags=re.M,
+                )
+                entry["warnings"] = combine([warnings(section) for section in sections])
+            else:
+                entry["warnings"] = job_warnings(client, job, log)
             entry["warning_count"] = len(entry["warnings"])
             # The walk prints its retry report before uploading the result bundles.
             text = "\n".join(clean(line) for line in log.splitlines())
@@ -345,7 +361,15 @@ def collect(client, run_id):
     for artifact in artifacts:
         if artifact["name"] == "screens" and not artifact["expired"]:
             report["screens_artifact"] = artifact["name"]
-    report["warnings"] = combine([job["warnings"] for job in report["jobs"]] + [report.pop("covered_warnings", [])])
+    reference = next((job for job in report["jobs"] if job["name"] == COMPILER_BASELINE), None)
+    if reference and reference["result"] != "skipped":
+        if reference["result"] != "success":
+            report["errors"].append("The fresh compiler baseline did not pass")
+        report["compiler_baseline"] = reference["warnings"]
+    report["warnings"] = combine(
+        [job["warnings"] for job in report["jobs"] if job["name"] != COMPILER_BASELINE]
+        + [report.pop("covered_warnings", [])]
+    )
     report["warning_count"] = len(report["warnings"])
     return run, report
 
@@ -361,6 +385,9 @@ def bounded(report):
     }
     if "warnings" in report:
         shown["warnings"] = report["warnings"][:limit]
+    if "compiler_baseline" in report:
+        shown["compiler_baseline_count"] = len(report["compiler_baseline"])
+        shown["compiler_baseline"] = report["compiler_baseline"][:limit]
     return shown
 
 
@@ -373,6 +400,13 @@ def main(path):
         run, report = collect(client, run_id)
         if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
             base_id, previous = baseline(client, run["workflow_id"])
+            if run.get("path") == ".github/workflows/test.yml" and "compiler_baseline" not in report:
+                raise RuntimeError("The Test run has no fresh compiler baseline")
+            if "compiler_baseline" in report:
+                # Cached main logs cannot describe all source diagnostics. Compare fresh builds for those files.
+                previous = [w for w in previous if not source_warning(w)] + [
+                    w for w in report["compiler_baseline"] if source_warning(w)
+                ]
             gate = {
                 "baseline_run_id": base_id,
                 "baseline_warning_count": len(previous),

@@ -295,6 +295,85 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(len(data["new_warnings"]["added"]), ci.WARNING_LIST_LIMIT)
 
 
+class FreshBaselineTests(unittest.TestCase):
+    def check_gate(self, current, reference, expected, previous=None):
+        run = {"workflow_id": 1, "path": ".github/workflows/test.yml"}
+        report = {
+            "jobs": [],
+            "errors": [],
+            "warnings": current,
+            "warning_count": len(current),
+            "compiler_baseline": reference,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "summary.json"
+            with (
+                patch.dict(
+                    os.environ,
+                    GITHUB_REPOSITORY="whnr/klassik",
+                    GITHUB_RUN_ID="1",
+                    GITHUB_EVENT_NAME="pull_request",
+                    GITHUB_STEP_SUMMARY=os.devnull,
+                ),
+                patch.object(ci, "collect", return_value=(run, report)),
+                patch.object(ci, "baseline", return_value=(7, previous or [])),
+                patch("builtins.print"),
+            ):
+                self.assertEqual(ci.main(path), expected)
+            return json.loads(path.read_text())
+
+    def test_cached_main_and_fresh_pr_keep_existing_warning(self):
+        warning = ci.warnings("KlassikTests/RecordingOrderTests.swift:98: warning: unused value")
+        report = self.check_gate(warning, warning, 0)
+        self.assertEqual(report["new_warnings"]["added_count"], 0)
+
+    def test_new_warning_in_changed_file_still_fails(self):
+        before = ci.warnings("KlassikTests/RecordingOrderTests.swift:98: warning: unused value")
+        after = ci.warnings("KlassikTests/RecordingOrderTests.swift:99: warning: another unused value")
+        report = self.check_gate(after, before, 1)
+        self.assertEqual(report["new_warnings"]["added"], after)
+
+    def test_removed_warning_stays_removed(self):
+        before = ci.warnings("KlassikTests/RecordingOrderTests.swift:98: warning: unused value")
+        self.assertEqual(self.check_gate([], before, 0)["warning_count"], 0)
+
+    def test_ci_warning_addition_still_fails_with_fresh_compiler_baseline(self):
+        warning = [{"file": "", "message": "new CI warning"}]
+        self.assertEqual(self.check_gate(warning, [], 1)["new_warnings"]["added"], warning)
+
+    def test_fresh_baseline_replaces_stale_main_source_warning(self):
+        before = ci.warnings("A.swift:1: warning: stale")
+        current = ci.warnings("A.swift:1: warning: stale")
+        self.assertEqual(self.check_gate(current, [], 1, previous=before)["new_warnings"]["added"], current)
+
+    def test_missing_test_reference_fails_closed(self):
+        run = {"workflow_id": 1, "path": ".github/workflows/test.yml"}
+        report = {"jobs": [], "errors": [], "warnings": [], "warning_count": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "summary.json"
+            with (
+                patch.dict(
+                    os.environ,
+                    GITHUB_REPOSITORY="whnr/klassik",
+                    GITHUB_RUN_ID="1",
+                    GITHUB_EVENT_NAME="pull_request",
+                    GITHUB_STEP_SUMMARY=os.devnull,
+                ),
+                patch.object(ci, "collect", return_value=(run, report)),
+                patch.object(ci, "baseline", return_value=(7, [])),
+                patch("builtins.print"),
+            ):
+                self.assertEqual(ci.main(path), 1)
+            self.assertIn("The Test run has no fresh compiler baseline", json.loads(path.read_text())["errors"])
+
+    def test_full_reference_comparison_precedes_report_limit(self):
+        warnings = [{"file": "A.swift", "message": f"unused {i}"} for i in range(60)]
+        report = self.check_gate(warnings, warnings, 0)
+        self.assertEqual(report["compiler_baseline_count"], 60)
+        self.assertEqual(len(report["compiler_baseline"]), ci.WARNING_LIST_LIMIT)
+        self.assertEqual(report["new_warnings"]["added_count"], 0)
+
+
 class CollectionTests(unittest.TestCase):
     def test_modern_cli_reads_raw_logs_without_rendering_them(self):
         client = ci.GitHub("whnr/klassik")
@@ -468,6 +547,46 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(report["warning_count"], 1)
         self.assertEqual(report["covered_run_id"], 6)
 
+    def test_fresh_base_warnings_do_not_pollute_current_warnings(self):
+        client = Mock()
+        client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
+        client.pages.side_effect = [
+            [
+                {"id": 1, "name": "compiler-baseline", "conclusion": "success"},
+                {"id": 2, "name": "build", "conclusion": "success"},
+            ],
+            [],
+        ]
+        client.log.side_effect = ["A.swift:1: warning: old\nwarning: baseline CI warning", "build passed"]
+        _, report = ci.collect(client, 42)
+        self.assertIn({"file": "A.swift", "message": "old"}, report["compiler_baseline"])
+        self.assertEqual(report["warnings"], [])
+        self.assertEqual(report["warning_count"], 0)
+
+    def test_release_base_uses_max_count_across_configurations(self):
+        client = Mock()
+        client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
+        client.pages.side_effect = [[{"id": 1, "name": "compiler-baseline", "conclusion": "success"}], []]
+        client.log.return_value = (
+            "Compiler baseline configuration: Debug\n"
+            "A.swift:1: warning: unused\n"
+            "Compiler baseline configuration: Release\n"
+            "A.swift:2: warning: unused\n"
+        )
+        _, report = ci.collect(client, 42)
+        current = ci.warnings("A.swift:1: warning: unused\nA.swift:3: warning: unused")
+        self.assertEqual(len(report["compiler_baseline"]), 1)
+        gate = FreshBaselineTests().check_gate(current, report["compiler_baseline"], 1)
+        self.assertEqual(gate["new_warnings"]["added_count"], 1)
+
+    def test_failed_fresh_base_fails_closed(self):
+        client = Mock()
+        client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
+        client.pages.side_effect = [[{"id": 1, "name": "compiler-baseline", "conclusion": "failure"}], []]
+        client.log.return_value = "error: compile failed"
+        _, report = ci.collect(client, 42)
+        self.assertIn("The fresh compiler baseline did not pass", report["errors"])
+
     def test_missing_log_still_lists_the_job_and_its_result(self):
         client = Mock()
         client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
@@ -545,6 +664,21 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(names, needs)
                 self.assertIn("if: always()", final)
                 self.assertIn("uses: ./.github/workflows/ci-summary.yml", final)
+
+    def test_test_workflow_compiles_both_sides_without_build_cache(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        text = (root / ".github/workflows/test.yml").read_text()
+        baseline = text.split("  compiler-baseline:\n")[1].split("  build:\n")[0]
+        head = text.split("  build:\n")[1].split("  walk:\n")[0]
+        self.assertIn("github.event.pull_request.base.sha", baseline)
+        self.assertIn("xcodebuild build-for-testing", baseline)
+        self.assertIn("KlassikRelease", baseline)
+        self.assertIn('echo "Compiler baseline configuration: Debug"', baseline)
+        self.assertIn('echo "Compiler baseline configuration: Release"', baseline)
+        self.assertIn("needs.plan.outputs.release_launch == 'true'", baseline)
+        self.assertIn("rm -rf build/DerivedData", baseline)
+        self.assertIn("rm -rf build/DerivedData", head)
+        self.assertNotIn("actions/cache", head)
 
     def test_summary_upload_runs_after_a_failed_warning_check(self):
         root = pathlib.Path(__file__).resolve().parent.parent

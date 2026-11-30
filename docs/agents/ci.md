@@ -18,6 +18,11 @@ A completed job with an empty log, and a run that reads zero jobs, fail the gate
 
 The `new-warnings-vs-main` check compares PR warnings with the latest green main run of the same workflow.
 It fails for any added warning, even when the total count stays equal.
+Test PRs compile both their base and their merged head without cached DerivedData.
+The `compiler-baseline` job supplies source warnings from the base, including Release warnings when the plan requests Release.
+The gate compares source warnings with this fresh base and other CI warnings with green main.
+A missing or failed compiler baseline fails the gate.
+This adds a base compile to each Test PR. It prevents cached files from hiding existing warnings.
 A covered main merge inherits compiler warnings from its green PR run.
 A skipped Lab build inherits warnings from its preceding green main run.
 An unreadable job log or baseline fails the check. The report records the collection error.

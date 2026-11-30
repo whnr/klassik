@@ -62,8 +62,9 @@ struct EnrichmentStatusView: View {
                 Text("Lookup")
             } footer: {
                 Text(
-                    "Klassik lists each composer's works in MusicBrainz and matches them on this iPhone. It takes publication years from Wikidata. MusicBrainz allows one request a second. Look up missing again after a fix in MusicBrainz."
+                    "Klassik finds each work in MusicBrainz for its composition year and the composer's life dates. Chronology, Composed and Lived/Period use these dates; Wikidata fills missing years."
                 )
+                .accessibilityIdentifier("lookup-purpose")
             }
 
             Section("Works with a WORK Tag") {

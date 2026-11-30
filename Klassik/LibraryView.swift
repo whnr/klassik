@@ -156,7 +156,7 @@ private struct LibrarySectionView: View {
                 .padding(.trailing, edges.trailing)
                 .padding(.bottom, Layout.libraryStripBottom)
             } else {
-                // A strip is as tall as its tallest card: the cards align at the top and the row takes the largest.
+                // Every caption contributes to the strip height, including cards outside the viewport.
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: Layout.libraryStripGap) {
                         ForEach(section.cards) {
@@ -287,22 +287,33 @@ private struct LibraryCardView: View {
         VStack(alignment: isFace && look == .faces ? .center : .leading, spacing: 0) {
             picture
                 .aspectRatio(1, contentMode: .fit)
+                .frame(width: width, height: width)
             VStack(alignment: isFace && look == .faces ? .center : .leading, spacing: 0) {
                 Text(verbatim: Hyphenation.soften(card.name, locale: Localization.shared.locale))
                     .typeStyle(Layout.libraryName)
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(Layout.libraryNameLines)
-                Text(verbatim: card.fact)
+                    .fixedSize(horizontal: false, vertical: true)
+                fact
                     .typeStyle(Layout.libraryFact)
                     .foregroundStyle(Palette.textSecondary)
-                    .lineLimit(1)
             }
             .multilineTextAlignment(isFace && look == .faces ? .center : .leading)
             .padding(.top, Layout.libraryCaptionTop)
         }
         .frame(maxWidth: .infinity, alignment: .top)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("library-card")
+    }
+
+    @ViewBuilder
+    private var fact: some View {
+        switch card.fact {
+        case .text(let text): Text(verbatim: text)
+        case .works(let count): Text(verbatim: L("%lld works", count: count))
+        case .recordings(let count): Text(verbatim: L("%lld recordings", count: count))
+        }
     }
 
     @ViewBuilder
@@ -340,10 +351,14 @@ private struct FaceImage: View {
                         .resizable()
                         .scaledToFill()
                 } else {
-                    Text(verbatim: Self.initials(of: name))
-                        .typeStyle(.footnote)
+                    // A drawn text, not a Text view: UI tests list every Text of a scroll strip, also in hidden
+                    // views, and the initials of a card beyond the strip edge are no screen text.
+                    let initials = Text(verbatim: Self.initials(of: name))
+                        .font(.footnote)
                         .foregroundStyle(Palette.textSecondary)
-                        .frame(maxHeight: .infinity)
+                    Canvas { context, size in
+                        context.draw(initials, at: CGPoint(x: size.width / 2, y: size.height / 2))
+                    }
                 }
             }
             .clipShape(Circle())

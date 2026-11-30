@@ -5,6 +5,16 @@ import Testing
 
 @MainActor
 struct LibraryPageTests {
+    @Test func peopleCardsKeepPluralQuantitiesForTheView() throws {
+        let index = WorkIndex(songs: [
+            Self.song("a", composer: "Composer", work: "First", conductor: "Performer"),
+            Self.song("b", composer: "Composer", work: "Second", conductor: "Performer"),
+        ])
+        let page = Self.page(rows: [row(.composers), row(.performers)], index: index)
+        #expect(try #require(page.sections[0].cards.first).fact == .works(2))
+        #expect(try #require(page.sections[1].cards.first).fact == .recordings(2))
+    }
+
     @Test func bestKnownUsesSeparatePeopleMediansAndPutsMissingDataLast() throws {
         let index = WorkIndex(songs: [
             Self.song("a", composer: "A", conductor: "A"),
@@ -30,7 +40,7 @@ struct LibraryPageTests {
         #expect(page.sections[0].cards.map(\.name) == ["B", "C", "D", "A"])
         #expect(page.sections[1].cards.map(\.name) == ["B", "C", "D", "A"])
         #expect(page.sections[0].title == L("Best known composers"))
-        #expect(page.sections[0].cards.allSatisfy { $0.fact == L("\(1) works") })
+        #expect(page.sections[0].cards.allSatisfy { $0.fact == .works(1) })
     }
 
     @Test func bestKnownIsAnOptInChoiceForPeopleOnly() {
@@ -110,7 +120,7 @@ struct LibraryPageTests {
         let page = Self.page(rows: [row(.composers)])
         let cards = try #require(page.sections.first?.cards)
         #expect(cards.count == 9)
-        #expect(Set(cards.map(\.fact)) == [L("\(1) works")])
+        #expect(Set(cards.map(\.fact)) == [.works(1)])
         guard case .composer(let name) = cards[0].page else {
             Issue.record("not a composer page")
             return
@@ -120,12 +130,22 @@ struct LibraryPageTests {
 
     @Test func factLineIsOneKindForTheWholeRow() throws {
         let performers = Self.page(rows: [row(.performers)])
-        #expect(Set(try #require(performers.sections.first?.cards).map(\.fact)) == [L("\(1) recordings")])
+        #expect(Set(try #require(performers.sections.first?.cards).map(\.fact)) == [.recordings(1)])
         let albums = Self.page(rows: [row(.albums)])
         let card = try #require(albums.sections.first?.cards.first)
-        #expect(card.fact.hasPrefix("Conductor "))
+        guard case .text(let performer) = card.fact else {
+            Issue.record("An album fact must name its performer")
+            return
+        }
+        #expect(performer.hasPrefix("Conductor "))
         let works = Self.page(rows: [row(.works)])
-        #expect(try #require(works.sections.first?.cards).allSatisfy { $0.fact.hasPrefix("Composer ") })
+        for card in try #require(works.sections.first?.cards) {
+            guard case .text(let composer) = card.fact else {
+                Issue.record("A work fact must name its composer")
+                continue
+            }
+            #expect(composer.hasPrefix("Composer "))
+        }
     }
 
     @Test func favouritesMixKindsAndNameTheKindInTheFactLine() throws {
@@ -136,7 +156,7 @@ struct LibraryPageTests {
             recordings: [.init(work: work, recording: work.recordings[0])])
         let page = Self.page(rows: [row(.favourites)], favourites: favourites)
         let cards = try #require(page.sections.first?.cards)
-        #expect(Set(cards.map(\.fact)) == [L("Composer"), L("Album"), L("Recording")])
+        #expect(Set(cards.map(\.fact)) == [.text(L("Composer")), .text(L("Album")), .text(L("Recording"))])
         #expect(page.sections.first?.look == .mixed)
     }
 
@@ -175,7 +195,7 @@ struct LibraryPageTests {
     @Test func recentlyHeardListsRecordingsByLastHeardNewestFirst() throws {
         let page = Self.page(rows: [row(.heard)], index: Self.heardIndex([3, 12, 7]))
         let cards = try #require(page.sections.first?.cards)
-        #expect(cards.map(\.fact) == ["Lead 12", "Lead 7", "Lead 3"])
+        #expect(cards.map(\.fact) == [.text("Lead 12"), .text("Lead 7"), .text("Lead 3")])
         #expect(cards.map(\.name) == ["Heard work 12", "Heard work 7", "Heard work 3"])
         #expect(page.sections.first?.title == L("Recently heard"))
     }
@@ -219,7 +239,7 @@ struct LibraryPageTests {
         var songs = Self.heardIndex([4]).composers.flatMap(\.works).flatMap(\.recordings).flatMap(\.songs)
         songs.append(Self.song("u", composer: "Undated", work: "Undated work", conductor: "Lead U", playCount: 2))
         let page = Self.page(rows: [row(.heard)], index: WorkIndex(songs: songs))
-        #expect(try #require(page.sections.first?.cards).map(\.fact) == ["Lead 4", "Lead U"])
+        #expect(try #require(page.sections.first?.cards).map(\.fact) == [.text("Lead 4"), .text("Lead U")])
     }
 
     @Test func recentlyHeardFollowsTheCountAndIsDefaultAndLast() throws {

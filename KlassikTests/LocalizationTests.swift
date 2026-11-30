@@ -112,6 +112,21 @@ struct LocalizationTests {
         #expect(loc.string("\(many) movements", in: .german) == "3 Sätze")
     }
 
+    @Test func quantitiesResolveCatalogPluralsBeforeDoubling() {
+        let loc = localization()
+        for (key, language, expected) in [
+            ("%lld works", AppLanguage.english, ["0 works", "1 work", "3 works"]),
+            ("%lld works", .german, ["0 Werke", "1 Werk", "3 Werke"]),
+            ("%lld recordings", .english, ["0 recordings", "1 recording", "3 recordings"]),
+            ("%lld recordings", .german, ["0 Aufnahmen", "1 Aufnahme", "3 Aufnahmen"]),
+        ] {
+            for (count, text) in zip([0, 1, 3], expected) {
+                #expect(loc.quantity(key, count: count, in: language, doubled: false) == text)
+                #expect(loc.quantity(key, count: count, in: language, doubled: true) == "\(text) \(text)")
+            }
+        }
+    }
+
     /// Every message of the engine library has a German text, since the engine holds no catalog.
     @Test func theEngineMessagesHaveGermanTexts() {
         let loc = localization(.german)

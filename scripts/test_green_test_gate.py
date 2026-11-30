@@ -287,6 +287,16 @@ class VersionOnlyTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertTrue(green_test_gate.version_only(self.HEAD + body))
 
+    def test_rejects_a_hunk_hidden_after_a_non_newline_separator(self):
+        for separator in ("\r", "\x85", "\u2028"):
+            with self.subTest(separator=repr(separator)):
+                body = (
+                    "@@ -9 +9 @@\n-  MARKETING_VERSION: 1\n+  MARKETING_VERSION: 2"
+                    f"{separator}@@ -12 +12 @@{separator}-  CURRENT_PROJECT_VERSION: 1"
+                    f"{separator}+  CURRENT_PROJECT_VERSION: 2\n"
+                )
+                self.assertFalse(green_test_gate.version_only(self.HEAD + body))
+
     def test_rejects(self):
         for diff in (
             "",

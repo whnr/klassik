@@ -70,7 +70,7 @@ def version_only(diff):
     A bump never adds or removes a line. So each hunk must remove n lines and add n lines at the same place,
     and the i-th added line must keep the key and indentation of the i-th removed line.
     """
-    lines = diff.splitlines()
+    lines = diff.removesuffix("\n").split("\n")
     hunks = next((i for i, line in enumerate(lines) if line.startswith("@@")), len(lines))
     if hunks == len(lines) or not all(line.startswith(DIFF_HEADERS) for line in lines[:hunks]):
         return False

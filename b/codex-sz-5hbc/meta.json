@@ -1,7 +1,7 @@
 {
-  "sha": "b846851cd70612eeef96e78fadb6223b457d23e8",
+  "sha": "037618175fb639821c53411baf44deb4dd83dc5d",
   "branch": "codex-sz-5hbc",
   "path": "codex-sz-5hbc",
-  "subject": "[sz-5hbc] Prepare the full 0.26.0 release",
-  "ts": 1795995552
+  "subject": "[sz-5hbc] Describe the queue fix for testers",
+  "ts": 1796003982
 }

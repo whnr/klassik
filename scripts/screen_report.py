@@ -146,7 +146,7 @@ def class_methods(source, name):
 def group_tests(group, request="all", source=None):
     """The -only-testing entries of `group` for the requested areas: a whole class, or Class/method where groups
     share the class."""
-    selected = selected_areas(request, UI_GROUPS[group])
+    selected = selected_areas(request, UI_GROUPS[group], group)
     if selected == "false":
         return []
     source = WALK.read_text() if source is None else source
@@ -164,7 +164,7 @@ def group_tests(group, request="all", source=None):
     return entries
 
 
-def selected_areas(request, available):
+def selected_areas(request, available, group=None):
     request = request.replace(" ", "").lower() or "all"
     known = {area for areas in UI_GROUPS.values() for area in areas.split(",")}
     if request in ("all", "true"):
@@ -172,8 +172,11 @@ def selected_areas(request, available):
     if request == "false":
         return "false"
     requested = set(request.split(","))
-    if unknown := requested - known:
+    if unknown := requested - known - set(UI_GROUPS):
         raise ValueError("Unknown UI areas: " + ", ".join(sorted(unknown)))
+    for name in requested & set(UI_GROUPS):
+        if group is None or group == name:
+            requested = requested | set(UI_GROUPS[name].split(","))
     return ",".join(area for area in available.split(",") if area in requested) or "false"
 
 
@@ -184,6 +187,7 @@ def requested_areas(message):
     """The union of the "[ui: <areas>]" lines in the commit message of the PR head, or "false".
     Earlier commits do not count, so only the push that asks for the walk runs it."""
     known = list(dict.fromkeys(area for areas in UI_GROUPS.values() for area in areas.split(",")))
+    known += list(UI_GROUPS)
     wanted, everything = set(), False
     for match in UI_REQUEST.finditer(message):
         request = match.group(1).replace(" ", "").lower()
@@ -279,7 +283,7 @@ def plan(event, dispatch_input, message, title="", ref="refs/heads/main", projec
         if tests := group_tests(group, ui):
             # A group blocks the run when the PR asked for one of its areas: the head commit, or a release title that
             # walks everything. A walk that the nightly run or a manual run starts reports only.
-            required = selected_areas(asked, areas) != "false"
+            required = selected_areas(asked, areas, group) != "false"
             include.append(
                 {"group": group, "areas": areas, "tests": ",".join(tests), "required": "true" if required else "false"}
             )
@@ -294,7 +298,7 @@ def unexplained_gaps(reports, request, source):
     """
     gaps = {}
     for group, areas in UI_GROUPS.items():
-        selected = selected_areas(request, areas)
+        selected = selected_areas(request, areas, group)
         if selected == "false":
             continue
         report = reports / f"walk-{group}"
@@ -311,7 +315,7 @@ def aggregate_ui(reports, request, source=None):
     source = WALK.read_text() if source is None else source
     states = []
     for group, areas in UI_GROUPS.items():
-        if selected_areas(request, areas) == "false":
+        if selected_areas(request, areas, group) == "false":
             continue
         path = reports / f"walk-{group}" / "results.txt"
         results = read_results(path.read_text()) if path.exists() else {}

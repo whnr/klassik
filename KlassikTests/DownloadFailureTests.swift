@@ -34,4 +34,13 @@ struct DownloadFailureTests {
         #expect(text.contains("-1001"))
         #expect(text.contains("music.example"))
     }
+
+    @Test func theLogLineNamesTheFileOfAFileError() {
+        let file = URL(filePath: "/private/var/mobile/Library/downloads/abc123.flac")
+        let error = CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: file.path()])
+        let text = DownloadFailure.logText(for: error, song: "a")
+        #expect(text.contains("516"))
+        #expect(text.contains("abc123.flac"))
+        #expect(!text.contains("/private/var"))
+    }
 }

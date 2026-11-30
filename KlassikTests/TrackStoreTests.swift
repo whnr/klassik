@@ -1,4 +1,5 @@
 import Foundation
+import KlassikEngine
 import Testing
 
 @testable import Klassik
@@ -54,11 +55,115 @@ struct TrackStoreTests {
         let handle = try FileHandle(forWritingTo: file)
         defer { try? handle.close() }
         try handle.truncate(atOffset: UInt64(bytes))
-        try FileManager.default.setAttributes([.modificationDate: Date.now - age], ofItemAtPath: file.path())
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date.now - age], ofItemAtPath: file.path(percentEncoded: false))
     }
 
     func exists(_ id: String, in folder: String) -> Bool {
         FileManager.default.fileExists(atPath: root.appending(path: "\(folder)/\(id).mp3").path())
+    }
+
+    @Test func aCachedTrackAlreadyKeptUnderApplicationSupportDoesNotFailWith516() async throws {
+        try write("a", in: "cache", bytes: 100)
+        try write("a", in: "Application Support/downloads", bytes: 100)
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"),
+            downloadFolder: root.appending(path: "Application Support/downloads"), defaults: defaults,
+            fetch: { _, _ in throw SubsonicError.http(status: 500) })
+        defer { store.clearAll() }
+        store.download(recording("r1", ["a"]), title: "Work", client: client)
+        await settle(store)
+        #expect(store.failures.isEmpty)
+        #expect(store.downloads.map(\.id) == ["r1"])
+    }
+
+    @Test func aDownloadUnderApplicationSupportPlaysWithoutAnotherRequest() async throws {
+        try write("a", in: "Application Support/downloads", bytes: 100)
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"),
+            downloadFolder: root.appending(path: "Application Support/downloads"), defaults: defaults,
+            fetch: { _, _ in throw SubsonicError.http(status: 500) })
+        defer { store.clearAll() }
+        let file = try await store.file(for: song("a"), client: client)
+        #expect(file == root.appending(path: "Application Support/downloads/a.mp3"))
+    }
+
+    @Test func aDownloadListsTheRecordingWhenPlaybackCachesALaterMovement() async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let requests = Requests()
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"),
+            downloadFolder: root.appending(path: "Application Support/downloads"), defaults: defaults,
+            fetch: { song, _ in
+                requests.ids.append(song.id)
+                // Playback can publish its cache file while the separate background download loads this movement.
+                if song.id == "b" { try write("b", in: "cache", bytes: 100) }
+                let file = root.appending(path: UUID().uuidString)
+                try Data(count: 100).write(to: file)
+                return file
+            })
+        defer { store.clearAll() }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        store.download(recording("r1", ["a", "b"]), title: "Work", client: client)
+        await settle(store)
+        #expect(store.failures.isEmpty)
+        #expect(store.downloads.map(\.id) == ["r1"])
+        #expect(requests.ids == ["a", "b"])
+    }
+
+    @Test func progressCountsBytesBeforeTheFirstTrackFinishes() async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults, transport: { _, _, _ in })
+        defer { store.clearAll() }
+        var small = song("a")
+        small.size = 100
+        var large = song("b")
+        large.size = 900
+        let recording = WorkIndex.Recording(id: "r1", album: "Album", songs: [small, large])
+        let transfer = store.transfer(for: small, client: client)
+        transfer.begin(length: 100, validator: nil)
+        store.download(recording, title: "Work", client: client)
+        transfer.append(Data(count: 50))
+        for _ in 0..<100 where store.progress["r1"] == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(abs((store.progress["r1"] ?? -1) - 0.05) < 0.001)
+        transfer.append(Data(count: 50))
+        transfer.finish(nil)
+        for _ in 0..<100 where store.transfers["b"] == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let next = try #require(store.transfers["b"])
+        next.begin(length: 900, validator: nil)
+        next.append(Data(count: 400))
+        for _ in 0..<100 where (store.progress["r1"] ?? 0) < 0.5 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(abs((store.progress["r1"] ?? -1) - 0.5) < 0.001)
+        next.append(Data(count: 500))
+        next.finish(nil)
+        await settle(store)
+        #expect(store.downloads.map(\.id) == ["r1"])
+    }
+
+    @Test func backgroundProgressCountsBytesBeforeTheFileArrives() async throws {
+        let counts = DownloadProgress()
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults,
+            background: { _, _ in
+                try await Task.sleep(for: .seconds(30))
+                throw CancellationError()
+            }, backgroundProgress: { counts.snapshot($0) })
+        defer { store.clearAll() }
+        var small = song("a")
+        small.size = 100
+        var large = song("b")
+        large.size = 900
+        counts.update("a", received: 50, expected: 100)
+        store.download(
+            WorkIndex.Recording(id: "r1", album: "Album", songs: [small, large]), title: "Work", client: client)
+        for _ in 0..<100 where store.progress["r1"] == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(abs((store.progress["r1"] ?? -1) - 0.05) < 0.001)
     }
 
     @Test func offlineFollowsBothFolders() throws {
@@ -276,6 +381,68 @@ struct TrackStoreTests {
             of: recording, parts: [], downloads: store.downloads, progress: store.progress, failures: store.failures)
         guard case .failed = state else {
             Issue.record("A failed download shows \(state), not a failed state")
+            return
+        }
+    }
+
+    /// A store whose background load always loses the connection and whose foreground fetch loses it `losses`
+    /// times before it delivers 10 bytes.
+    func makeLossyStore(_ defaults: UserDefaults, losses: Int, loads: Requests) -> TrackStore {
+        var remaining = losses
+        return TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults,
+            fetch: { song, _ in
+                loads.ids.append(song.id)
+                if remaining > 0 {
+                    remaining -= 1
+                    throw URLError(.networkConnectionLost)
+                }
+                let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+                try Data(count: 10).write(to: file)
+                return file
+            },
+            background: { _, _ in throw URLError(.networkConnectionLost) })
+    }
+
+    @Test func aLostConnectionIsTriedOnceMoreOnAFreshConnection() async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let loads = Requests()
+        let store = makeLossyStore(defaults, losses: 1, loads: loads)
+        let recording = recording("r1", ["a"])
+        store.download(recording, title: "Work", client: client)
+        await settle(store)
+        #expect(loads.ids == ["a", "a"])
+        #expect(store.isDownloaded(recording))
+        #expect(store.failures.isEmpty)
+    }
+
+    @Test func aLostConnectionThatStaysLostFailsAfterTheSecondTry() async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let loads = Requests()
+        let store = makeLossyStore(defaults, losses: 5, loads: loads)
+        store.download(recording("r1", ["a"]), title: "Work", client: client)
+        await settle(store)
+        #expect(loads.ids == ["a", "a"])
+        #expect(store.failures["r1"] == "-1005 connection lost")
+    }
+
+    @Test func downloadAgainAfterAFailureListsTheDownloadOnce() async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let loads = Requests()
+        let store = makeLossyStore(defaults, losses: 2, loads: loads)
+        let recording = recording("r1", ["a"])
+        store.download(recording, title: "Work", client: client)
+        await settle(store)
+        #expect(store.downloads.isEmpty)
+        store.download(recording, title: "Work", client: client)
+        await settle(store)
+        #expect(store.downloads.map(\.id) == ["r1"])
+        #expect(store.failures.isEmpty)
+        let state = PageMenu.download(
+            of: recording, parts: [], downloads: store.downloads, progress: store.progress, failures: store.failures)
+        guard case .downloaded = state else {
+            Issue.record("A finished download shows \(state), not a downloaded state")
             return
         }
     }

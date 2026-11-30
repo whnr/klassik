@@ -14,6 +14,7 @@ Details of the workflows. `AGENTS.md` keeps the rules that every agent needs.
 
 ## UI walk and screenshots
 
+- A `[ui: playback-queue]` commit line requests only that group. Requests accept area names, group names, or both.
 - The build job starts its simulator boot beside the compiler, waits for it after the build, and runs unit tests against the same products. `timings.txt` records `build-first-output` and `build-first-compile`, which locate a slow build start. Walk jobs boot during artifact setup. The Release launch check boots its simulator before building optimized products separately.
 - On a run by hand, set input `ui` to the areas to walk, such as `browse,settings`, `all` (the default when the input is empty), or `false` to skip the walk. Each test of an area starts from a reset app and keeps a few screenshots. A release needs a green test run, not a passed UI walk.
 - A failure of lint, fixtures, the build or a unit test always fails the run. A failed walk test fails the `test` job when it is in a requested area: an area in the `[ui: ...]` line of the head commit, or every area of a feature release PR (its title requests all). The plan job marks each walk group `required` for these. Walks of other areas, the nightly walk and manual walks report only. An assertion failure is final; only a crash, lost connection or boot failure is run once more.

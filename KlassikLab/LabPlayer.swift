@@ -34,6 +34,10 @@ final class LabPlayer {
             stop()
             // A case switch is the only event that drops the audio files.
             Self.wipe()
+            paddingReady = false
+            paddingInputs = [:]
+            paddingRanges = [:]
+            paddingLines = []
         }
     }
     /// Off builds the engine without its gain node, so the stage is absent from the signal path.
@@ -44,6 +48,21 @@ final class LabPlayer {
     var fade = LabFadeSettings() {
         didSet { engine?.fadeOptions = fade.options }
     }
+    var trimMP3Padding = false {
+        didSet {
+            if oldValue != trimMP3Padding {
+                paddingReady = false
+                paddingRanges = [:]
+                paddingLines = []
+                restart()
+            }
+        }
+    }
+    private(set) var paddingLines: [String] = []
+    private var paddingReady = false
+    private var paddingRanges: [URL: Range<Int64>] = [:]
+    private var paddingInputs: [URL: LabPadding.Input] = [:]
+
     var throttle = LabThrottle() {
         didSet { if oldValue != throttle { restart() } }
     }
@@ -319,6 +338,11 @@ final class LabPlayer {
         self.movement = movement
         elapsed = offset
         let throttle = throttle
+        if !trimMP3Padding {
+            paddingLines = selected.tracks.indices.dropLast().map {
+                "Boundary \($0 + 1) → \($0 + 2): gate off; padding not scanned; cut 0 samples"
+            }
+        }
         active.load(selected.tracks, from: movement, offset: offset) { [weak self] track in
             guard let self else { throw CancellationError() }
             return try await self.source(for: track, throttle: throttle)
@@ -336,6 +360,7 @@ final class LabPlayer {
     private func makeEngine() -> GaplessEngine {
         let engine = GaplessEngine(gainNode: replayGain)
         engine.fadeOptions = fade.options
+        engine.fileRange = { [weak self] url, original in self?.paddingRanges[url] ?? original }
         engine.onEvent = { [weak self] event in self?.handle(event) }
         engine.isOnDisk = { FileManager.default.fileExists(atPath: Self.cached($0).path) }
         if let recorder { engine.setOutputTap { recorder.makeSource(startSeconds: $0) } }
@@ -345,6 +370,49 @@ final class LabPlayer {
 
     /// Streams a track through the throttle. A format that cannot start early plays from the whole file.
     private func source(for track: PlaybackTrack, throttle: LabThrottle) async throws -> PlaybackSource {
+        if trimMP3Padding, !paddingReady { try await preparePadding(throttle: throttle) }
+        return try await download(track, throttle: throttle, complete: paddingRanges[Self.cached(track)] != nil)
+    }
+
+    private func preparePadding(throttle: LabThrottle) async throws {
+        guard let tracks = selected?.tracks else { return }
+        status = "Preparing MP3 boundaries"
+        var inputs: [LabPadding.Input] = []
+        for track in tracks {
+            try Task.checkCancellation()
+            let url = Self.cached(track)
+            if let cached = paddingInputs[url] {
+                inputs.append(cached)
+                continue
+            }
+            guard track.suffix?.lowercased() == "mp3" else {
+                let format = GaplessGate.Format(suffix: track.suffix ?? "")
+                inputs.append(
+                    LabPadding.Input(
+                        gate: .skip(format == .lossless ? .lossless : .unsupportedFormat),
+                        range: 0..<0, sampleRate: 0, channels: 0, scan: nil))
+                continue
+            }
+            _ = try await download(track, throttle: throttle, complete: true)
+            let suffix = track.suffix ?? ""
+            let input = try await Task.detached {
+                try LabPadding.inspect(url, suffix: suffix)
+            }.value
+            try Task.checkCancellation()
+            if input.gate == .workaround { paddingInputs[url] = input }
+            inputs.append(input)
+        }
+        let plan = LabPadding.plan(inputs)
+        paddingLines = plan.lines
+        paddingReady = true
+        status = "Loading"
+        for (index, track) in tracks.enumerated() where track.suffix?.lowercased() == "mp3" {
+            paddingRanges[Self.cached(track)] = plan.ranges[index]
+        }
+    }
+
+    private func download(_ track: PlaybackTrack, throttle: LabThrottle, complete: Bool) async throws -> PlaybackSource
+    {
         let target = Self.cached(track)
         if FileManager.default.fileExists(atPath: target.path) { return .file(target) }
         let transfer = TrackTransfer(
@@ -353,7 +421,7 @@ final class LabPlayer {
         let feeder = LabFeeder(transfer: transfer, throttle: throttle)
         feeders.append(feeder)
         feeder.start(client.streamRequest(songID: track.id))
-        if track.canStartEarly { return .stream(transfer) }
+        if track.canStartEarly, !complete { return .stream(transfer) }
         return .file(try await transfer.finished())
     }
 

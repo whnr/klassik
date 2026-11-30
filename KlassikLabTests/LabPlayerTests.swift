@@ -113,6 +113,7 @@ struct LabPlayerTests {
         #expect(!FileManager.default.fileExists(atPath: file.path))
         try FileManager.default.createDirectory(at: LabPlayer.folder, withIntermediateDirectories: true)
         try Data([1]).write(to: file)
+        #expect(!player.trimMP3Padding)
         player.stop()
         player.fade.outMilliseconds = 50
         player.replayGain.toggle()

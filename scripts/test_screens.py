@@ -612,6 +612,30 @@ class MatrixTests(unittest.TestCase):
 
 
 class PlanTests(unittest.TestCase):
+    def test_queue_group_request_runs_only_its_required_tests(self):
+        with contextlib.redirect_stderr(io.StringIO()) as warnings:
+            ui, matrix = screen_report.plan("pull_request", "", "[ui: playback-queue]")
+        self.assertEqual(ui, "playback-queue")
+        self.assertEqual(warnings.getvalue(), "")
+        self.assertEqual([entry["group"] for entry in matrix["include"]], ["playback-queue"])
+        self.assertEqual(matrix["include"][0]["required"], "true")
+        self.assertIn("PlaybackScreens/testNextEndsAtTheLastMovement", matrix["include"][0]["tests"])
+        self.assertEqual(screen_report.selected_areas(ui, "playback"), "playback")
+
+    def test_queue_group_aggregate_needs_no_other_playback_group(self):
+        with tempfile.TemporaryDirectory() as directory:
+            reports = pathlib.Path(directory)
+            report = reports / "walk-playback-queue"
+            report.mkdir()
+            (report / "results.txt").write_text("build=passed\nui=passed\n")
+            self.assertEqual(screen_report.aggregate_ui(reports, "playback-queue", ""), "passed")
+            self.assertEqual(screen_report.aggregate_ui(reports, "playback", ""), "incomplete")
+
+    def test_group_and_area_requests_keep_both(self):
+        _, matrix = screen_report.plan("pull_request", "", "[ui: playback-queue,settings]")
+        self.assertEqual([entry["group"] for entry in matrix["include"]], ["playback-queue", "settings-timeline"])
+        self.assertEqual({entry["required"] for entry in matrix["include"]}, {"true"})
+
     def groups(self, event, dispatch_input="", messages=""):
         ui, matrix = screen_report.plan(event, dispatch_input, messages)
         return ui, [entry["group"] for entry in matrix["include"]]

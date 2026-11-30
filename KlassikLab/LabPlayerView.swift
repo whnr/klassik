@@ -150,6 +150,12 @@ struct LabPlayerView: View {
                             + "When it is not on the device, the old place fades out at once and the new one "
                             + "starts when it has loaded.")
                 }
+                Section("MP3 padding") {
+                    Toggle("Trim MP3 padding", isOn: $player.trimMP3Padding)
+                    ForEach(Array(player.paddingLines.enumerated()), id: \.offset) { _, line in
+                        Text(line).font(.footnote.monospaced()).textSelection(.enabled)
+                    }
+                }
                 Section("Network") {
                     Picker("Throttle", selection: $player.throttle.mode) {
                         ForEach(LabThrottle.Mode.allCases) { Text($0.title).tag($0) }

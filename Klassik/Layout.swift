@@ -412,6 +412,9 @@ enum Layout {
     /// The top of a note line, from the top of the bar.
     /// css: player.html .mv-bar .note-span | top
     static let noteSpanTop: CGFloat = -8
+    /// The outline of a note that is being written, drawn inside the size of a saved mark.
+    /// css: player.html .mv-bar .draft | box-shadow | 1px
+    static let noteDraftLine: CGFloat = 1
     /// The height of the player wash. It keeps its colour to `washSolid`, then fades into the page ground.
     /// css: player.html .wash | height
     static let washHeight: CGFloat = 640

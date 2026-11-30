@@ -931,6 +931,7 @@ struct RecordingView: View {
             names: page.differing.indices.contains(index) ? page.differing[index] : [],
             link: rowLink,
             notes: notes,
+            draft: draft?.row == index ? draft : nil,
             isPlaying: isPlaying,
             isCurrent: isCurrent,
             isOpen: opened.contains(index),
@@ -939,6 +940,7 @@ struct RecordingView: View {
                 if opened.contains(index) { opened.remove(index) } else { opened.insert(index) }
             },
             play: { play(from: index) },
+            touch: { spell.touch() },
             jump: { note, plays in jump(to: note, row: index, plays: plays) }
         )
         .playingRow(isCurrent)
@@ -1006,12 +1008,15 @@ private struct MovementRow: View {
     /// The page of a name, if it has one.
     let link: (Roles.Line, String) -> Page?
     let notes: [ListeningNote]
+    /// The note that the listener writes in this row, shown as a draft mark on the bar.
+    let draft: NoteDraft?
     let isPlaying: Bool
     /// The movement that plays while the page shows the recording: it keeps its row and its button pauses it.
     let isCurrent: Bool
     let isOpen: Bool
     let toggle: () -> Void
     let play: () -> Void
+    let touch: () -> Void
     /// Moves to a note; true also plays.
     let jump: (ListeningNote, Bool) -> Void
     @ScaledMetric(space: .m) private var gap: CGFloat
@@ -1110,8 +1115,8 @@ private struct MovementRow: View {
                 .accessibilityLabel("Now playing, \(title)")
             RoleLines(lines: names, style: .subheadline, link: link)
                 .ink()
-            PlaybackProgress(player: player, notes: notes, jump: { jump($0, false) })
-            PlayerControls(player: player)
+            PlaybackProgress(player: player, notes: notes, draft: draft, jump: { jump($0, false) })
+            PlayerControls(player: player, touch: touch)
         }
         .accessibilityIdentifier("movement")
     }
@@ -1121,6 +1126,7 @@ private struct MovementRow: View {
 /// Next: the specimen has neither, but the queue needs them.
 private struct PlayerControls: View {
     let player: PlaybackSession
+    let touch: () -> Void
     @ScaledMetric(relativeTo: .title2) private var icon = Layout.playerControlIcon
     @ScaledMetric(relativeTo: .title2) private var mainIcon = Layout.playerMainIcon
 
@@ -1152,7 +1158,10 @@ private struct PlayerControls: View {
     private func control(
         _ title: String, _ systemImage: String, main: Bool = false, action: @escaping () -> Void
     ) -> some View {
-        Control(title: title, systemImage: systemImage, size: main ? mainIcon : icon, action: action)
+        Control(title: title, systemImage: systemImage, size: main ? mainIcon : icon) {
+            touch()
+            action()
+        }
     }
 
     /// An explicit ink replaces the dimming of a disabled button, so an off control takes the disabled colour.
@@ -1176,26 +1185,33 @@ private struct PlayerControls: View {
     }
 }
 
-/// The line that offers Undo after a note is deleted.
+/// The one toast of the app: a contrasting pill that offers Undo after a note is deleted. It sits centred in the
+/// content area beside the timeline, above the tab bar, and its message and action share one font size.
+/// css: specimen.css .toast | .toast .box
 private struct UndoBanner: View {
     let undo: () -> Void
     @ScaledMetric(space: .m) private var gap: CGFloat
+    @ScaledMetric(space: .l) private var side: CGFloat
 
     var body: some View {
         HStack(spacing: gap) {
             Text("Note deleted")
-                .typeStyle(.subheadline)
-                .foregroundStyle(Palette.textPrimary)
             Button("Undo", action: undo)
-                .typeStyle(.headline)
-                .foregroundStyle(Palette.tint)
+                .fontWeight(.semibold)
                 .buttonStyle(.borderless)
+                .foregroundStyle(Palette.backgroundPage)
                 .accessibilityIdentifier("undo-note")
         }
-        .padding(gap)
-        .background(.regularMaterial, in: .capsule)
+        .typeStyle(.subheadline)
+        .foregroundStyle(Palette.backgroundPage)
+        .padding(.vertical, gap)
+        .padding(.horizontal, side)
+        .background(Palette.textPrimary, in: .capsule)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("note-deleted")
+        .frame(maxWidth: .infinity)
+        .pagePadding()
+        .padding(.bottom, gap)
     }
 }
 
@@ -1339,8 +1355,7 @@ private struct NoteEditor: View {
 }
 
 /// The open note: its time, its text and its buttons. "Start here" and "End here" take the playing time, so they
-/// show only in the playing row; the listener scrubs to find the second. A new note starts at the playing time and
-/// has no "Start here".
+/// show only in the playing row; the listener scrubs to find the second. New and edited notes share this layout.
 private struct NoteDraftForm: View {
     @Environment(AppModel.self) private var model
     @Binding var draft: NoteDraft?
@@ -1351,7 +1366,6 @@ private struct NoteDraftForm: View {
     @FocusState private var isWriting: Bool
     @ScaledMetric(space: .xs) private var lineGap: CGFloat
     @ScaledMetric(space: .s) private var gap: CGFloat
-    @ScaledMetric(space: .l) private var actionGap: CGFloat
     @ScaledMetric(space: .xxs) private var fieldPadding: CGFloat
 
     var body: some View {
@@ -1373,15 +1387,9 @@ private struct NoteDraftForm: View {
                         .overlay(alignment: .bottom) { Divider().overlay(Palette.separator) }
                         .accessibilityIdentifier("note-field")
                 }
-                // Four buttons wrap onto lines of their own when the text is large.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: actionGap) {
-                        Spacer()
-                        actions(current)
-                    }
-                    VStack(alignment: .trailing, spacing: lineGap) {
-                        actions(current)
-                    }
+                // One row for new and edited notes: the marks lead, Cancel and Save trail. The labels never wrap.
+                HStack(spacing: gap) {
+                    actions(current)
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(Palette.tint)
@@ -1396,21 +1404,24 @@ private struct NoteDraftForm: View {
     }
 
     @ViewBuilder private func actions(_ current: NoteDraft) -> some View {
-        if canMark && current.editing != nil {
+        if canMark {
             Button("Start here") { draft?.start(at: elapsed()) }
                 .typeStyle(.subheadline)
+                .fixedSize()
                 .accessibilityIdentifier("start-note")
-        }
-        if canMark {
             Button("End here") { draft?.end(at: elapsed()) }
                 .typeStyle(.subheadline)
+                .fixedSize()
                 .accessibilityIdentifier("end-note")
         }
+        Spacer(minLength: 0)
         Button("Cancel") { draft = nil }
             .typeStyle(.subheadline)
+            .fixedSize()
             .accessibilityIdentifier("cancel-note")
         Button("Save", action: commit)
             .typeStyle(.headline)
+            .fixedSize()
             .accessibilityIdentifier("save-note")
     }
 
@@ -1457,6 +1468,8 @@ struct PlaybackProgress: View {
     let player: PlaybackSession
     /// The listening notes of the movement, as marks on the bar.
     var notes: [ListeningNote] = []
+    /// The note being written: its range shows on the bar before Save.
+    var draft: NoteDraft?
     var jump: (ListeningNote) -> Void = { _ in }
     @ScaledMetric(space: .xs) private var lineGap: CGFloat
 
@@ -1464,7 +1477,8 @@ struct PlaybackProgress: View {
         Group {
             if let progress = player.progress {
                 PositionBar(
-                    player: player, elapsed: progress.elapsed, duration: progress.duration, notes: notes, jump: jump
+                    player: player, elapsed: progress.elapsed, duration: progress.duration, notes: notes, draft: draft,
+                    jump: jump
                 )
                 .id(progress.movement)
                 .padding(.vertical, lineGap)
@@ -1519,7 +1533,9 @@ private struct PositionBar: View {
     let player: PlaybackSession
     let elapsed: Double
     let duration: Double
+    /// The saved notes. The marks and the room come from `drawn`, which holds the draft too.
     let notes: [ListeningNote]
+    let draft: NoteDraft?
     let jump: (ListeningNote) -> Void
     @State private var scrub = PositionScrub()
     @State private var width = 0.0
@@ -1554,15 +1570,16 @@ private struct PositionBar: View {
     }
 
     private func bar(_ shown: Double) -> some View {
-        let lanes = ListeningNotes.lanes(notes, reach: reach)
-        let room = ListeningNotes.room(notes, duration: duration, width: width)
+        let drawn = ListeningNotes.shown(notes, draft: draft)
+        let lanes = ListeningNotes.lanes(drawn.notes, reach: reach)
+        let room = ListeningNotes.room(drawn.notes, duration: duration, width: width)
         return ZStack(alignment: .leading) {
             Capsule().fill(Palette.fillStandard)
             Capsule().fill(Palette.tint)
                 .frame(width: width * PositionScrub.share(shown, of: duration))
         }
         .frame(height: Layout.positionBar)
-        .overlay(alignment: .topLeading) { marks(lanes) }
+        .overlay(alignment: .topLeading) { marks(drawn.notes, draft: drawn.draft, lanes: lanes) }
         .onGeometryChange(for: Double.self) {
             Double($0.size.width)
         } action: {
@@ -1571,7 +1588,7 @@ private struct PositionBar: View {
         // The touch area is the height of a system slider, plus the marks above it so that they stay tappable.
         // The layout keeps the thin bar and the room of the marks, so they never cover the text above.
         .padding(.vertical, -Layout.positionBarInset)
-        .modifier(NoteRoom(notes: notes, duration: duration))
+        .modifier(NoteRoom(notes: drawn.notes, duration: duration))
         .contentShape(.rect)
         .gesture(
             DragGesture(minimumDistance: 0)
@@ -1582,7 +1599,8 @@ private struct PositionBar: View {
                 }
                 .onEnded { value in
                     model.isScrubbing = false
-                    if let note = tapped(value, above: room - Layout.positionBarInset) {
+                    let top = room - Layout.positionBarInset
+                    if let note = tapped(value, above: top, in: drawn), note.id != drawn.draft {
                         scrub.cancel()
                         jump(note)
                         return
@@ -1608,21 +1626,21 @@ extension PositionBar {
     private var reach: Double { ListeningNotes.reach(width: width, duration: duration) }
 
     /// Dots for moments and lines for spans above the bar. Notes that overlap stack in lanes.
-    private func marks(_ lanes: [UUID: Int]) -> some View {
+    /// The mark of the note being written is a thin outline of the same size and place, as specimen `.draft`.
+    private func marks(_ notes: [ListeningNote], draft: UUID?, lanes: [UUID: Int]) -> some View {
         let pitch = -Layout.noteDotTop
         return ZStack(alignment: .topLeading) {
             ForEach(notes) { note in
+                let outline = note.id == draft
                 let lift = pitch * CGFloat(lanes[note.id] ?? 0)
                 let from = CGFloat(width * PositionScrub.share(note.at, of: duration))
                 if let end = note.end {
                     let to = CGFloat(width * PositionScrub.share(end, of: duration))
-                    Capsule()
-                        .fill(Palette.textSecondary)
-                        .frame(width: max(to - from, Layout.noteSpan), height: Layout.noteSpan)
+                    mark(Capsule(), outline: outline)
+                        .frame(width: ListeningNotes.spanWidth(from: from, to: to), height: Layout.noteSpan)
                         .position(x: (from + to) / 2, y: Layout.noteSpanTop + Layout.noteSpan / 2 - lift)
                 } else {
-                    Circle()
-                        .fill(Palette.textSecondary)
+                    mark(Circle(), outline: outline)
                         .frame(width: Layout.noteDot, height: Layout.noteDot)
                         .position(x: from, y: Layout.noteDotTop + Layout.noteDot / 2 - lift)
                 }
@@ -1632,13 +1650,25 @@ extension PositionBar {
         .accessibilityHidden(true)
     }
 
+    /// A saved mark is filled; the mark of the note being written is a thin outline in the tint.
+    @ViewBuilder private func mark(_ shape: some InsettableShape, outline: Bool) -> some View {
+        if outline {
+            shape.strokeBorder(Palette.tint, lineWidth: Layout.noteDraftLine)
+        } else {
+            shape.fill(Palette.textSecondary)
+        }
+    }
+
     /// The note of a tap above the bar, where the marks are. A tap or a drag on the bar itself scrubs.
     /// `top` is the distance from the top of the touch area to the top of the bar.
-    private func tapped(_ value: DragGesture.Value, above top: CGFloat) -> ListeningNote? {
+    private func tapped(
+        _ value: DragGesture.Value, above top: CGFloat, in drawn: (notes: [ListeningNote], draft: UUID?)
+    ) -> ListeningNote? {
         let still = max(abs(value.translation.width), abs(value.translation.height)) <= Layout.noteDot
         guard still, value.startLocation.y < top else { return nil }
         return ListeningNotes.note(
-            atX: value.startLocation.x, rise: top - value.startLocation.y, in: notes, width: width, duration: duration)
+            atX: value.startLocation.x, rise: top - value.startLocation.y, in: drawn.notes, width: width,
+            duration: duration)
     }
 }
 

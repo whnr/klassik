@@ -72,3 +72,12 @@ jobs:
           name: specimen
           path: ${{ runner.temp }}/specimen
           retention-days: 14
+
+  ci-summary:
+    needs: [design]
+    if: always()
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    uses: ./.github/workflows/ci-summary.yml

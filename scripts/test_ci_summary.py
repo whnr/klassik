@@ -1,0 +1,431 @@
+"""CI report and warning gate: uv run --script scripts/test_ci_summary.py."""
+# /// script
+# requires-python = ">=3.10"
+# dependencies = []
+# ///
+
+import json
+import os
+import pathlib
+import re
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+import ci_summary as ci
+
+MAIN_PUSH = {
+    "id": 7,
+    "event": "push",
+    "head_branch": "main",
+    "head_repository": {"full_name": "whnr/klassik"},
+}
+
+
+def main_client():
+    client = Mock()
+    client.repo = "whnr/klassik"
+    return client
+
+
+class SummaryTests(unittest.TestCase):
+    def test_warning_identity_ignores_runner_root_and_line_changes(self):
+        before = ci.warnings("/Users/runner/work/klassik/klassik/Klassik/A.swift:10:2: warning: unused value")
+        after = ci.warnings("/home/runner/work/klassik/klassik/Klassik/A.swift:22:2: warning: unused value")
+        self.assertEqual(before, after)
+        self.assertEqual(before, [{"file": "Klassik/A.swift", "message": "unused value"}])
+
+    def test_repeated_compiler_summary_counts_once_but_ci_warnings_count(self):
+        line = "Klassik/A.swift:10:2: warning: unused value"
+        self.assertEqual(len(ci.warnings(f"{line}\n{line}\n##[warning]Cache failed")), 2)
+
+    def test_xcbeautify_warning_and_markdown_report_count_as_one_source_warning(self):
+        found = ci.warnings(
+            "##[warning]unused value\n- `/Users/runner/work/klassik/klassik/Klassik/A.swift:1:2: warning: unused value`"
+        )
+        self.assertEqual(found, [{"file": "Klassik/A.swift", "message": "unused value"}])
+
+    def test_annotations_keep_compiler_file_identity(self):
+        self.assertEqual(
+            ci.warnings("##[warning]Klassik/A.swift:1: warning: unused"),
+            [{"file": "Klassik/A.swift", "message": "unused"}],
+        )
+
+    def test_added_occurrence_of_the_same_warning_fails(self):
+        old = ci.warnings("Klassik/A.swift:1: warning: unused")
+        current = ci.warnings("Klassik/A.swift:1: warning: unused\nKlassik/A.swift:2: warning: unused")
+        self.assertEqual(len(current), 2)
+        self.assertEqual(ci.compare(current, old)["result"], "failure")
+
+    def test_same_count_with_different_warning_fails(self):
+        report = ci.compare(
+            ci.warnings("Klassik/A.swift:1: warning: new"), ci.warnings("Klassik/A.swift:1: warning: old")
+        )
+        self.assertEqual(report["result"], "failure")
+        self.assertEqual(report["added"], [{"file": "Klassik/A.swift", "message": "new"}])
+
+    def test_removed_warnings_pass(self):
+        self.assertEqual(ci.compare([], ci.warnings("##[warning]old"))["result"], "success")
+
+    def test_aggregate_preserves_occurrences_without_counting_debug_and_release_twice(self):
+        old = ci.warnings("Klassik/A.swift:1: warning: unused")
+        added = ci.warnings("Klassik/A.swift:2: warning: unused\nKlassik/A.swift:3: warning: unused")
+        self.assertEqual(len(ci.combine([old, added])), 2)
+        self.assertEqual(ci.compare(added, old)["added"], old)
+
+    def test_ci_warning_annotation_keeps_its_file(self):
+        self.assertEqual(
+            ci.warnings("::warning file=scripts/check.py,line=10::old input"),
+            [{"file": "scripts/check.py", "message": "old input"}],
+        )
+
+    def test_annotations_restore_paths_and_warnings_beyond_the_twenty_line_report(self):
+        client = Mock()
+        client.pages.return_value = [
+            {"annotation_level": "warning", "path": "A.swift", "start_line": i, "message": f"unused {i}"}
+            for i in range(25)
+        ]
+        job = {"check_run_url": "https://api.github.com/repos/whnr/klassik/check-runs/10"}
+        found = ci.job_warnings(client, job, "##[warning]unused 1\nA.swift:1: warning: unused 1")
+        self.assertEqual(len(found), 25)
+        self.assertEqual({w["file"] for w in found}, {"A.swift"})
+
+    def test_repeated_annotations_count_once_and_keep_source_paths(self):
+        client = Mock()
+        annotation = {"annotation_level": "warning", "path": "A.swift", "start_line": 1, "message": "warning: unused"}
+        client.pages.return_value = [annotation, annotation]
+        found = ci.job_warnings(client, {"check_run_url": "https://api.github.com/check-runs/1"}, "")
+        self.assertEqual(found, [{"file": "A.swift", "message": "unused"}])
+
+    def test_failed_step_uses_its_own_time_window_and_bounds_errors(self):
+        job = {
+            "id": 1,
+            "name": "build",
+            "conclusion": "failure",
+            "steps": [
+                {
+                    "name": "Compile",
+                    "conclusion": "success",
+                    "started_at": "2026-11-29T00:00:00Z",
+                    "completed_at": "2026-11-29T00:00:01Z",
+                },
+                {
+                    "name": "Tests",
+                    "conclusion": "failure",
+                    "started_at": "2026-11-29T00:00:02Z",
+                    "completed_at": "2026-11-29T00:00:03Z",
+                },
+            ],
+        }
+        log = "2026-11-29T00:00:00.1Z error: unrelated\n" + "\n".join(
+            f"2026-11-29T00:00:02.{i}Z error: failed {i}" for i in range(8)
+        )
+        result = ci.job_summary(job, log)
+        self.assertEqual(result["result"], "failure")
+        self.assertEqual(result["failed_steps"], [{"name": "Tests", "lines": [f"error: failed {i}" for i in range(4)]}])
+
+    def test_runner_error_retry_does_not_fail_summary(self):
+        report = ci.retry_details(
+            """### Failed-test attempts
+| Test | Attempts | Outcome | First failure |
+|---|---|---|---|
+| Screens/testOne | 2 | recovered | line 3: Failed to terminate app |
+**Runner error, retried** (not a failed test; the retry passed).
+- `Screens/testOne`: the simulator could not terminate the app
+""",
+            required=True,
+        )
+        self.assertEqual(report[0]["kind"], "runner_error")
+        self.assertEqual(report[0]["required"], True)
+        self.assertEqual(report[0]["outcome"], "recovered")
+
+    def test_failed_step_ignores_command_echoes_and_keeps_python_exception(self):
+        job = {
+            "name": "scripts",
+            "conclusion": "failure",
+            "steps": [
+                {
+                    "name": "Check",
+                    "conclusion": "failure",
+                    "started_at": "2026-11-29T00:00:00Z",
+                    "completed_at": "2026-11-29T00:00:02Z",
+                }
+            ],
+        }
+        output = [
+            "##[group]Run echo '::error::template'",
+            "echo '::error::template'",
+            "##[endgroup]",
+            "Traceback (most recent call last):",
+            "  File check.py, line 1",
+            "ValueError: bad input",
+        ]
+        log = "\n".join(f"2026-11-29T00:00:01.{i}Z {line}" for i, line in enumerate(output))
+        self.assertEqual(ci.job_summary(job, log)["failed_steps"][0]["lines"], ["ValueError: bad input"])
+
+    def test_recovered_assertion_remains_flaky(self):
+        report = ci.retry_details(
+            """| Screens/testOne | 2 | recovered | line 3: assertion failed |
+**Flaky** (failed once, passed on the retry).
+- `Screens/testOne`
+""",
+            required=False,
+        )
+        self.assertEqual(report[0]["kind"], "flaky")
+        self.assertFalse(report[0]["required"])
+
+    def test_baseline_uses_latest_green_run_and_legacy_logs(self):
+        client = main_client()
+        client.summary.return_value = None
+        client.json.side_effect = [
+            {"workflow_runs": [MAIN_PUSH]},
+        ]
+        client.pages.return_value = [{"id": 10, "name": "build", "conclusion": "success", "steps": []}]
+        client.log.return_value = "Klassik/A.swift:1: warning: old"
+        run, found = ci.baseline(client, 42)
+        self.assertEqual(run, 7)
+        self.assertEqual(found, ci.warnings(client.log.return_value))
+        self.assertIn("branch=main&event=push&status=success", client.json.call_args_list[0].args[0])
+
+    def test_baseline_refuses_a_fork_pull_request_on_a_branch_named_main(self):
+        client = main_client()
+        fork = {
+            "id": 9,
+            "event": "pull_request",
+            "head_branch": "main",
+            "head_repository": {"full_name": "someone/klassik"},
+        }
+        client.json.return_value = {"workflow_runs": [fork]}
+        client.summary.return_value = {"errors": [], "warnings": []}
+        with self.assertRaisesRegex(RuntimeError, "not a push to main"):
+            ci.baseline(client, 42)
+        client.summary.assert_not_called()
+
+    def test_baseline_refuses_a_push_run_of_another_repository(self):
+        client = main_client()
+        client.json.return_value = {
+            "workflow_runs": [{**MAIN_PUSH, "head_repository": {"full_name": "someone/klassik"}}]
+        }
+        with self.assertRaisesRegex(RuntimeError, "not a push to main"):
+            ci.baseline(client, 42)
+
+    def test_unreadable_baseline_raises_instead_of_accepting_zero(self):
+        client = Mock()
+        client.json.return_value = {"workflow_runs": []}
+        with self.assertRaisesRegex(RuntimeError, "green main"):
+            ci.baseline(client, 42)
+
+    def test_cache_restore_timeout_is_infrastructure_not_a_warning(self):
+        log = "##[warning]Failed to restore: The operation cannot be completed in timeout.\n"
+        self.assertEqual(ci.warnings(log), [])
+        self.assertEqual(ci.warnings("::warning ::Failed to save: timeout"), [])
+
+    def test_cache_restore_annotation_is_skipped_but_code_annotation_stays(self):
+        client = Mock()
+        client.pages.return_value = [
+            {
+                "annotation_level": "warning",
+                "path": ".github",
+                "start_line": 1,
+                "message": "Failed to restore: The operation cannot be completed in timeout.",
+            },
+            {"annotation_level": "warning", "path": "KlassikTests/A.swift", "start_line": 3, "message": "unused value"},
+        ]
+        job = {"check_run_url": "https://api.github.com/repos/o/r/check-runs/7"}
+        found = ci.job_warnings(client, job, "")
+        self.assertEqual(found, [{"file": "KlassikTests/A.swift", "message": "unused value"}])
+
+
+class CollectionTests(unittest.TestCase):
+    def test_modern_cli_reads_raw_logs_without_rendering_them(self):
+        client = ci.GitHub("whnr/klassik")
+        client.call = Mock(side_effect=[b"--allow-escape-sequences", b"\x1b[31merror: failed\x1b[0m"])
+        self.assertEqual(ci.clean(client.log(1)), "error: failed")
+        client.call.assert_called_with("api", "--allow-escape-sequences", "repos/whnr/klassik/actions/jobs/1/logs")
+
+    def test_older_cli_reads_logs_without_an_unsupported_flag(self):
+        client = ci.GitHub("whnr/klassik")
+        client.call = Mock(side_effect=[b"old api help", b"error: failed"])
+        self.assertEqual(client.log(1), "error: failed")
+        client.call.assert_called_with("api", "repos/whnr/klassik/actions/jobs/1/logs")
+
+    def test_collect_preserves_failures_skips_screens_and_runner_retries(self):
+        client = Mock()
+        client.json.return_value = {"head_sha": "abc", "run_attempt": 2}
+        client.pages.side_effect = [
+            [
+                {"id": 1, "name": "walk (playback)", "conclusion": "success", "steps": []},
+                {"id": 2, "name": "build", "conclusion": "failure", "steps": []},
+                {"id": 3, "name": "measure", "conclusion": "skipped", "steps": []},
+                {"id": 4, "name": "ci-summary / new-warnings-vs-main", "conclusion": None},
+            ],
+            [{"name": "screens", "expired": False}],
+        ]
+        client.log.side_effect = [
+            "2026-11-29T00:00:00Z ##[error]UI tests failed, and UI_TESTS_REQUIRED is true.\n"
+            "2026-11-29T00:00:00Z | Screens/testOne | 2 | recovered | runner failed |\n"
+            "2026-11-29T00:00:00Z - `Screens/testOne`: the simulator could not terminate the app",
+            "Klassik/A.swift:1: warning: old",
+        ]
+        _, report = ci.collect(client, 42)
+        self.assertEqual([j["result"] for j in report["jobs"]], ["success", "failure", "skipped"])
+        self.assertEqual(report["screens_artifact"], "screens")
+        self.assertEqual(report["warning_count"], 1)
+        self.assertEqual(report["walk"][0]["kind"], "runner_error")
+        self.assertTrue(report["walk"][0]["required"])
+        self.assertEqual(report["run_attempt"], 2)
+        self.assertEqual(report["errors"], [])
+
+    def test_walk_required_flag_matches_only_the_required_failure_line(self):
+        # Real lines from scripts/screens.sh: the error is printed for a required walk, the warning otherwise.
+        self.assertIn(ci.REQUIRED_WALK, "2026-11-29T00:00:00Z ##[error]UI tests failed, and UI_TESTS_REQUIRED is true.")
+        self.assertNotIn(
+            ci.REQUIRED_WALK,
+            "2026-11-29T00:00:00Z ##[warning]UI tests failed. UI_TESTS_REQUIRED is not true, so the run goes on.",
+        )
+
+    def test_missing_job_log_is_a_report_error(self):
+        client = Mock()
+        client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
+        client.pages.side_effect = [[{"id": 1, "name": "build", "conclusion": "success"}], []]
+        client.log.side_effect = RuntimeError("missing log")
+        _, report = ci.collect(client, 42)
+        self.assertIn("Cannot read job build", report["errors"][0])
+
+    def test_covered_main_merge_inherits_pr_warnings(self):
+        client = main_client()
+        client.summary.return_value = None
+        sha = "a" * 40
+        client.json.side_effect = [
+            {"workflow_runs": [MAIN_PUSH]},
+            {"workflow_runs": [{"id": 6}]},
+        ]
+        client.pages.side_effect = [
+            [{"id": 1, "name": "plan", "conclusion": "success"}],
+            [{"id": 2, "name": "build", "conclusion": "success"}],
+        ]
+        client.log.side_effect = [f"The green Test run of PR head {sha} covers", "Klassik/A.swift:1: warning: old"]
+        run, found = ci.baseline(client, 42)
+        self.assertEqual(run, 7)
+        self.assertEqual(found, [{"file": "Klassik/A.swift", "message": "old"}])
+
+    def test_baseline_reads_summary_without_job_logs(self):
+        client = main_client()
+        client.json.return_value = {"workflow_runs": [MAIN_PUSH]}
+        client.summary.return_value = {"errors": [], "warnings": [{"file": "A.swift", "message": "old"}]}
+        self.assertEqual(ci.baseline(client, 42), (7, client.summary.return_value["warnings"]))
+        client.log.assert_not_called()
+
+    def test_legacy_skipped_main_build_reads_merged_pr_head(self):
+        client = main_client()
+        client.summary.return_value = None
+        client.pages.side_effect = [
+            [{"id": 1, "name": "build", "conclusion": "skipped"}],
+            [{"id": 2, "name": "build", "conclusion": "success"}],
+        ]
+        client.json.side_effect = [
+            {"workflow_runs": [MAIN_PUSH]},
+            {"head_sha": "merge"},
+            {"parents": [{"sha": "base"}, {"sha": "head"}]},
+            {"workflow_runs": [{"id": 6}]},
+        ]
+        client.log.return_value = "Klassik/A.swift:1: warning: old"
+        self.assertEqual(ci.baseline(client, 42)[1], [{"file": "Klassik/A.swift", "message": "old"}])
+
+    def test_bad_baseline_summary_cannot_silently_clear_warnings(self):
+        client = Mock()
+        client.summary.return_value = {"errors": ["Missing log"], "warnings": []}
+        with self.assertRaisesRegex(RuntimeError, "baseline summary"):
+            ci.baseline_warnings(client, 7, 42)
+
+    def test_skipped_lab_build_inherits_previous_green_main_warnings(self):
+        client = main_client()
+        client.summary.side_effect = [None, {"errors": [], "warnings": [{"file": "A.swift", "message": "old"}]}]
+        client.pages.return_value = [{"id": 1, "name": "lab", "conclusion": "skipped"}]
+        client.json.side_effect = [
+            {"workflow_runs": [MAIN_PUSH]},
+            {"created_at": "2026-11-29T00:00:00Z"},
+            {"workflow_runs": [{**MAIN_PUSH, "id": 6}]},
+        ]
+        self.assertEqual(ci.baseline(client, 42)[1], [{"file": "A.swift", "message": "old"}])
+        self.assertIn("event=push", client.json.call_args_list[2].args[0])
+
+    def test_main_collection_carries_compiler_warnings_from_skipped_merge(self):
+        client = Mock()
+        client.json.side_effect = [
+            {"head_sha": "merge", "run_attempt": 1, "workflow_id": 42},
+            {"head_sha": "merge"},
+            {"parents": [{"sha": "base"}, {"sha": "head"}]},
+            {"workflow_runs": [{"id": 6}]},
+        ]
+        client.pages.side_effect = [[{"id": 1, "name": "build", "conclusion": "skipped"}], []]
+        client.summary.return_value = {"errors": [], "warnings": [{"file": "A.swift", "message": "old"}]}
+        _, report = ci.collect(client, 7)
+        self.assertEqual(report["warning_count"], 1)
+        self.assertEqual(report["covered_run_id"], 6)
+
+    def test_missing_log_still_lists_the_job_and_its_result(self):
+        client = Mock()
+        client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
+        client.pages.side_effect = [[{"id": 1, "name": "build", "conclusion": "failure", "steps": []}], []]
+        client.log.side_effect = RuntimeError("missing log")
+        _, report = ci.collect(client, 42)
+        self.assertEqual(report["jobs"][0]["result"], "failure")
+        self.assertTrue(report["errors"])
+
+    def test_pagination_keeps_all_jobs(self):
+        client = ci.GitHub("whnr/klassik")
+        client.json = Mock(side_effect=[{"jobs": list(range(100))}, {"jobs": [100]}])
+        self.assertEqual(client.pages("actions/runs/1/jobs?per_page=100", "jobs"), list(range(101)))
+
+    def test_baseline_failure_still_writes_json_and_fails(self):
+        run = {"workflow_id": 1}
+        report = {"jobs": [], "errors": [], "warnings": [], "warning_count": 0}
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "ci-summary.json"
+            with (
+                patch.dict(
+                    os.environ,
+                    GITHUB_REPOSITORY="whnr/klassik",
+                    GITHUB_RUN_ID="1",
+                    GITHUB_EVENT_NAME="pull_request",
+                    GITHUB_STEP_SUMMARY=os.devnull,
+                ),
+                patch.object(ci, "collect", return_value=(run, report)),
+                patch.object(ci, "baseline", side_effect=RuntimeError("No green main run")),
+                patch("builtins.print"),
+            ):
+                self.assertEqual(ci.main(path), 1)
+            self.assertEqual(json.loads(path.read_text())["new_warnings"]["result"], "failure")
+            self.assertEqual(
+                json.loads(path.read_text())["jobs"][-1]["failed_steps"],
+                [{"name": "Collect results and reject new warnings", "lines": ["No green main run"]}],
+            )
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_every_workflow_collects_after_all_its_jobs_even_on_failure(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        for path in (root / ".github/workflows").glob("*.yml"):
+            if path.name == "ci-summary.yml":
+                continue
+            with self.subTest(workflow=path.name):
+                jobs = path.read_text().split("\njobs:\n")[1]
+                names = set(re.findall(r"^  ([a-z][a-z0-9-]*):$", jobs, re.M)) - {"ci-summary"}
+                final = jobs.split("  ci-summary:\n")[1]
+                needs = set(re.search(r"needs: \[(.+)\]", final)[1].split(", "))
+                self.assertEqual(names, needs)
+                self.assertIn("if: always()", final)
+                self.assertIn("uses: ./.github/workflows/ci-summary.yml", final)
+
+    def test_summary_upload_runs_after_a_failed_warning_check(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        text = (root / ".github/workflows/ci-summary.yml").read_text()
+        self.assertIn("if: always()", text)
+        self.assertIn("path: ci-summary.json", text)
+        self.assertIn("if-no-files-found: error", text)
+        self.assertIn("checks: read", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

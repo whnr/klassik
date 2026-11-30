@@ -2403,7 +2403,13 @@ final class PlaybackScreens: ScreensTestCase {
         let next = app.buttons["Next"].firstMatch
         XCTAssertTrue(next.waitForExistence(timeout: 30), "No Next button")
         next.tap()
+        XCTAssertTrue(
+            app.staticTexts["Now playing, Andante"].waitForExistence(timeout: 5),
+            "Next did not reach the second movement")
         next.tap()
+        XCTAssertTrue(
+            app.staticTexts["Now playing, Allegretto non troppo – Allegro molto vivace"].waitForExistence(timeout: 5),
+            "Next did not reach the last movement")
         XCTAssertTrue(eventually(timeout: 10) { !next.isEnabled }, "Next stays on at the last movement")
         pause(app)
         XCTAssertFalse(next.isEnabled, "Next turned on again after the pause")

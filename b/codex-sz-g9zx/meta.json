@@ -1,7 +1,7 @@
 {
-  "sha": "1cf4f95a5129ae4f196054321b1971324ab79f28",
+  "sha": "5fd04d422ddbca548cd6d88255d9c50ff12f3066",
   "branch": "codex-sz-g9zx",
   "path": "codex-sz-g9zx",
-  "subject": "Rerun CI",
-  "ts": 1796052975
+  "subject": "[sz-g9zx] Use runner temp for Homebrew",
+  "ts": 1796053807
 }

@@ -1,7 +1,7 @@
 {
-  "sha": "2d53adbe3eb35bb455f28b2206e1513373c224f2",
+  "sha": "d7192e66236e9c3eed19374030c8a74f2ea21e51",
   "branch": "codex-sz-i9n2",
   "path": "codex-sz-i9n2",
-  "subject": "Ignore cache warnings in the warning gate",
-  "ts": 1796018850
+  "subject": "Gate the walk and baseline on real CI output",
+  "ts": 1796021090
 }

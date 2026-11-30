@@ -248,6 +248,10 @@ jobs:
       - name: Boot the simulator early
         run: scripts/start-simulator.sh
       - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_TEMP: ${{ runner.temp }}
+          TMPDIR: ${{ runner.temp }}
         run: brew install xcodegen
       - uses: actions/download-artifact@v8
         with:

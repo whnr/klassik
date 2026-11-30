@@ -69,3 +69,11 @@
 .list-page .favorite-recording .fermata {
   margin-left: var(--space-inGroup);
 }
+
+/* Inline controls must clear the timeline touch area, as the pinned Search row does. */
+:root.has-timeline:not([data-side="left"]) .list-page .fieldrow {
+  padding-right: max(0px, calc(var(--size-hitTarget) - var(--pad-right)));
+}
+:root.has-timeline[data-side="left"] .list-page .fieldrow {
+  padding-left: max(0px, calc(var(--size-hitTarget) - var(--pad-left)));
+}

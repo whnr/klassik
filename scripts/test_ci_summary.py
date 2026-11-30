@@ -560,8 +560,24 @@ class CollectionTests(unittest.TestCase):
         client.log.side_effect = ["A.swift:1: warning: old\nwarning: baseline CI warning", "build passed"]
         _, report = ci.collect(client, 42)
         self.assertIn({"file": "A.swift", "message": "old"}, report["compiler_baseline"])
-        self.assertEqual(report["warnings"], [{"file": "", "message": "baseline CI warning"}])
-        self.assertEqual(report["warning_count"], 1)
+        self.assertEqual(report["warnings"], [])
+        self.assertEqual(report["warning_count"], 0)
+
+    def test_release_base_uses_max_count_across_configurations(self):
+        client = Mock()
+        client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
+        client.pages.side_effect = [[{"id": 1, "name": "compiler-baseline", "conclusion": "success"}], []]
+        client.log.return_value = (
+            "Compiler baseline configuration: Debug\n"
+            "A.swift:1: warning: unused\n"
+            "Compiler baseline configuration: Release\n"
+            "A.swift:2: warning: unused\n"
+        )
+        _, report = ci.collect(client, 42)
+        current = ci.warnings("A.swift:1: warning: unused\nA.swift:3: warning: unused")
+        self.assertEqual(len(report["compiler_baseline"]), 1)
+        gate = FreshBaselineTests().check_gate(current, report["compiler_baseline"], 1)
+        self.assertEqual(gate["new_warnings"]["added_count"], 1)
 
     def test_failed_fresh_base_fails_closed(self):
         client = Mock()
@@ -657,6 +673,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("github.event.pull_request.base.sha", baseline)
         self.assertIn("xcodebuild build-for-testing", baseline)
         self.assertIn("KlassikRelease", baseline)
+        self.assertIn('echo "Compiler baseline configuration: Debug"', baseline)
+        self.assertIn('echo "Compiler baseline configuration: Release"', baseline)
         self.assertIn("needs.plan.outputs.release_launch == 'true'", baseline)
         self.assertIn("rm -rf build/DerivedData", baseline)
         self.assertIn("rm -rf build/DerivedData", head)

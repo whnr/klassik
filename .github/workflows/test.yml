@@ -206,6 +206,7 @@ jobs:
         run: |
           set -o pipefail
           udid=$(scripts/simulator.sh)
+          echo "Compiler baseline configuration: Debug"
           rm -rf build/DerivedData
           xcodebuild build-for-testing \
             -project Klassik.xcodeproj -scheme Klassik \
@@ -217,6 +218,7 @@ jobs:
         run: |
           set -o pipefail
           udid=$(scripts/simulator.sh)
+          echo "Compiler baseline configuration: Release"
           rm -rf build/ReleaseData
           xcodebuild build-for-testing \
             -project Klassik.xcodeproj -scheme KlassikRelease \

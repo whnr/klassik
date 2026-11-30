@@ -333,7 +333,16 @@ def collect(client, run_id):
                 raise RuntimeError("the log is empty")
             logs.append(log)
             entry.update(job_summary(job, log))
-            entry["warnings"] = job_warnings(client, job, log)
+            if job["name"] == COMPILER_BASELINE:
+                # Each configuration needs its own count before line numbers lose their identity.
+                sections = re.split(
+                    r"^Compiler baseline configuration: (?:Debug|Release)$",
+                    "\n".join(clean(line) for line in log.splitlines()),
+                    flags=re.M,
+                )
+                entry["warnings"] = combine([warnings(section) for section in sections])
+            else:
+                entry["warnings"] = job_warnings(client, job, log)
             entry["warning_count"] = len(entry["warnings"])
             # The walk prints its retry report before uploading the result bundles.
             text = "\n".join(clean(line) for line in log.splitlines())
@@ -358,10 +367,7 @@ def collect(client, run_id):
             report["errors"].append("The fresh compiler baseline did not pass")
         report["compiler_baseline"] = reference["warnings"]
     report["warnings"] = combine(
-        [
-            [w for w in job["warnings"] if job["name"] != COMPILER_BASELINE or not source_warning(w)]
-            for job in report["jobs"]
-        ]
+        [job["warnings"] for job in report["jobs"] if job["name"] != COMPILER_BASELINE]
         + [report.pop("covered_warnings", [])]
     )
     report["warning_count"] = len(report["warnings"])

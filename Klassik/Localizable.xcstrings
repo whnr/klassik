@@ -1441,12 +1441,12 @@
         }
       }
     },
-    "Klassik lists each composer's works in MusicBrainz and matches them on this iPhone. It takes publication years from Wikidata. MusicBrainz allows one request a second. Look up missing again after a fix in MusicBrainz.": {
+    "Klassik finds each work in MusicBrainz for its composition year and the composer's life dates. Chronology, Composed and Lived/Period use these dates; Wikidata fills missing years.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klassik listet die Werke jedes Komponisten in MusicBrainz auf und gleicht sie auf diesem iPhone ab. Veröffentlichungsjahre holt es aus Wikidata. MusicBrainz erlaubt eine Anfrage pro Sekunde. Frage Fehlende erneut ab, nachdem du etwas in MusicBrainz korrigiert hast."
+            "value": "Klassik sucht jedes Werk in MusicBrainz für sein Entstehungsjahr und die Lebensdaten des Komponisten. Chronologie, Entstanden und Lebensdaten/Epoche verwenden diese Daten; Wikidata ergänzt fehlende Jahre."
           }
         }
       }

@@ -375,6 +375,51 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(ci.baseline(client, 42), (7, client.summary.return_value["warnings"]))
         client.log.assert_not_called()
 
+    def test_truncated_baseline_summary_keeps_every_unchanged_warning(self):
+        warnings = [{"file": "A.swift", "message": f"unused {i}"} for i in range(ci.WARNING_LIST_LIMIT + 10)]
+        report = {
+            "errors": [],
+            "jobs": [],
+            "new_warnings": {"result": "not_applicable", "added": [], "added_count": 0},
+            "warnings": warnings,
+            "warning_count": len(warnings),
+        }
+        stored = json.loads(json.dumps(ci.bounded(report)))
+        client = main_client()
+        client.summary.return_value = stored
+        client.json.return_value = {"workflow_runs": [MAIN_PUSH]}
+        client.pages.return_value = [{"id": 10, "name": "build", "conclusion": "success", "steps": []}]
+        client.log.return_value = "\n".join(f"A.swift:{i}: warning: unused {i}" for i in range(len(warnings)))
+        run, previous = ci.baseline(client, 42)
+        self.assertEqual(len(previous), len(warnings))
+        self.assertEqual(ci.compare(warnings, previous)["added_count"], 0)
+
+    def test_truncated_covered_baseline_summary_keeps_every_inherited_warning(self):
+        warnings = [{"file": "A.swift", "message": f"unused {i}"} for i in range(ci.WARNING_LIST_LIMIT + 10)]
+        report = {
+            "errors": [],
+            "jobs": [],
+            "new_warnings": {"result": "not_applicable", "added": [], "added_count": 0},
+            "warnings": warnings,
+            "warning_count": len(warnings),
+        }
+        client = main_client()
+        client.summary.side_effect = [None, json.loads(json.dumps(ci.bounded(report)))]
+        client.pages.side_effect = [
+            [{"id": 1, "name": "build", "conclusion": "skipped"}],
+            [{"id": 2, "name": "build", "conclusion": "success", "steps": []}],
+        ]
+        client.json.side_effect = [
+            {"workflow_runs": [MAIN_PUSH]},
+            {"head_sha": "merge"},
+            {"parents": [{"sha": "base"}, {"sha": "head"}]},
+            {"workflow_runs": [{"id": 6}]},
+        ]
+        client.log.return_value = "\n".join(f"A.swift:{i}: warning: unused {i}" for i in range(len(warnings)))
+        run, previous = ci.baseline(client, 42)
+        self.assertEqual(len(previous), len(warnings))
+        self.assertEqual(ci.compare(warnings, previous)["added_count"], 0)
+
     def test_legacy_skipped_main_build_reads_merged_pr_head(self):
         client = main_client()
         client.summary.return_value = None

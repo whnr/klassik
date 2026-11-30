@@ -276,7 +276,10 @@ def baseline_warnings(client, run, workflow_id, seen=None):
     if report := client.summary(run):
         if report.get("errors") or "warnings" not in report:
             raise RuntimeError("Cannot use an incomplete baseline summary")
-        return report["warnings"]
+        stored = report["warnings"]
+        if len(stored) >= report.get("warning_count", len(stored)):
+            return stored
+        # A stored list keeps WARNING_LIST_LIMIT entries. The logs hold the full set, covered runs included.
     jobs = client.pages(f"actions/runs/{run}/jobs?per_page=100", "jobs")
     found = []
     logs = []

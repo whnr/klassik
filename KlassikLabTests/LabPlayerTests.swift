@@ -29,15 +29,16 @@ struct LabPlayerTests {
 
     @Test func theFadeSlidersRunFromZeroTo300AndStartAt100() {
         #expect(LabFadeSettings.durationRange == 0...300)
-        #expect(LabFadeSettings.defaultDuration == 100)
+        #expect(LabFadeSettings().outMilliseconds == 100)
+        #expect(LabFadeSettings().inMilliseconds == 100)
         #expect(LabFadeSettings.seconds(100, in: LabFadeSettings.durationRange) == 0.1)
         #expect(LabFadeSettings.seconds(0, in: LabFadeSettings.durationRange) == 0)
         #expect(LabFadeSettings.seconds(300, in: LabFadeSettings.durationRange) == 0.3)
         #expect(LabFadeSettings.seconds(900, in: LabFadeSettings.durationRange) == 0.3)
     }
 
-    @Test func theLabStartsWithThePlainEngineOptions() {
-        #expect(LabFadeSettings().options == FadeOptions())
+    @Test func theLabStartsWithTheSoundOfTheApp() {
+        #expect(LabFadeSettings().options == FadeOptions.spec)
     }
 
     @Test func theLabControlsCanSetTheSoundOfTheApp() {
@@ -52,12 +53,15 @@ struct LabPlayerTests {
         settings.inMilliseconds = 250
         #expect(
             settings.options
-                == FadeOptions(outCurve: .equalPower, inCurve: .decibelLinear, outSeconds: 0.04, inSeconds: 0.25))
+                == FadeOptions(
+                    outCurve: .equalPower, inCurve: .decibelLinear, outSeconds: 0.04, inSeconds: 0.25,
+                    seek: .crossfade))
     }
 
     @Test func theSeekPickerGivesEachSeekMode() {
         var settings = LabFadeSettings()
         settings.silenceMilliseconds = 70
+        settings.seek = .today
         #expect(settings.options.seek == .today)
         settings.seek = .silence
         #expect(settings.options.seek == .silence(seconds: 0.07))
@@ -110,6 +114,7 @@ struct LabPlayerTests {
         try FileManager.default.createDirectory(at: LabPlayer.folder, withIntermediateDirectories: true)
         try Data([1]).write(to: file)
         let player = LabPlayer(client: LabClient(credentials: credentials), cases: cases)
+        #expect(player.fade.options == FadeOptions.spec)
         #expect(!FileManager.default.fileExists(atPath: file.path))
         try FileManager.default.createDirectory(at: LabPlayer.folder, withIntermediateDirectories: true)
         try Data([1]).write(to: file)

@@ -185,6 +185,45 @@ jobs:
           path: fixture-music.tgz
           retention-days: 1
 
+  # The base needs the same full compile as the PR. Legacy main logs can omit cached source warnings.
+  compiler-baseline:
+    needs: plan
+    if: github.event_name == 'pull_request'
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      - name: Remove unavailable runner simulators
+        run: xcrun simctl delete unavailable
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Compile the base without cached products
+        run: |
+          set -o pipefail
+          udid=$(scripts/simulator.sh)
+          rm -rf build/DerivedData
+          xcodebuild build-for-testing \
+            -project Klassik.xcodeproj -scheme Klassik \
+            -destination "platform=iOS Simulator,id=$udid,arch=arm64" \
+            -derivedDataPath build/DerivedData CODE_SIGN_IDENTITY=- \
+            COMPILER_INDEX_STORE_ENABLE=NO ENABLE_PREVIEWS=NO ENABLE_DEBUG_DYLIB=NO
+      - name: Compile the Release base when requested
+        if: needs.plan.outputs.release_launch == 'true'
+        run: |
+          set -o pipefail
+          udid=$(scripts/simulator.sh)
+          rm -rf build/ReleaseData
+          xcodebuild build-for-testing \
+            -project Klassik.xcodeproj -scheme KlassikRelease \
+            -destination "platform=iOS Simulator,id=$udid,arch=arm64" \
+            -derivedDataPath build/ReleaseData CODE_SIGN_IDENTITY=- \
+            COMPILER_INDEX_STORE_ENABLE=NO ENABLE_PREVIEWS=NO
+
   build:
     needs: [plan, lint, layout, localization, library-setup, fixtures]
     if: needs.plan.outputs.covered == ''
@@ -201,22 +240,11 @@ jobs:
       # The runner image includes devices whose watchOS and tvOS runtimes are absent.
       - name: Remove unavailable runner simulators
         run: xcrun simctl delete unavailable
-      # The cached DerivedData helps only if unchanged files keep their time.
-      - run: python3 scripts/git_mtimes.py
+      # A fresh compile emits every source warning, independent of restored build products.
+      - run: rm -rf build/DerivedData
       # The simulator boots while the compiler runs. scripts/screens.sh waits for it after the build.
       - name: Boot the simulator early
         run: scripts/start-simulator.sh
-      - id: xcode
-        env:
-          SOURCES_HASH: ${{ hashFiles('project.yml', 'Klassik/**', 'KlassikEngine/**', 'KlassikTests/**', 'KlassikUITests/**') }}
-        run: |
-          echo "version=$(xcodebuild -version | tr -s '\n ' '--')" >> "$GITHUB_OUTPUT"
-          echo "sources=$SOURCES_HASH" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
-        with:
-          path: build/DerivedData
-          key: deriveddata-${{ steps.xcode.outputs.version }}-${{ steps.xcode.outputs.sources }}
-          restore-keys: deriveddata-${{ steps.xcode.outputs.version }}-
       - name: Install XcodeGen
         run: brew install xcodegen
       - uses: actions/download-artifact@v8
@@ -560,7 +588,7 @@ jobs:
           path: screens-diff
 
   ci-summary:
-    needs: [plan, lint, layout, localization, library-setup, fixtures, build, walk, measure, release-launch, test, screens-diff]
+    needs: [plan, lint, layout, localization, library-setup, fixtures, compiler-baseline, build, walk, measure, release-launch, test, screens-diff]
     if: always()
     permissions:
       actions: read

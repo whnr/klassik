@@ -723,6 +723,9 @@ public final class GaplessEngine: PlaybackEngine {
         }
     }
 
+    /// A host can select a smaller range for an experiment without changing the engine's default metadata path.
+    public var fileRange: ((URL, Range<Int64>) -> Range<Int64>)?
+
     private func scheduleFile(_ url: URL, position: Int, offset: Double, generation: Int) async throws -> Bool {
         let file = try AVAudioFile(forReading: url)
         switch try await connect(file.processingFormat, generation: generation) {
@@ -734,7 +737,11 @@ public final class GaplessEngine: PlaybackEngine {
         }
         guard let node else { return false }
         stream = nil
-        let playable = Self.playableRange(of: file)
+        let original = Self.playableRange(of: file)
+        let proposed = fileRange?(url, original) ?? original
+        let playable =
+            proposed.lowerBound >= 0 && proposed.upperBound <= file.length && !proposed.isEmpty
+            ? proposed : original
         let range =
             offset > 0 ? Self.seekRange(playable, to: offset, sampleRate: file.processingFormat.sampleRate) : playable
         // A slow download leaves the player idle; the movement then starts at the current position.

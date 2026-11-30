@@ -26,3 +26,12 @@ jobs:
           retention-days: 7
           path: feedback/
           if-no-files-found: ignore
+
+  ci-summary:
+    needs: [fetch]
+    if: always()
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    uses: ./.github/workflows/ci-summary.yml

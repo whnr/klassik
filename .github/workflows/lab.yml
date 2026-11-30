@@ -79,7 +79,7 @@ jobs:
             -derivedDataPath build/DerivedData \
             CODE_SIGN_IDENTITY=- COMPILER_INDEX_STORE_ENABLE=NO ENABLE_PREVIEWS=NO ENABLE_DEBUG_DYLIB=NO \
             2>&1 | tee "$RUNNER_TEMP/lab/build.log"
-      # Warning-only, as in Test: the count shows in the summary and never fails the job.
+      # The final warning gate compares these warnings with main.
       - name: Count build warnings
         if: always()
         run: python3 scripts/screen_report.py warnings "$RUNNER_TEMP/lab/build.log" | tee -a "$GITHUB_STEP_SUMMARY" || true
@@ -88,3 +88,12 @@ jobs:
         with:
           name: lab-build-log
           path: ${{ runner.temp }}/lab/build.log
+
+  ci-summary:
+    needs: [plan, lint, lab]
+    if: always()
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    uses: ./.github/workflows/ci-summary.yml

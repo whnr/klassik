@@ -141,3 +141,12 @@ jobs:
               gh api "repos/$GITHUB_REPOSITORY/issues/$n/comments" -f body="$body" > /dev/null
             fi
           done
+
+  ci-summary:
+    needs: [publish]
+    if: always()
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    uses: ./.github/workflows/ci-summary.yml

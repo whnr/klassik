@@ -133,3 +133,12 @@ jobs:
           cp "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" ~/.appstoreconnect/private_keys/
           xcrun altool --upload-app -t ios -f "$RUNNER_TEMP"/export/*.ipa \
             --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
+  ci-summary:
+    needs: [gate, upload]
+    if: always()
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    uses: ./.github/workflows/ci-summary.yml

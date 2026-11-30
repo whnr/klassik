@@ -1,0 +1,30 @@
+name: CI summary
+
+on:
+  workflow_call:
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+
+jobs:
+  new-warnings-vs-main:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: false
+      - name: Collect results and reject new warnings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --script scripts/ci_summary.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ci-summary
+          path: ci-summary.json
+          if-no-files-found: error
+          retention-days: 14

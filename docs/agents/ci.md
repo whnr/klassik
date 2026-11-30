@@ -2,6 +2,27 @@
 
 Details of the workflows. `AGENTS.md` keeps the rules that every agent needs.
 
+## CI report
+
+Every workflow uploads `ci-summary`, which contains `ci-summary.json`, after its other jobs finish.
+The report lists each job result, failed steps, and four error lines per failed step.
+It compares warnings by source file and message. Line changes do not create warnings.
+Repeated output counts once. Separate source locations count separately.
+The report combines logs with warning annotations, so a shortened build report loses no warnings.
+It also names the `screens` artifact and lists failed or recovered walk attempts, with their required flag.
+Known runner errors retain their classification. They do not fail the warning gate.
+The report records manual run attempts separately.
+
+The `new-warnings-vs-main` check compares PR warnings with the latest green main run of the same workflow.
+It fails for any added warning, even when the total count stays equal.
+A covered main merge inherits compiler warnings from its green PR run.
+A skipped Lab build inherits warnings from its preceding green main run.
+An unreadable job log or baseline fails the check. The report records the collection error.
+The collector reads legacy main logs, so the first PR needs no baseline seed.
+
+Read this report first. Open a job log only to investigate a failure.
+The report adds no walk, build, release, or version rule.
+
 ## Test workflow
 
 - `.github/workflows/test.yml` runs `scripts/lint.sh` on Linux, then unit, library sync and gapless tests on `xcode-27` with Xcode 27.2 against fixture Navidrome. It runs on `main` and `ci` pushes and pull requests, except changes that only touch documentation (`**.md`, `LICENSE`, `docs/**`) or the Playback Lab (`KlassikLab/**`, `KlassikLabTests/**`, `lab.yml`, `testflight-lab.yml`), and manual requests. Main pushes run no Release launch check and no UI walk. They skip build and unit tests when the merge adds nothing to a green PR head. Pull requests run the Release launch check only with a release title, and TestFlight takes a commit only with a Release launch that passed on it or on its release PR head. Nightly runs walk all groups on main and run the `measure` job (see below). A feature release PR titled `Release Klassik x.y.0` walks all groups. A patch release PR (`Release Klassik x.y.z`, z > 0, equal to `MARKETING_VERSION` in its `project.yml`) and other pull requests walk only requested areas. A release title without a clear x.y.z version walks all groups. The legacy `ci` branch still walks all groups. The walk uploads the screenshots as artifact `screens`. Each walk group also keeps the debug request log of its fixture server as `navidrome.log` in `walk-<group>`.

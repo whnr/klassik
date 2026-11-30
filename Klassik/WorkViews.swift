@@ -940,6 +940,7 @@ struct RecordingView: View {
                 if opened.contains(index) { opened.remove(index) } else { opened.insert(index) }
             },
             play: { play(from: index) },
+            touch: { spell.touch() },
             jump: { note, plays in jump(to: note, row: index, plays: plays) }
         )
         .playingRow(isCurrent)
@@ -1015,6 +1016,7 @@ private struct MovementRow: View {
     let isOpen: Bool
     let toggle: () -> Void
     let play: () -> Void
+    let touch: () -> Void
     /// Moves to a note; true also plays.
     let jump: (ListeningNote, Bool) -> Void
     @ScaledMetric(space: .m) private var gap: CGFloat
@@ -1114,7 +1116,7 @@ private struct MovementRow: View {
             RoleLines(lines: names, style: .subheadline, link: link)
                 .ink()
             PlaybackProgress(player: player, notes: notes, draft: draft, jump: { jump($0, false) })
-            PlayerControls(player: player)
+            PlayerControls(player: player, touch: touch)
         }
         .accessibilityIdentifier("movement")
     }
@@ -1124,6 +1126,7 @@ private struct MovementRow: View {
 /// Next: the specimen has neither, but the queue needs them.
 private struct PlayerControls: View {
     let player: PlaybackSession
+    let touch: () -> Void
     @ScaledMetric(relativeTo: .title2) private var icon = Layout.playerControlIcon
     @ScaledMetric(relativeTo: .title2) private var mainIcon = Layout.playerMainIcon
 
@@ -1155,7 +1158,10 @@ private struct PlayerControls: View {
     private func control(
         _ title: String, _ systemImage: String, main: Bool = false, action: @escaping () -> Void
     ) -> some View {
-        Control(title: title, systemImage: systemImage, size: main ? mainIcon : icon, action: action)
+        Control(title: title, systemImage: systemImage, size: main ? mainIcon : icon) {
+            touch()
+            action()
+        }
     }
 
     /// An explicit ink replaces the dimming of a disabled button, so an off control takes the disabled colour.

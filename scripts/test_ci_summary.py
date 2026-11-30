@@ -28,7 +28,75 @@ def main_client():
     return client
 
 
+RUNNER_RETRY = (
+    "2026-11-30T17:06:16.4518330Z ##[warning]Simulator or runner failure in screens. Running these tests once more:"
+)
+RUNNER_REPORT = (
+    "| -[KlassikUITests.BrowseScreens testSets] | 2 | recovered | "
+    "line 1795: <unknown>:0: error: Failed to terminate de.whnr.klassik |\n"
+    """**Runner error, retried** (not a failed test; the retry passed).
+- `-[KlassikUITests.BrowseScreens testSets]`: the simulator could not terminate the app
+##[notice]Runner error in screens, retried: the simulator or runner failed, not a test. Not a failed test.
+"""
+)
+UIKIT_MESSAGE = (
+    "-[KlassikUITests.BrowseScreens testChronology] : Adding '_UIGravityWellEffectAnchorView' as a subview of "
+    "UIHostingController.view is not supported and may result in a broken view hierarchy. "
+    "Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content "
+    "in a UIViewRepresentable instead."
+)
+UIKIT_WARNING = "2026-11-30T16:55:01.7375400Z ##[warning]" + UIKIT_MESSAGE
+
+
 class SummaryTests(unittest.TestCase):
+    def test_classified_runner_retry_notice_does_not_fail_gate(self):
+        found = ci.warnings(RUNNER_RETRY + "\n" + RUNNER_REPORT)
+        self.assertEqual(ci.compare(found, [])["result"], "success")
+        self.assertEqual(ci.retry_details(RUNNER_REPORT, True)[0]["kind"], "runner_error")
+
+    def test_unclassified_retry_and_flaky_warning_still_fail(self):
+        for log in (
+            RUNNER_RETRY,
+            RUNNER_RETRY + "\n" + RUNNER_REPORT.replace("recovered", "failed"),
+            RUNNER_RETRY + "\n**Manual rerun: run attempt 2.**\n" + RUNNER_REPORT,
+            RUNNER_RETRY + "\n" + RUNNER_REPORT.replace("Runner error in screens", "Runner error in unit"),
+            RUNNER_RETRY + "\n" + RUNNER_REPORT + "| Screens/testTwo | 2 | recovered | assertion failed |",
+            "##[warning]Flaky test in screens: it failed and passed on the retry.",
+        ):
+            with self.subTest(log=log):
+                self.assertEqual(ci.compare(ci.warnings(log), [])["result"], "failure")
+
+    def test_source_free_uikit_hierarchy_warning_does_not_fail_gate(self):
+        for log in (UIKIT_WARNING, "<unknown>:0: warning: " + UIKIT_MESSAGE):
+            with self.subTest(log=log):
+                self.assertEqual(ci.compare(ci.warnings(log), [])["result"], "success")
+
+    def test_app_compiler_warning_still_fails_gate(self):
+        for message in ("unused value", UIKIT_MESSAGE, ci.clean(RUNNER_RETRY).removeprefix("##[warning]")):
+            log = "Klassik/LibraryView.swift:12:3: warning: " + message
+            with self.subTest(message=message):
+                found = ci.warnings(log + "\n" + RUNNER_REPORT)
+                self.assertEqual(ci.compare(found, [])["result"], "failure")
+                self.assertEqual(found, [{"file": "Klassik/LibraryView.swift", "message": message}])
+
+    def test_unrelated_source_free_warning_still_counts(self):
+        self.assertEqual(
+            ci.compare(ci.warnings("<unknown>:0: warning: another runtime warning"), [])["result"], "failure"
+        )
+
+    def test_annotations_use_same_exceptions_and_keep_source_locations(self):
+        retry = ci.clean(RUNNER_RETRY).removeprefix("##[warning]")
+        client = Mock()
+        client.pages.return_value = [
+            {"annotation_level": "warning", "path": path, "start_line": 1, "message": message}
+            for path in (".github", "Klassik/LibraryView.swift")
+            for message in (retry, UIKIT_MESSAGE)
+        ]
+        found = ci.job_warnings(client, {"check_run_url": "https://api.github.com/check-runs/1"}, RUNNER_REPORT)
+        self.assertEqual(
+            found, [{"file": "Klassik/LibraryView.swift", "message": m} for m in sorted((retry, UIKIT_MESSAGE))]
+        )
+
     def test_warning_identity_ignores_runner_root_and_line_changes(self):
         before = ci.warnings("/Users/runner/work/klassik/klassik/Klassik/A.swift:10:2: warning: unused value")
         after = ci.warnings("/home/runner/work/klassik/klassik/Klassik/A.swift:22:2: warning: unused value")

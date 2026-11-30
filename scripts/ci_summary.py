@@ -18,6 +18,7 @@ import subprocess
 import sys
 import zipfile
 from collections import Counter
+from functools import cached_property
 
 STAMP = re.compile(r"^\d{4}-\d\d-\d\dT\S+Z ")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -180,15 +181,23 @@ class GitHub:
                 return found
             page += 1
 
+    @cached_property
+    def raw_flags(self):
+        # Raw logs and ZIP bytes go to the parser, not a terminal. Older box CLIs lack this output flag.
+        return ["--allow-escape-sequences"] if b"--allow-escape-sequences" in self.call("api", "--help") else []
+
+    def raw(self, path):
+        return self.call("api", *self.raw_flags, f"repos/{self.repo}/{path}")
+
     def log(self, job):
-        return self.call("api", f"repos/{self.repo}/actions/jobs/{job}/logs").decode(errors="replace")
+        return self.raw(f"actions/jobs/{job}/logs").decode(errors="replace")
 
     def summary(self, run):
         artifacts = self.pages(f"actions/runs/{run}/artifacts?per_page=100", "artifacts")
         artifact = next((a for a in artifacts if a["name"] == "ci-summary" and not a["expired"]), None)
         if artifact is None:
             return None
-        data = self.call("api", f"repos/{self.repo}/actions/artifacts/{artifact['id']}/zip")
+        data = self.raw(f"actions/artifacts/{artifact['id']}/zip")
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             return json.loads(archive.read("ci-summary.json"))
 

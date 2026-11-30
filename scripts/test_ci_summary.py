@@ -182,6 +182,18 @@ class SummaryTests(unittest.TestCase):
 
 
 class CollectionTests(unittest.TestCase):
+    def test_modern_cli_reads_raw_logs_without_rendering_them(self):
+        client = ci.GitHub("whnr/klassik")
+        client.call = Mock(side_effect=[b"--allow-escape-sequences", b"\x1b[31merror: failed\x1b[0m"])
+        self.assertEqual(ci.clean(client.log(1)), "error: failed")
+        client.call.assert_called_with("api", "--allow-escape-sequences", "repos/whnr/klassik/actions/jobs/1/logs")
+
+    def test_older_cli_reads_logs_without_an_unsupported_flag(self):
+        client = ci.GitHub("whnr/klassik")
+        client.call = Mock(side_effect=[b"old api help", b"error: failed"])
+        self.assertEqual(client.log(1), "error: failed")
+        client.call.assert_called_with("api", "repos/whnr/klassik/actions/jobs/1/logs")
+
     def test_collect_preserves_failures_skips_screens_and_runner_retries(self):
         client = Mock()
         client.json.return_value = {"head_sha": "abc", "run_attempt": 2}

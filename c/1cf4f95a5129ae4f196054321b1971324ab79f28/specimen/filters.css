@@ -69,6 +69,17 @@
   white-space: nowrap;
   padding: 0 2px;
 }
+.hsheet .seg {
+  overflow-x: auto;
+  padding: 2px;
+  gap: 0;
+  scrollbar-width: none;
+}
+.hsheet .seg button {
+  flex: none;
+  padding: 0 var(--space-m);
+  min-height: max(30px, calc(var(--type-footnote-size) * var(--type-footnote-line-height)));
+}
 .seg button.on {
   background: var(--color-background-row);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
@@ -79,7 +90,7 @@
   align-items: center;
   gap: var(--space-s);
   min-height: 36px;
-  padding: 0 var(--space-m);
+  padding: var(--space-xs) var(--space-m);
   border-radius: 10px;
   background: var(--color-fill-quiet);
   margin-bottom: var(--space-s);
@@ -99,7 +110,7 @@
   border: 0;
   outline: 0;
   background: transparent;
-  font-size: 16px;
+  font-size: max(16px, var(--type-body-size));
 }
 .narrow input::placeholder {
   color: var(--color-text-secondary);
@@ -111,4 +122,22 @@
 }
 .term .what {
   color: var(--color-text-secondary);
+}
+
+/* A partial label at the edge signals more scopes, as the HIG Scroll views guidance describes. */
+.scope-strip {
+  position: relative;
+}
+.scope-strip::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: var(--space-s);
+  width: var(--space-l);
+  background: linear-gradient(to right, transparent, var(--color-background-elevated));
+  pointer-events: none;
+}
+.scope-strip.at-end::after {
+  display: none;
 }

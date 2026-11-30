@@ -12,8 +12,11 @@ struct LabPaddingTests {
         return .init(gate: gate, range: 0..<44100, sampleRate: 44100, channels: 2, scan: scan)
     }
 
-    @Test func theExperimentUsesFixedConservativeSettings() {
-        #expect(LabPadding.settings.thresholdDB == -80)
+    @Test func theExperimentUsesTheMeasuredLevelsAndBounds() {
+        #expect(LabPadding.settings.thresholdDB == -40)
+        #expect(LabPadding.settings.loudDB == -20)
+        #expect(LabPadding.settings.adjacencyMs == 5)
+        #expect(LabPadding.settings.boundMs == 50)
         #expect(LabPadding.settings.windowMs == 80)
         #expect(LabPadding.settings.guardMs == 1)
     }

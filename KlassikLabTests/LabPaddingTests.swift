@@ -25,7 +25,30 @@ struct LabPaddingTests {
         let plan = LabPadding.plan([input(), input(), input()])
         #expect(plan.ranges == [0..<43844, 156..<43844, 156..<44100])
         #expect(plan.lines.count == 2)
-        #expect(plan.lines[0].contains("padding 500 samples; cut 412 samples"))
+        #expect(
+            plan.lines[0]
+                == "Boundary 1 → 2: gate pass; end of file 1: padding 300 samples; cut 256 samples; "
+                + "start of file 2: padding 200 samples; cut 156 samples")
+        #expect(
+            plan.lines[1]
+                == "Boundary 2 → 3: gate pass; end of file 2: padding 300 samples; cut 256 samples; "
+                + "start of file 3: padding 200 samples; cut 156 samples")
+    }
+
+    @Test func anUncutEdgeKeepsItsOwnZeroInTheLog() {
+        var outgoing = input()
+        outgoing.scan?.tail = .init(outcome: .none, paddingSamples: 0, cutSamples: 0)
+        let headOnly = LabPadding.plan([outgoing, input()])
+        #expect(headOnly.ranges == [0..<44100, 156..<44100])
+        #expect(headOnly.lines[0].contains("end of file 1: padding 0 samples; cut 0 samples"))
+        #expect(headOnly.lines[0].contains("start of file 2: padding 200 samples; cut 156 samples"))
+
+        var incoming = input()
+        incoming.scan?.head = .init(outcome: .none, paddingSamples: 0, cutSamples: 0)
+        let tailOnly = LabPadding.plan([input(), incoming])
+        #expect(tailOnly.ranges == [0..<43844, 0..<44100])
+        #expect(tailOnly.lines[0].contains("end of file 1: padding 300 samples; cut 256 samples"))
+        #expect(tailOnly.lines[0].contains("start of file 2: padding 0 samples; cut 0 samples"))
     }
 
     @Test func ambiguousBoundariesKeepBothEdges() {

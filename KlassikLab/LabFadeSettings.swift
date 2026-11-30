@@ -1,6 +1,6 @@
 import KlassikEngine
 
-/// The fade controls of the Lab. The defaults give the plain engine options; `spec` gives the sound of the app.
+/// The Lab starts with the app's sound so captures use the same fades until the tester changes them.
 struct LabFadeSettings: Equatable {
     /// The seek modes as the Lab picker offers them. The silence length is a separate slider.
     enum Seek: String, CaseIterable, Identifiable {
@@ -21,19 +21,32 @@ struct LabFadeSettings: Equatable {
 
     static let durationRange: ClosedRange<Double> = 0...300
     static let silenceRange: ClosedRange<Double> = 0...100
-    static let defaultDuration = 100.0
     static let defaultSilence = 50.0
 
-    var outCurve = FadeCurve.raisedCosine
-    var inCurve = FadeCurve.raisedCosine
-    var outMilliseconds = defaultDuration
-    var inMilliseconds = defaultDuration
-    var seek = Seek.today
+    var outCurve: FadeCurve
+    var inCurve: FadeCurve
+    var outMilliseconds: Double
+    var inMilliseconds: Double
+    var seek: Seek
     var silenceMilliseconds = defaultSilence
 
     /// The sound of the app, `FadeOptions.spec`, as Lab controls.
-    static let spec = LabFadeSettings(
-        outCurve: .smootherstep, inCurve: .smootherstep, outMilliseconds: 100, inMilliseconds: 100, seek: .crossfade)
+    static let spec = LabFadeSettings()
+
+    init() {
+        let options = FadeOptions.spec
+        outCurve = options.outCurve
+        inCurve = options.inCurve
+        outMilliseconds = options.outSeconds * 1000
+        inMilliseconds = options.inSeconds * 1000
+        switch options.seek {
+        case .today: seek = .today
+        case .silence(let seconds):
+            seek = .silence
+            silenceMilliseconds = seconds * 1000
+        case .crossfade: seek = .crossfade
+        }
+    }
 
     /// The engine options. Each slider value is clamped to its range.
     var options: FadeOptions {

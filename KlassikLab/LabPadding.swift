@@ -42,8 +42,9 @@ enum LabPadding {
             result.ranges[index] = result.ranges[index].lowerBound..<(tail.range.upperBound - Int64(end.cutSamples))
             result.ranges[index + 1] = (head.range.lowerBound + Int64(start.cutSamples))..<head.range.upperBound
             result.lines.append(
-                prefix + "gate pass; padding \(end.paddingSamples + start.paddingSamples) samples; "
-                    + "cut \(end.cutSamples + start.cutSamples) samples")
+                prefix + "gate pass; end of file \(index + 1): padding \(end.paddingSamples) samples; "
+                    + "cut \(end.cutSamples) samples; start of file \(index + 2): padding \(start.paddingSamples) samples; "
+                    + "cut \(start.cutSamples) samples")
         }
         return result
     }

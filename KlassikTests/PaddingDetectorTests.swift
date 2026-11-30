@@ -48,26 +48,28 @@ struct PaddingDetectorTests {
         let samples = Self.music(20_000) + Self.ringing() + Self.silence(500)
         let scan = PaddingDetector.scanTail([samples], sampleRate: Self.rate, settings: Self.settings)
         #expect(scan.outcome == .padding)
-        // Ringing above the threshold counts, so the padding reaches into the burst but not into the tone.
+        // Ringing below the quiet level counts, so the padding reaches into the burst but not into the tone.
         #expect(scan.paddingSamples >= 500 + 24)
         #expect(scan.paddingSamples <= 500 + 24 + 32)
     }
 
-    @Test func keepsRoomNoise() {
-        // Noise at -70 dBFS is above the -80 dBFS threshold, so it is real sound.
-        let samples = Self.music(20_000) + Self.silence(600, level: 0.0003)
+    @Test func keepsSoundAboveTheQuietLevel() {
+        // Sound at -35 dBFS is above the -40 dBFS quiet level, so it is real sound.
+        let samples = Self.music(20_000) + Self.silence(600, level: 0.0178)
         let scan = PaddingDetector.scanTail([samples], sampleRate: Self.rate, settings: Self.settings)
         #expect(scan.outcome == .none)
         #expect(scan.cutSamples == 0)
     }
 
-    @Test func thresholdDecidesWhatIsSilence() {
-        let samples = Self.music(20_000) + Self.silence(600, level: 0.0003)
-        var loose = Self.settings
-        loose.thresholdDB = -60
-        let scan = PaddingDetector.scanTail([samples], sampleRate: Self.rate, settings: loose)
-        #expect(scan.outcome == .padding)
-        #expect(scan.paddingSamples >= 600)
+    @Test func thresholdDecidesWhatIsQuiet() {
+        // -50 dBFS is quiet at the default level and loud at a stricter one.
+        let samples = Self.music(20_000) + Self.silence(600, level: 0.00316)
+        var strict = Self.settings
+        strict.thresholdDB = -60
+        let quiet = PaddingDetector.scanTail([samples], sampleRate: Self.rate, settings: Self.settings)
+        #expect(quiet.outcome == .padding)
+        let loud = PaddingDetector.scanTail([samples], sampleRate: Self.rate, settings: strict)
+        #expect(loud.outcome == .none)
     }
 
     @Test func keepsEverythingWhenTheWholeWindowIsSilent() {
@@ -142,6 +144,66 @@ struct PaddingDetectorTests {
         #expect(boundary.tail == .skipped)
         #expect(boundary.head == .skipped)
         #expect(boundary.cutMilliseconds == 0)
+    }
+
+    @Test func keepsQuietRunLongerThanTheBound() {
+        // The bound is 50 ms, 2205 samples at 44.1 kHz. A longer quiet run may be a pause in the music.
+        let samples = Self.music(20_000) + Self.silence(2206)
+        let scan = PaddingDetector.scanTail([samples], sampleRate: Self.rate, settings: Self.settings)
+        #expect(scan.outcome == .none)
+        #expect(scan.cutSamples == 0)
+    }
+
+    @Test func cutsQuietRunAtTheBound() {
+        let samples = Self.music(20_000) + Self.silence(2205)
+        let scan = PaddingDetector.scanTail([samples], sampleRate: Self.rate, settings: Self.settings)
+        #expect(scan.outcome == .padding)
+        #expect(scan.cutSamples == 2205 - 44)
+    }
+
+    @Test func keepsQuietRunThatEndsInSoftSound() {
+        // Sound at -30 dBFS is not loud music. A quiet run next to it is a fade, not a gap.
+        let samples = Self.silence(20_000, level: 0.03) + Self.silence(600)
+        let scan = PaddingDetector.scanTail([samples], sampleRate: Self.rate, settings: Self.settings)
+        #expect(scan.outcome == .none)
+        #expect(scan.cutSamples == 0)
+    }
+
+    @Test func keepsQuietRunWhenLoudMusicStartsAfterTheAdjacency() {
+        // The adjacency is 5 ms, 220 samples. Soft sound for 300 samples lies between the run and the music.
+        let samples = Self.music(20_000) + Self.silence(300, level: 0.03) + Self.silence(600)
+        let scan = PaddingDetector.scanTail([samples], sampleRate: Self.rate, settings: Self.settings)
+        #expect(scan.outcome == .none)
+        #expect(scan.cutSamples == 0)
+    }
+
+    @Test func cutsQuietRunWhenLoudMusicStartsWithinTheAdjacency() {
+        let samples = Self.music(20_000) + Self.silence(100, level: 0.03) + Self.silence(600)
+        let scan = PaddingDetector.scanTail([samples], sampleRate: Self.rate, settings: Self.settings)
+        #expect(scan.outcome == .padding)
+        #expect(scan.paddingSamples == 600)
+        #expect(scan.cutSamples == 600 - 44)
+    }
+
+    @Test func neverCutsSoundAboveTheQuietLevel() {
+        let samples = Self.music(20_000) + Self.ringing() + Self.silence(500)
+        let scan = PaddingDetector.scanTail([samples], sampleRate: Self.rate, settings: Self.settings)
+        let quietest = Float(pow(10, Self.settings.thresholdDB / 20))
+        #expect(scan.cutSamples > 0)
+        #expect(samples.suffix(scan.cutSamples).allSatisfy { abs($0) <= quietest })
+    }
+
+    @Test func cutsDecoderDelayThatFadesInBelowTheQuietLevel() {
+        // Encoder and decoder delay: 1105 samples that rise from -90 dBFS to -35 dBFS, then loud music.
+        let delay = (0..<1105).map { index -> Float in
+            let level = Float(pow(10, (-90 + 55 * Double(index) / 1105) / 20))
+            return index.isMultiple(of: 2) ? level : -level
+        }
+        let samples = delay + Self.music(20_000)
+        let scan = PaddingDetector.scanHead([samples], sampleRate: Self.rate, settings: Self.settings)
+        #expect(scan.outcome == .padding)
+        #expect(abs(scan.paddingSamples - 1005) <= 2)
+        #expect(scan.cutSamples == scan.paddingSamples - 44)
     }
 
     @Test func trimmedRemovesTheCutSamples() {

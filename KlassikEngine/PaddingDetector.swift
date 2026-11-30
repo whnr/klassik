@@ -1,20 +1,25 @@
 import Foundation
 
-/// Finds the artificial padding at the edges of a decoded lossy track that carries no gapless data: near-digital
-/// silence that an encoder or decoder adds, plus a few samples of encoder ringing next to the signal.
-/// It never cuts room noise or real sound. When it cannot tell padding from an intended pause, it keeps everything.
+/// Finds the padding at the edges of a decoded lossy track that carries no gapless data. The padding is a quiet run
+/// at the edge, where the encoder and decoder delay and the end padding lie. A quiet run counts only when loud music
+/// starts right next to it, and it is shorter than the bound. Every sample it cuts is quiet, so no sound is cut.
+/// When it cannot tell padding from an intended pause, it keeps everything.
 public enum PaddingDetector {
     public struct Settings: Equatable, Sendable, Codable {
-        /// A sample at or below this level is near-digital silence. Room noise lies well above it.
-        public var thresholdDB: Double = -80
-        /// How far from the edge the scan looks. A run of silence that fills it cannot be told from a pause.
+        /// A sample at or below this level is quiet. Encoder ringing and the decoder delay lie below it, and
+        /// music lies above it in the measured MP3 without a header.
+        public var thresholdDB: Double = -40
+        /// A sample above this level is loud music. A quiet run must meet loud music within `adjacencyMs`.
+        public var loudDB: Double = -20
+        /// How far past the quiet run the loud music must start.
+        public var adjacencyMs: Double = 5
+        /// The longest quiet run that counts as padding. The encoder and decoder delay is 1105 samples, 25 ms at
+        /// 44.1 kHz. A longer quiet run is a pause in the music.
+        public var boundMs: Double = 50
+        /// How far from the edge the scan looks. It must be longer than the bound and the adjacency.
         public var windowMs: Double = 80
         /// Silence that stays on the signal side of the cut.
         public var guardMs: Double = 1
-        /// Samples next to the silence that may be ringing. Ringing is quiet but above the threshold.
-        public var ringingSamples: Int = 32
-        /// Ringing is at most this far above the threshold.
-        public var ringingMarginDB: Double = 30
         /// A shorter run of silence is no padding: a zero crossing of real music is that short.
         public var minimumSilenceSamples: Int = 16
 
@@ -26,7 +31,7 @@ public enum PaddingDetector {
         public enum Outcome: String, Equatable, Sendable, Codable {
             /// The gate skipped the track; nothing was scanned.
             case skipped
-            /// No padding at this edge.
+            /// No padding at this edge: no quiet run, a run past the bound, or no loud music next to it.
             case none
             /// Padding found; `cutSamples` may still be zero when the padding is shorter than the guard.
             case padding
@@ -35,7 +40,7 @@ public enum PaddingDetector {
         }
 
         public var outcome: Outcome
-        /// Silence plus ringing, from the edge inward.
+        /// The quiet run from the edge inward.
         public var paddingSamples: Int
         /// The samples to remove from the edge: the padding less the guard.
         public var cutSamples: Int
@@ -102,8 +107,10 @@ public enum PaddingDetector {
             return EdgeScan(outcome: .none, paddingSamples: 0, cutSamples: 0)
         }
         let window = min(length, max(1, Int((settings.windowMs / 1000 * sampleRate).rounded())))
-        let silent = Float(pow(10, settings.thresholdDB / 20))
-        let ringing = Float(pow(10, (settings.thresholdDB + settings.ringingMarginDB) / 20))
+        let quiet = Float(pow(10, settings.thresholdDB / 20))
+        let loud = Float(pow(10, settings.loudDB / 20))
+        let bound = Int((settings.boundMs / 1000 * sampleRate).rounded())
+        let adjacency = Int((settings.adjacencyMs / 1000 * sampleRate).rounded())
 
         // The loudest channel decides, so that a sound on one channel is never cut.
         func level(_ step: Int) -> Float {
@@ -112,16 +119,18 @@ public enum PaddingDetector {
         }
 
         var run = 0
-        while run < window, level(run) <= silent { run += 1 }
+        while run < window, level(run) <= quiet { run += 1 }
         if run == window { return EdgeScan(outcome: .ambiguous, paddingSamples: 0, cutSamples: 0) }
-        guard run >= settings.minimumSilenceSamples else {
+        guard run >= settings.minimumSilenceSamples, run <= bound else {
             return EdgeScan(outcome: .none, paddingSamples: 0, cutSamples: 0)
         }
-        var padding = run
-        let limit = min(window, run + settings.ringingSamples)
-        while padding < limit, level(padding) <= ringing { padding += 1 }
+        // Quiet that ends in soft sound is a fade, not a gap. Only loud music next to the run makes it padding.
+        let next = run..<min(window, run + adjacency + 1)
+        guard next.contains(where: { level($0) > loud }) else {
+            return EdgeScan(outcome: .none, paddingSamples: 0, cutSamples: 0)
+        }
         let guardSamples = Int((settings.guardMs / 1000 * sampleRate).rounded())
-        return EdgeScan(outcome: .padding, paddingSamples: padding, cutSamples: max(0, padding - guardSamples))
+        return EdgeScan(outcome: .padding, paddingSamples: run, cutSamples: max(0, run - guardSamples))
     }
 }
 

@@ -29,6 +29,8 @@ SELF = "new-warnings-vs-main"
 INFRASTRUCTURE = re.compile(r"^Failed to (?:restore|save): ")
 # scripts/screens.sh prints this error only when a required walk fails. GitHub raw logs show ::error:: as ##[error].
 REQUIRED_WALK = "##[error]UI tests failed, and UI_TESTS_REQUIRED is true."
+# Each warning list in ci-summary.json keeps this many entries. The counts stay whole.
+WARNING_LIST_LIMIT = 50
 
 
 def clean(line):
@@ -39,6 +41,7 @@ def warnings(log):
     found = set()
     for raw in log.splitlines():
         line = clean(raw)
+        annotation = line.startswith(("##[warning]", "::warning"))
         if line.startswith("- `") and line.endswith("`"):
             line = line[3:-1]
         diagnostic = re.sub(r"^(?:##\[warning\]|::warning(?: [^:]*)?::)", "", line)
@@ -48,17 +51,19 @@ def warnings(log):
             found.add((file, message, location))
         elif match := re.match(r"::warning ([^:]+)::(.+)", line):
             properties = dict(item.split("=", 1) for item in match[1].split(",") if "=" in item)
-            found.add((properties.get("file", ""), match[2], properties.get("line", "")))
+            file = properties.get("file", "")
+            if file or not INFRASTRUCTURE.match(match[2]):
+                found.add((file, match[2], properties.get("line", "")))
         elif match := re.match(
             r"(?:##\[warning\]|::warning(?: [^:]*)?::|\S+: WARNING:|WARNING:|warning:)\s*(.+)", line
         ):
-            found.add(("", match[1], ""))
+            # actions/cache writes its own failures as annotations. Only those lose the source-free exception.
+            if not (annotation and INFRASTRUCTURE.match(match[1])):
+                found.add(("", match[1], ""))
     # xcbeautify emits the message alone; the compiler report gives its source file.
     compiler_messages = {message for file, message, _ in found if file}
     found = {(file, message, location) for file, message, location in found if file or message not in compiler_messages}
-    return [
-        {"file": file, "message": message} for file, message, _ in sorted(found) if not INFRASTRUCTURE.match(message)
-    ]
+    return [{"file": file, "message": message} for file, message, _ in sorted(found)]
 
 
 def counts(found):
@@ -79,7 +84,7 @@ def combine(groups):
 
 def compare(current, previous):
     added = records(counts(current) - counts(previous))
-    return {"result": "failure" if added else "success", "added": added}
+    return {"result": "failure" if added else "success", "added": added, "added_count": len(added)}
 
 
 def job_warnings(client, job, log):
@@ -92,9 +97,9 @@ def job_warnings(client, job, log):
             if item["annotation_level"] != "warning":
                 continue
             message = item["message"].strip()
-            if INFRASTRUCTURE.match(message):
-                continue
             file = item["path"] if item["path"] != ".github" else ""
+            if not file and INFRASTRUCTURE.match(message):
+                continue
             for warning in warnings(message) or [{"file": file, "message": message}]:
                 annotated.add((warning["file"] or file, warning["message"], item["start_line"]))
         found = combine([found, [{"file": file, "message": message} for file, message, _ in sorted(annotated)]])
@@ -299,6 +304,9 @@ def collect(client, run_id):
         "errors": [],
     }
     jobs = client.pages(f"actions/runs/{run_id}/jobs?per_page=100", "jobs")
+    if not jobs:
+        # Zero jobs would otherwise give zero warnings and a passing gate.
+        report["errors"].append(f"No jobs read for run {run_id}")
     logs = []
     for job in jobs:
         if SELF in job["name"]:
@@ -310,6 +318,9 @@ def collect(client, run_id):
             if job["conclusion"] is None:
                 raise RuntimeError(f"Job {job['name']} is not complete")
             log = "" if job["conclusion"] == "skipped" else client.log(job["id"])
+            if job["conclusion"] != "skipped" and not log.strip():
+                # An empty log would otherwise count as zero warnings.
+                raise RuntimeError("the log is empty")
             logs.append(log)
             entry.update(job_summary(job, log))
             entry["warnings"] = job_warnings(client, job, log)
@@ -336,11 +347,25 @@ def collect(client, run_id):
     return run, report
 
 
+def bounded(report):
+    # The gate reads the full lists. The written report keeps a fixed prefix of each list, so a large
+    # warning count cannot grow the JSON or the step summary.
+    limit = WARNING_LIST_LIMIT
+    shown = {
+        **report,
+        "jobs": [{**job, "warnings": job["warnings"][:limit]} if "warnings" in job else job for job in report["jobs"]],
+        "new_warnings": {**report["new_warnings"], "added": report["new_warnings"]["added"][:limit]},
+    }
+    if "warnings" in report:
+        shown["warnings"] = report["warnings"][:limit]
+    return shown
+
+
 def main(path):
     client = GitHub(os.environ["GITHUB_REPOSITORY"])
     run_id = int(os.environ["GITHUB_RUN_ID"])
     report = {"run_id": run_id, "jobs": [], "errors": []}
-    gate = {"result": "not_applicable", "added": []}
+    gate = {"result": "not_applicable", "added": [], "added_count": 0}
     try:
         run, report = collect(client, run_id)
         if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
@@ -370,10 +395,11 @@ def main(path):
             "warnings": [],
         }
     )
-    path.write_text(json.dumps(report, indent=2) + "\n")
+    shown = bounded(report)
+    path.write_text(json.dumps(shown, indent=2) + "\n")
     with open(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull), "a") as summary:
-        summary.write("### CI summary\n\n```json\n" + json.dumps(report, indent=2) + "\n```\n")
-    print(f"Warnings: {report.get('warning_count', 'unknown')}; new warnings: {len(gate['added'])}")
+        summary.write("### CI summary\n\n```json\n" + json.dumps(shown, indent=2) + "\n```\n")
+    print(f"Warnings: {report.get('warning_count', 'unknown')}; new warnings: {gate['added_count']}")
     for error in report["errors"]:
         print(f"::error::{error}")
     for warning in gate["added"]:

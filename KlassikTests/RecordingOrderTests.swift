@@ -540,7 +540,7 @@ struct RecordingOrderTests {
         let library = try await library(
             [song("a", year: 2001, starred: true), song("b", year: 1990), song("c", year: 1980)], root: root)
         let work = try #require(library.index.composers.first?.works.first)
-        let a = try #require(work.recordings.first { $0.album == "a" })
+        _ = try #require(work.recordings.first { $0.album == "a" })
         let b = try #require(work.recordings.first { $0.album == "b" })
         let c = try #require(work.recordings.first { $0.album == "c" })
         let server = FavouriteFixture()

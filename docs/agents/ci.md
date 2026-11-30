@@ -12,7 +12,9 @@ The report combines logs with warning annotations, so a shortened build report l
 It also names the `screens` artifact and lists failed or recovered walk attempts, with their required flag.
 Known runner errors retain their classification. They do not fail the warning gate.
 The report records manual run attempts separately.
-A cache warning (`Failed to restore:` or `Failed to save:`) comes from GitHub infrastructure, not code. The gate ignores it.
+A GitHub annotation with no source file whose text starts `Failed to restore:` or `Failed to save:` comes from actions/cache. The gate ignores it. A compiler line or a log line with that text still counts.
+The report lists at most 50 warnings per list. Each count stays whole.
+A completed job with an empty log, and a run that reads zero jobs, fail the gate.
 
 The `new-warnings-vs-main` check compares PR warnings with the latest green main run of the same workflow.
 It fails for any added warning, even when the total count stays equal.

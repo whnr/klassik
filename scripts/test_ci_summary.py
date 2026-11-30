@@ -235,6 +235,65 @@ class SummaryTests(unittest.TestCase):
         found = ci.job_warnings(client, job, "")
         self.assertEqual(found, [{"file": "KlassikTests/A.swift", "message": "unused value"}])
 
+    def test_cache_text_on_a_compiler_warning_still_counts(self):
+        self.assertEqual(
+            ci.warnings("Klassik/A.swift:1: warning: Failed to save: disk full"),
+            [{"file": "Klassik/A.swift", "message": "Failed to save: disk full"}],
+        )
+
+    def test_cache_text_on_a_plain_warning_line_still_counts(self):
+        self.assertEqual(
+            ci.warnings("warning: Failed to restore: timeout"), [{"file": "", "message": "Failed to restore: timeout"}]
+        )
+
+    def test_cache_text_on_an_annotation_with_a_source_file_still_counts(self):
+        client = Mock()
+        client.pages.return_value = [
+            {
+                "annotation_level": "warning",
+                "path": "KlassikTests/A.swift",
+                "start_line": 3,
+                "message": "Failed to save: disk full",
+            }
+        ]
+        job = {"check_run_url": "https://api.github.com/repos/o/r/check-runs/7"}
+        self.assertEqual(
+            ci.job_warnings(client, job, ""),
+            [{"file": "KlassikTests/A.swift", "message": "Failed to save: disk full"}],
+        )
+
+    def test_summary_file_bounds_warning_lists_and_keeps_full_counts(self):
+        warnings = [{"file": "A.swift", "message": f"unused {i}"} for i in range(ci.WARNING_LIST_LIMIT + 10)]
+        run = {"workflow_id": 1}
+        report = {
+            "jobs": [{"name": "build", "warnings": warnings, "warning_count": len(warnings)}],
+            "errors": [],
+            "warnings": warnings,
+            "warning_count": len(warnings),
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "ci-summary.json"
+            with (
+                patch.dict(
+                    os.environ,
+                    GITHUB_REPOSITORY="whnr/klassik",
+                    GITHUB_RUN_ID="1",
+                    GITHUB_EVENT_NAME="pull_request",
+                    GITHUB_STEP_SUMMARY=os.devnull,
+                ),
+                patch.object(ci, "collect", return_value=(run, report)),
+                patch.object(ci, "baseline", return_value=(7, [])),
+                patch("builtins.print"),
+            ):
+                self.assertEqual(ci.main(path), 1)
+            data = json.loads(path.read_text())
+        self.assertEqual(data["warning_count"], len(warnings))
+        self.assertEqual(len(data["warnings"]), ci.WARNING_LIST_LIMIT)
+        self.assertEqual(data["jobs"][0]["warning_count"], len(warnings))
+        self.assertEqual(len(data["jobs"][0]["warnings"]), ci.WARNING_LIST_LIMIT)
+        self.assertEqual(data["new_warnings"]["added_count"], len(warnings))
+        self.assertEqual(len(data["new_warnings"]["added"]), ci.WARNING_LIST_LIMIT)
+
 
 class CollectionTests(unittest.TestCase):
     def test_modern_cli_reads_raw_logs_without_rendering_them(self):
@@ -316,6 +375,51 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(ci.baseline(client, 42), (7, client.summary.return_value["warnings"]))
         client.log.assert_not_called()
 
+    def test_truncated_baseline_summary_keeps_every_unchanged_warning(self):
+        warnings = [{"file": "A.swift", "message": f"unused {i}"} for i in range(ci.WARNING_LIST_LIMIT + 10)]
+        report = {
+            "errors": [],
+            "jobs": [],
+            "new_warnings": {"result": "not_applicable", "added": [], "added_count": 0},
+            "warnings": warnings,
+            "warning_count": len(warnings),
+        }
+        stored = json.loads(json.dumps(ci.bounded(report)))
+        client = main_client()
+        client.summary.return_value = stored
+        client.json.return_value = {"workflow_runs": [MAIN_PUSH]}
+        client.pages.return_value = [{"id": 10, "name": "build", "conclusion": "success", "steps": []}]
+        client.log.return_value = "\n".join(f"A.swift:{i}: warning: unused {i}" for i in range(len(warnings)))
+        run, previous = ci.baseline(client, 42)
+        self.assertEqual(len(previous), len(warnings))
+        self.assertEqual(ci.compare(warnings, previous)["added_count"], 0)
+
+    def test_truncated_covered_baseline_summary_keeps_every_inherited_warning(self):
+        warnings = [{"file": "A.swift", "message": f"unused {i}"} for i in range(ci.WARNING_LIST_LIMIT + 10)]
+        report = {
+            "errors": [],
+            "jobs": [],
+            "new_warnings": {"result": "not_applicable", "added": [], "added_count": 0},
+            "warnings": warnings,
+            "warning_count": len(warnings),
+        }
+        client = main_client()
+        client.summary.side_effect = [None, json.loads(json.dumps(ci.bounded(report)))]
+        client.pages.side_effect = [
+            [{"id": 1, "name": "build", "conclusion": "skipped"}],
+            [{"id": 2, "name": "build", "conclusion": "success", "steps": []}],
+        ]
+        client.json.side_effect = [
+            {"workflow_runs": [MAIN_PUSH]},
+            {"head_sha": "merge"},
+            {"parents": [{"sha": "base"}, {"sha": "head"}]},
+            {"workflow_runs": [{"id": 6}]},
+        ]
+        client.log.return_value = "\n".join(f"A.swift:{i}: warning: unused {i}" for i in range(len(warnings)))
+        run, previous = ci.baseline(client, 42)
+        self.assertEqual(len(previous), len(warnings))
+        self.assertEqual(ci.compare(warnings, previous)["added_count"], 0)
+
     def test_legacy_skipped_main_build_reads_merged_pr_head(self):
         client = main_client()
         client.summary.return_value = None
@@ -372,6 +476,30 @@ class CollectionTests(unittest.TestCase):
         _, report = ci.collect(client, 42)
         self.assertEqual(report["jobs"][0]["result"], "failure")
         self.assertTrue(report["errors"])
+
+    def test_empty_log_of_a_completed_job_is_a_report_error(self):
+        client = Mock()
+        client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
+        client.pages.side_effect = [[{"id": 1, "name": "build", "conclusion": "success", "steps": []}], []]
+        client.log.return_value = ""
+        _, report = ci.collect(client, 42)
+        self.assertIn("Cannot read job build", report["errors"][0])
+
+    def test_skipped_job_with_an_empty_log_is_not_an_error(self):
+        client = Mock()
+        client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
+        client.pages.side_effect = [[{"id": 1, "name": "measure", "conclusion": "skipped", "steps": []}], []]
+        _, report = ci.collect(client, 42)
+        self.assertEqual(report["errors"], [])
+        client.log.assert_not_called()
+
+    def test_zero_jobs_read_is_a_report_error(self):
+        client = Mock()
+        client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
+        client.pages.side_effect = [[], []]
+        _, report = ci.collect(client, 42)
+        self.assertEqual(len(report["errors"]), 1)
+        self.assertIn("No jobs", report["errors"][0])
 
     def test_pagination_keeps_all_jobs(self):
         client = ci.GitHub("whnr/klassik")

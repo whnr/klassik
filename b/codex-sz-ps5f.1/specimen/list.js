@@ -391,6 +391,8 @@ K.start(async () => {
           {
             onclick: () => {
               fx.conds = [];
+              fx.marked = null;
+              fx.clearNarrow();
               update();
             },
           },

@@ -14,6 +14,19 @@ from unittest.mock import Mock, patch
 
 import ci_summary as ci
 
+MAIN_PUSH = {
+    "id": 7,
+    "event": "push",
+    "head_branch": "main",
+    "head_repository": {"full_name": "whnr/klassik"},
+}
+
+
+def main_client():
+    client = Mock()
+    client.repo = "whnr/klassik"
+    return client
+
 
 class SummaryTests(unittest.TestCase):
     def test_warning_identity_ignores_runner_root_and_line_changes(self):
@@ -162,17 +175,39 @@ class SummaryTests(unittest.TestCase):
         self.assertFalse(report[0]["required"])
 
     def test_baseline_uses_latest_green_run_and_legacy_logs(self):
-        client = Mock()
+        client = main_client()
         client.summary.return_value = None
         client.json.side_effect = [
-            {"workflow_runs": [{"id": 7}]},
+            {"workflow_runs": [MAIN_PUSH]},
         ]
         client.pages.return_value = [{"id": 10, "name": "build", "conclusion": "success", "steps": []}]
         client.log.return_value = "Klassik/A.swift:1: warning: old"
         run, found = ci.baseline(client, 42)
         self.assertEqual(run, 7)
         self.assertEqual(found, ci.warnings(client.log.return_value))
-        self.assertIn("branch=main&status=success", client.json.call_args_list[0].args[0])
+        self.assertIn("branch=main&event=push&status=success", client.json.call_args_list[0].args[0])
+
+    def test_baseline_refuses_a_fork_pull_request_on_a_branch_named_main(self):
+        client = main_client()
+        fork = {
+            "id": 9,
+            "event": "pull_request",
+            "head_branch": "main",
+            "head_repository": {"full_name": "someone/klassik"},
+        }
+        client.json.return_value = {"workflow_runs": [fork]}
+        client.summary.return_value = {"errors": [], "warnings": []}
+        with self.assertRaisesRegex(RuntimeError, "not a push to main"):
+            ci.baseline(client, 42)
+        client.summary.assert_not_called()
+
+    def test_baseline_refuses_a_push_run_of_another_repository(self):
+        client = main_client()
+        client.json.return_value = {
+            "workflow_runs": [{**MAIN_PUSH, "head_repository": {"full_name": "someone/klassik"}}]
+        }
+        with self.assertRaisesRegex(RuntimeError, "not a push to main"):
+            ci.baseline(client, 42)
 
     def test_unreadable_baseline_raises_instead_of_accepting_zero(self):
         client = Mock()
@@ -227,7 +262,7 @@ class CollectionTests(unittest.TestCase):
             [{"name": "screens", "expired": False}],
         ]
         client.log.side_effect = [
-            "2026-11-29T00:00:00Z UI_TESTS_REQUIRED: true\n"
+            "2026-11-29T00:00:00Z ##[error]UI tests failed, and UI_TESTS_REQUIRED is true.\n"
             "2026-11-29T00:00:00Z | Screens/testOne | 2 | recovered | runner failed |\n"
             "2026-11-29T00:00:00Z - `Screens/testOne`: the simulator could not terminate the app",
             "Klassik/A.swift:1: warning: old",
@@ -241,6 +276,14 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(report["run_attempt"], 2)
         self.assertEqual(report["errors"], [])
 
+    def test_walk_required_flag_matches_only_the_required_failure_line(self):
+        # Real lines from scripts/screens.sh: the error is printed for a required walk, the warning otherwise.
+        self.assertIn(ci.REQUIRED_WALK, "2026-11-29T00:00:00Z ##[error]UI tests failed, and UI_TESTS_REQUIRED is true.")
+        self.assertNotIn(
+            ci.REQUIRED_WALK,
+            "2026-11-29T00:00:00Z ##[warning]UI tests failed. UI_TESTS_REQUIRED is not true, so the run goes on.",
+        )
+
     def test_missing_job_log_is_a_report_error(self):
         client = Mock()
         client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
@@ -250,11 +293,11 @@ class CollectionTests(unittest.TestCase):
         self.assertIn("Cannot read job build", report["errors"][0])
 
     def test_covered_main_merge_inherits_pr_warnings(self):
-        client = Mock()
+        client = main_client()
         client.summary.return_value = None
         sha = "a" * 40
         client.json.side_effect = [
-            {"workflow_runs": [{"id": 7}]},
+            {"workflow_runs": [MAIN_PUSH]},
             {"workflow_runs": [{"id": 6}]},
         ]
         client.pages.side_effect = [
@@ -267,21 +310,21 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(found, [{"file": "Klassik/A.swift", "message": "old"}])
 
     def test_baseline_reads_summary_without_job_logs(self):
-        client = Mock()
-        client.json.return_value = {"workflow_runs": [{"id": 7}]}
+        client = main_client()
+        client.json.return_value = {"workflow_runs": [MAIN_PUSH]}
         client.summary.return_value = {"errors": [], "warnings": [{"file": "A.swift", "message": "old"}]}
         self.assertEqual(ci.baseline(client, 42), (7, client.summary.return_value["warnings"]))
         client.log.assert_not_called()
 
     def test_legacy_skipped_main_build_reads_merged_pr_head(self):
-        client = Mock()
+        client = main_client()
         client.summary.return_value = None
         client.pages.side_effect = [
             [{"id": 1, "name": "build", "conclusion": "skipped"}],
             [{"id": 2, "name": "build", "conclusion": "success"}],
         ]
         client.json.side_effect = [
-            {"workflow_runs": [{"id": 7}]},
+            {"workflow_runs": [MAIN_PUSH]},
             {"head_sha": "merge"},
             {"parents": [{"sha": "base"}, {"sha": "head"}]},
             {"workflow_runs": [{"id": 6}]},
@@ -296,15 +339,16 @@ class CollectionTests(unittest.TestCase):
             ci.baseline_warnings(client, 7, 42)
 
     def test_skipped_lab_build_inherits_previous_green_main_warnings(self):
-        client = Mock()
+        client = main_client()
         client.summary.side_effect = [None, {"errors": [], "warnings": [{"file": "A.swift", "message": "old"}]}]
         client.pages.return_value = [{"id": 1, "name": "lab", "conclusion": "skipped"}]
         client.json.side_effect = [
-            {"workflow_runs": [{"id": 7}]},
+            {"workflow_runs": [MAIN_PUSH]},
             {"created_at": "2026-11-29T00:00:00Z"},
-            {"workflow_runs": [{"id": 6}]},
+            {"workflow_runs": [{**MAIN_PUSH, "id": 6}]},
         ]
         self.assertEqual(ci.baseline(client, 42)[1], [{"file": "A.swift", "message": "old"}])
+        self.assertIn("event=push", client.json.call_args_list[2].args[0])
 
     def test_main_collection_carries_compiler_warnings_from_skipped_merge(self):
         client = Mock()

@@ -27,6 +27,8 @@ ERROR = re.compile(r"error:|##\[error\]|::error|Test .+ failed|Assertion|FAILED|
 SELF = "new-warnings-vs-main"
 # actions/cache reports a failed restore or save as a warning. It is GitHub infrastructure, not code.
 INFRASTRUCTURE = re.compile(r"^Failed to (?:restore|save): ")
+# scripts/screens.sh prints this error only when a required walk fails. GitHub raw logs show ::error:: as ##[error].
+REQUIRED_WALK = "##[error]UI tests failed, and UI_TESTS_REQUIRED is true."
 
 
 def clean(line):
@@ -208,11 +210,24 @@ class GitHub:
             return json.loads(archive.read("ci-summary.json"))
 
 
+def main_push(client, run):
+    # A fork's pull request can use the branch name main. Its run is no baseline for this repository.
+    trusted = (
+        run.get("event") == "push"
+        and run.get("head_branch") == "main"
+        and run.get("head_repository", {}).get("full_name") == client.repo
+    )
+    if not trusted:
+        raise RuntimeError("The warning baseline is not a push to main of this repository")
+    return run
+
+
 def baseline(client, workflow_id):
-    runs = client.json(f"actions/workflows/{workflow_id}/runs?branch=main&status=success&per_page=1")["workflow_runs"]
+    query = "branch=main&event=push&status=success&per_page=1"
+    runs = client.json(f"actions/workflows/{workflow_id}/runs?{query}")["workflow_runs"]
     if not runs:
         raise RuntimeError("No green main run is available for the warning baseline")
-    run = runs[0]["id"]
+    run = main_push(client, runs[0])["id"]
     return run, baseline_warnings(client, run, workflow_id)
 
 
@@ -232,17 +247,20 @@ def covered_run(client, run, workflow_id, jobs, logs):
         covered = commit["parents"][1]["sha"]
     if covered:
         runs = client.json(f"actions/workflows/{workflow_id}/runs?head_sha={covered}&status=success&per_page=1")
-    elif any(j["name"] == "lab" and j["conclusion"] == "skipped" for j in jobs):
+        if not runs["workflow_runs"]:
+            raise RuntimeError("The skipped build has no readable green covering run")
+        return runs["workflow_runs"][0]["id"]
+    if any(j["name"] == "lab" and j["conclusion"] == "skipped" for j in jobs):
         # A version-only Lab plan carries no compiler output. Keep the preceding main run's warning baseline.
         metadata = client.json(f"actions/runs/{run}")
         runs = client.json(
-            f"actions/workflows/{workflow_id}/runs?branch=main&status=success&created=<{metadata['created_at']}&per_page=1"
+            f"actions/workflows/{workflow_id}/runs?branch=main&event=push&status=success"
+            f"&created=<{metadata['created_at']}&per_page=1"
         )
-    else:
-        return None
-    if not runs["workflow_runs"]:
-        raise RuntimeError("The skipped build has no readable green covering run")
-    return runs["workflow_runs"][0]["id"]
+        if not runs["workflow_runs"]:
+            raise RuntimeError("The skipped build has no readable green covering run")
+        return main_push(client, runs["workflow_runs"][0])["id"]
+    return None
 
 
 def baseline_warnings(client, run, workflow_id, seen=None):
@@ -298,7 +316,7 @@ def collect(client, run_id):
             entry["warning_count"] = len(entry["warnings"])
             # The walk prints its retry report before uploading the result bundles.
             text = "\n".join(clean(line) for line in log.splitlines())
-            required = "UI_TESTS_REQUIRED: true" in text
+            required = REQUIRED_WALK in text
             for record in retry_details(text, required):
                 report["walk"].append({"area": job["name"], **record})
         except (subprocess.CalledProcessError, RuntimeError) as error:

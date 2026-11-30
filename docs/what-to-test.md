@@ -9,3 +9,4 @@ Klassik 0.26.0
 - Seek popups show elapsed and total time; movement separators and ReplayGain help are clearer.
 - Downloads reuse saved music, show byte progress, appear in Downloads and retry lost connections.
 - Server status stays in Settings.
+- Transport taps keep player rows still; Next stops at the final movement.

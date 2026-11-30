@@ -1,7 +1,7 @@
 {
-  "sha": "d7ef7e65153a8e3ba03a191ed17153d74d07f74c",
+  "sha": "a9943cb82ddd98e4e21f62ea6efc802717af9e6a",
   "branch": "codex-sz-i9n2",
   "path": "codex-sz-i9n2",
-  "subject": "[sz-i9n2] Read raw logs across CLI versions",
-  "ts": 1796014316
+  "subject": "[sz-i9n2] Keep expected errors out of CI logs",
+  "ts": 1796015719
 }

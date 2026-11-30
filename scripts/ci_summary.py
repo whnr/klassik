@@ -30,6 +30,17 @@ COMPILER_BASELINE = "compiler-baseline"
 INFRASTRUCTURE = re.compile(r"^Failed to (?:restore|save): ")
 # scripts/screens.sh prints this error only when a required walk fails. GitHub raw logs show ::error:: as ##[error].
 REQUIRED_WALK = "##[error]UI tests failed, and UI_TESTS_REQUIRED is true."
+RUNNER_RETRY = re.compile(r"Simulator or runner failure in (\S+)\. Running these tests once more:")
+RUNNER_RECOVERED = re.compile(
+    r"^##\[notice\]Runner error in (\S+), retried: the simulator or runner failed, not a test\. Not a failed test\.$",
+    re.M,
+)
+UIKIT_GRAVITY_HIERARCHY = re.compile(
+    r"-\[[^]\n]+\] : Adding '_UIGravityWellEffectAnchorView' as a subview of "
+    r"UIHostingController\.view is not supported and may result in a broken view hierarchy\. "
+    r"Add your view above UIHostingController\.view in a common superview or insert it into your SwiftUI content "
+    r"in a UIViewRepresentable instead\."
+)
 # Each warning list in ci-summary.json keeps this many entries. The counts stay whole.
 WARNING_LIST_LIMIT = 50
 
@@ -38,8 +49,31 @@ def clean(line):
     return ANSI.sub("", STAMP.sub("", line)).strip()
 
 
+def runner_retry_notices(log):
+    text = "\n".join(clean(line).replace("::notice::", "##[notice]") for line in log.splitlines())
+    attempts = retry_details(text, required=False)
+    # A retry announcement precedes classification. Only confirmed runner errors earn this exception.
+    if not attempts or any(r["kind"] != "runner_error" or r["outcome"] != "recovered" for r in attempts):
+        return set()
+    if "**Manual rerun:" in text:
+        return set()
+    return {
+        f"Simulator or runner failure in {bundle}. Running these tests once more:"
+        for bundle in RUNNER_RECOVERED.findall(text)
+    }
+
+
+def ignored_warning(file, message, retry_notices):
+    if file:
+        return False
+    return bool(UIKIT_GRAVITY_HIERARCHY.fullmatch(message)) or (
+        bool(RUNNER_RETRY.fullmatch(message)) and message in retry_notices
+    )
+
+
 def warnings(log):
     found = set()
+    retry_notices = runner_retry_notices(log)
     for raw in log.splitlines():
         line = clean(raw)
         annotation = line.startswith(("##[warning]", "::warning"))
@@ -48,18 +82,21 @@ def warnings(log):
         diagnostic = re.sub(r"^(?:##\[warning\]|::warning(?: [^:]*)?::)", "", line)
         if match := COMPILER.match(diagnostic):
             file, location, message = match.groups()
+            # UIKit reports this hierarchy message at <unknown>:0, without an app source location.
+            if file == "<unknown>" and location == "0" and UIKIT_GRAVITY_HIERARCHY.fullmatch(message):
+                continue
             file = re.sub(r"^.*?/work/[^/]+/[^/]+/", "", file)
             found.add((file, message, location))
         elif match := re.match(r"::warning ([^:]+)::(.+)", line):
             properties = dict(item.split("=", 1) for item in match[1].split(",") if "=" in item)
             file = properties.get("file", "")
-            if file or not INFRASTRUCTURE.match(match[2]):
+            if not ignored_warning(file, match[2], retry_notices) and (file or not INFRASTRUCTURE.match(match[2])):
                 found.add((file, match[2], properties.get("line", "")))
         elif match := re.match(
             r"(?:##\[warning\]|::warning(?: [^:]*)?::|\S+: WARNING:|WARNING:|warning:)\s*(.+)", line
         ):
             # actions/cache writes its own failures as annotations. Only those lose the source-free exception.
-            if not (annotation and INFRASTRUCTURE.match(match[1])):
+            if not ignored_warning("", match[1], retry_notices) and not (annotation and INFRASTRUCTURE.match(match[1])):
                 found.add(("", match[1], ""))
     # xcbeautify emits the message alone; the compiler report gives its source file.
     compiler_messages = {message for file, message, _ in found if file}
@@ -94,6 +131,7 @@ def compare(current, previous):
 
 def job_warnings(client, job, log):
     found = warnings(log)
+    retry_notices = runner_retry_notices(log)
     if job.get("check_run_url"):
         check = job["check_run_url"].rsplit("/", 1)[1]
         annotations = client.pages(f"check-runs/{check}/annotations?per_page=100", None)
@@ -103,7 +141,7 @@ def job_warnings(client, job, log):
                 continue
             message = item["message"].strip()
             file = item["path"] if item["path"] != ".github" else ""
-            if not file and INFRASTRUCTURE.match(message):
+            if ignored_warning(file, message, retry_notices) or (not file and INFRASTRUCTURE.match(message)):
                 continue
             for warning in warnings(message) or [{"file": file, "message": message}]:
                 annotated.add((warning["file"] or file, warning["message"], item["start_line"]))

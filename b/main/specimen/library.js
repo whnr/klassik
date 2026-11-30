@@ -1,6 +1,6 @@
 // The Library tab as a list of row configs: {id, kind, source, filter, sort, form, count}.
 // Library.mount draws the list into a host and redraws it when the list changes, so the edit sheet can edit it live.
-// An empty row hides on the tab. The pages behind a row title and a link tile are not in the specimen.
+// An empty row hides on the tab.
 
 (() => {
   const { el, M } = K;
@@ -284,7 +284,10 @@
     if (row.kind === "saved") list = list.filter((x) => SAVED[row.source]?.(x.rec));
     if (row.filter === "favourites") list = list.filter((x) => x.fav);
     if (row.sort === "heard") list = list.filter((x) => x.heard);
-    if (conds?.length) list = list.filter((x) => Filters.hit(x.recs, conds));
+    if (conds?.length)
+      list = list.filter((x) =>
+        x.type === "performer" ? Filters.personHit(x.name, x.recs, conds) : Filters.hit(x.recs, conds),
+      );
     return list;
   }
   // The recordings that the conditions of a row may reach: those of its source before any condition.
@@ -420,14 +423,43 @@
       ),
     );
   }
+  function destination(kind, row = null) {
+    const page = { added: "albums", heard: "recordings", saved: "recordings" }[kind] || kind;
+    if (!["composers", "performers", "albums", "recordings", "favourites", "genres", "roles"].includes(page))
+      return null;
+    return K.href("list.html", {
+      kind: page,
+      conds: row?.conds.length ? JSON.stringify(row.conds) : null,
+      sort: row && ["az", "best", "heard"].includes(row.sort) ? row.sort : null,
+    });
+  }
+  // The frame reuses Library data while the separate page specimens await approval.
+  function frameItems(kind) {
+    if (kind === "genres" || kind === "roles") {
+      const prefix = kind === "genres" ? "genre:" : "role:";
+      return [...Filters.index().allTerms.keys()]
+        .filter((t) => t.startsWith(prefix))
+        .map((t) => ({
+          type: kind,
+          name: Filters.label(t),
+          fact: "",
+          fav: false,
+          href: K.href("search.html"),
+          recs: Filters.index()
+            .recs.filter((x) => x.terms.has(t))
+            .map((x) => x.r),
+        }));
+    }
+    return library()[kind === "favourites" ? "mixed" : kind] || library().composers;
+  }
   function head(row) {
     const a = el(
       "a",
-      { class: "section-head lib-head t-footnote", href: "#" },
+      { class: "section-head lib-head t-footnote", href: destination(row.kind, row) || "#" },
       el("span", {}, title(row)),
       el("span", { class: "link", html: K.ICON.chevron }),
     );
-    stub(a, `Opens the page of ${title(row)}`);
+    if (!destination(row.kind, row)) stub(a, "This page has no frame yet");
     return a;
   }
   function strip(row) {
@@ -449,11 +481,11 @@
       ...row.links.map((k) => {
         const a = el(
           "a",
-          { href: "#" },
+          { href: destination(k) || "#" },
           el("span", { class: "num t-headline" }, String(counts[k])),
           el("span", { class: "t-footnote secondary" }, LINKS[k]),
         );
-        stub(a, `Opens the ${LINKS[k]} page`);
+        if (!destination(k)) stub(a, "This page has no frame yet");
         return a;
       }),
     );
@@ -580,6 +612,7 @@
   }
 
   window.Library = {
+    frameItems,
     KINDS,
     LINKS,
     UNIT_KINDS,

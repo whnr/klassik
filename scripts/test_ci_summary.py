@@ -329,6 +329,7 @@ class CollectionTests(unittest.TestCase):
                 ),
                 patch.object(ci, "collect", return_value=(run, report)),
                 patch.object(ci, "baseline", side_effect=RuntimeError("No green main run")),
+                patch("builtins.print"),
             ):
                 self.assertEqual(ci.main(path), 1)
             self.assertEqual(json.loads(path.read_text())["new_warnings"]["result"], "failure")

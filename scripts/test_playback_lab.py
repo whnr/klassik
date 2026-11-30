@@ -296,6 +296,7 @@ class EndToEndTests(unittest.TestCase):
     def assertM4aTagsRead(self, path, number, movement, title):
         tags = MP4(path).tags
         self.assertEqual(tags["\xa9alb"], [lab.ALBUM], path.name)
+        self.assertEqual(tags["\xa9ART"], [lab.ARTIST], path.name)
         self.assertEqual(tags["aART"], [lab.ARTIST], path.name)
         self.assertEqual(tags["\xa9nam"], [lab.MOVEMENTS[movement - 1]], path.name)
         self.assertEqual(tags["trkn"], [(movement, 0)], path.name)
@@ -304,6 +305,8 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(tags["----:com.apple.iTunes:date"], [b"2026"], path.name)
         self.assertEqual(tags["----:com.apple.iTunes:work"], [title.encode()], path.name)
         self.assertEqual(tags["----:com.apple.iTunes:movement"], [str(movement).encode()], path.name)
+        self.assertEqual(tags["----:com.apple.iTunes:movementname"], [lab.MOVEMENTS[movement - 1].encode()], path.name)
+        self.assertEqual(tags["----:com.apple.iTunes:movementtotal"], [str(len(lab.MOVEMENTS)).encode()], path.name)
 
     def test_builds_every_case(self):
         with tempfile.TemporaryDirectory() as tmp:

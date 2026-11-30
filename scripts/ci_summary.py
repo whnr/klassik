@@ -64,7 +64,8 @@ def runner_retry_notices(log):
 
 
 def ignored_warning(file, message, retry_notices):
-    if file:
+    # GitHub keeps Xcode's <unknown> path for diagnostics without a source file.
+    if file not in ("", "<unknown>"):
         return False
     return bool(UIKIT_GRAVITY_HIERARCHY.fullmatch(message)) or (
         bool(RUNNER_RETRY.fullmatch(message)) and message in retry_notices

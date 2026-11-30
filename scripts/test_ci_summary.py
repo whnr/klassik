@@ -49,6 +49,38 @@ UIKIT_WARNING = "2026-11-30T16:55:01.7375400Z ##[warning]" + UIKIT_MESSAGE
 
 
 class SummaryTests(unittest.TestCase):
+    def test_uikit_annotation_from_run_46487482243_does_not_fail_gate(self):
+        client = Mock()
+        client.pages.return_value = [
+            {
+                "path": "<unknown>",
+                "blob_href": "https://github.com/whnr/klassik/blob/1588c8275f6f97b00627228dcb4f729882b03587/<unknown>",
+                "start_line": 0,
+                "start_column": None,
+                "end_line": 0,
+                "end_column": None,
+                "annotation_level": "warning",
+                "title": "",
+                "message": UIKIT_MESSAGE,
+                "raw_details": "",
+            }
+        ]
+        job = {"check_run_url": "https://api.github.com/repos/whnr/klassik/check-runs/142105592841"}
+        self.assertEqual(ci.compare(ci.job_warnings(client, job, UIKIT_WARNING), [])["result"], "success")
+
+    def test_unknown_annotation_path_uses_only_named_exceptions(self):
+        retry = ci.clean(RUNNER_RETRY).removeprefix("##[warning]")
+        for log, messages in ((RUNNER_REPORT, (retry, UIKIT_MESSAGE)), ("", (UIKIT_MESSAGE,))):
+            with self.subTest(log=log):
+                client = Mock()
+                client.pages.return_value = [
+                    {"annotation_level": "warning", "path": "<unknown>", "start_line": 0, "message": message}
+                    for message in (retry, UIKIT_MESSAGE, "another runtime warning")
+                ]
+                found = ci.job_warnings(client, {"check_run_url": "https://api.github.com/check-runs/1"}, log)
+                expected = sorted(set((retry, UIKIT_MESSAGE, "another runtime warning")) - set(messages))
+                self.assertEqual(found, [{"file": "<unknown>", "message": message} for message in expected])
+
     def test_classified_runner_retry_notice_does_not_fail_gate(self):
         found = ci.warnings(RUNNER_RETRY + "\n" + RUNNER_REPORT)
         self.assertEqual(ci.compare(found, [])["result"], "success")

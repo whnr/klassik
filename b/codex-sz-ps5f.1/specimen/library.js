@@ -284,7 +284,10 @@
     if (row.kind === "saved") list = list.filter((x) => SAVED[row.source]?.(x.rec));
     if (row.filter === "favourites") list = list.filter((x) => x.fav);
     if (row.sort === "heard") list = list.filter((x) => x.heard);
-    if (conds?.length) list = list.filter((x) => Filters.hit(x.recs, conds));
+    if (conds?.length)
+      list = list.filter((x) =>
+        x.type === "performer" ? Filters.personHit(x.name, x.recs, conds) : Filters.hit(x.recs, conds),
+      );
     return list;
   }
   // The recordings that the conditions of a row may reach: those of its source before any condition.

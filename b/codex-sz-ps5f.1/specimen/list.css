@@ -4,7 +4,7 @@
 .list-page .fieldrow {
   position: static;
   padding: 0;
-  margin: var(--space-m) 0;
+  margin: var(--space-m) 0 var(--space-s);
   background: transparent;
 }
 .list-page .conditions {
@@ -37,5 +37,35 @@
 }
 
 .list-page .t-body .fermata {
+  margin-left: var(--space-inGroup);
+}
+
+/* The summary and first result form one group; later sections keep their section spacing. */
+.list-page .page-head {
+  padding-bottom: 0;
+}
+.list-page .page-head + div > .section:first-child {
+  margin-top: var(--space-betweenGroups);
+}
+.list-page .conditions button {
+  display: inline;
+  color: var(--color-tint);
+  text-decoration: underline;
+}
+.list-page .favorite-card {
+  margin-bottom: var(--space-betweenGroups);
+  padding: 0 var(--space-m);
+  border-radius: var(--radius-m);
+  background: var(--color-fill-quiet);
+}
+.list-page .section .favorite-card .favorite-work {
+  padding-left: calc(var(--size-coverRow) + var(--space-m));
+}
+.list-page .favorite-recording {
+  display: block;
+  color: var(--color-text-secondary);
+}
+
+.list-page .favorite-recording .fermata {
   margin-left: var(--space-inGroup);
 }

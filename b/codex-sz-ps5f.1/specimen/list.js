@@ -8,7 +8,7 @@ K.start(async () => {
   const resultsCount = (n) =>
     K.count(n, pageKind === "composers" ? "composer" : pageKind === "performers" ? "performer" : "result");
   await Library.load();
-  const pageKind = K.params.get("kind") || "composers";
+  const pageKind = K.params.get("state") === "favourites" ? "favourites" : K.params.get("kind") || "composers";
   const pageTitle = Library.LINKS[pageKind] || (pageKind === "recordings" ? "Recordings" : "Composers");
   const sample = await fetch("data/library.json").then((r) => r.json());
   const state = K.params.get("state") || "default";
@@ -24,7 +24,23 @@ K.start(async () => {
     tab.setAttribute("aria-label", text(label.textContent));
     label.textContent = text(label.textContent);
   });
-  const people = Library.frameItems(pageKind).map((x) => ({
+  // This frame example checks mixed counts and section links; the Favourites page has its own specimen bead.
+  const favoriteComposers = Library.frameItems("composers").slice(0, 6);
+  const candidates = Library.frameItems("works").filter((w) => favoriteComposers.some((c) => c.name === w.fact));
+  const firstWorks = favoriteComposers.map((c) => candidates.find((w) => w.fact === c.name)).filter(Boolean);
+  const favoriteWorks = [...firstWorks, ...candidates.filter((w) => !firstWorks.includes(w))].slice(0, 10);
+  const favoriteRecordings = favoriteWorks.slice(0, 4).map((w) => ({
+    ...Library.frameItems("recordings").find((r) => r.recs.some((r) => w.recs.includes(r))),
+    favoriteWork: w.id,
+  }));
+  const favoriteItems = [
+    ...favoriteComposers,
+    ...favoriteWorks,
+    ...favoriteRecordings,
+    ...Library.frameItems("albums").slice(0, 3),
+    ...Library.frameItems("performers").slice(0, 4),
+  ].map((x) => ({ ...x, fav: true }));
+  const people = (state === "favourites" ? favoriteItems : Library.frameItems(pageKind)).map((x) => ({
     ...x,
     recordings: x.recs,
     facts: M.people[x.name] || {},
@@ -47,7 +63,7 @@ K.start(async () => {
         : state === "long"
           ? long
           : [],
-    kind: "genre",
+    kind: "composer",
     count: (conds) => filtered(conds).length,
     text,
     formatNumber: number,
@@ -55,7 +71,9 @@ K.start(async () => {
   });
   function filtered(conds = fx.conds) {
     return pool.filter(
-      (p) => Filters.matches(Filters.queryTokens(query), Filters.words(p.name)) && Filters.hit(p.recordings, conds),
+      (p) =>
+        Filters.matches(Filters.queryTokens(query), Filters.words(p.name)) &&
+        (p.type === "performer" ? Filters.personHit(p.name, p.recordings, conds) : Filters.hit(p.recordings, conds)),
     );
   }
   function conditionsLine() {
@@ -159,6 +177,7 @@ K.start(async () => {
           ? (b.heard || 0) - (a.heard || 0) || a.sortName.localeCompare(b.sortName, locale)
           : a.sortName.localeCompare(b.sortName, locale),
     );
+    if (state === "favourites") return renderFavorites(shown);
     const groups = new Map();
     for (const p of shown) {
       const key =
@@ -194,6 +213,114 @@ K.start(async () => {
           ),
         ),
       );
+    return shown.length;
+  }
+  function renderFavorites(shown) {
+    const sections = [];
+    const composers = shown.filter((x) => x.type === "composer");
+    const works = shown.filter((x) => x.type === "work");
+    const recordings = shown.filter((x) => x.type === "recording");
+    const heads = [
+      ...shown.filter((x) => x.type === "composer"),
+      ...people.filter((x) => x.type === "composer" && !shown.includes(x)),
+    ].filter(
+      (x) =>
+        x.type === "composer" &&
+        (composers.includes(x) ||
+          works.some((w) => w.fact === x.name) ||
+          recordings.some((r) => favoriteWorks.some((w) => w.id === r.favoriteWork && w.fact === x.name))),
+    );
+    if (heads.length) {
+      const cards = heads.map((c) => {
+        const children = people
+          .filter(
+            (w) =>
+              w.type === "work" &&
+              w.fact === c.name &&
+              (works.includes(w) || recordings.some((r) => r.favoriteWork === w.id)),
+          )
+          .map((w) =>
+            el(
+              "div",
+              { class: "row favorite-work" },
+              el(
+                "div",
+                { class: "main" },
+                el(
+                  "a",
+                  { class: "t-body", href: w.href },
+                  works.includes(w) ? K.titled(w.name, K.fermata(true, true)) : w.name,
+                ),
+                ...recordings
+                  .filter((r) => r.favoriteWork === w.id)
+                  .map((r) =>
+                    el(
+                      "a",
+                      {
+                        class: "favorite-recording t-subheadline",
+                        href: r.href,
+                      },
+                      K.titled(r.fact, K.fermata(true, true)),
+                    ),
+                  ),
+              ),
+            ),
+          );
+        const head = row({ ...c, fav: composers.includes(c) });
+        return el("div", { class: "favorite-card" }, head, ...children);
+      });
+      const s = K.resultSection("Composers", number(composers.length), cards);
+      s.id = "favorites-composers";
+      sections.push(s);
+    }
+    for (const [type, title] of [
+      ["album", "Albums"],
+      ["performer", "Performers"],
+    ]) {
+      const members = shown.filter((x) => x.type === type);
+      if (!members.length) continue;
+      const s = K.resultSection(title, number(members.length), members.map(row));
+      s.id = "favorites-" + type + "s";
+      sections.push(s);
+    }
+    results.replaceChildren(...sections);
+    summary.replaceChildren(`${number(shown.length)} favorites shown: `);
+    const counts = [
+      ["composer", "Composers", "favorites-composers"],
+      ["work", "Works"],
+      ["recording", "Recordings"],
+      ["album", "Albums", "favorites-albums"],
+      ["performer", "Performers", "favorites-performers"],
+    ];
+    counts.forEach(([type, title, target], i) => {
+      if (i) summary.append(i === counts.length - 1 ? ", and " : ", ");
+      const label = `${number(shown.filter((x) => x.type === type).length)} ${title}`;
+      summary.append(
+        target && document.getElementById(target)
+          ? el(
+              "a",
+              {
+                href: "#" + target,
+                class: "link",
+                onclick: (event) => {
+                  event.preventDefault();
+                  const section = document.getElementById(target);
+                  const head = section.querySelector(".fold");
+                  if (head.getAttribute("aria-expanded") === "false") head.click();
+                  scroll.scrollTop +=
+                    section.getBoundingClientRect().top -
+                    scroll.getBoundingClientRect().top -
+                    parseFloat(getComputedStyle(scroll).paddingTop);
+                },
+              },
+              label,
+            )
+          : label,
+      );
+    });
+    summary.append(
+      `; sorted by ${{ az: "name", best: "best known", heard: "last heard" }[sort]}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
+    );
     return shown.length;
   }
   const sorts = { az: "A to Z", best: "Best known", heard: "Last heard" };
@@ -252,7 +379,25 @@ K.start(async () => {
     filters.setAttribute("aria-label", `${text("Filters")}${fx.conds.length ? ` (${number(fx.conds.length)})` : ""}`);
     const n = renderResults();
     const order = { az: "name", best: "best known", heard: "last heard" }[sort];
-    summary.textContent = `${number(n)} ${pageTitle} sorted by ${order}${fx.conds.length ? ", filtered by " + conditionsLine() : ""}.`;
+    if (state !== "favourites")
+      summary.replaceChildren(
+        `${number(n)} ${pageTitle} sorted by ${order}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
+      );
+    if (fx.conds.length)
+      summary.append(
+        "; ",
+        el(
+          "button",
+          {
+            onclick: () => {
+              fx.conds = [];
+              update();
+            },
+          },
+          "reset filters",
+        ),
+      );
+    summary.append(".");
     if (frame) {
       frame.set({ count: resultsCount(n) });
       if (level === "filter") fx.draw();
@@ -277,7 +422,7 @@ K.start(async () => {
   document.addEventListener("focusin", resize);
   document.addEventListener("focusout", resize);
   const bar = document.querySelector(".specimen-bar");
-  const states = ["default", "filtered", "empty", "no-match", "keyboard", "long", "accessibility"];
+  const states = ["default", "filtered", "empty", "no-match", "keyboard", "long", "accessibility", "favourites"];
   const select = el(
     "select",
     {

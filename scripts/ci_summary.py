@@ -25,6 +25,8 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 COMPILER = re.compile(r"^(.+?):(\d+(?::\d+)?): warning: (.+)")
 ERROR = re.compile(r"error:|##\[error\]|::error|Test .+ failed|Assertion|FAILED|^FAIL:|^ERROR:", re.I)
 SELF = "new-warnings-vs-main"
+# actions/cache reports a failed restore or save as a warning. It is GitHub infrastructure, not code.
+INFRASTRUCTURE = re.compile(r"^Failed to (?:restore|save): ")
 
 
 def clean(line):
@@ -52,7 +54,9 @@ def warnings(log):
     # xcbeautify emits the message alone; the compiler report gives its source file.
     compiler_messages = {message for file, message, _ in found if file}
     found = {(file, message, location) for file, message, location in found if file or message not in compiler_messages}
-    return [{"file": file, "message": message} for file, message, _ in sorted(found)]
+    return [
+        {"file": file, "message": message} for file, message, _ in sorted(found) if not INFRASTRUCTURE.match(message)
+    ]
 
 
 def counts(found):
@@ -86,6 +90,8 @@ def job_warnings(client, job, log):
             if item["annotation_level"] != "warning":
                 continue
             message = item["message"].strip()
+            if INFRASTRUCTURE.match(message):
+                continue
             file = item["path"] if item["path"] != ".github" else ""
             for warning in warnings(message) or [{"file": file, "message": message}]:
                 annotated.add((warning["file"] or file, warning["message"], item["start_line"]))

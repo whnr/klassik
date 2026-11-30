@@ -180,6 +180,26 @@ class SummaryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "green main"):
             ci.baseline(client, 42)
 
+    def test_cache_restore_timeout_is_infrastructure_not_a_warning(self):
+        log = "##[warning]Failed to restore: The operation cannot be completed in timeout.\n"
+        self.assertEqual(ci.warnings(log), [])
+        self.assertEqual(ci.warnings("::warning ::Failed to save: timeout"), [])
+
+    def test_cache_restore_annotation_is_skipped_but_code_annotation_stays(self):
+        client = Mock()
+        client.pages.return_value = [
+            {
+                "annotation_level": "warning",
+                "path": ".github",
+                "start_line": 1,
+                "message": "Failed to restore: The operation cannot be completed in timeout.",
+            },
+            {"annotation_level": "warning", "path": "KlassikTests/A.swift", "start_line": 3, "message": "unused value"},
+        ]
+        job = {"check_run_url": "https://api.github.com/repos/o/r/check-runs/7"}
+        found = ci.job_warnings(client, job, "")
+        self.assertEqual(found, [{"file": "KlassikTests/A.swift", "message": "unused value"}])
+
 
 class CollectionTests(unittest.TestCase):
     def test_modern_cli_reads_raw_logs_without_rendering_them(self):

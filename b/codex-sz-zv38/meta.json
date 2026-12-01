@@ -1,7 +1,7 @@
 {
-  "sha": "3064ed2da23157c1657ffbbc692290b2c42a02bd",
+  "sha": "fd3b389d85e5dc4cd60d7644c03441d4822c2a98",
   "branch": "codex-sz-zv38",
   "path": "codex-sz-zv38",
-  "subject": "[sz-zv38] Hyphenate only too-wide card names",
-  "ts": 1796131491
+  "subject": "[sz-zv38] Break wide words without dictionary",
+  "ts": 1796133041
 }

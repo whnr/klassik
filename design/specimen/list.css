@@ -58,6 +58,13 @@
 .list-page .section .favorite-group .favorite-work {
   padding-left: calc(var(--size-coverRow) + var(--space-m));
 }
+/* Composer and works read as one group, so a hairline only separates works and starts at their text. */
+.list-page .section .favorite-group .favorite-work::before {
+  left: calc(var(--size-coverRow) + var(--space-m));
+}
+.list-page .section .favorite-group .row:first-child + .favorite-work::before {
+  content: none;
+}
 .list-page .favorite-recording {
   display: block;
   color: var(--color-text-secondary);

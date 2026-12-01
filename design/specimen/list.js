@@ -284,18 +284,19 @@ K.start(async () => {
       sections.push(s);
     }
     results.replaceChildren(...sections);
-    summary.replaceChildren(`${number(shown.length)} favorites shown: `);
-    // Empty result types still explain what the filter excluded; only existing sections get links.
+    summary.replaceChildren(`${number(shown.length)} favorites shown`);
     const counts = [
       ["composer", "Composers", "favorites-composers"],
       ["work", "Works"],
       ["recording", "Recordings"],
       ["album", "Albums", "favorites-albums"],
       ["performer", "Performers", "favorites-performers"],
-    ];
-    counts.forEach(([type, title, target], i) => {
-      if (i) summary.append("; ");
-      const label = `${number(shown.filter((x) => x.type === type).length)} ${title}`;
+    ]
+      .map(([type, title, target]) => ({ n: shown.filter((x) => x.type === type).length, title, target }))
+      .filter(({ n }) => n);
+    counts.forEach(({ n, title, target }, i) => {
+      summary.append(i ? "; " : ": ");
+      const label = `${number(n)} ${title}`;
       summary.append(
         target && document.getElementById(target)
           ? el(

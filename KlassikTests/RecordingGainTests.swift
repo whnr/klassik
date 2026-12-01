@@ -120,9 +120,8 @@ struct RecordingGainTests {
         #expect(recording.levelGroup(of: 2).count == 4)
     }
 
-    /// The MP3 gap trim cuts only a join of adjacent movements in one recording (spec sz-wgi8.7 (4)). A whole album
-    /// holds one recording for each work. A track without a work tag names no recording, so it joins nothing.
-    @Test func onlyAdjacentMovementsOfOneRecordingJoin() {
+    /// Without track numbers, only adjacent movements that both name one work join.
+    @Test func adjacentMovementsOfOneWorkJoin() {
         func song(_ id: String, work: String?, composer: String = "C") -> Song {
             Song(
                 id: id, title: id, album: "Disc", albumId: "d", duration: 100, displayComposer: composer,
@@ -133,19 +132,36 @@ struct RecordingGainTests {
             song("u1", work: nil), song("u2", work: nil), song("v1", work: nil, composer: "D"),
         ]
         let album = WorkIndex.Recording(id: "r", album: "Disc", songs: songs, isAlbum: true)
-        #expect(album.joinsOneRecording("a1", "a2"))
-        #expect(album.joinsOneRecording("a2", "a3"))
-        #expect(!album.joinsOneRecording("u1", "u2"))
-        #expect(!album.joinsOneRecording("a3", "b1"))
-        #expect(!album.joinsOneRecording("b1", "u1"))
-        #expect(!album.joinsOneRecording("u2", "v1"))
-        #expect(!album.joinsOneRecording("a1", "a3"))
-        #expect(!album.joinsOneRecording("a2", "a1"))
-        #expect(!album.joinsOneRecording("a3", "x"))
+        #expect(album.joins("a1", "a2"))
+        #expect(album.joins("a2", "a3"))
+        #expect(!album.joins("u1", "u2"))
+        #expect(!album.joins("a3", "b1"))
+        #expect(!album.joins("b1", "u1"))
+        #expect(!album.joins("u2", "v1"))
+        #expect(!album.joins("a1", "a3"))
+        #expect(!album.joins("a2", "a1"))
+        #expect(!album.joins("a3", "x"))
         let recording = WorkIndex.Recording(id: "r", album: "Disc", songs: Array(songs.prefix(3)))
-        #expect(recording.joinsOneRecording("a1", "a2"))
-        #expect(!recording.joinsOneRecording("a3", "a1"))
+        #expect(recording.joins("a1", "a2"))
+        #expect(!recording.joins("a3", "a1"))
         let untagged = WorkIndex.Recording(id: "u", album: "Disc", songs: Array(songs[4...5]))
-        #expect(!untagged.joinsOneRecording("u1", "u2"))
+        #expect(!untagged.joins("u1", "u2"))
+    }
+
+    /// A server can give the tracks of one album several album IDs. A whole album holds one album all the same.
+    @Test func successiveTracksOfAWholeAlbumJoin() {
+        func song(_ id: String, album: String, disc: Int, track: Int) -> Song {
+            Song(id: id, title: id, albumId: album, track: track, discNumber: disc, duration: 100)
+        }
+        let songs = [
+            song("a", album: "d", disc: 1, track: 1), song("b", album: "e", disc: 1, track: 2),
+            song("c", album: "e", disc: 1, track: 4), song("d", album: "e", disc: 2, track: 5),
+        ]
+        let album = WorkIndex.Recording(id: "r", album: "Disc", songs: songs, isAlbum: true)
+        #expect(album.joins("a", "b"))
+        #expect(!album.joins("b", "c"))
+        #expect(!album.joins("c", "d"))
+        let recording = WorkIndex.Recording(id: "r", album: "Disc", songs: songs)
+        #expect(!recording.joins("a", "b"))
     }
 }

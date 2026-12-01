@@ -38,11 +38,11 @@ struct PaddingTrimTests {
     }
 
     /// Plays the two files and returns the lengths that the engine scheduled, in frames. `onDevice` tells which
-    /// tracks have a complete file; nil turns the trim off. `oneRecording` tells which joins lie inside one
-    /// recording; by default only the join from "a" to "b".
+    /// tracks have a complete file; nil turns the trim off. `joins` tells which joins the trim may cut; by default
+    /// only the join from "a" to "b".
     private func play(
         suffix: String = "mp3", onDevice: ((String) -> Bool)?,
-        oneRecording: @escaping (String, String) -> Bool = { $0 == "a" && $1 == "b" }
+        joins: @escaping (String, String) -> Bool = { $0 == "a" && $1 == "b" }
     ) async throws -> (first: Int64, second: Int64) {
         let first = try file()
         let second = try file()
@@ -57,7 +57,7 @@ struct PaddingTrimTests {
             engine.usePaddingTrim(
                 PaddingTrimHooks(
                     files: { track in onDevice(track.id) ? (track.id == "a" ? first : second) : nil },
-                    oneRecording: { oneRecording($0.id, $1.id) }))
+                    joins: { joins($0.id, $1.id) }))
         }
         var failure: String?
         engine.onEvent = { if case .failed(let reason) = $0 { failure = reason } }
@@ -128,9 +128,8 @@ struct PaddingTrimTests {
         #expect(lengths.second == 44100 - 156)
     }
 
-    /// Spec sz-wgi8.7 (4): the trim joins only adjacent movements of one recording.
-    @Test func theEngineKeepsBothEdgesOfAJoinBetweenTwoRecordings() async throws {
-        let lengths = try await play(onDevice: { _ in true }, oneRecording: { _, _ in false })
+    @Test func theEngineKeepsBothEdgesOfAJoinThatTheHostRefuses() async throws {
+        let lengths = try await play(onDevice: { _ in true }, joins: { _, _ in false })
         #expect(lengths.first == 44100)
         #expect(lengths.second == 44100)
     }
@@ -145,6 +144,68 @@ struct PaddingTrimTests {
         let lengths = try await play(suffix: "wav", onDevice: { _ in true })
         #expect(lengths.first == 44100)
         #expect(lengths.second == 44100)
+    }
+
+    /// Loads "a", "b" and "c" from "a" and returns once "b" is scheduled. The engine asks for "c" only when "b" is
+    /// audible, and nothing renders here, so a queue edit can still replace it. The trim may cut the join from "b"
+    /// to "c" only. `whileScanning` runs when the trim asks for the file of "c".
+    private func scheduleTwoOfThree(
+        joins: Bool = true, whileScanning: @escaping @MainActor (GaplessEngine) -> Void = { _ in }
+    ) async throws -> (engine: GaplessEngine, files: [URL]) {
+        let files = try [file(), file(), file()]
+        let urls = Dictionary(uniqueKeysWithValues: zip(["a", "b", "c"], files))
+        let engine = GaplessEngine(manualRendering: true, watchesStarvation: false, renderOnDemand: true)
+        engine.usePaddingTrim(
+            PaddingTrimHooks(
+                files: { [weak engine] track in
+                    if track.id == "c", let engine { whileScanning(engine) }
+                    return urls[track.id]
+                },
+                joins: { joins && $0.id == "b" && $1.id == "c" }))
+        var failure: String?
+        engine.onEvent = { if case .failed(let reason) = $0 { failure = reason } }
+        engine.load(tracks("a", "b", "c"), from: 0, offset: 0) { .file(urls[$0.id] ?? files[0]) }
+        for _ in 0..<200 where !engine.hasScheduled(movement: 1) && failure == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(failure == nil)
+        #expect(engine.hasScheduled(movement: 1))
+        return (engine, files)
+    }
+
+    private func tracks(_ ids: String...) -> [PlaybackTrack] {
+        ids.map { PlaybackTrack(id: $0, suffix: "mp3") }
+    }
+
+    private func cleanUp(_ engine: GaplessEngine, _ files: [URL]) {
+        engine.discard()
+        for file in files { try? FileManager.default.removeItem(at: file) }
+    }
+
+    /// A cut tail suits only the track that it was cut for, so the host must load again to replace that track.
+    @Test func theEngineRefusesToReplaceTheTrackThatATailWasCutFor() async throws {
+        let (engine, files) = try await scheduleTwoOfThree()
+        defer { cleanUp(engine, files) }
+        #expect(!engine.replace(tracks("a", "b", "x")))
+        #expect(!engine.replace(tracks("a", "b")))
+        #expect(engine.replace(tracks("a", "b", "c", "x")))
+    }
+
+    @Test func theEngineReplacesTheNextTrackAfterAWholeTail() async throws {
+        let (engine, files) = try await scheduleTwoOfThree(joins: false)
+        defer { cleanUp(engine, files) }
+        #expect(engine.replace(tracks("a", "b", "x")))
+    }
+
+    @Test func theEngineKeepsATailWhoseNextTrackChangesDuringTheScan() async throws {
+        var accepted: Bool?
+        let (engine, files) = try await scheduleTwoOfThree { engine in
+            accepted = engine.replace(tracks("a", "b", "x"))
+        }
+        defer { cleanUp(engine, files) }
+        #expect(accepted == true)
+        let length = try #require(engine.duration(of: 1))
+        #expect(Int64((length * Self.rate).rounded()) == 44100)
     }
 
     /// The next file is not on the device yet when the first one is scheduled, so its scan is missing.

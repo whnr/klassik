@@ -1,37 +1,57 @@
-import Foundation
+import UIKit
 
 /// SwiftUI `Text` has no hyphenation switch. A soft hyphen marks where the system dictionary allows a break; the
 /// line breaker uses it only at a line end.
 enum Hyphenation {
     private static let soft = "\u{00AD}"
-    /// Words under this length stay whole, as a break in them reads worse than a short line.
-    private static let shortestWord = 6
+    /// A letter outside the alphabetic scripts that hyphenate. Text in such a script takes no hyphen. `Common` holds
+    /// letters that these scripts share, such as the apostrophe letter of a transliteration.
+    private static let otherLetter =
+        #"[\p{L}--[\p{Latin}\p{Greek}\p{Cyrillic}\p{Armenian}\p{Georgian}\p{Common}]]"#
 
-    /// The text with a soft hyphen at each place where the language allows a break.
-    static func soften(_ text: String, locale: Locale) -> String {
-        guard CFStringIsHyphenationAvailableForLocale(locale as CFLocale) else { return text }
-        return text.split(separator: " ", omittingEmptySubsequences: false)
+    /// The text for lines of this width in this font, with soft hyphens only in words that are wider than a line.
+    static func soften(_ text: String, locale: Locale, width: CGFloat, font: UIFont) -> String {
+        soften(text, locale: locale) { ($0 as NSString).size(withAttributes: [.font: font]).width <= width }
+    }
+
+    /// The text with soft hyphens in each word that does not fit a line. A word that fits stays whole: the line
+    /// breaker fills a line with the first part of any word that has a break, also when the whole word fits the next
+    /// line.
+    static func soften(_ text: String, locale: Locale, fits: (String) -> Bool) -> String {
+        text.split(separator: " ", omittingEmptySubsequences: false)
             .map { word in
-                String(word).count < shortestWord ? String(word) : soften(word: String(word), locale: locale)
+                // A line can also end after a hyphen, so each part of a compound name needs to fit only by itself.
+                let parts = word.split(separator: "-", omittingEmptySubsequences: false)
+                return parts.enumerated()
+                    .map { index, part in
+                        let shown = index < parts.count - 1 ? "\(part)-" : String(part)
+                        return fits(shown) ? String(part) : soften(word: String(part), locale: locale)
+                    }
+                    .joined(separator: "-")
             }
             .joined(separator: " ")
     }
 
+    /// A word that is wider than a line, with every break of the dictionary. The line breaker breaks a part that is
+    /// still too wide between two letters, and draws no hyphen there.
     private static func soften(word: String, locale: Locale) -> String {
+        guard word.range(of: otherLetter, options: .regularExpression) == nil else { return word }
+        return dictionaryParts(of: word, locale: locale).joined(separator: soft)
+    }
+
+    /// The word, cut at each place where the language allows a break.
+    private static func dictionaryParts(of word: String, locale: Locale) -> [String] {
+        guard CFStringIsHyphenationAvailableForLocale(locale as CFLocale) else { return [word] }
         let ns = word as NSString
         let whole = CFRangeMake(0, ns.length)
-        var breaks: [Int] = []
-        var index = ns.length
-        while index > 0 {
-            let at = CFStringGetHyphenationLocationBeforeIndex(ns, index, whole, 0, locale as CFLocale, nil)
-            if at == kCFNotFound || at <= 0 { break }
-            breaks.append(at)
-            index = at
+        var parts: [String] = []
+        var end = ns.length
+        while end > 0 {
+            let found = CFStringGetHyphenationLocationBeforeIndex(ns, end, whole, 0, locale as CFLocale, nil)
+            let start = found == kCFNotFound || found <= 0 ? 0 : found
+            parts.insert(ns.substring(with: NSRange(location: start, length: end - start)), at: 0)
+            end = start
         }
-        var result = word
-        for at in breaks {
-            result.insert(contentsOf: soft, at: String.Index(utf16Offset: at, in: result))
-        }
-        return result
+        return parts
     }
 }

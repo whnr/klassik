@@ -259,6 +259,19 @@ private struct LibraryCardView: View {
     let look: LibraryPage.Look
     /// Nil in a grid of tiles, where the column sets the width.
     let width: CGFloat?
+    /// The width that the column gives a tile.
+    @State private var tileWidth: CGFloat?
+    /// The point size of the name, scaled as `typeStyle` scales it.
+    @ScaledMetric(relativeTo: Layout.libraryName.textStyle) private var nameSize = Layout.libraryName.size
+    @Environment(\.legibilityWeight) private var legibilityWeight
+
+    /// The name with break points only in the words that are wider than the card.
+    private var name: String {
+        // The measuring font matches the drawn one, also with Bold Text.
+        let font = UIFont.systemFont(ofSize: nameSize, weight: legibilityWeight == .bold ? .semibold : .regular)
+        return Hyphenation.soften(
+            card.name, locale: Localization.shared.locale, width: width ?? tileWidth ?? .infinity, font: font)
+    }
 
     private var isFace: Bool {
         switch card.picture {
@@ -289,7 +302,7 @@ private struct LibraryCardView: View {
                 .aspectRatio(1, contentMode: .fit)
                 .frame(width: width, height: width)
             VStack(alignment: isFace && look == .faces ? .center : .leading, spacing: 0) {
-                Text(verbatim: Hyphenation.soften(card.name, locale: Localization.shared.locale))
+                Text(verbatim: name)
                     .typeStyle(Layout.libraryName)
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(Layout.libraryNameLines)
@@ -303,6 +316,11 @@ private struct LibraryCardView: View {
         }
         .frame(maxWidth: .infinity, alignment: .top)
         .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            tileWidth = $0
+        }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("library-card")
     }

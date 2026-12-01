@@ -38,9 +38,11 @@ struct PaddingTrimTests {
     }
 
     /// Plays the two files and returns the lengths that the engine scheduled, in frames. `onDevice` tells which
-    /// tracks have a complete file; nil turns the trim off.
+    /// tracks have a complete file; nil turns the trim off. `oneRecording` tells which joins lie inside one
+    /// recording; by default only the join from "a" to "b".
     private func play(
-        suffix: String = "mp3", onDevice: ((String) -> Bool)?
+        suffix: String = "mp3", onDevice: ((String) -> Bool)?,
+        oneRecording: @escaping (String, String) -> Bool = { $0 == "a" && $1 == "b" }
     ) async throws -> (first: Int64, second: Int64) {
         let first = try file()
         let second = try file()
@@ -52,7 +54,10 @@ struct PaddingTrimTests {
         let engine = GaplessEngine(manualRendering: true, watchesStarvation: false, renderOnDemand: true)
         defer { engine.discard() }
         if let onDevice {
-            engine.usePaddingTrim { track in onDevice(track.id) ? (track.id == "a" ? first : second) : nil }
+            engine.usePaddingTrim(
+                PaddingTrimHooks(
+                    files: { track in onDevice(track.id) ? (track.id == "a" ? first : second) : nil },
+                    oneRecording: { oneRecording($0.id, $1.id) }))
         }
         var failure: String?
         engine.onEvent = { if case .failed(let reason) = $0 { failure = reason } }
@@ -121,6 +126,13 @@ struct PaddingTrimTests {
         let lengths = try await play(onDevice: { _ in true })
         #expect(lengths.first == 44100 - 256)
         #expect(lengths.second == 44100 - 156)
+    }
+
+    /// Spec sz-wgi8.7 (4): the trim joins only adjacent movements of one recording.
+    @Test func theEngineKeepsBothEdgesOfAJoinBetweenTwoRecordings() async throws {
+        let lengths = try await play(onDevice: { _ in true }, oneRecording: { _, _ in false })
+        #expect(lengths.first == 44100)
+        #expect(lengths.second == 44100)
     }
 
     @Test func theEngineWithoutTheTrimPlaysEveryFrame() async throws {

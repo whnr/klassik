@@ -27,6 +27,15 @@ extension WorkIndex.Recording {
     private static func levelKey(_ song: Song) -> String {
         song.works?.first == nil ? "" : WorkIndex.workKey(song)
     }
+
+    /// True when the track `head` directly follows the track `tail` in one recording. Both tracks must name the
+    /// same work: missing metadata proves no recording, and the MP3 gap trim cuts no other join (sz-wgi8.7).
+    func joinsOneRecording(_ tail: String, _ head: String) -> Bool {
+        zip(songs, songs.dropFirst()).contains { first, second in
+            first.id == tail && second.id == head && first.works?.first != nil && second.works?.first != nil
+                && WorkIndex.workKey(first) == WorkIndex.workKey(second)
+        }
+    }
 }
 
 extension ServerTrouble {

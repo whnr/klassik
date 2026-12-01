@@ -36,6 +36,20 @@ public typealias PlaybackFileSource = @MainActor (PlaybackTrack) async throws ->
 /// The complete file of a track on the device, or nil. The trim of MP3 padding reads only such files.
 public typealias PaddingFiles = @MainActor (PlaybackTrack) -> URL?
 
+/// True when the second track is the next movement of the first in one recording. The trim cuts no other join.
+public typealias PaddingJoin = @MainActor (PlaybackTrack, PlaybackTrack) -> Bool
+
+/// What the trim of MP3 padding asks the host. The engine knows no recordings, so the host names the joins.
+public struct PaddingTrimHooks {
+    public var files: PaddingFiles
+    public var oneRecording: PaddingJoin
+
+    public init(files: @escaping PaddingFiles, oneRecording: @escaping PaddingJoin) {
+        self.files = files
+        self.oneRecording = oneRecording
+    }
+}
+
 /// The seam under the playback session: it plays the queue on one timeline.
 /// `GaplessEngine` is the production engine. A test uses a fake engine that reports ends and positions.
 @MainActor
@@ -71,15 +85,15 @@ public protocol PlaybackEngine: AnyObject {
     /// False keeps the gain stage out of the next graph, so nothing scales the samples. The graph that plays keeps
     /// its stage until the host reloads.
     func useGainStage(_ on: Bool)
-    /// A hook cuts the padding at joins of MP3 files without gapless data, at the next scheduled file. Nil plays
-    /// every frame.
-    func usePaddingTrim(_ files: PaddingFiles?)
+    /// The hooks cut the padding at joins of MP3 files without gapless data inside one recording, at the next
+    /// scheduled file. Nil plays every frame.
+    func usePaddingTrim(_ hooks: PaddingTrimHooks?)
 }
 
 extension PlaybackEngine {
     public var signalPath: PlaybackSignalPath? { nil }
     public func useGainStage(_ on: Bool) {}
-    public func usePaddingTrim(_ files: PaddingFiles?) {}
+    public func usePaddingTrim(_ hooks: PaddingTrimHooks?) {}
 }
 
 /// An engine failure for a format that iOS cannot decode.

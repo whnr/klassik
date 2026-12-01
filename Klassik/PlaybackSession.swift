@@ -619,7 +619,16 @@ final class PlaybackSession {
     /// The engine applies the change at the next file that it schedules. A file that plays keeps its frames.
     private func applyPaddingTrim() {
         guard closesMP3Gaps else { return engine.usePaddingTrim(nil) }
-        engine.usePaddingTrim { [weak store] track in store?.completeFile(track) }
+        engine.usePaddingTrim(
+            PaddingTrimHooks(
+                files: { [weak store] track in store?.completeFile(track) },
+                oneRecording: { [weak self] tail, head in self?.joinsOneRecording(tail, head) ?? false }))
+    }
+
+    /// Two queue items never join, even when they hold the same recording.
+    private func joinsOneRecording(_ tail: PlaybackTrack, _ head: PlaybackTrack) -> Bool {
+        guard let item else { return false }
+        return ([item] + upNext).contains { $0.recording.joinsOneRecording(tail.id, head.id) }
     }
 
     /// A server failure pauses quietly: the Library shows its cause in the one server status (ADR 0060).

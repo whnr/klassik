@@ -15,6 +15,8 @@ the toast directly above the tab bar.
 It checks the player overlay of the player page: its three poses, the tab bar and the pill above it,
 a tap on the cover that opens it, and a tap on another tab that closes it.
 It checks the Favourites list: a sentence that names no empty result type, and hairlines that span only the works.
+It checks the Composers and Performers lists: the sections of each sort, Today from a random Library row, facts without
+a gap for a missing one, names and initials that fit at the largest text size, and the person page behind a line.
 It cannot judge looks or Safari.
 """
 
@@ -49,6 +51,14 @@ PAGES = (
     "list.html?state=filtered",
     "list.html?state=favourites",
     'list.html?kind=performers&conds=[["role:Soprano"]]',
+    "list.html?kind=composers&sort=best",
+    "list.html?kind=composers&sort=heard",
+    "list.html?kind=composers&state=today",
+    "list.html?kind=performers",
+    "list.html?kind=performers&sort=best",
+    "list.html?kind=performers&sort=heard",
+    "list.html?kind=performers&state=today",
+    "list.html?kind=performers&find=orchestra&size=AX5",
     "list.html?state=empty",
     "list.html?state=no-match",
     "list.html?state=keyboard",
@@ -411,6 +421,98 @@ def check_favourites(context, base, failures):
             page.close()
 
 
+PEOPLE = """() => ({
+    heads: [...document.querySelectorAll('.section-head.fold > span:first-child')].map(e => e.textContent),
+    sections: [...document.querySelectorAll('.scroll .section')].map(section =>
+        [...section.querySelectorAll('.row')].map(row => ({
+            name: row.querySelector('.main > :first-child').textContent,
+            facts: row.querySelector('.main > :last-child').textContent,
+        }))),
+    sentence: document.querySelector('.conditions').textContent,
+    wide: [...document.querySelectorAll('.scroll .row, .scroll .page-head > *, .scroll .row span.face, .section-head')]
+        .filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1)
+        .map(e => e.textContent),
+})"""
+MONTH = re.compile(r"(January|February|March|April|May|June|July|August|September|October|November|December) \d{4}")
+
+
+def check_people(context, base, failures):
+    """Each sort sets its sections, Today holds the row's people once, and a line opens the person page."""
+    for kind, noun in (("composers", "works?"), ("performers", "recordings?")):
+        # A no-break space holds each number to its word.
+        facts = re.compile(rf"((born\xa0)?\d{{3,4}}(–\d{{3,4}})?, )?(.+, )?\d+\xa0{noun}")
+        page = context.new_page()
+
+        def read(query, kind=kind, page=page):
+            page.goto(f"{base}list.html?kind={kind}{query}", wait_until="load")
+            page.wait_for_selector(".scroll .row")
+            return page.evaluate(PEOPLE)
+
+        everyone = None
+        for sort in ("az", "best", "heard"):
+            for today in (False, True):
+                where = f"{kind} {sort}{' today' if today else ''}"
+                shown = read(f"&sort={sort}" + ("&state=today" if today else ""))
+                rows = [row for section in shown["sections"] for row in section]
+                names = [row["name"] for row in rows]
+                everyone = everyone or set(names)
+                if len(names) != len(set(names)) or set(names) != everyone:
+                    failures.append(f"{where}: the sections must hold each person once")
+                if not shown["sentence"].startswith(f"{len(names)}\xa0{kind.title()}; sorted by "):
+                    failures.append(f"{where}: the sentence reads '{shown['sentence']}'")
+                bad = [row for row in rows if not facts.fullmatch(row["facts"])]
+                if bad:
+                    failures.append(f"{where}: a facts line is wrong: {bad[:3]}")
+                heads = shown["heads"]
+                if today and heads[:1] != ["Today"]:
+                    failures.append(f"{where}: Today must lead: {heads}")
+                rest = heads[1:] if today else heads
+                if sort == "heard":
+                    months = [h for h in rest if h != "Not heard"]
+                    if len(months) < 2 or rest != [*months, "Not heard"] or not all(map(MONTH.fullmatch, months)):
+                        failures.append(f"{where}: month sections expected: {heads}")
+                elif rest != (["All others"] if today else []):
+                    failures.append(f"{where}: this sort has no sections of its own: {heads}")
+                if today and len(shown["sections"][0]) != 9:
+                    failures.append(f"{where}: Today holds as many people as the row: {len(shown['sections'][0])}")
+        # The title of a random Library row carries the row's people; a link tile carries none.
+        page.goto(f"{base}library.html?rows={kind},links", wait_until="load")
+        page.wait_for_selector(".lib-card")
+        row_names = page.locator(".lib-name").all_text_contents()
+        page.locator(".lib-head").tap()
+        page.wait_for_url("**/list.html?**")
+        page.wait_for_selector(".section-head.fold")
+        shown = page.evaluate(PEOPLE)
+        first = [row["name"] for row in shown["sections"][0]]
+        if shown["heads"][:1] != ["Today"] or first != row_names or "sorted by name" not in shown["sentence"]:
+            failures.append(f"{kind}: the row title must open Today with the row's people: {first} for {row_names}")
+        if kind == "performers":
+            page.goto(f"{base}library.html?rows=links", wait_until="load")
+            page.locator(".lib-links a", has_text="Performers").tap()
+            page.wait_for_url("**/list.html?**")
+            page.wait_for_selector(".scroll .row")
+            if page.evaluate(PEOPLE)["heads"]:
+                failures.append(f"{kind}: a link tile must open the page whole, without Today")
+        # A line opens the person page, and Back returns to the list.
+        read("")
+        url = page.url
+        line = page.locator(".scroll .row").first
+        name = line.locator(".main > :first-child").text_content()
+        line.tap()
+        page.wait_for_url("**/person.html?**")
+        page.wait_for_selector(".person-head h1")
+        back = page.locator(".nav .back")
+        if page.locator(".person-head h1").text_content() != name or back.get_attribute("aria-label") != kind.title():
+            failures.append(f"{kind}: a line must open the page of {name} with Back to {kind.title()}")
+        back.tap()
+        page.wait_for_url(url)
+        for size, view in ((size, view) for size in ("large", "AX3", "AX5") for view in ("state=today", "sort=heard")):
+            wide = read(f"&{view}&size={size}")["wide"]
+            if wide:
+                failures.append(f"{kind} {view} {size}: text leaves its box: {wide[:3]}")
+        page.close()
+
+
 def main(argv):
     # Imported here so the page selection runs without Playwright installed.
     from playwright.sync_api import sync_playwright
@@ -432,6 +534,8 @@ def main(argv):
         if "list.html" in names:
             print("favourites", flush=True)
             check_favourites(context, base, failures)
+            print("people", flush=True)
+            check_people(context, base, failures)
         if "notes.html" in names:
             print("notes", flush=True)
             check_notes(context, base, failures)

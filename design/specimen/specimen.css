@@ -1066,9 +1066,11 @@ h1[class] {
   left: calc(var(--space-l) + var(--space-s) + var(--space-m));
 }
 
+/* At large text sizes the count and the caret move to the next line, so a heading never leaves the screen. */
 .section-head.fold {
   width: 100%;
   text-align: left;
+  flex-wrap: wrap;
 }
 .section-head.fold::after {
   content: "\25BE";

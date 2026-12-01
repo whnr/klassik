@@ -32,13 +32,13 @@
   // A note is { at, span?, text }. The time reads "1:32" for a moment and "1:32–2:12" for a span.
   const when = (n) => K.time(n.at) + (n.span ? `–${K.time(n.at + n.span)}` : "");
 
-  // A mark sets one end to the playing time. The earlier of the two is the start, so a scrub back still gives a span.
+  // A mark sets one end to the playing time. An end on or before the start, and a start on or after the end, leave one
+  // moment at that time.
   function mark(n, which, now) {
-    const other = which === "start" ? (n.span ? n.at + n.span : null) : n.at;
-    const from = Math.min(now, other ?? now);
-    const to = Math.max(now, other ?? now);
+    const from = which === "start" ? now : Math.min(n.at, now);
+    const to = which === "end" ? now : n.span ? n.at + n.span : now;
     n.at = from;
-    n.span = to - from || undefined;
+    n.span = to > from ? to - from : undefined;
   }
 
   const TRASH =

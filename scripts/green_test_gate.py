@@ -130,7 +130,9 @@ def covering(commits, changed, green, version_diff, merged=lambda sha: None, lau
 
 def run(*argv, cwd=None):
     # stderr stays on the job log: it names the real cause when git or gh fails.
-    return subprocess.run(argv, stdout=subprocess.PIPE, text=True, check=True, cwd=cwd).stdout
+    # Not text mode: it turns CR into a newline, and version_only splits a patch on newlines.
+    # Output that is not UTF-8 raises a ValueError, so the gate fails closed.
+    return subprocess.run(argv, stdout=subprocess.PIPE, check=True, cwd=cwd).stdout.decode("utf-8")
 
 
 def git(*args, cwd=None):

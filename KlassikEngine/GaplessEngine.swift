@@ -727,27 +727,34 @@ public final class GaplessEngine: PlaybackEngine {
     public var fileRange: ((URL, Range<Int64>) -> Range<Int64>)?
 
     /// Nil leaves every frame of a file. The Lab's `fileRange` wins over it.
-    private var paddingFiles: PaddingFiles?
+    private var paddingTrim: PaddingTrimHooks?
     /// The scans of complete files, so that each file is read once.
     private var paddingInputs: [URL: PaddingTrim.Input] = [:]
 
-    public func usePaddingTrim(_ files: PaddingFiles?) {
-        paddingFiles = files
+    public func usePaddingTrim(_ hooks: PaddingTrimHooks?) {
+        paddingTrim = hooks
     }
 
-    /// The range of the file at `position` without the padding at its joins. A neighbour that is not on the device
-    /// has no scan, so the edge next to it stays. A file that cannot be read keeps every frame.
+    /// The range of the file at `position` without the padding at its joins. A neighbour in another recording or
+    /// not on the device takes no part, so the edge next to it stays. A file that cannot be read keeps every frame.
     private func paddingRange(_ original: Range<Int64>, url: URL, position: Int) async -> Range<Int64> {
-        guard let files = paddingFiles, songs.indices.contains(position) else { return original }
-        var sources = [(url, songs[position])]
+        guard let hooks = paddingTrim, songs.indices.contains(position) else { return original }
+        let current = songs[position]
+        var sources = [(url, current)]
         var own = 0
-        if position > 0, let previous = files(songs[position - 1]) {
+        if position > 0, hooks.oneRecording(songs[position - 1], current),
+            let previous = hooks.files(songs[position - 1])
+        {
             sources.insert((previous, songs[position - 1]), at: 0)
             own = 1
         }
-        if position + 1 < songs.count, let next = files(songs[position + 1]) {
+        if position + 1 < songs.count, hooks.oneRecording(current, songs[position + 1]),
+            let next = hooks.files(songs[position + 1])
+        {
             sources.append((next, songs[position + 1]))
         }
+        // A file without a join to cut plays as with the trim off, so it is not read.
+        guard sources.count > 1 else { return original }
         var inputs: [PaddingTrim.Input] = []
         for (file, track) in sources {
             if let known = paddingInputs[file] {
@@ -782,7 +789,7 @@ public final class GaplessEngine: PlaybackEngine {
         stream = nil
         let original = Self.playableRange(of: file)
         var proposed = fileRange?(url, original) ?? original
-        if fileRange == nil, paddingFiles != nil {
+        if fileRange == nil, paddingTrim != nil {
             proposed = await paddingRange(original, url: url, position: position)
             try check(generation)
         }

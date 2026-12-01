@@ -31,12 +31,19 @@ struct HyphenationTests {
         #expect(Self.plain(name) == "Rimsky-Shostakovich")
     }
 
-    @Test func longNamesBreakAtHyphenationPoints() {
-        let german = Hyphenation.soften("Staatskapelle Dresden", locale: Locale(identifier: "de")) { _ in false }
-        #expect(german.contains(Self.soft))
-        #expect(Self.plain(german) == "Staatskapelle Dresden")
-        let english = Hyphenation.soften("Philharmonic Orchestra", locale: Self.english) { _ in false }
-        #expect(english.contains(Self.soft))
+    @Test(arguments: [("de", "Staatskapelle"), ("en", "Philharmonic")])
+    func aWideWordBreaksAtTheDictionaryPoints(language: String, word: String) {
+        let name = Hyphenation.soften(word, locale: Locale(identifier: language)) { $0.count < word.count }
+        let parts = name.components(separatedBy: Self.soft)
+        // A break between any two letters would give more than twice as many parts.
+        #expect((2...5).contains(parts.count), "\(parts)")
+        #expect(parts.joined() == word)
+    }
+
+    @Test func aWideWordBreaksBetweenLettersWhenTheDictionaryPartsDoNotFit() {
+        let name = Hyphenation.soften("Shostakovich", locale: Self.english) { $0.count <= 3 }
+        #expect(
+            name.components(separatedBy: Self.soft) == ["Sh", "o", "s", "t", "a", "k", "o", "v", "ich"])
     }
 
     @Test func aCardKeepsAShortNameWholeAtTheDefaultTextSize() {

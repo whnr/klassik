@@ -119,4 +119,31 @@ struct RecordingGainTests {
         let recording = WorkIndex.Recording(id: "r", album: "Disc", songs: songs)
         #expect(recording.levelGroup(of: 2).count == 4)
     }
+
+    /// The MP3 gap trim cuts only a join of adjacent movements in one recording (spec sz-wgi8.7 (4)). A whole album
+    /// holds one recording for each work, and its tracks without a work tag form one recording for each composer.
+    @Test func onlyAdjacentMovementsOfOneRecordingJoin() {
+        func song(_ id: String, work: String?, composer: String = "C") -> Song {
+            Song(
+                id: id, title: id, album: "Disc", albumId: "d", duration: 100, displayComposer: composer,
+                works: work.map { [Song.Work(name: $0)] })
+        }
+        let songs = [
+            song("a1", work: "A"), song("a2", work: "A"), song("a3", work: "A"), song("b1", work: "B"),
+            song("u1", work: nil), song("u2", work: nil), song("v1", work: nil, composer: "D"),
+        ]
+        let album = WorkIndex.Recording(id: "r", album: "Disc", songs: songs, isAlbum: true)
+        #expect(album.joinsOneRecording("a1", "a2"))
+        #expect(album.joinsOneRecording("a2", "a3"))
+        #expect(album.joinsOneRecording("u1", "u2"))
+        #expect(!album.joinsOneRecording("a3", "b1"))
+        #expect(!album.joinsOneRecording("b1", "u1"))
+        #expect(!album.joinsOneRecording("u2", "v1"))
+        #expect(!album.joinsOneRecording("a1", "a3"))
+        #expect(!album.joinsOneRecording("a2", "a1"))
+        #expect(!album.joinsOneRecording("a3", "x"))
+        let recording = WorkIndex.Recording(id: "r", album: "Disc", songs: Array(songs.prefix(3)))
+        #expect(recording.joinsOneRecording("a1", "a2"))
+        #expect(!recording.joinsOneRecording("a3", "a1"))
+    }
 }

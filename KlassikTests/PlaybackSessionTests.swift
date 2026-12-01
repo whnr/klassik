@@ -814,14 +814,29 @@ struct PlaybackSessionTests {
         #expect(engine.paddingTrimRequests == [false, true])
         session.play(item("a", movements: 2))
         // The hook names only complete files on the device; nothing of this queue is there.
-        let hook = try #require(engine.paddingFiles)
-        #expect(hook(item("a", movements: 2).recording.songs[1].playbackTrack) == nil)
+        let hooks = try #require(engine.paddingTrim)
+        #expect(hooks.files(item("a", movements: 2).recording.songs[1].playbackTrack) == nil)
         let (again, relaunched) = try makeSession(defaults: defaults)
         #expect(again.closesMP3Gaps)
         #expect(relaunched.paddingTrimRequests == [true])
         again.closesMP3Gaps = false
         #expect(relaunched.paddingTrimRequests == [true, false])
-        #expect(relaunched.paddingFiles == nil)
+        #expect(relaunched.paddingTrim == nil)
+    }
+
+    /// Spec sz-wgi8.7 (4): the trim joins only adjacent movements of one recording, never two queue items, even
+    /// when the same recording plays twice.
+    @Test func closeMP3GapsJoinsOnlyAdjacentMovementsOfOneQueuedRecording() throws {
+        let (session, engine) = try makeSession()
+        session.closesMP3Gaps = true
+        session.play(queue: [item("a", movements: 2), item("b"), item("a", movements: 2)])
+        let hooks = try #require(engine.paddingTrim)
+        let a = item("a", movements: 2).recording.songs.map(\.playbackTrack)
+        let b = item("b").recording.songs[0].playbackTrack
+        #expect(hooks.oneRecording(a[0], a[1]))
+        #expect(!hooks.oneRecording(a[1], b))
+        #expect(!hooks.oneRecording(b, a[0]))
+        #expect(!hooks.oneRecording(a[1], a[0]))
     }
 
     /// A paused session discards its graph on a ReplayGain change, so the line must drop the old stage reason at once.

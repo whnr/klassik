@@ -16,8 +16,9 @@ struct TrackTransferTests {
             url: nil)
     }
 
+    /// A read that expects bytes waits as long as playback does. A shorter bound fails on a slow runner.
     nonisolated static func read(
-        _ transfer: TrackTransfer, at position: Int64, count: Int, timeout: Duration = .seconds(5)
+        _ transfer: TrackTransfer, at position: Int64, count: Int, timeout: Duration = StreamDecoder.readTimeout
     ) throws -> [UInt8] {
         var bytes = [UInt8](repeating: 0xEE, count: count)
         let read = try bytes.withUnsafeMutableBytes { buffer in
@@ -323,6 +324,7 @@ struct TrackTransferTests {
 
     /// Serves byte ranges of `data` from memory, as a server that honours Range does. The first `failures` requests
     /// end with a network error, as a timeout does. With `rate`, each range arrives at that many bytes a second.
+    /// Each response has its own dispatch queue, because a busy cooperative pool must not delay the server.
     final class RangeServer: @unchecked Sendable {
         let data: Data
         let validator = "\"fixture\""
@@ -349,8 +351,10 @@ struct TrackTransferTests {
                     return failures >= 0
                 }
                 let bounds = header.dropFirst("bytes=".count).split(separator: "-").compactMap { Int($0) }
-                let task = Task.detached { [data, status, validator, rate] in
-                    try? await Task.sleep(for: .milliseconds(20))
+                let cancelled = CancelFlag()
+                // The reader's quality of service: a lower one inverts priorities on the transfer lock.
+                let queue = DispatchQueue(label: "fixture.range", qos: .userInitiated)
+                queue.asyncAfter(deadline: .now() + .milliseconds(20)) { [data, status, validator, rate] in
                     guard !fails, bounds.count == 2, let url = request.url else { return receiver.end(failed: true) }
                     let range = "bytes \(bounds[0])-\(bounds[1])/\(data.count)"
                     let headers = ["Content-Range": range, "ETag": validator]
@@ -362,18 +366,17 @@ struct TrackTransferTests {
                         return receiver.end(failed: false)
                     }
                     let piece = max(1024, Int(rate / 16))
-                    let started = ContinuousClock.now
+                    let started = Date.now
                     var offset = bounds[0]
-                    while offset <= bounds[1], !Task.isCancelled {
+                    while offset <= bounds[1], !cancelled.isSet {
                         let next = min(offset + piece, bounds[1] + 1)
                         guard receiver.receive(data.subdata(in: offset..<next)) else { return }
                         offset = next
-                        try? await Task.sleep(
-                            until: started + .seconds(Double(offset - bounds[0]) / rate), clock: .continuous)
+                        Thread.sleep(until: started + Double(offset - bounds[0]) / rate)
                     }
-                    receiver.end(failed: Task.isCancelled)
+                    receiver.end(failed: cancelled.isSet)
                 }
-                return { task.cancel() }
+                return { cancelled.set() }
             }
         }
     }

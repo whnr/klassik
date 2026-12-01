@@ -4,6 +4,10 @@ import UIKit
 /// line breaker uses it only at a line end.
 enum Hyphenation {
     private static let soft = "\u{00AD}"
+    /// A letter outside the alphabetic scripts that hyphenate. Text in such a script takes no hyphen. `Common` holds
+    /// letters that these scripts share, such as the apostrophe letter of a transliteration.
+    private static let otherLetter =
+        #"[\p{L}--[\p{Latin}\p{Greek}\p{Cyrillic}\p{Armenian}\p{Georgian}\p{Common}]]"#
 
     /// The text for lines of this width in this font, with soft hyphens only in words that are wider than a line.
     static func soften(_ text: String, locale: Locale, width: CGFloat, font: UIFont) -> String {
@@ -21,25 +25,18 @@ enum Hyphenation {
                 return parts.enumerated()
                     .map { index, part in
                         let shown = index < parts.count - 1 ? "\(part)-" : String(part)
-                        return fits(shown) ? String(part) : soften(word: String(part), locale: locale, fits: fits)
+                        return fits(shown) ? String(part) : soften(word: String(part), locale: locale)
                     }
                     .joined(separator: "-")
             }
             .joined(separator: " ")
     }
 
-    /// A word that is wider than a line, with the breaks of the dictionary. The dictionary has no break in some
-    /// names, or leaves a part wider than the line. Such a word may break between any two letters, with at least two
-    /// letters before the break and three after it.
-    private static func soften(word: String, locale: Locale, fits: (String) -> Bool) -> String {
-        let parts = dictionaryParts(of: word, locale: locale)
-        if parts.dropLast().allSatisfy({ fits("\($0)-") }), parts.last.map(fits) == true {
-            return parts.joined(separator: soft)
-        }
-        let last = word.count - 3
-        return word.enumerated()
-            .map { offset, letter in offset >= 2 && offset <= last ? "\(soft)\(letter)" : String(letter) }
-            .joined()
+    /// A word that is wider than a line, with every break of the dictionary. The line breaker breaks a part that is
+    /// still too wide between two letters, and draws no hyphen there.
+    private static func soften(word: String, locale: Locale) -> String {
+        guard word.range(of: otherLetter, options: .regularExpression) == nil else { return word }
+        return dictionaryParts(of: word, locale: locale).joined(separator: soft)
     }
 
     /// The word, cut at each place where the language allows a break.

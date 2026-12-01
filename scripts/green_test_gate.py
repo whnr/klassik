@@ -70,7 +70,7 @@ def version_only(diff):
     A bump never adds or removes a line. So each hunk must remove n lines and add n lines at the same place,
     and the i-th added line must keep the key and indentation of the i-th removed line.
     """
-    lines = diff.splitlines()
+    lines = diff.removesuffix("\n").split("\n")
     hunks = next((i for i, line in enumerate(lines) if line.startswith("@@")), len(lines))
     if hunks == len(lines) or not all(line.startswith(DIFF_HEADERS) for line in lines[:hunks]):
         return False
@@ -130,7 +130,9 @@ def covering(commits, changed, green, version_diff, merged=lambda sha: None, lau
 
 def run(*argv, cwd=None):
     # stderr stays on the job log: it names the real cause when git or gh fails.
-    return subprocess.run(argv, stdout=subprocess.PIPE, text=True, check=True, cwd=cwd).stdout
+    # Not text mode: it turns CR into a newline, and version_only splits a patch on newlines.
+    # Output that is not UTF-8 raises a ValueError, so the gate fails closed.
+    return subprocess.run(argv, stdout=subprocess.PIPE, check=True, cwd=cwd).stdout.decode("utf-8")
 
 
 def git(*args, cwd=None):

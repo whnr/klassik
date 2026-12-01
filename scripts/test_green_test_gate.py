@@ -254,6 +254,25 @@ class ReleaseHistoryTests(unittest.TestCase):
         self.assertIsNone(found)
         self.assertIn(f"no green Test run for {sha}", reason)
 
+    def test_a_hunk_hidden_after_a_non_newline_separator_fails_closed(self):
+        for separator in ("\r", "\x85", "\u2028"):
+            with self.subTest(separator=repr(separator)):
+                hidden = separator.join(
+                    (
+                        '"0.16.1"',
+                        "@@ -12 +12 @@",
+                        "-    CURRENT_PROJECT_VERSION: 1",
+                        "+    CURRENT_PROJECT_VERSION: 2",
+                    )
+                )
+                base = self.repo.commit({"project.yml": PROJECT})
+                # Bytes, so that no newline translation changes the separator on its way into git.
+                (self.repo.tmp / "project.yml").write_bytes(PROJECT.replace('"0.16.0"', hidden).encode())
+                sha = self.repo.commit({})
+                found, reason = self.repo.find({base})
+                self.assertIsNone(found)
+                self.assertIn(f"no green Test run for {sha}", reason)
+
     def test_an_added_version_line_fails_closed(self):
         self.repo.commit(
             {"project.yml": PROJECT.replace("      base:\n", '      base:\n        MARKETING_VERSION: "9"\n')}
@@ -286,6 +305,16 @@ class VersionOnlyTests(unittest.TestCase):
         ):
             with self.subTest(body=body):
                 self.assertTrue(green_test_gate.version_only(self.HEAD + body))
+
+    def test_rejects_a_hunk_hidden_after_a_non_newline_separator(self):
+        for separator in ("\r", "\x85", "\u2028"):
+            with self.subTest(separator=repr(separator)):
+                body = (
+                    "@@ -9 +9 @@\n-  MARKETING_VERSION: 1\n+  MARKETING_VERSION: 2"
+                    f"{separator}@@ -12 +12 @@{separator}-  CURRENT_PROJECT_VERSION: 1"
+                    f"{separator}+  CURRENT_PROJECT_VERSION: 2\n"
+                )
+                self.assertFalse(green_test_gate.version_only(self.HEAD + body))
 
     def test_rejects(self):
         for diff in (

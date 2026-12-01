@@ -121,7 +121,7 @@ struct RecordingGainTests {
     }
 
     /// The MP3 gap trim cuts only a join of adjacent movements in one recording (spec sz-wgi8.7 (4)). A whole album
-    /// holds one recording for each work, and its tracks without a work tag form one recording for each composer.
+    /// holds one recording for each work. A track without a work tag names no recording, so it joins nothing.
     @Test func onlyAdjacentMovementsOfOneRecordingJoin() {
         func song(_ id: String, work: String?, composer: String = "C") -> Song {
             Song(
@@ -135,7 +135,7 @@ struct RecordingGainTests {
         let album = WorkIndex.Recording(id: "r", album: "Disc", songs: songs, isAlbum: true)
         #expect(album.joinsOneRecording("a1", "a2"))
         #expect(album.joinsOneRecording("a2", "a3"))
-        #expect(album.joinsOneRecording("u1", "u2"))
+        #expect(!album.joinsOneRecording("u1", "u2"))
         #expect(!album.joinsOneRecording("a3", "b1"))
         #expect(!album.joinsOneRecording("b1", "u1"))
         #expect(!album.joinsOneRecording("u2", "v1"))
@@ -145,5 +145,7 @@ struct RecordingGainTests {
         let recording = WorkIndex.Recording(id: "r", album: "Disc", songs: Array(songs.prefix(3)))
         #expect(recording.joinsOneRecording("a1", "a2"))
         #expect(!recording.joinsOneRecording("a3", "a1"))
+        let untagged = WorkIndex.Recording(id: "u", album: "Disc", songs: Array(songs[4...5]))
+        #expect(!untagged.joinsOneRecording("u1", "u2"))
     }
 }

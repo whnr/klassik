@@ -69,16 +69,57 @@ struct ListeningNotesTests {
         #expect(draft.end == nil)
     }
 
-    @Test func endHereMakesASpanAndAnEarlierEndSwaps() {
+    @Test func endHereAfterTheStartMakesAndMovesASpan() {
         var draft = NoteDraft(row: 0, at: 300)
         draft.end(at: 340.4)
         #expect(draft.at == 300 && draft.end == 340)
-        // A scrub back before the start: the end becomes the start.
-        draft.end(at: 250)
-        #expect(draft.at == 250 && draft.end == 300)
-        // An end on the start leaves one moment.
+        draft.end(at: 320)
+        #expect(draft.at == 300 && draft.end == 320)
+    }
+
+    @Test func endHereBeforeTheStartLeavesOneMomentThere() {
+        // From a moment and from a span.
+        for var draft in [NoteDraft(row: 0, at: 300), span(300, 340)] {
+            draft.end(at: 250.7)
+            #expect(draft.at == 250 && draft.end == nil)
+            // The old start is gone, so the next end spans from the new moment.
+            draft.end(at: 260)
+            #expect(draft.at == 250 && draft.end == 260)
+        }
+    }
+
+    @Test func startHereAfterTheEndLeavesOneMomentThere() {
+        // From a moment and from a span.
+        for var draft in [NoteDraft(row: 0, at: 300), span(300, 340)] {
+            draft.start(at: 400.2)
+            #expect(draft.at == 400 && draft.end == nil)
+            // The old end is gone, so a scrub back moves the moment only.
+            draft.start(at: 350)
+            #expect(draft.at == 350 && draft.end == nil)
+        }
+    }
+
+    @Test func endHereOnTheStartSecondLeavesOneMoment() {
+        var draft = span(300, 340)
         draft.end(at: 300.9)
         #expect(draft.at == 300 && draft.end == nil)
+    }
+
+    @Test func startHereOnTheEndSecondLeavesOneMoment() {
+        var draft = span(300, 340)
+        draft.start(at: 340.9)
+        #expect(draft.at == 340 && draft.end == nil)
+    }
+
+    @Test func aNoteWithBothEdgesInOneSecondOpensAsAMoment() {
+        let draft = NoteDraft(row: 0, editing: ListeningNote(movement: 0, at: 10.2, end: 10.8, text: "Horn."))
+        #expect(draft.at == 10 && draft.end == nil)
+    }
+
+    private func span(_ at: Double, _ end: Double) -> NoteDraft {
+        var draft = NoteDraft(row: 0, at: at)
+        draft.end(at: end)
+        return draft
     }
 
     @Test func savedNotesStayInTheDeviceFileOnTheirMovement() throws {
@@ -182,9 +223,8 @@ struct ListeningNotesTests {
         #expect(draft.text == "Brass." && draft.at == 300 && draft.end == 340)
         draft.start(at: 310.8)
         #expect(draft.at == 310 && draft.end == 340)
-        // A start after the end swaps the two.
-        draft.start(at: 400)
-        #expect(draft.at == 340 && draft.end == 400)
+        draft.start(at: 280)
+        #expect(draft.at == 280 && draft.end == 340)
         // A moment moves with "Start here" and becomes a span with "End here".
         var moment = NoteDraft(row: 0, editing: ListeningNote(movement: 0, at: 10, text: "Horn."))
         moment.start(at: 20)

@@ -39,47 +39,48 @@ struct NotePlace: Hashable, Sendable {
 }
 
 /// A note while the listener writes it in the playing row. It starts at the playing time; "End here"
-/// marks a second time. The earlier of the two is the start, so a scrub back still gives a span.
-/// A draft of an existing note starts from that note; "Start here" and "End here" then move its times the
-/// same way, and Save replaces the note.
+/// gives it an end. A draft of an existing note starts from that note; "Start here" and "End here" then
+/// move its times the same way, and Save replaces the note.
 struct NoteDraft: Equatable, Sendable {
     /// The row on the page that the draft belongs to.
     let row: Int
     /// The note that Save replaces. Nil for a new note.
     let editing: UUID?
-    private var start: Double
-    private var mark: Double?
+    private(set) var at: Double
+    /// Nil while the note marks one moment. Always after `at`.
+    private(set) var end: Double?
     var text = ""
 
     init(row: Int, at seconds: Double) {
         self.row = row
         editing = nil
-        start = Self.whole(seconds)
+        at = Self.whole(seconds)
     }
 
     init(row: Int, editing note: ListeningNote) {
         self.row = row
         editing = note.id
-        start = Self.whole(note.at)
-        mark = note.end.map(Self.whole)
+        let start = Self.whole(note.at)
+        at = start
+        end = note.end.map(Self.whole).flatMap { $0 > start ? $0 : nil }
         text = note.text
     }
 
-    var at: Double { min(start, mark ?? start) }
-
-    /// Nil while the note marks one moment.
-    var end: Double? {
-        guard let mark, mark != start else { return nil }
-        return max(start, mark)
-    }
-
+    /// Moves the end to a second. An end on or before the start leaves one moment at that second.
     mutating func end(at seconds: Double) {
-        mark = Self.whole(seconds)
+        let second = Self.whole(seconds)
+        if second > at {
+            end = second
+        } else {
+            at = second
+            end = nil
+        }
     }
 
-    /// Moves the start to a second. A start after the end swaps the two, as a scrub back does for the end.
+    /// Moves the start to a second. A start on or after the end leaves one moment at that second.
     mutating func start(at seconds: Double) {
-        start = Self.whole(seconds)
+        at = Self.whole(seconds)
+        if let end, end <= at { self.end = nil }
     }
 
     /// The row shows whole seconds, so the note keeps the second that the listener saw.

@@ -532,15 +532,6 @@ private struct ChronologyRow: View {
     }
 }
 
-extension View {
-    /// Chart rows need the same work actions as other pages.
-    fileprivate func workActions(_ work: WorkIndex.Work?, order: RecordingOrder) -> some View {
-        itemActions(
-            work.flatMap { work in order.reference(of: work).map { QueueItem(work: work, recording: $0) } },
-            favourite: true, favouriteWork: true)
-    }
-}
-
 /// The pressed row takes the quiet fill, as `.wrow:active` in the specimen.
 private struct ChronologyRowPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

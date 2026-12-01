@@ -679,6 +679,67 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "19k-search-track-match")
     }
 
+    /// A work result and an album result have the long-press menu and the swipes of their list rows.
+    @MainActor
+    func testSearchRowActions() throws {
+        let app = try launchAndConnect(openComposers: false)
+        openPlace(app, "Search")
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("chopin\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "Search does not close the keyboard")
+        let works = app.buttons.matching(identifier: "search-work")
+        let four = expectation(for: NSPredicate(format: "count == 4"), evaluatedWith: works)
+        XCTAssertEqual(XCTWaiter.wait(for: [four], timeout: 10), .completed, "\(works.count) works, not four")
+
+        let work = reveal(works.firstMatch, in: app)
+        work.press(forDuration: 1.2)
+        let queue = menuItem(app, "Play Next")
+        XCTAssertTrue(queue.waitForExistence(timeout: 5), "A long press on a work result shows no menu")
+        XCTAssertTrue(menuItem(app, "Play").exists, "The work menu has no Play")
+        XCTAssertTrue(menuItem(app, "Add to Queue").exists, "The work menu has no Add to Queue")
+        XCTAssertTrue(menuFavourite(app).exists, "The work menu has no favourite")
+        XCTAssertFalse(menuItem(app, "Download").exists, "The work menu offers a download")
+        snap(app, "19l-search-work-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(eventually(timeout: 5) { !queue.exists }, "The work menu stays open")
+
+        let album = reveal(app.buttons.matching(identifier: "search-album").firstMatch, in: app)
+        album.press(forDuration: 1.2)
+        let tags = menuItem(app, "Tags and Grouping")
+        XCTAssertTrue(tags.waitForExistence(timeout: 5), "A long press on an album result shows no menu")
+        for title in ["Play", "Play Next", "Add to Queue", "Download"] {
+            XCTAssertTrue(menuItem(app, title).exists, "The album menu has no \(title)")
+        }
+        XCTAssertTrue(menuFavourite(app).exists, "The album menu has no favourite")
+        snap(app, "19m-search-album-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(eventually(timeout: 5) { !tags.exists }, "The album menu stays open")
+
+        let download = app.buttons["Download"].firstMatch
+        swipePartly(album, from: 0.15, to: 0.65)
+        XCTAssertTrue(download.waitForExistence(timeout: 5), "A swipe right on an album result shows no Download")
+        XCTAssertTrue(app.buttons["favourite-action"].firstMatch.exists, "The album swipe has no favourite")
+        snap(app, "19n-search-album-swipe")
+
+        // The last work stays on screen above the album. Its swipe closes the album swipe. The list can drop the
+        // rows above the screen, so the index counts from the rows that remain.
+        swipePartly(works.element(boundBy: works.count - 1), from: 0.85, to: 0.35)
+        let add = app.buttons["Add to Queue"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "A swipe left on a work result shows no Add to Queue")
+        XCTAssertTrue(app.buttons["Play Next"].firstMatch.exists, "The work swipe has no Play Next")
+        XCTAssertTrue(eventually(timeout: 5) { !download.exists }, "The album swipe stays open")
+        snap(app, "19o-search-work-swipe")
+    }
+
+    /// A drag over half of a row shows its swipe buttons and runs none of them.
+    @MainActor
+    private func swipePartly(_ row: XCUIElement, from: CGFloat, to: CGFloat) {
+        row.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.5)))
+    }
+
     /// A swipe down on the rows of a sheet with a grabber closes it, as on every system sheet.
     @MainActor
     func testSwipeDownClosesTheFilterSheet() throws {
@@ -2517,17 +2578,6 @@ final class PlaybackScreens: ScreensTestCase {
         openAndClose("after a short pull")
     }
 
-    /// The favourite item of an open row menu, found by its identifier or its label. It is the last item, so on a low
-    /// row it can sit under the tab bar: a test reads it and never drags the menu, because a lift selects an item.
-    @MainActor
-    func menuFavourite(_ app: XCUIApplication) -> XCUIElement {
-        let favourite = app.buttons.matching(
-            NSPredicate(format: "identifier == 'favourite-action' OR label IN {'Favourite', 'Unfavourite'}")
-        ).firstMatch
-        _ = favourite.waitForExistence(timeout: 5)
-        return favourite
-    }
-
     /// The items of the open menu run from top to bottom in this order.
     @MainActor
     private func expectOrder(_ app: XCUIApplication, _ titles: [String], _ name: String) {
@@ -3555,6 +3605,17 @@ class ScreensTestCase: XCTestCase {
     @MainActor
     func menuItem(_ app: XCUIApplication, _ title: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", title, title + ",")).firstMatch
+    }
+
+    /// The favourite item of an open row menu, found by its identifier or its label. It is the last item, so on a low
+    /// row it can sit under the tab bar: a test reads it and never drags the menu, because a lift selects an item.
+    @MainActor
+    func menuFavourite(_ app: XCUIApplication) -> XCUIElement {
+        let favourite = app.buttons.matching(
+            NSPredicate(format: "identifier == 'favourite-action' OR label IN {'Favourite', 'Unfavourite'}")
+        ).firstMatch
+        _ = favourite.waitForExistence(timeout: 5)
+        return favourite
     }
 
     /// A tap beside an open menu closes it and reaches nothing below.

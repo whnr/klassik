@@ -361,6 +361,7 @@ private struct SearchResults: View {
                             nickname: results.workNicknames[work.id])
                     }
                     .playingRow(playing?.work.id == work.id)
+                    .workActions(work, order: model.recordingOrder)
                     .accessibilityIdentifier("search-work")
                     .itemSeparator(first: work.id == results.works.first?.id, last: work.id == results.works.last?.id)
                 }
@@ -384,6 +385,7 @@ private struct SearchResults: View {
                         }
                     }
                     .playingRow(playing?.recording.albumKey.map { album.keys.contains($0) } ?? false)
+                    .itemActions(album.item, downloads: true, favouriteAlbum: true)
                     .accessibilityIdentifier("search-album")
                     .itemSeparator(
                         first: album.id == results.albums.first?.id, last: album.id == results.albums.last?.id)

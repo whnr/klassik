@@ -3033,8 +3033,8 @@ final class SettingsScreens: ScreensTestCase {
         snap(app, "08c-settings-top")
         // Flo's groups: Playback, Library, Colour, Advanced settings, About. Each row follows the one before it.
         let order = [
-            "timeline-side", "replaygain", "audio-quality-setting", "scrobbles", "classical-rules", "partial-works",
-            "swipe-actions",
+            "timeline-side", "replaygain", "audio-quality-setting", "scrobbles", "close-mp3-gaps", "classical-rules",
+            "partial-works", "swipe-actions",
             "local-storage", "delete-listening-data", "accent", "player-tint-strength",
             "data-enrichment", "server-connection", "diagnostics", "licences", "source-code",
         ]

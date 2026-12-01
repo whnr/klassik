@@ -14,11 +14,13 @@ tint on the playing row only, one button size, no wrapped word, a field of the r
 the toast directly above the tab bar.
 It checks the player overlay of the player page: its three poses, the tab bar and the pill above it,
 a tap on the cover that opens it, and a tap on another tab that closes it.
+It checks the Favourites list: a sentence that names no empty result type, and hairlines that span only the works.
 It cannot judge looks or Safari.
 """
 
 import functools
 import http.server
+import re
 import sys
 import threading
 from pathlib import Path
@@ -365,6 +367,50 @@ def check_notes(context, base, failures):
     page.close()
 
 
+def check_favourites(context, base, failures):
+    """The sentence counts only types with results. A hairline separates works, from their text to their right edge."""
+    views = (
+        "kind=favourites",
+        "state=favourites",
+        'kind=favourites&conds=[["role:Soprano"]]',
+        "kind=favourites&find=zzzz",
+    )
+    for view in views:
+        for side in ("right", "left"):
+            where = f"favourites {view} {side}"
+            query, _, find = view.partition("&find=")
+            page = context.new_page()
+            page.goto(f"{base}list.html?{query}&side={side}", wait_until="load")
+            page.wait_for_selector(".favorite-group")
+            if find:
+                page.get_by_placeholder("Find by name").fill(find)
+            sentence = page.locator(".conditions").text_content()
+            total, _, counts = sentence.partition(";")[0].partition(" favorites shown")
+            named = [int(n) for n in re.findall(r"(\d+) (?:Composers|Works|Recordings|Albums|Performers)", sentence)]
+            if 0 in named or sum(named) != int(total) or bool(named) != counts.startswith(": "):
+                failures.append(f"{where}: the sentence reads '{sentence}'")
+            if find and named:
+                failures.append(f"{where}: the find text leaves results, so the empty sentence stays unchecked")
+            lines = page.evaluate("""() => [...document.querySelectorAll('.favorite-group .row')].map(row => {
+                const css = getComputedStyle(row, '::before'), box = row.getBoundingClientRect();
+                const main = row.querySelector('.main').getBoundingClientRect();
+                return {
+                    drawn: css.content !== 'none',
+                    second: row.previousElementSibling?.matches('.favorite-work') ?? false,
+                    start: box.left + parseFloat(css.left) - main.left,
+                    end: box.right - parseFloat(css.right) - main.right,
+                };
+            })""")
+            if not find and not any(line["second"] for line in lines) and "conds" not in view:
+                failures.append(f"{where}: no composer has two works, so no hairline is checked")
+            for line in lines:
+                if line["drawn"] != line["second"]:
+                    failures.append(f"{where}: a hairline must separate two works only: {line}")
+                elif line["drawn"] and (abs(line["start"]) > 0.1 or abs(line["end"]) > 0.1):
+                    failures.append(f"{where}: a hairline does not span only the works: {line}")
+            page.close()
+
+
 def main(argv):
     # Imported here so the page selection runs without Playwright installed.
     from playwright.sync_api import sync_playwright
@@ -383,6 +429,9 @@ def main(argv):
         if "work.html" in names:
             print("work capsules", flush=True)
             check_work_capsules(context, base, failures)
+        if "list.html" in names:
+            print("favourites", flush=True)
+            check_favourites(context, base, failures)
         if "notes.html" in names:
             print("notes", flush=True)
             check_notes(context, base, failures)

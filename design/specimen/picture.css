@@ -46,7 +46,7 @@
   color: var(--color-text-primary);
 }
 /* Both lines in paper colour: grey secondary text would need a near-black scrim to reach 4.5:1 on any picture. */
-:root[data-page="person"] .hero .person-head :is(h1, .meta) {
+:root[data-page="person"] .has-pic .hero .person-head :is(h1, .meta) {
   color: #faf3e5;
 }
 :root[data-page="person"] .has-pic .hero + * {

@@ -160,6 +160,15 @@ final class FakeEngine: PlaybackEngine {
         gainStageRequests.append(on)
     }
 
+    /// The trim hook that the session set last. Nil keeps every frame.
+    private(set) var paddingFiles: PaddingFiles?
+    private(set) var paddingTrimRequests: [Bool] = []
+
+    func usePaddingTrim(_ files: PaddingFiles?) {
+        paddingFiles = files
+        paddingTrimRequests.append(files != nil)
+    }
+
     func position(from movement: Int) -> (movement: Int, elapsed: Double)? {
         playing
     }

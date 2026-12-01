@@ -804,6 +804,26 @@ struct PlaybackSessionTests {
         #expect(session.qualityLine == nil)
     }
 
+    /// Close MP3 Gaps is off by default: the engine gets no trim hook, and plays every frame as before.
+    @Test func closeMP3GapsIsOffByDefaultAndFollowsTheSetting() throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let (session, engine) = try makeSession(defaults: defaults)
+        #expect(!session.closesMP3Gaps)
+        #expect(engine.paddingTrimRequests == [false])
+        session.closesMP3Gaps = true
+        #expect(engine.paddingTrimRequests == [false, true])
+        session.play(item("a", movements: 2))
+        // The hook names only complete files on the device; nothing of this queue is there.
+        let hook = try #require(engine.paddingFiles)
+        #expect(hook(item("a", movements: 2).recording.songs[1].playbackTrack) == nil)
+        let (again, relaunched) = try makeSession(defaults: defaults)
+        #expect(again.closesMP3Gaps)
+        #expect(relaunched.paddingTrimRequests == [true])
+        again.closesMP3Gaps = false
+        #expect(relaunched.paddingTrimRequests == [true, false])
+        #expect(relaunched.paddingFiles == nil)
+    }
+
     /// A paused session discards its graph on a ReplayGain change, so the line must drop the old stage reason at once.
     @Test func theQualityLineDropsTheGainStageReasonWhenReplayGainChangesWhilePaused() throws {
         let (session, engine) = try makeSession()

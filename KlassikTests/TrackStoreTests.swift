@@ -63,6 +63,21 @@ struct TrackStoreTests {
         FileManager.default.fileExists(atPath: root.appending(path: "\(folder)/\(id).mp3").path())
     }
 
+    /// The trim of MP3 padding reads only complete files, and a lookup leaves the cache order alone.
+    @Test func aCompleteFileIsFoundWithoutTouchingIt() throws {
+        try write("a", in: "cache", bytes: 100, age: 60)
+        try write("b", in: "support/downloads", bytes: 100)
+        let store = try makeStore()
+        defer { store.clearAll() }
+        let cached = root.appending(path: "cache/a.mp3")
+        let before = try FileManager.default.attributesOfItem(atPath: cached.path(percentEncoded: false))
+        #expect(store.completeFile(song("a").playbackTrack) == cached)
+        #expect(store.completeFile(song("b").playbackTrack) == root.appending(path: "support/downloads/b.mp3"))
+        #expect(store.completeFile(song("c").playbackTrack) == nil)
+        let after = try FileManager.default.attributesOfItem(atPath: cached.path(percentEncoded: false))
+        #expect(after[.modificationDate] as? Date == before[.modificationDate] as? Date)
+    }
+
     @Test func aCachedTrackAlreadyKeptUnderApplicationSupportDoesNotFailWith516() async throws {
         try write("a", in: "cache", bytes: 100)
         try write("a", in: "Application Support/downloads", bytes: 100)

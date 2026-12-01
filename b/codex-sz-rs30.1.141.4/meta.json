@@ -1,7 +1,7 @@
 {
-  "sha": "6e58a4cf8b2c925761c043f9bb7730fb387e0de4",
+  "sha": "b1a2d3d634632812fd8d9b6c30dc321993cb3b29",
   "branch": "codex-sz-rs30.1.141.4",
   "path": "codex-sz-rs30.1.141.4",
-  "subject": "[sz-rs30.1.141.4] Trim MP3 gaps in album order",
-  "ts": 1796113425
+  "subject": "[sz-rs30.1.141.4] Read the trimmed successor once",
+  "ts": 1796115111
 }

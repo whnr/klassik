@@ -14,6 +14,14 @@ _Avoid_: Piece, song
 One part of a work that has its own track, such as the Adagio of a symphony.
 _Avoid_: Track, part
 
+**Movement name**:
+The name of a movement alone, such as "Adagio - Allegro non troppo": no number and no work. A section of a larger movement is a movement of its own; a library that wants "Ib" puts it into the name. Sources: [OpenSubsonic Movement](https://opensubsonic.github.io/docs/responses/movement/), [Picard tag mapping](https://github.com/metabrainz/picard/blob/master/picard/formats/vorbis.py), [MARC 21 field 240 $n/$p](https://www.loc.gov/marc/bibliographic/bd240.html).
+_Avoid_: Movement title, track title
+
+**Movement number**:
+The position of a movement in its work, a separate tag beside the movement name. It is never part of the name.
+_Avoid_: Track number
+
 **Recording**:
 One performance of a work, as the tracks of that work on one album.
 _Avoid_: Performance, version
@@ -49,6 +57,14 @@ _Avoid_: Home, homepage, Browse, Shelf, Stack
 **Row**:
 One section of the Library. The listener picks what it shows and its form: a strip of faces, a strip of covers, or tiles. Klassik names it from its settings. The term belongs to the Library only.
 _Avoid_: Section, shelf, widget
+
+**Library form**:
+How a row draws its items: a strip of faces, a strip of covers, or tiles.
+_Avoid_: Style, layout
+
+**Page form**:
+How a list page draws its items. The listener picks it in Filters where a page offers more than one. Grid: pictures with the name under each, 2 covers or 3 faces across. Rich list: one line with picture, name, facts and count. Compact list: name and count only. Grouped list: a rich head line with its items beneath, as on Favourites.
+_Avoid_: View, layout, nested list
 
 **Best known**:
 An order of composers or performers by how well known they are beyond the library. Klassik never shows the score, and people without data come last. The listener chooses it.

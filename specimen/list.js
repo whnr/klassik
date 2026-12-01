@@ -40,7 +40,7 @@ K.start(async () => {
     ...Library.frameItems("albums").slice(0, 3),
     ...Library.frameItems("performers").slice(0, 4),
   ].map((x) => ({ ...x, fav: true }));
-  const people = (state === "favourites" ? favoriteItems : Library.frameItems(pageKind)).map((x) => ({
+  const people = (pageKind === "favourites" ? favoriteItems : Library.frameItems(pageKind)).map((x) => ({
     ...x,
     recordings: x.recs,
     facts: M.people[x.name] || {},
@@ -177,7 +177,7 @@ K.start(async () => {
           ? (b.heard || 0) - (a.heard || 0) || a.sortName.localeCompare(b.sortName, locale)
           : a.sortName.localeCompare(b.sortName, locale),
     );
-    if (state === "favourites") return renderFavorites(shown);
+    if (pageKind === "favourites") return renderFavorites(shown);
     const groups = new Map();
     for (const p of shown) {
       const key =
@@ -231,7 +231,7 @@ K.start(async () => {
           recordings.some((r) => favoriteWorks.some((w) => w.id === r.favoriteWork && w.fact === x.name))),
     );
     if (heads.length) {
-      const cards = heads.map((c) => {
+      const groups = heads.map((c) => {
         const children = people
           .filter(
             (w) =>
@@ -267,9 +267,9 @@ K.start(async () => {
             ),
           );
         const head = row({ ...c, fav: composers.includes(c) });
-        return el("div", { class: "favorite-card" }, head, ...children);
+        return el("div", { class: "favorite-group" }, head, ...children);
       });
-      const s = K.resultSection("Composers", number(composers.length), cards);
+      const s = K.resultSection("Composers", number(composers.length), groups);
       s.id = "favorites-composers";
       sections.push(s);
     }
@@ -284,17 +284,19 @@ K.start(async () => {
       sections.push(s);
     }
     results.replaceChildren(...sections);
-    summary.replaceChildren(`${number(shown.length)} favorites shown: `);
+    summary.replaceChildren(`${number(shown.length)} favorites shown`);
     const counts = [
       ["composer", "Composers", "favorites-composers"],
       ["work", "Works"],
       ["recording", "Recordings"],
       ["album", "Albums", "favorites-albums"],
       ["performer", "Performers", "favorites-performers"],
-    ];
-    counts.forEach(([type, title, target], i) => {
-      if (i) summary.append(i === counts.length - 1 ? ", and " : ", ");
-      const label = `${number(shown.filter((x) => x.type === type).length)} ${title}`;
+    ]
+      .map(([type, title, target]) => ({ n: shown.filter((x) => x.type === type).length, title, target }))
+      .filter(({ n }) => n);
+    counts.forEach(({ n, title, target }, i) => {
+      summary.append(i ? "; " : ": ");
+      const label = `${number(n)} ${title}`;
       summary.append(
         target && document.getElementById(target)
           ? el(
@@ -379,9 +381,9 @@ K.start(async () => {
     filters.setAttribute("aria-label", `${text("Filters")}${fx.conds.length ? ` (${number(fx.conds.length)})` : ""}`);
     const n = renderResults();
     const order = { az: "name", best: "best known", heard: "last heard" }[sort];
-    if (state !== "favourites")
+    if (pageKind !== "favourites")
       summary.replaceChildren(
-        `${number(n)} ${pageTitle} sorted by ${order}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
+        `${number(n)} ${pageTitle}; sorted by ${order}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
       );
     if (fx.conds.length)
       summary.append(

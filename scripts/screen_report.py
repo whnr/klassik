@@ -126,6 +126,7 @@ SHARDS = {
             "testRecentSearches",
             "testSearch",
             "testSearchFilters",
+            "testSearchRowActions",
             "testSearchSections",
             "testSearchSheetDimming",
             "testSwipeDownClosesTheFilterSheet",

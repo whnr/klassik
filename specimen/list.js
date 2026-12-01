@@ -5,6 +5,8 @@ K.start(async () => {
   const locale = "en";
   const text = (value) => value;
   const number = (value) => value.toLocaleString(locale);
+  const peopleKinds = ["composers", "performers"];
+  const isPerson = (x) => x.type === "composer" || x.type === "performer";
   const resultsCount = (n) =>
     K.count(n, pageKind === "composers" ? "composer" : pageKind === "performers" ? "performer" : "result");
   await Library.load();
@@ -45,11 +47,18 @@ K.start(async () => {
     recordings: x.recs,
     facts: M.people[x.name] || {},
     sortName: sample.sortNames?.[x.name] || [...M.artists.values()].find((a) => a.name === x.name)?.sortName || x.name,
+    href: isPerson(x) ? K.personHref(x.name, { back: pageTitle }) : x.href,
   }));
+  // The people of a random Library row. The review state takes those that the Library draws today.
+  const todayNames = !peopleKinds.includes(pageKind)
+    ? []
+    : state === "today"
+      ? Library.items(Library.make(pageKind, { id: `d-${pageKind}` })).map((x) => x.name)
+      : JSON.parse(K.params.get("today") || "[]");
   const pool = state === "empty" ? [] : people;
   const example = [["genre:Piano"]];
   const long = [[...Filters.index().allTerms.keys()].filter((t) => t.startsWith("composer:")).slice(0, 6)];
-  let query = state === "no-match" ? "zzzz" : state === "keyboard" ? "bach" : "";
+  let query = K.params.get("find") || (state === "no-match" ? "zzzz" : state === "keyboard" ? "bach" : "");
   let sort = K.params.get("sort") || "az";
   let frame = null;
   let level = "settings";
@@ -120,10 +129,30 @@ K.start(async () => {
     results,
   );
 
+  function lifeYears({ born, died }) {
+    return born ? (died ? `${born}–${died}` : `born${K.NB}${born}`) : null;
+  }
+  // The roles that the tags give this name, the role of most recordings first.
+  // A performer role reads as tagged; the app words the other roles, such as Conductor.
+  function taggedRoles(p) {
+    const roles = new Map();
+    for (const r of p.recordings)
+      for (const song of r.songs)
+        for (const c of song.contributors || []) {
+          if (c.artist.name !== p.name || c.role === "composer") continue;
+          const label = c.role === "performer" ? c.subRole : c.role[0].toLocaleUpperCase(locale) + c.role.slice(1);
+          if (!label) continue;
+          const key = label.toLocaleLowerCase(locale);
+          if (!roles.has(key)) roles.set(key, { label, on: new Set() });
+          roles.get(key).on.add(r);
+        }
+    return [...roles.values()].sort((a, b) => b.on.size - a.on.size).map((role) => role.label);
+  }
   function row(p) {
     const favourite = p.fav;
-    const years = [p.facts.born, p.facts.died].filter(Boolean).join("–");
-    const facts = [years, p.fact].filter(Boolean).join(", ");
+    const facts = [lifeYears(p.facts), ...(p.type === "performer" ? taggedRoles(p) : []), p.fact]
+      .filter(Boolean)
+      .join(", ");
     const picture = p.facts.picture?.url;
     return el(
       "a",
@@ -138,16 +167,8 @@ K.start(async () => {
         p.album
           ? K.coverImage(p.album, "face", 250)
           : picture
-            ? el("img", { class: "face", src: picture, alt: "" })
-            : el(
-                "span",
-                { class: "face t-footnote" },
-                p.name
-                  .split(" ")
-                  .map((w) => w[0])
-                  .slice(0, 2)
-                  .join(""),
-              ),
+            ? el("img", { class: "face", src: Library.sized(picture, 250), alt: "", loading: "lazy" })
+            : el("span", { class: "face t-footnote" }, Library.initials(p.name)),
       ),
       el(
         "div",
@@ -178,26 +199,23 @@ K.start(async () => {
           : a.sortName.localeCompare(b.sortName, locale),
     );
     if (pageKind === "favourites") return renderFavorites(shown);
-    const groups = new Map();
-    for (const p of shown) {
+    const todays = todayNames.map((name) => shown.find((p) => p.name === name)).filter(Boolean);
+    const groups = new Map(todays.length ? [[text("Today"), todays]] : []);
+    for (const p of shown.filter((p) => !todays.includes(p))) {
       const key =
-        sort === "best"
-          ? pageTitle
-          : sort === "heard"
-            ? p.heard
-              ? new Date(p.heard).toLocaleDateString(locale, {
-                  month: "long",
-                  year: "numeric",
-                  timeZone: "UTC",
-                })
-              : text("Not heard")
+        sort === "heard"
+          ? p.heard
+            ? new Date(p.heard).toLocaleDateString(locale, { month: "long", year: "numeric", timeZone: "UTC" })
+            : text("Not heard")
+          : todays.length
+            ? text("All others")
             : pageTitle;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(p);
     }
     results.replaceChildren(
       ...(groups.size === 1
-        ? [el("div", { class: "section" }, el("div", { class: "list" }, ...shown.map(row)))]
+        ? [el("div", { class: "section" }, el("div", { class: "list" }, ...[...groups.values()][0].map(row)))]
         : [...groups].map(([title, members]) => section(title, members))),
     );
     if (!shown.length)
@@ -205,11 +223,11 @@ K.start(async () => {
         el(
           "div",
           { class: "empty" },
-          el("p", { class: "t-headline" }, text(pool.length ? "No matches" : "No composers yet")),
+          el("p", { class: "t-headline" }, text(pool.length ? "No matches" : `No ${pageTitle.toLowerCase()} yet`)),
           el(
             "p",
             { class: "t-body secondary" },
-            text(pool.length ? "Change the name or filters." : "Composers in your library appear here."),
+            text(pool.length ? "Change the name or filters." : `${pageTitle} in your library appear here.`),
           ),
         ),
       );
@@ -381,9 +399,10 @@ K.start(async () => {
     filters.setAttribute("aria-label", `${text("Filters")}${fx.conds.length ? ` (${number(fx.conds.length)})` : ""}`);
     const n = renderResults();
     const order = { az: "name", best: "best known", heard: "last heard" }[sort];
+    const noun = n === 1 && peopleKinds.includes(pageKind) ? pageTitle.slice(0, -1) : pageTitle;
     if (pageKind !== "favourites")
       summary.replaceChildren(
-        `${number(n)} ${pageTitle}; sorted by ${order}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
+        `${number(n)}\u00a0${noun}; sorted by ${order}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
       );
     if (fx.conds.length)
       summary.append(
@@ -426,7 +445,17 @@ K.start(async () => {
   document.addEventListener("focusin", resize);
   document.addEventListener("focusout", resize);
   const bar = document.querySelector(".specimen-bar");
-  const states = ["default", "filtered", "empty", "no-match", "keyboard", "long", "accessibility", "favourites"];
+  const states = [
+    "default",
+    "today",
+    "filtered",
+    "empty",
+    "no-match",
+    "keyboard",
+    "long",
+    "accessibility",
+    "favourites",
+  ];
   const select = el(
     "select",
     {

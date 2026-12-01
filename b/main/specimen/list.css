@@ -36,6 +36,11 @@
   display: block;
 }
 
+/* Initials belong to the picture, so they keep its size at every text size. */
+.list-page span.face {
+  font-size: calc(var(--size-coverRow) / 3);
+}
+
 .list-page .t-body .fermata {
   margin-left: var(--space-inGroup);
 }

@@ -2578,17 +2578,6 @@ final class PlaybackScreens: ScreensTestCase {
         openAndClose("after a short pull")
     }
 
-    /// The favourite item of an open row menu, found by its identifier or its label. It is the last item, so on a low
-    /// row it can sit under the tab bar: a test reads it and never drags the menu, because a lift selects an item.
-    @MainActor
-    func menuFavourite(_ app: XCUIApplication) -> XCUIElement {
-        let favourite = app.buttons.matching(
-            NSPredicate(format: "identifier == 'favourite-action' OR label IN {'Favourite', 'Unfavourite'}")
-        ).firstMatch
-        _ = favourite.waitForExistence(timeout: 5)
-        return favourite
-    }
-
     /// The items of the open menu run from top to bottom in this order.
     @MainActor
     private func expectOrder(_ app: XCUIApplication, _ titles: [String], _ name: String) {
@@ -3616,6 +3605,17 @@ class ScreensTestCase: XCTestCase {
     @MainActor
     func menuItem(_ app: XCUIApplication, _ title: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", title, title + ",")).firstMatch
+    }
+
+    /// The favourite item of an open row menu, found by its identifier or its label. It is the last item, so on a low
+    /// row it can sit under the tab bar: a test reads it and never drags the menu, because a lift selects an item.
+    @MainActor
+    func menuFavourite(_ app: XCUIApplication) -> XCUIElement {
+        let favourite = app.buttons.matching(
+            NSPredicate(format: "identifier == 'favourite-action' OR label IN {'Favourite', 'Unfavourite'}")
+        ).firstMatch
+        _ = favourite.waitForExistence(timeout: 5)
+        return favourite
     }
 
     /// A tap beside an open menu closes it and reaches nothing below.

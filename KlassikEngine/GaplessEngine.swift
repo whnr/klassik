@@ -139,6 +139,8 @@ public final class GaplessEngine: PlaybackEngine {
     private var songs: [PlaybackTrack] = []
     /// The last track that this load asked a source for.
     private var requested = -1
+    /// The latest track whose tail the trim cut. The cut suits only the track after it.
+    private var cutTail: Int?
     /// The open of the track after the one that decodes. A join then needs no open inside the last `aheadSeconds`.
     private var opening: (position: Int, id: String, task: Task<PlaybackSource, Error>)?
     private var opener: PlaybackFileSource?
@@ -311,7 +313,7 @@ public final class GaplessEngine: PlaybackEngine {
     }
 
     public func replace(_ songs: [PlaybackTrack]) -> Bool {
-        let fixed = requested + 1
+        let fixed = max(requested + 1, cutTail.map { $0 + 2 } ?? 0)
         guard task != nil, songs.count >= fixed, songs.prefix(fixed).map(\.id) == self.songs.prefix(fixed).map(\.id)
         else { return false }
         self.songs = songs
@@ -369,6 +371,7 @@ public final class GaplessEngine: PlaybackEngine {
         heldFrames = 0
         songs = []
         requested = -1
+        cutTail = nil
         opening?.task.cancel()
         opening = nil
         opener = nil
@@ -735,22 +738,25 @@ public final class GaplessEngine: PlaybackEngine {
         paddingTrim = hooks
     }
 
-    /// The range of the file at `position` without the padding at its joins. A neighbour in another recording or
-    /// not on the device takes no part, so the edge next to it stays. A file that cannot be read keeps every frame.
+    /// The range of the file at `position` without the padding at its joins. A neighbour that the host does not join
+    /// or that is not on the device takes no part, so the edge next to it stays. A file that cannot be read keeps
+    /// every frame.
     private func paddingRange(_ original: Range<Int64>, url: URL, position: Int) async -> Range<Int64> {
         guard let hooks = paddingTrim, songs.indices.contains(position) else { return original }
         let current = songs[position]
         var sources = [(url, current)]
         var own = 0
-        if position > 0, hooks.oneRecording(songs[position - 1], current),
+        if position > 0, hooks.joins(songs[position - 1], current),
             let previous = hooks.files(songs[position - 1])
         {
             sources.insert((previous, songs[position - 1]), at: 0)
             own = 1
         }
-        if position + 1 < songs.count, hooks.oneRecording(current, songs[position + 1]),
+        var successor: PlaybackTrack?
+        if position + 1 < songs.count, hooks.joins(current, songs[position + 1]),
             let next = hooks.files(songs[position + 1])
         {
+            successor = songs[position + 1]
             sources.append((next, songs[position + 1]))
         }
         // A file without a join to cut plays as with the trim off, so it is not read.
@@ -773,7 +779,17 @@ public final class GaplessEngine: PlaybackEngine {
         guard inputs[own].gate == .workaround, trimmed != scanned else { return original }
         let lower = original.lowerBound + (trimmed.lowerBound - scanned.lowerBound)
         let upper = original.upperBound - (scanned.upperBound - trimmed.upperBound)
-        return lower < upper ? lower..<upper : original
+        guard lower < upper else { return original }
+        if upper < original.upperBound {
+            // A load that ended during the scans takes no state from them.
+            guard !Task.isCancelled else { return original }
+            // A queue edit can replace the next track during the scans. The tail then needs a new decision.
+            guard songs.indices.contains(position + 1), songs[position + 1].id == successor?.id else {
+                return await paddingRange(original, url: url, position: position)
+            }
+            cutTail = position
+        }
+        return lower..<upper
     }
 
     private func scheduleFile(_ url: URL, position: Int, offset: Double, generation: Int) async throws -> Bool {

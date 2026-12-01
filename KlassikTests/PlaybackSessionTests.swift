@@ -49,10 +49,11 @@ struct PlaybackSessionTests {
         return (session, engine)
     }
 
-    private func item(_ id: String, movements: Int = 1, gains: [Double?] = []) -> QueueItem {
+    private func item(_ id: String, movements: Int = 1, gains: [Double?] = [], work: String? = nil) -> QueueItem {
         let songs = (0..<movements).map { index in
             Song(
                 id: "\(id)-\(index)", title: "Movement \(index + 1)", duration: 10, suffix: "mp3",
+                works: work.map { [Song.Work(name: $0)] },
                 replayGain: (index < gains.count ? gains[index] : nil).map { Song.ReplayGain(trackGain: $0) })
         }
         let recording = WorkIndex.Recording(id: id, album: id, songs: songs)
@@ -829,14 +830,16 @@ struct PlaybackSessionTests {
     @Test func closeMP3GapsJoinsOnlyAdjacentMovementsOfOneQueuedRecording() throws {
         let (session, engine) = try makeSession()
         session.closesMP3Gaps = true
-        session.play(queue: [item("a", movements: 2), item("b"), item("a", movements: 2)])
+        let a = item("a", movements: 2, work: "A")
+        let b = item("b", work: "B")
+        session.play(queue: [a, b, a])
         let hooks = try #require(engine.paddingTrim)
-        let a = item("a", movements: 2).recording.songs.map(\.playbackTrack)
-        let b = item("b").recording.songs[0].playbackTrack
-        #expect(hooks.oneRecording(a[0], a[1]))
-        #expect(!hooks.oneRecording(a[1], b))
-        #expect(!hooks.oneRecording(b, a[0]))
-        #expect(!hooks.oneRecording(a[1], a[0]))
+        let movements = a.recording.songs.map(\.playbackTrack)
+        let other = b.recording.songs[0].playbackTrack
+        #expect(hooks.oneRecording(movements[0], movements[1]))
+        #expect(!hooks.oneRecording(movements[1], other))
+        #expect(!hooks.oneRecording(other, movements[0]))
+        #expect(!hooks.oneRecording(movements[1], movements[0]))
     }
 
     /// A paused session discards its graph on a ReplayGain change, so the line must drop the old stage reason at once.

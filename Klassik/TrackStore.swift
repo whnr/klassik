@@ -304,6 +304,15 @@ final class TrackStore {
         evict(keeping: transfer.target)
     }
 
+    /// The complete file of a track on the device, or nil. It touches nothing, so a lookup never changes the order
+    /// in which the cache drops files.
+    func completeFile(_ track: PlaybackTrack) -> URL? {
+        guard offline.contains(track.id) else { return nil }
+        let name = Self.fileName(id: track.id, suffix: track.suffix)
+        return [downloadFolder, cacheFolder].map { $0.appending(path: name) }
+            .first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+    }
+
     private func localFile(_ song: Song) -> URL? {
         let name = Self.fileName(song)
         let kept = downloadFolder.appending(path: name)
@@ -671,7 +680,9 @@ final class TrackStore {
         Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
     }
 
-    private static func fileName(_ song: Song) -> String { "\(song.id).\(song.suffix ?? "mp3")" }
+    private static func fileName(_ song: Song) -> String { fileName(id: song.id, suffix: song.suffix) }
+
+    private static func fileName(id: String, suffix: String?) -> String { "\(id).\(suffix ?? "mp3")" }
 }
 
 /// Whether the system background session failed for one download. The rest of that download loads in the app's own

@@ -33,6 +33,9 @@ public enum PlaybackSource: Sendable {
 /// Gets one track: a complete file, or a transfer for a format that can start early.
 public typealias PlaybackFileSource = @MainActor (PlaybackTrack) async throws -> PlaybackSource
 
+/// The complete file of a track on the device, or nil. The trim of MP3 padding reads only such files.
+public typealias PaddingFiles = @MainActor (PlaybackTrack) -> URL?
+
 /// The seam under the playback session: it plays the queue on one timeline.
 /// `GaplessEngine` is the production engine. A test uses a fake engine that reports ends and positions.
 @MainActor
@@ -68,11 +71,15 @@ public protocol PlaybackEngine: AnyObject {
     /// False keeps the gain stage out of the next graph, so nothing scales the samples. The graph that plays keeps
     /// its stage until the host reloads.
     func useGainStage(_ on: Bool)
+    /// A hook cuts the padding at joins of MP3 files without gapless data, at the next scheduled file. Nil plays
+    /// every frame.
+    func usePaddingTrim(_ files: PaddingFiles?)
 }
 
 extension PlaybackEngine {
     public var signalPath: PlaybackSignalPath? { nil }
     public func useGainStage(_ on: Bool) {}
+    public func usePaddingTrim(_ files: PaddingFiles?) {}
 }
 
 /// An engine failure for a format that iOS cannot decode.

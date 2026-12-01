@@ -726,6 +726,49 @@ public final class GaplessEngine: PlaybackEngine {
     /// A host can select a smaller range for an experiment without changing the engine's default metadata path.
     public var fileRange: ((URL, Range<Int64>) -> Range<Int64>)?
 
+    /// Nil leaves every frame of a file. The Lab's `fileRange` wins over it.
+    private var paddingFiles: PaddingFiles?
+    /// The scans of complete files, so that each file is read once.
+    private var paddingInputs: [URL: PaddingTrim.Input] = [:]
+
+    public func usePaddingTrim(_ files: PaddingFiles?) {
+        paddingFiles = files
+    }
+
+    /// The range of the file at `position` without the padding at its joins. A neighbour that is not on the device
+    /// has no scan, so the edge next to it stays. A file that cannot be read keeps every frame.
+    private func paddingRange(_ original: Range<Int64>, url: URL, position: Int) async -> Range<Int64> {
+        guard let files = paddingFiles, songs.indices.contains(position) else { return original }
+        var sources = [(url, songs[position])]
+        var own = 0
+        if position > 0, let previous = files(songs[position - 1]) {
+            sources.insert((previous, songs[position - 1]), at: 0)
+            own = 1
+        }
+        if position + 1 < songs.count, let next = files(songs[position + 1]) {
+            sources.append((next, songs[position + 1]))
+        }
+        var inputs: [PaddingTrim.Input] = []
+        for (file, track) in sources {
+            if let known = paddingInputs[file] {
+                inputs.append(known)
+                continue
+            }
+            let suffix = track.suffix ?? file.pathExtension
+            // Not on the decoder's worker queue: a stream read there may wait for bytes.
+            let scan = Task.detached { try PaddingTrim.inspect(file, suffix: suffix) }
+            guard let input = try? await scan.value else { return original }
+            paddingInputs[file] = input
+            inputs.append(input)
+        }
+        let scanned = inputs[own].range
+        let trimmed = PaddingTrim.ranges(inputs)[own]
+        guard inputs[own].gate == .workaround, trimmed != scanned else { return original }
+        let lower = original.lowerBound + (trimmed.lowerBound - scanned.lowerBound)
+        let upper = original.upperBound - (scanned.upperBound - trimmed.upperBound)
+        return lower < upper ? lower..<upper : original
+    }
+
     private func scheduleFile(_ url: URL, position: Int, offset: Double, generation: Int) async throws -> Bool {
         let file = try AVAudioFile(forReading: url)
         switch try await connect(file.processingFormat, generation: generation) {
@@ -738,7 +781,11 @@ public final class GaplessEngine: PlaybackEngine {
         guard let node else { return false }
         stream = nil
         let original = Self.playableRange(of: file)
-        let proposed = fileRange?(url, original) ?? original
+        var proposed = fileRange?(url, original) ?? original
+        if fileRange == nil, paddingFiles != nil {
+            proposed = await paddingRange(original, url: url, position: position)
+            try check(generation)
+        }
         let playable =
             proposed.lowerBound >= 0 && proposed.upperBound <= file.length && !proposed.isEmpty
             ? proposed : original

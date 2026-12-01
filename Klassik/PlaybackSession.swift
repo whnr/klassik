@@ -111,6 +111,14 @@ final class PlaybackSession {
     /// The quality line of the playing movement, or nil when the setting is off or nothing plays (sz-u8f4).
     private(set) var qualityLine: String?
 
+    /// Cuts the silence at joins of MP3 files without gapless data. Off by default: off plays every frame.
+    var closesMP3Gaps: Bool {
+        didSet {
+            defaults.set(closesMP3Gaps, forKey: Self.closesMP3GapsKey)
+            applyPaddingTrim()
+        }
+    }
+
     var scrobblesEnabled: Bool {
         willSet { savePosition() }
         didSet { defaults.set(scrobblesEnabled, forKey: Self.scrobblesKey) }
@@ -220,6 +228,7 @@ final class PlaybackSession {
     private let gainStage: (any GainStage)?
     private static let levelingKey = "player.volumeLeveling"
     private static let showsAudioQualityKey = "player.showsAudioQuality"
+    private static let closesMP3GapsKey = "player.closesMP3Gaps"
 
     init(
         engine: any PlaybackEngine, store: TrackStore, defaults: UserDefaults = .standard,
@@ -232,9 +241,11 @@ final class PlaybackSession {
         scrobblesEnabled = defaults.object(forKey: Self.scrobblesKey) as? Bool ?? true
         leveling = defaults.string(forKey: Self.levelingKey).flatMap(VolumeLeveling.init) ?? .work
         showsAudioQuality = defaults.bool(forKey: Self.showsAudioQualityKey)
+        closesMP3Gaps = defaults.bool(forKey: Self.closesMP3GapsKey)
         engine.useGainStage(Self.wantsGainStage(leveling, gainStage))
         engine.onEvent = { [weak self] event in self?.engineEvent(event) }
         store.willClearMusic = { [weak self] in self?.musicCleared() }
+        applyPaddingTrim()
         observeAudioSession()
         registerRemoteCommands()
         updateNextCommand()
@@ -603,6 +614,12 @@ final class PlaybackSession {
                 }
             }
         }
+    }
+
+    /// The engine applies the change at the next file that it schedules. A file that plays keeps its frames.
+    private func applyPaddingTrim() {
+        guard closesMP3Gaps else { return engine.usePaddingTrim(nil) }
+        engine.usePaddingTrim { [weak store] track in store?.completeFile(track) }
     }
 
     /// A server failure pauses quietly: the Library shows its cause in the one server status (ADR 0060).

@@ -71,8 +71,10 @@ struct TrackStoreTests {
         defer { store.clearAll() }
         let cached = root.appending(path: "cache/a.mp3")
         let before = try FileManager.default.attributesOfItem(atPath: cached.path(percentEncoded: false))
-        #expect(store.completeFile(song("a").playbackTrack) == cached)
-        #expect(store.completeFile(song("b").playbackTrack) == root.appending(path: "support/downloads/b.mp3"))
+        #expect(store.completeFile(song("a").playbackTrack)?.path() == cached.path())
+        #expect(
+            store.completeFile(song("b").playbackTrack)?.path()
+                == root.appending(path: "support/downloads/b.mp3").path())
         #expect(store.completeFile(song("c").playbackTrack) == nil)
         let after = try FileManager.default.attributesOfItem(atPath: cached.path(percentEncoded: false))
         #expect(after[.modificationDate] as? Date == before[.modificationDate] as? Date)

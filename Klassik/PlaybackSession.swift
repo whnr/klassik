@@ -622,13 +622,19 @@ final class PlaybackSession {
         engine.usePaddingTrim(
             PaddingTrimHooks(
                 files: { [weak store] track in store?.completeFile(track) },
-                oneRecording: { [weak self] tail, head in self?.joinsOneRecording(tail, head) ?? false }))
+                joins: { [weak self] tail, head in self?.trimJoins(tail, head) ?? false }))
     }
 
-    /// Two queue items never join, even when they hold the same recording.
-    private func joinsOneRecording(_ tail: PlaybackTrack, _ head: PlaybackTrack) -> Bool {
+    /// Album order joins tracks across queue items. A shared work joins only inside one queued recording, so two
+    /// performances of one work never join. The engine's list still holds the track of an item that just ended.
+    private func trimJoins(_ tail: PlaybackTrack, _ head: PlaybackTrack) -> Bool {
+        if let first = engineSongs.first(where: { $0.id == tail.id }),
+            let second = engineSongs.first(where: { $0.id == head.id }), first.precedesOnAlbum(second)
+        {
+            return true
+        }
         guard let item else { return false }
-        return ([item] + upNext).contains { $0.recording.joinsOneRecording(tail.id, head.id) }
+        return ([item] + upNext).contains { $0.recording.joins(tail.id, head.id) }
     }
 
     /// A server failure pauses quietly: the Library shows its cause in the one server status (ADR 0060).

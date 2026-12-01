@@ -825,8 +825,8 @@ struct PlaybackSessionTests {
         #expect(relaunched.paddingTrim == nil)
     }
 
-    /// Spec sz-wgi8.7 (4): the trim joins only adjacent movements of one recording, never two queue items, even
-    /// when the same recording plays twice.
+    /// Movements without track numbers join only by their work, inside one queue item, even when the same
+    /// recording plays twice.
     @Test func closeMP3GapsJoinsOnlyAdjacentMovementsOfOneQueuedRecording() throws {
         let (session, engine) = try makeSession()
         session.closesMP3Gaps = true
@@ -836,10 +836,70 @@ struct PlaybackSessionTests {
         let hooks = try #require(engine.paddingTrim)
         let movements = a.recording.songs.map(\.playbackTrack)
         let other = b.recording.songs[0].playbackTrack
-        #expect(hooks.oneRecording(movements[0], movements[1]))
-        #expect(!hooks.oneRecording(movements[1], other))
-        #expect(!hooks.oneRecording(other, movements[0]))
-        #expect(!hooks.oneRecording(movements[1], movements[0]))
+        #expect(hooks.joins(movements[0], movements[1]))
+        #expect(!hooks.joins(movements[1], other))
+        #expect(!hooks.joins(other, movements[0]))
+        #expect(!hooks.joins(movements[1], movements[0]))
+    }
+
+    private func track(_ id: String, album: String = "d", disc: Int? = 1, number: Int?) -> Song {
+        Song(id: id, title: id, albumId: album, track: number, discNumber: disc, duration: 10, suffix: "mp3")
+    }
+
+    /// Whether the session lets the trim cut the join of two tracks that play from two queue items.
+    private func joinsAcrossItems(_ first: Song, _ second: Song) throws -> Bool {
+        let (session, engine) = try makeSession()
+        session.closesMP3Gaps = true
+        session.play(queue: [queued(first), queued(second)])
+        return try #require(engine.paddingTrim).joins(first.playbackTrack, second.playbackTrack)
+    }
+
+    private func queued(_ song: Song) -> QueueItem {
+        let recording = WorkIndex.Recording(id: song.id, album: "Disc", songs: [song])
+        let work = WorkIndex.Work(
+            id: song.id, title: song.title, composer: "Fixture", isTagged: false, recordings: [recording])
+        return QueueItem(work: work, recording: recording)
+    }
+
+    @Test func closeMP3GapsJoinsSuccessiveAlbumTracks() throws {
+        #expect(try joinsAcrossItems(track("a", number: 3), track("b", number: 4)))
+        #expect(try joinsAcrossItems(track("a", disc: nil, number: 3), track("b", disc: nil, number: 4)))
+    }
+
+    @Test func closeMP3GapsKeepsTheGapBetweenTracksOutOfAlbumOrder() throws {
+        let first = track("a", number: 3)
+        #expect(try !joinsAcrossItems(first, track("b", disc: 2, number: 4)))
+        #expect(try !joinsAcrossItems(first, track("b", disc: nil, number: 4)))
+        #expect(try !joinsAcrossItems(first, track("b", album: "e", number: 4)))
+        #expect(try !joinsAcrossItems(first, track("b", number: 5)))
+        #expect(try !joinsAcrossItems(first, track("b", number: 3)))
+        #expect(try !joinsAcrossItems(first, track("b", number: 2)))
+        #expect(try !joinsAcrossItems(first, track("b", number: nil)))
+        #expect(try !joinsAcrossItems(track("a", number: nil), track("b", number: 4)))
+        #expect(try !joinsAcrossItems(track("a", number: nil), track("b", number: nil)))
+    }
+
+    @Test func closeMP3GapsJoinsOnlyTheTwoAlbumTracksThatBorderEachOtherInAQueue() throws {
+        let (session, engine) = try makeSession()
+        session.closesMP3Gaps = true
+        let songs = [
+            track("x", album: "x", number: 2), track("a", number: 3), track("b", number: 4),
+            track("y", album: "y", number: 5),
+        ]
+        session.play(queue: songs.map { queued($0) })
+        let hooks = try #require(engine.paddingTrim)
+        let tracks = songs.map(\.playbackTrack)
+        #expect(zip(tracks, tracks.dropFirst()).map { hooks.joins($0, $1) } == [false, true, false])
+    }
+
+    @Test func closeMP3GapsJoinsASuccessiveTrackThatTheQueueGainsLater() throws {
+        let (session, engine) = try makeSession()
+        session.closesMP3Gaps = true
+        let first = track("a", number: 3)
+        let second = track("b", number: 4)
+        session.play(queued(first))
+        session.addToQueue(queued(second))
+        #expect(try #require(engine.paddingTrim).joins(first.playbackTrack, second.playbackTrack))
     }
 
     /// A paused session discards its graph on a ReplayGain change, so the line must drop the old stage reason at once.

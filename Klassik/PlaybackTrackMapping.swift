@@ -28,13 +28,31 @@ extension WorkIndex.Recording {
         song.works?.first == nil ? "" : WorkIndex.workKey(song)
     }
 
-    /// True when the track `head` directly follows the track `tail` in one recording. Both tracks must name the
-    /// same work: missing metadata proves no recording, and the MP3 gap trim cuts no other join (sz-wgi8.7).
-    func joinsOneRecording(_ tail: String, _ head: String) -> Bool {
+    /// True when the track `head` directly follows the track `tail` in this recording and the two belong together:
+    /// both name one work, or their numbers follow each other on a whole album. A server can give one album several
+    /// IDs, so a whole album vouches for the album itself. Missing metadata proves nothing.
+    func joins(_ tail: String, _ head: String) -> Bool {
         zip(songs, songs.dropFirst()).contains { first, second in
-            first.id == tail && second.id == head && first.works?.first != nil && second.works?.first != nil
-                && WorkIndex.workKey(first) == WorkIndex.workKey(second)
+            first.id == tail && second.id == head
+                && (first.sharesWorkTag(with: second) || isAlbum && first.isNumberedBefore(second))
         }
+    }
+}
+
+extension Song {
+    /// True when `next` is the following track of the same disc of the same album.
+    func precedesOnAlbum(_ next: Song) -> Bool {
+        albumKey == next.albumKey && isNumberedBefore(next)
+    }
+
+    /// True when the track number of `next` follows this one on the same disc number.
+    fileprivate func isNumberedBefore(_ next: Song) -> Bool {
+        guard discNumber == next.discNumber, let track, let following = next.track else { return false }
+        return following == track + 1
+    }
+
+    fileprivate func sharesWorkTag(with other: Song) -> Bool {
+        works?.first != nil && other.works?.first != nil && WorkIndex.workKey(self) == WorkIndex.workKey(other)
     }
 }
 

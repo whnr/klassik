@@ -752,12 +752,10 @@ public final class GaplessEngine: PlaybackEngine {
             sources.insert((previous, songs[position - 1]), at: 0)
             own = 1
         }
-        var successor: PlaybackTrack?
-        if position + 1 < songs.count, hooks.joins(current, songs[position + 1]),
-            let next = hooks.files(songs[position + 1])
-        {
-            successor = songs[position + 1]
-            sources.append((next, songs[position + 1]))
+        // Read once: the check after the scans compares the queue with the track that the cut was decided for.
+        let successor = songs.indices.contains(position + 1) ? songs[position + 1] : nil
+        if let successor, hooks.joins(current, successor), let next = hooks.files(successor) {
+            sources.append((next, successor))
         }
         // A file without a join to cut plays as with the trim off, so it is not read.
         guard sources.count > 1 else { return original }

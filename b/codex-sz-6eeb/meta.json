@@ -1,7 +1,7 @@
 {
-  "sha": "240ad6ab812b3a7a6d4a9817f9125a8835f0867c",
+  "sha": "65a86fa6d62513b43b5443134cff18e93c29c100",
   "branch": "codex-sz-6eeb",
   "path": "codex-sz-6eeb",
-  "subject": "[sz-6eeb] Hyphenate page and role names",
-  "ts": 1796198397
+  "subject": "[sz-6eeb] Preserve links beside name punctuation",
+  "ts": 1796198756
 }

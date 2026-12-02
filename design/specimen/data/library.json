@@ -1,5 +1,5 @@
 {
-  "about": "Invented sample data for the Library tab: favourites, the day an album was added, the day a recording was heard, the Best known value of some people and the number of playlists. The server and the listener store hold the real values. A person without a known value has no data and sorts last.",
+  "about": "Invented sample data for the Library tab: favourites, the day an album was added, the day a recording was heard, the Best known value of some people and the number of playlists. The server and the listener store hold the real values. A person without a known value has no data and sorts last. The contributors entries add invented role tags to an album, so that one composer also conducts.",
   "favourites": [
     "composer:Frédéric Chopin",
     "composer:Johann Sebastian Bach",
@@ -255,5 +255,13 @@
     "Wolfgang Amadeus Mozart": "Mozart, Wolfgang Amadeus",
     "Wolfgang Meyer": "Meyer, Wolfgang",
     "Yundi Li": "Li, Yundi"
-  }
+  },
+  "contributors": [
+    {
+      "album": "5O0al6zDyMVBaEiXnXVwnl",
+      "id": "3yxB8I8NDvz8SlGQ1V4mnA",
+      "name": "Hans Zender",
+      "role": "conductor"
+    }
+  ]
 }

@@ -87,6 +87,15 @@
 
   const load = async () => {
     sample = await fetch("data/library.json").then((r) => r.json());
+    // Invented tags give one composer a second role, so the pages can show Composer among a performer's roles.
+    for (const c of sample.contributors || []) {
+      const album = M.albums.get(c.album);
+      if (!album || album.song.some((s) => s.contributors?.some((x) => x.artist.id === c.id && x.role === c.role)))
+        continue;
+      const tag = { role: c.role, ...(c.subRole ? { subRole: c.subRole } : {}), artist: { id: c.id, name: c.name } };
+      for (const song of album.song) song.contributors = [...(song.contributors || []), tag];
+      for (const r of album.recordings) r.performers = K.performersOf(r.songs, album);
+    }
   };
 
   const make = (kind, extra = {}) => ({
@@ -219,7 +228,7 @@
     const byPerson = new Map();
     for (const r of M.recordings.values()) {
       for (const p of r.performers) {
-        if (!p.name || M.composers.has(p.name)) continue;
+        if (!p.name) continue;
         if (!byPerson.has(p.name)) byPerson.set(p.name, []);
         byPerson.get(p.name).push(r);
       }
@@ -238,7 +247,7 @@
       // Sample data. The server has no such value; the app derives it from Wikidata sitelinks and page views.
       known: sample.known[name] ?? null,
     });
-    // A composer is listed through a work. Missing person data never hides one.
+    // A composer is listed through a work. Missing person data never hides one. A composer who performs is a performer too.
     const composers = [...M.composers.values()]
       .filter((c) => c.works.size)
       .map((c) =>
@@ -249,9 +258,9 @@
           [...c.works].flatMap((w) => w.recordings),
         ),
       );
-    const performers = [...byPerson]
-      .filter(([name]) => M.people[name]?.kind !== "composer")
-      .map(([name, recs]) => person(name, "performer", K.count(recs.length, "recording"), recs));
+    const performers = [...byPerson].map(([name, recs]) =>
+      person(name, "performer", K.count(recs.length, "recording"), recs),
+    );
     const roles = new Set();
     for (const r of M.recordings.values()) for (const p of r.performers) roles.add(p.subRole || p.role);
     const genres = new Set();

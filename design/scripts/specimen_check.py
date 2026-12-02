@@ -15,8 +15,9 @@ the toast directly above the tab bar.
 It checks the player overlay of the player page: its three poses, the tab bar and the pill above it,
 a tap on the cover that opens it, and a tap on another tab that closes it.
 It checks the Favourites list: a sentence that names no empty result type, and hairlines that span only the works.
-It checks the Composers and Performers lists: the sections of each sort, Today from a random Library row, facts without
-a gap for a missing one, names and initials that fit at the largest text size, and the person page behind a line.
+It checks the Composers and Performers lists: one flat list for each sort, Today from a random Library row, facts
+without a gap for a missing one, Composer among the roles of a performer, the three forms, names and initials that fit
+at the largest text size, and the person page behind a line.
 It cannot judge looks or Safari.
 """
 
@@ -59,6 +60,10 @@ PAGES = (
     "list.html?kind=performers&sort=heard",
     "list.html?kind=performers&state=today",
     "list.html?kind=performers&find=orchestra&size=AX5",
+    "list.html?kind=composers&form=compact",
+    "list.html?kind=composers&form=grid",
+    "list.html?kind=performers&form=compact&state=today",
+    "list.html?kind=performers&form=grid&state=today&size=AX5",
     "list.html?state=empty",
     "list.html?state=no-match",
     "list.html?state=keyboard",
@@ -70,6 +75,7 @@ PAGES = (
     "list.html?sheet=filter&size=AX3",
     "list.html?sheet=filter&size=AX5",
     "list.html?sheet=sort",
+    "list.html?sheet=form",
     "search.html?filters=example",
     "search.html?filters=example&size=AX5",
     "person.html?name=Ludwig%20van%20Beethoven",
@@ -433,7 +439,20 @@ PEOPLE = """() => ({
         .filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1)
         .map(e => e.textContent),
 })"""
-MONTH = re.compile(r"(January|February|March|April|May|June|July|August|September|October|November|December) \d{4}")
+FORM = """() => ({
+    heads: [...document.querySelectorAll('.section-head.fold > span:first-child')].map(e => e.textContent),
+    lines: [...document.querySelectorAll('.scroll .row.compact, .scroll .cell')].map(e => ({
+        label: e.getAttribute('aria-label'),
+        text: e.textContent,
+        faces: e.querySelectorAll('.face').length,
+        rows: new Set([...e.parentElement.children].map(c => Math.round(c.getBoundingClientRect().top))).size,
+        cells: e.parentElement.children.length,
+    })),
+    rich: document.querySelectorAll('.scroll .row:not(.compact)').length,
+    wide: [...document.querySelectorAll('.scroll .row, .scroll .cell, .scroll .cell .name, .scroll span.face')]
+        .filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1)
+        .map(e => e.textContent),
+})"""
 
 
 def check_people(context, base, failures):
@@ -466,15 +485,43 @@ def check_people(context, base, failures):
                 heads = shown["heads"]
                 if today and heads[:1] != ["Today"]:
                     failures.append(f"{where}: Today must lead: {heads}")
-                rest = heads[1:] if today else heads
-                if sort == "heard":
-                    months = [h for h in rest if h != "Not heard"]
-                    if len(months) < 2 or rest != [*months, "Not heard"] or not all(map(MONTH.fullmatch, months)):
-                        failures.append(f"{where}: month sections expected: {heads}")
-                elif rest != (["All others"] if today else []):
-                    failures.append(f"{where}: this sort has no sections of its own: {heads}")
+                # Every sort is one flat list: only Today splits the page.
+                if heads != (["Today", "All others"] if today else []):
+                    failures.append(f"{where}: one flat list expected, with Today and All others only: {heads}")
                 if today and len(shown["sections"][0]) != 9:
                     failures.append(f"{where}: Today holds as many people as the row: {len(shown['sections'][0])}")
+        if kind == "performers":
+            # Composer is a role: a performer who also composes shows it among the roles.
+            roles = [row["facts"] for section in read("")["sections"] for row in section]
+            if not any(re.search(r"(^|, )Composer(, |$)", line) for line in roles):
+                failures.append(f"{kind}: no performer line shows the role Composer")
+        for form in ("compact", "grid"):
+            for today in (False, True):
+                where = f"{kind} {form}{' today' if today else ''}"
+                page.goto(f"{base}list.html?kind={kind}&form={form}" + ("&state=today" if today else ""))
+                page.wait_for_selector(".scroll .row.compact, .scroll .cell")
+                shown = page.evaluate(FORM)
+                lines = shown["lines"]
+                if shown["rich"] or not lines or len({line["label"] for line in lines}) != len(lines):
+                    failures.append(f"{where}: each person must show once, in this form only")
+                if shown["heads"] != (["Today", "All others"] if today else []):
+                    failures.append(
+                        f"{where}: one flat list expected, with Today and All others only: {shown['heads']}"
+                    )
+                if form == "compact" and any(
+                    line["faces"] or not re.search(r"\d+\xa0\w+$", line["text"]) for line in lines
+                ):
+                    failures.append(f"{where}: a compact line holds the name and the count only")
+                # Three faces across: a grid of n faces takes n / 3 lines, rounded up.
+                if form == "grid" and any(
+                    line["faces"] != 1 or line["rows"] != -(-line["cells"] // 3) for line in lines
+                ):
+                    failures.append(f"{where}: a grid shows one face per name, three across")
+            page.goto(f"{base}list.html?kind={kind}&form={form}&state=today&size=AX5")
+            page.wait_for_selector(".scroll .row.compact, .scroll .cell")
+            wide = page.evaluate(FORM)["wide"]
+            if wide:
+                failures.append(f"{kind} {form} AX5: text leaves its box: {wide[:3]}")
         # The title of a random Library row carries the row's people; a link tile carries none.
         page.goto(f"{base}library.html?rows={kind},links", wait_until="load")
         page.wait_for_selector(".lib-card")

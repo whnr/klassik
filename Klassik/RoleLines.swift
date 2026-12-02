@@ -13,6 +13,8 @@ struct RoleLines: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.paletteOverrides) private var overrides
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.legibilityWeight) private var legibilityWeight
+    @State private var width: CGFloat = .infinity
 
     /// `style` sets the size of label and names. The explicit fonts here ignore a `typeStyle` of the caller.
     init(
@@ -33,6 +35,11 @@ struct RoleLines: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, entry in
                     self.line(entry.1, of: entry.0)
                 }
+            }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: {
+                width = $0
             }
             // A text link draws in the tint of its view.
             .tint(tint)
@@ -70,8 +77,10 @@ struct RoleLines: View {
     }
 
     private func names(_ row: Roles.Line.Row, of line: Roles.Line) -> Text {
+        let font = UIFont.systemFont(ofSize: size, weight: legibilityWeight == .bold ? .semibold : .regular)
         let linked = LinkedNames.text(
-            row.text, names: line.names, link: { link(line, $0) }, tint: tint, underline: contrast == .increased)
+            row.text, names: line.names, link: { link(line, $0) }, tint: tint, underline: contrast == .increased,
+            soften: { Hyphenation.soften($0, locale: Localization.shared.locale, width: width, font: font) })
         return Text(linked).font(style.font(size: size))
     }
 }
@@ -80,18 +89,24 @@ struct RoleLines: View {
 /// colour.
 enum LinkedNames {
     static func text(
-        _ text: String, names: [String], link: (String) -> Page?, tint: Color, underline: Bool
+        _ text: String, names: [String], link: (String) -> Page?, tint: Color, underline: Bool,
+        soften: (String) -> String = { $0 }
     ) -> AttributedString {
-        var result = AttributedString(text)
-        var start = result.startIndex
+        var result = AttributedString()
+        var start = text.startIndex
         for name in names {
-            guard let range = result[start...].range(of: name) else { continue }
+            guard let range = text[start...].range(of: name) else { continue }
+            result += AttributedString(String(text[start..<range.lowerBound]))
+            var shown = AttributedString(soften(name))
+            if let page = link(name), let url = PageLink.url(page) {
+                shown.link = url
+                shown.foregroundColor = tint
+                if underline { shown.underlineStyle = Text.LineStyle.single }
+            }
+            result += shown
             start = range.upperBound
-            guard let page = link(name), let url = PageLink.url(page) else { continue }
-            result[range].link = url
-            result[range].foregroundColor = tint
-            if underline { result[range].underlineStyle = Text.LineStyle.single }
         }
+        result += AttributedString(String(text[start...]))
         return result
     }
 }

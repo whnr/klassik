@@ -337,6 +337,7 @@ struct PersonHero: View {
     /// The right edge of the longest text line in the hero. Blur and scrim end beside it.
     @State private var textRight: CGFloat?
     @ScaledMetric(space: .inGroup) private var gap: CGFloat
+    @ScaledMetric(relativeTo: .title) private var nameSize = TypeStyle.pageTitle.size
 
     /// The picture runs under the bars and keeps the specimen's proportion: 118% of the width, at most 470 pt.
     /// The fade over the name and the room above it set the least height.
@@ -422,7 +423,7 @@ struct PersonHero: View {
         VStack(alignment: .leading, spacing: gap) {
             if showsFavourite {
                 FavouriteTitle(
-                    title: name, isSet: model.recordingOrder.isFavourite(person: name),
+                    title: shownName, isSet: model.recordingOrder.isFavourite(person: name),
                     action: { model.recordingOrder.toggleAtOnce(person: name) }, textIdentifier: "\(kind)-title",
                     ink: portrait == nil ? Palette.textPrimary.color : paper, minimumHeight: nil
                 )
@@ -430,7 +431,7 @@ struct PersonHero: View {
                 .environment(\.colorScheme, portrait == nil ? scheme : .dark)
                 .accessibilityIdentifier("favourite-\(kind)")
             } else {
-                Text(name)
+                Text(shownName)
                     .typeStyle(Layout.pageTitle)
                     .foregroundStyle(portrait == nil ? Palette.textPrimary.color : paper)
             }
@@ -441,6 +442,15 @@ struct PersonHero: View {
                     .accessibilityIdentifier("\(kind)-description")
             }
         }
+    }
+
+    private var shownName: String {
+        let edges = Layout.edges(side: side, timeline: model.showsTimeline)
+        let font =
+            TypeStyle.pageTitle.face.flatMap { UIFont(name: $0, size: nameSize) }
+            ?? .systemFont(ofSize: nameSize, weight: .medium)
+        return Hyphenation.soften(
+            name, locale: Localization.shared.locale, width: width - edges.leading - edges.trailing, font: font)
     }
 
     private var screen: PortraitSize.Screen {

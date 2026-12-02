@@ -1,9 +1,15 @@
 import UIKit
 
-/// SwiftUI `Text` has no hyphenation switch. A soft hyphen marks where the system dictionary allows a break; the
-/// line breaker uses it only at a line end.
+/// SwiftUI `Text` has no hyphenation switch. Soft hyphens mark permitted syllable breaks and appear only at line ends.
 enum Hyphenation {
     private static let soft = "\u{00AD}"
+    /// Tagged names can belong to another language. The bundle supplies the dictionaries without overriding the app language.
+    private static let nameLocales = AppLanguage.available().map { Locale(identifier: $0.rawValue) }
+    /// The system dictionary omits these transliterations. These offsets mark syllables, never arbitrary letters.
+    private static let personBreaks = [
+        "shostakovich": [4, 6, 8],
+        "shostakovic": [4, 6, 8],
+    ]
     /// A letter outside the alphabetic scripts that hyphenate. Text in such a script takes no hyphen. `Common` holds
     /// letters that these scripts share, such as the apostrophe letter of a transliteration.
     private static let otherLetter =
@@ -32,11 +38,19 @@ enum Hyphenation {
             .joined(separator: " ")
     }
 
-    /// A word that is wider than a line, with every break of the dictionary. The line breaker breaks a part that is
-    /// still too wide between two letters, and draws no hyphen there.
+    /// Only words wider than a line need syllable breaks. The system dictionary does not cover every person name.
     private static func soften(word: String, locale: Locale) -> String {
         guard word.range(of: otherLetter, options: .regularExpression) == nil else { return word }
-        return dictionaryParts(of: word, locale: locale).joined(separator: soft)
+        let locales = [locale] + nameLocales.filter { $0.language.languageCode != locale.language.languageCode }
+        let parts = locales.lazy.map { dictionaryParts(of: word, locale: $0) }.first { $0.count > 1 } ?? [word]
+        guard parts.count == 1, let breaks = personBreaks[word.lowercased()] else {
+            return parts.joined(separator: soft)
+        }
+        var result = word
+        for offset in breaks.reversed() {
+            result.insert(contentsOf: soft, at: result.index(result.startIndex, offsetBy: offset))
+        }
+        return result
     }
 
     /// The word, cut at each place where the language allows a break.

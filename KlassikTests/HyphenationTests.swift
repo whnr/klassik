@@ -1,3 +1,4 @@
+import CoreText
 import Testing
 import UIKit
 
@@ -40,9 +41,25 @@ struct HyphenationTests {
         #expect(parts.joined() == word)
     }
 
-    @Test func aWideWordWithoutADictionaryBreakGetsNoHyphen() {
-        let name = Hyphenation.soften("Shostakovich", locale: Self.english) { $0.count <= 3 }
-        #expect(name == "Shostakovich")
+    @Test(arguments: ["Shostakovich", "Shostakovic", "SHOSTAKOVICH"])
+    func anUncoveredPersonNameBreaksAtSyllables(word: String) {
+        let name = Hyphenation.soften(word, locale: Self.english) { $0.count <= 8 }
+        #expect(name.contains(Self.soft))
+        #expect(Self.plain(name) == word)
+        let breaks = name.components(separatedBy: Self.soft).dropLast()
+        var offset = 0
+        for part in breaks {
+            offset += part.count
+            #expect([4, 6, 8].contains(offset))
+        }
+        #expect(Hyphenation.soften(word, locale: Self.english) { _ in true } == word)
+    }
+
+    @Test func aPersonNameCanUseAnotherBundledDictionary() {
+        let name = Hyphenation.soften("Felix Mendelssohn", locale: Self.english) { $0.count <= 8 }
+        #expect(name.hasPrefix("Felix "))
+        #expect(name.contains(Self.soft))
+        #expect(Self.plain(name) == "Felix Mendelssohn")
     }
 
     @Test func aPartWiderThanALineKeepsEveryDictionaryBreak() {
@@ -68,7 +85,9 @@ struct HyphenationTests {
     }
 
     /// Up to the largest standard size, each dictionary part of these words is narrower than a card.
-    @Test(arguments: [("de", "Staatskapelle"), ("en", "Philharmonic")])
+    @Test(arguments: [
+        ("de", "Staatskapelle"), ("en", "Philharmonic"), ("en", "Shostakovich"), ("en", "Mendelssohn"),
+    ])
     func everyPieceOfABrokenWordFitsTheCard(language: String, word: String) {
         let sizes: [UIContentSizeCategory] = [
             .extraSmall, .small, .medium, .large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge,
@@ -88,6 +107,29 @@ struct HyphenationTests {
                         #expect(pieceWidth <= width, "\(piece), \(size.rawValue), \(width) pt")
                     }
                 }
+            }
+        }
+    }
+
+    @Test(arguments: ["Dimitri Shostakovich", "Felix Mendelssohn"])
+    func aPersonNameHasNoBareLetterBreakInACard(person: String) {
+        for width in [Layout.libraryFaceCard, Layout.libraryMixedCard, Layout.libraryCoverCard] {
+            let font = Self.nameFont(.large)
+            let name = Hyphenation.soften(person, locale: Self.english, width: width, font: font)
+            let text = name as NSString
+            let typesetter = CTTypesetterCreateWithAttributedString(
+                NSAttributedString(string: name, attributes: [.font: font]))
+            var start = 0
+            while start < text.length {
+                let count = CTTypesetterSuggestLineBreak(typesetter, start, Double(width))
+                #expect(count > 0)
+                guard count > 0 else { break }
+                let end = start + count
+                if end < text.length {
+                    let last = text.substring(with: NSRange(location: end - 1, length: 1))
+                    #expect(last == " " || last == "-" || last == Self.soft, "Bare break in \(name) at \(end)")
+                }
+                start = end
             }
         }
     }

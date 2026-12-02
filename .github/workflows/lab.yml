@@ -65,7 +65,7 @@ jobs:
       - name: Remove unavailable runner simulators
         run: xcrun simctl delete unavailable
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: scripts/install-xcodegen.sh
       - name: Generate project
         run: xcodegen generate
       - name: Build and run the Lab tests

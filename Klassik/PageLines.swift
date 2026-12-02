@@ -156,7 +156,6 @@ struct PageLines: View {
             }
             .buttonStyle(.plain)
             .disabled(openValue == nil)
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel(line.name)
             .accessibilityValue(accessibilityValue(line))
             .accessibilityIdentifier("page-line")

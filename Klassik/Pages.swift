@@ -131,7 +131,6 @@ struct PersonPageLink<Label: View>: View {
         .buttonStyle(.plain)
         if let accessibility {
             button
-                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(accessibility.label)
                 .accessibilityValue(accessibility.value)
                 .accessibilityIdentifier(accessibility.identifier)

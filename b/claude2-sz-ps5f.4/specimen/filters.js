@@ -14,15 +14,6 @@ window.Filters = (() => {
     role: "Roles",
   };
   const ONE = { genre: "Genre", composer: "Composer", conductor: "Conductor", performer: "Performer", role: "Role" };
-  // The Roles scope holds subRoles only. A library may tag none, and then the scope says so.
-  const EMPTY = {
-    composer: "No recording names a composer.",
-    conductor: "No recording names a conductor.",
-    genre: "No recording carries a genre.",
-    performer: "No recording names a performer.",
-    role: "No recording tags the role of a performer.",
-  };
-
   // ---------- Matching: diacritics fold away; "Op. 67" meets "op67", "K. 626" meets "KV 626". ----------
   const fold = (s) =>
     (s || "")
@@ -244,14 +235,15 @@ window.Filters = (() => {
         }))
         .filter((x) => x.n > 0 || x.at >= 0)
         .sort((x, y) => Number(y.at >= 0) - Number(x.at >= 0) || y.n - x.n || label(x.t).localeCompare(label(y.t)));
-      // A library whose tags hold no term of the kind says so; the scope stays, so the scopes never move.
-      const none = ![...allTerms.keys()].some((t) => kindOf(t) === fx.kind);
+      // The Roles scope holds subRoles only. A library may tag none; the scope says so and stays, so the scopes
+      // never move. Another kind can be empty because the picker hides a term, so it makes no claim about the library.
+      const untagged = fx.kind === "role" && ![...allTerms.keys()].some((t) => kindOf(t) === "role");
       if (!list.length)
         return [
           el(
             "div",
             { class: "row t-subheadline secondary" },
-            text(none ? EMPTY[fx.kind] : "No term of this kind is left."),
+            text(untagged ? "No recording tags the role of a performer." : "No term of this kind is left."),
           ),
         ];
       // A pick clears the narrowing text, so the next term can be typed at once.

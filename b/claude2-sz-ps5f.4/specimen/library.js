@@ -3,6 +3,10 @@
 // An empty row hides on the tab.
 
 (() => {
+  // The Library, its list pages and the Roles page show the real lyricists and arranger of four works, which the
+  // sample library leaves untagged. One default for all of them keeps each tile and line equal to the page it opens.
+  if (!K.params.has("library")) K.params.set("library", "tagged");
+
   const { el, M } = K;
   const NB = K.NB;
 

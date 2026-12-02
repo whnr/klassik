@@ -16,8 +16,8 @@ It checks the player overlay of the player page: its three poses, the tab bar an
 a tap on the cover that opens it, and a tap on another tab that closes it.
 It checks the Favourites list: a sentence that names no empty result type, and hairlines that span only the works.
 It checks the Composers and Performers lists: one flat list for each sort, Today from a random Library row, facts
-without a gap for a missing one, Composer among the roles of a performer, the three forms, names and initials that fit
-at the largest text size, and the person page behind a line.
+without a gap for a missing one, Composer among the roles of a performer, the three forms, the grid columns of each text
+size category, names and initials that fit at the largest text size, and the person page behind a line.
 It cannot judge looks or Safari.
 """
 
@@ -445,7 +445,7 @@ FORM = """() => ({
         label: e.getAttribute('aria-label'),
         text: e.textContent,
         faces: e.querySelectorAll('.face').length,
-        rows: new Set([...e.parentElement.children].map(c => Math.round(c.getBoundingClientRect().top))).size,
+        columns: new Set([...e.parentElement.children].map(c => Math.round(c.getBoundingClientRect().left))).size,
         cells: e.parentElement.children.length,
     })),
     rich: document.querySelectorAll('.scroll .row:not(.compact)').length,
@@ -491,10 +491,11 @@ def check_people(context, base, failures):
                 if today and len(shown["sections"][0]) != 9:
                     failures.append(f"{where}: Today holds as many people as the row: {len(shown['sections'][0])}")
         if kind == "performers":
-            # Composer is a role: a performer who also composes shows it among the roles.
-            roles = [row["facts"] for section in read("")["sections"] for row in section]
-            if not any(re.search(r"(^|, )Composer(, |$)", line) for line in roles):
-                failures.append(f"{kind}: no performer line shows the role Composer")
+            # Composer is a role. Hans Zender composes on one recording and conducts another, and the count
+            # names only the recording that he performs on.
+            lines = {row["name"]: row["facts"] for section in read("&find=zender")["sections"] for row in section}
+            if lines.get("Hans Zender") != "1936–2019, Composer, Conductor, 1\xa0recording":
+                failures.append(f"{kind}: Hans Zender must read Composer, Conductor and 1 recording: {lines}")
         for form in ("compact", "grid"):
             for today in (False, True):
                 where = f"{kind} {form}{' today' if today else ''}"
@@ -512,16 +513,17 @@ def check_people(context, base, failures):
                     line["faces"] or not re.search(r"\d+\xa0\w+$", line["text"]) for line in lines
                 ):
                     failures.append(f"{where}: a compact line holds the name and the count only")
-                # Three faces across: a grid of n faces takes n / 3 lines, rounded up.
-                if form == "grid" and any(
-                    line["faces"] != 1 or line["rows"] != -(-line["cells"] // 3) for line in lines
-                ):
-                    failures.append(f"{where}: a grid shows one face per name, three across")
-            page.goto(f"{base}list.html?kind={kind}&form={form}&state=today&size=AX5")
-            page.wait_for_selector(".scroll .row.compact, .scroll .cell")
-            wide = page.evaluate(FORM)["wide"]
-            if wide:
-                failures.append(f"{kind} {form} AX5: text leaves its box: {wide[:3]}")
+                if form == "grid" and any(line["faces"] != 1 for line in lines):
+                    failures.append(f"{where}: a grid shows one face per name")
+            # The text size category sets the grid columns: three up to xxxLarge, two at AX1 and AX2, one from AX3.
+            for size, columns in (("large", 3), ("xxxLarge", 3), ("AX1", 2), ("AX5", 1)):
+                page.goto(f"{base}list.html?kind={kind}&form={form}&state=today&size={size}")
+                page.wait_for_selector(".scroll .row.compact, .scroll .cell")
+                shown = page.evaluate(FORM)
+                if shown["wide"]:
+                    failures.append(f"{kind} {form} {size}: text leaves its box: {shown['wide'][:3]}")
+                if form == "grid" and any(line["columns"] != min(columns, line["cells"]) for line in shown["lines"]):
+                    failures.append(f"{kind} grid {size}: {columns} faces across expected")
         # The title of a random Library row carries the row's people; a link tile carries none.
         page.goto(f"{base}library.html?rows={kind},links", wait_until="load")
         page.wait_for_selector(".lib-card")

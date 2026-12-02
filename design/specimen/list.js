@@ -136,10 +136,11 @@ K.start(async () => {
     return born ? (died ? `${born}–${died}` : `born${K.NB}${born}`) : null;
   }
   // The roles that the tags give this name, the role of most recordings first. Composer is a role too.
+  // Every recording that tags the name counts: a person may compose on recordings they do not perform on.
   // A performer role reads as tagged; the app words the other roles, such as Composer and Conductor.
   function taggedRoles(p) {
     const roles = new Map();
-    for (const r of p.recordings)
+    for (const r of M.recordings.values())
       for (const song of r.songs)
         for (const c of song.contributors || []) {
           if (c.artist.name !== p.name) continue;
@@ -201,7 +202,7 @@ K.start(async () => {
       el("span", { html: ICON.chevron, "aria-hidden": "true" }),
     );
   }
-  // A grid cell holds the face and the full name under it, three across.
+  // A grid cell holds the face and the full name under it. The text size category sets the columns.
   function cell(p) {
     const picture = p.facts.picture?.url;
     return el(

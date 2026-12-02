@@ -40,7 +40,7 @@ CI, the UI walk and TestFlight: read docs/agents/ci.md before you push or touch 
 - Start with `Klassik X.Y.Z`, matching `MARKETING_VERSION` in `project.yml`.
 - Write a feature summary for any tester: one bullet per real change in the release, up to about 20 words each, about 100 words in total (150 at most). No numbered checks, bead IDs or regression checks; tests cover those. Flo's tester list goes in one comment on the release PR. Examples: `docs/agents/release-notes.md`.
 - Cover each app change since the last TestFlight build. Keep development instructions and process notes in PR descriptions or documentation.
-- The fresh release review is the semantic gate. It checks that every instruction tests installed-app behavior.
+- When a release PR needs a review, that review is the semantic gate. It checks that every instruction tests installed-app behavior.
 - Versions follow semantic versioning: `MARKETING_VERSION` in `project.yml` is MAJOR.MINOR.PATCH. In a release PR, increase MINOR for a batch with features and PATCH for a batch with only fixes. 1.0.0 is the first App Store release. The build number is the TestFlight run number. The TestFlight workflow tags each uploaded version as `vX.Y.Z`.
 - macOS runner time is expensive. Push batches, not single commits. Read CI results through the GitHub REST API. Do not poll in a tight loop.
 
@@ -58,10 +58,9 @@ CI, the UI walk and TestFlight: read docs/agents/ci.md before you push or touch 
 
 - Fix PRs never change the app version.
 - `Klassik release` means one PR that bumps `MARKETING_VERSION` and adds installed-app checks in “What to Test”.
-- Each PR gets one agent review. Release PRs need no review for version/build numbers and TestFlight notes alone.
-- After blocking fixes, merge on fully green CI at the new head. Do not request a second review.
+- A release PR that changes only version/build numbers and TestFlight notes needs no review. Any other file needs a review.
 - A patch release PR (x.y.z, z > 0) requests the walk in its head commit with `[ui: <areas>]` for the areas that its fixes changed. A feature release PR requests every area, so a failed walk test blocks its merge.
-- The release agent merges the approved release PR. When the release branch is up to date with main, TestFlight accepts the green run of the release PR head and need not wait for Test on the merge commit. Otherwise it waits for successful Test on that commit.
+- The release agent merges the release PR under the [Pull requests](#pull-requests) rules. When the release branch is up to date with main, TestFlight accepts the green run of the release PR head and need not wait for Test on the merge commit. Otherwise it waits for successful Test on that commit.
 - The release agent starts TestFlight on the merge commit and watches all jobs, including notes publication and the GitHub release.
 - The release PR gets one comment `@whnr` with the tester list: grouped by feature, 1 to 5 checks per feature by complexity, each written as what the owner does against what he expects. Never one check per commit. Known issues get one line each. Examples: `docs/agents/release-notes.md`.
 - Read annotations and logs. Fix failures through another reviewed PR, or report the blocker on the bead.
@@ -70,8 +69,14 @@ CI, the UI walk and TestFlight: read docs/agents/ci.md before you push or touch 
 ## Pull requests
 
 - Push worker branches and open PRs. Never push `main` directly.
-- A fresh review must approve the current PR head. A review comment must identify that SHA and its verdict.
-- Agents merge approved PRs only within their assigned scope. A worker assigned to stop for review must stop.
+- Each PR gets one fresh agent review. The exception is in [Releases and TestFlight](#releases-and-testflight).
+- The review comment names the reviewed SHA and the verdict.
+- Merge only on fully green CI at the current head.
+- An approve verdict covers only the reviewed SHA. Check it against the current head before merging.
+- After a fix verdict, fix the blocking findings. Green CI at the new head then suffices. Do not request a second review.
+- A PR that adds, changes or removes an ADR waits for the owner to merge it or order the merge.
+- A specimen PR waits for the owner's approval on GitHub. After a requested change, request that approval again.
+- Agents merge PRs only within their assigned scope. A worker assigned to stop for review must stop.
 - End every PR body with `## Test plan`: numbered on-device checks, one per app change, with expected results.
 - For process-only changes, state the installed-app regression check and explain the process validation before the test plan.
 - Copy the same test plan to the bead.
@@ -93,7 +98,7 @@ CI, the UI walk and TestFlight: read docs/agents/ci.md before you push or touch 
 Never push main. The pre-push hook in worker checkouts refuses it.
 Push your branch: `git push origin HEAD:refs/heads/<branch>`
 Interim pushes carry no `[ui: ...]` line. The final push of a UI change has one in its head commit, with areas from `UI_GROUPS` in `scripts/screen_report.py`.
-Then open a PR with `gh pr create`. An approved review and green CI merge it.
+Then open a PR with `gh pr create`. The [Pull requests](#pull-requests) rules say when it merges.
 
 ## Writing
 

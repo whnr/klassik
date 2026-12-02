@@ -111,7 +111,10 @@ struct ListPageTests {
         let performer = try #require(index.performer(named: "Person"))
         let line = PageLine.performer(performer, index: index, listener: listener)
         #expect(line.name == "Person")
-        #expect(line.facts == ["born 1950", "Violin", Roles.displayLabel("composer"), Roles.displayLabel("conductor")])
+        #expect(
+            line.facts == [
+                "born\u{00A0}1950", "Violin", Roles.displayLabel("composer"), Roles.displayLabel("conductor"),
+            ])
         #expect(line.count == .recordings(2))
         #expect(line.isFavourite)
         #expect(line.destination == .performer("Person"))

@@ -3,7 +3,7 @@ import SwiftUI
 /// Each page form draws the same lines; a caller supplies destinations for value lines.
 struct PageLines: View {
     let lines: [PageLine]
-    let form: PageForm
+    let form: ListPageForm
     var openValue: ((PageLine.Destination) -> Void)?
     @Environment(\.dynamicTypeSize) private var textSize
 

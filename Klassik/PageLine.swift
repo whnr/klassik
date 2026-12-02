@@ -17,7 +17,7 @@ struct PageLine: Identifiable, Equatable {
             switch self {
             case .works(let count): WorkIndex.Recording.count(count, "work")
             case .recordings(let count): WorkIndex.Recording.count(count, "recording")
-            case .people(let count): L("\(count) people")
+            case .people(let count): L("\(count) people").replacing(" ", with: "\u{00A0}", maxReplacements: 1)
             }
         }
     }
@@ -47,7 +47,8 @@ struct PageLine: Identifiable, Equatable {
         let person = listener.people[composer.name]
         return PageLine(
             id: "composer|\(composer.name)", picture: .person(composer.name, performer: false), name: composer.name,
-            facts: [person?.years].compactMap { $0 }, count: .works(composer.works.count),
+            facts: [person?.years].compactMap { $0?.replacing(" ", with: "\u{00A0}", maxReplacements: 1) },
+            count: .works(composer.works.count),
             isFavourite: person?.isFavourite == true, destination: .composer(composer.name))
     }
 
@@ -57,7 +58,8 @@ struct PageLine: Identifiable, Equatable {
         let person = listener.people[performer.name]
         return PageLine(
             id: "performer|\(performer.name)", picture: .person(performer.name, performer: true), name: performer.name,
-            facts: [person?.years].compactMap { $0 } + taggedRoles(of: performer.name, index: index),
+            facts: [person?.years].compactMap { $0?.replacing(" ", with: "\u{00A0}", maxReplacements: 1) }
+                + taggedRoles(of: performer.name, index: index),
             count: .recordings(Set(performer.entries.map(\.id)).count),
             isFavourite: person?.isFavourite == true, destination: .performer(performer.name))
     }
@@ -94,12 +96,14 @@ struct PageLine: Identifiable, Equatable {
     /// Counts recordings, so repeated movement tags cannot give one role extra weight.
     private static func taggedRoles(of name: String, index: WorkIndex) -> [String] {
         var roles: [String: [String: Set<String>]] = [:]
+        var appLabels = Set<String>()
         for recording in index.composers.flatMap(\.works).flatMap(\.recordings) {
             for contributor in recording.songs.flatMap({ $0.contributors ?? [] }) where contributor.artist.name == name
             {
                 let role = contributor.role.lowercased()
                 let label = role == "performer" ? contributor.subRole ?? "" : role
                 guard !label.isEmpty else { continue }
+                if role != "performer" { appLabels.insert(label.lowercased()) }
                 roles[label.lowercased(), default: [:]][label, default: []].insert(recording.id)
             }
         }
@@ -114,6 +118,6 @@ struct PageLine: Identifiable, Equatable {
         }
         return counted.sorted {
             $0.count == $1.count ? $0.key < $1.key : $0.count > $1.count
-        }.map { Roles.displayLabel($0.label) }
+        }.map { appLabels.contains($0.key) ? Roles.displayLabel($0.key) : $0.label }
     }
 }

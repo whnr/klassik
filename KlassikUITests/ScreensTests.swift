@@ -63,7 +63,10 @@ final class PlacesScreens: ScreensTestCase {
         for (size, columns) in [
             ("UICTContentSizeCategoryAccessibilityM", 2), ("UICTContentSizeCategoryAccessibilityXL", 1),
         ] {
-            let app = try launchAndConnect(arguments: ["-UIPreferredContentSizeCategoryName", size])
+            let app = try launchAndConnect(
+                openComposers: false, arguments: ["-UIPreferredContentSizeCategoryName", size])
+            app.buttons["library-composers"].tap()
+            XCTAssertTrue(app.textFields["list-find"].waitForExistence(timeout: 10))
             app.buttons["search-filters"].tap()
             reveal(app.buttons["list-setting-form"], in: app).tap()
             app.buttons["Grid"].tap()

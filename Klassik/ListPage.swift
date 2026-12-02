@@ -1,6 +1,6 @@
 import Foundation
 
-enum PageForm: String, CaseIterable {
+enum ListPageForm: String, CaseIterable {
     case grid, rich, compact, grouped
 
     var title: String {
@@ -16,7 +16,7 @@ enum PageForm: String, CaseIterable {
 enum ListPageKind: CaseIterable {
     case composers, performers, albums, recordings, favourites, genres, roles
 
-    var forms: [PageForm] {
+    var forms: [ListPageForm] {
         switch self {
         case .composers, .performers: [.rich, .compact, .grid]
         case .albums: [.grid, .rich]
@@ -26,7 +26,7 @@ enum ListPageKind: CaseIterable {
         }
     }
 
-    var defaultForm: PageForm? { forms.first }
+    var defaultForm: ListPageForm? { forms.first }
 }
 
 enum ListPageSort: CaseIterable {
@@ -47,7 +47,7 @@ struct ListPageVisit {
     var kind: Kind
     var conditions: [Search.Condition] = []
     var findText = ""
-    var form = PageForm.rich
+    var form = ListPageForm.rich
     var today: [String] = []
     var sort = ListPageSort.az
 
@@ -74,8 +74,8 @@ struct ListPage {
 
     var title: String
     var sentence: String
-    var forms: [PageForm]
-    var defaultForm: PageForm
+    var forms: [ListPageForm]
+    var defaultForm: ListPageForm
     var sections: [Section]
     var count: Int { sections.reduce(0) { $0 + $1.lines.count } }
 

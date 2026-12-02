@@ -5,7 +5,6 @@ struct ListPageFrame: View {
     @Environment(AppModel.self) private var model
     let page: ListPage
     @Binding var visit: ListPageVisit
-    let isEmpty: Bool
     @State private var showsFilters = false
     @State private var folded: Set<ListPage.Section.ID> = []
     @FocusState private var focused: Bool
@@ -53,11 +52,11 @@ struct ListPageFrame: View {
                     PageLines(lines: section.lines, form: visit.form)
                 }
             }
-            if page.count == 0 {
+            if let empty = page.empty {
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
-                    Text(isEmpty ? "No composers yet" : "No matches")
+                    Text(empty == .library ? "No composers yet" : "No matches")
                         .typeStyle(.headline)
-                    Text(isEmpty ? "Composers in your library appear here." : "Change the name or filters.")
+                    Text(empty == .library ? "Composers in your library appear here." : "Change the name or filters.")
                         .typeStyle(.body)
                         .foregroundStyle(Palette.textSecondary)
                 }

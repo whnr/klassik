@@ -71,7 +71,11 @@ struct ListPage {
         var lines: [PageLine]
     }
 
+    /// Why a page has no lines: the library holds none, or find and filters leave none.
+    enum Empty { case library, matches }
+
     var title: String
+    var empty: Empty?
     var sentence: String
     var forms: [ListPageForm]
     var defaultForm: ListPageForm
@@ -83,7 +87,7 @@ struct ListPage {
 
     init(
         index: WorkIndex, listener: Listener, visit: ListPageVisit, date: Date,
-        searchFilters: SearchFilters? = nil
+        searchFilters: SearchFilters? = nil, isSyncing: Bool = false
     ) {
         title = L("Composers")
         forms = ListPageKind.composers.forms
@@ -135,6 +139,8 @@ struct ListPage {
         if !today.isEmpty { sections.append(Section(id: .today, title: "Today", lines: today)) }
         if !rest.isEmpty { sections.append(Section(id: .all, title: "All others", lines: rest)) }
         if sections.count == 1 { sections[0].title = nil }
+        // An empty library says nothing while its first sync can still fill it.
+        if lines.isEmpty { empty = !index.composers.isEmpty ? .matches : isSyncing ? nil : .library }
         let count = L("\(lines.count) Composers").replacing(" ", with: "\u{00A0}")
         sentence =
             switch visit.sort {

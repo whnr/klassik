@@ -35,19 +35,8 @@ struct PageLines: View {
             ) {
                 ForEach(lines) { line in
                     link(line) {
-                        VStack(spacing: Layout.listCellGap) {
-                            GeometryReader { proxy in
-                                picture(line, width: proxy.size.width)
-                            }
-                            .aspectRatio(1, contentMode: .fit)
-                            MarkedTitle(title: line.name, isFavourite: line.isFavourite, style: .subheadline)
-                                .typeStyle(.subheadline)
-                                .multilineTextAlignment(covers ? .leading : .center)
-                            if covers && !line.factsText.isEmpty {
-                                Text(verbatim: line.factsText)
-                                    .typeStyle(.subheadline)
-                                    .foregroundStyle(Palette.textSecondary)
-                            }
+                        GridCell(line: line, isCover: covers) { width in
+                            picture(line, width: width)
                         }
                     }
                 }
@@ -171,7 +160,7 @@ struct PageLines: View {
             PersonPageLink(
                 page: page, disclosure: false,
                 accessibility: .init(
-                    label: line.name, value: accessibilityValue(line),
+                    label: line.name, value: line.spokenValue(in: form),
                     identifier: line.destination.isComposer ? "composer" : "page-line")
             ) {
                 label().foregroundStyle(Palette.textPrimary)
@@ -185,15 +174,51 @@ struct PageLines: View {
             .buttonStyle(.plain)
             .disabled(openValue == nil)
             .accessibilityLabel(line.name)
-            .accessibilityValue(accessibilityValue(line))
+            .accessibilityValue(line.spokenValue(in: form))
             .accessibilityIdentifier("page-line")
         }
     }
+}
 
-    private func accessibilityValue(_ line: PageLine) -> String {
-        let state = line.isFavourite ? L("Favourite") : L("Not a favourite")
-        let facts = form == .grid ? "" : form == .compact ? line.count?.text ?? "" : line.factsText
-        return [state, facts].filter { !$0.isEmpty }.joined(separator: ", ")
+/// A picture with the name under it. A face centres its text; a cover reads from its leading edge.
+private struct GridCell<Picture: View>: View {
+    let line: PageLine
+    let isCover: Bool
+    @ViewBuilder let picture: (CGFloat) -> Picture
+    /// The width that the column gives the cell.
+    @State private var width: CGFloat?
+    /// The point size of the text, scaled as `typeStyle` scales it.
+    @ScaledMetric(relativeTo: TypeStyle.subheadline.textStyle) private var textSize = TypeStyle.subheadline.size
+    @Environment(\.legibilityWeight) private var legibilityWeight
+
+    var body: some View {
+        VStack(alignment: isCover ? .leading : .center, spacing: Layout.listCellGap) {
+            GeometryReader { proxy in
+                picture(proxy.size.width)
+            }
+            .aspectRatio(1, contentMode: .fit)
+            MarkedTitle(title: softened(line.name), isFavourite: line.isFavourite, style: .subheadline)
+                .typeStyle(.subheadline)
+            if isCover && !line.factsText.isEmpty {
+                Text(verbatim: softened(line.factsText))
+                    .typeStyle(.subheadline)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+        }
+        .multilineTextAlignment(isCover ? .leading : .center)
+        .frame(maxWidth: .infinity, alignment: isCover ? .leading : .center)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            width = $0
+        }
+    }
+
+    /// The text with break points only in the words that are wider than the cell.
+    private func softened(_ text: String) -> String {
+        // The measuring font matches the drawn one, also with Bold Text.
+        let font = UIFont.systemFont(ofSize: textSize, weight: legibilityWeight == .bold ? .semibold : .regular)
+        return Hyphenation.soften(text, locale: Localization.shared.locale, width: width ?? .infinity, font: font)
     }
 }
 

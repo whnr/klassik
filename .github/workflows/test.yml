@@ -194,13 +194,15 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
+      # The install script comes from the PR, because a base commit may not hold it. It installs outside the checkout.
+      - uses: actions/checkout@v7
+      - name: Install XcodeGen
+        run: scripts/install-xcodegen.sh
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.base.sha }}
       - name: Remove unavailable runner simulators
         run: xcrun simctl delete unavailable
-      - name: Install XcodeGen
-        run: brew install xcodegen
       - run: xcodegen generate
       - name: Compile the base without cached products
         run: |
@@ -248,11 +250,7 @@ jobs:
       - name: Boot the simulator early
         run: scripts/start-simulator.sh
       - name: Install XcodeGen
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_TEMP: ${{ runner.temp }}
-          TMPDIR: ${{ runner.temp }}
-        run: brew install xcodegen
+        run: scripts/install-xcodegen.sh
       - uses: actions/download-artifact@v8
         with:
           name: fixture-music
@@ -444,7 +442,7 @@ jobs:
       - name: Remove unavailable runner simulators
         run: xcrun simctl delete unavailable
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: scripts/install-xcodegen.sh
       - uses: actions/download-artifact@v8
         with:
           name: fixture-music

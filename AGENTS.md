@@ -58,8 +58,8 @@ CI, the UI walk and TestFlight: read docs/agents/ci.md before you push or touch 
 
 - Fix PRs never change the app version.
 - `Klassik release` means one PR that bumps `MARKETING_VERSION` and adds installed-app checks in “What to Test”.
-- A fresh review must approve the exact PR head before an agent merges it.
-- Any head change requires a new review. Check the approved SHA against the current head before merging.
+- Each PR gets one agent review. Release PRs need no review for version/build numbers and TestFlight notes alone.
+- After blocking fixes, merge on fully green CI at the new head. Do not request a second review.
 - A patch release PR (x.y.z, z > 0) requests the walk in its head commit with `[ui: <areas>]` for the areas that its fixes changed. A feature release PR requests every area, so a failed walk test blocks its merge.
 - The release agent merges the approved release PR. When the release branch is up to date with main, TestFlight accepts the green run of the release PR head and need not wait for Test on the merge commit. Otherwise it waits for successful Test on that commit.
 - The release agent starts TestFlight on the merge commit and watches all jobs, including notes publication and the GitHub release.

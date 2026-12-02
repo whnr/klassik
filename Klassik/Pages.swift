@@ -88,7 +88,8 @@ extension Page {
     }
 }
 
-/// A person page needs decoded local pixels before the system starts its push transition.
+/// A person page needs decoded local pixels before the system starts its push transition. Only the tap decodes
+/// them: a row that decodes the page picture ahead holds tens of megabytes for each person.
 struct PersonPageLink<Label: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
@@ -104,7 +105,7 @@ struct PersonPageLink<Label: View>: View {
             let place = navigator.selection
             let stack = navigator.pages(in: place)
             Task {
-                await model.preparePortrait(for: page, opening: true)
+                await model.preparePortrait(for: page)
                 opening = false
                 guard navigator.selection == place, navigator.pages(in: place) == stack else { return }
                 navigator.open(page, in: place)
@@ -120,8 +121,6 @@ struct PersonPageLink<Label: View>: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        // A row decodes its picture when the list is about to show it, so a tap finds it ready.
-        .task { await model.preparePortrait(for: page) }
     }
 }
 
@@ -158,7 +157,7 @@ struct TrailingValue: LabeledContentStyle {
 
 extension AppModel {
     /// Only local decoding can delay a push. The first image pass must never block browsing on a network request.
-    func preparePortrait(for page: Page, opening: Bool = false) async {
+    func preparePortrait(for page: Page) async {
         let portrait: PersonPortrait?
         switch page {
         case .composer(let name): portrait = people.facts(ofComposer: name)?.portrait
@@ -167,7 +166,7 @@ extension AppModel {
         }
         guard let portrait, PortraitLoader.ready(portrait) == nil else { return }
         let local = PortraitLoader.stored({ _ in throw URLError(.notConnectedToInternet) }, in: { .pictures })
-        _ = await PortraitLoader.load(portrait, screen: PortraitLoader.deviceScreen, fetch: local, opening: opening)
+        _ = await PortraitLoader.load(portrait, screen: PortraitLoader.deviceScreen, fetch: local, opening: true)
     }
 }
 

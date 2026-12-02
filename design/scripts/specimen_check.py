@@ -15,11 +15,12 @@ the toast directly above the tab bar.
 It checks the player overlay of the player page: its three poses, the tab bar and the pill above it,
 a tap on the cover that opens it, and a tap on another tab that closes it.
 It checks the Favourites list: a sentence that names no empty result type, and hairlines that span only the works.
-It checks the Composers and Performers lists: the sections of each sort, Today from a random Library row, facts without
-a gap for a missing one, names and initials that fit at the largest text size, and the person page behind a line.
+It checks the Composers and Performers lists: one flat list for each sort, Today from a random Library row, facts
+without a gap for a missing one, Composer among the roles of a performer, the three forms, the grid columns of each text
+size category, names and initials that fit at the largest text size, and the person page behind a line.
 It checks the Albums and Recordings lists in English and German: one flat list for each sort and form, the order of
 each sort with missing dates last, facts without a gap, the grid columns of each text size category, the empty states,
-the Library ways in, and the album or recording page behind a line.
+the Library ways in, the album or recording page behind a line, and Favourites reached from a sorted cover page.
 It cannot judge looks or Safari.
 """
 
@@ -63,6 +64,10 @@ PAGES = (
     "list.html?kind=performers&sort=heard",
     "list.html?kind=performers&state=today",
     "list.html?kind=performers&find=orchestra&size=AX5",
+    "list.html?kind=composers&form=compact",
+    "list.html?kind=composers&form=grid",
+    "list.html?kind=performers&form=compact&state=today",
+    "list.html?kind=performers&form=grid&state=today&size=AX5",
     "list.html?state=empty",
     "list.html?state=no-match",
     "list.html?state=keyboard",
@@ -74,6 +79,7 @@ PAGES = (
     "list.html?sheet=filter&size=AX3",
     "list.html?sheet=filter&size=AX5",
     "list.html?sheet=sort",
+    "list.html?sheet=form",
     "list.html?kind=albums",
     "list.html?kind=albums&form=rich&lang=de",
     "list.html?kind=albums&state=missing&sort=year",
@@ -445,7 +451,20 @@ PEOPLE = """() => ({
         .filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1)
         .map(e => e.textContent),
 })"""
-MONTH = re.compile(r"(January|February|March|April|May|June|July|August|September|October|November|December) \d{4}")
+FORM = """() => ({
+    heads: [...document.querySelectorAll('.section-head.fold > span:first-child')].map(e => e.textContent),
+    lines: [...document.querySelectorAll('.scroll .row.compact, .scroll .cell')].map(e => ({
+        label: e.getAttribute('aria-label'),
+        text: e.textContent,
+        faces: e.querySelectorAll('.face').length,
+        columns: new Set([...e.parentElement.children].map(c => Math.round(c.getBoundingClientRect().left))).size,
+        cells: e.parentElement.children.length,
+    })),
+    rich: document.querySelectorAll('.scroll .row:not(.compact)').length,
+    wide: [...document.querySelectorAll('.scroll .row, .scroll .cell, .scroll .cell .name, .scroll span.face')]
+        .filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1)
+        .map(e => e.textContent),
+})"""
 
 
 def check_people(context, base, failures):
@@ -478,15 +497,45 @@ def check_people(context, base, failures):
                 heads = shown["heads"]
                 if today and heads[:1] != ["Today"]:
                     failures.append(f"{where}: Today must lead: {heads}")
-                rest = heads[1:] if today else heads
-                if sort == "heard":
-                    months = [h for h in rest if h != "Not heard"]
-                    if not months or rest != [*months, "Not heard"] or not all(map(MONTH.fullmatch, months)):
-                        failures.append(f"{where}: month sections expected: {heads}")
-                elif rest != (["All others"] if today else []):
-                    failures.append(f"{where}: this sort has no sections of its own: {heads}")
+                # Every sort is one flat list: only Today splits the page.
+                if heads != (["Today", "All others"] if today else []):
+                    failures.append(f"{where}: one flat list expected, with Today and All others only: {heads}")
                 if today and len(shown["sections"][0]) != 9:
                     failures.append(f"{where}: Today holds as many people as the row: {len(shown['sections'][0])}")
+        if kind == "performers":
+            # Composer is a role. Hans Zender composes on one recording and conducts another, and the count
+            # names only the recording that he performs on.
+            lines = {row["name"]: row["facts"] for section in read("&find=zender")["sections"] for row in section}
+            if lines.get("Hans Zender") != "1936–2019, Composer, Conductor, 1\xa0recording":
+                failures.append(f"{kind}: Hans Zender must read Composer, Conductor and 1 recording: {lines}")
+        for form in ("compact", "grid"):
+            for today in (False, True):
+                where = f"{kind} {form}{' today' if today else ''}"
+                page.goto(f"{base}list.html?kind={kind}&form={form}" + ("&state=today" if today else ""))
+                page.wait_for_selector(".scroll .row.compact, .scroll .cell")
+                shown = page.evaluate(FORM)
+                lines = shown["lines"]
+                if shown["rich"] or not lines or len({line["label"] for line in lines}) != len(lines):
+                    failures.append(f"{where}: each person must show once, in this form only")
+                if shown["heads"] != (["Today", "All others"] if today else []):
+                    failures.append(
+                        f"{where}: one flat list expected, with Today and All others only: {shown['heads']}"
+                    )
+                if form == "compact" and any(
+                    line["faces"] or not re.search(r"\d+\xa0\w+$", line["text"]) for line in lines
+                ):
+                    failures.append(f"{where}: a compact line holds the name and the count only")
+                if form == "grid" and any(line["faces"] != 1 for line in lines):
+                    failures.append(f"{where}: a grid shows one face per name")
+            # The text size category sets the grid columns: three up to xxxLarge, two at AX1 and AX2, one from AX3.
+            for size, columns in (("large", 3), ("xxxLarge", 3), ("AX1", 2), ("AX5", 1)):
+                page.goto(f"{base}list.html?kind={kind}&form={form}&state=today&size={size}")
+                page.wait_for_selector(".scroll .row.compact, .scroll .cell")
+                shown = page.evaluate(FORM)
+                if shown["wide"]:
+                    failures.append(f"{kind} {form} {size}: text leaves its box: {shown['wide'][:3]}")
+                if form == "grid" and any(line["columns"] != min(columns, line["cells"]) for line in shown["lines"]):
+                    failures.append(f"{kind} grid {size}: {columns} faces across expected")
         # The title of a random Library row carries the row's people; a link tile carries none.
         page.goto(f"{base}library.html?rows={kind},links", wait_until="load")
         page.wait_for_selector(".lib-card")
@@ -531,6 +580,7 @@ MEDIA = """() => ({
         const url = new URL(e.href);
         return {
             id: url.searchParams.get('album') || url.searchParams.get('recording'),
+            name: e.getAttribute('aria-label').split(/, (?:Favourite|Not a favourite|Favorit|Kein Favorit), /)[0],
             cell: e.matches('.cover-cell'),
             facts: e.querySelector('.main > :last-child, .fact').textContent,
             none: e.querySelectorAll('.cover.none').length,
@@ -543,6 +593,7 @@ MEDIA = """() => ({
         .filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1)
         .map(e => e.textContent),
 })"""
+BY_NAME = "([names, locale]) => [...names].sort((a, b) => a.localeCompare(b, locale))"
 # Each page: its noun in English and German, its forms (default first) and its sorts with the sentence words.
 MEDIA_PAGES = {
     "albums": {
@@ -614,13 +665,16 @@ def check_media(context, base, failures):
                     bad = [i["facts"] for i in items if not i["facts"] or re.search(r"^, |, $|, ,", i["facts"])]
                     if bad:
                         failures.append(f"{where}: a facts line leaves a gap: {bad[:3]}")
+                    undated = items
                     if sort != "az":
                         keys = [albums[i][sort] if kind == "albums" else heard.get(i) for i in ids]
                         dated = [k for k in keys if k]
-                        if dated != sorted(dated, reverse=True) or keys[len(dated) :] != [None] * (
-                            len(keys) - len(dated)
-                        ):
+                        undated = items[len(dated) :]
+                        if dated != sorted(dated, reverse=True) or keys[len(dated) :] != [None] * len(undated):
                             failures.append(f"{where}: the newest must lead and missing dates must follow")
+                    names = [item["name"] for item in undated]
+                    if names != page.evaluate(BY_NAME, [names, lang]):
+                        failures.append(f"{where}: A to Z expected: {names[:3]}")
         # The text size category sets the columns: two covers up to AX2, one from AX3. No text leaves its box.
         for size, columns in (("large", 2), ("AX2", 2), ("AX3", 1), ("AX5", 1)):
             for form in spec["forms"]:
@@ -667,6 +721,14 @@ def check_media(context, base, failures):
             or shown["items"][0]["cell"] != (kind == "albums")
         ):
             failures.append(f"{title}: must open {kind} in its standard settings: {shown['sentence']}")
+    # Favourites has its own sorts, so a cover sort stays behind, also one that both pages name.
+    read("kind=albums&sort=heard&form=rich")
+    page.select_option("select[aria-label='Review state']", "favourites")
+    page.wait_for_url("**state=favourites**")
+    page.wait_for_selector(".conditions a")
+    sentence = page.locator(".conditions").text_content()
+    if not sentence.endswith("sorted by name."):
+        failures.append(f"favourites from albums: the sentence reads '{sentence}'")
     # A line opens its album or recording page.
     for kind, param in (("albums", "album"), ("recordings", "recording")):
         read(f"kind={kind}")

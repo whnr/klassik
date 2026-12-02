@@ -117,6 +117,28 @@ struct ListPageTests {
         #expect(ListPage(index: index, listener: .init(), visit: visit, date: date).resultsCount == "1\u{00A0}composer")
     }
 
+    @Test func theEmptyMessageWaitsForTheFirstSync() {
+        func empty(_ index: WorkIndex, find: String = "", isSyncing: Bool) -> ListPage.Empty? {
+            let visit = ListPageVisit(kind: .composers, findText: find)
+            return ListPage(index: index, listener: .init(), visit: visit, date: date, isSyncing: isSyncing).empty
+        }
+        #expect(empty(WorkIndex(), isSyncing: true) == nil)
+        #expect(empty(WorkIndex(), isSyncing: false) == .library)
+        #expect(empty(index, find: "nobody", isSyncing: true) == .matches)
+        #expect(empty(index, isSyncing: false) == nil)
+    }
+
+    @Test func aGridFaceSpeaksItsFavouriteStateAndACoverAlsoItsLeadPerformer() throws {
+        let face = PageLine.composer(try #require(index.composer(named: "Frédéric Chopin")))
+        #expect(face.spokenValue(in: .grid) == L("Not a favourite"))
+        #expect(face.spokenValue(in: .rich) == "\(L("Not a favourite")), \(face.factsText)")
+        var recorded = song("one", composer: "Composer", work: "Suite")
+        recorded.contributors = [.init(role: "performer", artist: .init(id: "p", name: "Person"))]
+        let album = try #require(WorkIndex(songs: [recorded]).albums.first)
+        let cover = PageLine.album(album, isFavourite: true)
+        #expect(cover.spokenValue(in: .grid) == "\(L("Favourite")), Person")
+    }
+
     @Test func sharedBuildersReturnTheFactsOfEachItemWithoutChoosingAForm() throws {
         var first = song("one", composer: "Composer", work: "Suite")
         first.contributors = [

@@ -414,8 +414,8 @@ struct ComposersView: View {
         ListPageFrame(
             page: ListPage(
                 index: model.library.index, listener: listener, visit: visit, date: .now,
-                searchFilters: model.library.searchFilters),
-            visit: $visit, isEmpty: model.library.index.composers.isEmpty)
+                searchFilters: model.library.searchFilters, isSyncing: model.library.isSyncing),
+            visit: $visit)
     }
 }
 

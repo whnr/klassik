@@ -43,6 +43,19 @@ struct PageLine: Identifiable, Equatable {
 
     var factsText: String { (facts + [count?.text].compactMap { $0 }).joined(separator: ", ") }
 
+    /// VoiceOver reads what the form shows. A grid face shows only the name; a grid cover also shows its facts.
+    func spokenValue(in form: ListPageForm) -> String {
+        let state = isFavourite ? L("Favourite") : L("Not a favourite")
+        let shown: String
+        switch (form, picture) {
+        case (.grid, .cover): shown = factsText
+        case (.grid, _): shown = ""
+        case (.compact, _): shown = count?.text ?? ""
+        default: shown = factsText
+        }
+        return [state, shown].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     static func composer(_ composer: WorkIndex.Composer, listener: ListPage.Listener = .init()) -> PageLine {
         let person = listener.people[composer.name]
         return PageLine(

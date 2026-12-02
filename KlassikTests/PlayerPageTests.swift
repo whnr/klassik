@@ -263,6 +263,12 @@ struct LinkedNamesTests {
         #expect(shown.replacingOccurrences(of: "\u{00AD}", with: "") == person)
         #expect(Self.links(text) == [shown: PageLink.url(.performer(person))!])
         #expect(text.runs.allSatisfy { $0.underlineStyle == .single })
+        let list = LinkedNames.text(
+            "\(person), Kurt Masur", names: [person, "Kurt Masur"],
+            link: { $0 == person ? .performer($0) : nil }, tint: .red, underline: false,
+            soften: { Hyphenation.soften($0, locale: Locale(identifier: "en"), width: width, font: font) })
+        #expect(String(list.characters) == "\(shown), Kurt Masur")
+        #expect(Self.links(list) == [shown: PageLink.url(.performer(person))!])
         let typesetter = CTTypesetterCreateWithAttributedString(
             NSAttributedString(string: shown, attributes: [.font: font]))
         let string = shown as NSString

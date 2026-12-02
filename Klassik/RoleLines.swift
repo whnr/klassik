@@ -92,16 +92,21 @@ enum LinkedNames {
         _ text: String, names: [String], link: (String) -> Page?, tint: Color, underline: Bool,
         soften: (String) -> String = { $0 }
     ) -> AttributedString {
-        var result = AttributedString(soften(text))
-        var start = result.startIndex
+        var result = AttributedString()
+        var start = text.startIndex
         for name in names {
-            guard let range = result[start...].range(of: soften(name)) else { continue }
+            guard let range = text[start...].range(of: name) else { continue }
+            result += AttributedString(String(text[start..<range.lowerBound]))
+            var shown = AttributedString(soften(name))
+            if let page = link(name), let url = PageLink.url(page) {
+                shown.link = url
+                shown.foregroundColor = tint
+                if underline { shown.underlineStyle = Text.LineStyle.single }
+            }
+            result += shown
             start = range.upperBound
-            guard let page = link(name), let url = PageLink.url(page) else { continue }
-            result[range].link = url
-            result[range].foregroundColor = tint
-            if underline { result[range].underlineStyle = Text.LineStyle.single }
         }
+        result += AttributedString(String(text[start...]))
         return result
     }
 }

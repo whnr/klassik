@@ -14,6 +14,9 @@ tint on the playing row only, one button size, no wrapped word, a field of the r
 the toast directly above the tab bar.
 It checks the player overlay of the player page: its three poses, the tab bar and the pill above it,
 a tap on the cover that opens it, and a tap on another tab that closes it.
+It checks the Genres and Roles lists in English and German: A to Z, merged case variants, subRoles under Performers,
+the empty states, a line that opens its page with its count, the Results page on the Library stack, Back, and the
+empty Roles scope.
 It checks the Favourites list: a sentence that names no empty result type, and hairlines that span only the works.
 It checks the Composers and Performers lists: one flat list for each sort, Today from a random Library row, facts
 without a gap for a missing one, Composer among the roles of a performer, the three forms, the grid columns of each text
@@ -80,6 +83,17 @@ PAGES = (
     "search.html?filters=example&size=AX5",
     "person.html?name=Ludwig%20van%20Beethoven",
     "person.html?name=Karl%20B%C3%B6hm",
+    "values.html?kind=genres",
+    "values.html?kind=genres&lang=de&state=filtered",
+    "values.html?kind=genres&library=case",
+    "values.html?kind=genres&state=no-match",
+    "values.html?kind=roles",
+    "values.html?kind=roles&lang=de",
+    "values.html?kind=roles&library=plain",
+    "values.html?kind=roles&state=empty&size=AX5",
+    "search.html?term=genre:Piano&back=Genres",
+    "search.html?term=genre:Piano&lang=de&back=Genres",
+    "search.html?library=plain&filters=roles",
     "tokens.html",
     "settings.html",
     "rules.html",
@@ -187,6 +201,165 @@ def check_overlay(page, where, failures):
         elif "person.html" not in page.url or f"tab={tab}" not in page.url:
             failures.append(f"{where}: {tab} did not restore its last page")
         url = page.url
+
+
+VALUES = """() => ({
+    title: document.querySelector('.page-head h1').textContent,
+    sentence: document.querySelector('.conditions').textContent,
+    heads: [...document.querySelectorAll('.scroll .section-head')].map(e => e.textContent),
+    lines: [...document.querySelectorAll('.scroll .row.value')].map(row => {
+        const before = getComputedStyle(row, '::before'), text = row.querySelector('.name');
+        return {
+            name: text.textContent,
+            n: Number(row.querySelector('.count').textContent.replace(/\\D/g, '')),
+            sub: row.matches('.sub'),
+            href: row.getAttribute('href'),
+            label: row.getAttribute('aria-label'),
+            text: text.getBoundingClientRect().left - row.getBoundingClientRect().left,
+            rule: before.content === 'none' ? null : parseFloat(before.left),
+        };
+    }),
+    empty: document.querySelector('.empty')?.textContent ?? null,
+    wide: [...document.querySelectorAll('.scroll .row, .page-head > *')]
+        .filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1)
+        .map(e => e.textContent),
+})"""
+ROLE_HEADS = {
+    "en": ["Arrangers", "Composers", "Conductors", "Lyricists", "Performers"],
+    "de": ["Arrangeure", "Dirigenten", "Interpreten", "Komponisten", "Textdichter"],
+}
+
+
+def check_values(context, base, failures):
+    """Genres and Roles read A to Z with merged case variants, and each line opens a page that its count names."""
+    page = context.new_page()
+
+    def read(query):
+        page.goto(f"{base}values.html?{query}", wait_until="load")
+        page.wait_for_selector(".conditions")
+        return page.evaluate(VALUES)
+
+    def by_name(names, lang="en"):
+        return page.evaluate("([names, lang]) => [...names].sort((a, b) => a.localeCompare(b, lang))", [names, lang])
+
+    for lang, order in (("en", "sorted by name"), ("de", "sortiert nach Name")):
+        shown = read(f"kind=genres&lang={lang}")
+        names = [line["name"] for line in shown["lines"]]
+        if shown["title"] != "Genres" or names != by_name(names, lang) or shown["heads"]:
+            failures.append(f"genres {lang}: one flat list A to Z expected: {names[:4]}")
+        if shown["sentence"] != f"{len(names)}\xa0Genres; {order}.":
+            failures.append(f"genres {lang}: the sentence reads '{shown['sentence']}'")
+    for kind in ("genres", "roles"):
+        shown = read(f"kind={kind}&library=case")
+        names = [line["name"] for line in shown["lines"]]
+        folded = [name.lower() for name in names]
+        if len(set(folded)) != len(folded) or any(name[0].islower() for name in names):
+            failures.append(f"{kind} case: case variants must merge to the common spelling: {names}")
+        variants = page.evaluate("""() => [...K.M.recordings.values()].flatMap(r => r.songs).some(s =>
+            (s.genres || []).some(g => g.name === 'baroque') && (s.contributors || []).length) &&
+            [...K.M.recordings.values()].flatMap(r => r.songs).some(s =>
+            (s.contributors || []).some(c => c.subRole === 'piano'))""")
+        if not variants:
+            failures.append(f"{kind} case: the sample library holds no case variants to merge")
+        wide = read(f"kind={kind}&size=AX5&lang=de")["wide"]
+        if wide:
+            failures.append(f"{kind} AX5: text leaves its box: {wide[:3]}")
+    for lang in ("en", "de"):
+        shown = read(f"kind=roles&lang={lang}")
+        lines = shown["lines"]
+        heads = [line["name"] for line in lines if not line["sub"]]
+        subs = [line["name"] for line in lines if line["sub"]]
+        performers = "Performers" if lang == "en" else "Interpreten"
+        at = heads.index(performers) if performers in heads else -1
+        first_sub = next((i for i, line in enumerate(lines) if line["sub"]), None)
+        if heads != ROLE_HEADS[lang] or first_sub is None or lines[first_sub - 1]["name"] != performers:
+            failures.append(f"roles {lang}: the five roles A to Z with subRoles under Performers expected: {heads}")
+        if (
+            at < 0
+            or subs != by_name(subs, lang)
+            or any(not line["sub"] for line in lines[first_sub : first_sub + len(subs)])
+        ):
+            failures.append(f"roles {lang}: subRoles must follow Performers A to Z: {subs[:4]}")
+        words = "Roles; sorted by name" if lang == "en" else "Rollen; sortiert nach Name"
+        if shown["sentence"] != f"{len(lines)}\xa0{words}.":
+            failures.append(f"roles {lang}: the sentence reads '{shown['sentence']}'")
+        head, sub = lines[first_sub - 1], lines[first_sub]
+        if sub["text"] <= head["text"] or sub["rule"] is not None or lines[first_sub + 1]["rule"] != sub["text"]:
+            failures.append(
+                f"roles {lang}: a subRole must stand indented, its hairline at its text, none under Performers"
+            )
+    if any(line["sub"] for line in read("kind=roles&library=plain")["lines"]):
+        failures.append("roles plain: a library without subRoles shows no indented line")
+    for kind, none in (("genres", "No genres yet"), ("roles", "No roles yet")):
+        if not (read(f"kind={kind}&state=empty")["empty"] or "").startswith(none):
+            failures.append(f"{kind}: the empty state must read {none}")
+        if not (read(f"kind={kind}&find=zzzz")["empty"] or "").startswith("No matches"):
+            failures.append(f"{kind}: the no-match state must read No matches")
+    # Find keeps Performers as the heading of a matching subRole and counts the matches only.
+    shown = read("kind=roles&find=piano")
+    if [(line["name"], line["sub"]) for line in shown["lines"]] != [("Performers", False), ("Piano", True)]:
+        failures.append(f"roles find: Performers must head a matching subRole: {shown['lines']}")
+    if not shown["sentence"].startswith("1\xa0Role;"):
+        failures.append(f"roles find: the sentence must count the matches: {shown['sentence']}")
+
+    # A role opens its people page, whose count equals the line's count; Back returns to Roles.
+    for name, kind in (
+        ("Composers", "composers"),
+        ("Conductors", "performers"),
+        ("Lyricists", "performers"),
+        ("Piano", "performers"),
+    ):
+        line = next(line for line in read("kind=roles")["lines"] if line["name"] == name)
+        exact = page.locator(".name", has_text=re.compile(f"^{name}$"))
+        page.locator(".scroll .row.value").filter(has=exact).first.tap()
+        page.wait_for_url("**/list.html?**")
+        page.wait_for_selector(".conditions")
+        sentence = page.locator(".conditions").text_content()
+        if f"kind={kind}" not in page.url or not sentence.startswith(f"{line['n']}\xa0"):
+            failures.append(f"roles {name}: must open {kind} with {line['n']} people: {sentence}")
+        if name not in ("Composers",) and "filtered by Role is" not in sentence:
+            failures.append(f"roles {name}: Performers must be filtered by the role: {sentence}")
+        page.go_back()
+        page.wait_for_selector(".conditions")
+        if "kind=roles" not in page.url:
+            failures.append(f"roles {name}: Back must return to Roles: {page.url}")
+
+    # A genre opens the Results page on the Library stack: its title, its works, nothing saved, Back to Genres.
+    for lang, works, back in (("en", "Works", "Genres"), ("de", "Werke", "Genres")):
+        shown = read(f"kind=genres&lang={lang}")
+        line = next(line for line in shown["lines"] if line["name"] == "Piano")
+        page.evaluate("() => sessionStorage.clear()")
+        exact = page.locator(".name", has_text=re.compile("^Piano$"))
+        page.locator(".scroll .row.value").filter(has=exact).first.tap()
+        page.wait_for_url("**/search.html?**")
+        page.wait_for_selector(".conditions")
+        result = page.evaluate("""() => ({
+            title: document.querySelector('.page-head h1').textContent,
+            heads: [...document.querySelectorAll('.section-head')].map(e => e.textContent),
+            tab: document.querySelector('.tabs a.on')?.getAttribute('aria-label'),
+            back: document.querySelector('.nav .back')?.getAttribute('aria-label'),
+        })""")
+        if result["title"] != "Piano" or f"{works}({line['n']})" not in result["heads"]:
+            failures.append(f"results {lang}: title Piano and {line['n']} works expected: {result}")
+        if result["tab"] not in ("Library", "Bibliothek") or result["back"] != back:
+            failures.append(f"results {lang}: must open on the Library stack with Back to Genres: {result}")
+        # Conditions change, the title stays.
+        page.locator(".conditions button").click()
+        if page.locator(".page-head h1").text_content() != "Piano":
+            failures.append(f"results {lang}: the title must stay when the conditions change")
+        page.go_back()
+        page.wait_for_selector(".conditions")
+        if "kind=genres" not in page.url:
+            failures.append(f"results {lang}: Back must return to Genres: {page.url}")
+        if page.evaluate("() => sessionStorage.getItem('specimen.search.recent')") not in (None, "null", "[]"):
+            failures.append(f"results {lang}: the Results page must save no recent search")
+    # The Roles scope of a library without subRoles says so.
+    page.goto(f"{base}search.html?library=plain&filters=roles", wait_until="load")
+    page.wait_for_selector(".hsheet .list .row")
+    text = page.locator(".hsheet .list .row").first.text_content()
+    if text != "No recording tags the role of a performer.":
+        failures.append(f"roles scope plain: the empty scope reads '{text}'")
+    page.close()
 
 
 def check_work_capsules(context, base, failures):
@@ -588,6 +761,9 @@ def main(argv):
         if "notes.html" in names:
             print("notes", flush=True)
             check_notes(context, base, failures)
+        if "values.html" in names:
+            print("genres and roles", flush=True)
+            check_values(context, base, failures)
         if "player.html" in names:
             print("slow start", flush=True)
             check_slow_start(context, base, failures)

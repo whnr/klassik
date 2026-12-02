@@ -14,6 +14,14 @@ window.Filters = (() => {
     role: "Roles",
   };
   const ONE = { genre: "Genre", composer: "Composer", conductor: "Conductor", performer: "Performer", role: "Role" };
+  // The Roles scope holds subRoles only. A library may tag none, and then the scope says so.
+  const EMPTY = {
+    composer: "No recording names a composer.",
+    conductor: "No recording names a conductor.",
+    genre: "No recording carries a genre.",
+    performer: "No recording names a performer.",
+    role: "No recording tags the role of a performer.",
+  };
 
   // ---------- Matching: diacritics fold away; "Op. 67" meets "op67", "K. 626" meets "KV 626". ----------
   const fold = (s) =>
@@ -58,25 +66,29 @@ window.Filters = (() => {
   let built = null;
   function index() {
     if (built) return built;
-    const spellings = new Map();
+    // Tags that differ only in letter case are one term, spelled as most songs spell it.
+    const spelling = () => {
+      const all = new Map();
+      const add = (name) => {
+        const key = name.toLocaleLowerCase("en");
+        if (!all.has(key)) all.set(key, new Map());
+        all.get(key).set(name, (all.get(key).get(name) || 0) + 1);
+      };
+      const best = (name) => [...all.get(name.toLocaleLowerCase("en"))].sort((a, b) => b[1] - a[1])[0][0];
+      return { add, best };
+    };
+    const roleNames = spelling();
+    const genreNames = spelling();
     for (const r of K.M.recordings.values())
-      for (const song of r.songs)
-        for (const c of song.contributors || [])
-          if (c.role === "performer" && c.subRole) {
-            const key = c.subRole.toLocaleLowerCase("en");
-            if (!spellings.has(key)) spellings.set(key, new Map());
-            const variants = spellings.get(key);
-            variants.set(c.subRole, (variants.get(c.subRole) || 0) + 1);
-          }
-    const roleNames = new Map(
-      [...spellings].map(([key, variants]) => [key, [...variants].sort((a, b) => b[1] - a[1])[0][0]]),
-    );
+      for (const song of r.songs) {
+        for (const g of song.genres || []) genreNames.add(g.name);
+        for (const c of song.contributors || []) if (c.role === "performer" && c.subRole) roleNames.add(c.subRole);
+      }
     const recs = [...K.M.recordings.values()].map((r) => {
-      const terms = new Set(r.genres.map((g) => "genre:" + g));
+      const terms = new Set(r.genres.map((g) => "genre:" + genreNames.best(g)));
       for (const s of r.songs)
         for (const c of s.contributors || []) {
-          if (c.role === "performer" && c.subRole)
-            terms.add("role:" + roleNames.get(c.subRole.toLocaleLowerCase("en")));
+          if (c.role === "performer" && c.subRole) terms.add("role:" + roleNames.best(c.subRole));
           terms.add(
             `${c.role === "composer" ? "composer" : c.role === "conductor" ? "conductor" : "performer"}:${c.artist.name}`,
           );
@@ -232,8 +244,16 @@ window.Filters = (() => {
         }))
         .filter((x) => x.n > 0 || x.at >= 0)
         .sort((x, y) => Number(y.at >= 0) - Number(x.at >= 0) || y.n - x.n || label(x.t).localeCompare(label(y.t)));
+      // A library whose tags hold no term of the kind says so; the scope stays, so the scopes never move.
+      const none = ![...allTerms.keys()].some((t) => kindOf(t) === fx.kind);
       if (!list.length)
-        return [el("div", { class: "row t-subheadline secondary" }, text("No term of this kind is left."))];
+        return [
+          el(
+            "div",
+            { class: "row t-subheadline secondary" },
+            text(none ? EMPTY[fx.kind] : "No term of this kind is left."),
+          ),
+        ];
       // A pick clears the narrowing text, so the next term can be typed at once.
       return list.map(({ t, at, n }) =>
         el(

@@ -57,6 +57,18 @@
   color: var(--color-tint);
   text-decoration: underline;
 }
+/* Value lines of Genres and Roles: a subRole stands under Performers, indented, and its hairline starts at its
+   text. The first subRole follows Performers without a hairline, so the group reads as one. */
+.list-page .row.value.sub {
+  padding-left: var(--space-xxl);
+}
+.list-page .section .row.value.sub::before {
+  left: var(--space-xxl);
+}
+.list-page .section .row.value:not(.sub) + .row.value.sub::before {
+  content: none;
+}
+
 .list-page .favorite-group + .favorite-group {
   margin-top: var(--space-betweenGroups);
 }

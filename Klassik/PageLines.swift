@@ -139,24 +139,28 @@ struct PageLines: View {
     }
 
     @ViewBuilder private func link<Label: View>(_ line: PageLine, @ViewBuilder label: () -> Label) -> some View {
-        Group {
-            if let page = line.destination.page {
-                PersonPageLink(page: page, disclosure: false, label: label)
-            } else {
-                Button {
-                    openValue?(line.destination)
-                } label: {
-                    label()
-                }
-                .buttonStyle(.plain)
-                .disabled(openValue == nil)
+        if let page = line.destination.page {
+            PersonPageLink(
+                page: page, disclosure: false,
+                accessibility: .init(
+                    label: line.name, value: accessibilityValue(line),
+                    identifier: line.destination.isComposer ? "composer" : "page-line")
+            ) {
+                label().foregroundStyle(Palette.textPrimary)
             }
+        } else {
+            Button {
+                openValue?(line.destination)
+            } label: {
+                label().foregroundStyle(Palette.textPrimary)
+            }
+            .buttonStyle(.plain)
+            .disabled(openValue == nil)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(line.name)
+            .accessibilityValue(accessibilityValue(line))
+            .accessibilityIdentifier("page-line")
         }
-        .foregroundStyle(Palette.textPrimary)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(line.name)
-        .accessibilityValue(accessibilityValue(line))
-        .accessibilityIdentifier(line.destination.isComposer ? "composer" : "page-line")
     }
 
     private func accessibilityValue(_ line: PageLine) -> String {

@@ -86,3 +86,40 @@
 :root.has-timeline[data-side="left"] .list-page .fieldrow {
   padding-left: max(0px, calc(var(--size-hitTarget) - var(--pad-left)));
 }
+
+/* Covers in a grid: two across, as on the Albums tab of a person page, with the whole title and the facts under each
+   cover. Columns follow the text size category: two up to AX2, one from AX3. A word wider than its column may
+   hyphenate. */
+.list-page .cover-grid {
+  display: grid;
+  gap: var(--space-l) var(--space-m);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+[data-type-size="AX3"] .list-page .cover-grid,
+[data-type-size="AX4"] .list-page .cover-grid,
+[data-type-size="AX5"] .list-page .cover-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.list-page .cover-cell {
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.list-page .cover-cell .cover {
+  aspect-ratio: 1;
+  border-radius: var(--radius-m);
+  height: auto;
+  width: 100%;
+}
+.list-page .cover-cell .title {
+  hyphens: auto;
+  margin-top: var(--space-xs);
+  overflow-wrap: anywhere;
+}
+.list-page .cover-cell .fact {
+  overflow-wrap: anywhere;
+}
+.list-page .cover-cell .fermata {
+  margin-left: var(--space-inGroup);
+}

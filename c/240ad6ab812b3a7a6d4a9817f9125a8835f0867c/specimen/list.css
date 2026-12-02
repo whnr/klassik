@@ -36,6 +36,11 @@
   display: block;
 }
 
+/* Initials belong to the picture, so they keep its size at every text size. */
+.list-page span.face {
+  font-size: calc(var(--size-coverRow) / 3);
+}
+
 .list-page .t-body .fermata {
   margin-left: var(--space-inGroup);
 }
@@ -52,14 +57,18 @@
   color: var(--color-tint);
   text-decoration: underline;
 }
-.list-page .favorite-card {
-  margin-bottom: var(--space-betweenGroups);
-  padding: 0 var(--space-m);
-  border-radius: var(--radius-m);
-  background: var(--color-fill-quiet);
+.list-page .favorite-group + .favorite-group {
+  margin-top: var(--space-betweenGroups);
 }
-.list-page .section .favorite-card .favorite-work {
+.list-page .section .favorite-group .favorite-work {
   padding-left: calc(var(--size-coverRow) + var(--space-m));
+}
+/* Composer and works read as one group, so a hairline only separates works and starts at their text. */
+.list-page .section .favorite-group .favorite-work::before {
+  left: calc(var(--size-coverRow) + var(--space-m));
+}
+.list-page .section .favorite-group .row:first-child + .favorite-work::before {
+  content: none;
 }
 .list-page .favorite-recording {
   display: block;

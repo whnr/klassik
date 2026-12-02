@@ -360,7 +360,7 @@ private struct FaceImage: View {
 
     var body: some View {
         let portrait = portrait
-        let image = loaded ?? portrait.flatMap { PortraitLoader.ready($0)?.image }
+        let image = PortraitLoader.readySmall(portrait) ?? loaded
         Circle()
             .fill(Palette.fillQuiet)
             .overlay(alignment: .top) {
@@ -381,10 +381,9 @@ private struct FaceImage: View {
             }
             .clipShape(Circle())
             .accessibilityHidden(true)
-            .task(id: portrait?.url) {
-                guard let portrait, PortraitLoader.ready(portrait) == nil else { return }
-                let local = PortraitLoader.stored({ _ in throw URLError(.notConnectedToInternet) }, in: { .pictures })
-                loaded = await PortraitLoader.load(portrait, screen: PortraitLoader.deviceScreen, fetch: local)?.image
+            .task(id: portrait.map { "\(PortraitLoader.smallRevision($0)) \($0.url.absoluteString)" }) {
+                guard let portrait, let found = await PortraitLoader.small(portrait), !Task.isCancelled else { return }
+                loaded = found
             }
     }
 

@@ -108,6 +108,97 @@ enum PortraitLoader {
             cost: (pixels?.bytesPerRow ?? 0) * (pixels?.height ?? 0))
     }
 
+    /// The shorter side of the copy that small views show, in pixels. The widest small view is a tile in a grid
+    /// of three, which stays below this on every iPhone.
+    static let smallSide = 400
+
+    private static func smallKey(_ portrait: PersonPortrait) -> String {
+        "small-\(smallSide):\(portrait.url.absoluteString)"
+    }
+
+    @MainActor private static let preparedSmall: NSCache<NSString, Prepared> = {
+        let cache = NSCache<NSString, Prepared>()
+        cache.totalCostLimit = 64 * 1024 * 1024
+        return cache
+    }()
+
+    /// Changes when the small copy on disk changes, so that a visible small view loads it again.
+    @MainActor static func smallRevision(_ portrait: PersonPortrait, store: ImageStore = .pictures) -> Int {
+        store.revision(of: [smallKey(portrait)])
+    }
+
+    /// The decoded small copy, for the first frame of a small view.
+    @MainActor static func readySmall(_ portrait: PersonPortrait?, store: ImageStore = .pictures) -> UIImage? {
+        guard let portrait, let found = preparedSmall.object(forKey: preparedKey(portrait, store: store)),
+            found.store === store, store.contains(smallKey(portrait)),
+            found.revision == smallRevision(portrait, store: store)
+        else { return nil }
+        return found.portrait.image
+    }
+
+    /// The picture of a small view: the stored small copy, else one made from a kept file. It never uses the
+    /// network. It stays off the page decoder, so a small view never waits for a page picture.
+    @MainActor static func small(_ portrait: PersonPortrait, store: ImageStore = .pictures) async -> UIImage? {
+        if let ready = readySmall(portrait, store: store) { return ready }
+        await store.loaded()
+        if let data = await store.data(for: smallKey(portrait)), let image = await downscaled(data) {
+            prepareSmall(image, for: portrait, store: store)
+            return image
+        }
+        let sources = PortraitSize.candidates(portrait, screen: deviceScreen) + files(of: portrait)
+        for source in sources where store.contains(source.absoluteString) {
+            guard let data = await store.data(for: source.absoluteString) else { continue }
+            if let image = await keepSmall(of: data, for: portrait, store: store) { return image }
+        }
+        return nil
+    }
+
+    @MainActor private static func keepSmall(
+        of data: Data, for portrait: PersonPortrait, store: ImageStore
+    ) async -> UIImage? {
+        guard let image = await downscaled(data) else { return nil }
+        let copy = await Task.detached(priority: .utility) { () -> Data? in
+            // JPEG has no transparency.
+            let opaque: [CGImageAlphaInfo] = [.none, .noneSkipFirst, .noneSkipLast]
+            guard let alpha = image.cgImage?.alphaInfo, opaque.contains(alpha) else { return image.pngData() }
+            return image.jpegData(compressionQuality: 0.9)
+        }.value
+        if let copy, await store.store(copy, for: smallKey(portrait)) {
+            prepareSmall(image, for: portrait, store: store)
+        }
+        return image
+    }
+
+    @MainActor private static func prepareSmall(_ image: UIImage, for portrait: PersonPortrait, store: ImageStore) {
+        let entry = Prepared(
+            store: store, revision: smallRevision(portrait, store: store),
+            portrait: LoadedPortrait(image: image, faces: []))
+        preparedSmall.setObject(
+            entry, forKey: preparedKey(portrait, store: store),
+            cost: (image.cgImage?.bytesPerRow ?? 0) * (image.cgImage?.height ?? 0))
+    }
+
+    /// The upright picture with its shorter side at `smallSide` at most, with its pixels decoded. No face search:
+    /// a small view fills its frame from the top.
+    nonisolated private static func downscaled(_ data: Data) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                let width = properties[kCGImagePropertyPixelWidth] as? Int,
+                let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0
+            else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: CoverArt.squareLimit(
+                    width: width, height: height, pixels: smallSide),
+                kCGImageSourceShouldCacheImmediately: true,
+            ]
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+                .map { UIImage(cgImage: $0) }
+        }.value
+    }
+
     /// The longest side of the copy that the app keeps when it does not know the screen, in pixels.
     static let longestSide = CGFloat(PortraitSize.steps[PortraitSize.steps.count - 1])
     /// The most bytes that a picture download may hold. A Commons JPEG at the largest step is far smaller.
@@ -206,7 +297,11 @@ enum PortraitLoader {
                 for file in files(of: old) where !kept.contains(file.absoluteString) {
                     store.remove(named: ImageStore.name(file.absoluteString))
                 }
+                store.remove(named: ImageStore.name(smallKey(old)))
             }
+            // A copy of the replaced bytes must not outlive them when the new copy fails.
+            store.remove(named: ImageStore.name(smallKey(portrait)))
+            _ = await keepSmall(of: data, for: portrait, store: store)
             prepare(loaded, for: portrait, store: store)
             return true
         }

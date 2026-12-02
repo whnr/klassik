@@ -181,6 +181,52 @@ struct ImageStoreTests {
         #expect(PortraitLoader.ready(portrait, store: store) != nil)
     }
 
+    @Test func aSmallViewGetsASmallCopyAndLeavesTheFullPictureUndecoded() async throws {
+        let store = try await makeStore()
+        let portrait = PersonPortrait(url: URL(string: "https://upload.wikimedia.org/large.jpg")!)
+        let large = PortraitLoaderSizeTests.jpeg(width: 1200)
+        await store.store(large, for: portrait.url.absoluteString)
+        let shown = try #require(await PortraitLoader.small(portrait, store: store))
+        #expect(abs(shown.size.width * shown.scale - 400) <= 1)
+        #expect(abs(shown.size.height * shown.scale - 534) <= 1)
+        #expect(PortraitLoader.readySmall(portrait, store: store) != nil)
+        #expect(PortraitLoader.ready(portrait, store: store) == nil)
+
+        // The copy is on disk: a later launch needs no full picture for a small view.
+        store.remove(named: ImageStore.name(portrait.url.absoluteString))
+        await store.loaded()
+        let relaunched = try await makeStore()
+        let kept = try #require(await PortraitLoader.small(portrait, store: relaunched))
+        #expect(abs(kept.size.width * kept.scale - 400) <= 1)
+        relaunched.clear()
+        #expect(PortraitLoader.readySmall(portrait, store: relaunched) == nil)
+        #expect(await PortraitLoader.small(portrait, store: relaunched) == nil)
+    }
+
+    @Test func aLookupKeepsTheSmallCopyWithThePicture() async throws {
+        let store = try await makeStore()
+        let screen = PortraitSize.Screen(hero: CGSize(width: 400, height: 470), scale: 3)
+        let first = PersonPortrait(url: URL(string: "https://upload.wikimedia.org/a.png")!)
+        let second = PersonPortrait(url: URL(string: "https://upload.wikimedia.org/b.png")!)
+        let server = PictureServer((try png(.red), 200))
+        let fetch: MusicBrainz.Fetch = { await server.fetch($0) }
+        #expect(await PortraitLoader.keep(first, replacing: nil, screen: screen, store: store, fetch: fetch))
+        let red = try #require(PortraitLoader.readySmall(first, store: store))
+        let revision = PortraitLoader.smallRevision(first, store: store)
+
+        server.answer = (try png(.blue), 200)
+        #expect(await PortraitLoader.keep(first, replacing: first, screen: screen, store: store, fetch: fetch))
+        let blue = try #require(PortraitLoader.readySmall(first, store: store))
+        #expect(red.pngData() != blue.pngData())
+        #expect(PortraitLoader.smallRevision(first, store: store) != revision)
+
+        let files = store.bytes
+        #expect(await PortraitLoader.keep(second, replacing: first, screen: screen, store: store, fetch: fetch))
+        #expect(PortraitLoader.readySmall(first, store: store) == nil)
+        #expect(await PortraitLoader.small(first, store: store) == nil)
+        #expect(store.bytes == files)
+    }
+
     @Test func aKeptFileCountsWithoutDecodingOrANetwork() async throws {
         let store = try await makeStore()
         let portrait = PersonPortrait(url: URL(string: "https://upload.wikimedia.org/corrupt.png")!)

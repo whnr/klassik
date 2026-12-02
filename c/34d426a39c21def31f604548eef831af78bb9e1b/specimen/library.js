@@ -172,7 +172,6 @@
   const lead = (r) => r.performers[0]?.name || r.album.displayArtist || r.album.artist || "Various artists";
   const sized = (url, width) => url.replace(/\/\d+px-/, `/${width}px-`).split("?")[0];
   const fav = (key) => K.isFavourite(key) || sample.favourites.includes(key);
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   function build() {
     const addedOf = (album) => day(sample.added[album.id]);
@@ -220,7 +219,7 @@
     const byPerson = new Map();
     for (const r of M.recordings.values()) {
       for (const p of r.performers) {
-        if (!p.name || M.composers.has(p.name)) continue;
+        if (!p.name) continue;
         if (!byPerson.has(p.name)) byPerson.set(p.name, []);
         byPerson.get(p.name).push(r);
       }
@@ -239,19 +238,20 @@
       // Sample data. The server has no such value; the app derives it from Wikidata sitelinks and page views.
       known: sample.known[name] ?? null,
     });
+    // A composer is listed through a work. Missing person data never hides one. A composer who performs is a performer too.
     const composers = [...M.composers.values()]
-      .filter((c) => M.people[c.name])
+      .filter((c) => c.works.size)
       .map((c) =>
         person(
           c.name,
           "composer",
-          plural(c.works.size, "work", "works"),
+          K.count(c.works.size, "work"),
           [...c.works].flatMap((w) => w.recordings),
         ),
       );
-    const performers = [...byPerson]
-      .filter(([name]) => M.people[name]?.kind !== "composer")
-      .map(([name, recs]) => person(name, "performer", plural(recs.length, "recording", "recordings"), recs));
+    const performers = [...byPerson].map(([name, recs]) =>
+      person(name, "performer", K.count(recs.length, "recording"), recs),
+    );
     const roles = new Set();
     for (const r of M.recordings.values()) for (const p of r.performers) roles.add(p.subRole || p.role);
     const genres = new Set();
@@ -390,16 +390,18 @@
       toast(text);
     });
 
-  function face(x, width) {
-    const url = M.people[x.name]?.picture?.url;
-    if (url) return el("img", { class: "lib-face", src: sized(url, 250), alt: "", loading: "lazy" });
-    const initials = x.name
+  const initials = (name) =>
+    name
       .split(/\s+/)
       .filter((w) => /^\p{Lu}/u.test(w))
       .map((w) => w[0])
       .slice(0, 2)
       .join("");
-    return el("div", { class: "lib-face t-footnote", style: `font-size:${width / 3}px` }, initials);
+
+  function face(x, width) {
+    const url = M.people[x.name]?.picture?.url;
+    if (url) return el("img", { class: "lib-face", src: sized(url, 250), alt: "", loading: "lazy" });
+    return el("div", { class: "lib-face t-footnote", style: `font-size:${width / 3}px` }, initials(x.name));
   }
   const picture = (x, width) =>
     x.type === "composer" || x.type === "performer" ? face(x, width) : K.coverImage(x.album, "cover", 250);
@@ -427,10 +429,13 @@
     const page = { added: "albums", heard: "recordings", saved: "recordings" }[kind] || kind;
     if (!["composers", "performers", "albums", "recordings", "favourites", "genres", "roles"].includes(page))
       return null;
+    // A random people row hands its people to the page, which shows them first.
+    const today = row?.sort === "random" && PEOPLE.includes(page);
     return K.href("list.html", {
       kind: page,
       conds: row?.conds.length ? JSON.stringify(row.conds) : null,
       sort: row && ["az", "best", "heard"].includes(row.sort) ? row.sort : null,
+      today: today ? JSON.stringify(items(row).map((x) => x.name)) : null,
     });
   }
   // The frame reuses Library data while the separate page specimens await approval.
@@ -613,6 +618,8 @@
 
   window.Library = {
     frameItems,
+    initials,
+    sized,
     KINDS,
     LINKS,
     UNIT_KINDS,

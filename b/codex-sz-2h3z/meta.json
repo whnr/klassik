@@ -1,7 +1,7 @@
 {
-  "sha": "d0ac9b1bb55bb6c13f192667b1b7de8a2a65efc1",
+  "sha": "784bc3f9e0d57773875ede823e0dc096bb16824f",
   "branch": "codex-sz-2h3z",
   "path": "codex-sz-2h3z",
-  "subject": "[sz-2h3z] Align release review lines",
-  "ts": 1796229632
+  "subject": "[sz-2h3z] State one review in the merge rules",
+  "ts": 1796229996
 }

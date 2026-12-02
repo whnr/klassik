@@ -3,6 +3,8 @@ import UIKit
 /// SwiftUI `Text` has no hyphenation switch. Soft hyphens mark permitted syllable breaks and appear only at line ends.
 enum Hyphenation {
     private static let soft = "\u{00AD}"
+    /// Tagged names can belong to another language. The bundle supplies the dictionaries without overriding the app language.
+    private static let nameLocales = AppLanguage.available().map { Locale(identifier: $0.rawValue) }
     /// The system dictionary omits these transliterations. These offsets mark syllables, never arbitrary letters.
     private static let personBreaks = [
         "shostakovich": [4, 6, 8],
@@ -39,7 +41,8 @@ enum Hyphenation {
     /// Only words wider than a line need syllable breaks. The system dictionary does not cover every person name.
     private static func soften(word: String, locale: Locale) -> String {
         guard word.range(of: otherLetter, options: .regularExpression) == nil else { return word }
-        let parts = dictionaryParts(of: word, locale: locale)
+        let locales = [locale] + nameLocales.filter { $0.language.languageCode != locale.language.languageCode }
+        let parts = locales.lazy.map { dictionaryParts(of: word, locale: $0) }.first { $0.count > 1 } ?? [word]
         guard parts.count == 1, let breaks = personBreaks[word.lowercased()] else {
             return parts.joined(separator: soft)
         }

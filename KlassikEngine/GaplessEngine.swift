@@ -423,11 +423,9 @@ public final class GaplessEngine: PlaybackEngine {
         return playerTime.sampleTime
     }
 
-    private func schedule(
-        from index: Int, offset: Double, file source: @escaping PlaybackFileSource, generation: Int
-    ) async {
-        // A `discard()` can run between `load` and the start of this task. Then no state may change.
-        guard generation == self.generation, !Task.isCancelled else { return }
+    // Keep graph references out of the scheduler's async frame. A cancelled source can return after retirement,
+    // and its frame must not release the last engine reference on the main actor.
+    private func buildGraph(generation: Int) {
         let engine = AVAudioEngine()
         let node = AVAudioPlayerNode()
         let gain = gainNode ? AVAudioUnitEQ(numberOfBands: 0) : nil
@@ -446,6 +444,14 @@ public final class GaplessEngine: PlaybackEngine {
             }
         }
         engineNotifications = observers
+    }
+
+    private func schedule(
+        from index: Int, offset: Double, file source: @escaping PlaybackFileSource, generation: Int
+    ) async {
+        // A `discard()` can run between `load` and the start of this task. Then no state may change.
+        guard generation == self.generation, !Task.isCancelled else { return }
+        buildGraph(generation: generation)
         decoding = true
         opener = source
         firstIndex = index

@@ -1,7 +1,7 @@
 {
-  "sha": "b0889289d73e04ce62875c9c67ca54b5ec51101b",
+  "sha": "9d8a624389bf47b2d50c3e194def7a0a076f1f5f",
   "branch": "claude2-sz-ps5f.2b",
   "path": "claude2-sz-ps5f.2b",
-  "subject": "[sz-ps5f.2] Flatten people sorts, add forms, roles",
-  "ts": 1796222134
+  "subject": "[sz-ps5f.2] Fix grid columns, roles and All others",
+  "ts": 1796224613
 }

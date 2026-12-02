@@ -102,12 +102,21 @@
   margin-left: auto;
 }
 
-/* Three faces across at standard text sizes. A column is at least 6 em of the name wide, so at large text sizes the
-   grid drops columns and words do not break. */
+/* Columns follow the text size category, not the width: three faces across up to xxxLarge, two at AX1 and AX2,
+   one from AX3. A word wider than its column may hyphenate. */
 .list-page .grid {
   display: grid;
   gap: var(--space-l) var(--space-m);
-  grid-template-columns: repeat(auto-fill, minmax(max(6em, calc((100% - 2 * var(--space-m)) / 3)), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+[data-type-size="AX1"] .list-page .grid,
+[data-type-size="AX2"] .list-page .grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+[data-type-size="AX3"] .list-page .grid,
+[data-type-size="AX4"] .list-page .grid,
+[data-type-size="AX5"] .list-page .grid {
+  grid-template-columns: minmax(0, 1fr);
 }
 .list-page .cell {
   align-items: center;

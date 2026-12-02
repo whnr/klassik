@@ -179,7 +179,7 @@ private struct RoundButton: View {
 }
 
 /// Filters, with a badge that counts the conditions while the sheet is closed.
-private struct FiltersButton: View {
+struct FiltersButton: View {
     let conditions: Int
     let isOpen: Bool
     let action: () -> Void

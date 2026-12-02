@@ -8,6 +8,78 @@ import XCTest
 /// The three places, the stack of each place and the back arrow between them.
 final class PlacesScreens: ScreensTestCase {
     @MainActor
+    func testComposerListPage() throws {
+        let app = try launchAndConnect()
+        let find = app.textFields["list-find"]
+        XCTAssertTrue(find.exists)
+        XCTAssertTrue(app.staticTexts["list-summary"].label.contains("sorted by name"))
+        find.tap()
+        find.typeText("chopin\n")
+        XCTAssertEqual(app.buttons.matching(identifier: "composer").count, 1)
+        snap(app, "02n-composers-find")
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-filter"].tap()
+        let term = app.buttons.matching(identifier: "filter-term").matching(
+            NSPredicate(format: "label CONTAINS %@", "Frédéric Chopin")
+        ).firstMatch
+        XCTAssertTrue(term.waitForExistence(timeout: 10))
+        term.tap()
+        app.buttons["filter-done"].tap()
+        XCTAssertTrue(app.staticTexts["list-summary"].label.contains("filtered by"))
+        snap(app, "02o-composers-filtered")
+        let reset = app.links["reset filters"]
+        XCTAssertTrue(reset.exists)
+        reset.tap()
+        XCTAssertFalse(app.staticTexts["list-summary"].label.contains("filtered by"))
+        XCTAssertEqual(find.value as? String, "chopin")
+        app.buttons["search-clear"].tap()
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        app.buttons["Compact list"].tap()
+        app.buttons["list-filter-done"].tap()
+        snap(app, "02p-composers-compact")
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        app.buttons["Grid"].tap()
+        app.buttons["list-filter-done"].tap()
+        let faces = app.buttons.matching(identifier: "composer")
+        XCTAssertGreaterThanOrEqual(faces.count, 3)
+        XCTAssertEqual(faces.element(boundBy: 0).frame.minY, faces.element(boundBy: 2).frame.minY, accuracy: 1)
+        snap(app, "02q-composers-grid")
+        composer(app, "Frédéric Chopin").tap()
+        XCTAssertTrue(app.buttons["composer-tabs"].waitForExistence(timeout: 10))
+        back(app)
+        XCTAssertTrue(find.waitForExistence(timeout: 10))
+        back(app)
+        app.buttons["library-composers"].tap()
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        XCTAssertTrue(app.buttons["Rich list"].isSelected)
+        snap(app, "02r-composers-fresh-visit")
+    }
+
+    @MainActor
+    func testComposerGridAtAccessibilitySizes() throws {
+        for (size, columns) in [
+            ("UICTContentSizeCategoryAccessibilityM", 2), ("UICTContentSizeCategoryAccessibilityXL", 1),
+        ] {
+            let app = try launchAndConnect(arguments: ["-UIPreferredContentSizeCategoryName", size])
+            app.buttons["search-filters"].tap()
+            reveal(app.buttons["list-setting-form"], in: app).tap()
+            app.buttons["Grid"].tap()
+            app.buttons["list-filter-done"].tap()
+            let faces = app.buttons.matching(identifier: "composer")
+            XCTAssertGreaterThan(faces.count, columns)
+            if columns == 2 {
+                XCTAssertEqual(faces.element(boundBy: 0).frame.minY, faces.element(boundBy: 1).frame.minY, accuracy: 1)
+            }
+            XCTAssertGreaterThan(faces.element(boundBy: columns).frame.minY, faces.element(boundBy: 0).frame.minY)
+            if columns == 2 { snap(app, "02s-composers-grid-ax1") } else { snap(app, "02t-composers-grid-ax3") }
+            app.terminate()
+        }
+    }
+
+    @MainActor
     func testLibrary() throws {
         let app = try launchAndConnect(snapConnect: true, openComposers: false)
         // Only Albums has a page among the default links, so it is the one tile.

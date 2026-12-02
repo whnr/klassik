@@ -242,8 +242,10 @@ extension BinaryInteger {
 
 extension Array where Element == String {
     /// "A, B and C" in the app language.
-    func localizedList(width: ListFormatStyle<StringStyle, [String]>.Width = .standard) -> String {
-        formatted(.list(type: .and, width: width).locale(Localization.shared.locale))
+    func localizedList(
+        alternatives: Bool = false, width: ListFormatStyle<StringStyle, [String]>.Width = .standard
+    ) -> String {
+        formatted(.list(type: alternatives ? .or : .and, width: width).locale(Localization.shared.locale))
     }
 }
 

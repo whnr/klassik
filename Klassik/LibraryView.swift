@@ -348,10 +348,11 @@ private struct LibraryCardView: View {
 
 /// A round picture of a person. It shows the kept picture at once, else the initials, and never waits for the
 /// network (ADR 0059).
-private struct FaceImage: View {
+struct FaceImage: View {
     @Environment(AppModel.self) private var model
     let name: String
     let isPerformer: Bool
+    var initialsSize: CGFloat? = nil
     @State private var loaded: UIImage?
 
     private var portrait: PersonPortrait? {
@@ -372,7 +373,7 @@ private struct FaceImage: View {
                     // A drawn text, not a Text view: UI tests list every Text of a scroll strip, also in hidden
                     // views, and the initials of a card beyond the strip edge are no screen text.
                     let initials = Text(verbatim: Self.initials(of: name))
-                        .font(.footnote)
+                        .font(initialsSize.map { .system(size: $0) } ?? .footnote)
                         .foregroundStyle(Palette.textSecondary)
                     Canvas { context, size in
                         context.draw(initials, at: CGPoint(x: size.width / 2, y: size.height / 2))
@@ -396,32 +397,25 @@ private struct FaceImage: View {
 /// Every composer of the library.
 struct ComposersView: View {
     @Environment(AppModel.self) private var model
+    @State private var visit = ListPageVisit(kind: .composers)
 
     var body: some View {
-        let library = model.library
-        PageList {
-            ForEach(library.index.composers) { composer in
-                PersonPageLink(page: .composer(composer.name)) {
-                    LabeledContent {
-                        Text(composer.works.count.localized())
-                    } label: {
-                        MarkedTitle(
-                            title: composer.name, isFavourite: model.recordingOrder.isFavourite(person: composer.name))
-                    }
-                    .ink()
-                }
-                .accessibilityIdentifier("composer")
-                .itemSeparator(
-                    first: composer.id == library.index.composers.first?.id,
-                    last: composer.id == library.index.composers.last?.id)
-            }
-        }
-        .overlay {
-            if library.index.composers.isEmpty && !library.isSyncing {
-                ContentUnavailableView("No Composers", systemImage: "music.quarternote.3")
-            }
-        }
-        .pageTitle(L("Composers"))
+        let listener = ListPage.Listener(
+            people: Dictionary(
+                uniqueKeysWithValues: model.library.index.composers.map {
+                    let facts = model.people.facts(ofComposer: $0.name)
+                    return (
+                        $0.name,
+                        .init(
+                            years: facts?.years, isFavourite: model.recordingOrder.isFavourite(person: $0.name),
+                            measures: .init(sitelinks: facts?.sitelinkCount, pageViews: facts?.pageViews))
+                    )
+                }))
+        ListPageFrame(
+            page: ListPage(
+                index: model.library.index, listener: listener, visit: visit, date: .now,
+                searchFilters: model.library.searchFilters),
+            visit: $visit, isEmpty: model.library.index.composers.isEmpty)
     }
 }
 

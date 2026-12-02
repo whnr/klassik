@@ -11,6 +11,35 @@ import SwiftUI
 ///
 /// Where the specimen has two values for one role, both are listed, with the pages that use each.
 enum Layout {
+    // MARK: List pages
+
+    /// css: list.css .list-page .fieldrow | margin-top
+    static let listFindTop = Space.m.points
+    /// css: list.css .list-page .fieldrow | margin-bottom
+    static let listFindBottom = Space.s.points
+    /// css: list.css .list-page .page-head + div > .section:first-child | margin-top
+    static let listFirstGap = Space.betweenGroups.points
+    /// css: list.css .list-page .face | width
+    static let listFace = Measure.coverRow
+    /// css: list.css .list-page span.face | font-size | 3
+    static let listInitialsDivisor: CGFloat = 3
+    /// css: list.css .list-page .grid | row-gap
+    static let listGridRowGap = Space.l.points
+    /// css: list.css .list-page .grid | column-gap
+    static let listGridColumnGap = Space.m.points
+    /// css: list.css .list-page .cell | gap
+    static let listCellGap = Space.s.points
+    /// css: list.css .list-page .grid | grid-template-columns | 3
+    static let listFaceColumns = 3
+    /// css: list.css [data-type-size="AX1"] .list-page .grid | grid-template-columns | 2
+    static let listFaceAccessibleColumns = 2
+    /// css: list.css [data-type-size="AX3"] .list-page .grid | grid-template-columns | 1
+    static let listFaceLargestColumns = 1
+    /// css: list.css .list-page .section .favorite-group .favorite-work | padding-left
+    static let listGroupIndent = Measure.coverRow + Space.m.points
+    /// css: list.css .list-page .empty | padding-top
+    static let listEmptyPadding = Space.xl.points
+
     // MARK: Page edges
 
     /// The content inset on both sides without a timeline. The content keeps its width with a timeline.

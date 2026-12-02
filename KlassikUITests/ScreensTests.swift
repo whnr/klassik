@@ -23,6 +23,7 @@ final class PlacesScreens: ScreensTestCase {
             NSPredicate(format: "label CONTAINS %@", "Frédéric Chopin")
         ).firstMatch
         XCTAssertTrue(term.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["filter-count"].label.hasSuffix("composer"))
         term.tap()
         app.buttons["filter-done"].tap()
         XCTAssertTrue(app.staticTexts["list-summary"].label.contains("filtered by"))
@@ -47,14 +48,19 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertEqual(faces.element(boundBy: 0).frame.minY, faces.element(boundBy: 2).frame.minY, accuracy: 1)
         snap(app, "02q-composers-grid")
         composer(app, "Frédéric Chopin").tap()
-        XCTAssertTrue(app.buttons["composer-tabs"].waitForExistence(timeout: 10))
+        // The composer tabs read as a group, not as a button.
+        XCTAssertTrue(app.descendants(matching: .any)["composer-tabs"].firstMatch.waitForExistence(timeout: 10))
         back(app)
         XCTAssertTrue(find.waitForExistence(timeout: 10))
         back(app)
-        app.buttons["library-composers"].tap()
+        let entry = app.buttons["library-composers"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 10))
+        entry.tap()
+        XCTAssertTrue(app.textFields["list-find"].waitForExistence(timeout: 10))
         app.buttons["search-filters"].tap()
         app.buttons["list-setting-form"].tap()
         XCTAssertTrue(app.buttons["Rich list"].isSelected)
+        XCTAssertTrue(app.staticTexts["list-filter-count"].label.hasSuffix("composers"))
         snap(app, "02r-composers-fresh-visit")
     }
 

@@ -111,10 +111,10 @@ private struct ListPageFilters: View {
         if level == .filter {
             FilterSheet(
                 conditions: $visit.conditions, joining: $joining, pool: pool, results: page.count,
-                done: {}, title: "Filter", back: { level = .settings })
+                done: {}, title: "Filter", back: { level = .settings }, noun: page.noun)
         } else {
             SheetFrame(
-                title: title, count: WorkIndex.Recording.count(page.count, "result"),
+                title: title, count: page.resultsCount,
                 back: level == .settings ? nil : { level = .settings }, done: { dismiss() }, identifier: "list-filter"
             ) {
                 EditCard {

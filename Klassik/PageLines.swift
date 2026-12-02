@@ -56,13 +56,13 @@ struct PageLines: View {
             .listRowSeparator(.hidden)
         } else {
             ForEach(lines) { line in
-                link(line) { label(line, compact: form == .compact, grouped: form == .grouped) }
-                    .padding(.top, form == .grouped && line.id != lines.first?.id ? Layout.listFirstGap : 0)
+                link(line) { label(line, compact: form == .compact) }
+                    .padding(.top, form == .grouped && line.id != lines.first?.id ? Layout.listGroupGap : 0)
                     .itemSeparator(
                         first: line.id == lines.first?.id, last: line.id == lines.last?.id || form == .grouped)
                 if form == .grouped, !line.children.isEmpty {
                     ForEach(line.children) { child in
-                        link(child) { label(child, compact: false, grouped: true) }
+                        member(child)
                             .padding(.leading, Layout.listGroupIndent)
                             .itemSeparator(
                                 first: child.id == line.children.first?.id, last: child.id == line.children.last?.id)
@@ -72,9 +72,41 @@ struct PageLines: View {
         }
     }
 
-    @ViewBuilder private func label(_ line: PageLine, compact: Bool, grouped: Bool) -> some View {
+    /// A group member sits at the text column of its head; its own children are the secondary lines under it.
+    private func member(_ child: PageLine) -> some View {
+        VStack(alignment: .leading, spacing: Layout.rowLineGap) {
+            link(child) {
+                VStack(alignment: .leading, spacing: Layout.rowLineGap) {
+                    name(child)
+                    facts(child)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+            }
+            ForEach(child.children) { line in
+                link(line) {
+                    MarkedTitle(title: line.name, isFavourite: line.isFavourite, style: .subheadline)
+                        .typeStyle(.subheadline)
+                        .foregroundStyle(Palette.textSecondary)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func facts(_ line: PageLine) -> some View {
+        if !line.factsText.isEmpty {
+            Text(verbatim: line.factsText)
+                .typeStyle(.subheadline)
+                .foregroundStyle(Palette.textSecondary)
+        }
+    }
+
+    @ViewBuilder private func label(_ line: PageLine, compact: Bool) -> some View {
         HStack(spacing: Layout.rowGap) {
-            if !compact && !grouped && line.picture != .none { picture(line, width: Layout.listFace) }
+            if !compact && line.picture != .none { picture(line, width: Layout.listFace) }
             if compact {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: Layout.rowGap) {
@@ -90,11 +122,7 @@ struct PageLines: View {
             } else {
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
                     name(line)
-                    if !grouped && !line.factsText.isEmpty {
-                        Text(verbatim: line.factsText)
-                            .typeStyle(.subheadline)
-                            .foregroundStyle(Palette.textSecondary)
-                    }
+                    facts(line)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

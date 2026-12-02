@@ -17,6 +17,8 @@ struct FilterSheet: View {
     var title: LocalizedStringKey = "Filters"
     var back: (() -> Void)? = nil
     var editsLibrary = false
+    /// What the count names; a list page counts its own items.
+    var noun = "result"
     @State private var scope: Search.Scope = .composers
     @State private var narrowing = ""
     @FocusState private var narrowFocused: Bool
@@ -67,7 +69,7 @@ struct FilterSheet: View {
 
     private var count: String {
         guard let results, model.library.hasSearchFilters else { return "" }
-        return WorkIndex.Recording.count(results, "result")
+        return WorkIndex.Recording.count(results, noun)
     }
 
     private func finish() {

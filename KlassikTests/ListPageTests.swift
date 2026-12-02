@@ -57,7 +57,7 @@ struct ListPageTests {
         var visit = ListPageVisit(kind: .composers)
         visit.today = ["Frédéric Chopin", "Johann Sebastian Bach", "Frédéric Chopin", "Gone"]
         let page = ListPage(index: index, listener: .init(), visit: visit, date: date)
-        #expect(page.sections.map(\.title) == [L("Today"), L("All others")])
+        #expect(page.sections.map(\.title) == ["Today", "All others"])
         #expect(
             page.sections.map { $0.lines.map(\.name) } == [
                 ["Frédéric Chopin", "Johann Sebastian Bach"], ["Ludwig van Beethoven"],
@@ -70,31 +70,51 @@ struct ListPageTests {
         #expect(narrowed.sections.first?.lines.map(\.name) == ["Johann Sebastian Bach"])
     }
 
-    @Test func aFreshVisitRestoresItsInputsWithoutChangingTheRowOrStoredDefaults() throws {
+    @Test func aFreshVisitRestoresItsInputsWithoutChangingTheRowOrTheStandardSettings() {
         var row = LibraryRowSetup(kind: .composers)
         row.conditions = [[.init(kind: .composer, name: "Frédéric Chopin")]]
         row.sort = .az
-        let defaults = try #require(UserDefaults(suiteName: "ListPageTests.\(UUID().uuidString)"))
-        let encoded = try JSONEncoder().encode(row)
-        defaults.set(encoded, forKey: "row")
-        defer { defaults.removeObject(forKey: "row") }
+        let stored = row
         var visit = ListPageVisit(kind: .composers, conditions: row.searchConditions)
         let initial = ListPage(index: index, listener: .init(), visit: visit, date: date)
         #expect(initial.count == 1)
         visit.showAll()
         visit.form = .grid
+        visit.sort = .heard
         visit.findText = "beeth"
         #expect(ListPage(index: index, listener: .init(), visit: visit, date: date).count == 1)
-        #expect(row.conditions == [[.init(kind: .composer, name: "Frédéric Chopin")]])
-        #expect(defaults.data(forKey: "row") == encoded)
+        #expect(row == stored)
         let fresh = ListPageVisit(kind: .composers, conditions: row.searchConditions)
-        #expect(fresh.form == .rich)
+        #expect(fresh.form == ListPageKind.composers.defaultForm)
+        #expect(fresh.sort == .az)
         #expect(fresh.findText.isEmpty)
         #expect(fresh.today.isEmpty)
-        #expect(
-            ListPage(index: index, listener: .init(), visit: fresh, date: date).sections.first?.lines
-                == initial.sections.first?.lines)
+        let again = ListPage(index: index, listener: .init(), visit: fresh, date: date)
+        #expect(again.sections.first?.lines == initial.sections.first?.lines)
+        #expect(again.sentence == initial.sentence)
         #expect(ListPage(index: index, listener: .init(), visit: .init(kind: .composers), date: date).count == 3)
+    }
+
+    @Test func theSentenceNamesAKindOnceForItsTermsAndJoinsConditionsWithAnd() {
+        let chopin = Search.Term(scope: .composers, name: "Frédéric Chopin")
+        let bach = Search.Term(scope: .composers, name: "Johann Sebastian Bach")
+        let piano = Search.Term(scope: .genres, name: "Piano")
+        var visit = ListPageVisit(kind: .composers, conditions: [.init(terms: [chopin, bach])])
+        let one = ListPage(index: index, listener: .init(), visit: visit, date: date)
+        #expect(one.sentence.hasSuffix("; filtered by Composer is Frédéric Chopin or Johann Sebastian Bach"))
+        visit.conditions = [.init(terms: [chopin, piano, bach]), .init(terms: [piano])]
+        let two = ListPage(index: index, listener: .init(), visit: visit, date: date)
+        #expect(
+            two.sentence.hasSuffix(
+                "; filtered by Composer is Frédéric Chopin or Genre is Piano or Composer is Johann Sebastian Bach"
+                    + ", and Genre is Piano"))
+    }
+
+    @Test func theSheetCountsComposers() {
+        let page = ListPage(index: index, listener: .init(), visit: .init(kind: .composers), date: date)
+        #expect(page.resultsCount == "3\u{00A0}composers")
+        let visit = ListPageVisit(kind: .composers, findText: "bach")
+        #expect(ListPage(index: index, listener: .init(), visit: visit, date: date).resultsCount == "1\u{00A0}composer")
     }
 
     @Test func sharedBuildersReturnTheFactsOfEachItemWithoutChoosingAForm() throws {

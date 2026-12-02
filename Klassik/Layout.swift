@@ -35,6 +35,8 @@ enum Layout {
     static let listFaceAccessibleColumns = 2
     /// css: list.css [data-type-size="AX3"] .list-page .grid | grid-template-columns | 1
     static let listFaceLargestColumns = 1
+    /// css: list.css .list-page .favorite-group + .favorite-group | margin-top
+    static let listGroupGap = Space.betweenGroups.points
     /// css: list.css .list-page .section .favorite-group .favorite-work | padding-left
     static let listGroupIndent = Measure.coverRow + Space.m.points
     /// css: list.css .list-page .empty | padding-top

@@ -43,8 +43,7 @@ enum ListPageSort: CaseIterable {
 
 /// Visit state has no store. A new entry starts from its inputs each time.
 struct ListPageVisit {
-    enum Kind { case composers }
-    var kind: Kind
+    var kind: ListPageKind
     var conditions: [Search.Condition] = []
     var findText = ""
     var form = ListPageForm.rich
@@ -78,6 +77,9 @@ struct ListPage {
     var defaultForm: ListPageForm
     var sections: [Section]
     var count: Int { sections.reduce(0) { $0 + $1.lines.count } }
+    /// The sheet names what the page lists, as list.js resultsCount does.
+    var noun: String { "composer" }
+    var resultsCount: String { WorkIndex.Recording.count(count, noun) }
 
     init(
         index: WorkIndex, listener: Listener, visit: ListPageVisit, date: Date,
@@ -130,8 +132,8 @@ struct ListPage {
         }
         let rest = lines.filter { !seen.contains($0.name) }
         sections = []
-        if !today.isEmpty { sections.append(Section(id: .today, title: L("Today"), lines: today)) }
-        if !rest.isEmpty { sections.append(Section(id: .all, title: L("All others"), lines: rest)) }
+        if !today.isEmpty { sections.append(Section(id: .today, title: "Today", lines: today)) }
+        if !rest.isEmpty { sections.append(Section(id: .all, title: "All others", lines: rest)) }
         if sections.count == 1 { sections[0].title = nil }
         let count = L("\(lines.count) Composers").replacing(" ", with: "\u{00A0}")
         sentence =
@@ -141,17 +143,27 @@ struct ListPage {
             case .heard: L("\(count); sorted by last heard")
             }
         if !visit.conditions.isEmpty {
+            // list.js conditionsLine: a kind names itself again only where it changes within a condition.
             let conditions = visit.conditions.map { condition in
-                condition.terms.map { term in
-                    switch term.scope {
+                condition.terms.indices.map { i -> String in
+                    let term = condition.terms[i]
+                    guard i == 0 || condition.terms[i - 1].scope != term.scope else { return term.name }
+                    return switch term.scope {
                     case .genres: L("Genre is \(term.name)")
                     case .composers: L("Composer is \(term.name)")
                     case .conductors: L("Conductor is \(term.name)")
                     case .performers: L("Performer is \(term.name)")
                     }
-                }.localizedList(alternatives: true)
-            }.localizedList()
+                }.joined { L("\($0) or \($1)") }
+            }.joined { L("\($0), and \($1)") }
             sentence = L("\(sentence); filtered by \(conditions)")
         }
+    }
+}
+
+extension Array where Element == String {
+    /// Joins from the left with a catalog pattern, so each language words its own "or" and "and".
+    fileprivate func joined(by pattern: (String, String) -> String) -> String {
+        dropFirst().reduce(first ?? "", pattern)
     }
 }

@@ -1,6 +1,8 @@
+import CoreText
 import Foundation
 import SwiftUI
 import Testing
+import UIKit
 
 @testable import Klassik
 
@@ -247,5 +249,33 @@ struct LinkedNamesTests {
             underline: true)
         #expect(Self.links(text).count == 2)
         #expect(Self.links(text)["Berg"] == PageLink.url(.performer("Berg")))
+    }
+
+    @Test func anOverflowingRoleNameKeepsItsLinkAndSyllableBreaks() {
+        let person = "Dimitri Shostakovich"
+        let font = UIFont.systemFont(ofSize: 34)
+        let width: CGFloat = 150
+        let text = LinkedNames.text(
+            person, names: [person], link: { .performer($0) }, tint: .red, underline: true,
+            soften: { Hyphenation.soften($0, locale: Locale(identifier: "en"), width: width, font: font) })
+        let shown = String(text.characters)
+        #expect(shown.contains("\u{00AD}"))
+        #expect(shown.replacingOccurrences(of: "\u{00AD}", with: "") == person)
+        #expect(Self.links(text) == [shown: PageLink.url(.performer(person))!])
+        #expect(text.runs.allSatisfy { $0.underlineStyle == .single })
+        let typesetter = CTTypesetterCreateWithAttributedString(
+            NSAttributedString(string: shown, attributes: [.font: font]))
+        let string = shown as NSString
+        var start = 0
+        while start < string.length {
+            let count = CTTypesetterSuggestLineBreak(typesetter, start, Double(width))
+            #expect(count > 0)
+            guard count > 0 else { break }
+            start += count
+            if start < string.length {
+                let last = string.substring(with: NSRange(location: start - 1, length: 1))
+                #expect(last == " " || last == "\u{00AD}" || last == "-")
+            }
+        }
     }
 }

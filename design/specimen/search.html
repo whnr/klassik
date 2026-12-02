@@ -9,12 +9,12 @@
     <link rel="stylesheet" href="specimen.css?v=55" />
     <link rel="stylesheet" href="sheet.css?v=53" />
     <link rel="stylesheet" href="filters.css?v=53" />
-    <link rel="stylesheet" href="list.css?v=9" />
-    <script src="specimen.js?v=55"></script>
+    <link rel="stylesheet" href="list.css?v=10" />
+    <script src="specimen.js?v=56"></script>
     <link rel="stylesheet" href="find-row.css?v=1" />
     <script src="find-row.js?v=1"></script>
     <script src="sheet.js?v=53"></script>
-    <script src="filters.js?v=54"></script>
+    <script src="filters.js?v=55"></script>
   </head>
   <body>
     <!--
@@ -618,10 +618,10 @@
               }))
               .filter((x) => x.n > 0)
               .sort((a, b) => b.n - a.n || a.p.name.localeCompare(b.p.name));
-            const peopleSection = (title, rows) =>
+            const peopleSection = (heading, rows) =>
               rows.length
                 ? section(
-                    title,
+                    heading,
                     rows.length,
                     rows.map(({ p }) =>
                       el(

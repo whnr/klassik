@@ -1,6 +1,3 @@
-// The Roles page shows the real lyricists and arranger of four works, which the sample library leaves untagged.
-if (K.params.get("kind") === "roles" && !K.params.has("library")) K.params.set("library", "tagged");
-
 // German texts of the Genres and Roles pages. `?lang=de` picks German, as the iPhone's per-app language does.
 const VALUES_DE = {
   Genres: "Genres",
@@ -209,6 +206,20 @@ K.start(async () => {
     results,
   );
 
+  // The page and the sheet of its own field stay above the keyboard, as on the list pages.
+  function resize() {
+    const vv = window.visualViewport;
+    const kb = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
+    document.body.style.setProperty("--list-keyboard", kb + "px");
+    if (frame) {
+      const up = kb > 40 && frame.box.contains(document.activeElement);
+      frame.box.style.bottom = up ? kb + "px" : "";
+      frame.box.style.height = up ? Math.min(vv.height - 70, innerHeight * 0.5) + "px" : "";
+    }
+    if (window.scrollY) window.scrollTo(0, 0);
+    K.layoutChrome();
+  }
+
   // The page has no Sort and no Form, so Filters opens the Filter level at once.
   function openSheet() {
     input.blur();
@@ -276,8 +287,14 @@ K.start(async () => {
       frame.set({ count: counted(matches) });
       fx.draw();
     }
-    K.layoutChrome();
+    resize();
   }
+
+  new ResizeObserver(resize).observe(fieldrow);
+  window.visualViewport?.addEventListener("resize", resize);
+  window.visualViewport?.addEventListener("scroll", resize);
+  document.addEventListener("focusin", resize);
+  document.addEventListener("focusout", resize);
 
   const bar = document.querySelector(".specimen-bar");
   const states = { default: {}, filtered: {}, "no-match": {}, empty: {}, case: { library: "case" } };

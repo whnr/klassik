@@ -324,6 +324,27 @@ def check_values(context, base, failures):
         if "kind=roles" not in page.url:
             failures.append(f"roles {name}: Back must return to Roles: {page.url}")
 
+    # A link tile of the Library counts the lines of the page that it opens.
+    for tile in ("Genres", "Roles"):
+        page.goto(f"{base}library.html?rows=links", wait_until="load")
+        link = page.locator(".lib-links a", has_text=tile)
+        count = link.locator(".num").text_content()
+        link.tap()
+        page.wait_for_url("**/values.html?**")
+        page.wait_for_selector(".conditions")
+        sentence = page.locator(".conditions").text_content()
+        if not sentence.startswith(f"{count}\xa0"):
+            failures.append(f"{tile} tile: counts {count}, its page reads '{sentence}'")
+
+    # A person on the Results page opens the person page with Back to the term.
+    page.goto(f"{base}search.html?term=genre:Piano", wait_until="load")
+    page.locator(".scroll .row[href^='person.html']").first.tap()
+    page.wait_for_url("**/person.html?**")
+    page.wait_for_selector(".person-head h1")
+    back = page.locator(".nav .back").get_attribute("aria-label")
+    if back != "Piano":
+        failures.append(f"results: Back from a person must name the term, not '{back}'")
+
     # A genre opens the Results page on the Library stack: its title, its works, nothing saved, Back to Genres.
     for lang, works, back in (("en", "Works", "Genres"), ("de", "Werke", "Genres")):
         shown = read(f"kind=genres&lang={lang}")

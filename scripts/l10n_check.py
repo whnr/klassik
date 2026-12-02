@@ -18,6 +18,11 @@ languages that the catalogs hold, and the source language is the catalog's `sour
 python3 scripts/l10n_check.py                        runs the check
 python3 scripts/l10n_check.py --table --language xx  prints the source texts and the texts of language xx as a
                                                      Markdown table, for the review of that language
+python3 scripts/l10n_check.py --review --language xx shows one text of language xx at a time, with the places of its
+                                                     key. Enter accepts it, typed text replaces it in the catalog,
+                                                     q stops. The next run continues. The state is
+                                                     klassik/l10n-review-xx.json in $XDG_STATE_HOME or
+                                                     ~/.local/state. A text that changes later comes again.
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ import os
 import pathlib
 import re
 import sys
+from typing import NamedTuple
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOGS = ("Klassik/Localizable.xcstrings", "Klassik/InfoPlist.xcstrings")
@@ -380,26 +386,202 @@ def table(catalogs: dict[str, dict], language: str) -> str:
     return "\n".join(rows)
 
 
-def load() -> dict[str, dict]:
-    return {path: json.loads((ROOT / path).read_text()) for path in CATALOGS if (ROOT / path).exists()}
+def load(root: pathlib.Path = ROOT) -> dict[str, dict]:
+    return {path: json.loads((root / path).read_text(encoding="utf-8")) for path in CATALOGS if (root / path).exists()}
+
+
+# MARK: Review
+
+
+class Term(NamedTuple):
+    """One text to review: a plain text, or one plural form of a key."""
+
+    catalog: str
+    key: str
+    form: str
+    source: str
+    text: str
+
+    @property
+    def id(self) -> str:
+        return json.dumps([self.catalog, self.key, self.form], ensure_ascii=False)
+
+
+def terms(catalogs: dict[str, dict], language: str) -> list[Term]:
+    """The texts of `language`, in the order of the catalogs."""
+    source = source_language(catalogs)
+    found: list[Term] = []
+    for path, catalog in catalogs.items():
+        for key, entry in catalog.get("strings", {}).items():
+            localizations = entry.get("localizations", {})
+            original = values(localizations.get(source, {}))
+            for form, text in values(localizations.get(language, {})).items():
+                if not form.startswith("state"):
+                    english = original.get(form) or original.get("other") or original.get("") or key
+                    found.append(Term(path, key, form, english, text))
+    return found
+
+
+def pending(found: list[Term], done: dict[str, list[str]]) -> list[Term]:
+    """The terms without a review of their current source and text."""
+    return [term for term in found if done.get(term.id) != [term.source, term.text]]
+
+
+def state_path(language: str) -> pathlib.Path:
+    state = os.environ.get("XDG_STATE_HOME") or pathlib.Path.home() / ".local" / "state"
+    return pathlib.Path(state) / "klassik" / f"l10n-review-{language}.json"
+
+
+def dump(catalog: dict) -> str:
+    """A catalog in the format of the repository."""
+    return json.dumps(catalog, ensure_ascii=False, indent=2) + "\n"
+
+
+def replace_file(path: pathlib.Path, text: str) -> None:
+    """Writes the whole file or nothing, so that a closed terminal leaves no half file."""
+    draft = path.with_name(path.name + ".tmp")
+    draft.write_bytes(text.encode("utf-8"))
+    draft.replace(path)
+
+
+def write_text(root: pathlib.Path, term: Term, language: str, text: str) -> None:
+    path = root / term.catalog
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    localization = catalog["strings"][term.key]["localizations"][language]
+    holder = localization["variations"]["plural"][term.form] if term.form else localization
+    holder["stringUnit"].update(state="translated", value=text)
+    replace_file(path, dump(catalog))
+
+
+def literals(line: str) -> list[str]:
+    """The string literals of one line of Swift, without those of a comment."""
+    found: list[str] = []
+    i = 0
+    while i < len(line) and not line.startswith("//", i):
+        if line[i] != '"':
+            i += 1
+            continue
+        try:
+            literal, i = read_literal(line, i)
+        except (ValueError, IndexError):
+            break
+        found.append(literal)
+    return found
+
+
+def usages(root: pathlib.Path) -> list[tuple[str, str]]:
+    """(text, place) for each place that can name a catalog key. A call that draws the key has a bare place."""
+    found: list[tuple[str, str]] = []
+    # The engine words some failures with keys that the app draws.
+    for path in sorted(file for folder in ("Klassik", "KlassikEngine") for file in (root / folder).rglob("*.swift")):
+        relative = path.relative_to(root).as_posix()
+        if relative in EXEMPT_FILES:
+            continue
+        text = path.read_text(encoding="utf-8")
+        drawn = set(swift_keys(text))
+        found += [(key, f"{relative}:{line}") for line, key in sorted(drawn)]
+        for number, line in enumerate(text.splitlines(), 1):
+            for literal in literals(line):
+                if (number, literal) not in drawn:
+                    found.append((literal, f"{relative}:{number} (literal)"))
+    # The keys of InfoPlist.xcstrings are the names of Info.plist entries.
+    project = root / PROJECT.name
+    if project.exists():
+        for number, line in enumerate(project.read_text(encoding="utf-8").splitlines(), 1):
+            name = line.strip().partition(":")[0]
+            found.append((name, f"{PROJECT.name}:{number}"))
+    return found
+
+
+def places_of(found: list[tuple[str, str]], key: str) -> list[str]:
+    """The places of a key. An interpolation hides its argument type, so that only the shape can match."""
+    exact = [place for text, place in found if text == key]
+    return list(dict.fromkeys(exact or [place for text, place in found if shape(text) == shape(key)]))
+
+
+def visible(text: str) -> str:
+    """A text on one terminal line. `table` shows a no-break space as "~" too."""
+    return text.replace(" ", "~").replace("\n", "\\n")
+
+
+def typed(answer: str, current: str) -> str:
+    """The text that an answer means. It keeps the outer spaces of the current text."""
+    lead = current[: len(current) - len(current.lstrip())]
+    trail = current[len(current.rstrip()) :]
+    return lead + answer.strip().replace("~", " ").replace("\\n", "\n") + trail
+
+
+def review(root: pathlib.Path, language: str, state: pathlib.Path, ask=input, say=print) -> None:
+    """Shows one term at a time. Each answer is saved before the next term."""
+    catalogs = load(root)
+    for path, catalog in catalogs.items():
+        if dump(catalog) != (root / path).read_bytes().decode("utf-8"):
+            raise SystemExit(f"{path}: not in the format that the review writes; a fix would reformat it")
+    source = source_language(catalogs)
+    found = terms(catalogs, language)
+    done = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
+    waiting = pending(found, done)
+    places = usages(root)
+    count = len(found) - len(waiting)
+    changed = 0
+    say(f"Enter accepts, typed text replaces, q stops. ~ is a no-break space.\nState: {state}")
+    for term in waiting:
+        form = f"  (plural: {term.form})" if term.form else ""
+        say(f"\n[{found.index(term) + 1}/{len(found)}] {term.catalog}{form}")
+        for place in places_of(places, term.key) or ["no place found"]:
+            say(f"  {place}")
+        say(f"{source}: {visible(term.source)}\n{language}: {visible(term.text)}")
+        while True:
+            try:
+                answer = ask("> ")
+            except (EOFError, KeyboardInterrupt):
+                answer = "q"
+            if answer.strip() == "q":
+                break
+            text = typed(answer, term.text) if answer.strip() else term.text
+            wanted, has = sorted(specifiers(term.key)), sorted(specifiers(text))
+            # The singular form may name the number in words, as check_catalog allows.
+            if has == wanted or (term.form == "one" and set(has) <= set(wanted)):
+                break
+            say(f"The text needs the specifiers {wanted}, not {has}.")
+        if answer.strip() == "q":
+            break
+        if text != term.text:
+            write_text(root, term, language, text)
+            changed += 1
+        done[term.id] = [term.source, text]
+        state.parent.mkdir(parents=True, exist_ok=True)
+        replace_file(state, json.dumps(done, ensure_ascii=False, indent=1) + "\n")
+        count += 1
+    say(f"\n{count} of {len(found)} terms reviewed, {changed} changed now.")
+    if changed:
+        say("Commit the changed catalog.")
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Checks the localization of the app.")
-    parser.add_argument("--table", action="store_true", help="print the texts of one language for review")
-    parser.add_argument("--language", help="the language that --table prints (required with --table)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--table", action="store_true", help="print the texts of one language for review")
+    mode.add_argument("--review", action="store_true", help="review one language term by term, and fix texts")
+    parser.add_argument("--language", help="the language of --table and --review (required with them)")
     args = parser.parse_args(argv)
     catalogs = load()
     languages = languages_of(catalogs)
-    if args.table:
+    if args.table or args.review:
         if args.language is None:
-            parser.error("--table needs --language, one of: " + ", ".join(languages[1:]))
+            name = "--table" if args.table else "--review"
+            parser.error(f"{name} needs --language, one of: " + ", ".join(languages[1:]))
         if args.language not in languages[1:]:
             parser.error(f"{args.language!r} is not a language of the catalogs: " + ", ".join(languages[1:]))
-        print(table(catalogs, args.language))
+        if args.table:
+            print(table(catalogs, args.language))
+        else:
+            import readline  # noqa: F401  Line editing for input().
+
+            review(ROOT, args.language, state_path(args.language))
         return 0
     if args.language:
-        parser.error("--language belongs to --table")
+        parser.error("--language belongs to --table and --review")
     source = source_language(catalogs)
     problems: list[str] = []
     keys: set[str] = set()

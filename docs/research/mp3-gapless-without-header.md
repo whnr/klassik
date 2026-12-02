@@ -19,7 +19,7 @@ Both paths use `MP3GaplessInfo` when the Xing/Info frame supplies delay and padd
 Without that data, both paths play all returned frames.
 The MP3 parser does not read ID3 `iTunSMPB`; the M4A parser reads that tag inside its container.
 
-[ADR 0005](../adr/0005-gapless-playback.md) records an iOS 26 measurement: Apple's decoder removed its own 529-sample delay.
+[ADR 0005](../adr/0005-gapless-with-avaudioengine-and-mp3-header.md) records an iOS 26 measurement: Apple's decoder removed its own 529-sample delay.
 That measurement left encoder delay for Klassik to remove.
 Current code also handles files whose system decoder already removes the declared delay and padding.
 Neither observation proves the behavior of every headerless file on iOS 27.

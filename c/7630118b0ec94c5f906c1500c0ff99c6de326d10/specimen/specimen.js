@@ -1354,12 +1354,23 @@ const K = (() => {
     return close;
   }
 
+  // Invented role tags, added before the model is built so that every page sees the same tags.
+  function addContributors(data, extra = []) {
+    for (const c of extra) {
+      const song = data.albums.find((a) => a.id === c.album)?.song.find((s) => s.id === c.song);
+      if (!song) continue;
+      const tag = { role: c.role, ...(c.subRole ? { subRole: c.subRole } : {}), artist: { id: c.id, name: c.name } };
+      song.contributors = [...(song.contributors || []), tag];
+    }
+  }
+
   async function start(render) {
     applyLook();
     const variants = await loadVariant();
-    const [data, chronology, people] = await Promise.all(
-      ["specimen", "chronology", "people"].map((n) => fetch(`data/${n}.json`).then((r) => r.json())),
+    const [data, chronology, people, library] = await Promise.all(
+      ["specimen", "chronology", "people", "library"].map((n) => fetch(`data/${n}.json`).then((r) => r.json())),
     );
+    addContributors(data, library.contributors);
     build(data, chronology);
     M.people = people.people;
     startPlayback();

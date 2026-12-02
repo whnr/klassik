@@ -36,22 +36,48 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("timeline-side")
                 .id(family)
+            } header: {
+                SectionHeading("Playback")
+            } footer: {
+                Text("While music plays, the timeline runs on this screen edge.")
+            }
+
+            Section {
                 Picker("ReplayGain", selection: $player.leveling) {
                     ForEach(VolumeLeveling.allCases) { Text($0.label).tag($0) }
                 }
                 .accessibilityIdentifier("replaygain")
                 .id(family)
-                Toggle("Show Audio Quality", isOn: $player.showsAudioQuality)
-                    .accessibilityIdentifier("audio-quality-setting")
-                Toggle("Scrobbles", isOn: $player.scrobblesEnabled)
-                    .accessibilityIdentifier("scrobbles")
-                Toggle("Close MP3 Gaps", isOn: $player.closesMP3Gaps)
-                    .accessibilityIdentifier("close-mp3-gaps")
-            } header: {
-                SectionHeading("Playback")
             } footer: {
                 Text(
-                    "While music plays, the timeline runs on this screen edge. Album keeps the loudness steps between the movements of a work. Work plays all movements of one recording at one level. Each recording of a work has its own level. ReplayGain Off removes the gain stage from the signal path. Show Audio Quality adds a line under the playback bar: the file format, the bit rate, the output rate, whether the file is lossy, and whether anything changes the samples. Scrobbles count played movements on your server. Your server can send them to linked listening services. Close MP3 Gaps removes the short silence that some MP3 files leave between movements. It never removes music."
+                    "Album keeps the loudness steps between the movements of a work. Work plays all movements of one recording at one level. Each recording of a work has its own level. ReplayGain Off removes the gain stage from the signal path."
+                )
+            }
+
+            Section {
+                Toggle("Show Audio Quality", isOn: $player.showsAudioQuality)
+                    .accessibilityIdentifier("audio-quality-setting")
+            } footer: {
+                Text(
+                    "Show Audio Quality adds a line under the playback bar: the file format, the bit rate, the output rate, whether the file is lossy, and whether anything changes the samples."
+                )
+            }
+
+            Section {
+                Toggle("Scrobbles", isOn: $player.scrobblesEnabled)
+                    .accessibilityIdentifier("scrobbles")
+            } footer: {
+                Text(
+                    "Scrobbles count played movements on your server. Your server can send them to linked listening services."
+                )
+            }
+
+            Section {
+                Toggle("Close MP3 Gaps", isOn: $player.closesMP3Gaps)
+                    .accessibilityIdentifier("close-mp3-gaps")
+            } footer: {
+                Text(
+                    "Close MP3 Gaps removes the short silence that some MP3 files leave between movements. It never removes music."
                 )
             }
 
@@ -62,6 +88,13 @@ struct SettingsView: View {
                 .accessibilityIdentifier("classical-rules")
                 Toggle("Separate Partial Works", isOn: $separatesPartial)
                     .accessibilityIdentifier("partial-works")
+            } header: {
+                SectionHeading("Library")
+            } footer: {
+                Text("A composer page lists a work with no complete recording under Partial works.")
+            }
+
+            Section {
                 NavigationLink(value: Page.swipeActions) {
                     InkLabel("Swipe Actions", systemImage: "arrow.left.arrow.right")
                 }
@@ -71,11 +104,9 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("local-storage")
                 DeleteListeningDataButton(failure: $deleteError)
-            } header: {
-                SectionHeading("Library")
             } footer: {
                 Text(
-                    "A composer page lists a work with no complete recording under Partial works. Favourite works, listening notes, recent searches and the changes that wait stay on this iPhone, for this server and user. Sign-out keeps them."
+                    "Favourite works, listening notes, recent searches and the changes that wait stay on this iPhone, for this server and user. Sign-out keeps them."
                 )
             }
 
@@ -85,6 +116,13 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("accent")
                 .id(family)
+            } header: {
+                SectionHeading("Colour")
+            } footer: {
+                Text("The accent marks links, controls and what plays.")
+            }
+
+            Section {
                 VStack {
                     LabeledContent("Player Tint") {
                         Text(tintLabel)
@@ -99,12 +137,8 @@ struct SettingsView: View {
                     .accessibilityValue(tintLabel)
                     .accessibilityIdentifier("player-tint-strength")
                 }
-            } header: {
-                SectionHeading("Colour")
             } footer: {
-                Text(
-                    "The accent marks links, controls and what plays. Player Tint is a temporary comparison of the cover tint strength."
-                )
+                Text("Player Tint is a temporary comparison of the cover tint strength.")
             }
 
             Section {

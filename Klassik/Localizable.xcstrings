@@ -151,12 +151,22 @@
         }
       }
     },
-    "A composer page lists a work with no complete recording under Partial works. Favourite works, listening notes, recent searches and the changes that wait stay on this iPhone, for this server and user. Sign-out keeps them.": {
+    "A composer page lists a work with no complete recording under Partial works.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Komponistenseite führt ein Werk ohne vollständige Aufnahme unter „Teilwerke“. Favoriten, Hörnotizen, letzte Suchen und wartende Änderungen bleiben auf diesem iPhone, für diesen Server und Benutzer. Beim Abmelden bleiben sie erhalten."
+            "value": "Eine Komponistenseite führt ein Werk ohne vollständige Aufnahme unter „Teilwerke“."
+          }
+        }
+      }
+    },
+    "Favourite works, listening notes, recent searches and the changes that wait stay on this iPhone, for this server and user. Sign-out keeps them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favoriten, Hörnotizen, letzte Suchen und wartende Änderungen bleiben auf diesem iPhone, für diesen Server und Benutzer. Beim Abmelden bleiben sie erhalten."
           }
         }
       }
@@ -3231,12 +3241,22 @@
         }
       }
     },
-    "The accent marks links, controls and what plays. Player Tint is a temporary comparison of the cover tint strength.": {
+    "Player Tint is a temporary comparison of the cover tint strength.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Akzentfarbe markiert Links, Bedienelemente und das laufende Stück. Die Player-Tönung ist ein vorläufiger Vergleich der Cover-Tönung."
+            "value": "Die Player-Tönung ist ein vorläufiger Vergleich der Cover-Tönung."
+          }
+        }
+      }
+    },
+    "The accent marks links, controls and what plays.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Akzentfarbe markiert Links, Bedienelemente und das laufende Stück."
           }
         }
       }
@@ -3671,12 +3691,52 @@
         }
       }
     },
-    "While music plays, the timeline runs on this screen edge. Album keeps the loudness steps between the movements of a work. Work plays all movements of one recording at one level. Each recording of a work has its own level. ReplayGain Off removes the gain stage from the signal path. Show Audio Quality adds a line under the playback bar: the file format, the bit rate, the output rate, whether the file is lossy, and whether anything changes the samples. Scrobbles count played movements on your server. Your server can send them to linked listening services. Close MP3 Gaps removes the short silence that some MP3 files leave between movements. It never removes music.": {
+    "Album keeps the loudness steps between the movements of a work. Work plays all movements of one recording at one level. Each recording of a work has its own level. ReplayGain Off removes the gain stage from the signal path.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Während Musik läuft, steht die Zeitleiste an diesem Bildschirmrand. „Album“ behält die Lautstärkestufen zwischen den Sätzen eines Werks. „Werk“ spielt alle Sätze einer Aufnahme auf einem Pegel. Jede Aufnahme eines Werks hat ihren eigenen Pegel. „ReplayGain aus“ entfernt die Verstärkungsstufe aus dem Signalweg. „Audioqualität anzeigen“ fügt unter der Wiedergabeleiste eine Zeile hinzu: das Dateiformat, die Bitrate, die Ausgaberate, ob die Datei verlustbehaftet ist und ob etwas die Samples verändert. Scrobbles zählen gespielte Sätze auf deinem Server. Dein Server kann sie an verknüpfte Hördienste senden. „MP3-Lücken schließen“ entfernt die kurze Stille, die manche MP3-Dateien zwischen Sätzen lassen. Musik entfernt es nie."
+            "value": "„Album“ behält die Lautstärkestufen zwischen den Sätzen eines Werks. „Werk“ spielt alle Sätze einer Aufnahme auf einem Pegel. Jede Aufnahme eines Werks hat ihren eigenen Pegel. „ReplayGain aus“ entfernt die Verstärkungsstufe aus dem Signalweg."
+          }
+        }
+      }
+    },
+    "Close MP3 Gaps removes the short silence that some MP3 files leave between movements. It never removes music.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„MP3-Lücken schließen“ entfernt die kurze Stille, die manche MP3-Dateien zwischen Sätzen lassen. Musik entfernt es nie."
+          }
+        }
+      }
+    },
+    "Scrobbles count played movements on your server. Your server can send them to linked listening services.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrobbles zählen gespielte Sätze auf deinem Server. Dein Server kann sie an verknüpfte Hördienste senden."
+          }
+        }
+      }
+    },
+    "Show Audio Quality adds a line under the playback bar: the file format, the bit rate, the output rate, whether the file is lossy, and whether anything changes the samples.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Audioqualität anzeigen“ fügt unter der Wiedergabeleiste eine Zeile hinzu: das Dateiformat, die Bitrate, die Ausgaberate, ob die Datei verlustbehaftet ist und ob etwas die Samples verändert."
+          }
+        }
+      }
+    },
+    "While music plays, the timeline runs on this screen edge.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Während Musik läuft, steht die Zeitleiste an diesem Bildschirmrand."
           }
         }
       }

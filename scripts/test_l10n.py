@@ -1,8 +1,11 @@
 """Tests of scripts/l10n_check.py."""
 
+import json
 import pathlib
 import sys
+import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
@@ -149,6 +152,142 @@ class RepositoryTests(unittest.TestCase):
             l10n_check.main(["--table"])
         with self.assertRaises(SystemExit):
             l10n_check.main(["--table", "--language", "xx"])
+
+
+REVIEW_STRINGS = {
+    "Pause": {"localizations": {"de": unit("Anhalten")}},
+    "%lld works": {"localizations": {"en": plural("%lld work", "%lld works"), "de": plural("%lld Werk", "%lld Werke")}},
+    "Composed %@": {"localizations": {"de": unit("Komponiert %@")}},
+}
+
+
+def dumped(strings):
+    return json.dumps(catalog(strings), ensure_ascii=False, indent=2) + "\n"
+
+
+class ReviewTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = pathlib.Path(directory.name)
+        (self.root / "Klassik").mkdir()
+        self.path = self.root / l10n_check.CATALOGS[0]
+        self.path.write_text(dumped(REVIEW_STRINGS), encoding="utf-8")
+        (self.root / "Klassik" / "A.swift").write_text('// "Pause"\nText("Pause")\nlet name = "Pause"\n')
+        self.state = self.root / "state" / "review.json"
+
+    def review(self, *answers):
+        """Runs a review that gets these answers, then the end of input. Returns what it printed."""
+        waiting = list(answers)
+        printed = []
+
+        def ask(prompt):
+            if not waiting:
+                raise EOFError
+            return waiting.pop(0)
+
+        l10n_check.review(self.root, "de", self.state, ask=ask, say=printed.append)
+        self.assertEqual(waiting, [])
+        return "\n".join(printed)
+
+    def text(self):
+        return self.path.read_text(encoding="utf-8")
+
+    def terms(self):
+        return l10n_check.terms({l10n_check.CATALOGS[0]: json.loads(self.text())}, "de")
+
+    def test_terms_keep_the_catalog_order_with_one_term_per_plural_form(self):
+        self.assertEqual(
+            [(term.key, term.form, term.source, term.text) for term in self.terms()],
+            [
+                ("Pause", "", "Pause", "Anhalten"),
+                ("%lld works", "one", "%lld work", "%lld Werk"),
+                ("%lld works", "other", "%lld works", "%lld Werke"),
+                ("Composed %@", "", "Composed %@", "Komponiert %@"),
+            ],
+        )
+
+    def test_a_done_term_is_not_pending(self):
+        terms = self.terms()
+        done = {terms[0].id: [terms[0].source, terms[0].text]}
+        self.assertEqual(l10n_check.pending(terms, done), terms[1:])
+
+    def test_a_term_that_changed_after_its_review_is_pending_again(self):
+        terms = self.terms()
+        done = {terms[0].id: [terms[0].source, "Pausieren"]}
+        self.assertEqual(l10n_check.pending(terms, done), terms)
+
+    def test_a_stopped_review_resumes_at_the_next_term(self):
+        self.assertIn("Anhalten", self.review("", "q"))
+        printed = self.review("q")
+        self.assertNotIn("Anhalten", printed)
+        self.assertIn("%lld Werk", printed)
+        self.assertEqual(self.text(), dumped(REVIEW_STRINGS))
+
+    def test_the_end_of_input_stops_like_q(self):
+        self.review("")
+        self.assertNotIn("Anhalten", self.review())
+
+    def test_a_fix_changes_only_its_line(self):
+        before = self.text().splitlines(keepends=True)
+        self.review("Pausieren", "q")
+        after = self.text().splitlines(keepends=True)
+        self.assertEqual(len(before), len(after))
+        changed = [(old, new) for old, new in zip(before, after) if old != new]
+        self.assertEqual(changed, [(changed[0][0], changed[0][0].replace("Anhalten", "Pausieren"))])
+        self.assertIn("Anhalten", changed[0][0])
+
+    def test_a_fix_of_a_plural_form_changes_only_that_form(self):
+        self.review("", "", "%lld Stücke", "q")
+        self.assertEqual(self.text(), dumped(REVIEW_STRINGS).replace('"%lld Werke"', '"%lld Stücke"'))
+
+    def test_a_tilde_stands_for_a_no_break_space(self):
+        printed = self.review("", "", "", "Entstanden~%@")
+        self.assertIn("Komponiert~%@", printed)
+        self.assertEqual(self.terms()[-1].text, "Entstanden %@")
+
+    def test_a_fix_with_other_specifiers_is_asked_again(self):
+        printed = self.review("", "", "Werk", "%d Werke", "", "q")
+        self.assertIn("specifiers", printed)
+        self.assertEqual(self.text(), dumped(REVIEW_STRINGS))
+
+    def test_the_review_shows_where_the_key_is_used(self):
+        printed = self.review("q")
+        self.assertIn("Klassik/A.swift:2", printed)
+        self.assertIn("Klassik/A.swift:3", printed)
+        self.assertNotIn("Klassik/A.swift:1", printed)
+
+    def test_a_finished_review_says_so(self):
+        self.assertIn("4 of 4", self.review("", "", "", ""))
+        self.assertIn("4 of 4", self.review())
+
+    def test_a_catalog_in_another_format_is_not_rewritten(self):
+        other = json.dumps(catalog(REVIEW_STRINGS), indent=4)
+        self.path.write_text(other, encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            self.review("Pausieren")
+        self.assertEqual(self.text(), other)
+
+    def test_the_state_is_under_the_state_folder_of_the_user(self):
+        with unittest.mock.patch.dict("os.environ", {"XDG_STATE_HOME": "/somewhere"}):
+            self.assertEqual(l10n_check.state_path("de"), pathlib.Path("/somewhere/klassik/l10n-review-de.json"))
+
+    def test_the_review_needs_a_language_of_the_catalogs(self):
+        for arguments in (["--review"], ["--review", "--language", "xx"], ["--review", "--table", "--language", "de"]):
+            with self.assertRaises(SystemExit):
+                l10n_check.main(arguments)
+
+    def test_a_key_of_the_engine_or_of_the_info_plist_has_a_place_of_use(self):
+        places = l10n_check.usages(l10n_check.ROOT)
+        for key, file in (
+            ("This iPhone could not read the track.", "KlassikEngine/"),
+            ("NSLocalNetworkUsageDescription", "project.yml"),
+        ):
+            self.assertIn(file, " ".join(l10n_check.places_of(places, key)))
+
+    def test_the_app_catalogs_have_the_format_that_the_review_writes(self):
+        for path, data in l10n_check.load().items():
+            self.assertEqual(l10n_check.dump(data), (l10n_check.ROOT / path).read_bytes().decode(), path)
 
 
 if __name__ == "__main__":

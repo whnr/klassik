@@ -140,6 +140,8 @@ struct Song: Codable, Sendable, Identifiable, Hashable {
     var channelCount: Int?
     /// The file size in bytes.
     var size: Int64?
+    /// The MusicBrainz recording ID of the track. A backup file matches notes by it on another server.
+    var musicBrainzId: String?
 }
 
 /// The `subsonic-response` object. Fields of all endpoints in use are optional members.

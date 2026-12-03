@@ -194,7 +194,7 @@ final class PlaybackSession {
     private var restored = false
     private var canSaveQueue = false
     private var lastQueueSave = ContinuousClock.now
-    private static let scrobblesKey = "player.scrobbles"
+    nonisolated static let scrobblesKey = "player.scrobbles"
     private var playback = PlaybackState()
     private var waiting = SlowConnectionLine()
     private var lineTask: Task<Void, Never>?
@@ -226,9 +226,9 @@ final class PlaybackSession {
     private let defaults: UserDefaults
     /// Replaces the leveling setting as the source of the volume change. Nil keeps the setting.
     private let gainStage: (any GainStage)?
-    private static let levelingKey = "player.volumeLeveling"
-    private static let showsAudioQualityKey = "player.showsAudioQuality"
-    private static let closesMP3GapsKey = "player.closesMP3Gaps"
+    nonisolated static let levelingKey = "player.volumeLeveling"
+    nonisolated static let showsAudioQualityKey = "player.showsAudioQuality"
+    nonisolated static let closesMP3GapsKey = "player.closesMP3Gaps"
 
     init(
         engine: any PlaybackEngine, store: TrackStore, defaults: UserDefaults = .standard,

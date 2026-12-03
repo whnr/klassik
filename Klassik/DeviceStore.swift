@@ -22,6 +22,9 @@ struct DeviceStore {
         var recentSearches: [RecentSearch] = []
         /// The rows of the Library tab. Nil until the listener sets them up; the tab then shows its default rows.
         var library: LibrarySetup?
+        /// Imported notes whose recording this server does not hold, each with its description. The listener may
+        /// sign in to another server, so the import keeps them instead of dropping them.
+        var unplacedNotes: [Backup.Note] = []
 
         /// Keeps one change for each target: the server must get the newest choice.
         mutating func queue(_ change: FavouriteChange) {
@@ -87,7 +90,8 @@ struct DeviceStore {
 }
 
 extension DeviceStore.Data {
-    /// A file from an older build has no album stars, no queue, no notes, no recent searches and no Library rows.
+    /// A file from an older build has no album stars, no queue, no notes, no recent searches, no Library rows and no
+    /// unplaced notes.
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         favouriteWorks = try values.decode(Set<String>.self, forKey: .favouriteWorks)
@@ -98,6 +102,7 @@ extension DeviceStore.Data {
         notes = try values.decodeIfPresent([String: [ListeningNote]].self, forKey: .notes) ?? [:]
         recentSearches = try values.decodeIfPresent([RecentSearch].self, forKey: .recentSearches) ?? []
         library = try values.decodeIfPresent(LibrarySetup.self, forKey: .library)
+        unplacedNotes = try values.decodeIfPresent([Backup.Note].self, forKey: .unplacedNotes) ?? []
     }
 }
 

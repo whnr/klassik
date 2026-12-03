@@ -103,7 +103,7 @@ final class Library {
     private let defaults: UserDefaults
     @ObservationIgnored private(set) var cacheWrite: Task<Void, Never>?
     @ObservationIgnored private var pendingStars: [String: Bool] = [:]
-    private static let filterKey = "library.filter.rules"
+    nonisolated static let filterKey = "library.filter.rules"
     static let pageSize = 500
 
     init(

@@ -37,8 +37,8 @@ final class SwipeSettings {
     }
 
     private let defaults: UserDefaults
-    private static let leadingKey = "swipe.leading"
-    private static let trailingKey = "swipe.trailing"
+    nonisolated static let leadingKey = "swipe.leading"
+    nonisolated static let trailingKey = "swipe.trailing"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults

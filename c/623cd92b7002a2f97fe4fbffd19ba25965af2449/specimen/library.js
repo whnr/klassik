@@ -87,15 +87,6 @@
 
   const load = async () => {
     sample = await fetch("data/library.json").then((r) => r.json());
-    // Invented tags give one composer a second role, so the pages can show Composer among a performer's roles.
-    for (const c of sample.contributors || []) {
-      const album = M.albums.get(c.album);
-      if (!album || album.song.some((s) => s.contributors?.some((x) => x.artist.id === c.id && x.role === c.role)))
-        continue;
-      const tag = { role: c.role, ...(c.subRole ? { subRole: c.subRole } : {}), artist: { id: c.id, name: c.name } };
-      for (const song of album.song) song.contributors = [...(song.contributors || []), tag];
-      for (const r of album.recordings) r.performers = K.performersOf(r.songs, album);
-    }
   };
 
   const make = (kind, extra = {}) => ({

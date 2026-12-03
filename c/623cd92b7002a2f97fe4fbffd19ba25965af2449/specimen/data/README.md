@@ -27,4 +27,4 @@ It needs ffmpeg, mutagen and network access. It links the chosen folders into a 
 
 `library.json` is invented. It gives the Library tab what the Navidrome responses do not hold: favourites, the day an album was added, the day a recording was heard, the Best known value of some people (a person without a value has no data and sorts last), and the number of playlists. Keys use the ids of the specimen data. Edit it by hand.
 
-The invented `sortNames` tags in `library.json` let the list frame show surname sorting. The invented `contributors` tags make Hans Zender the conductor of his own Winterreise album, so a performer line shows Composer among the roles. The source responses stay unchanged.
+The invented `sortNames` tags in `library.json` let the list frame show surname sorting. The invented `contributors` tag makes Hans Zender the conductor of Fantasia on Greensleeves on Tea Time Classics. That album tags no other conductor. He composes Winterreise on another album, so a performer line shows Composer and Conductor from different recordings. Every page applies the tag when it loads the data. The source responses stay unchanged.

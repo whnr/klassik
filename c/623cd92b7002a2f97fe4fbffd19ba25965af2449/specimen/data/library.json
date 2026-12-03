@@ -1,5 +1,5 @@
 {
-  "about": "Invented sample data for the Library tab: favourites, the day an album was added, the day a recording was heard, the Best known value of some people and the number of playlists. The server and the listener store hold the real values. A person without a known value has no data and sorts last. The contributors entries add invented role tags to an album, so that one composer also conducts.",
+  "about": "Invented sample data for the Library tab: favourites, the day an album was added, the day a recording was heard, the Best known value of some people and the number of playlists. The server and the listener store hold the real values. A person without a known value has no data and sorts last. The contributors entries add invented role tags to one song, so that one composer also conducts a recording of another composer's work.",
   "favourites": [
     "composer:Frédéric Chopin",
     "composer:Johann Sebastian Bach",
@@ -258,10 +258,11 @@
   },
   "contributors": [
     {
-      "album": "5O0al6zDyMVBaEiXnXVwnl",
+      "album": "5KSrHyV4oXTeaRyFx2ysNy",
       "id": "3yxB8I8NDvz8SlGQ1V4mnA",
       "name": "Hans Zender",
-      "role": "conductor"
+      "role": "conductor",
+      "song": "5ZNkDNxDVcU02FIFtr8Uva"
     }
   ]
 }

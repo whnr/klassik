@@ -3619,6 +3619,12 @@ class ScreensTestCase: XCTestCase {
             if connect.exists { connect.tap() }
             listed = composers.waitForExistence(timeout: 30)
             if listed { break }
+            // Connected, and the first sync still runs. The server that answered slowly enough to time out a ping
+            // also slows the sync, so the sync gets its own time. A library that never lists still fails here.
+            if !connect.exists {
+                listed = composers.waitForExistence(timeout: 60)
+                break
+            }
             guard connect.exists, timeout.firstMatch.exists, attempt < 3 else { break }
             print("launchAndConnect: connect timed out, tapping Connect again (attempt \(attempt + 1) of 3)")
         }

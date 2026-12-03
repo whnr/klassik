@@ -148,7 +148,7 @@ enum BackupCoding {
         switch node {
         case .scalar(let scalar):
             guard scalar.style == .plain || scalar.style == .any else { return scalar.string }
-            switch node.tag.name {
+            switch resolver.resolveTag(of: node) {
             case .null: return NSNull()
             case .bool: return scalar.string.lowercased() == "true"
             case .int:

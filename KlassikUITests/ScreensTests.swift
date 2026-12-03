@@ -2584,11 +2584,6 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertEqual(menuItem(app, "Play Next").label, "Play Next", "The work menu names the top recording")
         snap(app, "05k-work-menu")
         closeMenuOnEmptyPage(app)
-        // The first menu on a busy simulator can stall XCTest for minutes and lose the next tap. The menu then stays
-        // open with the app idle. A second tap opens nothing on the empty page, and the activity shows it in the log.
-        if !eventually(timeout: 5, { !queue.exists }) {
-            XCTContext.runActivity(named: "The first tap left the work menu open") { _ in closeMenuOnEmptyPage(app) }
-        }
         // A press while the work menu still fades out opens nothing, so the row waits for the menu to be gone.
         XCTAssertTrue(eventually(timeout: 5) { !queue.exists }, "The work menu stays open")
         // The menu also counts as gone when the close tap reached a row and opened its page.

@@ -10,13 +10,13 @@ private final class BackupFixtureToken {}
 private enum BackupFixtures {
     static func urls(_ prefix: String) -> [URL] {
         let bundle = Bundle(for: BackupFixtureToken.self)
-        return (bundle.urls(forResourcesWithExtension: "json", subdirectory: nil) ?? [])
+        return (bundle.urls(forResourcesWithExtension: "yaml", subdirectory: nil) ?? [])
             .filter { $0.lastPathComponent.hasPrefix(prefix) }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
     static func data(_ name: String) throws -> Data {
-        let url = try #require(Bundle(for: BackupFixtureToken.self).url(forResource: name, withExtension: "json"))
+        let url = try #require(Bundle(for: BackupFixtureToken.self).url(forResource: name, withExtension: "yaml"))
         return try Data(contentsOf: url)
     }
 }
@@ -27,7 +27,7 @@ struct BackupTests {
     private static let firstTrack = "1b2c3d4e-0000-4000-8000-000000000001"
     private static let secondTrack = "1b2c3d4e-0000-4000-8000-000000000002"
 
-    /// The recording of `backup-valid-template.json`.
+    /// The recording of `backup-valid-template.yaml`.
     private static let symphony = Backup.Recording(
         key: "mbid:\(workID)|album-1",
         work: .init(composer: "Ludwig van Beethoven", title: "Symphony No. 5", musicBrainz: workID),
@@ -77,8 +77,9 @@ struct BackupTests {
         Backup.notes(of: Self.symphony, notes: notes, exported: Self.exported, app: "0.30.0")
     }
 
+    /// The values of a YAML file, as JSON objects.
     private func json(_ data: Data) throws -> [String: Any] {
-        try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        try #require(try JSONSerialization.jsonObject(with: BackupCoding.json(data)) as? [String: Any])
     }
 
     // MARK: The schema
@@ -135,9 +136,9 @@ struct BackupTests {
 
     /// A recording without notes exports as a template: every movement, with an empty list of notes to fill in.
     @Test func aRecordingWithoutNotesExportsTheTemplate() throws {
-        let written = try JSONSerialization.jsonObject(with: notesFile([]).encoded()) as? NSDictionary
-        let template = try JSONSerialization.jsonObject(with: BackupFixtures.data("backup-valid-template"))
-        #expect(written == template as? NSDictionary)
+        let written = try json(notesFile([]).encoded()) as NSDictionary
+        let template = try json(BackupFixtures.data("backup-valid-template")) as NSDictionary
+        #expect(written == template)
     }
 
     @Test func notesSitOnTheirMovementEarliestFirst() throws {
@@ -159,6 +160,85 @@ struct BackupTests {
         #expect(file.recordings?.first?.movements[0].duration == nil)
         #expect(file.recordings?.first?.duration == nil)
         #expect(throws: Never.self) { try Backup.read(file.encoded()) }
+    }
+
+    // MARK: YAML
+
+    /// A person reads the file top down: what it is, then each movement with its position and title before its notes.
+    @Test func theFileIsYAMLInReadingOrder() throws {
+        let text = try #require(String(data: notesFile().encoded(), encoding: .utf8))
+        let lines = text.split(separator: "\n").map(String.init)
+        #expect(lines.first == "format: de.whnr.klassik.data")
+        #expect(lines.contains("scope: notes"))
+        #expect(lines.contains { $0.hasSuffix("title: II. Andante con moto") })
+        #expect(lines.contains { $0.hasSuffix("text: Horns") })
+        let position = try #require(lines.firstIndex { $0.hasSuffix("position: 2") })
+        let notes = try #require(lines.lastIndex { $0.hasSuffix("notes:") })
+        #expect(position < notes)
+        // The date is quoted, so that a reader of older YAML also keeps it as text.
+        #expect(lines.contains("exported: '2026-11-18T11:06:40Z'"))
+    }
+
+    @Test func aNoteWithLineBreaksReadsBackAsABlock() throws {
+        let note = ListeningNote(movement: 1, at: 10, text: "First line\nSecond line")
+        let data = try notesFile([note]).encoded()
+        let text = try #require(String(data: data, encoding: .utf8))
+        #expect(text.contains("text: |"))
+        let read = try Backup.read(data)
+        #expect(read.recordings?.first?.movements[1].notes?.first?.text == "First line\nSecond line")
+    }
+
+    /// The schema reads YAML 1.2: `no` is a word and `1:30` is text, not a number. The app reads them the same way.
+    @Test func theAppReadsYAMLAsTheSchemaDoes() throws {
+        let file = notesYAML("at: 30", "text: no")
+        #expect(try Backup.read(file).recordings?.first?.movements[0].notes?.first?.text == "no")
+        #expect(throws: BackupError.invalid("recordings.0.movements.0.notes.0.at", .form)) {
+            try Backup.read(notesYAML("at: 1:30", "text: Theme"))
+        }
+    }
+
+    /// A person writes the time of export without quotes; YAML 1.2 keeps it as text, so it reads as RFC 3339.
+    @Test func aHandWrittenFileReads() throws {
+        let file = try Backup.read(notesYAML("at: 30", "end: 45.5", #"text: "Theme: horns""#))
+        let note = try #require(file.recordings?.first?.movements[0].notes?.first)
+        #expect(note.at == 30 && note.end == 45.5 && note.text == "Theme: horns" && note.id == nil)
+        #expect(file.exported == Self.exported)
+    }
+
+    /// JSON is YAML, so a JSON file of the same format reads too.
+    @Test func aJSONFileReads() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        encoder.dateEncodingStrategy = .iso8601
+        let file = notesFile()
+        #expect(try Backup.read(encoder.encode(file)) == file)
+    }
+
+    @Test func aFileThatIsNoYAMLIsRefused() {
+        #expect(throws: BackupError.notKlassik) { try Backup.read(Data("format: [unclosed".utf8)) }
+        #expect(throws: BackupError.notKlassik) { try Backup.read(Data([0xFF, 0xFE, 0x00])) }
+        #expect(throws: BackupError.notKlassik) { try Backup.read(Data("<html></html>".utf8)) }
+    }
+
+    /// A notes file as a person writes it, with one note of these fields.
+    private func notesYAML(_ fields: String...) -> Data {
+        let note = fields.joined(separator: "\n" + String(repeating: " ", count: 12))
+        return Data(
+            """
+            format: de.whnr.klassik.data
+            version: 1
+            schema: https://github.com/whnr/klassik/blob/main/docs/backup/klassik-data.cue
+            scope: notes
+            exported: 2026-11-18T11:06:40Z
+            app: 0.30.0
+            recordings:
+              - key: album-1
+                movements:
+                  - position: 1
+                    title: Allegro
+                    notes:
+                      - \(note)
+            """.utf8)
     }
 
     @Test func aFullBackupReadsBackAsWritten() throws {

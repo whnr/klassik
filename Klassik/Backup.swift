@@ -1,5 +1,6 @@
 import Foundation
 import UniformTypeIdentifiers
+internal import Yams
 
 /// A Klassik data file: the full backup of one listener, or the notes of one recording. The CUE schema
 /// `docs/backup/klassik-data.cue` defines the format. The app cannot run CUE, so `validate` repeats its rules, and
@@ -77,17 +78,40 @@ struct Backup: Codable, Equatable, Sendable {
     var settings: [String: JSONValue]?
 }
 
-/// The encoding of the data files, in one place: a change of encoding changes only this type.
+/// The encoding of the data files, in one place. A file is YAML, so that a person can read it and fill in notes.
+/// The Codable layer stays JSON: YAML is only the text around it, so dates and numbers keep one set of rules.
 enum BackupCoding {
     /// The type of the file in the system file dialogs. It also gives the file name extension.
-    static var contentType: UTType { .json }
+    static var contentType: UTType { .yaml }
 
-    /// Readable by a person: sorted keys, indented, dates in RFC 3339.
+    /// Keys in reading order: what the file is, what it describes, then its lists. Other keys follow alphabetically.
+    private static let keyOrder = [
+        "format", "version", "schema", "scope", "exported", "app", "listener", "server", "username", "key",
+        "position", "work", "composer", "title", "album", "year", "performers", "duration", "musicBrainz", "at", "end",
+        "text", "id", "recordings", "movements", "notes",
+    ]
+
+    /// The YAML 1.2 core schema, as `cue vet` reads YAML. `yes` and a date stay text, so the app and the schema agree.
+    private static let resolver: Resolver = {
+        let number = #"[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?"#
+        let special = #"[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)"#
+        do {
+            return try Resolver.basic
+                .appending(.null, "^(?:~|null|Null|NULL|)$")
+                .appending(.bool, "^(?:true|True|TRUE|false|False|FALSE)$")
+                .appending(.int, "^(?:[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)$")
+                .appending(.float, "^(?:\(number)|\(special))$")
+        } catch {
+            fatalError("A resolver pattern does not compile: \(error)")
+        }
+    }()
+
+    /// Readable by a person: keys in reading order, dates in RFC 3339, no line wrap, text with line breaks as a block.
     static func encode(_ file: Backup) throws -> Data {
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
-        return try encoder.encode(file)
+        let object = try JSONSerialization.jsonObject(with: encoder.encode(file))
+        return try Data(Yams.serialize(node: node(object), indent: 2, width: -1, allowUnicode: true).utf8)
     }
 
     static func decode<Value: Decodable>(_ type: Value.Type, from data: Data) throws -> Value {
@@ -100,7 +124,7 @@ enum BackupCoding {
             }
             return date
         }
-        return try decoder.decode(type, from: data)
+        return try decoder.decode(type, from: json(data))
     }
 
     /// An RFC 3339 time, as CUE's `time.Time` reads it: with or without fractions of a second, in any time zone.
@@ -111,11 +135,78 @@ enum BackupCoding {
         formatter.formatOptions = [.withInternetDateTime]
         return formatter.date(from: text)
     }
+
+    /// The YAML text as JSON. A JSON file is also YAML, so it reads too.
+    static func json(_ data: Data) throws -> Data {
+        guard let text = String(data: data, encoding: .utf8), let root = try Yams.compose(yaml: text, resolver) else {
+            throw BackupError.notKlassik
+        }
+        return try JSONSerialization.data(withJSONObject: value(root), options: [.fragmentsAllowed])
+    }
+
+    private static func value(_ node: Node) throws -> Any {
+        switch node {
+        case .scalar(let scalar):
+            guard scalar.style == .plain || scalar.style == .any else { return scalar.string }
+            switch node.tag.name {
+            case .null: return NSNull()
+            case .bool: return scalar.string.lowercased() == "true"
+            case .int:
+                if let int = Int64.construct(from: scalar) { return int }
+                return try finite(Double.construct(from: scalar))
+            case .float: return try finite(Double.construct(from: scalar))
+            default: return scalar.string
+            }
+        case .mapping(let mapping):
+            var object: [String: Any] = [:]
+            for (key, value) in mapping {
+                guard let key = key.scalar?.string else { throw BackupError.notKlassik }
+                object[key] = try self.value(value)
+            }
+            return object
+        case .sequence(let sequence):
+            return try sequence.map(value)
+        case .alias:
+            throw BackupError.notKlassik
+        }
+    }
+
+    /// JSON has no infinity and no NaN.
+    private static func finite(_ number: Double?) throws -> Double {
+        guard let number, number.isFinite else { throw BackupError.notKlassik }
+        return number
+    }
+
+    private static func node(_ value: Any) -> Node {
+        switch value {
+        case let object as [String: Any]:
+            let keys = object.keys.sorted { lhs, rhs in
+                let left = keyOrder.firstIndex(of: lhs) ?? keyOrder.count
+                let right = keyOrder.firstIndex(of: rhs) ?? keyOrder.count
+                return left == right ? lhs < rhs : left < right
+            }
+            return Node(keys.map { (Node.scalar($0.represented()), node(object[$0]!)) })
+        case let array as [Any]:
+            return Node(array.map(node))
+        case let number as NSNumber:
+            if CFGetTypeID(number) == CFBooleanGetTypeID() { return .scalar(number.boolValue.represented()) }
+            if CFNumberIsFloatType(number as CFNumber) {
+                return Node(String(describing: number.doubleValue), Tag(.float))
+            }
+            return Node(String(number.int64Value), Tag(.int))
+        case let text as String where text.contains("\n"):
+            return Node(text, Tag(.str), .literal)
+        case let text as String:
+            return .scalar(text.represented())
+        default:
+            return .scalar(NSNull().represented())
+        }
+    }
 }
 
 /// Why a file does not import. The file stays unread, and the device data stays as it was.
 enum BackupError: Error, Equatable {
-    /// The file is not JSON, or not a Klassik data file.
+    /// The file is not YAML, or not a Klassik data file.
     case notKlassik
     /// The file comes from a format version that this build does not know.
     case unknownVersion(Int)
@@ -130,7 +221,7 @@ enum BackupError: Error, Equatable {
 /// A rule of `docs/backup/klassik-data.cue`.
 enum BackupRule: Equatable, Sendable {
     case missing
-    /// The wrong JSON type, or a text that is no ID, time or known word.
+    /// The wrong type of value, or a text that is no ID, time or known word.
     case form
     case blank
     case notUUID

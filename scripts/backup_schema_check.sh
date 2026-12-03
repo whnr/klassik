@@ -9,7 +9,7 @@ schema="$root/docs/backup/klassik-data.cue"
 folder="$root/KlassikTests/Fixtures/Backup"
 failed=0
 
-for file in "$folder"/backup-valid-*.json; do
+for file in "$folder"/backup-valid-*.yaml; do
 	if ! out=$(cue vet -c -d '#File' "$schema" "$file" 2>&1); then
 		echo "FAIL $(basename "$file") breaks the schema:"
 		echo "$out"
@@ -19,7 +19,7 @@ for file in "$folder"/backup-valid-*.json; do
 	fi
 done
 
-for file in "$folder"/backup-invalid-*.json; do
+for file in "$folder"/backup-invalid-*.yaml; do
 	if out=$(cue vet -c -d '#File' "$schema" "$file" 2>&1); then
 		echo "FAIL $(basename "$file") passes the schema."
 		failed=1

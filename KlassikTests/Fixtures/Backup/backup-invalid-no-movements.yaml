@@ -1,0 +1,15 @@
+format: de.whnr.klassik.data
+version: 1
+schema: "https://github.com/whnr/klassik/blob/main/docs/backup/klassik-data.cue"
+scope: notes
+exported: "2026-11-18T12:06:40.250+01:00"
+app: "0.30.0"
+recordings:
+- key: "mbid:6ad2b2c5-0b0c-4b1b-9f0e-0c5a3d1e2f40|album-1"
+  work:
+    composer: Ludwig van Beethoven
+    title: Symphony No. 5
+  album: Kleiber conducts Beethoven
+  duration: 1036
+  movements: []
+  comment: A field that Klassik does not know

@@ -1,11 +1,11 @@
 // The Klassik data file, version 1: the full backup of one listener, or the listening notes of one recording.
 //
-// This schema is the definition of the format. Every file names it in its `schema` field.
+// This schema is the definition of the format. Every file names it in its `schema` field. A file is YAML.
 // `Klassik/Backup.swift` reads and writes the files. It cannot run CUE, so its decoder repeats each rule below.
 // The example files in `KlassikTests/Fixtures/Backup/` prove that both agree: `cue vet` in CI and `BackupTests`
 // accept every `backup-valid-*` file and refuse every `backup-invalid-*` file.
 //
-// Check a file: cue vet -c -d '#File' docs/backup/klassik-data.cue my-notes.json
+// Check a file: cue vet -c -d '#File' docs/backup/klassik-data.cue my-notes.yaml
 //
 // A new optional field keeps the version, because a reader ignores a field that it does not know. Any other change
 // raises `version` and keeps a reader for the old version.

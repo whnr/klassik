@@ -100,6 +100,7 @@ SHARDS = {
             "testRecording",
             "testWorkPlayUsesTheContentInsetsOnEitherSide",
             "testNextEndsAtTheLastMovement",
+            "testNotesFileDialogs",
         }
     },
     "playback-overlay": {

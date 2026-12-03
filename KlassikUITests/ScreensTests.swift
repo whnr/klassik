@@ -2632,13 +2632,13 @@ final class PlaybackScreens: ScreensTestCase {
         export.tap()
         let save = systemDialogCancel(app)
         snap(app, "05x-export-notes")
-        closeSystemDialog(save)
+        closeSystemDialog(save, in: app)
         let open = pageMenuItem(app, "Import Notes")
         XCTAssertTrue(open.exists, "The recording menu has no Import Notes")
         open.tap()
         let pick = systemDialogCancel(app)
         snap(app, "05y-import-notes")
-        closeSystemDialog(pick)
+        closeSystemDialog(pick, in: app)
         XCTAssertTrue(app.buttons["play-recording"].exists, "The dialogs left the recording page")
     }
 
@@ -3348,11 +3348,11 @@ final class SettingsScreens: ScreensTestCase {
         reveal(app.buttons["export-backup"], in: app).tap()
         let save = systemDialogCancel(app)
         snap(app, "08p-export-backup")
-        closeSystemDialog(save)
+        closeSystemDialog(save, in: app)
         reveal(app.buttons["restore-backup"], in: app).tap()
         let pick = systemDialogCancel(app)
         snap(app, "08q-restore-backup")
-        closeSystemDialog(pick)
+        closeSystemDialog(pick, in: app)
         XCTAssertTrue(app.navigationBars["Settings"].exists, "The dialogs left Settings")
     }
 
@@ -3746,15 +3746,22 @@ class ScreensTestCase: XCTestCase {
     @MainActor
     func systemDialogCancel(_ app: XCUIApplication) -> XCUIElement {
         let cancel = app.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close'}")).firstMatch
-        _ = cancel.waitForExistence(timeout: 10)
+        // The save dialog runs in another process and can take over 10 s to show its content on a busy runner.
+        _ = cancel.waitForExistence(timeout: 25)
         Thread.sleep(forTimeInterval: 1)
         return cancel
     }
 
+    /// Closes the dialog with its Cancel button, or with a swipe down when the button never showed.
     @MainActor
-    func closeSystemDialog(_ cancel: XCUIElement) {
-        if cancel.exists { cancel.tap() }
-        _ = cancel.waitForNonExistence(timeout: 10)
+    func closeSystemDialog(_ cancel: XCUIElement, in app: XCUIApplication) {
+        if cancel.waitForExistence(timeout: 10) {
+            cancel.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        }
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10), "The system dialog stays open")
     }
 
     /// A tap beside an open menu closes it and reaches nothing below.

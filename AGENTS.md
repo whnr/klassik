@@ -116,9 +116,9 @@ The files in [`docs/adr/`](docs/adr/) are the architecture decision records. The
 - Everything else goes elsewhere. Terms go to `CONTEXT.md`. Layout, visual and interaction rules are the specimen pages. A rule that a page cannot show is a short comment in its HTML. The reason for a code choice is a short comment at that code. The rest goes into the commit message or the bead.
 - Write a record when the owner makes the decision, and link it from the commit body.
 - A record holds one decision, with Context, Decision and Consequences. It takes the next free number. Never use a number again or change it. The file name says what the record decides.
-- A human reviews every record. An agent writes it as Proposed and lists it on Flo's desk. It becomes Accepted only after Flo reviews it. An agent never records its own choice as decided.
+- A human reviews every record. An agent opens a PR for it and that PR requires human review. An agent never records its own choice as decided.
 - A changed decision gets a new record. Its header line names the record and the rules that it replaces: "Replaces the offline rules of [0013](0013-favourites-are-stars-and-order-recordings.md)." The old record keeps its text, and its header line gets one sentence that points to the new record.
-- Flo can annul a record instead, and so revive the record that it replaced. Its header line says "Annulled by Flo on <date>", gives his reason and names the record that stands again.
+- Humans can annul a record instead, and so revive the record that it replaced. Its header line says "Annulled by <human> on <date>", gives their reason and names the record that stands again.
 - Edit a record in place only for a fix that changes no decision, such as a typo or a wrong link.
 
 ## Agent skills

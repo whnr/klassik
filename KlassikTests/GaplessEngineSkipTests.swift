@@ -1,4 +1,5 @@
 import AVFoundation
+import Synchronization
 import Testing
 
 @testable import Klassik
@@ -10,9 +11,8 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct GaplessEngineSkipTests {
-    private static func graph() throws -> (AVAudioEngine, AVAudioPlayerNode) {
+    private static func graph(_ engine: AVAudioEngine = AVAudioEngine()) throws -> (AVAudioEngine, AVAudioPlayerNode) {
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
-        let engine = AVAudioEngine()
         let node = AVAudioPlayerNode()
         engine.attach(node)
         try engine.connectNode(node, to: engine.mainMixerNode, format: format)
@@ -31,6 +31,52 @@ struct GaplessEngineSkipTests {
     }
 
     private static let rate = 44_100
+
+    private final class ReleaseObservation: Sendable {
+        let onMain = Mutex<Bool?>(nil)
+    }
+
+    private final class ObservedEngine: AVAudioEngine, @unchecked Sendable {
+        let observation: ReleaseObservation
+
+        init(_ observation: ReleaseObservation) {
+            self.observation = observation
+            super.init()
+        }
+
+        deinit {
+            observation.onMain.withLock { $0 = Thread.isMainThread }
+        }
+    }
+
+    @Test func aDiscardReleasesTheRetiredEngineOffTheMainThread() async throws {
+        let observation = ReleaseObservation()
+        try discardObservedEngine(observation)
+        #expect(await Self.eventually { observation.onMain.withLock { $0 != nil } })
+        #expect(observation.onMain.withLock { $0 } == false)
+    }
+
+    private func discardObservedEngine(_ observation: ReleaseObservation) throws {
+        let (engine, node) = try Self.graph(ObservedEngine(observation))
+        let player = GaplessEngine(fadeSeconds: 0.05)
+        player.adopt(engine, node, started: true, fade: FadeControl())
+        try player.start(node)
+        player.discard()
+    }
+
+    @Test func aDiscardReleasesASilentEngineOffTheMainThread() async throws {
+        let observation = ReleaseObservation()
+        try discardSilentObservedEngine(observation)
+        #expect(await Self.eventually { observation.onMain.withLock { $0 != nil } })
+        #expect(observation.onMain.withLock { $0 } == false)
+    }
+
+    private func discardSilentObservedEngine(_ observation: ReleaseObservation) throws {
+        let (engine, node) = try Self.graph(ObservedEngine(observation))
+        let player = GaplessEngine()
+        player.adopt(engine, node, started: false, fade: FadeControl())
+        player.discard()
+    }
 
     @Test func aDiscardOfASoundingEngineFadesOutThenStopsIt() async throws {
         let (engine, node) = try Self.graph()

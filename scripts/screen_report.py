@@ -94,10 +94,12 @@ UI_GROUPS = {
 SHARDS = {
     "playback-queue": {
         "playback": {
+            "testEditAndDeleteListeningNote",
             "testFavouriteRecordingOrderIgnoresDrag",
             "testOverlayLeavesThroughChronology",
             "testQueue",
             "testRecording",
+            "testSeekPopupAtTimelineEdgesAndMiddle",
             "testWorkPlayUsesTheContentInsetsOnEitherSide",
             "testNextEndsAtTheLastMovement",
             "testNotesFileDialogs",

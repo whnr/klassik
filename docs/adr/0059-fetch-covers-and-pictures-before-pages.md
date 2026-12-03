@@ -15,7 +15,7 @@ The goal is instant pages with local images. Missing images must never change th
 ### Filter first, then fetch ahead
 
 - Initial sign-in syncs library metadata first. Image fetching starts only after the listener first sets the classical filter.
-- Schedule covers only for albums that pass that filter, as defined in [0003](0003-classical-filter.md).
+- Schedule covers only for albums that pass that filter, as defined in [0003](0003-classical-filter-rules-or-conditions-and.md).
 - Apply that scope to background work, page requests and playback requests. Do not fetch covers for excluded albums.
 - Fetch rich data and person pictures only for the library that passes the filter.
 - Resolve album and disc sources from OpenSubsonic standard metadata. Fetch their covers through standard cover requests.

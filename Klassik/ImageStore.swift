@@ -15,8 +15,10 @@ final class ImageStore {
     private var writes: [String: Int] = [:]
     private var clears = 0
 
-    func revision(of keys: [String]) -> Int {
-        keys.reduce(clears) { $0 + (writes[Self.name($1)] ?? 0) }
+    func revision(of keys: [String]) -> Int { revision(named: keys.map(Self.name)) }
+
+    func revision(named names: [String]) -> Int {
+        names.reduce(clears) { $0 + (writes[$1] ?? 0) }
     }
 
     @ObservationIgnored private var entries: [String: Entry] = [:]

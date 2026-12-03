@@ -422,7 +422,11 @@ final class AlbumCovers {
         return [track, disc]
     }
 
-    func arrival(for song: Song) -> Int { arrivals[CoverPlan.key(of: song)] ?? 0 }
+    /// Changes when a cover of the song arrives. Discs share files, so the file of a kept link can return through
+    /// another disc without a change of this disc's links.
+    func arrival(for song: Song) -> Int {
+        (arrivals[CoverPlan.key(of: song)] ?? 0) + store.revision(named: candidates(for: song))
+    }
 
     /// The best kept cover of the song, square, for the system players. Nil while the device keeps none.
     func playbackImage(for song: Song) async -> UIImage? {

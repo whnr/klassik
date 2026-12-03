@@ -40,6 +40,9 @@ struct KlassikApp: App {
             ]
         }
         Self.configureTips()
+        #if DEBUG
+            Q88CProbe.start()
+        #endif
     }
 
     /// A test run reuses the simulator, and these switches survive a relaunch. Each run starts with their defaults.

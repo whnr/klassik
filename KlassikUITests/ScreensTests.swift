@@ -3430,6 +3430,18 @@ final class SettingsScreens: ScreensTestCase {
 /// What every area needs: the fixture server, the MusicBrainz answers, and the steps that several tests share.
 /// The screens workflow passes the server through TEST_RUNNER_KLASSIK_* variables.
 class ScreensTestCase: XCTestCase {
+    // [DEBUG-q88c] The app writes its probe here; the tear down prints it into the walk log.
+    lazy var q88cLog = NSTemporaryDirectory() + "q88c-\(UUID().uuidString).log"
+
+    override func tearDownWithError() throws {
+        if let text = try? String(contentsOfFile: q88cLog, encoding: .utf8) {
+            print("[DEBUG-q88c] BEGIN \(name)")
+            print(text)
+            print("[DEBUG-q88c] END \(name)")
+        }
+        try super.tearDownWithError()
+    }
+
     override func setUpWithError() throws {
         try super.setUpWithError()
         // A failed launch must stop before later queries use an invalid app process.
@@ -3602,6 +3614,7 @@ class ScreensTestCase: XCTestCase {
             "KLASSIK_PASSWORD": env["KLASSIK_PASSWORD"] ?? "",
             "KLASSIK_MUSICBRAINZ_STUB": Self.musicBrainz,
             "KLASSIK_PERSON_STUB": Self.people,
+            "KLASSIK_Q88C_LOG": q88cLog,
         ]
         app.launch()
 

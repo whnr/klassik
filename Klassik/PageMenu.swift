@@ -143,6 +143,10 @@ struct PageMenuItems: View {
     let run: (PageMenu.Action) -> Void
 
     var body: some View {
+        #if DEBUG
+            let _ = Q88CProbe.log("PageMenuItems body \(menu.sections.flatMap { $0.map(\.title) })")
+            let _ = Self._printChanges()
+        #endif
         ForEach(Array(menu.sections.enumerated()), id: \.offset) { _, items in
             Section {
                 ForEach(items) { item in
@@ -211,6 +215,10 @@ struct PageMenuButton: View {
     var flat = false
 
     var body: some View {
+        #if DEBUG
+            let _ = Q88CProbe.log("PageMenuButton body flat=\(flat)")
+            let _ = Self._printChanges()
+        #endif
         Menu {
             PageMenuItems(menu: target.menu(model)) { target.run($0, model: model, navigator: navigator) }
         } label: {

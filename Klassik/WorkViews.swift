@@ -236,6 +236,10 @@ struct WorkView: View {
     }
 
     var body: some View {
+        #if DEBUG
+            let _ = Q88CProbe.log("\(Self.self) body")
+            let _ = Self._printChanges()
+        #endif
         PageList {
             FavouriteTitle(
                 title: work.title, isSet: model.recordingOrder.isFavourite(work),
@@ -563,6 +567,10 @@ struct RecordingView: View {
     }
 
     var body: some View {
+        #if DEBUG
+            let _ = Q88CProbe.log("\(Self.self) body")
+            let _ = Self._printChanges()
+        #endif
         let player = model.playback
         let page = PlayerPage(recording: recording)
         ScrollViewReader { proxy in

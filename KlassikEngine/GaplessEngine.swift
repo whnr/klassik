@@ -1110,6 +1110,12 @@ public final class GaplessEngine: PlaybackEngine {
         guard sounding, let fade else {
             tap?.remove()
             engine.stop()
+            // The caller still holds the engine. The barrier lets the main actor drop that reference first, so that
+            // the last release, and the wait of the destruction for the engine's threads, runs off the main actor.
+            Task.detached { [retired = Box(engine)] in
+                await MainActor.run {}
+                withExtendedLifetime(retired) {}
+            }
             return 0
         }
         // A skip during another fade starts the fade-out from the level that the ramp has reached.

@@ -56,12 +56,21 @@ struct GaplessEngineSkipTests {
         #expect(observation.onMain.withLock { $0 } == false)
     }
 
-    private func discardObservedEngine(_ observation: ReleaseObservation) throws {
+    /// A paused or silent graph stops at once, so it takes the other path of the retire.
+    @Test func aDiscardReleasesASilentEngineOffTheMainThread() async throws {
+        let observation = ReleaseObservation()
+        try discardObservedEngine(observation, sounding: false)
+        #expect(await Self.eventually { observation.onMain.withLock { $0 != nil } })
+        #expect(observation.onMain.withLock { $0 } == false)
+    }
+
+    private func discardObservedEngine(_ observation: ReleaseObservation, sounding: Bool = true) throws {
         let (engine, node) = try Self.graph(ObservedEngine(observation))
         let player = GaplessEngine(fadeSeconds: 0.05)
         player.adopt(engine, node, started: true, fade: FadeControl())
-        try player.start(node)
+        if sounding { try player.start(node) }
         player.discard()
+        #expect(sounding || !engine.isRunning, "a silent engine stops at once")
     }
 
     @Test func aDiscardOfASoundingEngineFadesOutThenStopsIt() async throws {

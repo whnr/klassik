@@ -19,13 +19,13 @@ struct BackupTests {
 
     private static let exported = Date(timeIntervalSince1970: 1_795_000_000)
 
-    private static var device: DeviceStore.Data {
+    private static let device: DeviceStore.Data = {
         var data = DeviceStore.Data()
         data.notes[symphony.key] = [horns]
         data.favouriteWorks = ["mbid:work-5"]
         data.recentSearches = [RecentSearch(id: UUID(), text: "Kleiber", conditions: [])]
         return data
-    }
+    }()
 
     private static let listener = ServerCredentials(
         url: URL(string: "https://music.example.org")!, username: "listener", password: "secret")

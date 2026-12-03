@@ -23,6 +23,7 @@ import UIKit
             freopen(path, "a", stderr)
             setvbuf(stdout, nil, _IOLBF, 0)
             log("start pid \(ProcessInfo.processInfo.processIdentifier)")
+            Q88CWatchdog.start()
             link = CADisplayLink(target: tick, selector: #selector(Tick.step(_:)))
             link?.add(to: .main, forMode: .common)
             timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in

@@ -1,7 +1,7 @@
 {
-  "sha": "c53d52066a9c830a12890d94abab537ab8df1e94",
+  "sha": "6b3a72d2f4e6e73532575e6c5107886da1c1dd0c",
   "branch": "claude-sz-rs30.1.104.4-215c7ac6248640a99d8df98a8bcaa0f4",
   "path": "claude-sz-rs30.1.104.4-215c7ac6248640a99d8df98a8bcaa0f4",
-  "subject": "[sz-rs30.1.104.4] Resolve YAML tags through the resolver",
-  "ts": 1796272666
+  "subject": "[sz-rs30.1.104.4] Wait for the file dialogs in the walk",
+  "ts": 1796277202
 }

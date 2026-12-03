@@ -1,0 +1,57 @@
+{
+  "app": "0.30.0",
+  "exported": "2026-11-18T11:06:40Z",
+  "favouriteWorks": [
+    "mbid:6ad2b2c5-0b0c-4b1b-9f0e-0c5a3d1e2f40"
+  ],
+  "format": "de.whnr.klassik.data",
+  "library": {
+    "rows": [],
+    "version": 1
+  },
+  "lyrics": [
+    "A section that a newer build may add"
+  ],
+  "recentSearches": [
+    {
+      "conditions": [
+        [
+          {
+            "kind": "composer",
+            "name": "Ludwig van Beethoven"
+          }
+        ]
+      ],
+      "id": "0A1B2C3D-0000-4000-8000-000000000001",
+      "text": "Kleiber"
+    }
+  ],
+  "recordings": [
+    {
+      "key": "work:Brahms|Symphony No. 1|album-9",
+      "movements": [
+        {
+          "notes": [],
+          "position": 1,
+          "title": "Un poco sostenuto"
+        }
+      ]
+    }
+  ],
+  "schema": "https://github.com/whnr/klassik/blob/main/docs/backup/klassik-data.cue",
+  "scope": "device",
+  "settings": {
+    "accentFamily": "Green",
+    "library.filter.rules": {
+      "rules": []
+    },
+    "player.scrobbles": false,
+    "player.tintStrength": 2,
+    "some.newer.setting": 3,
+    "swipe.leading": [
+      "download",
+      ""
+    ]
+  },
+  "version": 1
+}

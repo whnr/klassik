@@ -103,6 +103,7 @@ struct SettingsView: View {
                     InkLabel("Local Storage", systemImage: "internaldrive")
                 }
                 .accessibilityIdentifier("local-storage")
+                BackupRows()
                 DeleteListeningDataButton(failure: $deleteError)
             } footer: {
                 Text(

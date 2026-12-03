@@ -667,14 +667,16 @@ struct RecordingView: View {
         .environment(\.pageHeading, "")
         .navigationTitle(isOverlay ? "" : work.title)
         .navigationBarTitleDisplayMode(.inline)
-        // The specimen page has no settings rows. The queue, the download and the tags are in the page menu.
+        // The specimen page has no settings rows. The queue, the download, the tags and the notes file are in the page
+        // menu.
         .toolbar {
             if !isOverlay {
                 ToolbarItem(placement: .topBarTrailing) {
                     PageMenuButton(
                         target: PageMenuTarget(
                             kind: recording.isAlbum ? .album : .recording,
-                            item: QueueItem(work: work, recording: recording), album: album))
+                            item: QueueItem(work: work, recording: recording), album: album),
+                        notes: true)
                 }
             }
         }

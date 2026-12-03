@@ -23,7 +23,7 @@ struct PageMenu: Equatable, Sendable {
     }
 
     enum Action: String, Sendable {
-        case play, playNext, addToQueue, download, cancelDownload, removeDownload, tags
+        case play, playNext, addToQueue, download, cancelDownload, removeDownload, tags, exportNotes, importNotes
 
         /// UI tests find the items by these identifiers.
         var identifier: String {
@@ -35,6 +35,8 @@ struct PageMenu: Equatable, Sendable {
             case .cancelDownload: "cancel-download"
             case .removeDownload: "remove-download"
             case .tags: "raw-tags"
+            case .exportNotes: "export-notes"
+            case .importNotes: "import-notes"
             }
         }
     }
@@ -57,7 +59,9 @@ struct PageMenu: Equatable, Sendable {
     ///   - download: Ignored for a work.
     ///   - needsServer: True when the server is out of reach. Download then is dimmed and says why.
     ///   - play: Only the long-press menu of a row has it, on top. A page has its own Play button.
-    init(kind: Kind, download: Download, needsServer: Bool, play: Item? = nil) {
+    ///   - notes: Only the page menu of a recording has the notes file, at the bottom. Notes sit on a recording,
+    ///     never on a whole album.
+    init(kind: Kind, download: Download, needsServer: Bool, play: Item? = nil, notes: Bool = false) {
         sections = []
         if kind != .player {
             var queue = [
@@ -73,6 +77,11 @@ struct PageMenu: Equatable, Sendable {
         guard kind != .work else { return }
         sections.append([Self.item(for: download, needsServer: needsServer)])
         sections.append([Item(action: .tags, title: L("Tags and Grouping"), systemImage: "tag")])
+        guard kind == .recording, notes else { return }
+        sections.append([
+            Item(action: .exportNotes, title: L("Export Notes"), systemImage: "square.and.arrow.up"),
+            Item(action: .importNotes, title: L("Import Notes"), systemImage: "square.and.arrow.down"),
+        ])
     }
 
     /// The first item of a row's long-press menu. The playing recording pauses and resumes, so its label says that.
@@ -170,13 +179,13 @@ struct PageMenuTarget {
     var item: QueueItem
     var album: WorkIndex.Album?
 
-    @MainActor func menu(_ model: AppModel, play: PageMenu.Item? = nil) -> PageMenu {
+    @MainActor func menu(_ model: AppModel, play: PageMenu.Item? = nil, notes: Bool = false) -> PageMenu {
         let tracks = model.tracks
         let needsServer = model.client == nil || !tracks.networkAllowed || model.serverTrouble == .unreachable
         let download = PageMenu.download(
             of: item.recording, parts: album?.parts.map(\.recordingID) ?? [], downloads: tracks.downloads,
             progress: tracks.progress, failures: tracks.failures)
-        return PageMenu(kind: kind, download: download, needsServer: needsServer, play: play)
+        return PageMenu(kind: kind, download: download, needsServer: needsServer, play: play, notes: notes)
     }
 
     /// Each action changes the state at once; the server work runs in the background.
@@ -197,6 +206,9 @@ struct PageMenuTarget {
             // so the player closes first, as it does for every link of the player.
             navigator.closePlayer()
             navigator.open(.rawTags(work: item.work.id, recording: recording.id), in: navigator.selection)
+        case .exportNotes, .importNotes:
+            // The page menu button opens the system file dialogs; a row menu has no notes items.
+            break
         }
     }
 }
@@ -209,10 +221,21 @@ struct PageMenuButton: View {
     /// The player draws the button flat, in the size and tint of the system bar button, because its bar is no
     /// navigation bar. A page bar keeps the system button.
     var flat = false
+    /// The recording page offers the notes file of its recording.
+    var notes = false
+
+    @State private var transfer = DataFileTransfer()
 
     var body: some View {
         Menu {
-            PageMenuItems(menu: target.menu(model)) { target.run($0, model: model, navigator: navigator) }
+            PageMenuItems(menu: target.menu(model, notes: notes)) { action in
+                switch action {
+                case .exportNotes:
+                    transfer.export(model.notesFile(of: target.item.recording, in: target.item.work))
+                case .importNotes: transfer.isImporting = true
+                default: target.run(action, model: model, navigator: navigator)
+                }
+            }
         } label: {
             if flat {
                 // The size and the hit shape sit inside the label: a frame outside a Menu leaves the press area at
@@ -227,5 +250,9 @@ struct PageMenuButton: View {
             }
         }
         .accessibilityIdentifier("page-menu")
+        .dataFileTransfer($transfer, failure: L("Notes Not Imported")) { data in
+            let report = try model.importNotes(data, to: target.item.recording, in: target.item.work)
+            return DataFileTransfer.Notice(title: L("Notes Imported"), message: report.lines)
+        }
     }
 }

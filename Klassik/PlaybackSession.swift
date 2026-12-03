@@ -251,6 +251,18 @@ final class PlaybackSession {
         updateNextCommand()
     }
 
+    /// Reads the playback settings again after a restore wrote them. A setting that stays the same keeps its state.
+    func reloadSettings() {
+        let scrobbles = defaults.object(forKey: Self.scrobblesKey) as? Bool ?? true
+        let leveling = defaults.string(forKey: Self.levelingKey).flatMap(VolumeLeveling.init) ?? .work
+        let quality = defaults.bool(forKey: Self.showsAudioQualityKey)
+        let gaps = defaults.bool(forKey: Self.closesMP3GapsKey)
+        if scrobbles != scrobblesEnabled { scrobblesEnabled = scrobbles }
+        if leveling != self.leveling { self.leveling = leveling }
+        if quality != showsAudioQuality { showsAudioQuality = quality }
+        if gaps != closesMP3Gaps { closesMP3Gaps = gaps }
+    }
+
     // MARK: Server history
 
     /// A slow launch response must not replace a queue that the listener has already started.

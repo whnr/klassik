@@ -111,9 +111,17 @@ final class Library {
     ) {
         self.cacheURL = cacheURL
         self.defaults = defaults
-        filter =
-            defaults.data(forKey: Self.filterKey).flatMap { try? JSONDecoder().decode(ClassicalFilter.self, from: $0) }
+        filter = Self.storedFilter(defaults)
+    }
+
+    private static func storedFilter(_ defaults: UserDefaults) -> ClassicalFilter {
+        defaults.data(forKey: filterKey).flatMap { try? JSONDecoder().decode(ClassicalFilter.self, from: $0) }
             ?? ClassicalFilter()
+    }
+
+    /// Reads the classical filter again after a restore wrote it.
+    func reloadFilter() {
+        filter = Self.storedFilter(defaults)
     }
 
     /// Loads the cache if it belongs to this server and user.

@@ -30,8 +30,19 @@ final class AccentChoice: Observable, Sendable {
 
     init(storageKey: String = AccentFamily.storageKey) {
         key = storageKey
-        let saved = UserDefaults.standard.string(forKey: storageKey).flatMap(AccentFamily.init(rawValue:))
-        stored = Mutex(saved ?? .standard)
+        stored = Mutex(Self.saved(storageKey))
+    }
+
+    private static func saved(_ key: String) -> AccentFamily {
+        UserDefaults.standard.string(forKey: key).flatMap(AccentFamily.init(rawValue:)) ?? .standard
+    }
+
+    /// Reads the pick again after a restore wrote it.
+    func reload() {
+        let saved = Self.saved(key)
+        registrar.withMutation(of: self, keyPath: \.family) {
+            stored.withLock { $0 = saved }
+        }
     }
 
     var family: AccentFamily {

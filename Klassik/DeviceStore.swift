@@ -22,9 +22,9 @@ struct DeviceStore {
         var recentSearches: [RecentSearch] = []
         /// The rows of the Library tab. Nil until the listener sets them up; the tab then shows its default rows.
         var library: LibrarySetup?
-        /// Imported notes whose recording this server does not hold, each with its description. The listener may
+        /// Imported recordings with notes that this server does not hold, each with its description. The listener may
         /// sign in to another server, so the import keeps them instead of dropping them.
-        var unplacedNotes: [Backup.Note] = []
+        var unplaced: [Backup.Recording] = []
 
         /// Keeps one change for each target: the server must get the newest choice.
         mutating func queue(_ change: FavouriteChange) {
@@ -102,7 +102,7 @@ extension DeviceStore.Data {
         notes = try values.decodeIfPresent([String: [ListeningNote]].self, forKey: .notes) ?? [:]
         recentSearches = try values.decodeIfPresent([RecentSearch].self, forKey: .recentSearches) ?? []
         library = try values.decodeIfPresent(LibrarySetup.self, forKey: .library)
-        unplacedNotes = try values.decodeIfPresent([Backup.Note].self, forKey: .unplacedNotes) ?? []
+        unplaced = try values.decodeIfPresent([Backup.Recording].self, forKey: .unplaced) ?? []
     }
 }
 

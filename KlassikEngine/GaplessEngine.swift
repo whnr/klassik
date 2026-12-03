@@ -1110,6 +1110,12 @@ public final class GaplessEngine: PlaybackEngine {
         guard sounding, let fade else {
             tap?.remove()
             engine.stop()
+            // AVAudioEngine destruction waits for its internal threads. The wait lets the caller drop its
+            // references, so that the last release is off the main actor.
+            Task.detached { [retired = Box(engine)] in
+                try? await Task.sleep(for: .seconds(Self.tapSeconds))
+                withExtendedLifetime(retired) {}
+            }
             return 0
         }
         // A skip during another fade starts the fade-out from the level that the ramp has reached.

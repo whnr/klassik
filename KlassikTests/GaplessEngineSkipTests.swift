@@ -64,6 +64,20 @@ struct GaplessEngineSkipTests {
         player.discard()
     }
 
+    @Test func aDiscardReleasesASilentEngineOffTheMainThread() async throws {
+        let observation = ReleaseObservation()
+        try discardSilentObservedEngine(observation)
+        #expect(await Self.eventually { observation.onMain.withLock { $0 != nil } })
+        #expect(observation.onMain.withLock { $0 } == false)
+    }
+
+    private func discardSilentObservedEngine(_ observation: ReleaseObservation) throws {
+        let (engine, node) = try Self.graph(ObservedEngine(observation))
+        let player = GaplessEngine()
+        player.adopt(engine, node, started: false, fade: FadeControl())
+        player.discard()
+    }
+
     @Test func aDiscardOfASoundingEngineFadesOutThenStopsIt() async throws {
         let (engine, node) = try Self.graph()
         defer { engine.stop() }

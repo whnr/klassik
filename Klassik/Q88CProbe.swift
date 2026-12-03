@@ -9,6 +9,12 @@ import UIKit
         private static var timer: Timer?
         private static var last = ""
         private static var beat = 0
+        private static var frames = 0
+        private static var link: CADisplayLink?
+        private final class Tick: NSObject {
+            @objc func step(_ link: CADisplayLink) { MainActor.assumeIsolated { Q88CProbe.frames += 1 } }
+        }
+        private static let tick = Tick()
 
         static func start() {
             guard let path, timer == nil else { return }
@@ -17,6 +23,8 @@ import UIKit
             freopen(path, "a", stderr)
             setvbuf(stdout, nil, _IOLBF, 0)
             log("start pid \(ProcessInfo.processInfo.processIdentifier)")
+            link = CADisplayLink(target: tick, selector: #selector(Tick.step(_:)))
+            link?.add(to: .main, forMode: .common)
             timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
                 MainActor.assumeIsolated { dump() }
             }
@@ -38,9 +46,13 @@ import UIKit
                 }
             }
             beat += 1
-            let line = found.sorted().joined(separator: " | ")
-            if line != last || beat % 20 == 0 {
-                log("anims \(found.count): \(line.isEmpty ? "none" : line)")
+            let states = UIApplication.shared.connectedScenes.map { "\($0.activationState.rawValue)" }.joined(
+                separator: ",")
+            log("tick frames=\(frames) scenes=\(states) anims=\(found.count)")
+            frames = 0
+            let line = found.filter { !$0.contains("CAMatch") }.sorted().joined(separator: " | ")
+            if line != last {
+                log("finite: \(line.isEmpty ? "none" : line)")
                 last = line
             }
         }

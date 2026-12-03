@@ -612,6 +612,26 @@ struct CoverArtTests {
         #expect(makeCovers(store, songs: songs).links.discs.values.first?.hash == ImageStore.contentName(art))
     }
 
+    /// iOS can purge the caches folder, which holds the files but not the links. A visible slot loads again only
+    /// when its candidates or its arrival change.
+    @Test func aFileThatReturnsThroughAnotherDiscArrivesForEveryDiscThatLinksIt() async throws {
+        let songs = [Self.song("1", album: "a", cover: "a"), Self.song("2", album: "b", cover: "b")]
+        let art = try Self.png()
+        server.covers = ["a": art, "b": art]
+        let store = try makeStore()
+        await makeCovers(store, songs: songs).idle()
+        store.remove(named: ImageStore.contentName(art))
+        server.reset()
+        let covers = makeCovers(store, songs: songs)
+        let candidates = covers.candidates(for: songs[1])
+        let arrival = covers.arrival(for: songs[1])
+        await covers.idle()
+        // One download restores the shared file, so the second disc keeps its link as it is.
+        #expect(server.ids == ["a"])
+        #expect(covers.candidates(for: songs[1]) == candidates)
+        #expect(covers.arrival(for: songs[1]) != arrival)
+    }
+
     @Test func aFailedEmbeddedLinkCommitKeepsTheCommittedDisc() async throws {
         let songs = [Self.song("1", album: "a", cover: "a")]
         let red = try Self.png()

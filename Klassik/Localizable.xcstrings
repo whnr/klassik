@@ -5440,6 +5440,476 @@
           }
         }
       }
+    },
+    "This is not a Klassik notes or backup file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dies ist keine Notiz- oder Sicherungsdatei von Klassik."
+          }
+        }
+      }
+    },
+    "This file has format version %lld. This Klassik reads version %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei hat die Formatversion %lld. Dieses Klassik liest Version %lld."
+          }
+        }
+      }
+    },
+    "The file breaks a rule at %@: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei verletzt eine Regel bei %@: %@"
+          }
+        }
+      }
+    },
+    "This is a full backup. Restore it in Settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dies ist eine vollständige Sicherung. Stelle sie in den Einstellungen wieder her."
+          }
+        }
+      }
+    },
+    "This file holds the notes of one recording. Import it from the menu of that recording.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei enthält die Hörnotizen einer Aufnahme. Importiere sie über das Menü dieser Aufnahme."
+          }
+        }
+      }
+    },
+    "This file holds the notes of another recording: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei enthält die Hörnotizen einer anderen Aufnahme: %@."
+          }
+        }
+      }
+    },
+    "a required field is missing.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ein Pflichtfeld fehlt."
+          }
+        }
+      }
+    },
+    "the value has the wrong type or form.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Wert hat den falschen Typ oder die falsche Form."
+          }
+        }
+      }
+    },
+    "the text is empty.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Text ist leer."
+          }
+        }
+      }
+    },
+    "the ID is not a UUID.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die ID ist keine UUID."
+          }
+        }
+      }
+    },
+    "the time is below 0.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Zeit liegt unter 0."
+          }
+        }
+      }
+    },
+    "the end is not after the start.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das Ende liegt nicht nach dem Anfang."
+          }
+        }
+      }
+    },
+    "the time is after the end of the movement.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Zeit liegt nach dem Ende des Satzes."
+          }
+        }
+      }
+    },
+    "the position must be %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Position muss %lld sein."
+          }
+        }
+      }
+    },
+    "the recording lists no movements.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Aufnahme nennt keine Sätze."
+          }
+        }
+      }
+    },
+    "a notes file holds exactly one recording.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eine Notizdatei enthält genau eine Aufnahme."
+          }
+        }
+      }
+    },
+    "a notes file holds only one recording and its notes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eine Notizdatei enthält nur eine Aufnahme und ihre Notizen."
+          }
+        }
+      }
+    },
+    "the year is not between 1 and 9999.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das Jahr liegt nicht zwischen 1 und 9999."
+          }
+        }
+      }
+    },
+    "Export Notes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notizen exportieren"
+          }
+        }
+      }
+    },
+    "Import Notes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notizen importieren"
+          }
+        }
+      }
+    },
+    "Notes Imported": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notizen importiert"
+          }
+        }
+      }
+    },
+    "Notes Not Imported": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notizen nicht importiert"
+          }
+        }
+      }
+    },
+    "Export Failed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export fehlgeschlagen"
+          }
+        }
+      }
+    },
+    "Notes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hörnotizen"
+          }
+        }
+      }
+    },
+    "Klassik Backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik-Sicherung"
+          }
+        }
+      }
+    },
+    "Export Backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung exportieren"
+          }
+        }
+      }
+    },
+    "Restore Backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung wiederherstellen"
+          }
+        }
+      }
+    },
+    "Restore Backup?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung wiederherstellen?"
+          }
+        }
+      }
+    },
+    "Backup Restored": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung wiederhergestellt"
+          }
+        }
+      }
+    },
+    "Backup Not Restored": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung nicht wiederhergestellt"
+          }
+        }
+      }
+    },
+    "The backup from %@ adds its listening notes, favourite works and recent searches, and replaces the Library rows and the settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sicherung vom %@ fügt ihre Hörnotizen, Favoriten und letzten Suchen hinzu und ersetzt die Zeilen der Mediathek und die Einstellungen."
+          }
+        }
+      }
+    },
+    "%lld notes added.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Notiz hinzugefügt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Notizen hinzugefügt."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld note added."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notes added."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld notes were already here.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Notiz war schon da."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Notizen waren schon da."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld note was already here."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notes were already here."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld notes wait until their recording is on this server.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Notiz wartet, bis ihre Aufnahme auf diesem Server ist."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Notizen warten, bis ihre Aufnahme auf diesem Server ist."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld note waits until its recording is on this server."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notes wait until their recording is on this server."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld notes were left out: their movement is not on the recording.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Notiz wurde ausgelassen: Ihr Satz ist nicht in der Aufnahme."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Notizen wurden ausgelassen: Ihr Satz ist nicht in der Aufnahme."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld note was left out: its movement is not on the recording."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notes were left out: their movement is not on the recording."
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -37,13 +37,21 @@ final class SwipeSettings {
     }
 
     private let defaults: UserDefaults
-    private static let leadingKey = "swipe.leading"
-    private static let trailingKey = "swipe.trailing"
+    nonisolated static let leadingKey = "swipe.leading"
+    nonisolated static let trailingKey = "swipe.trailing"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         leading = Self.load(Self.leadingKey, from: defaults) ?? Self.defaultLeading
         trailing = Self.load(Self.trailingKey, from: defaults) ?? Self.defaultTrailing
+    }
+
+    /// Reads the edges again after a restore wrote them.
+    func reload() {
+        let leading = Self.load(Self.leadingKey, from: defaults) ?? Self.defaultLeading
+        let trailing = Self.load(Self.trailingKey, from: defaults) ?? Self.defaultTrailing
+        if leading != self.leading { self.leading = leading }
+        if trailing != self.trailing { self.trailing = trailing }
     }
 
     func reset() {

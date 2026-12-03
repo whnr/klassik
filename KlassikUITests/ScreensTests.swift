@@ -2603,7 +2603,9 @@ final class PlaybackScreens: ScreensTestCase {
         row.tap()
         XCTAssertTrue(app.buttons["play-recording"].waitForExistence(timeout: 10))
         XCTAssertTrue(pageMenuItem(app, "Play Next").exists, "The recording menu has no Play Next")
-        expectOrder(app, ["Play Next", "Add to Queue", "Download", "Tags and Grouping"], "recording menu")
+        expectOrder(
+            app, ["Play Next", "Add to Queue", "Download", "Tags and Grouping", "Export Notes", "Import Notes"],
+            "recording menu")
         snap(app, "05m-recording-menu")
         closeMenuOnEmptyPage(app)
         back(app, times: 3)
@@ -2615,8 +2617,30 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(app.buttons["play-recording"].waitForExistence(timeout: 10))
         XCTAssertTrue(pageMenuItem(app, "Tags and Grouping").exists, "The album menu has no Tags and Grouping")
         expectOrder(app, ["Play Next", "Add to Queue", "Download", "Tags and Grouping"], "album menu")
+        XCTAssertFalse(menuItem(app, "Export Notes").exists, "The album menu offers a notes file")
         snap(app, "05n-album-menu")
         closeMenu(app)
+    }
+
+    /// Export Notes of the recording page opens the system dialog that saves the notes file. Import Notes opens the
+    /// one that picks a file.
+    @MainActor
+    func testNotesFileDialogs() throws {
+        let app = try launchAndConnect()
+        openRecording(app)
+        let export = pageMenuItem(app, "Export Notes")
+        XCTAssertTrue(export.exists, "The recording menu has no Export Notes")
+        export.tap()
+        let save = systemDialogCancel(app)
+        snap(app, "05x-export-notes")
+        closeSystemDialog(save, in: app)
+        let open = pageMenuItem(app, "Import Notes")
+        XCTAssertTrue(open.exists, "The recording menu has no Import Notes")
+        open.tap()
+        let pick = systemDialogCancel(app)
+        snap(app, "05y-import-notes")
+        closeSystemDialog(pick, in: app)
+        XCTAssertTrue(app.buttons["play-recording"].exists, "The dialogs left the recording page")
     }
 
     /// The ⋯ menu of the player opens in every scroll state: at the top, scrolled down and after a bounce. The
@@ -3167,7 +3191,8 @@ final class SettingsScreens: ScreensTestCase {
         let order = [
             "timeline-side", "replaygain", "audio-quality-setting", "scrobbles", "close-mp3-gaps", "classical-rules",
             "partial-works", "swipe-actions",
-            "local-storage", "delete-listening-data", "accent", "player-tint-strength",
+            "local-storage", "export-backup", "restore-backup", "delete-listening-data", "accent",
+            "player-tint-strength",
             "data-enrichment", "server-connection", "diagnostics", "licences", "source-code",
         ]
         reveal(row(app, order[0]), in: app)
@@ -3313,6 +3338,23 @@ final class SettingsScreens: ScreensTestCase {
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
         XCTAssertFalse(app.alerts.firstMatch.exists, "The device file refused the delete")
         XCTAssertTrue(app.navigationBars["Settings"].exists)
+    }
+
+    /// Export Backup opens the system dialog that saves the backup file. Restore Backup opens the one that picks a
+    /// file.
+    @MainActor
+    func testBackupDialogs() throws {
+        let app = try launchAndConnect()
+        openSettings(app)
+        reveal(app.buttons["export-backup"], in: app).tap()
+        let save = systemDialogCancel(app)
+        snap(app, "08p-export-backup")
+        closeSystemDialog(save, in: app)
+        reveal(app.buttons["restore-backup"], in: app).tap()
+        let pick = systemDialogCancel(app)
+        snap(app, "08q-restore-backup")
+        closeSystemDialog(pick, in: app)
+        XCTAssertTrue(app.navigationBars["Settings"].exists, "The dialogs left Settings")
     }
 
     @MainActor
@@ -3704,6 +3746,29 @@ class ScreensTestCase: XCTestCase {
         ).firstMatch
         _ = favourite.waitForExistence(timeout: 5)
         return favourite
+    }
+
+    /// The Cancel button of a system file dialog, once the dialog has settled. The dialog runs in another process, so
+    /// the walk only looks at it and checks the app after it.
+    @MainActor
+    func systemDialogCancel(_ app: XCUIApplication) -> XCUIElement {
+        let cancel = app.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close'}")).firstMatch
+        // The save dialog runs in another process and can take over 10 s to show its content on a busy runner.
+        _ = cancel.waitForExistence(timeout: 25)
+        Thread.sleep(forTimeInterval: 1)
+        return cancel
+    }
+
+    /// Closes the dialog with its Cancel button, or with a swipe down when the button never showed.
+    @MainActor
+    func closeSystemDialog(_ cancel: XCUIElement, in app: XCUIApplication) {
+        if cancel.waitForExistence(timeout: 10) {
+            cancel.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        }
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10), "The system dialog stays open")
     }
 
     /// A tap beside an open menu closes it and reaches nothing below.

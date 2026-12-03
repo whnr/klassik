@@ -1,0 +1,153 @@
+// The Klassik data file, version 1: the full backup of one listener, or the listening notes of one recording.
+//
+// This schema is the definition of the format. Every file names it in its `schema` field. A file is YAML.
+// `Klassik/Backup.swift` reads and writes the files. It cannot run CUE, so its decoder repeats each rule below.
+// The example files in `KlassikTests/Fixtures/Backup/` prove that both agree: `cue vet` in CI and `BackupTests`
+// accept every `backup-valid-*` file and refuse every `backup-invalid-*` file.
+//
+// Check a file: cue vet -c -d '#File' docs/backup/klassik-data.cue my-notes.yaml
+//
+// A new optional field keeps the version, because a reader ignores a field that it does not know. Any other change
+// raises `version` and keeps a reader for the old version.
+package klassik
+
+import "time"
+
+#File: {
+	format:  "de.whnr.klassik.data"
+	version: 1
+	// The address of this schema.
+	schema: string
+	// When the file was written, RFC 3339.
+	exported: time.Time
+	// The Klassik version that wrote the file.
+	app: string
+	// "device": a full backup. "notes": the notes of one recording, to share or to fill in.
+	scope: "device" | "notes"
+
+	// The server address and the user name. Never a password.
+	listener?: #Listener
+	// The recordings that carry notes. A notes file holds exactly one, with every movement, also without notes:
+	// a template that a person or a language model fills in.
+	recordings?: [...#Recording]
+	// Favourite works, by work key. Stars of albums, artists and tracks stay on the server.
+	favouriteWorks?: [...#Text]
+	// Recent searches, newest first.
+	recentSearches?: [...#RecentSearch]
+	// The rows of the Library tab, as docs/library-setup/schema.json describes them.
+	library?: {
+		version: int & >=1
+		rows: [...]
+		...
+	}
+	// The settings that the listener changed.
+	settings?: #Settings
+
+	if scope == "device" {
+		listener: #Listener
+	}
+	if scope == "notes" {
+		recordings: [#Recording]
+		listener?:       _|_
+		favouriteWorks?: _|_
+		recentSearches?: _|_
+		library?:        _|_
+		settings?:       _|_
+	}
+	...
+}
+
+// Text with at least one character that is not white space.
+#Text: string & =~"\\S"
+
+#UUID: =~"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+
+#Seconds: number & >=0
+
+#Listener: {
+	server:   #Text
+	username: #Text
+	...
+}
+
+// A recording, described so that another server, or a library scanned again, finds it.
+#Recording: {
+	// The recording ID on the server that wrote the file. An import from the recording page ignores it.
+	key: #Text
+	work?: {
+		composer: #Text
+		title:    #Text
+		// The MusicBrainz work ID, when the tags give one.
+		musicBrainz?: #UUID
+		...
+	}
+	album?:      string
+	year?:       int & >=1 & <=9999
+	performers?: [...#Text]
+	// The total duration: the sum of the movements.
+	duration?: #Seconds
+	// Every movement, in the order of the recording.
+	movements: [#Movement, ...#Movement]
+
+	// Positions count 1, 2, 3 … in list order.
+	_positions: [for i, m in movements {m.position & i + 1}]
+	...
+}
+
+#Movement: {
+	position: int & >=1
+	title:    string
+	duration?: #Seconds
+	// The MusicBrainz recording ID of the track.
+	musicBrainz?: #UUID
+	// The notes on this movement. Empty or missing: no notes.
+	notes?: [...#Note]
+
+	if duration != _|_ {
+		notes?: [...{
+			at:   <=duration
+			end?: <=duration
+		}]
+	}
+	...
+}
+
+#Note: {
+	// Klassik writes it. A note that a person adds may leave it out; the import then gives it one.
+	id?: #UUID
+	// Seconds into the movement.
+	at: #Seconds
+	// The end of a span, after `at`. Missing for a note on one moment.
+	end?: number & >at
+	text: #Text
+	...
+}
+
+#RecentSearch: {
+	id:   #UUID
+	text: string
+	// The terms in one condition join with "or"; the conditions join with "and".
+	conditions: [...[...{
+		kind: "genre" | "composer" | "conductor" | "performer"
+		name: string
+		...
+	}]]
+	...
+}
+
+// Only these keys travel. Klassik ignores any other key.
+#Settings: {
+	accentFamily?:                    string
+	"timeline.side"?:                 string
+	"composerWorks.separatePartial"?: bool
+	"swipe.leading"?: [...string]
+	"swipe.trailing"?: [...string]
+	"player.tintStrength"?:      number
+	"player.scrobbles"?:         bool
+	"player.volumeLeveling"?:    string
+	"player.showsAudioQuality"?: bool
+	"player.closesMP3Gaps"?:     bool
+	"settings.textFallback"?:    string
+	"library.filter.rules"?: {...}
+	...
+}

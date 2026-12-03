@@ -1,0 +1,454 @@
+import Foundation
+import Testing
+
+@testable import Klassik
+
+private final class BackupFixtureToken {}
+
+/// The example files in `Fixtures/Backup`. The `backup-schema` job of CI runs `cue vet` on the same files against
+/// `docs/backup/klassik-data.cue`, so these tests prove that the app's decoder and the schema agree.
+private enum BackupFixtures {
+    static func urls(_ prefix: String) -> [URL] {
+        let bundle = Bundle(for: BackupFixtureToken.self)
+        return (bundle.urls(forResourcesWithExtension: "yaml", subdirectory: nil) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix(prefix) }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    static func data(_ name: String) throws -> Data {
+        let url = try #require(Bundle(for: BackupFixtureToken.self).url(forResource: name, withExtension: "yaml"))
+        return try Data(contentsOf: url)
+    }
+}
+
+/// The Klassik data file: a full backup and the notes of one recording, in one versioned format.
+struct BackupTests {
+    private static let workID = "6ad2b2c5-0b0c-4b1b-9f0e-0c5a3d1e2f40"
+    private static let firstTrack = "1b2c3d4e-0000-4000-8000-000000000001"
+    private static let secondTrack = "1b2c3d4e-0000-4000-8000-000000000002"
+
+    /// The recording of `backup-valid-template.yaml`.
+    private static let symphony = Backup.Recording(
+        key: "mbid:\(workID)|album-1",
+        work: .init(composer: "Ludwig van Beethoven", title: "Symphony No. 5", musicBrainz: workID),
+        album: "Kleiber conducts Beethoven", year: 1975, performers: ["Carlos Kleiber", "Wiener Philharmoniker"],
+        duration: 1036,
+        movements: [
+            .init(position: 1, title: "I. Allegro con brio", duration: 447, musicBrainz: firstTrack, notes: []),
+            .init(position: 2, title: "II. Andante con moto", duration: 589, musicBrainz: secondTrack, notes: []),
+        ])
+
+    /// The symphony as this server holds it.
+    private static let here = Backup.Candidate(
+        id: symphony.key, composer: "Ludwig van Beethoven", title: "Symphony No. 5", workMusicBrainz: workID,
+        album: "Kleiber conducts Beethoven", year: 1975, tracks: [firstTrack, secondTrack])
+
+    private static let horns = ListeningNote(
+        id: UUID(uuidString: "6F1C0000-0000-0000-0000-000000000001")!, movement: 1, at: 61, end: 74, text: "Horns")
+
+    private static let exported = Date(timeIntervalSince1970: 1_795_000_000)
+
+    private static let device: DeviceStore.Data = {
+        var data = DeviceStore.Data()
+        data.notes[symphony.key] = [horns]
+        data.favouriteWorks = ["mbid:\(workID)"]
+        data.recentSearches = [RecentSearch(id: UUID(), text: "Kleiber", conditions: [])]
+        return data
+    }()
+
+    private static let listener = ServerCredentials(
+        url: URL(string: "https://music.example.org")!, username: "listener", password: "secret")
+
+    private func defaults() -> UserDefaults {
+        let name = "backup-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    private func backup(settings: [String: JSONValue] = [:]) -> Backup {
+        Backup.device(
+            Self.device, settings: settings, listener: Self.listener,
+            describe: { $0 == Self.symphony.key ? Self.symphony : Backup.Recording(key: $0, movements: []) },
+            exported: Self.exported, app: "0.30.0")
+    }
+
+    private func notesFile(_ notes: [ListeningNote] = [Self.horns]) -> Backup {
+        Backup.notes(of: Self.symphony, notes: notes, exported: Self.exported, app: "0.30.0")
+    }
+
+    /// The values of a YAML file, as JSON objects.
+    private func json(_ data: Data) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: BackupCoding.json(data)) as? [String: Any])
+    }
+
+    // MARK: The schema
+
+    @Test func theAppReadsEveryValidExampleOfTheSchema() throws {
+        let urls = BackupFixtures.urls("backup-valid-")
+        #expect(urls.count >= 3)
+        for url in urls {
+            #expect(throws: Never.self, "\(url.lastPathComponent)") { try Backup.read(Data(contentsOf: url)) }
+        }
+    }
+
+    @Test func theAppRefusesEveryInvalidExampleOfTheSchema() throws {
+        let urls = BackupFixtures.urls("backup-invalid-")
+        #expect(urls.count >= 20)
+        for url in urls {
+            let data = try Data(contentsOf: url)
+            #expect(throws: BackupError.self, "\(url.lastPathComponent)") { try Backup.read(data) }
+        }
+    }
+
+    /// The refusal names the field as `cue vet` does, so a person can find it in the file.
+    @Test func aRefusalNamesTheFieldAndTheRule() throws {
+        let cases: [(String, BackupError)] = [
+            ("end-before-start", .invalid("recordings.0.movements.1.notes.0.end", .endNotAfterStart)),
+            ("note-after-movement", .invalid("recordings.0.movements.1.notes.1.at", .afterMovementEnd)),
+            ("position-order", .invalid("recordings.0.movements.1.position", .position(2))),
+            ("note-without-text", .invalid("recordings.0.movements.0.notes.0.text", .missing)),
+            ("empty-text", .invalid("recordings.0.movements.0.notes.0.text", .blank)),
+            ("time-as-text", .invalid("recordings.0.movements.0.notes.0.at", .form)),
+            ("two-recordings", .invalid("recordings", .oneRecording)),
+            ("notes-with-listener", .invalid("listener", .notInNotesFile)),
+            ("device-without-listener", .invalid("listener", .missing)),
+            ("setting-type", .invalid("settings.player.scrobbles", .form)),
+            ("library-without-version", .invalid("library.version", .missing)),
+            ("version-2", .unknownVersion(2)),
+            ("other-format", .notKlassik),
+        ]
+        for (name, error) in cases {
+            let data = try BackupFixtures.data("backup-invalid-\(name)")
+            #expect(throws: error, "\(name)") { try Backup.read(data) }
+        }
+    }
+
+    @Test func refusalsReadAsPlainSentences() {
+        let error = BackupError.invalid("recordings.0.movements.1.notes.0.end", .endNotAfterStart)
+        #expect(
+            error.localizedDescription
+                == "The file breaks a rule at recordings.0.movements.1.notes.0.end: the end is not after the start.")
+        #expect(BackupError.notKlassik.localizedDescription == "This is not a Klassik notes or backup file.")
+    }
+
+    // MARK: Export
+
+    /// A recording without notes exports as a template: every movement, with an empty list of notes to fill in.
+    @Test func aRecordingWithoutNotesExportsTheTemplate() throws {
+        let written = try json(notesFile([]).encoded()) as NSDictionary
+        let template = try json(BackupFixtures.data("backup-valid-template")) as NSDictionary
+        #expect(written == template)
+    }
+
+    @Test func notesSitOnTheirMovementEarliestFirst() throws {
+        let early = ListeningNote(movement: 1, at: 3, text: "Violas")
+        let file = try Backup.read(notesFile([Self.horns, early]).encoded())
+        let movements = try #require(file.recordings?.first?.movements)
+        #expect(movements.map(\.position) == [1, 2])
+        #expect(movements[0].notes == [])
+        #expect(movements[1].notes?.map(\.text) == ["Violas", "Horns"])
+        #expect(movements[1].notes?.last?.id == Self.horns.id)
+        #expect(file.listener == nil && file.settings == nil)
+    }
+
+    /// The device file may hold a note past the end that the tags now give. The file leaves out that duration, so
+    /// that it keeps the rules and reads back.
+    @Test func aNotePastTheMovementEndKeepsTheFileValid() throws {
+        let late = ListeningNote(movement: 0, at: 450, text: "Coda")
+        let file = notesFile([late])
+        #expect(file.recordings?.first?.movements[0].duration == nil)
+        #expect(file.recordings?.first?.duration == nil)
+        #expect(throws: Never.self) { try Backup.read(file.encoded()) }
+    }
+
+    // MARK: YAML
+
+    /// A person reads the file top down: what it is, then each movement with its position and title before its notes.
+    @Test func theFileIsYAMLInReadingOrder() throws {
+        let text = try #require(String(data: notesFile().encoded(), encoding: .utf8))
+        let lines = text.split(separator: "\n").map(String.init)
+        #expect(lines.first == "format: de.whnr.klassik.data")
+        #expect(lines.contains("scope: notes"))
+        #expect(lines.contains { $0.hasSuffix("title: II. Andante con moto") })
+        #expect(lines.contains { $0.hasSuffix("text: Horns") })
+        let position = try #require(lines.firstIndex { $0.hasSuffix("position: 2") })
+        let notes = try #require(lines.lastIndex { $0.hasSuffix("notes:") })
+        #expect(position < notes)
+        // The date is quoted, so that a reader of older YAML also keeps it as text.
+        #expect(lines.contains("exported: '2026-11-18T11:06:40Z'"))
+    }
+
+    @Test func aNoteWithLineBreaksReadsBackAsABlock() throws {
+        let note = ListeningNote(movement: 1, at: 10, text: "First line\nSecond line")
+        let data = try notesFile([note]).encoded()
+        let text = try #require(String(data: data, encoding: .utf8))
+        #expect(text.contains("text: |"))
+        let read = try Backup.read(data)
+        #expect(read.recordings?.first?.movements[1].notes?.first?.text == "First line\nSecond line")
+    }
+
+    /// The schema reads YAML 1.2: `no` is a word and `1:30` is text, not a number. The app reads them the same way.
+    @Test func theAppReadsYAMLAsTheSchemaDoes() throws {
+        let file = notesYAML("at: 30", "text: no")
+        #expect(try Backup.read(file).recordings?.first?.movements[0].notes?.first?.text == "no")
+        #expect(throws: BackupError.invalid("recordings.0.movements.0.notes.0.at", .form)) {
+            try Backup.read(notesYAML("at: 1:30", "text: Theme"))
+        }
+    }
+
+    /// A person writes the time of export without quotes; YAML 1.2 keeps it as text, so it reads as RFC 3339.
+    @Test func aHandWrittenFileReads() throws {
+        let file = try Backup.read(notesYAML("at: 30", "end: 45.5", #"text: "Theme: horns""#))
+        let note = try #require(file.recordings?.first?.movements[0].notes?.first)
+        #expect(note.at == 30 && note.end == 45.5 && note.text == "Theme: horns" && note.id == nil)
+        #expect(file.exported == Self.exported)
+    }
+
+    /// JSON is YAML, so a JSON file of the same format reads too.
+    @Test func aJSONFileReads() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        encoder.dateEncodingStrategy = .iso8601
+        let file = notesFile()
+        #expect(try Backup.read(encoder.encode(file)) == file)
+    }
+
+    @Test func aFileThatIsNoYAMLIsRefused() {
+        #expect(throws: BackupError.notKlassik) { try Backup.read(Data("format: [unclosed".utf8)) }
+        #expect(throws: BackupError.notKlassik) { try Backup.read(Data([0xFF, 0xFE, 0x00])) }
+        #expect(throws: BackupError.notKlassik) { try Backup.read(Data("<html></html>".utf8)) }
+    }
+
+    /// A notes file as a person writes it, with one note of these fields.
+    private func notesYAML(_ fields: String...) -> Data {
+        let note = fields.joined(separator: "\n" + String(repeating: " ", count: 12))
+        return Data(
+            """
+            format: de.whnr.klassik.data
+            version: 1
+            schema: https://github.com/whnr/klassik/blob/main/docs/backup/klassik-data.cue
+            scope: notes
+            exported: 2026-11-18T11:06:40Z
+            app: 0.30.0
+            recordings:
+              - key: album-1
+                movements:
+                  - position: 1
+                    title: Allegro
+                    notes:
+                      - \(note)
+            """.utf8)
+    }
+
+    @Test func aFullBackupReadsBackAsWritten() throws {
+        let file = backup(settings: [AccentFamily.storageKey: .string("Green")])
+        #expect(try Backup.read(file.encoded()) == file)
+    }
+
+    @Test func theFileNamesItsFormatVersionAndSchema() throws {
+        let object = try json(backup().encoded())
+        #expect(object["format"] as? String == "de.whnr.klassik.data")
+        #expect(object["version"] as? Int == 1)
+        #expect(object["schema"] as? String == "https://github.com/whnr/klassik/blob/main/docs/backup/klassik-data.cue")
+        #expect(object["exported"] as? String == "2026-11-18T11:06:40Z")
+    }
+
+    /// A file never holds a password, and a notes file names no server and no user.
+    @Test func noFileCarriesCredentials() throws {
+        let signedIn = ServerCredentials(
+            url: URL(string: "https://listener:hunter2@music.example.org/navidrome")!, username: "listener",
+            password: "secret")
+        let file = Backup.device(
+            Self.device, settings: [:], listener: signedIn, describe: { Backup.Recording(key: $0, movements: []) },
+            exported: Self.exported, app: "0.30.0")
+        let text = try #require(String(data: file.encoded(), encoding: .utf8))
+        #expect(file.listener == Backup.Listener(server: "https://music.example.org/navidrome", username: "listener"))
+        #expect(!text.contains("secret"))
+        #expect(!text.contains("hunter2"))
+        #expect(throws: Never.self) { try Backup.read(file.encoded()) }
+    }
+
+    // MARK: Notes import on the recording page
+
+    @Test func aFilledTemplateImportsOntoTheRecording() throws {
+        let file = try Backup.read(BackupFixtures.data("backup-valid-notes"))
+        var data = DeviceStore.Data()
+
+        let report = try file.importNotes(into: &data, recording: Self.here)
+
+        #expect(report == Backup.Report(added: 3))
+        let notes = try #require(data.notes[Self.here.id])
+        #expect(notes.filter { $0.movement == 0 }.map(\.text) == ["Four notes, held"])
+        #expect(notes.filter { $0.movement == 1 }.map(\.text) == ["Horns", "The last chord"])
+        #expect(notes.contains { $0.id == Self.horns.id && $0.end == 74 })
+        #expect(try file.importNotes(into: &data, recording: Self.here) == Backup.Report(skipped: 3))
+        #expect(data.notes[Self.here.id]?.count == 3)
+    }
+
+    /// Another server gives the album another ID and its own track order. The MusicBrainz ID of a movement finds
+    /// its track; a movement without one keeps its position.
+    @Test func aMovementFindsItsTrackByMusicBrainzID() throws {
+        let reordered = Backup.Candidate(
+            id: "mbid:\(Self.workID)|other-album", composer: "Beethoven", title: "Symphony 5", album: "Other",
+            tracks: [nil, Self.firstTrack])
+        var data = DeviceStore.Data()
+        let report = try notesFile([ListeningNote(movement: 0, at: 5, text: "Opening")])
+            .importNotes(into: &data, recording: reordered)
+        #expect(report == Backup.Report(added: 1))
+        #expect(data.notes[reordered.id]?.first?.movement == 1)
+    }
+
+    @Test func aRecordingMatchesByItsNamesWithoutIDs() throws {
+        let untagged = Backup.Candidate(
+            id: "work:Beethoven|Symphony No. 5|al-77", composer: "ludwig van beethoven", title: "Symphony No. 5",
+            album: "Kleiber Conducts Beethoven", tracks: [nil, nil])
+        var data = DeviceStore.Data()
+        #expect(try notesFile().importNotes(into: &data, recording: untagged) == Backup.Report(added: 1))
+        #expect(data.notes[untagged.id]?.first?.movement == 1)
+    }
+
+    @Test func aFileOfAnotherRecordingIsRefused() throws {
+        let other = Backup.Candidate(
+            id: "work:Brahms|Symphony No. 1|album-9", composer: "Johannes Brahms", title: "Symphony No. 1",
+            album: "Brahms", tracks: [nil])
+        let name = ["Ludwig van Beethoven", "Symphony No. 5", "Kleiber conducts Beethoven"].localizedList()
+        #expect(throws: BackupError.otherRecording(name)) {
+            var data = DeviceStore.Data()
+            _ = try notesFile().importNotes(into: &data, recording: other)
+        }
+        #expect(throws: BackupError.wrongScope(.device)) {
+            var data = DeviceStore.Data()
+            _ = try backup().importNotes(into: &data, recording: Self.here)
+        }
+        #expect(throws: BackupError.wrongScope(.notes)) {
+            var data = DeviceStore.Data()
+            try notesFile().restore(into: &data, recordings: [])
+        }
+    }
+
+    @Test func aNoteOnAMovementThatTheRecordingLacksIsLeftOut() throws {
+        let short = Backup.Candidate(
+            id: Self.symphony.key, composer: "", title: "", album: "", tracks: [Self.firstTrack])
+        var data = DeviceStore.Data()
+        let report = try notesFile([Self.horns, ListeningNote(movement: 0, at: 1, text: "Start")])
+            .importNotes(into: &data, recording: short)
+        #expect(report == Backup.Report(added: 1, dropped: 1))
+    }
+
+    @Test func aNoteWithTheSameTimeAndTextIsNotAddedTwice() throws {
+        var data = DeviceStore.Data()
+        var retyped = Self.horns
+        retyped.id = UUID()
+        data.notes[Self.symphony.key] = [retyped]
+        #expect(try notesFile().importNotes(into: &data, recording: Self.here) == Backup.Report(skipped: 1))
+        #expect(data.notes[Self.symphony.key] == [retyped])
+    }
+
+    // MARK: Full restore
+
+    @Test func aRestoreOnAnEmptyDeviceGivesBackTheListenerData() throws {
+        let file = try Backup.read(backup().encoded())
+        var restored = DeviceStore.Data()
+        let report = try file.restore(into: &restored, recordings: [Self.here])
+        #expect(restored.notes == Self.device.notes)
+        #expect(restored.favouriteWorks == Self.device.favouriteWorks)
+        #expect(restored.recentSearches == Self.device.recentSearches)
+        #expect(report == Backup.Report(added: 1))
+    }
+
+    @Test func aRecordingWithNoMatchWaitsAndFindsItsPlaceLater() throws {
+        let file = try Backup.read(backup().encoded())
+        var data = DeviceStore.Data()
+
+        #expect(try file.restore(into: &data, recordings: []) == Backup.Report(unplaced: 1))
+        #expect(data.notes.isEmpty)
+        #expect(data.unplaced.map(\.key) == [Self.symphony.key])
+        #expect(try file.restore(into: &data, recordings: []) == Backup.Report(skipped: 1))
+        #expect(data.unplaced.count == 1)
+
+        let read = try JSONDecoder().decode(DeviceStore.Data.self, from: JSONEncoder().encode(data))
+        #expect(read.unplaced == data.unplaced)
+
+        #expect(Backup.placeUnplaced(in: &data, recordings: [Self.here]) == Backup.Report(added: 1))
+        #expect(data.unplaced.isEmpty)
+        #expect(data.notes[Self.here.id] == [Self.horns])
+    }
+
+    /// A full backup carries the unplaced recordings on to the next device.
+    @Test func unplacedRecordingsTravelInTheBackup() throws {
+        var data = DeviceStore.Data()
+        try Backup.read(backup().encoded()).restore(into: &data, recordings: [])
+        let next = Backup.device(
+            data, settings: [:], listener: Self.listener, describe: { Backup.Recording(key: $0, movements: []) },
+            exported: Self.exported, app: "0.30.0")
+        #expect(next.recordings?.map(\.key) == [Self.symphony.key])
+    }
+
+    // MARK: Settings
+
+    @Test func aRestoreReplacesTheSettings() throws {
+        let device = defaults()
+        device.set("Claret", forKey: AccentFamily.storageKey)
+        device.set(["play", "queue"], forKey: SwipeSettings.leadingKey)
+        device.set("http://cache", forKey: "server.info")
+        let settings: [String: JSONValue] = [
+            AccentFamily.storageKey: .string("Green"), CoverWash.strengthKey: .int(2), "server.url": .string("x"),
+        ]
+        BackupSettings.replace(in: device, with: settings)
+        #expect(device.string(forKey: AccentFamily.storageKey) == "Green")
+        #expect(device.double(forKey: CoverWash.strengthKey) == 2)
+        #expect(device.object(forKey: SwipeSettings.leadingKey) == nil)
+        #expect(device.string(forKey: "server.info") == "http://cache")
+        #expect(device.object(forKey: "server.url") == nil)
+    }
+
+    @Test func settingsTravelAsPlainJSON() throws {
+        let device = defaults()
+        device.set(false, forKey: PlaybackSession.scrobblesKey)
+        device.set(["play", ""], forKey: SwipeSettings.trailingKey)
+        device.set(Data(#"{"rules":[]}"#.utf8), forKey: Library.filterKey)
+        device.set(1_000_000, forKey: "store.cacheLimit")
+
+        let settings = BackupSettings.read(device)
+        #expect(
+            settings == [
+                PlaybackSession.scrobblesKey: .bool(false),
+                SwipeSettings.trailingKey: .array([.string("play"), .string("")]),
+                Library.filterKey: .object(["rules": .array([])]),
+            ])
+
+        let restored = defaults()
+        BackupSettings.replace(in: restored, with: settings)
+        #expect(BackupSettings.read(restored) == settings)
+    }
+
+    // MARK: The library
+
+    /// The export reads the recording description from the library: work, album, performers, durations and IDs.
+    @Test func theLibraryDescribesARecording() throws {
+        func song(_ id: String, _ number: Int) -> Song {
+            Song(
+                id: id, title: "Movement \(number)", album: "Kleiber conducts Beethoven", albumId: "album-1",
+                track: number, year: 1975, duration: 400 + number, displayComposer: "Ludwig van Beethoven",
+                works: [Song.Work(name: "Symphony No. 5", musicBrainzId: Self.workID)],
+                movements: [Song.Movement(name: "M\(number)", number: number, count: 2)],
+                musicBrainzId: number == 1 ? Self.firstTrack : "not-an-id")
+        }
+        let index = WorkIndex(songs: [song("s1", 1), song("s2", 2)])
+        let key = "mbid:\(Self.workID)|album-1"
+
+        let recording = index.backupRecording(key)
+        #expect(
+            recording.work
+                == .init(composer: "Ludwig van Beethoven", title: "Symphony No. 5", musicBrainz: Self.workID))
+        #expect(recording.album == "Kleiber conducts Beethoven")
+        #expect(recording.movements.map(\.position) == [1, 2])
+        #expect(recording.movements.map(\.duration) == [401, 402])
+        #expect(recording.duration == 803)
+        // A tag that holds no UUID stays out of the file, so the file keeps the schema.
+        #expect(recording.movements.map(\.musicBrainz) == [Self.firstTrack, nil])
+        #expect(index.backupCandidates.map(\.tracks) == [[Self.firstTrack, "not-an-id"]])
+        #expect(index.backupRecording("gone") == Backup.Recording(key: "gone", movements: []))
+    }
+}

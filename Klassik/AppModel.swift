@@ -282,6 +282,7 @@ final class AppModel {
         if !ProcessInfo.processInfo.arguments.contains("-resetServer") { await playback.restoreQueue() }
         await check()
         await library.syncIfChanged(with: client)
+        placeUnplacedNotes()
         keepAlbumArt()
         await recordingOrder.refresh()
         await Self.enrich(library.index, enrichment: enrichment, sweep: sweep)
@@ -404,6 +405,71 @@ final class AppModel {
         try listener.delete()
         openListenerFile()
         Task { await recordingOrder.refresh() }
+    }
+
+    // MARK: Data files
+
+    /// The notes file of one recording: every movement, with the notes of the listener on it.
+    func notesFile(of recording: WorkIndex.Recording, in work: WorkIndex.Work) -> Backup {
+        Backup.notes(
+            of: Backup.Recording(recording, of: work), notes: listener.file.data.notes[recording.id] ?? [],
+            exported: .now, app: SettingsView.version)
+    }
+
+    /// Adds the notes of a file to one recording. The device file stays as it was when the file breaks a rule or
+    /// describes another recording.
+    func importNotes(_ data: Data, to recording: WorkIndex.Recording, in work: WorkIndex.Work) throws -> Backup.Report {
+        let file = try Backup.read(data)
+        var changed = listener.file.data
+        let report = try file.importNotes(into: &changed, recording: Backup.Candidate(recording, of: work))
+        try listener.file.save(changed)
+        return report
+    }
+
+    /// The full backup of this server and user: listener data and settings.
+    func backupFile() -> Backup {
+        Backup.device(
+            listener.file.data, settings: BackupSettings.read(defaults), listener: credentials,
+            describe: library.index.backupRecording, exported: .now, app: SettingsView.version)
+    }
+
+    /// Reads a backup without changing anything, so that the listener confirms the restore first.
+    func readBackup(_ data: Data) throws -> Backup {
+        let file = try Backup.read(data)
+        guard file.scope == .device else { throw BackupError.wrongScope(file.scope) }
+        return file
+    }
+
+    /// Restores a full backup: the device file first, then the settings, which every module then reads again.
+    func restore(_ file: Backup) throws -> Backup.Report {
+        var changed = listener.file.data
+        let report = try file.restore(into: &changed, recordings: library.index.backupCandidates)
+        try listener.file.save(changed)
+        if let settings = file.settings {
+            BackupSettings.replace(in: defaults, with: settings)
+            reloadSettings()
+        }
+        openListenerFile()
+        Task { await recordingOrder.refresh() }
+        return report
+    }
+
+    /// The modules that hold a setting in memory read it again.
+    private func reloadSettings() {
+        AccentChoice.shared.reload()
+        swipes.reload()
+        playback.reloadSettings()
+        library.reloadFilter()
+        let fallback = TextFallback(stored: defaults.string(forKey: Localization.fallbackKey))
+        if fallback != Localization.shared.fallbackSetting { Localization.shared.select(fallback: fallback) }
+    }
+
+    /// Notes of a file whose recording a sync brought to this server leave the unplaced list.
+    private func placeUnplacedNotes() {
+        guard !listener.file.data.unplaced.isEmpty, !library.index.composers.isEmpty else { return }
+        var changed = listener.file.data
+        Backup.placeUnplaced(in: &changed, recordings: library.index.backupCandidates)
+        try? listener.file.save(changed)
     }
 
     /// The playback session reaches the server through the saved login. Sign-out opens no file and keeps the

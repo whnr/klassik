@@ -1,0 +1,32 @@
+format: de.whnr.klassik.data
+version: 1
+schema: "https://github.com/whnr/klassik/blob/main/docs/backup/klassik-data.cue"
+scope: notes
+exported: "2026-11-18T12:06:40.250+01:00"
+app: "0.30.0"
+recordings:
+- key: "mbid:6ad2b2c5-0b0c-4b1b-9f0e-0c5a3d1e2f40|album-1"
+  work:
+    composer: Ludwig van Beethoven
+    title: Symphony No. 5
+  album: Kleiber conducts Beethoven
+  duration: 1036
+  movements:
+  - position: 1
+    title: I. Allegro con brio
+    duration: 447
+    musicBrainz: "1b2c3d4e-0000-4000-8000-000000000001"
+    notes:
+    - at: "0:00"
+      text: Four notes, held
+  - position: 2
+    title: II. Andante con moto
+    duration: 589
+    notes:
+    - at: 61
+      end: 74
+      text: Horns
+      id: "6F1C0000-0000-0000-0000-000000000001"
+    - at: 589
+      text: The last chord
+  comment: A field that Klassik does not know

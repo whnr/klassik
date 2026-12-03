@@ -38,7 +38,7 @@ struct RecentSearch: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// Two entries with the same text and conditions are the same search.
-    fileprivate var key: String {
+    var key: String {
         "\(text.lowercased())|\(conditions.map { terms in terms.map { "\($0.kind.rawValue):\($0.name)" } })"
     }
 }

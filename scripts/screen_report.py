@@ -102,6 +102,7 @@ SHARDS = {
             "testSeekPopupAtTimelineEdgesAndMiddle",
             "testWorkPlayUsesTheContentInsetsOnEitherSide",
             "testNextEndsAtTheLastMovement",
+            "testNotesFileDialogs",
         }
     },
     "playback-overlay": {

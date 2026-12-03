@@ -91,15 +91,23 @@ extension Page {
 /// A person page needs decoded local pixels before the system starts its push transition. Only the tap decodes
 /// them: a row that decodes the page picture ahead holds tens of megabytes for each person.
 struct PersonPageLink<Label: View>: View {
+    struct Accessibility {
+        var label: String
+        var value: String
+        var identifier: String
+    }
+
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
     let page: Page
     var disclosure = true
+    /// Metadata belongs to the actionable button, so a line exposes no separate accessibility container.
+    var accessibility: Accessibility?
     @ViewBuilder let label: Label
     @State private var opening = false
 
     var body: some View {
-        Button {
+        let button = Button {
             guard !opening else { return }
             opening = true
             let place = navigator.selection
@@ -121,6 +129,14 @@ struct PersonPageLink<Label: View>: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        if let accessibility {
+            button
+                .accessibilityLabel(accessibility.label)
+                .accessibilityValue(accessibility.value)
+                .accessibilityIdentifier(accessibility.identifier)
+        } else {
+            button
+        }
     }
 }
 

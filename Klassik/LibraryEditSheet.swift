@@ -62,7 +62,7 @@ struct LibraryEditSheet: View {
 }
 
 /// A grouped list of the sheet: lines on the row ground with rounded corners.
-private struct EditCard<Content: View>: View {
+struct EditCard<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -75,7 +75,7 @@ private struct EditCard<Content: View>: View {
 }
 
 /// A hairline between two lines of a card, from the title.
-private struct LineSeparator: View {
+struct LineSeparator: View {
     var body: some View {
         Divider().padding(.leading, Layout.editLineSeparatorInset)
     }

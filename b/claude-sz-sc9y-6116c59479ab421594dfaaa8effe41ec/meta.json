@@ -1,7 +1,7 @@
 {
-  "sha": "9ea84d19156096d6ec5587bceeb0b37aaeb4bc55",
+  "sha": "3cc00d018342f0ea01b029c9ddf571bca5b1ff1a",
   "branch": "claude-sz-sc9y-6116c59479ab421594dfaaa8effe41ec",
   "path": "claude-sz-sc9y-6116c59479ab421594dfaaa8effe41ec",
-  "subject": "[sz-sc9y] Tap again when the work menu stays open",
-  "ts": 1796282961
+  "subject": "[sz-sc9y] Fail testPageMenus on a lost close tap",
+  "ts": 1796287099
 }

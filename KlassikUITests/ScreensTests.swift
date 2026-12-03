@@ -2056,10 +2056,13 @@ final class PlaybackScreens: ScreensTestCase {
             reveal(app.buttons["save-note"], in: app).tap()
             XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Save left the note open")
         }
-        reveal(position, in: app)
         // The last save closes the keyboard, and the page moves while it goes. A tap on a coordinate of the bar
         // that lands mid-move misses the lane and scrubs to the middle of the movement.
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "The keyboard stayed open")
+        // The player also scrolls the playing row back 8 s after the last touch (specimen player.html). The wait
+        // lets that happen before the taps; a later scroll has the same target and moves nothing.
+        RunLoop.current.run(until: Date().addingTimeInterval(10))
+        reveal(position, in: app)
         XCTAssertTrue(waitUntilStill(position), "The position bar kept moving: \(position.frame)")
         // The notes are list rows: the ones under the keyboard are not on the screen until it closes.
         XCTAssertTrue(
@@ -4618,13 +4621,29 @@ final class LanguageScreens: ScreensTestCase {
         return explained
     }
 
-    /// No text leaves the screen sideways, and none is cut off. A wrapped text stays inside; a text that does not
-    /// wrap would leave or be cut.
+    /// True when a text leaves the screen sideways. A horizontal strip of cards shows part of its next card on
+    /// purpose, and a scroll brings it in. A text in the height of a strip only has to be narrower than the screen.
+    static func leaves(_ frame: CGRect, screen: CGRect, strips: [CGRect], slack: CGFloat) -> Bool {
+        if strips.contains(where: { $0.minY <= frame.midY && frame.midY <= $0.maxY }) {
+            return frame.width > screen.width
+        }
+        return frame.minX < screen.minX - slack || frame.maxX > screen.maxX + slack
+    }
+
+    /// The frames of the horizontal strips of the Library tab.
+    @MainActor
+    func stripFrames(_ app: XCUIApplication) -> [CGRect] {
+        app.scrollViews.containing(.any, identifier: "library-card").allElementsBoundByIndex.map(\.frame)
+    }
+
+    /// No text leaves the screen sideways outside a strip, and none is cut off. A wrapped text stays inside; a text
+    /// that does not wrap would leave or be cut.
     @MainActor
     func expectInside(_ app: XCUIApplication, _ screen: String) {
         // The timeline moves the page sideways by half its width while music plays.
         let slack = Measure.timeline
         let width = app.frame
+        let strips = stripFrames(app)
         for text in app.staticTexts.allElementsBoundByIndex.prefix(120) where text.exists {
             // One snapshot gives the label and the frame of the same element. A playing time changes every second,
             // and a second query by index can answer for another element.
@@ -4637,8 +4656,9 @@ final class LanguageScreens: ScreensTestCase {
                 frame.maxY > width.minY, frame.minY < width.maxY
             else { continue }
             let name = "\(screen): \"\(label)\""
-            XCTAssertGreaterThanOrEqual(frame.minX, width.minX - slack, "\(name) leaves the left edge")
-            XCTAssertLessThanOrEqual(frame.maxX, width.maxX + slack, "\(name) leaves the right edge")
+            XCTAssertFalse(
+                Self.leaves(frame, screen: width, strips: strips, slack: slack),
+                "\(name) leaves the screen sideways, frame \(frame)")
             XCTAssertFalse(
                 Self.isCut(label: Self.drawn(label), frame: frame), "\(name) is cut off, frame \(frame)")
         }
@@ -4701,6 +4721,7 @@ final class LanguageScreens: ScreensTestCase {
         let quantity = walk.text("%lld works", form: "one").replacingOccurrences(of: "%lld", with: "1")
         XCTAssertTrue(app.staticTexts[quantity].firstMatch.waitForExistence(timeout: 5), "The work count is unresolved")
         snap(app, "21a-library-language")
+        XCTAssertFalse(stripFrames(app).isEmpty, "The Library shows no strip to exempt from the edge check")
         expectInside(app, "Library")
 
         openPlace(app, "Search")
@@ -4806,6 +4827,19 @@ final class LanguageScreens: ScreensTestCase {
         openPlayer(app)
         expectInside(app, "Player, doubled")
         snap(app, "22e-player-doubled")
+    }
+
+    /// The next card of a strip may peek past the screen edge. Every other text must stay on the screen.
+    func testStripTextMayPeekPastTheEdge() {
+        let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
+        let strips = [CGRect(x: 0, y: 740, width: 402, height: 200)]
+        let peeking = CGRect(x: 392, y: 862, width: 107, height: 40)
+        XCTAssertFalse(Self.leaves(peeking, screen: screen, strips: strips, slack: 8))
+        XCTAssertTrue(Self.leaves(peeking, screen: screen, strips: [], slack: 8))
+        let above = peeking.offsetBy(dx: 0, dy: -600)
+        XCTAssertTrue(Self.leaves(above, screen: screen, strips: strips, slack: 8), "A text outside the strip left")
+        let unwrapped = CGRect(x: 16, y: 862, width: 500, height: 20)
+        XCTAssertTrue(Self.leaves(unwrapped, screen: screen, strips: strips, slack: 8), "A text wider than the screen")
     }
 
     /// The test for a cut text finds what it must: an ellipsis, a two-line text in one line, a text in a frame

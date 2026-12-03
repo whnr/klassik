@@ -2059,7 +2059,7 @@ final class PlaybackScreens: ScreensTestCase {
         // The last save closes the keyboard, and the page moves while it goes. A tap on a coordinate of the bar
         // that lands mid-move misses the lane and scrubs to the middle of the movement.
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "The keyboard stayed open")
-        // The player also scrolls the playing row back 8 s after the last touch (specimen player.html). The wait
+        // The player also scrolls the playing row back 8 s after the last touch, as the specimen asks. The wait
         // lets that happen before the taps; a later scroll has the same target and moves nothing.
         RunLoop.current.run(until: Date().addingTimeInterval(10))
         reveal(position, in: app)

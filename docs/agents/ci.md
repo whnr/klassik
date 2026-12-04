@@ -39,6 +39,7 @@ The report adds no walk, build, release, or version rule.
 ## Preview and measure
 
 - `.github/workflows/preview.yml` publishes the specimen of every push. It comments the preview links on a PR only when the PR diff touches `design/specimen/`.
+- `/c/<sha>/` links stay for every commit of an open PR of that kind. Other commit folders stay only while they are among the newest `KEEP_COMMITS`. So a link in a merged or closed PR expires. A run also restores a missing head folder of an open specimen PR.
 - Tests that depend on runner speed run in the `measure` job, not in the PR Test job: the throughput matrix (`EarlyPlaybackMeasurementTests`, over five minutes) and every wall-clock limit of a unit test (`LatencyLimits.enforced`, set by `KLASSIK_LATENCY_LIMITS=1`: first PCM, range wait, portrait load, render start). The PR keeps the byte checks: PCM arrives before the last byte. `measure` runs on the nightly schedule, and on a manual run with input `measure`. It has `continue-on-error`: a failure shows red in the job and as an error annotation, but the run stays green. The screens baseline reads only successful nightly runs. The TestFlight gate (`build` and `test` jobs) does not depend on it.
 
 ## UI walk and screenshots

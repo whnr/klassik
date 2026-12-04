@@ -55,10 +55,11 @@ jobs:
           ts=$(git -C src log -1 --format=%ct)
           subject=$(git -C src log -1 --format=%s)
 
+          from=src
           stage() {
             mkdir -p "$1"
             rm -rf "$1/specimen" "$1/fonts" "$1/tokens.css" "$1/revision.txt"
-            cp -R src/design/specimen src/design/fonts src/design/tokens.css "$1/"
+            cp -R "$from/design/specimen" "$from/design/fonts" "$from/design/tokens.css" "$1/"
             printf '%s\n' "$SHA" > "$1/revision.txt"
           }
           meta() {
@@ -71,13 +72,39 @@ jobs:
           stage "pages/b/$safe"; meta "pages/b/$safe"
           # main keeps a stable root URL.
           if [ "$BRANCH" = main ]; then stage pages; fi
+
+          # An open specimen PR names links to its commits, so their folders stay.
+          : > "$RUNNER_TEMP/keep.txt"
+          prs=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
+            --json number,headRefOid,headRefName,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository | not) | [.number, .headRefOid, .headRefName] | @tsv')
+          while read -r n head ref; do
+            [ -n "$n" ] || continue
+            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$n/files" --paginate --jq '.[].filename')
+            grep -q '^design/specimen/' <<< "$files" || continue
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$n/commits" --paginate --jq '.[].sha' >> "$RUNNER_TEMP/keep.txt"
+            [ -d "pages/c/$head" ] && continue
+            # Restore the head folder: a branch with an older workflow can still remove it.
+            (
+              git -C src fetch -q --depth 1 origin "$head"
+              from="$RUNNER_TEMP/$head"
+              mkdir -p "$from"
+              git -C src archive "$head" design | tar -x -C "$from"
+              SHA=$head BRANCH=$ref
+              safe=$(printf '%s' "$ref" | tr -c 'A-Za-z0-9._/-' '_')
+              ts=$(git -C src log -1 --format=%ct "$head")
+              subject=$(git -C src log -1 --format=%s "$head")
+              stage "pages/c/$head"; meta "pages/c/$head"
+            )
+          done <<< "$prs"
           cd pages
 
-          # Drop the oldest commit folders beyond the fixed count.
+          # Drop the oldest commit folders beyond the fixed count, except the kept ones.
           for f in c/*/meta.json; do
             [ -e "$f" ] || continue
             printf '%s %s\n' "$(jq -r .ts "$f")" "$(dirname "$f")"
-          done | sort -rn | tail -n +"$((KEEP_COMMITS + 1))" | cut -d' ' -f2 | xargs -r rm -rf
+          done | sort -rn | tail -n +"$((KEEP_COMMITS + 1))" | cut -d' ' -f2 |
+            { grep -vFf <(sed 's|^|c/|' "$RUNNER_TEMP/keep.txt") || true; } | xargs -r rm -rf
 
           # Drop branch folders whose branch no longer exists.
           gh api "repos/$GITHUB_REPOSITORY/branches" --paginate --jq '.[].name' | sort > "$RUNNER_TEMP/live.txt"

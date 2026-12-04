@@ -7,6 +7,11 @@ import UIKit
 final class PlayerOverlayLayout {
     var top: CGFloat = 0
     var bottom: CGFloat = 0
+
+    static func bottomInset(viewBottom: CGFloat, tabTop: CGFloat, keyboardVisible: Bool) -> CGFloat {
+        // The keyboard safe area already excludes the covered tab bar. Another inset leaves visible rows outside the list's hit area.
+        keyboardVisible ? 0 : max(0, viewBottom - tabTop)
+    }
 }
 
 /// The drag that closes the player. The handle and the heading of the player (cover, title, subtitle and names) take it, so the player

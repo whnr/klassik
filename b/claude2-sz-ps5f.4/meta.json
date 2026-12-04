@@ -1,7 +1,7 @@
 {
-  "sha": "49a9d861d308212195f2e343cc735d5c444024dc",
+  "sha": "778d0527d34384d5fc302adf6816d0bda9b2690e",
   "branch": "claude2-sz-ps5f.4",
   "path": "claude2-sz-ps5f.4",
-  "subject": "[sz-ps5f.4] Fix Back labels and the Roles tile",
-  "ts": 1796241863
+  "subject": "[sz-ps5f.4] Merge main after #321",
+  "ts": 1796388344
 }

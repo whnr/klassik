@@ -8,6 +8,87 @@ import XCTest
 /// The three places, the stack of each place and the back arrow between them.
 final class PlacesScreens: ScreensTestCase {
     @MainActor
+    func testComposerListPage() throws {
+        let app = try launchAndConnect()
+        let find = app.textFields["list-find"]
+        XCTAssertTrue(find.exists)
+        XCTAssertTrue(app.staticTexts["list-summary"].label.contains("sorted by name"))
+        find.tap()
+        find.typeText("chopin\n")
+        XCTAssertEqual(app.buttons.matching(identifier: "composer").count, 1)
+        snap(app, "02n-composers-find")
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-filter"].tap()
+        let term = app.buttons.matching(identifier: "filter-term").matching(
+            NSPredicate(format: "label CONTAINS %@", "Frédéric Chopin")
+        ).firstMatch
+        XCTAssertTrue(term.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["filter-count"].label.hasSuffix("composer"))
+        term.tap()
+        app.buttons["filter-done"].tap()
+        XCTAssertTrue(app.staticTexts["list-summary"].label.contains("filtered by"))
+        snap(app, "02o-composers-filtered")
+        let reset = app.links["reset filters"]
+        XCTAssertTrue(reset.exists)
+        reset.tap()
+        XCTAssertFalse(app.staticTexts["list-summary"].label.contains("filtered by"))
+        XCTAssertEqual(find.value as? String, "chopin")
+        app.buttons["search-clear"].tap()
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        app.buttons["Compact list"].tap()
+        app.buttons["list-filter-done"].tap()
+        snap(app, "02p-composers-compact")
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        app.buttons["Grid"].tap()
+        app.buttons["list-filter-done"].tap()
+        let faces = app.buttons.matching(identifier: "composer")
+        XCTAssertGreaterThanOrEqual(faces.count, 3)
+        XCTAssertEqual(faces.element(boundBy: 0).frame.minY, faces.element(boundBy: 2).frame.minY, accuracy: 1)
+        snap(app, "02q-composers-grid")
+        composer(app, "Frédéric Chopin").tap()
+        // The composer tabs read as a group, not as a button.
+        XCTAssertTrue(app.descendants(matching: .any)["composer-tabs"].firstMatch.waitForExistence(timeout: 10))
+        back(app)
+        XCTAssertTrue(find.waitForExistence(timeout: 10))
+        back(app)
+        let entry = app.buttons["library-composers"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 10))
+        entry.tap()
+        XCTAssertTrue(app.textFields["list-find"].waitForExistence(timeout: 10))
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        XCTAssertTrue(app.buttons["Rich list"].isSelected)
+        XCTAssertTrue(app.staticTexts["list-filter-count"].label.hasSuffix("composers"))
+        snap(app, "02r-composers-fresh-visit")
+    }
+
+    @MainActor
+    func testComposerGridAtAccessibilitySizes() throws {
+        for (size, columns) in [
+            ("UICTContentSizeCategoryAccessibilityM", 2), ("UICTContentSizeCategoryAccessibilityXL", 1),
+        ] {
+            let app = try launchAndConnect(
+                openComposers: false, arguments: ["-UIPreferredContentSizeCategoryName", size])
+            app.buttons["library-composers"].tap()
+            XCTAssertTrue(app.textFields["list-find"].waitForExistence(timeout: 10))
+            app.buttons["search-filters"].tap()
+            reveal(app.buttons["list-setting-form"], in: app).tap()
+            app.buttons["Grid"].tap()
+            app.buttons["list-filter-done"].tap()
+            let faces = app.buttons.matching(identifier: "composer")
+            XCTAssertGreaterThan(faces.count, columns)
+            if columns == 2 {
+                XCTAssertEqual(faces.element(boundBy: 0).frame.minY, faces.element(boundBy: 1).frame.minY, accuracy: 1)
+            }
+            XCTAssertGreaterThan(faces.element(boundBy: columns).frame.minY, faces.element(boundBy: 0).frame.minY)
+            if columns == 2 { snap(app, "02s-composers-grid-ax1") } else { snap(app, "02t-composers-grid-ax3") }
+            app.terminate()
+        }
+    }
+
+    @MainActor
     func testLibrary() throws {
         let app = try launchAndConnect(snapConnect: true, openComposers: false)
         // Only Albums has a page among the default links, so it is the one tile.
@@ -1975,10 +2056,13 @@ final class PlaybackScreens: ScreensTestCase {
             reveal(app.buttons["save-note"], in: app).tap()
             XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Save left the note open")
         }
-        reveal(position, in: app)
         // The last save closes the keyboard, and the page moves while it goes. A tap on a coordinate of the bar
         // that lands mid-move misses the lane and scrubs to the middle of the movement.
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "The keyboard stayed open")
+        // The player also scrolls the playing row back 8 s after the last touch, as the specimen asks. The wait
+        // lets that happen before the taps; a later scroll has the same target and moves nothing.
+        RunLoop.current.run(until: Date().addingTimeInterval(10))
+        reveal(position, in: app)
         XCTAssertTrue(waitUntilStill(position), "The position bar kept moving: \(position.frame)")
         // The notes are list rows: the ones under the keyboard are not on the screen until it closes.
         XCTAssertTrue(
@@ -2052,7 +2136,7 @@ final class PlaybackScreens: ScreensTestCase {
     /// A swipe deletes it, and Undo puts it back.
     @MainActor
     func testEditAndDeleteListeningNote() throws {
-        let app = try launchAndConnect()
+        let app = try launchAndConnect(arguments: ["-holdUndo"])
         openRecording(app)
         playPaused(app)
         openPlayer(app)
@@ -2126,12 +2210,10 @@ final class PlaybackScreens: ScreensTestCase {
         }
         XCTAssertTrue(app.buttons["note-text"].firstMatch.waitForNonExistence(timeout: 10), "Delete kept a note")
         undo.tap()
-        // The banner times out six seconds after the last delete. Read it before the slow wait for the note.
-        let stayed = undo.exists
         XCTAssertTrue(
             eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 1 },
             "The first Undo did not bring back one note")
-        XCTAssertTrue(stayed, "The banner went after one Undo of two")
+        XCTAssertTrue(undo.exists, "The banner went after one Undo of two")
         undo.tap()
         XCTAssertTrue(
             eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 2 },
@@ -2521,7 +2603,9 @@ final class PlaybackScreens: ScreensTestCase {
         row.tap()
         XCTAssertTrue(app.buttons["play-recording"].waitForExistence(timeout: 10))
         XCTAssertTrue(pageMenuItem(app, "Play Next").exists, "The recording menu has no Play Next")
-        expectOrder(app, ["Play Next", "Add to Queue", "Download", "Tags and Grouping"], "recording menu")
+        expectOrder(
+            app, ["Play Next", "Add to Queue", "Download", "Tags and Grouping", "Export Notes", "Import Notes"],
+            "recording menu")
         snap(app, "05m-recording-menu")
         closeMenuOnEmptyPage(app)
         back(app, times: 3)
@@ -2533,8 +2617,30 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(app.buttons["play-recording"].waitForExistence(timeout: 10))
         XCTAssertTrue(pageMenuItem(app, "Tags and Grouping").exists, "The album menu has no Tags and Grouping")
         expectOrder(app, ["Play Next", "Add to Queue", "Download", "Tags and Grouping"], "album menu")
+        XCTAssertFalse(menuItem(app, "Export Notes").exists, "The album menu offers a notes file")
         snap(app, "05n-album-menu")
         closeMenu(app)
+    }
+
+    /// Export Notes of the recording page opens the system dialog that saves the notes file. Import Notes opens the
+    /// one that picks a file.
+    @MainActor
+    func testNotesFileDialogs() throws {
+        let app = try launchAndConnect()
+        openRecording(app)
+        let export = pageMenuItem(app, "Export Notes")
+        XCTAssertTrue(export.exists, "The recording menu has no Export Notes")
+        export.tap()
+        let save = systemDialogCancel(app)
+        snap(app, "05x-export-notes")
+        closeSystemDialog(save, in: app)
+        let open = pageMenuItem(app, "Import Notes")
+        XCTAssertTrue(open.exists, "The recording menu has no Import Notes")
+        open.tap()
+        let pick = systemDialogCancel(app)
+        snap(app, "05y-import-notes")
+        closeSystemDialog(pick, in: app)
+        XCTAssertTrue(app.buttons["play-recording"].exists, "The dialogs left the recording page")
     }
 
     /// The ⋯ menu of the player opens in every scroll state: at the top, scrolled down and after a bounce. The
@@ -3085,7 +3191,8 @@ final class SettingsScreens: ScreensTestCase {
         let order = [
             "timeline-side", "replaygain", "audio-quality-setting", "scrobbles", "close-mp3-gaps", "classical-rules",
             "partial-works", "swipe-actions",
-            "local-storage", "delete-listening-data", "accent", "player-tint-strength",
+            "local-storage", "export-backup", "restore-backup", "delete-listening-data", "accent",
+            "player-tint-strength",
             "data-enrichment", "server-connection", "diagnostics", "licences", "source-code",
         ]
         reveal(row(app, order[0]), in: app)
@@ -3231,6 +3338,23 @@ final class SettingsScreens: ScreensTestCase {
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
         XCTAssertFalse(app.alerts.firstMatch.exists, "The device file refused the delete")
         XCTAssertTrue(app.navigationBars["Settings"].exists)
+    }
+
+    /// Export Backup opens the system dialog that saves the backup file. Restore Backup opens the one that picks a
+    /// file.
+    @MainActor
+    func testBackupDialogs() throws {
+        let app = try launchAndConnect()
+        openSettings(app)
+        reveal(app.buttons["export-backup"], in: app).tap()
+        let save = systemDialogCancel(app)
+        snap(app, "08p-export-backup")
+        closeSystemDialog(save, in: app)
+        reveal(app.buttons["restore-backup"], in: app).tap()
+        let pick = systemDialogCancel(app)
+        snap(app, "08q-restore-backup")
+        closeSystemDialog(pick, in: app)
+        XCTAssertTrue(app.navigationBars["Settings"].exists, "The dialogs left Settings")
     }
 
     @MainActor
@@ -3537,6 +3661,12 @@ class ScreensTestCase: XCTestCase {
             if connect.exists { connect.tap() }
             listed = composers.waitForExistence(timeout: 30)
             if listed { break }
+            // Connected, and the first sync still runs. The server that answered slowly enough to time out a ping
+            // also slows the sync, so the sync gets its own time. A library that never lists still fails here.
+            if !connect.exists {
+                listed = composers.waitForExistence(timeout: 60)
+                break
+            }
             guard connect.exists, timeout.firstMatch.exists, attempt < 3 else { break }
             print("launchAndConnect: connect timed out, tapping Connect again (attempt \(attempt + 1) of 3)")
         }
@@ -3616,6 +3746,29 @@ class ScreensTestCase: XCTestCase {
         ).firstMatch
         _ = favourite.waitForExistence(timeout: 5)
         return favourite
+    }
+
+    /// The Cancel button of a system file dialog, once the dialog has settled. The dialog runs in another process, so
+    /// the walk only looks at it and checks the app after it.
+    @MainActor
+    func systemDialogCancel(_ app: XCUIApplication) -> XCUIElement {
+        let cancel = app.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close'}")).firstMatch
+        // The save dialog runs in another process and can take over 10 s to show its content on a busy runner.
+        _ = cancel.waitForExistence(timeout: 25)
+        Thread.sleep(forTimeInterval: 1)
+        return cancel
+    }
+
+    /// Closes the dialog with its Cancel button, or with a swipe down when the button never showed.
+    @MainActor
+    func closeSystemDialog(_ cancel: XCUIElement, in app: XCUIApplication) {
+        if cancel.waitForExistence(timeout: 10) {
+            cancel.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        }
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10), "The system dialog stays open")
     }
 
     /// A tap beside an open menu closes it and reaches nothing below.
@@ -4537,13 +4690,29 @@ final class LanguageScreens: ScreensTestCase {
         return explained
     }
 
-    /// No text leaves the screen sideways, and none is cut off. A wrapped text stays inside; a text that does not
-    /// wrap would leave or be cut.
+    /// True when a text leaves the screen sideways. A horizontal strip of cards shows part of its next card on
+    /// purpose, and a scroll brings it in. A text in the height of a strip only has to be narrower than the screen.
+    static func leaves(_ frame: CGRect, screen: CGRect, strips: [CGRect], slack: CGFloat) -> Bool {
+        if strips.contains(where: { $0.minY <= frame.midY && frame.midY <= $0.maxY }) {
+            return frame.width > screen.width
+        }
+        return frame.minX < screen.minX - slack || frame.maxX > screen.maxX + slack
+    }
+
+    /// The frames of the horizontal strips of the Library tab.
+    @MainActor
+    func stripFrames(_ app: XCUIApplication) -> [CGRect] {
+        app.scrollViews.containing(.any, identifier: "library-card").allElementsBoundByIndex.map(\.frame)
+    }
+
+    /// No text leaves the screen sideways outside a strip, and none is cut off. A wrapped text stays inside; a text
+    /// that does not wrap would leave or be cut.
     @MainActor
     func expectInside(_ app: XCUIApplication, _ screen: String) {
         // The timeline moves the page sideways by half its width while music plays.
         let slack = Measure.timeline
         let width = app.frame
+        let strips = stripFrames(app)
         for text in app.staticTexts.allElementsBoundByIndex.prefix(120) where text.exists {
             // One snapshot gives the label and the frame of the same element. A playing time changes every second,
             // and a second query by index can answer for another element.
@@ -4556,8 +4725,9 @@ final class LanguageScreens: ScreensTestCase {
                 frame.maxY > width.minY, frame.minY < width.maxY
             else { continue }
             let name = "\(screen): \"\(label)\""
-            XCTAssertGreaterThanOrEqual(frame.minX, width.minX - slack, "\(name) leaves the left edge")
-            XCTAssertLessThanOrEqual(frame.maxX, width.maxX + slack, "\(name) leaves the right edge")
+            XCTAssertFalse(
+                Self.leaves(frame, screen: width, strips: strips, slack: slack),
+                "\(name) leaves the screen sideways, frame \(frame)")
             XCTAssertFalse(
                 Self.isCut(label: Self.drawn(label), frame: frame), "\(name) is cut off, frame \(frame)")
         }
@@ -4620,6 +4790,7 @@ final class LanguageScreens: ScreensTestCase {
         let quantity = walk.text("%lld works", form: "one").replacingOccurrences(of: "%lld", with: "1")
         XCTAssertTrue(app.staticTexts[quantity].firstMatch.waitForExistence(timeout: 5), "The work count is unresolved")
         snap(app, "21a-library-language")
+        XCTAssertFalse(stripFrames(app).isEmpty, "The Library shows no strip to exempt from the edge check")
         expectInside(app, "Library")
 
         openPlace(app, "Search")
@@ -4725,6 +4896,19 @@ final class LanguageScreens: ScreensTestCase {
         openPlayer(app)
         expectInside(app, "Player, doubled")
         snap(app, "22e-player-doubled")
+    }
+
+    /// The next card of a strip may peek past the screen edge. Every other text must stay on the screen.
+    func testStripTextMayPeekPastTheEdge() {
+        let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
+        let strips = [CGRect(x: 0, y: 740, width: 402, height: 200)]
+        let peeking = CGRect(x: 392, y: 862, width: 107, height: 40)
+        XCTAssertFalse(Self.leaves(peeking, screen: screen, strips: strips, slack: 8))
+        XCTAssertTrue(Self.leaves(peeking, screen: screen, strips: [], slack: 8))
+        let above = peeking.offsetBy(dx: 0, dy: -600)
+        XCTAssertTrue(Self.leaves(above, screen: screen, strips: strips, slack: 8), "A text outside the strip left")
+        let unwrapped = CGRect(x: 16, y: 862, width: 500, height: 20)
+        XCTAssertTrue(Self.leaves(unwrapped, screen: screen, strips: strips, slack: 8), "A text wider than the screen")
     }
 
     /// The test for a cut text finds what it must: an ellipsis, a two-line text in one line, a text in a frame

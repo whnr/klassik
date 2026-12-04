@@ -423,11 +423,9 @@ public final class GaplessEngine: PlaybackEngine {
         return playerTime.sampleTime
     }
 
-    private func schedule(
-        from index: Int, offset: Double, file source: @escaping PlaybackFileSource, generation: Int
-    ) async {
-        // A `discard()` can run between `load` and the start of this task. Then no state may change.
-        guard generation == self.generation, !Task.isCancelled else { return }
+    // Keep graph references out of the scheduler's async frame. A cancelled source can return after retirement,
+    // and its frame must not release the last engine reference on the main actor.
+    private func buildGraph(generation: Int) {
         let engine = AVAudioEngine()
         let node = AVAudioPlayerNode()
         let gain = gainNode ? AVAudioUnitEQ(numberOfBands: 0) : nil
@@ -446,6 +444,14 @@ public final class GaplessEngine: PlaybackEngine {
             }
         }
         engineNotifications = observers
+    }
+
+    private func schedule(
+        from index: Int, offset: Double, file source: @escaping PlaybackFileSource, generation: Int
+    ) async {
+        // A `discard()` can run between `load` and the start of this task. Then no state may change.
+        guard generation == self.generation, !Task.isCancelled else { return }
+        buildGraph(generation: generation)
         decoding = true
         opener = source
         firstIndex = index
@@ -1104,6 +1110,12 @@ public final class GaplessEngine: PlaybackEngine {
         guard sounding, let fade else {
             tap?.remove()
             engine.stop()
+            // AVAudioEngine destruction waits for its internal threads. The wait lets the caller drop its
+            // references, so that the last release is off the main actor.
+            Task.detached { [retired = Box(engine)] in
+                try? await Task.sleep(for: .seconds(Self.tapSeconds))
+                withExtendedLifetime(retired) {}
+            }
             return 0
         }
         // A skip during another fade starts the fade-out from the level that the ramp has reached.
@@ -1115,7 +1127,9 @@ public final class GaplessEngine: PlaybackEngine {
             renderOffline(engine, frames: Int((wait + 3 * Self.tapSeconds) * rate))
         }
         let flush = tap == nil ? 0 : 1.5 * Self.tapSeconds
-        Task {
+        // AVAudioEngine destruction waits for its internal threads. The retired graph must leave the main actor
+        // before its last reference is released, as well as before stop runs.
+        Task.detached { [retired = Box(engine), soundWaitLimit] in
             // The fade-out of a crossfade starts with the new sound, which can be late. A pause, a discard or a
             // second seek of the new graph releases the trigger. A new graph that stays silent is released here
             // after the wait limit, so the old sound fades out and is never cut.
@@ -1133,8 +1147,8 @@ public final class GaplessEngine: PlaybackEngine {
                 trigger.force()
             }
             try? await Task.sleep(for: .seconds(wait + flush))
-            tap?.remove()
-            engine.stop()
+            await tap?.remove()
+            retired.value.stop()
         }
         return wait
     }

@@ -3,7 +3,7 @@
 
 The colour rules are on the token page of the specimen.
 
-A record that replaces part of another must be answered: the old record links back, and its index row names it.
+A record that replaces part of another must be answered: the old record links back.
 
 Usage: design/scripts/check.py
 Exits 1 on a failed pair or a broken link.
@@ -143,7 +143,7 @@ def check_mentions(root=ROOT):
             text = data.decode()
         except UnicodeDecodeError:
             continue
-        in_adr = name.startswith("docs/adr/") and name.endswith(".md") and name != "docs/adr/README.md"
+        in_adr = name.startswith("docs/adr/") and name.endswith(".md")
         for n in mentioned(text, in_adr):
             if n not in have:
                 problems.append(f"{name}: ADR {n} does not exist")
@@ -155,7 +155,7 @@ VAGUE = re.compile(
     r"|\b(?:the|an?|existing)\s+ADRs?\s+(?:on|about|records?|says?|requires?|states?|sets?)\b",
     re.I,
 )
-VAGUE_SKIP = ("docs/adr/README.md", "design/scripts/check.py", "scripts/test_design_check.py")
+VAGUE_SKIP = ("design/scripts/check.py", "scripts/test_design_check.py")
 
 
 def check_vague(root=ROOT):
@@ -238,9 +238,8 @@ def check_tags(root=ROOT):
 
 
 def check_chain():
-    """The rule of docs/adr/README.md: each "Replaces" sentence in a header line has a pointer back and an index row."""
+    """Each "Replaces" sentence in a record's header line has a pointer back from the replaced record."""
     adr = ROOT / "docs/adr"
-    index = (adr / "README.md").read_text()
     missing = []
     for record in sorted(adr.glob("0*.md")):
         header = record.read_text().splitlines()[2]
@@ -250,9 +249,6 @@ def check_chain():
             for target in re.findall(r"\]\((0\d{3}-[^)]+\.md)\)", sentence):
                 if f"({record.name})" not in (adr / target).read_text().splitlines()[2]:
                     missing.append(f"{target}: no pointer back to {record.name}")
-                row = next((line for line in index.splitlines() if line.startswith(f"| [{target[:4]}]")), "")
-                if not re.search(rf"replaced by [^)]*\b{record.name[:4]}\b", row):
-                    missing.append(f"README.md: the row of {target} does not name {record.name[:4]}")
     return missing
 
 

@@ -624,7 +624,7 @@ struct RecordingView: View {
             // A deleted note offers Undo for a few seconds.
             .task(id: removed.deletes) {
                 guard removed.latest != nil else { return }
-                try? await Task.sleep(for: .seconds(6))
+                try? await Task.sleep(for: UndoBanner.stay)
                 if !Task.isCancelled { removed.clear() }
             }
             .safeAreaInset(edge: .bottom) {
@@ -667,14 +667,16 @@ struct RecordingView: View {
         .environment(\.pageHeading, "")
         .navigationTitle(isOverlay ? "" : work.title)
         .navigationBarTitleDisplayMode(.inline)
-        // The specimen page has no settings rows. The queue, the download and the tags are in the page menu.
+        // The specimen page has no settings rows. The queue, the download, the tags and the notes file are in the page
+        // menu.
         .toolbar {
             if !isOverlay {
                 ToolbarItem(placement: .topBarTrailing) {
                     PageMenuButton(
                         target: PageMenuTarget(
                             kind: recording.isAlbum ? .album : .recording,
-                            item: QueueItem(work: work, recording: recording), album: album))
+                            item: QueueItem(work: work, recording: recording), album: album),
+                        notes: true)
                 }
             }
         }
@@ -1193,6 +1195,15 @@ private struct PlayerControls: View {
 /// content area beside the timeline, above the tab bar, and its message and action share one font size.
 /// css: specimen.css .toast | .toast .box
 private struct UndoBanner: View {
+    /// How long Undo is offered after the last delete. The UI walk holds it with `-holdUndo`: a slow runner needs
+    /// longer than the toast stays to tap two Undos.
+    static var stay: Duration {
+        #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-holdUndo") { return .seconds(60) }
+        #endif
+        return .seconds(6)
+    }
+
     let undo: () -> Void
     @ScaledMetric(space: .m) private var gap: CGFloat
     @ScaledMetric(space: .l) private var side: CGFloat

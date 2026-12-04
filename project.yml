@@ -9,6 +9,11 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.26.1"
     CURRENT_PROJECT_VERSION: "86"
+packages:
+  # Reads and writes the YAML data files (docs/backup/klassik-data.cue). A new version comes through a reviewed PR.
+  Yams:
+    url: https://github.com/jpsim/Yams
+    exactVersion: 6.2.1
 targets:
   Klassik:
     type: application
@@ -17,6 +22,7 @@ targets:
     dependencies:
       - target: TaskRegistry
       - target: KlassikEngine
+      - package: Yams
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.whnr.klassik

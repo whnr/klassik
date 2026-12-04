@@ -51,7 +51,7 @@ CI, the UI walk and TestFlight: read docs/agents/ci.md before you push or touch 
 - A number, a date, a duration, a byte count and a list go through `localized()`, `localizedRelative()`, `localizedByteCount()`, `localizedTime(_:)` and `localizedList()`. They follow the app language, not the device.
 - Composer names, work titles and tags stay as tagged. A role label that the app words (`conductor`) goes through `Roles.displayLabel`.
 - A text never truncates: no `lineLimit`, `minimumScaleFactor` or `truncationMode` for a catalog text. A line for a tag or a number goes into `scripts/truncation_allowed.txt` with its reason.
-- `python3 scripts/l10n_check.py` checks all of this. The `localization` job of `test.yml` runs it. `--table --language xx` prints the source texts against the texts of language `xx` for a review.
+- `python3 scripts/l10n_check.py` checks all of this. The `localization` job of `test.yml` runs it. `--table --language xx` prints the source texts against the texts of language `xx` for a review. `--review --language xx` lets a person accept or fix one text at a time.
 - `LanguageScreens` walks Settings, Library, Search, a work page and the player in one language, and once with doubled texts (`-NSDoubleLocalizedStrings YES`). The language is `KLASSIK_WALK_LANGUAGE` (a catalog language); without it, the first catalog language that is not the source. Every other walk stays in the source language.
 
 ## Releases and TestFlight
@@ -105,9 +105,21 @@ Then open a PR with `gh pr create`. The [Pull requests](#pull-requests) rules sa
 - Comments state WHY, or a CONSTRAINT that the code cannot show. Never history: no "previously", "changed from", "now uses", "fixed bug where", no dates, no ticket stories. Git keeps the history.
 - Commit subject: what the commit does, imperative, 50 characters or fewer. Body: why, and what it affects. No file lists, no test lists, no story of the diff. The agent that wrote the code writes the message, in the same session.
 - If you do not know why, ask one question. Do not guess.
-- A decision that a comment or a commit body cannot hold goes into an architecture decision record in [`docs/adr/`](docs/adr/). Write it when the owner makes the decision, and link it from the commit body. A changed decision gets a new record, and the old record points to it. Flo can instead annul a record and revive the earlier one. [`docs/adr/README.md`](docs/adr/README.md) gives the rule.
 - Prose (documentation, comments, commit bodies, bead text) follows ASD-STE100 Simplified Technical English: sentences of 20 words or fewer (25 for descriptions), active voice, one meaning for each word, no hedging.
 - Generated text is never longer than the thing it explains.
+
+## Decision records
+
+The files in [`docs/adr/`](docs/adr/) are the architecture decision records. The folder listing is the index: add no index file.
+
+- Write a record only when the decision is hard to reverse, surprising without context, and a real trade-off with a named alternative.
+- Everything else goes elsewhere. Terms go to `CONTEXT.md`. Layout, visual and interaction rules are the specimen pages. A rule that a page cannot show is a short comment in its HTML. The reason for a code choice is a short comment at that code. The rest goes into the commit message or the bead.
+- Write a record when the owner makes the decision, and link it from the commit body.
+- A record holds one decision, with Context, Decision and Consequences. It takes the next free number. Never use a number again or change it. The file name says what the record decides.
+- A human reviews every record. An agent opens a PR for it and that PR requires human review. An agent never records its own choice as decided.
+- A changed decision gets a new record. Its header line names the record and the rules that it replaces: "Replaces the offline rules of [0013](0013-favourites-are-stars-and-order-recordings.md)." The old record keeps its text, and its header line gets one sentence that points to the new record.
+- Humans can annul a record instead, and so revive the record that it replaced. Its header line says "Annulled by <human> on <date>", gives their reason and names the record that stands again.
+- Edit a record in place only for a fix that changes no decision, such as a typo or a wrong link.
 
 ## Agent skills
 

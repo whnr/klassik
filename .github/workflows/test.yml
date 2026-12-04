@@ -140,6 +140,25 @@ jobs:
           echo "$out"
           echo "$out" | grep -q "library_setup_bad_example.json: 'sideways' is not one of"
 
+  # The Klassik data file has a CUE schema. Each example must pass or fail it as its name says; BackupTests runs the
+  # same examples through the app's decoder, so the schema and the app agree.
+  backup-schema:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install CUE
+        env:
+          CUE_URL: https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_amd64.tar.gz
+          CUE_SHA256: 6f763cc20c42174344fbead70737714d63a50c3fa7ec71179e67974c4f9c5f81
+        run: |
+          curl -sfL --retry 3 -o "$RUNNER_TEMP/cue.tar.gz" "$CUE_URL"
+          echo "$CUE_SHA256  $RUNNER_TEMP/cue.tar.gz" | sha256sum -c --quiet
+          mkdir -p "$RUNNER_TEMP/cue"
+          tar -xzf "$RUNNER_TEMP/cue.tar.gz" -C "$RUNNER_TEMP/cue" cue
+          echo "$RUNNER_TEMP/cue" >> "$GITHUB_PATH"
+      - run: scripts/backup_schema_check.sh
+
   # Generate audio on Linux to keep package installation off the macOS runners.
   # The tarball keeps the colons in the file names, which artifact paths reject.
   fixtures:
@@ -229,7 +248,7 @@ jobs:
             COMPILER_INDEX_STORE_ENABLE=NO ENABLE_PREVIEWS=NO
 
   build:
-    needs: [plan, lint, layout, localization, library-setup, fixtures]
+    needs: [plan, lint, layout, localization, library-setup, backup-schema, fixtures]
     if: needs.plan.outputs.covered == ''
     runs-on: xcode-27
     timeout-minutes: 40
@@ -430,7 +449,7 @@ jobs:
 
   # TestFlight gets an optimized Release build. This job opens one after a login and after a relaunch.
   release-launch:
-    needs: [plan, lint, layout, localization, library-setup, fixtures]
+    needs: [plan, lint, layout, localization, library-setup, backup-schema, fixtures]
     if: needs.plan.outputs.release_launch == 'true'
     runs-on: xcode-27
     timeout-minutes: 40
@@ -592,7 +611,7 @@ jobs:
           path: screens-diff
 
   ci-summary:
-    needs: [plan, lint, layout, localization, library-setup, fixtures, compiler-baseline, build, walk, measure, release-launch, test, screens-diff]
+    needs: [plan, lint, layout, localization, library-setup, backup-schema, fixtures, compiler-baseline, build, walk, measure, release-launch, test, screens-diff]
     if: always()
     permissions:
       actions: read

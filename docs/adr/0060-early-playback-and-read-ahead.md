@@ -1,7 +1,7 @@
 # 0060. Start playback early and read ahead quietly
 
 Date: 2026-11-18. Decided by Flo.
-Replaces the complete-file requirement of [0005](0005-gapless-playback.md) and the availability marks, the small mark on a work, recording or track that plays without the server.
+Replaces the complete-file requirement of [0005](0005-gapless-with-avaudioengine-and-mp3-header.md) and the availability marks, the small mark on a work, recording or track that plays without the server.
 Extends the music cache rules of [0051](0051-pictures-and-album-art-in-local-storage.md).
 Implementation belongs to 0.15. The early-start and gapless claims hold only after the measurements below pass.
 
@@ -16,7 +16,7 @@ The standing instant-app rule excludes music from library-wide preloading. Expli
 Its loop loads every remaining movement, regardless of data mode. `PlaybackSession` rebuilds the engine between queue items.
 It does not prepare the next recording before that transition. Its loading flag also describes inaudible background preparation.
 
-[0005](0005-gapless-playback.md) records measured MP3 delay handling. Existing fixture tests cover complete MP3 and FLAC files.
+[0005](0005-gapless-with-avaudioengine-and-mp3-header.md) records measured MP3 delay handling. Existing fixture tests cover complete MP3 and FLAC files.
 Flo's FLAC listening test passed. It leaves AAC and ALAC verification open.
 Neither result proves partial-file decoding. Implementation must establish that separately on iOS 27.
 
@@ -148,7 +148,7 @@ Use URLSession's [network access controls](https://developer.apple.com/documenta
 An explicit cellular prohibition takes precedence over playback and read-ahead.
 Any download policy that requires Wi-Fi also takes precedence for downloads. This record adds no data-settings screen.
 Do not infer permission for bulk downloads from a Play tap. The download-everything option is out of scope here.
-Keep [0059](0059-covers-and-pictures-before-pages.md)'s separate image policy, including the playing cover's Low Data Mode exception.
+Keep [0059](0059-fetch-covers-and-pictures-before-pages.md)'s separate image policy, including the playing cover's Low Data Mode exception.
 
 ### Gapless scheduling continues across boundaries
 

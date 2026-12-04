@@ -18,11 +18,15 @@ It checks the Favourites list: a sentence that names no empty result type, and h
 It checks the Composers and Performers lists: one flat list for each sort, Today from a random Library row, facts
 without a gap for a missing one, Composer among the roles of a performer, the three forms, the grid columns of each text
 size category, names and initials that fit at the largest text size, and the person page behind a line.
+It checks the Albums and Recordings lists in English and German: one flat list for each sort and form, the order of
+each sort with missing dates last, facts without a gap, the grid columns of each text size category, the empty states,
+the Library ways in, the album or recording page behind a line, and Favourites reached from a sorted cover page.
 It cannot judge looks or Safari.
 """
 
 import functools
 import http.server
+import json
 import re
 import sys
 import threading
@@ -76,6 +80,14 @@ PAGES = (
     "list.html?sheet=filter&size=AX5",
     "list.html?sheet=sort",
     "list.html?sheet=form",
+    "list.html?kind=albums",
+    "list.html?kind=albums&form=rich&lang=de",
+    "list.html?kind=albums&state=missing&sort=year",
+    "list.html?kind=albums&sheet=form&lang=de",
+    "list.html?kind=recordings",
+    "list.html?kind=recordings&form=grid&sort=az&lang=de",
+    "list.html?kind=recordings&state=empty&lang=de",
+    "list.html?kind=recordings&sheet=sort",
     "search.html?filters=example",
     "search.html?filters=example&size=AX5",
     "person.html?name=Ludwig%20van%20Beethoven",
@@ -562,6 +574,171 @@ def check_people(context, base, failures):
         page.close()
 
 
+MEDIA = """() => ({
+    heads: [...document.querySelectorAll('.scroll .section-head')].map(e => e.textContent),
+    items: [...document.querySelectorAll('.scroll .list > .row, .scroll .cover-cell')].map(e => {
+        const url = new URL(e.href);
+        return {
+            id: url.searchParams.get('album') || url.searchParams.get('recording'),
+            name: e.getAttribute('aria-label').split(/, (?:Favourite|Not a favourite|Favorit|Kein Favorit), /)[0],
+            cell: e.matches('.cover-cell'),
+            facts: e.querySelector('.main > :last-child, .fact').textContent,
+            none: e.querySelectorAll('.cover.none').length,
+            columns: new Set([...e.parentElement.children].map(c => Math.round(c.getBoundingClientRect().left))).size,
+        };
+    }),
+    sentence: document.querySelector('.conditions').textContent,
+    empty: document.querySelector('.empty')?.textContent ?? null,
+    wide: [...document.querySelectorAll('.scroll .row, .scroll .cover-cell, .scroll .cover-cell > *, .page-head > *')]
+        .filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1)
+        .map(e => e.textContent),
+})"""
+BY_NAME = "([names, locale]) => [...names].sort((a, b) => a.localeCompare(b, locale))"
+# Each page: its noun in English and German, its forms (default first) and its sorts with the sentence words.
+MEDIA_PAGES = {
+    "albums": {
+        "noun": {"en": "Albums", "de": "Alben"},
+        "forms": ("grid", "rich"),
+        "sorts": {
+            "newest": ("date added", "Hinzufügedatum"),
+            "az": ("title", "Titel"),
+            "year": ("year", "Jahr"),
+            "heard": ("last heard", "zuletzt gehört"),
+        },
+    },
+    "recordings": {
+        "noun": {"en": "Recordings", "de": "Aufnahmen"},
+        "forms": ("rich", "grid"),
+        "sorts": {"heard": ("last heard", "zuletzt gehört"), "az": ("work", "Werk")},
+    },
+}
+# The missing state takes the year, the added day and the cover from these albums.
+MISSING = {"year": "5KSrHyV4oXTeaRyFx2ysNy", "added": "3sRXU81FuGy6l7QAgVMWan", "cover": "5AhAJ4t6Q9HLhP3fjYHHhh"}
+
+
+def media_keys():
+    """The date of each album and recording that a sort reads, from the sample data."""
+    data = json.loads((DESIGN / "specimen/data/specimen.json").read_text())
+    sample = json.loads((DESIGN / "specimen/data/library.json").read_text())
+    heard = {key: date for key, date in sample["heard"].items()}
+    albums = {
+        a["id"]: {
+            "newest": sample["added"].get(a["id"]),
+            "year": a.get("year"),
+            "heard": max((d for k, d in heard.items() if k.startswith(a["id"] + "|")), default=None),
+        }
+        for a in data["albums"]
+    }
+    return albums, heard
+
+
+def check_media(context, base, failures):
+    """Each sort and form is one flat list in its order, dates missing last, and the Library ways in reach it."""
+    albums, heard = media_keys()
+    page = context.new_page()
+
+    def read(query):
+        page.goto(f"{base}list.html?{query}", wait_until="load")
+        page.wait_for_selector(".conditions")
+        return page.evaluate(MEDIA)
+
+    for kind, spec in MEDIA_PAGES.items():
+        total = None
+        for lang in ("en", "de"):
+            sorted_by = {"en": "sorted by", "de": "sortiert nach"}[lang]
+            for sort, words in spec["sorts"].items():
+                for form in spec["forms"]:
+                    where = f"{kind} {lang} {sort} {form}"
+                    shown = read(f"kind={kind}&lang={lang}&sort={sort}&form={form}")
+                    items = shown["items"]
+                    ids = [item["id"] for item in items]
+                    total = total or len(ids)
+                    if shown["heads"]:
+                        failures.append(f"{where}: one flat list expected, without headings: {shown['heads']}")
+                    if len(set(ids)) != len(ids) or len(ids) != total:
+                        failures.append(f"{where}: each item must show once")
+                    order = words[0 if lang == "en" else 1]
+                    if shown["sentence"] != f"{total}\xa0{spec['noun'][lang]}; {sorted_by} {order}.":
+                        failures.append(f"{where}: the sentence reads '{shown['sentence']}'")
+                    if any(item["cell"] != (form == "grid") for item in items):
+                        failures.append(f"{where}: every item must use the {form} form")
+                    bad = [i["facts"] for i in items if not i["facts"] or re.search(r"^, |, $|, ,", i["facts"])]
+                    if bad:
+                        failures.append(f"{where}: a facts line leaves a gap: {bad[:3]}")
+                    undated = items
+                    if sort != "az":
+                        keys = [albums[i][sort] if kind == "albums" else heard.get(i) for i in ids]
+                        dated = [k for k in keys if k]
+                        undated = items[len(dated) :]
+                        if dated != sorted(dated, reverse=True) or keys[len(dated) :] != [None] * len(undated):
+                            failures.append(f"{where}: the newest must lead and missing dates must follow")
+                    names = [item["name"] for item in undated]
+                    if names != page.evaluate(BY_NAME, [names, lang]):
+                        failures.append(f"{where}: A to Z expected: {names[:3]}")
+        # The text size category sets the columns: two covers up to AX2, one from AX3. No text leaves its box.
+        for size, columns in (("large", 2), ("AX2", 2), ("AX3", 1), ("AX5", 1)):
+            for form in spec["forms"]:
+                shown = read(f"kind={kind}&form={form}&size={size}&lang=de")
+                if shown["wide"]:
+                    failures.append(f"{kind} {form} {size}: text leaves its box: {shown['wide'][:3]}")
+                if form == "grid" and {item["columns"] for item in shown["items"]} != {columns}:
+                    failures.append(f"{kind} grid {size}: {columns} covers across expected")
+        for lang, empty, none in (("en", "No matches", f"No {kind} yet"), ("de", "Keine Treffer", "Noch keine")):
+            if not (read(f"kind={kind}&lang={lang}&find=zzzz")["empty"] or "").startswith(empty):
+                failures.append(f"{kind} {lang}: no-match state must read {empty}")
+            if not (read(f"kind={kind}&lang={lang}&state=empty")["empty"] or "").startswith(none):
+                failures.append(f"{kind} {lang}: empty state must read {none}")
+    # Missing dates leave no gap and sort last; a missing cover shows the empty cover.
+    shown = read("kind=albums&state=missing&form=rich&sort=year")
+    by_id = {item["id"]: item for item in shown["items"]}
+    if shown["items"][-1]["id"] != MISSING["year"] or re.search(r"\d{4}", by_id[MISSING["year"]]["facts"]):
+        failures.append("albums missing: an album without a year must sort last and show no year")
+    if shown["items"][0]["none"] or not by_id[MISSING["cover"]]["none"]:
+        failures.append("albums missing: only an album without a cover shows the empty cover")
+    if read("kind=albums&state=missing")["items"][-1]["id"] != MISSING["added"]:
+        failures.append("albums missing: an album without an added day must sort last under Newest added")
+    # Recently added opens Albums, Recently heard opens Recordings, and the Albums tile opens Albums whole.
+    for title, kind, sentence in (
+        ("Recently added", "albums", "sorted by date added"),
+        ("Recently heard", "recordings", "sorted by last heard"),
+        ("Albums", "albums", "sorted by date added"),
+    ):
+        page.goto(f"{base}library.html?rows=added,heard,links", wait_until="load")
+        page.wait_for_selector(".lib-card")
+        link = (
+            page.locator(".lib-links a", has_text=title)
+            if title == "Albums"
+            else page.locator(".lib-head", has_text=title)
+        )
+        link.first.tap()
+        page.wait_for_url("**/list.html?**")
+        page.wait_for_selector(".conditions")
+        shown = page.evaluate(MEDIA)
+        if (
+            f"kind={kind}" not in page.url
+            or sentence not in shown["sentence"]
+            or shown["heads"]
+            or shown["items"][0]["cell"] != (kind == "albums")
+        ):
+            failures.append(f"{title}: must open {kind} in its standard settings: {shown['sentence']}")
+    # Favourites has its own sorts, so a cover sort stays behind, also one that both pages name.
+    read("kind=albums&sort=heard&form=rich")
+    page.select_option("select[aria-label='Review state']", "favourites")
+    page.wait_for_url("**state=favourites**")
+    page.wait_for_selector(".conditions a")
+    sentence = page.locator(".conditions").text_content()
+    if not sentence.endswith("sorted by name."):
+        failures.append(f"favourites from albums: the sentence reads '{sentence}'")
+    # A line opens its album or recording page.
+    for kind, param in (("albums", "album"), ("recordings", "recording")):
+        read(f"kind={kind}")
+        page.locator(".scroll .list > .row, .scroll .cover-cell").first.tap()
+        page.wait_for_url("**/player.html?**")
+        if f"{param}=" not in page.url:
+            failures.append(f"{kind}: a line must open its {param} page: {page.url}")
+    page.close()
+
+
 def main(argv):
     # Imported here so the page selection runs without Playwright installed.
     from playwright.sync_api import sync_playwright
@@ -585,6 +762,8 @@ def main(argv):
             check_favourites(context, base, failures)
             print("people", flush=True)
             check_people(context, base, failures)
+            print("albums and recordings", flush=True)
+            check_media(context, base, failures)
         if "notes.html" in names:
             print("notes", flush=True)
             check_notes(context, base, failures)

@@ -15,6 +15,8 @@ struct LibraryPage {
     struct Card: Identifiable {
         enum Fact: Hashable {
             case text(String)
+            /// A catalog text must keep its full height, including translated kind labels.
+            case label(String)
             // Keep the quantity for catalog plural selection when the view draws it.
             case works(Int)
             case recordings(Int)
@@ -365,7 +367,7 @@ struct LibraryPage {
         let heard = heardState(of: [recording])
         return Item(
             card: Card(
-                id: "recording|\(recording.id)", name: work.title, fact: .text(lead(of: recording)),
+                id: "recording|\(recording.id)", name: work.title, fact: lead(of: recording),
                 picture: .cover(recording.songs.first), page: .recording(work: work.id, recording: recording.id)),
             recordings: [recording.id], added: added(of: recording), isHeard: heard.isHeard, lastHeard: heard.last)
     }
@@ -374,7 +376,7 @@ struct LibraryPage {
         let heard = heardState(of: [album.recording])
         return Item(
             card: Card(
-                id: "album|\(album.id)", name: album.title, fact: .text(lead(of: album.recording)),
+                id: "album|\(album.id)", name: album.title, fact: lead(of: album.recording),
                 picture: .cover(album.tracks.first), page: .album(album.id)),
             recordings: Array(Set(album.tracks.map { "\(WorkIndex.workKey($0))|\($0.albumKey)" })),
             added: added(of: album.recording), isHeard: heard.isHeard, lastHeard: heard.last)
@@ -399,15 +401,16 @@ struct LibraryPage {
 
     private static func relabelled(_ item: Item, _ fact: String) -> Item {
         var item = item
-        item.card.fact = .text(fact)
+        item.card.fact = .label(fact)
         return item
     }
 
     /// The first conductor or soloist, else the album artist, which tells recordings apart.
-    private static func lead(of recording: WorkIndex.Recording) -> String {
-        if let name = recording.performerNames.first { return name }
+    private static func lead(of recording: WorkIndex.Recording) -> Card.Fact {
+        if let name = recording.performerNames.first { return .text(name) }
         let song = recording.songs.first
-        return song?.displayAlbumArtist ?? song?.artist ?? L("Various artists")
+        if let name = song?.displayAlbumArtist ?? song?.artist { return .text(name) }
+        return .label(L("Various artists"))
     }
 
     /// `created` is an ISO 8601 date in the one form that the server writes, so the text compares as the date does.

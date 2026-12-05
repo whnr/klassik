@@ -697,12 +697,15 @@ struct RecordingOrderTests {
         let order = RecordingOrder(library: library, store: store(root), server: server)
         let row = PersonActions(name: "Person a", order: order)
         #expect(row.actions == [.favourite])
+        #expect(!row.isSet)
         #expect(row.title(of: .favourite) == "Favourite")
         row.run(.favourite)
         #expect(order.isFavourite(person: "Person a"))
+        #expect(row.isSet)
         #expect(row.title(of: .favourite) == "Unfavourite")
         row.run(.favourite)
         #expect(!order.isFavourite(person: "Person a"))
+        #expect(!row.isSet)
         #expect(PersonActions(name: "No server ID", order: order).actions.isEmpty)
     }
 

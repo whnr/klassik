@@ -352,7 +352,9 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
         observeBarFrame()
         playerHost?.view.frame = view.bounds
         let top = view.window?.safeAreaInsets.top ?? view.safeAreaInsets.top
-        let bottom = max(0, view.bounds.maxY - tabBar.convert(tabBar.bounds, to: view).minY)
+        let bottom = PlayerOverlayLayout.bottomInset(
+            viewBottom: view.bounds.maxY, tabTop: tabBar.convert(tabBar.bounds, to: view).minY,
+            keyboardVisible: keyboardVisible)
         if playerLayout.top != top || playerLayout.bottom != bottom {
             Task { @MainActor [layout = playerLayout] in
                 layout.top = top

@@ -13,10 +13,11 @@ struct LibraryEditSheet: View {
     var body: some View {
         frame
             // The tab gives its list room for the part that the sheet covers, at every height of the sheet.
+            // Sizes, not positions: the sheet and the tab need not share a coordinate space.
             .onGeometryChange(for: CGFloat.self) {
-                $0.frame(in: .global).minY
+                $0.size.height + $0.safeAreaInsets.bottom
             } action: {
-                editor.sheetTop = $0
+                editor.sheetHeight = $0
             }
     }
 

@@ -249,15 +249,20 @@ final class PlacesScreens: ScreensTestCase {
         func tabBottom() -> CGFloat { tabRows.allElementsBoundByIndex.map(\.frame.maxY).max() ?? 0 }
         let top = app.navigationBars.firstMatch.frame.maxY
         var bottom = tabBottom()
-        for _ in 0..<12 {
+        var moves: [CGFloat] = [bottom]
+        var still = 0
+        for _ in 0..<16 where still < 2 {
             let origin = app.coordinate(withNormalizedOffset: .zero)
-            let from = origin.withOffset(CGVector(dx: app.frame.midX, dy: sheet.frame.minY - 10))
+            let from = origin.withOffset(CGVector(dx: app.frame.midX, dy: (top + sheet.frame.minY) / 2 + 40))
             from.press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: top + 10)))
             let now = tabBottom()
-            if abs(now - bottom) < 1 { break }
+            still = abs(now - bottom) < 1 ? still + 1 : 0
             bottom = now
+            moves.append(now)
         }
-        XCTAssertLessThanOrEqual(tabBottom(), sheet.frame.minY + 1, "The last row of the tab stays under the sheet")
+        XCTAssertLessThanOrEqual(
+            tabBottom(), sheet.frame.minY + 1,
+            "The last row of the tab stays under the sheet at \(sheet.frame); row bottoms by drag \(moves)")
         snap(app, "02y-library-edit-tab-end")
 
         // The sheet scrolls to its last line. A drag that starts on a line scrolls the sheet.

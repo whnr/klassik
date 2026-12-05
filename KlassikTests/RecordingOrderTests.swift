@@ -689,6 +689,23 @@ struct RecordingOrderTests {
         #expect(!order.isFavourite(person: "Person b"))
     }
 
+    @Test func aPersonRowOffersOnlyTheFavourite() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = try await library([song("a")], root: root)
+        let server = FavouriteFixture()
+        let order = RecordingOrder(library: library, store: store(root), server: server)
+        let row = PersonActions(name: "Person a", order: order)
+        #expect(row.actions == [.favourite])
+        #expect(row.title(of: .favourite) == "Favourite")
+        row.run(.favourite)
+        #expect(order.isFavourite(person: "Person a"))
+        #expect(row.title(of: .favourite) == "Unfavourite")
+        row.run(.favourite)
+        #expect(!order.isFavourite(person: "Person a"))
+        #expect(PersonActions(name: "No server ID", order: order).actions.isEmpty)
+    }
+
     @Test func artistChoicesStayOfflineThenRefreshFromTheServer() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

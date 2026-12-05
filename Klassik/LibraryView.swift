@@ -444,6 +444,7 @@ struct FavouritesView: View {
                 PersonPageLink(page: .composer(composer.name)) {
                     MarkedTitle(title: composer.name, isFavourite: true).ink()
                 }
+                .personActions(composer.name)
                 .accessibilityIdentifier("favourite-composer-row")
                 .itemSeparator(
                     first: composer.id == composers.first?.id,
@@ -454,6 +455,7 @@ struct FavouritesView: View {
                 PersonPageLink(page: .performer(performer.name)) {
                     MarkedTitle(title: performer.name, isFavourite: true).ink()
                 }
+                .personActions(performer.name)
                 .accessibilityIdentifier("favourite-performer-row")
                 .itemSeparator(
                     first: composers.isEmpty && performer.id == performers.first?.id,

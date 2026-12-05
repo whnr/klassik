@@ -39,6 +39,7 @@ struct PageLines: View {
                             picture(line, width: width)
                         }
                     }
+                    .personActions(line.destination.person, swipes: false)
                 }
             }
             .pageEdges()
@@ -46,6 +47,7 @@ struct PageLines: View {
         } else {
             ForEach(lines) { line in
                 link(line) { label(line, compact: form == .compact) }
+                    .personActions(line.destination.person)
                     .padding(.top, form == .grouped && line.id != lines.first?.id ? Layout.listGroupGap : 0)
                     .itemSeparator(
                         first: line.id == lines.first?.id, last: line.id == lines.last?.id || form == .grouped)
@@ -230,6 +232,14 @@ extension PageLine.Destination {
         case .album(let id): .album(id)
         case .recording(let work, let recording): .recording(work: work, recording: recording)
         case .genre, .role: nil
+        }
+    }
+
+    /// The name of the composer or performer that the line stands for.
+    var person: String? {
+        switch self {
+        case .composer(let name), .performer(let name): name
+        default: nil
         }
     }
 

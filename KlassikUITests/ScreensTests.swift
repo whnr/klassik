@@ -815,6 +815,54 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "19o-search-work-swipe")
     }
 
+    /// A person row holds Favourite only: on the leading swipe and in the long-press menu, on the list page and in
+    /// Search. The test takes the star away again, because the fixture server keeps it for later tests.
+    @MainActor
+    func testPersonRowActions() throws {
+        let app = try launchAndConnect()
+        let row = composer(app, "Felix Mendelssohn")
+        XCTAssertTrue(waitUntilStill(row, timeout: 30))
+        row.press(forDuration: 1.2)
+        let favourite = menuFavourite(app)
+        XCTAssertTrue(favourite.exists, "A long press on a composer row shows no Favourite")
+        XCTAssertFalse(menuItem(app, "Play Next").exists, "The person menu offers a queue action")
+        snap(app, "02y-composer-row-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(eventually(timeout: 5) { !favourite.exists }, "The person menu stays open")
+
+        swipePartly(row, from: 0.15, to: 0.65)
+        let swiped = app.buttons["favourite-action"].firstMatch
+        XCTAssertTrue(swiped.waitUntilExists(timeout: 5), "A swipe right on a composer row shows no Favourite")
+        snap(app, "02z-composer-row-swipe")
+        swiped.tap()
+        row.press(forDuration: 1.2)
+        XCTAssertEqual(menuFavourite(app).label, "Unfavourite", "The swipe does not favourite the composer")
+        menuFavourite(app).tap()
+        XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists }, "The menu stays open")
+        row.press(forDuration: 1.2)
+        XCTAssertEqual(menuFavourite(app).label, "Favourite", "The menu does not take the favourite away")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+
+        openPlace(app, "Search")
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitUntilExists(timeout: 10))
+        field.tap()
+        field.typeText("chopin\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 5), "Search does not close the keyboard")
+        let person = reveal(app.buttons.matching(identifier: "search-person").firstMatch, in: app)
+        person.press(forDuration: 1.2)
+        XCTAssertTrue(menuFavourite(app).exists, "A long press on a person result shows no Favourite")
+        XCTAssertFalse(menuItem(app, "Play Next").exists, "The person result menu offers a queue action")
+        snap(app, "19p-search-person-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists }, "The menu stays open")
+        swipePartly(person, from: 0.15, to: 0.65)
+        XCTAssertTrue(
+            app.buttons["favourite-action"].firstMatch.waitUntilExists(timeout: 5),
+            "A swipe right on a person result shows no Favourite")
+        snap(app, "19q-search-person-swipe")
+    }
+
     /// A drag over half of a row shows its swipe buttons and runs none of them.
     @MainActor
     private func swipePartly(_ row: XCUIElement, from: CGFloat, to: CGFloat) {

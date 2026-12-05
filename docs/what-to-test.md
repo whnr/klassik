@@ -1,6 +1,10 @@
-Klassik 0.26.1
+Klassik 0.27.0
 
-- New Settings switch, Close MP3 Gaps, removes silence between joined MP3 tracks of one recording; off by default.
-- Library card names break only when too wide, so short names stay whole.
-- Listening notes never show a backwards range; moving an edge past the other leaves one moment.
-- Data Enrichment explains which dates Klassik looks up and where it uses them.
+- Composers has a new page with find, filters, three sort orders and three forms.
+- Work and album results in Search have swipe actions and a long-press menu.
+- Export or import a recording's listening notes; Settings exports and restores a backup.
+- Long names break with hyphens, and Settings explanations sit below their controls.
+- Small portraits use small copies, so faces appear sooner.
+- A cleared cover returns on every recording that shares it.
+- The player stays responsive when you tap Next or Stop.
+- With the keyboard open, the note controls in the player respond.

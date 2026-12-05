@@ -252,7 +252,7 @@ private struct LibrarySectionView: View {
     }
 }
 
-/// A card: a face or a cover, the full name in up to three lines, then one fact line.
+/// A card: a face or a cover, the full name in up to three lines, then its fact.
 private struct LibraryCardView: View {
     @Environment(AppNavigator.self) private var navigator
     let card: LibraryPage.Card
@@ -335,7 +335,7 @@ private struct LibraryCardView: View {
     }
 }
 
-/// The fact under a card. It is one line: a name that is wider than the card would else break between letters.
+/// Only tagged names stay on one line. Catalog facts need room for translations and large text sizes.
 struct LibraryCardFact: View {
     let fact: LibraryPage.Card.Fact
 
@@ -343,13 +343,12 @@ struct LibraryCardFact: View {
         text
             .typeStyle(Layout.libraryFact)
             .foregroundStyle(Palette.textSecondary)
-            .lineLimit(1)
-            .accessibilityIdentifier("library-card-fact")
     }
 
-    private var text: Text {
+    @ViewBuilder private var text: some View {
         switch fact {
-        case .text(let text): Text(verbatim: text)
+        case .text(let text): Text(verbatim: text).lineLimit(1)
+        case .label(let text): Text(verbatim: text)
         case .works(let count): Text(verbatim: L("%lld works", count: count))
         case .recordings(let count): Text(verbatim: L("%lld recordings", count: count))
         }

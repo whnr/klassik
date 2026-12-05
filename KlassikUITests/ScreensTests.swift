@@ -863,6 +863,101 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "19q-search-person-swipe")
     }
 
+    @MainActor
+    func testPersonGridAndFavouritesActions() throws {
+        let app = try launchAndConnect()
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        app.buttons["Grid"].tap()
+        app.buttons["list-filter-done"].tap()
+        let face = composer(app, "Felix Mendelssohn")
+        XCTAssertTrue(waitUntilStill(face, timeout: 10))
+        face.press(forDuration: 1.2)
+        XCTAssertTrue(menuFavourite(app).waitUntilExists(timeout: 5))
+        if menuFavourite(app).label == "Unfavourite" {
+            menuFavourite(app).tap()
+            XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists })
+            face.press(forDuration: 1.2)
+        }
+        XCTAssertEqual(menuFavourite(app).label, "Favourite")
+        XCTAssertFalse(menuItem(app, "Play Next").exists)
+        snap(app, "02za-composer-grid-menu")
+        menuFavourite(app).tap()
+        XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists })
+        swipePartly(face, from: 0.15, to: 0.65)
+        XCTAssertFalse(app.buttons["favourite-action"].exists, "A grid face offers a swipe action")
+        back(app)
+        reveal(app.buttons["library-favourites"], in: app).tap()
+        let row = app.buttons.matching(identifier: "favourite-composer-row").matching(
+            NSPredicate(format: "label CONTAINS %@", "Felix Mendelssohn")
+        ).firstMatch
+        let visible = reveal(row, in: app)
+        visible.press(forDuration: 1.2)
+        XCTAssertTrue(menuFavourite(app).waitUntilExists(timeout: 5))
+        XCTAssertEqual(menuFavourite(app).label, "Unfavourite")
+        XCTAssertFalse(menuItem(app, "Play Next").exists)
+        snap(app, "02zb-favourite-composer-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists })
+        swipePartly(visible, from: 0.15, to: 0.65)
+        let action = app.buttons["favourite-action"].firstMatch
+        XCTAssertTrue(action.waitUntilExists(timeout: 5))
+        XCTAssertEqual(action.label, "Unfavourite")
+        snap(app, "02zc-favourite-composer-swipe")
+        action.tap()
+        XCTAssertTrue(row.waitUntilGone(timeout: 5), "Unfavourite leaves the composer row")
+    }
+
+    @MainActor
+    func testPerformerRowActions() throws {
+        let app = try launchAndConnect(openComposers: false)
+        openPlace(app, "Search")
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitUntilExists(timeout: 10))
+        field.tap()
+        field.typeText("Sine Wave Chamber Orchestra\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 5))
+        let row = reveal(app.buttons.matching(identifier: "search-person").firstMatch, in: app)
+        XCTAssertTrue(row.label.contains("Sine Wave Chamber Orchestra"))
+        row.press(forDuration: 1.2)
+        XCTAssertTrue(menuFavourite(app).waitUntilExists(timeout: 5))
+        if menuFavourite(app).label == "Unfavourite" {
+            menuFavourite(app).tap()
+            XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists })
+            row.press(forDuration: 1.2)
+        }
+        XCTAssertEqual(menuFavourite(app).label, "Favourite")
+        XCTAssertFalse(menuItem(app, "Play Next").exists)
+        snap(app, "19r-performer-row-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists })
+        swipePartly(row, from: 0.15, to: 0.65)
+        let action = app.buttons["favourite-action"].firstMatch
+        XCTAssertTrue(action.waitUntilExists(timeout: 5))
+        XCTAssertEqual(action.label, "Favourite")
+        snap(app, "19s-performer-row-swipe")
+        action.tap()
+        openPlace(app, "Library")
+        reveal(app.buttons["library-favourites"], in: app).tap()
+        let favourite = app.buttons.matching(identifier: "favourite-performer-row").matching(
+            NSPredicate(format: "label CONTAINS %@", "Sine Wave Chamber Orchestra")
+        ).firstMatch
+        let visible = reveal(favourite, in: app)
+        visible.press(forDuration: 1.2)
+        XCTAssertTrue(menuFavourite(app).waitUntilExists(timeout: 5))
+        XCTAssertEqual(menuFavourite(app).label, "Unfavourite")
+        XCTAssertFalse(menuItem(app, "Play Next").exists)
+        snap(app, "19t-favourite-performer-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists })
+        swipePartly(visible, from: 0.15, to: 0.65)
+        XCTAssertTrue(action.waitUntilExists(timeout: 5))
+        XCTAssertEqual(action.label, "Unfavourite")
+        snap(app, "19u-favourite-performer-swipe")
+        action.tap()
+        XCTAssertTrue(favourite.waitUntilGone(timeout: 5), "Unfavourite leaves the performer row")
+    }
+
     /// A drag over half of a row shows its swipe buttons and runs none of them.
     @MainActor
     private func swipePartly(_ row: XCUIElement, from: CGFloat, to: CGFloat) {
@@ -4792,7 +4887,7 @@ final class LanguageScreens: ScreensTestCase {
     }
 
     /// No text leaves the screen sideways outside a strip, and none is cut off. A wrapped text stays inside; a text
-    /// that does not wrap would leave or be cut. The fact under a Library card is one line by design and can be cut.
+    /// that does not wrap would leave or be cut.
     @MainActor
     func expectInside(_ app: XCUIApplication, _ screen: String) {
         // The timeline moves the page sideways by half its width while music plays.
@@ -4814,7 +4909,6 @@ final class LanguageScreens: ScreensTestCase {
             XCTAssertFalse(
                 Self.leaves(frame, screen: width, strips: strips, slack: slack),
                 "\(name) leaves the screen sideways, frame \(frame)")
-            guard snapshot.identifier != "library-card-fact" else { continue }
             XCTAssertFalse(
                 Self.isCut(label: Self.drawn(label), frame: frame), "\(name) is cut off, frame \(frame)")
         }

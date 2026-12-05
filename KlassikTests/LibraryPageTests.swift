@@ -156,7 +156,7 @@ struct LibraryPageTests {
             recordings: [.init(work: work, recording: work.recordings[0])])
         let page = Self.page(rows: [row(.favourites)], favourites: favourites)
         let cards = try #require(page.sections.first?.cards)
-        #expect(Set(cards.map(\.fact)) == [.text(L("Composer")), .text(L("Album")), .text(L("Recording"))])
+        #expect(Set(cards.map(\.fact)) == [.label(L("Composer")), .label(L("Album")), .label(L("Recording"))])
         #expect(page.sections.first?.look == .mixed)
     }
 

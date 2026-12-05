@@ -222,6 +222,8 @@ final class LibraryEditor {
     var level: Level = .list
     /// The row that the tab tints and scrolls to the top.
     private(set) var selected: String?
+    /// The height of the sheet from the bottom of the screen, while the sheet shows.
+    var sheetHeight: CGFloat?
 
     init(rows: LibraryRows) {
         self.rows = rows

@@ -6,6 +6,8 @@ struct LibraryView: View {
     @State private var pageCache = PageCache()
     /// Set while the edit sheet is up. The tab then selects a row on a tap and opens nothing.
     @State private var editor: LibraryEditor?
+    /// The distance from the bottom of the list to the bottom of the screen: tab row and home indicator.
+    @State private var listInset: CGFloat = 0
 
     var body: some View {
         let library = model.library
@@ -35,6 +37,15 @@ struct LibraryView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
                 }
+            }
+            // The last row scrolls above the edit sheet, so the row being edited stays in view. Content margins
+            // would also pad the strips inside the rows.
+            .safeAreaPadding(.bottom, sheetCover)
+            // Measured outside the padding, so the padding does not move the measure.
+            .onGeometryChange(for: CGFloat.self) {
+                $0.safeAreaInsets.bottom
+            } action: {
+                listInset = $0
             }
             // A change can make rows above the selected one taller or shorter, so it scrolls back to the top.
             .onChange(of: editor?.selected) { scrollToSelected(proxy) }
@@ -67,6 +78,12 @@ struct LibraryView: View {
 }
 
 extension LibraryView {
+    /// The part of the list that the edit sheet covers.
+    fileprivate var sheetCover: CGFloat {
+        guard let height = editor?.sheetHeight else { return 0 }
+        return max(0, height - listInset)
+    }
+
     /// The tap that selects a row, only while the edit sheet is up.
     fileprivate func selection(of id: String) -> (() -> Void)? {
         guard let editor else { return nil }

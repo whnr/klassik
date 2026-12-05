@@ -98,7 +98,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(app.buttons["library-composers"].exists)
         snap(app, "02-library")
         app.buttons["library-composers"].tap()
-        XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 30))
+        XCTAssertTrue(waitUntilStill(composer(app, "Felix Mendelssohn"), timeout: 30))
         snap(app, "02d-composers")
         // The title must clear the system top blur, with the specimen gap below the bar.
         // The type style's line box reaches above the glyphs, so the check reads the drawn ink.
@@ -330,7 +330,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(work.waitUntilExists(timeout: 10))
         work.tap()
         let back = app.navigationBars.buttons["BackButton"].firstMatch
-        XCTAssertTrue(back.waitUntilExists(timeout: 10))
+        XCTAssertTrue(waitUntilStill(back, timeout: 10))
         snap(app, "02j-back-names-page")
         XCTAssertTrue(back.label.contains("Mendelssohn"), "The back button reads \"\(back.label)\"")
     }
@@ -4526,9 +4526,14 @@ class ScreensTestCase: XCTestCase {
     /// True when the frame of the element stays the same for three samples 0.2 s apart.
     @MainActor
     func waitUntilStill(_ element: XCUIElement, timeout: TimeInterval = 10) -> Bool {
-        var last = element.frame
+        var last: CGRect?
         var same = 0
         return eventually(timeout: timeout) {
+            guard element.exists else {
+                last = nil
+                same = 0
+                return false
+            }
             let now = element.frame
             same = now == last ? same + 1 : 0
             last = now

@@ -4560,6 +4560,8 @@ class ScreensTestCase: XCTestCase {
     func checkRecordingHairline(_ app: XCUIApplication) {
         let recordings = app.buttons.matching(identifier: "recording")
         XCTAssertTrue(recordings.element(boundBy: 1).waitUntilExists(timeout: 10), "The work has no two recordings")
+        // The rows exist while the push still slides the page; the pixels then read the edge of the old page.
+        XCTAssertTrue(waitUntilStill(recordings.element(boundBy: 1)), "The work page does not settle")
         expectHairline(
             between: recordings.element(boundBy: 0), and: recordings.element(boundBy: 1), in: app,
             "Recording hairline")

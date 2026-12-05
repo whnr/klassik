@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The Library edit sheet (the specimen edit sheet), on the shared sheet frame. It raises over the live tab, and
 /// every change reaches the tab at once. Done closes it; there is no Save or Cancel.
@@ -10,6 +11,17 @@ struct LibraryEditSheet: View {
     let page: LibraryPage
 
     var body: some View {
+        frame
+            // The tab gives its list room for the part that the sheet covers, at every height of the sheet.
+            .onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .global).minY
+            } action: {
+                editor.sheetTop = $0
+            }
+    }
+
+    @ViewBuilder
+    private var frame: some View {
         let level = editor.shownLevel
         if case .choice(let id, .filter) = level, let row = row(id) {
             LibraryRowFilterSheet(editor: editor, row: row)
@@ -179,7 +191,6 @@ private struct EditLine: View {
     let drop: () -> Void
     @State private var offset: CGFloat = 0
     @State private var isOpen = false
-    private static let swipeStart: CGFloat = 12
 
     var body: some View {
         front
@@ -246,23 +257,62 @@ private struct EditLine: View {
                 Rectangle().fill(Palette.tint.opacity(isSelected ? Layout.editSelectedTint : 0))
             }
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: Self.swipeStart)
-                .onChanged { value in
-                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
+        .gesture(
+            LineSwipe(
+                moved: { width in
                     let base = isOpen ? -Layout.editSwipeAction : 0
-                    offset = max(-Layout.editSwipeAction, min(0, base + value.translation.width))
-                }
-                .onEnded { _ in
+                    offset = max(-Layout.editSwipeAction, min(0, base + width))
+                },
+                ended: {
                     isOpen = offset < -Layout.editSwipeAction / 2
                     withAnimation { offset = isOpen ? -Layout.editSwipeAction : 0 }
-                }
+                })
         )
     }
 
     private func close() {
         isOpen = false
         withAnimation { offset = 0 }
+    }
+}
+
+/// The swipe of a line. A DragGesture on a line takes a vertical drag from the sheet scroll, and it cannot refuse a
+/// drag once it has started. This pan begins only for a sideways move, and the scroll waits for it to refuse.
+private struct LineSwipe: UIGestureRecognizerRepresentable {
+    let moved: (CGFloat) -> Void
+    let ended: () -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            // Velocity can be zero at the first callback; translation decides once the finger has moved.
+            let move = pan.translation(in: pan.view)
+            if move != .zero { return abs(move.x) > abs(move.y) }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) > abs(velocity.y)
+        }
+
+        func gestureRecognizer(
+            _ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+        ) -> Bool {
+            (other.view as? UIScrollView)?.panGestureRecognizer === other
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        switch pan.state {
+        case .began, .changed: moved(pan.translation(in: pan.view).x)
+        case .ended, .cancelled, .failed: ended()
+        default: break
+        }
     }
 }
 

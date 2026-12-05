@@ -220,6 +220,94 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(app.navigationBars["Library"].exists)
     }
 
+    /// With a long tab and a large text size, the tab scrolls its last row above the edit sheet, and the sheet
+    /// scrolls its last line above the home indicator, where a tap edits it and a swipe deletes it.
+    @MainActor
+    func testLibraryEditReachesTheLastRow() throws {
+        // The home indicator area of an iPhone without a Home button.
+        let homeIndicator: CGFloat = 34
+        let app = try launchAndConnect(
+            openComposers: false,
+            arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        let sheet = app.otherElements["edit-sheet"]
+        XCTAssertTrue(waitUntilStill(sheet, timeout: 10), "The edit sheet does not show")
+        // Two more rows make the tab and the sheet longer. Each new row opens its settings.
+        for _ in 0..<2 {
+            app.buttons["edit-add"].tap()
+            XCTAssertTrue(app.buttons["edit-kind-composers"].waitUntilExists(timeout: 5))
+            app.buttons["edit-kind-composers"].tap()
+            XCTAssertTrue(app.buttons["edit-back"].waitUntilExists(timeout: 5))
+            app.buttons["edit-back"].tap()
+            XCTAssertTrue(app.buttons["edit-add"].waitUntilExists(timeout: 5))
+        }
+
+        // The tab scrolls to its end, and its last row ends above the sheet.
+        let tabRows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "library-row-"))
+        func tabBottom() -> CGFloat { tabRows.allElementsBoundByIndex.map(\.frame.maxY).max() ?? 0 }
+        let top = app.navigationBars.firstMatch.frame.maxY
+        var bottom = tabBottom()
+        for _ in 0..<12 {
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            let from = origin.withOffset(CGVector(dx: app.frame.midX, dy: sheet.frame.minY - 10))
+            from.press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: top + 10)))
+            let now = tabBottom()
+            if abs(now - bottom) < 1 { break }
+            bottom = now
+        }
+        XCTAssertLessThanOrEqual(tabBottom(), sheet.frame.minY + 1, "The last row of the tab stays under the sheet")
+        snap(app, "02y-library-edit-tab-end")
+
+        // The sheet scrolls to its last line. A drag that starts on a line scrolls the sheet.
+        let count = app.staticTexts["edit-count"].label
+        let total = Int(count.prefix(while: \.isNumber)) ?? 0
+        XCTAssertGreaterThanOrEqual(total, 8, count)
+        let lines = app.buttons.matching(identifier: "edit-line")
+        let last = lines.element(boundBy: total - 1)
+        let floor = app.frame.maxY - homeIndicator
+        func scrollToLast() {
+            for _ in 0..<12 where !(last.exists && last.frame.maxY <= floor) {
+                let from = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.85))
+                from.press(
+                    forDuration: 0.05, thenDragTo: sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)))
+            }
+        }
+        scrollToLast()
+        XCTAssertTrue(last.exists, "The sheet shows no last line")
+        XCTAssertLessThanOrEqual(last.frame.maxY, floor, "The last line stays under the home indicator")
+        XCTAssertTrue(last.isHittable, "The last line is covered")
+        snap(app, "02z-library-edit-sheet-end")
+
+        // A tap on the last line opens its settings. A row that the tab shows is above the sheet.
+        let shown = !last.label.contains("Nothing to show yet")
+        last.tap()
+        XCTAssertTrue(app.buttons["edit-back"].waitUntilExists(timeout: 5), "The last line opens no settings")
+        if shown {
+            let selected = tabRows.matching(NSPredicate(format: "selected == true")).firstMatch
+            XCTAssertTrue(waitUntilStill(selected, timeout: 5), "The tab shows no selected row")
+            XCTAssertLessThan(selected.frame.minY, sheet.frame.minY, "The selected row is under the sheet")
+        }
+        app.buttons["edit-back"].tap()
+
+        // A swipe to the left on the last line shows Delete, and Delete removes the row.
+        XCTAssertTrue(app.buttons["edit-add"].waitUntilExists(timeout: 5))
+        scrollToLast()
+        XCTAssertLessThanOrEqual(last.frame.maxY, floor, "Back left the last line under the home indicator")
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let right = origin.withOffset(CGVector(dx: last.frame.maxX - 10, dy: last.frame.midY))
+        let left = origin.withOffset(CGVector(dx: last.frame.minX + 20, dy: last.frame.midY))
+        right.press(forDuration: 0.1, thenDragTo: left)
+        let delete = app.buttons.matching(identifier: "edit-delete").allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertNotNil(delete, "A swipe on the last line shows no Delete")
+        delete?.tap()
+        let removed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label BEGINSWITH %@", "\(total - 1)"), object: app.staticTexts["edit-count"]
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 5), .completed, "Delete left the last line")
+    }
+
     @MainActor
     func testThreePlaces() throws {
         let app = try launchAndConnect(openComposers: false)

@@ -10,7 +10,7 @@ struct SheetFrame<Content: View>: View {
     let count: String
     let back: (() -> Void)?
     let done: () -> Void
-    /// The start of the accessibility identifiers of the sheet's Done, Back and count.
+    /// The start of the accessibility identifiers of the sheet and its Done, Back and count.
     let identifier: String
     let content: Content
     @ScaledMetric(relativeTo: .body) private var hitTarget = Layout.frameHeadHeight
@@ -49,6 +49,8 @@ struct SheetFrame<Content: View>: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .background(Palette.backgroundGrouped)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("\(identifier)-sheet")
     }
 
     /// Back, title and Done on one line. The outer columns share the width, so the title stays centred.

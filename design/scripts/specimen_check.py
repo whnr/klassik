@@ -22,8 +22,9 @@ It checks the Composers and Performers lists: one flat list for each sort, Today
 without a gap for a missing one, Composer among the roles of a performer, the three forms, the grid columns of each text
 size category, names and initials that fit at the largest text size, and the person page behind a line.
 It checks the Albums and Recordings lists in English and German: one flat list for each sort and form, the order of
-each sort with missing dates last, facts without a gap, the grid columns of each text size category, the empty states,
-the Library ways in, the album or recording page behind a line, and Favourites reached from a sorted cover page.
+each sort with missing dates last, facts without a gap, lead performer and year of each album, the grid columns of each
+text size category, the empty states, the Library ways in, the album or recording page behind a line, and Favourites
+reached from a sorted cover page.
 It cannot judge looks or Safari.
 """
 
@@ -826,9 +827,27 @@ def media_keys():
     return albums, heard
 
 
+def album_facts(items, albums, facts, where):
+    """An album reads lead performer and year, the same in every sort, form, language and text size.
+
+    `facts` keeps the first line read for each album.
+    """
+    bad = []
+    for item in items:
+        year, line = albums[item["id"]]["year"], item["facts"]
+        wrong_year = year and not (line.endswith(f", {year}") and line != f", {year}")
+        if wrong_year or facts.setdefault(item["id"], line) != line:
+            bad.append(line)
+    return [f"{where}: an album must read lead performer and year: {bad[:3]}"] if bad else []
+
+
 def check_media(context, base, failures):
-    """Each sort and form is one flat list in its order, dates missing last, and the Library ways in reach it."""
+    """Each sort and form is one flat list in its order, dates missing last, and the Library ways in reach it.
+
+    An album reads its lead performer and year.
+    """
     albums, heard = media_keys()
+    facts = {}
     page = context.new_page()
 
     def read(query):
@@ -859,6 +878,8 @@ def check_media(context, base, failures):
                     bad = [i["facts"] for i in items if not i["facts"] or re.search(r"^, |, $|, ,", i["facts"])]
                     if bad:
                         failures.append(f"{where}: a facts line leaves a gap: {bad[:3]}")
+                    if kind == "albums":
+                        failures += album_facts(items, albums, facts, where)
                     undated = items
                     if sort != "az":
                         keys = [albums[i][sort] if kind == "albums" else heard.get(i) for i in ids]
@@ -871,22 +892,27 @@ def check_media(context, base, failures):
                         failures.append(f"{where}: A to Z expected: {names[:3]}")
         # The text size category sets the columns: two covers up to AX2, one from AX3. No text leaves its box.
         for size, columns in (("large", 2), ("AX2", 2), ("AX3", 1), ("AX5", 1)):
-            for form in spec["forms"]:
-                shown = read(f"kind={kind}&form={form}&size={size}&lang=de")
+            for form, lang in ((form, lang) for form in spec["forms"] for lang in ("en", "de")):
+                where = f"{kind} {lang} {form} {size}"
+                shown = read(f"kind={kind}&form={form}&size={size}&lang={lang}")
                 if shown["wide"]:
-                    failures.append(f"{kind} {form} {size}: text leaves its box: {shown['wide'][:3]}")
+                    failures.append(f"{where}: text leaves its box: {shown['wide'][:3]}")
                 if form == "grid" and {item["columns"] for item in shown["items"]} != {columns}:
-                    failures.append(f"{kind} grid {size}: {columns} covers across expected")
+                    failures.append(f"{where}: {columns} covers across expected")
+                if kind == "albums":
+                    failures += album_facts(shown["items"], albums, facts, where)
         for lang, empty, none in (("en", "No matches", f"No {kind} yet"), ("de", "Keine Treffer", "Noch keine")):
             if not (read(f"kind={kind}&lang={lang}&find=zzzz")["empty"] or "").startswith(empty):
                 failures.append(f"{kind} {lang}: no-match state must read {empty}")
             if not (read(f"kind={kind}&lang={lang}&state=empty")["empty"] or "").startswith(none):
                 failures.append(f"{kind} {lang}: empty state must read {none}")
     # Missing dates leave no gap and sort last; a missing cover shows the empty cover.
-    shown = read("kind=albums&state=missing&form=rich&sort=year")
-    by_id = {item["id"]: item for item in shown["items"]}
-    if shown["items"][-1]["id"] != MISSING["year"] or re.search(r"\d{4}", by_id[MISSING["year"]]["facts"]):
-        failures.append("albums missing: an album without a year must sort last and show no year")
+    lead = facts[MISSING["year"]].removesuffix(f", {albums[MISSING['year']]['year']}")
+    for form, lang in (("grid", "en"), ("grid", "de"), ("rich", "de"), ("rich", "en")):
+        shown = read(f"kind=albums&state=missing&sort=year&form={form}&lang={lang}")
+        by_id = {item["id"]: item for item in shown["items"]}
+        if shown["items"][-1]["id"] != MISSING["year"] or by_id[MISSING["year"]]["facts"] != lead:
+            failures.append(f"albums missing {lang} {form}: an album without a year must sort last and read '{lead}'")
     if shown["items"][0]["none"] or not by_id[MISSING["cover"]]["none"]:
         failures.append("albums missing: only an album without a cover shows the empty cover")
     if read("kind=albums&state=missing")["items"][-1]["id"] != MISSING["added"]:

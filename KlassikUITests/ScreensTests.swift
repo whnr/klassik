@@ -122,7 +122,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(edit.waitUntilExists(timeout: 10))
         edit.tap()
         let done = app.buttons["edit-done"]
-        XCTAssertTrue(done.waitUntilExists(timeout: 10))
+        XCTAssertTrue(waitUntilStill(done, timeout: 10))
         XCTAssertGreaterThan(done.frame.minY, app.frame.height / 3, "The sheet is not at half height")
         XCTAssertFalse(app.buttons["edit-back"].exists, "The first level shows Back")
         XCTAssertTrue(app.buttons["edit-add"].exists, "Add row is not at the top")
@@ -551,6 +551,7 @@ final class BrowseScreens: ScreensTestCase {
         field.tap()
         field.typeText("zzz\n")
         XCTAssertTrue(app.staticTexts["search-no-match"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 5), "Search keeps the keyboard up")
         snap(app, "19c-search-no-match")
 
         app.buttons["search-clear"].tap()
@@ -602,7 +603,7 @@ final class BrowseScreens: ScreensTestCase {
         filters.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 5), "Filters keeps the keyboard up")
         let done = app.buttons["filter-done"]
-        XCTAssertTrue(done.waitUntilExists(timeout: 10))
+        XCTAssertTrue(waitUntilStill(done, timeout: 10))
         XCTAssertGreaterThan(done.frame.minY, app.frame.height / 3, "The sheet is not at half height")
         // The sheet shows no count until the terms of the library are built.
         let count = app.staticTexts["filter-count"]
@@ -939,7 +940,7 @@ final class BrowseScreens: ScreensTestCase {
         name.tap()
         XCTAssertTrue(app.navigationBars["Johannes Brahms"].waitUntilExists(timeout: 10))
         let returnToChart = app.buttons["composer-chronology"]
-        XCTAssertTrue(returnToChart.waitUntilExists(timeout: 10))
+        XCTAssertTrue(waitUntilStill(returnToChart, timeout: 10))
         XCTAssertEqual(returnToChart.label, "Back to Chronology")
         snap(app, "02j-composer-back-to-chronology")
         returnToChart.tap()
@@ -1967,7 +1968,8 @@ final class PlaybackScreens: ScreensTestCase {
 
         show.tap()
         let handle = app.buttons["player-handle"]
-        XCTAssertTrue(handle.waitUntilExists(timeout: 10), "Show the player opened nothing")
+        XCTAssertTrue(
+            eventually(timeout: 10) { handle.exists && handle.isHittable }, "Show the player opened nothing")
         let overlay = app.descendants(matching: .any)["player-overlay"].firstMatch
         XCTAssertTrue(reveal(overlay.sliders["position"], in: app).exists, "The player has no playing row")
         XCTAssertFalse(overlay.buttons["show-player"].exists, "The player offers itself")
@@ -3761,8 +3763,13 @@ class ScreensTestCase: XCTestCase {
     func systemDialogCancel(_ app: XCUIApplication) -> XCUIElement {
         let cancel = app.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close'}")).firstMatch
         // The save dialog runs in another process and can take over 10 s to show its content on a busy runner.
+        let deadline = Date().addingTimeInterval(26)
         _ = cancel.waitUntilExists(timeout: 25)
-        _ = eventually(timeout: 1) { cancel.exists && cancel.isHittable }
+        _ = eventually(timeout: min(1, max(0, deadline.timeIntervalSinceNow))) { cancel.exists && cancel.isHittable }
+        if cancel.exists {
+            XCTAssertTrue(
+                waitUntilStill(cancel, timeout: max(0, deadline.timeIntervalSinceNow)), "The system dialog kept moving")
+        }
         return cancel
     }
 
@@ -3785,7 +3792,9 @@ class ScreensTestCase: XCTestCase {
             NSPredicate(format: "label BEGINSWITH 'Download' OR label BEGINSWITH 'Remove Download'")
         ).firstMatch
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
-        XCTAssertTrue(item.waitUntilGone(timeout: 0.5), "The menu stays open")
+        XCTAssertTrue(
+            eventually(timeout: 5) { !item.exists && app.buttons["page-menu"].firstMatch.isHittable },
+            "The menu stays open")
     }
 
     /// Closes an open menu with a tap on the empty page below the rows. A tap at the side of the list reaches the
@@ -3794,7 +3803,9 @@ class ScreensTestCase: XCTestCase {
     func closeMenuOnEmptyPage(_ app: XCUIApplication) {
         let item = menuItem(app, "Add to Queue")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
-        XCTAssertTrue(item.waitUntilGone(timeout: 0.5), "The menu stays open")
+        XCTAssertTrue(
+            eventually(timeout: 5) { !item.exists && app.buttons["page-menu"].firstMatch.isHittable },
+            "The menu stays open")
     }
 
     /// Opens the player from the cover of the mini player.

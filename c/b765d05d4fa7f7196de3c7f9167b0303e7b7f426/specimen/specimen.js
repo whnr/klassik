@@ -27,6 +27,7 @@ const K = (() => {
     "edge",
     "tab",
     "quality",
+    "library",
   ];
   const SIZES = [
     "xSmall",
@@ -244,7 +245,52 @@ const K = (() => {
   const ENSEMBLE_WORDS =
     /orchest|choir|chor|ensemble|quartet|trio|philharm|consort|academy|sinfonia|kammer|soloists|singers|players|band|baroque|musica|collegium|concert/i;
 
+  // The sample library tags no lyricist or arranger, and no tag differs only in letter case. ?library=tagged adds
+  // the real lyricists of three works and the arranger of one Requiem album. ?library=case also writes one genre and
+  // one subRole in lower case on one album. ?library=plain removes every subRole. Every link carries the setting.
+  function sampleTags(data, kind) {
+    const credits = {
+      "Matthäus-Passion, BWV 244": ["lyricist", "Picander"],
+      "Die Schöpfung, Hob. XXI:2": ["lyricist", "Gottfried van Swieten"],
+      "Schuberts Winterreise": ["lyricist", "Wilhelm Müller"],
+    };
+    const songs = data.albums.flatMap((a) => a.song.map((song) => ({ album: a, song })));
+    if (kind === "plain") for (const { song } of songs) for (const c of song.contributors || []) delete c.subRole;
+    if (kind !== "tagged" && kind !== "case") return;
+    for (const { album, song } of songs) {
+      const work = song.works?.[0]?.name;
+      const credit =
+        credits[work] ||
+        (work === "Requiem in D minor, K. 626" && album.name === "Requiem"
+          ? ["arranger", "Franz Xaver Süssmayr"]
+          : null);
+      if (credit)
+        song.contributors = [
+          ...(song.contributors || []),
+          { role: credit[0], artist: { id: "sample-" + credit[1], name: credit[1] } },
+        ];
+    }
+    if (kind !== "case") return;
+    const lower = (test, change) => {
+      const album = data.albums.find((a) => a.song.some(test));
+      for (const song of album.song) if (test(song)) change(song);
+    };
+    lower(
+      (s) => (s.genres || []).some((g) => g.name === "Baroque"),
+      (s) => {
+        for (const g of s.genres) if (g.name === "Baroque") g.name = "baroque";
+      },
+    );
+    lower(
+      (s) => (s.contributors || []).some((c) => c.subRole === "Piano"),
+      (s) => {
+        for (const c of s.contributors) if (c.subRole === "Piano") c.subRole = "piano";
+      },
+    );
+  }
+
   function build(data, chronology) {
+    if (params.get("library")) sampleTags(data, params.get("library"));
     M.covers = data.covers;
     M.chronology = chronology;
     for (const a of data.artists) M.artists.set(a.id, a);

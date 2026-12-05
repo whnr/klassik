@@ -3,7 +3,8 @@ import UIKit
 
 /// The conditions of a search as one paragraph of chips that break across lines like text.
 /// No system component does this, so TextKit lays out the text and the view draws each chip behind its words:
-/// round at the real start and end of a chip, square where a line breaks it (the specimen Search filter sheet).
+/// round at the real start and end of a chip, square where a line breaks it, and padded at every end
+/// (the specimen Search filter sheet).
 /// Each chip is one accessibility button with its remove sign; a line break cannot split it.
 struct ChipParagraph: UIViewRepresentable {
     let paragraph: ConditionParagraph
@@ -217,12 +218,10 @@ final class ChipParagraphView: UIView {
             let box = self.layoutManager.boundingRect(
                 forGlyphRange: self.layoutManager.glyphRange(forCharacterRange: part, actualCharacterRange: nil),
                 in: self.container)
-            var minX = box.minX + origin.x
-            var maxX = box.maxX + origin.x
-            if segment.roundsStart { minX -= self.leadingPad(kind) }
-            if segment.roundsEnd { maxX += self.trailingPad(kind) }
-            let fill = CGRect(x: minX, y: fragment.midY - height / 2, width: maxX - minX, height: height)
-            let tap = CGRect(x: minX, y: fragment.minY, width: maxX - minX, height: fragment.height)
+            let text = CGRect(
+                x: box.minX + origin.x, y: fragment.midY - height / 2, width: box.width, height: height)
+            let fill = segment.fill(around: text, leading: self.leadingPad(kind), trailing: self.trailingPad(kind))
+            let tap = CGRect(x: fill.minX, y: fragment.minY, width: fill.width, height: fragment.height)
             result.append(
                 Part(fill: fill, tap: tap, roundsStart: segment.roundsStart, roundsEnd: segment.roundsEnd))
         }

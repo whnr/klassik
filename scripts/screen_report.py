@@ -128,6 +128,7 @@ SHARDS = {
         "browse": {
             "testRecentSearches",
             "testSearch",
+            "testSearchFilterChipBreaksAtLargeText",
             "testSearchFilters",
             "testSearchRowActions",
             "testSearchSections",

@@ -85,6 +85,20 @@ struct ConditionParagraphTests {
         #expect(segments == expected)
     }
 
+    /// Every part of a broken chip pads its text at both ends: a continued line lines up with a chip that starts
+    /// on that line, and a break keeps the text off the edge. Only the real start and end are round.
+    @Test func aBrokenChipPadsItsTextAtEveryEnd() {
+        let lines = (0..<3).map { NSRange(location: $0 * 10, length: 10) }
+        let segments = ChipSegment.split(NSRange(location: 6, length: 18), lines: lines)
+        let text = CGRect(x: 40, y: 0, width: 100, height: 20)
+        for segment in segments {
+            let fill = segment.fill(around: text, leading: 16, trailing: 8)
+            #expect(fill == CGRect(x: 24, y: 0, width: 124, height: 20))
+        }
+        #expect(segments.map(\.roundsStart) == [true, false, false])
+        #expect(segments.map(\.roundsEnd) == [false, false, true])
+    }
+
     /// A line that the chip does not touch adds no segment.
     @Test func aLineOutsideTheChipAddsNothing() {
         let lines = [NSRange(location: 0, length: 10), NSRange(location: 10, length: 10)]

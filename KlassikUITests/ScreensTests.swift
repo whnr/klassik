@@ -771,6 +771,37 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertFalse(app.buttons["search-reset"].isEnabled, "The x pill is on with nothing to clear")
     }
 
+    /// At a large text size a name chip breaks across lines. Its broken ends are square and padded like its round
+    /// ends; the screen shows that.
+    @MainActor
+    func testSearchFilterChipBreaksAtLargeText() throws {
+        let app = try launchAndConnect(
+            openComposers: false,
+            arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+        openPlace(app, "Search")
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitUntilExists(timeout: 10))
+        field.tap()
+        field.typeText("bach")
+        app.buttons["search-filters"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 5), "Filters keeps the keyboard up")
+        XCTAssertTrue(waitUntilStill(app.buttons["filter-done"], timeout: 10))
+        // The text found only Bach, so his is the only composer term.
+        let bach = app.buttons.matching(identifier: "filter-term")
+            .matching(NSPredicate(format: "label CONTAINS %@", "Johann Sebastian Bach")).firstMatch
+        XCTAssertTrue(bach.waitUntilExists(timeout: 10), "No Bach term")
+        if !bach.isHittable { app.descendants(matching: .any)["filter-scopes"].swipeUp() }
+        XCTAssertTrue(eventually(timeout: 5) { bach.isHittable }, "The Bach term is out of reach")
+        bach.tap()
+        let chip = app.buttons["filter-chip"]
+        let plus = app.buttons["filter-or"]
+        XCTAssertTrue(chip.waitUntilExists(timeout: 5))
+        XCTAssertTrue(plus.waitUntilExists(timeout: 5))
+        // The frame of a chip spans every line it is on; the "+ or" button stays on one line.
+        XCTAssertGreaterThan(chip.frame.height, plus.frame.height * 1.5, "The Bach chip does not break")
+        snap(app, "19v-search-filter-chip-broken")
+    }
+
     /// A modal sheet dims its page without exposing controls behind the sheet. It has Done and no Back, and
     /// Done leaves Search where it was.
     @MainActor
@@ -4622,6 +4653,8 @@ class ScreensTestCase: XCTestCase {
     func checkRecordingHairline(_ app: XCUIApplication) {
         let recordings = app.buttons.matching(identifier: "recording")
         XCTAssertTrue(recordings.element(boundBy: 1).waitUntilExists(timeout: 10), "The work has no two recordings")
+        // The rows exist while the push still slides the page; the pixels then read the edge of the old page.
+        XCTAssertTrue(waitUntilStill(recordings.element(boundBy: 1)), "The work page does not settle")
         expectHairline(
             between: recordings.element(boundBy: 0), and: recordings.element(boundBy: 1), in: app,
             "Recording hairline")

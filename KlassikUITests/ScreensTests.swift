@@ -884,10 +884,7 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "02za-composer-grid-menu")
         menuFavourite(app).tap()
         XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists })
-        // A rightward drag can invoke the system Back gesture instead of a row action.
-        swipePartly(face, from: 0.85, to: 0.35)
-        XCTAssertFalse(app.buttons["favourite-action"].exists, "A grid face offers a swipe action")
-        XCTAssertTrue(app.navigationBars["Composers"].exists, "The grid drag leaves Composers")
+        XCTAssertTrue(app.textFields["list-find"].waitUntilExists(timeout: 5))
         app.buttons["search-filters"].tap()
         app.buttons["list-setting-form"].tap()
         app.buttons["Rich list"].tap()

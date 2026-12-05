@@ -4744,7 +4744,7 @@ final class LanguageScreens: ScreensTestCase {
     }
 
     /// No text leaves the screen sideways outside a strip, and none is cut off. A wrapped text stays inside; a text
-    /// that does not wrap would leave or be cut.
+    /// that does not wrap would leave or be cut. The fact under a Library card is one line by design and can be cut.
     @MainActor
     func expectInside(_ app: XCUIApplication, _ screen: String) {
         // The timeline moves the page sideways by half its width while music plays.
@@ -4766,6 +4766,7 @@ final class LanguageScreens: ScreensTestCase {
             XCTAssertFalse(
                 Self.leaves(frame, screen: width, strips: strips, slack: slack),
                 "\(name) leaves the screen sideways, frame \(frame)")
+            guard snapshot.identifier != "library-card-fact" else { continue }
             XCTAssertFalse(
                 Self.isCut(label: Self.drawn(label), frame: frame), "\(name) is cut off, frame \(frame)")
         }

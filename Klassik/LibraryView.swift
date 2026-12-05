@@ -307,9 +307,7 @@ private struct LibraryCardView: View {
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(Layout.libraryNameLines)
                     .fixedSize(horizontal: false, vertical: true)
-                fact
-                    .typeStyle(Layout.libraryFact)
-                    .foregroundStyle(Palette.textSecondary)
+                LibraryCardFact(fact: card.fact)
             }
             .multilineTextAlignment(isFace && look == .faces ? .center : .leading)
             .padding(.top, Layout.libraryCaptionTop)
@@ -326,15 +324,6 @@ private struct LibraryCardView: View {
     }
 
     @ViewBuilder
-    private var fact: some View {
-        switch card.fact {
-        case .text(let text): Text(verbatim: text)
-        case .works(let count): Text(verbatim: L("%lld works", count: count))
-        case .recordings(let count): Text(verbatim: L("%lld recordings", count: count))
-        }
-    }
-
-    @ViewBuilder
     private var picture: some View {
         switch card.picture {
         case .composer(let name): FaceImage(name: name, isPerformer: false)
@@ -342,6 +331,27 @@ private struct LibraryCardView: View {
         case .cover(let song):
             CoverImage(song: song, points: width ?? Layout.libraryCoverCard)
                 .clipShape(RoundedRectangle(cornerRadius: Layout.albumCorner))
+        }
+    }
+}
+
+/// The fact under a card. It is one line: a name that is wider than the card would else break between letters.
+struct LibraryCardFact: View {
+    let fact: LibraryPage.Card.Fact
+
+    var body: some View {
+        text
+            .typeStyle(Layout.libraryFact)
+            .foregroundStyle(Palette.textSecondary)
+            .lineLimit(1)
+            .accessibilityIdentifier("library-card-fact")
+    }
+
+    private var text: Text {
+        switch fact {
+        case .text(let text): Text(verbatim: text)
+        case .works(let count): Text(verbatim: L("%lld works", count: count))
+        case .recordings(let count): Text(verbatim: L("%lld recordings", count: count))
         }
     }
 }

@@ -1,5 +1,5 @@
 # Publishes design/ to the gh-pages branch for every push, so each commit has a phone URL.
-# Pages serves that branch. The job runs no code from the pushed branch: it only copies static files.
+# Pages serves that branch. The job runs no code from the pushed branch: it copies and stamps static files.
 name: Preview
 
 on:
@@ -60,6 +60,22 @@ jobs:
             mkdir -p "$1"
             rm -rf "$1/specimen" "$1/fonts" "$1/tokens.css" "$1/revision.txt"
             cp -R "$from/design/specimen" "$from/design/fonts" "$from/design/tokens.css" "$1/"
+            # Restored previews can contain hand stamps, so replace those with their own revision too.
+            SPECIMEN_STAGE="$1/specimen" python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          from urllib.parse import urlsplit
+
+          def stamp(match):
+              attribute, quote, url = match.groups()
+              if urlsplit(url).scheme or url.startswith("//"):
+                  return match.group(0)
+              return f'{attribute}={quote}{url}?v={os.environ["SHA"]}{quote}'
+
+          for page in Path(os.environ["SPECIMEN_STAGE"]).rglob("*.html"):
+              page.write_text(re.sub(r"\b(href|src)=([\"'])([^\"']+\.(?:css|js))(?:\?v=[^\"']*)?\2", stamp, page.read_text()))
+          PY
             printf '%s\n' "$SHA" > "$1/revision.txt"
           }
           meta() {

@@ -252,9 +252,19 @@ def check_chain():
     return missing
 
 
+def check_cache_stamps(root=ROOT):
+    """Preview owns cache stamps; source pages must also work from disk."""
+    problems = []
+    for page in sorted((root / "design/specimen").rglob("*.html")):
+        for number, line in enumerate(page.read_text().splitlines(), 1):
+            if re.search(r"[?&](?:amp;)?v=", line):
+                problems.append(f"{page.relative_to(root)}:{number}: remove the hand cache stamp; Preview stamps links")
+    return problems
+
+
 def main():
     failures = check_contrast()
-    broken = check_links() + check_chain() + check_mentions() + check_vague() + check_tags()
+    broken = check_links() + check_chain() + check_mentions() + check_vague() + check_tags() + check_cache_stamps()
     for line in failures:
         print(f"FAIL contrast: {line}")
     for line in broken:

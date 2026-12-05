@@ -406,6 +406,7 @@ private struct SearchResults: View {
                             title: person.name, isFavourite: model.recordingOrder.isFavourite(person: person.name),
                             detail: person.counts())
                     }
+                    .personActions(person.name)
                     .accessibilityIdentifier("search-person")
                     .itemSeparator(first: person.id == people.first?.id, last: person.id == people.last?.id)
                 }

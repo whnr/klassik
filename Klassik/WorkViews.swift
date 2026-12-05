@@ -148,6 +148,71 @@ extension View {
     }
 }
 
+/// The actions of a row that stands for a composer or performer: Favourite only. The owner chose one fixed
+/// action, so the Swipe Actions setting does not change it. A person without a server ID has no action.
+@MainActor struct PersonActions {
+    let name: String
+    let order: RecordingOrder
+
+    var actions: [SwipeAction] { order.artist(named: name) == nil ? [] : [.favourite] }
+
+    func title(of action: SwipeAction) -> String {
+        action == .favourite ? FavouriteAction.title(isSet: order.isFavourite(person: name)) : action.title
+    }
+
+    func run(_ action: SwipeAction) {
+        if action == .favourite { order.toggleAtOnce(person: name) }
+    }
+}
+
+/// Puts the person actions on the leading swipe and in the long-press menu. A grid cell is no list row, so it
+/// takes only the menu.
+private struct PersonRowActions: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let name: String
+    let swipes: Bool
+
+    func body(content: Content) -> some View {
+        let actions = PersonActions(name: name, order: model.recordingOrder)
+        if swipes {
+            content
+                .swipeActions(edge: .leading) {
+                    ForEach(actions.actions) { button($0, in: actions).tint(Palette.swipeFavourite.color) }
+                }
+                .contextMenu { ForEach(actions.actions) { button($0, in: actions) } }
+        } else {
+            content.contextMenu { ForEach(actions.actions) { button($0, in: actions) } }
+        }
+    }
+
+    private func button(_ action: SwipeAction, in actions: PersonActions) -> some View {
+        let isSet = model.recordingOrder.isFavourite(person: name)
+        return Button {
+            actions.run(action)
+        } label: {
+            Label {
+                Text(actions.title(of: action))
+            } icon: {
+                Image(uiImage: FermataShape.icon)
+            }
+        }
+        .accessibilityIdentifier("favourite-action")
+        .accessibilityValue(isSet ? "Favourite" : "Not a favourite")
+        .disabled(model.recordingOrder.isSaving)
+    }
+}
+
+extension View {
+    /// `name` is nil for a row that stands for no person; such a row keeps no actions.
+    @ViewBuilder func personActions(_ name: String?, swipes: Bool = true) -> some View {
+        if let name {
+            modifier(PersonRowActions(name: name, swipes: swipes))
+        } else {
+            self
+        }
+    }
+}
+
 extension RecordingOrder {
     /// A favourite changes its mark and its place in the list at once, with no animation. The server call follows.
     func toggleAtOnce(_ recording: WorkIndex.Recording, of work: WorkIndex.Work) {

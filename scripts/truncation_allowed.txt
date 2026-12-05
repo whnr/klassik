@@ -6,3 +6,4 @@ Klassik/ChronologyView.swift: .truncationMode(.tail)  # A work title is a tag; i
 Klassik/ComposerPage.swift: .lineLimit(1)  # A genre chip shows a tag.
 Klassik/SearchFilterSheet.swift: .lineLimit(1)  # A chip shows a tag name, and the or switch shows two glyphs.
 Klassik/LibraryView.swift: .lineLimit(Layout.libraryNameLines)  # A card shows a composer, performer, work or album name as tagged, in three lines.
+Klassik/LibraryView.swift: .lineLimit(1)  # The fact under a card is one line, as .lib-fact: a name, a count or a kind. A second line breaks inside a word.

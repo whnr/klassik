@@ -1,12 +1,12 @@
 Klassik 0.27.0
 
-- Composers has a new page with find, filters, three sort orders and three forms.
-- Work and album results in Search have swipe actions and a long-press menu.
-- Composer and performer rows gain a Favourite swipe and long-press menu.
-- A long name under a Library picture stays on one line.
-- Export or import a recording's listening notes; Settings exports and restores a backup.
-- Long names break with hyphens, and Settings explanations sit below their controls.
-- Small portraits use small copies, so faces appear sooner.
-- A cleared cover returns on every recording that shares it.
-- The player stays responsive when you tap Next or Stop.
-- With the keyboard open, the note controls in the player respond.
+- Composers has a new page with filters, sorting and forms.
+- Search works and albums gain swipe actions and menus.
+- Composer and performer rows gain Favourite.
+- Library card facts stay on one line.
+- Export listening notes, or back up everything in Settings.
+- Long names hyphenate; Settings help sits below controls.
+- Small portraits appear sooner.
+- Cleared covers return on shared recordings.
+- Next and Stop stay responsive.
+- Note controls work with the keyboard open.

@@ -155,9 +155,10 @@ extension View {
     let order: RecordingOrder
 
     var actions: [SwipeAction] { order.artist(named: name) == nil ? [] : [.favourite] }
+    var isSet: Bool { order.isFavourite(person: name) }
 
     func title(of action: SwipeAction) -> String {
-        action == .favourite ? FavouriteAction.title(isSet: order.isFavourite(person: name)) : action.title
+        action == .favourite ? FavouriteAction.title(isSet: isSet) : action.title
     }
 
     func run(_ action: SwipeAction) {
@@ -186,8 +187,7 @@ private struct PersonRowActions: ViewModifier {
     }
 
     private func button(_ action: SwipeAction, in actions: PersonActions) -> some View {
-        let isSet = model.recordingOrder.isFavourite(person: name)
-        return Button {
+        Button {
             actions.run(action)
         } label: {
             Label {
@@ -197,7 +197,7 @@ private struct PersonRowActions: ViewModifier {
             }
         }
         .accessibilityIdentifier("favourite-action")
-        .accessibilityValue(isSet ? "Favourite" : "Not a favourite")
+        .accessibilityValue(actions.isSet ? "Favourite" : "Not a favourite")
         .disabled(model.recordingOrder.isSaving)
     }
 }

@@ -2,7 +2,8 @@
    field and the term list. The parts sit in the shared sheet frame. */
 
 /* The conditions read as one paragraph. A chip is inline text, so it breaks across lines like text:
-   the ends are square at a break and round at the real start and end of the chip.
+   the ends are square at a break and round at the real start and end of the chip. Every end pads the text by
+   the same amount, so a continued line lines up with the round ends of the chips that start lines.
    The chips are drawn by hand (TextKit in the app), because no system component breaks a chip like text.
    For VoiceOver a split chip and its x are one button: each chip is one element with role="button" and
    one label that names the term and "remove". A native button cannot break across lines. */
@@ -16,7 +17,7 @@
 }
 .cond .tchip {
   display: inline;
-  padding: var(--space-xs) var(--space-s) var(--space-xs) var(--space-m);
+  padding: var(--space-xs) 0;
   border-radius: var(--radius-full);
   background: var(--color-fill-quiet);
   color: var(--color-text-primary);
@@ -24,6 +25,13 @@
   box-decoration-break: slice;
   overflow-wrap: anywhere;
   cursor: pointer;
+}
+/* The inner span repeats its padding on each line, so a break pads the text; the chip around it rounds only
+   its real ends. */
+.cond .tchip .in {
+  padding: 0 var(--space-s) 0 var(--space-m);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 .cond .tchip .x {
   margin-left: var(--space-xs);

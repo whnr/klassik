@@ -72,6 +72,12 @@ struct ChipSegment: Equatable {
     var roundsStart: Bool
     var roundsEnd: Bool
 
+    /// The fill behind the segment's text. A break pads the text as much as a round end does, so a continued line
+    /// lines up with the round ends of the chips that start lines.
+    func fill(around text: CGRect, leading: CGFloat, trailing: CGFloat) -> CGRect {
+        CGRect(x: text.minX - leading, y: text.minY, width: text.width + leading + trailing, height: text.height)
+    }
+
     /// The segments of `chip`, one for each line that it touches. `lines` are the character ranges of the lines.
     static func split(_ chip: NSRange, lines: [NSRange]) -> [ChipSegment] {
         lines.compactMap { line in

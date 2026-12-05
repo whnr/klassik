@@ -268,9 +268,10 @@ enum Layout {
     /// The chip of a term. It breaks across lines like text: square ends at a break, round at its real ends.
     /// css: filters.css .cond .tchip | padding-top
     static let chipPaddingVertical = Space.xs.points
-    /// css: filters.css .cond .tchip | padding-left
+    /// Every end of the chip pads its text, at a break too.
+    /// css: filters.css .cond .tchip .in | padding-left
     static let chipPaddingLeading = Space.m.points
-    /// css: filters.css .cond .tchip | padding-right
+    /// css: filters.css .cond .tchip .in | padding-right
     static let chipPaddingTrailing = Space.s.points
     /// css: filters.css .cond .tchip | border-top-left-radius
     static let chipCorner = Radius.full

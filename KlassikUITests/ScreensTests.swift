@@ -706,7 +706,7 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(plus.waitUntilExists(timeout: 5))
         // The frame of a chip spans every line it is on; the "+ or" button stays on one line.
         XCTAssertGreaterThan(chip.frame.height, plus.frame.height * 1.5, "The Bach chip does not break")
-        snap(app, "19k-search-filter-chip-broken")
+        snap(app, "19v-search-filter-chip-broken")
     }
 
     /// A modal sheet dims its page without exposing controls behind the sheet. It has Done and no Back, and

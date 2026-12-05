@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Klassik specimen</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=53" />
-    <link rel="stylesheet" href="specimen.css?v=53" />
-    <script src="specimen.js?v=54"></script>
+    <link rel="stylesheet" href="../tokens.css?v=caf752386f404d226375298eb66fa84023bf0408" />
+    <link rel="stylesheet" href="specimen.css?v=caf752386f404d226375298eb66fa84023bf0408" />
+    <script src="specimen.js?v=caf752386f404d226375298eb66fa84023bf0408"></script>
   </head>
   <body>
     <!--
@@ -66,6 +66,14 @@
               }),
               row("Performers", "The list page with tagged roles", "list.html", {
                 kind: "performers",
+                back: "Library",
+              }),
+              row("Genres", "Plain value lines A to Z; a genre opens its results", "values.html", {
+                kind: "genres",
+                back: "Library",
+              }),
+              row("Roles", "The roles, with subRoles under Performers", "values.html", {
+                kind: "roles",
                 back: "Library",
               }),
               row("Search", "Works, names and albums; filters on demand", "search.html", { back: "Library" }),

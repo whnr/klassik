@@ -17,6 +17,11 @@ struct TrackStoreTests {
         var failing: Set<String> = []
     }
 
+    @MainActor private final class Connection {
+        var connected = false
+        var release: CheckedContinuation<Void, Never>?
+    }
+
     func makeStore(_ requests: Requests = Requests(), limit: Int64? = nil) throws -> TrackStore {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         if let limit { defaults.set(limit, forKey: "store.cacheLimit") }
@@ -554,12 +559,12 @@ struct TrackStoreTests {
 
     @Test func networkReturnResumesADownloadThatLostItsConnection() async throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
-        var connected = false
+        let connection = Connection()
         let store = TrackStore(
             cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
             defaults: defaults,
             fetch: { _, _ in
-                guard connected else { throw URLError(.notConnectedToInternet) }
+                guard connection.connected else { throw URLError(.notConnectedToInternet) }
                 let file = root.appending(path: "incoming")
                 try Data(count: 10).write(to: file)
                 return file
@@ -569,7 +574,7 @@ struct TrackStoreTests {
         for _ in 0..<500 where store.isRunning { try await Task.sleep(for: .milliseconds(10)) }
         #expect(!store.isDownloaded(work))
         #expect(store.progress[work.id] == 0)
-        connected = true
+        connection.connected = true
         store.networkPathChanged()
         store.resumeDownloads(client: client)
         await settle(store)
@@ -580,14 +585,13 @@ struct TrackStoreTests {
     @Test(arguments: [false, true])
     func networkReturnDuringDownloadCleanupHonoursCancellation(cancelled: Bool) async throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
-        var connected = false
-        var release: CheckedContinuation<Void, Never>?
+        let connection = Connection()
         let store = TrackStore(
             cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
             defaults: defaults,
             fetch: { _, _ in
-                if !connected {
-                    await withCheckedContinuation { release = $0 }
+                if !connection.connected {
+                    await withCheckedContinuation { connection.release = $0 }
                     throw URLError(.notConnectedToInternet)
                 }
                 let file = root.appending(path: "incoming")
@@ -596,9 +600,9 @@ struct TrackStoreTests {
             })
         let work = recording("r1", ["a"])
         store.download(work, title: "Work", client: client)
-        for _ in 0..<500 where release == nil { try await Task.sleep(for: .milliseconds(10)) }
-        let continuation = try #require(release)
-        connected = true
+        for _ in 0..<500 where connection.release == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let continuation = try #require(connection.release)
+        connection.connected = true
         store.networkPathChanged()
         store.resumeDownloads(client: client)
         if cancelled { store.cancelDownload(work.id) }

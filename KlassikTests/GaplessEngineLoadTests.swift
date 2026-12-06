@@ -53,7 +53,7 @@ struct GaplessEngineLoadTests {
         let engine = GaplessEngine(manualRendering: true, fadeSeconds: 0, watchesStarvation: false)
         engine.onEvent = { recorder.events.append($0) }
         defer { engine.discard() }
-        engine.load([PlaybackTrack(id: "0", duration: 0.1, suffix: "wav")], from: 0, offset: 0) { _ in .file(file) }
+        engine.load([PlaybackTrack(id: "0", duration: 1, suffix: "wav")], from: 0, offset: 0) { _ in .file(file) }
         engine.pause()
         for _ in 0..<300 where engine.sourceSampleRate == nil { try await Task.sleep(for: .milliseconds(10)) }
         try await Task.sleep(for: .milliseconds(100))

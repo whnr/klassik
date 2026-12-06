@@ -1,4 +1,5 @@
 import Foundation
+import MediaPlayer
 
 @testable import Klassik
 @testable import KlassikEngine
@@ -186,4 +187,12 @@ final class FakeEngine: PlaybackEngine {
     func report(_ event: PlaybackEngineEvent) {
         onEvent?(event)
     }
+}
+
+/// Keeps what the session last told the system players.
+@MainActor
+final class RecordingNowPlaying: NowPlayingCenter {
+    var nowPlayingInfo: [String: Any]?
+    var playbackState = MPNowPlayingPlaybackState.unknown
+    var rate: Double? { nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] as? Double }
 }

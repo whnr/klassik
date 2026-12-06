@@ -160,7 +160,7 @@ final class PlaybackSession {
             }
             history?.retryScrobbles()
             nowPlayingArtwork = nil
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            nowPlaying.nowPlayingInfo = nil
         }
     }
 
@@ -224,6 +224,7 @@ final class PlaybackSession {
     let engine: any PlaybackEngine
     private let store: TrackStore
     private let defaults: UserDefaults
+    private let nowPlaying: any NowPlayingCenter
     /// Replaces the leveling setting as the source of the volume change. Nil keeps the setting.
     private let gainStage: (any GainStage)?
     nonisolated static let levelingKey = "player.volumeLeveling"
@@ -232,11 +233,12 @@ final class PlaybackSession {
 
     init(
         engine: any PlaybackEngine, store: TrackStore, defaults: UserDefaults = .standard,
-        gainStage: (any GainStage)? = nil
+        gainStage: (any GainStage)? = nil, nowPlaying: any NowPlayingCenter = MPNowPlayingInfoCenter.default()
     ) {
         self.engine = engine
         self.store = store
         self.defaults = defaults
+        self.nowPlaying = nowPlaying
         self.gainStage = gainStage
         scrobblesEnabled = defaults.object(forKey: Self.scrobblesKey) as? Bool ?? true
         leveling = defaults.string(forKey: Self.levelingKey).flatMap(VolumeLeveling.init) ?? .work
@@ -455,7 +457,7 @@ final class PlaybackSession {
         // Stop cancels all automatic preparation (ADR 0060).
         prepareAhead()
         nowPlayingArtwork = nil
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        nowPlaying.nowPlayingInfo = nil
     }
 
     /// The system may call from any thread. The command moves to the main actor, where the state lives.
@@ -903,7 +905,7 @@ final class PlaybackSession {
             nowPlayingArtwork = nil
             loadArtwork(for: song)
         }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        nowPlaying.nowPlayingInfo = info
     }
 
     /// The kept cover of the playing song changed, for example after it arrived from the server. The shown

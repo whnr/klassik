@@ -1,0 +1,186 @@
+.list-page .scroll {
+  padding-bottom: max(var(--bottom-space, 180px), var(--list-keyboard, 0px));
+}
+.list-page .fieldrow {
+  position: static;
+  padding: 0;
+  margin: var(--space-m) 0 var(--space-s);
+  background: transparent;
+}
+.list-page .conditions {
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+.list-page .face {
+  width: var(--size-coverRow);
+  height: var(--size-coverRow);
+  border-radius: var(--radius-full);
+  object-fit: cover;
+  object-position: 50% 20%;
+  background: var(--color-fill-quiet);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.list-page .row .main {
+  overflow-wrap: anywhere;
+}
+.list-page .empty {
+  padding: var(--space-xl) var(--pad-right) var(--space-xl) var(--pad-left);
+}
+.list-page [hidden] {
+  display: none !important;
+}
+
+.list-page img.face {
+  display: block;
+}
+
+/* Initials belong to the picture, so they keep its size at every text size. */
+.list-page span.face {
+  font-size: calc(var(--size-coverRow) / 3);
+}
+
+.list-page .t-body .fermata {
+  margin-left: var(--space-inGroup);
+}
+
+/* The summary and first result form one group; later sections keep their section spacing. */
+.list-page .page-head {
+  padding-bottom: 0;
+}
+.list-page .page-head + div > .section:first-child {
+  margin-top: var(--space-betweenGroups);
+}
+/* The reset link follows the link rule of the frame: colour only, an underline under Increase Contrast. */
+.list-page .conditions button {
+  display: inline;
+  color: var(--color-tint);
+}
+:root[data-contrast="high"] .list-page .conditions button {
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+  text-underline-offset: 0.2em;
+}
+/* Value lines of Genres and Roles: a subRole stands under Performers, indented, and its hairline starts at its
+   text. The first subRole follows Performers without a hairline, so the group reads as one. */
+.list-page .row.value.sub {
+  padding-left: var(--space-xxl);
+}
+.list-page .section .row.value.sub::before {
+  left: var(--space-xxl);
+}
+.list-page .section .row.value:not(.sub) + .row.value.sub::before {
+  content: none;
+}
+
+.list-page .favorite-group + .favorite-group {
+  margin-top: var(--space-betweenGroups);
+}
+.list-page .section .favorite-group .favorite-work {
+  padding-left: calc(var(--size-coverRow) + var(--space-m));
+}
+/* Composer and works read as one group, so a hairline only separates works and starts at their text. */
+.list-page .section .favorite-group .favorite-work::before {
+  left: calc(var(--size-coverRow) + var(--space-m));
+}
+.list-page .section .favorite-group .row:first-child + .favorite-work::before {
+  content: none;
+}
+.list-page .favorite-recording {
+  display: block;
+  color: var(--color-text-secondary);
+}
+
+.list-page .favorite-recording .fermata {
+  margin-left: var(--space-inGroup);
+}
+
+/* Inline controls must clear the timeline touch area, as the pinned Search row does. */
+:root.has-timeline:not([data-side="left"]) .list-page .fieldrow {
+  padding-right: max(0px, calc(var(--size-hitTarget) - var(--pad-right)));
+}
+:root.has-timeline[data-side="left"] .list-page .fieldrow {
+  padding-left: max(0px, calc(var(--size-hitTarget) - var(--pad-left)));
+}
+
+/* Compact list: the name and the count, without picture or facts. When both do not fit, the count wraps under the
+   name and stays at the trailing edge. */
+.list-page .row.compact .main {
+  align-items: baseline;
+  column-gap: var(--space-m);
+  display: flex;
+  flex-wrap: wrap;
+}
+.list-page .row.compact .name {
+  flex: 1 1 60%;
+}
+.list-page .row.compact .count {
+  margin-left: auto;
+}
+
+/* Columns follow the text size category, not the width. Faces: three across up to xxxLarge, two at AX1 and AX2,
+   one from AX3. Covers: two across up to AX2, one from AX3. A word wider than its column may hyphenate. */
+.list-page .grid {
+  display: grid;
+  gap: var(--space-l) var(--space-m);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.list-page .grid.covers,
+[data-type-size="AX1"] .list-page .grid,
+[data-type-size="AX2"] .list-page .grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+[data-type-size="AX3"] .list-page .grid,
+[data-type-size="AX4"] .list-page .grid,
+[data-type-size="AX5"] .list-page .grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.list-page .cell {
+  align-items: center;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+  text-align: center;
+}
+.list-page .cell .picture {
+  container-type: inline-size;
+  width: 100%;
+}
+.list-page .cell .face {
+  aspect-ratio: 1;
+  height: auto;
+  width: 100%;
+}
+/* Initials scale with the face, never with the text size. */
+.list-page .cell span.face {
+  font-size: 33cqi;
+}
+/* A cover cell reads from the leading edge, as on the Albums tab of a person page. */
+.list-page .cell.cover-cell {
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  text-align: start;
+}
+.list-page .cell .cover {
+  aspect-ratio: 1;
+  border-radius: var(--radius-m);
+  height: auto;
+  width: 100%;
+}
+.list-page .cell .title {
+  margin-top: var(--space-xs);
+}
+.list-page .cell .name,
+.list-page .cell .title {
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+.list-page .cell .fact {
+  overflow-wrap: anywhere;
+}
+.list-page .cell .fermata {
+  margin-left: var(--space-inGroup);
+}

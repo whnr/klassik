@@ -37,7 +37,7 @@ private struct ItemActions: ViewModifier {
                     target.run($0, model: model, navigator: navigator)
                 }
                 // Rows have no fermata of their own to tap, so the favourite stays in their menu.
-                if hasFavourite { Section { favouriteButton(framed: false) } }
+                if hasFavourite { Section { favouriteButton } }
             }
     }
 
@@ -57,50 +57,36 @@ private struct ItemActions: ViewModifier {
     @ViewBuilder private func button(for action: SwipeAction) -> some View {
         switch action {
         case .playNext:
-            Button(action: playNext) {
-                SwipeLabel(title: L("Play Next"), glyph: .symbol("text.line.first.and.arrowtriangle.forward"))
-            }
-            .tint(Palette.swipePlayNext.color)
+            Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { playNext() }
+                .tint(Palette.swipePlayNext.color)
         case .addToQueue:
-            Button(action: addToQueue) {
-                SwipeLabel(title: L("Add to Queue"), glyph: .symbol("text.line.last.and.arrowtriangle.forward"))
-            }
-            .tint(Palette.swipeAddToQueue.color)
+            Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { addToQueue() }
+                .tint(Palette.swipeAddToQueue.color)
         case .download:
             if downloads { downloadButton.tint(Palette.swipeDownload.color) }
         case .favourite:
-            if hasFavourite { favouriteButton(framed: true).tint(Palette.swipeFavourite.color) }
+            if hasFavourite { favouriteButton.tint(Palette.swipeFavourite.color) }
         }
     }
 
     @ViewBuilder private var downloadButton: some View {
         let tracks = model.tracks
         if let download = tracks.downloads.first(where: { $0.id == item.recording.id }) {
-            Button {
-                tracks.remove(download)
-            } label: {
-                SwipeLabel(title: L("Remove Download"), glyph: .symbol("trash"))
-            }
+            Button("Remove Download", systemImage: "trash") { tracks.remove(download) }
         } else if tracks.progress[item.recording.id] != nil {
-            Button {
-                tracks.cancelDownload(item.recording.id)
-            } label: {
-                SwipeLabel(title: L("Cancel Download"), glyph: .symbol("xmark"))
-            }
+            Button("Cancel Download", systemImage: "xmark") { tracks.cancelDownload(item.recording.id) }
         } else {
             // A plain glyph, as the queue actions have: a circled glyph draws as a ring inside the pill.
             let title = tracks.failures[item.recording.id] == nil ? L("Download") : L("Download Again")
-            Button {
+            Button(title, systemImage: "arrow.down") {
                 if let client = model.client {
                     tracks.download(item.recording, title: item.work.title, client: client)
                 }
-            } label: {
-                SwipeLabel(title: title, glyph: .symbol("arrow.down"))
             }
         }
     }
 
-    private func favouriteButton(framed: Bool) -> some View {
+    private var favouriteButton: some View {
         let order = model.recordingOrder
         let isSet: Bool
         if let albumID {
@@ -119,7 +105,11 @@ private struct ItemActions: ViewModifier {
                 order.toggleAtOnce(item.recording, of: item.work)
             }
         } label: {
-            SwipeLabel(title: FavouriteAction.title(isSet: isSet), glyph: .fermata, framed: framed)
+            Label {
+                Text(FavouriteAction.title(isSet: isSet))
+            } icon: {
+                Image(uiImage: FermataShape.icon)
+            }
         }
         .accessibilityIdentifier("favourite-action")
         .accessibilityValue(isSet ? "Favourite" : "Not a favourite")
@@ -188,21 +178,23 @@ private struct PersonRowActions: ViewModifier {
         if swipes {
             content
                 .swipeActions(edge: .leading) {
-                    ForEach(actions.actions) {
-                        button($0, in: actions, framed: true).tint(Palette.swipeFavourite.color)
-                    }
+                    ForEach(actions.actions) { button($0, in: actions).tint(Palette.swipeFavourite.color) }
                 }
-                .contextMenu { ForEach(actions.actions) { button($0, in: actions, framed: false) } }
+                .contextMenu { ForEach(actions.actions) { button($0, in: actions) } }
         } else {
-            content.contextMenu { ForEach(actions.actions) { button($0, in: actions, framed: false) } }
+            content.contextMenu { ForEach(actions.actions) { button($0, in: actions) } }
         }
     }
 
-    private func button(_ action: SwipeAction, in actions: PersonActions, framed: Bool) -> some View {
+    private func button(_ action: SwipeAction, in actions: PersonActions) -> some View {
         Button {
             actions.run(action)
         } label: {
-            SwipeLabel(title: actions.title(of: action), glyph: .fermata, framed: framed)
+            Label {
+                Text(actions.title(of: action))
+            } icon: {
+                Image(uiImage: FermataShape.icon)
+            }
         }
         .accessibilityIdentifier("favourite-action")
         .accessibilityValue(actions.isSet ? "Favourite" : "Not a favourite")

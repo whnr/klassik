@@ -1230,6 +1230,10 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(single.waitUntilExists(timeout: 30), "Mendelssohn shows no single dated work")
         XCTAssertTrue(single.label.contains("Violin Concerto"), single.label)
         expectWorkActions(on: single, in: app, "02i-chronology-work-actions")
+        // A sideways swipe over the row scrubs the chart: the row shows no swipe actions.
+        single.swipeLeft()
+        XCTAssertFalse(
+            app.buttons["Play Next"].firstMatch.waitUntilExists(timeout: 2), "A single work shows swipe actions")
     }
 
     @MainActor

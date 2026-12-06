@@ -521,6 +521,14 @@ extension WorkIndex {
         composers.lazy.flatMap(\.works).first { $0.id == id }
     }
 
+    /// The work that sounds while `song` of `item` plays. A whole album can hold works of several composers, and
+    /// its own work names only the composer of its first track, so the track decides.
+    func work(playing item: QueueItem?, song: Song?) -> Work? {
+        guard let item else { return nil }
+        guard item.recording.isAlbum, let song else { return item.work }
+        return work(Self.workKey(song)) ?? item.work
+    }
+
     func performer(named name: String) -> Performer? {
         performers.first { $0.id == name }
     }

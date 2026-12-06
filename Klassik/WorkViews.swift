@@ -16,18 +16,29 @@ private struct ItemActions: ViewModifier {
     let favourite: Bool
     let favouriteWork: Bool
     let favouriteAlbum: Bool
+    /// False where a sideways drag means something else: the row keeps only the long-press menu.
+    let swipes: Bool
 
     private var hasFavourite: Bool { favourite || favouriteWork || favouriteAlbum }
     private var albumID: String? { favouriteAlbum ? item.recording.songs.first?.albumId : nil }
 
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
+        if swipes {
+            menu(
+                content
+                    .swipeActions(edge: .trailing) {
+                        ForEach(SwipeSettings.actions(model.swipes.trailing)) { button(for: $0) }
+                    }
+                    .swipeActions(edge: .leading) {
+                        ForEach(SwipeSettings.actions(model.swipes.leading)) { button(for: $0) }
+                    })
+        } else {
+            menu(content)
+        }
+    }
+
+    private func menu(_ content: some View) -> some View {
         content
-            .swipeActions(edge: .trailing) {
-                ForEach(SwipeSettings.actions(model.swipes.trailing)) { button(for: $0) }
-            }
-            .swipeActions(edge: .leading) {
-                ForEach(SwipeSettings.actions(model.swipes.leading)) { button(for: $0) }
-            }
             .contextMenu {
                 let target = PageMenuTarget(kind: kind, item: item, album: album)
                 let player = model.playback
@@ -128,23 +139,23 @@ private struct ItemActions: ViewModifier {
 extension View {
     @ViewBuilder func itemActions(
         _ item: QueueItem?, downloads: Bool = false, favourite: Bool = false, favouriteWork: Bool = false,
-        favouriteAlbum: Bool = false
+        favouriteAlbum: Bool = false, swipes: Bool = true
     ) -> some View {
         if let item {
             modifier(
                 ItemActions(
                     item: item, downloads: downloads, favourite: favourite, favouriteWork: favouriteWork,
-                    favouriteAlbum: favouriteAlbum))
+                    favouriteAlbum: favouriteAlbum, swipes: swipes))
         } else {
             self
         }
     }
 
     /// The actions of a row that stands for one work. The queue actions take its reference recording.
-    func workActions(_ work: WorkIndex.Work?, order: RecordingOrder) -> some View {
+    func workActions(_ work: WorkIndex.Work?, order: RecordingOrder, swipes: Bool = true) -> some View {
         itemActions(
             work.flatMap { work in order.reference(of: work).map { QueueItem(work: work, recording: $0) } },
-            favourite: true, favouriteWork: true)
+            favourite: true, favouriteWork: true, swipes: swipes)
     }
 }
 

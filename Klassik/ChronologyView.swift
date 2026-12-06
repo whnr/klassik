@@ -17,6 +17,7 @@ struct ChronologyView: View {
             index: model.library.index, facts: { people.facts(ofComposer: $0) },
             year: { enrichment.composed($0)?.span.start })
         let focus = position.level == .composer ? chronology.composer(named: position.composer) : nil
+        let playing = model.playingWork
         let insets = Layout.sideInsets(timelineOnLeft: model.showsTimeline ? side == .left : nil)
         VStack(alignment: .leading, spacing: 0) {
             ChronologyHead(chronology: chronology, focus: focus)
@@ -26,7 +27,7 @@ struct ChronologyView: View {
                 .frame(minHeight: Layout.chronologyHeadHeight, alignment: .topLeading)
             GeometryReader { proxy in
                 ChronologyChart(
-                    chronology: chronology, focus: focus, playing: model.playback.work,
+                    chronology: chronology, focus: focus, playing: playing,
                     lastOpened: model.chronology.lastOpened, size: proxy.size, move: move, list: list
                 )
             }
@@ -67,11 +68,11 @@ struct ChronologyView: View {
         }
         .onChange(of: navigator.selection, initial: true) { _, place in
             guard place == .chronology else { return }
-            position = model.chronology.open(chronology, playing: model.playback.work)
+            position = model.chronology.open(chronology, playing: model.playingWork)
         }
         .onChange(of: chronology.composers.map(\.name)) {
             if navigator.selection == .chronology {
-                position = model.chronology.open(chronology, playing: model.playback.work)
+                position = model.chronology.open(chronology, playing: model.playingWork)
                 return
             }
             // A sync or a lookup can take the composer off the chart.
@@ -233,6 +234,8 @@ private struct ChronologyChart: View {
         var kind: Kind
         var center: CGPoint
         var size: CGSize
+        /// A higher layer draws over a lower one. Bands, labels and ticks lie under every line.
+        var layer: Double = 0
     }
 
     var body: some View {
@@ -244,6 +247,7 @@ private struct ChronologyChart: View {
                 view(of: mark)
                     .frame(width: mark.size.width, height: mark.size.height)
                     .position(mark.center)
+                    .zIndex(mark.layer)
             }
             if let focus, let scale {
                 let left = Chart.rowsX(width: size.width)
@@ -251,6 +255,7 @@ private struct ChronologyChart: View {
                     ChronologyRow(row: row, marked: row.works.contains { $0.id == playing?.id }) { open(row) }
                         .frame(width: max(0, size.width - left), height: rowHeight, alignment: .leading)
                         .position(x: left + (size.width - left) / 2, y: row.y)
+                        .zIndex(ChronologyInk.top + 1)
                 }
             }
         }
@@ -300,14 +305,11 @@ private struct ChronologyChart: View {
         }
     }
 
-    /// The width and colour of a line: picked by a scrub, playing (accent), focus or last opened (ink), or plain.
-    private func lineStyle(_ composer: Chronology.Composer, picked: String?) -> (width: CGFloat, colour: Palette) {
-        if composer.name == picked { return (Layout.linePicked, .textPrimary) }
-        if composer.name == playing?.composer { return (Layout.linePlaying, .tint) }
-        if composer.name == focus?.name || (focus == nil && composer.name == lastOpened) {
-            return (Layout.lineMarked, .textPrimary)
-        }
-        return (Layout.line, .textTertiary)
+    /// The focus composer, or in the overview the composer last opened.
+    private var selected: String? { focus?.name ?? lastOpened }
+
+    private func ink(_ composer: Chronology.Composer, picked: String?) -> ChronologyInk {
+        ChronologyInk(composer: composer.name, playing: playing?.composer, picked: picked, selected: selected)
     }
 
     // MARK: Marks
@@ -315,16 +317,16 @@ private struct ChronologyChart: View {
     private func marks(lanes: [Lane], picked: String?, scale: Chronology.Scale?) -> [Mark] {
         var marks: [Mark] = []
         func line(_ key: String, _ lane: Lane, from top: CGFloat, to bottom: CGFloat, dim: Bool, picked: String?) {
-            let style = lineStyle(lane.composer, picked: picked)
+            let ink = ink(lane.composer, picked: picked)
             let isFocus = lane.composer == focus
             marks.append(
                 Mark(
                     id: key + lane.composer.name,
                     kind: .line(
-                        style.colour, dim: dim && lane.composer.name != picked,
-                        composer: isFocus ? nil : lane.composer.name),
+                        ink.line.colour, dim: dim && !ink.picked, composer: isFocus ? nil : lane.composer.name),
                     center: CGPoint(x: lane.x, y: (top + bottom) / 2),
-                    size: CGSize(width: style.width, height: max(style.width, bottom - top))))
+                    size: CGSize(width: ink.line.width, height: max(ink.line.width, bottom - top)),
+                    layer: ink.layer))
         }
         guard let focus, let scale else {
             guard let years = chronology.overviewYears else { return [] }
@@ -369,26 +371,22 @@ private struct ChronologyChart: View {
                     index == 0 ? "line:" : "linea:", lane, from: scale.y(segment.from), to: scale.y(segment.to),
                     dim: segment.dim, picked: picked)
             }
-            let isFocus = lane.composer == focus
-            let plays = lane.composer.name == playing?.composer
+            let ink = ink(lane.composer, picked: picked)
             for work in lane.composer.dated {
                 let kind: Mark.Kind
                 let width: CGFloat
                 if work.id == playing?.id {
                     kind = .dot(.backgroundGrouped, ring: .tint, ringWidth: Layout.dotMarkedRing)
                     width = Layout.dotMarked
-                } else if isFocus {
-                    kind = .dot(plays ? .tint : .textPrimary, ring: nil, ringWidth: Layout.dotFocusRing)
-                    width = Layout.dotFocus
                 } else {
-                    kind = .dot(plays ? .tint : .textTertiary, ring: nil, ringWidth: 0)
-                    width = Layout.dot
+                    kind = .dot(ink.dot.colour, ring: nil, ringWidth: ink.dot.ring)
+                    width = ink.dot.width
                 }
                 marks.append(
                     Mark(
                         id: "dot:" + work.id, kind: kind,
                         center: CGPoint(x: lane.x, y: scale.y(work.year ?? focus.born)),
-                        size: CGSize(width: width, height: width)))
+                        size: CGSize(width: width, height: width), layer: ink.layer))
             }
         }
         return marks
@@ -525,7 +523,8 @@ private struct ChronologyRow: View {
             .contentShape(.rect(cornerRadius: Layout.workRowCorner))
         }
         .buttonStyle(ChronologyRowPress())
-        .workActions(row.opensList ? nil : row.works.first, order: model.recordingOrder)
+        // A sideways swipe over the chart scrubs, so the row takes only the long-press menu.
+        .workActions(row.opensList ? nil : row.works.first, order: model.recordingOrder, swipes: false)
         .accessibilityLabel("\(row.years), \(row.title)")
         .accessibilityAddTraits(marked ? .isSelected : [])
         .accessibilityIdentifier(row.opensList ? "chronology-works" : "chronology-work")
@@ -539,5 +538,37 @@ private struct ChronologyRowPress: ButtonStyle {
             .background(
                 configuration.isPressed ? Palette.fillQuiet.color : .clear,
                 in: .rect(cornerRadius: Layout.workRowCorner))
+    }
+}
+
+/// How the chart draws one composer: the layer, the line and the dots. The playing composer lies on top, then the
+/// selected one, then the others. A scrub selects the composer under the finger, who keeps the accent while playing.
+struct ChronologyInk {
+    /// The highest layer.
+    static let top: Double = 3
+
+    var plays: Bool
+    var picked: Bool
+    /// In focus, or in the overview the composer last opened.
+    var selected: Bool
+
+    init(composer: String, playing: String?, picked: String?, selected: String?) {
+        plays = composer == playing
+        self.picked = composer == picked
+        self.selected = composer == selected
+    }
+
+    var layer: Double { plays ? Self.top : picked ? 2 : selected ? 1 : 0 }
+
+    var line: (width: CGFloat, colour: Palette) {
+        let width =
+            picked ? Layout.linePicked : plays ? Layout.linePlaying : selected ? Layout.lineMarked : Layout.line
+        return (width, plays ? .tint : picked || selected ? .textPrimary : .textTertiary)
+    }
+
+    /// A dot of a work that does not play. A selected composer's dots sit on a ring of the ground.
+    var dot: (width: CGFloat, colour: Palette, ring: CGFloat) {
+        guard picked || selected else { return (Layout.dot, plays ? .tint : .textTertiary, 0) }
+        return (Layout.dotFocus, plays ? .tint : .textPrimary, Layout.dotFocusRing)
     }
 }

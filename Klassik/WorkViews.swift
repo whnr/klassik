@@ -610,8 +610,6 @@ struct RecordingView: View {
     @State private var spell = QuietSpell()
     /// The note that the listener writes in the playing row. It stays while the listener scrubs.
     @State private var draft: NoteDraft?
-    /// Counts the asks to show the open note above the keyboard.
-    @State private var reveals = 0
     /// The notes that the listener deleted on this page, until their Undo runs out.
     @State private var removed = RemovedNotes()
     /// Where the notes of each row live, by track position.
@@ -688,18 +686,6 @@ struct RecordingView: View {
             }
             .onChange(of: model.isScrubbing) { _, scrubbing in spell.hold(scrubbing) }
             .onChange(of: draft != nil) { _, writing in spell.writing(writing) }
-            // The buttons of the open note stay on top of the keyboard: the row ends at its top edge.
-            .onChange(of: reveals) {
-                guard let draft else { return }
-                // The row of the open note: the note that it edits, or the row that adds a note.
-                withAnimation(Motion.glide.animation(reduceMotion: reduceMotion)) {
-                    if let note = draft.editing {
-                        proxy.scrollTo(note, anchor: .bottom)
-                    } else {
-                        proxy.scrollTo(NoteEditor.rowID(draft.row), anchor: .bottom)
-                    }
-                }
-            }
             // A deleted note offers Undo for a few seconds.
             .task(id: removed.deletes) {
                 guard removed.latest != nil else { return }
@@ -1039,7 +1025,6 @@ struct RecordingView: View {
                     draft: $draft,
                     elapsed: elapsed,
                     save: { model.notes.save($0, at: place) },
-                    reveal: revealDraft,
                     touching: { spell.touchingNote($0) },
                     jump: { plays in jump(to: note, row: index, plays: plays) },
                     delete: {
@@ -1055,18 +1040,14 @@ struct RecordingView: View {
             if adds {
                 NoteEditor(
                     draft: $draft,
-                    row: index, place: place, elapsed: elapsed, rule: !last, reveal: revealDraft
+                    row: index, place: place, elapsed: elapsed, rule: !last
                 )
                 .pageEdges(top: Layout.noteRowPadding, bottom: Layout.rowPadding)
-                .id(NoteEditor.rowID(index))
                 .playingRow(isCurrent)
                 .itemSeparator(first: true, last: true)
             }
         }
     }
-
-    /// Asks the list to show the whole open note above the keyboard.
-    private func revealDraft() { reveals += 1 }
 
     /// The playing time of the playing movement.
     private func elapsed() -> Double { model.playback.progress?.elapsed ?? model.playback.position }
@@ -1328,7 +1309,6 @@ private struct NoteRow: View {
     @Binding var draft: NoteDraft?
     let elapsed: () -> Double
     let save: (NoteDraft) -> Bool
-    let reveal: () -> Void
     let touching: (Bool) -> Void
     let jump: (Bool) -> Void
     let delete: () -> Void
@@ -1337,7 +1317,7 @@ private struct NoteRow: View {
     var body: some View {
         if let current = draft, current.row == row, current.editing == note.id {
             // A container keeps the identifiers of its controls inside the row's identifier.
-            NoteDraftForm(draft: $draft, canMark: canMark, elapsed: elapsed, save: save, reveal: reveal)
+            NoteDraftForm(draft: $draft, canMark: canMark, elapsed: elapsed, save: save)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("note-editor")
         } else {
@@ -1427,11 +1407,7 @@ private struct NoteEditor: View {
     let elapsed: () -> Double
     /// The row ends with a hairline above the next movement.
     let rule: Bool
-    let reveal: () -> Void
     @Environment(AppModel.self) private var model
-
-    /// The list identity of the row that adds a note to a movement.
-    static func rowID(_ row: Int) -> String { "add-note-\(row)" }
 
     var body: some View {
         // A container keeps the identifiers of its controls inside the row's identifier.
@@ -1449,8 +1425,7 @@ private struct NoteEditor: View {
     @ViewBuilder private var editor: some View {
         if let current = draft, current.row == row, current.editing == nil {
             NoteDraftForm(
-                draft: $draft, canMark: true, elapsed: elapsed, save: { model.notes.save($0, at: place) },
-                reveal: reveal)
+                draft: $draft, canMark: true, elapsed: elapsed, save: { model.notes.save($0, at: place) })
         } else {
             Button("Add a note here") { draft = NoteDraft(row: row, at: elapsed()) }
                 .typeStyle(Layout.noteText)
@@ -1472,8 +1447,6 @@ private struct NoteDraftForm: View {
     let elapsed: () -> Double
     /// Keeps the draft. False when the device file refused it, and the draft stays open.
     let save: (NoteDraft) -> Bool
-    /// Scrolls the whole form, its buttons included, to the top of the keyboard.
-    let reveal: () -> Void
     @FocusState private var isWriting: Bool
     @ScaledMetric(space: .xs) private var lineGap: CGFloat
     @ScaledMetric(space: .s) private var gap: CGFloat
@@ -1493,7 +1466,7 @@ private struct NoteDraftForm: View {
                         .foregroundStyle(Palette.textPrimary)
                         .tint(Palette.tint)
                         .focused($isWriting)
-                        .background(KeyboardOnOpen())
+                        .background(NoteKeyboard())
                         .submitLabel(.done)
                         .onSubmit(commit)
                         .overlay(alignment: .bottom) {
@@ -1518,16 +1491,6 @@ private struct NoteDraftForm: View {
                         .typeStyle(.footnote)
                         .foregroundStyle(Palette.textSecondary)
                 }
-            }
-            // The keyboard covers the lower part of the page; the buttons stay on top of it while the field grows.
-            // The keyboard also grows after it shows, for its suggestion bar, so every change of its frame counts.
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidChangeFrameNotification)) { _ in
-                reveal()
-            }
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-            } action: { _ in
-                if isWriting { reveal() }
             }
         }
     }
@@ -1567,37 +1530,93 @@ private struct NoteDraftForm: View {
     }
 }
 
-/// Opens the keyboard on the field of the open note, with no tap on the field. A focus that SwiftUI sets while the
-/// list row turns into the form does not reach the field, so the field asks UIKit once the row is in the window, and
-/// again until it has the keyboard.
-private struct KeyboardOnOpen: UIViewRepresentable {
+/// The keyboard of the open note. It opens with the note, with no tap on the field, and the row of the note, its
+/// buttons included, stays on top of it while the field grows. A focus that SwiftUI sets while the list row turns into
+/// the form does not reach the field, and a SwiftUI scroll to the row ends behind the keyboard, so both use UIKit.
+private struct NoteKeyboard: UIViewRepresentable {
     func makeUIView(context: Context) -> Probe { Probe() }
     func updateUIView(_ view: Probe, context: Context) {}
 
     final class Probe: UIView {
-        /// How often the field asks for the keyboard, and the pause between two asks.
+        /// How often the field asks for the keyboard, and the pause between two asks. The pause also lets the row
+        /// take its new height before it moves.
         private static let tries = 10
         private static let pause = Duration.milliseconds(100)
         private var asked = 0
+        /// The top of the keyboard in window coordinates, while a keyboard shows.
+        private var keyboardTop: CGFloat?
+        private var height: CGFloat = 0
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            isUserInteractionEnabled = false
+            NotificationCenter.default.removeObserver(self)
+            guard window != nil else { return }
+            // The keyboard grows after it shows, for its suggestion bar, so every change of its frame counts.
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardDidChangeFrameNotification,
+                object: nil)
             asked = 0
             ask()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            // The field grows with its lines.
+            guard bounds.height != height else { return }
+            height = bounds.height
+            later { $0.reveal() }
+        }
+
+        @objc private func keyboardChanged(_ notification: Notification) {
+            guard let window, let screen = window.windowScene?.screen,
+                let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+            else { return }
+            let top = window.convert(frame, from: screen.coordinateSpace).minY
+            keyboardTop = top < window.bounds.maxY ? top : nil
+            reveal()
         }
 
         private func ask() {
             guard window != nil, asked < Self.tries else { return }
             asked += 1
-            var up = superview
-            while let view = up, !(view is UICollectionViewCell) { up = view.superview }
-            if let field = up.flatMap(Self.field(in:)), field.isFirstResponder || field.becomeFirstResponder() {
+            if let field = cell.flatMap(Self.field(in:)), field.isFirstResponder || field.becomeFirstResponder() {
                 return
             }
+            later { $0.ask() }
+        }
+
+        /// Moves the list by as much as the keyboard covers of the row, and no more.
+        private func reveal() {
+            guard let top = keyboardTop, let window, let cell, Self.field(in: cell)?.isFirstResponder == true,
+                let list = Self.scrollView(above: cell)
+            else { return }
+            let covered = cell.convert(cell.bounds, to: window).maxY - top
+            guard covered > 0 else { return }
+            let end = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+            let y = min(list.contentOffset.y + covered, end)
+            guard y > list.contentOffset.y else { return }
+            list.setContentOffset(CGPoint(x: list.contentOffset.x, y: y), animated: true)
+        }
+
+        private func later(_ step: @escaping @MainActor (Probe) -> Void) {
             Task { [weak self] in
                 try? await Task.sleep(for: Self.pause)
-                self?.ask()
+                if let self { step(self) }
             }
+        }
+
+        /// The list row that holds the field.
+        private var cell: UIView? {
+            var up = superview
+            while let view = up, !(view is UICollectionViewCell) { up = view.superview }
+            return up
+        }
+
+        private static func scrollView(above view: UIView) -> UIScrollView? {
+            var up = view.superview
+            while let next = up, !(next is UIScrollView) { up = next.superview }
+            return up as? UIScrollView
         }
 
         /// The one text input of the row.

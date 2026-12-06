@@ -4817,9 +4817,10 @@ class ScreensTestCase: XCTestCase {
     func expectButtonsAboveKeyboard(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let keyboard = app.keyboards.firstMatch
         let save = app.buttons["save-note"]
+        // The keyboard element leaves out its suggestion bar, so only a hit test shows that nothing covers Save.
         let above = {
             save.exists && !save.frame.isEmpty && save.frame.minY >= app.frame.minY
-                && save.frame.maxY <= keyboard.frame.minY
+                && save.frame.maxY <= keyboard.frame.minY && save.isHittable
         }
         // The keyboard grows after it shows, for its suggestion bar. Save must stay above it once both are still.
         XCTAssertTrue(eventually(timeout: 5, above), "Save never showed above the keyboard", file: file, line: line)

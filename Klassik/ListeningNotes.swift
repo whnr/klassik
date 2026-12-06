@@ -83,7 +83,7 @@ struct NoteDraft: Equatable, Sendable {
         if let end, end <= at { self.end = nil }
     }
 
-    /// Takes the text of the field and returns true for the Return key, which saves the note (specimen notes.js).
+    /// Takes the text of the field and returns true for the Return key, which saves the note.
     /// The field grows with its text, so Return would insert a line: one typed line break is that key, and the draft
     /// keeps the text without it. A paste keeps its line breaks.
     mutating func typed(_ new: String) -> Bool {

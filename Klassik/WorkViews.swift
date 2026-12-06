@@ -1466,10 +1466,6 @@ private struct NoteEditor: View {
 /// The open note: its time, its text and its buttons. "Start here" and "End here" take the playing time, so they
 /// show only in the playing row; the listener scrubs to find the second. New and edited notes share this layout.
 private struct NoteDraftForm: View {
-    /// How often the form asks for the keyboard, and the pause between two asks.
-    private static let focusTries = 5
-    private static let focusPause = Duration.milliseconds(100)
-
     @Environment(AppModel.self) private var model
     @Binding var draft: NoteDraft?
     let canMark: Bool
@@ -1497,6 +1493,7 @@ private struct NoteDraftForm: View {
                         .foregroundStyle(Palette.textPrimary)
                         .tint(Palette.tint)
                         .focused($isWriting)
+                        .background(KeyboardOnOpen())
                         .submitLabel(.done)
                         .onSubmit(commit)
                         .overlay(alignment: .bottom) {
@@ -1520,14 +1517,6 @@ private struct NoteDraftForm: View {
                     Text(error)
                         .typeStyle(.footnote)
                         .foregroundStyle(Palette.textSecondary)
-                }
-            }
-            .task {
-                // A list row that turns into the form is laid out again after it appears, and that layout can drop a
-                // focus set at once. The keyboard must open without a tap on the field.
-                for _ in 0..<Self.focusTries where !isWriting {
-                    isWriting = true
-                    try? await Task.sleep(for: Self.focusPause)
                 }
             }
             // The keyboard covers the lower part of the page; the buttons stay on top of it while the field grows.
@@ -1574,6 +1563,47 @@ private struct NoteDraftForm: View {
     private func commit() {
         guard let current = draft, save(current) else { return }
         draft = nil
+    }
+}
+
+/// Opens the keyboard on the field of the open note, with no tap on the field. A focus that SwiftUI sets while the
+/// list row turns into the form does not reach the field, so the field asks UIKit once the row is in the window, and
+/// again until it has the keyboard.
+private struct KeyboardOnOpen: UIViewRepresentable {
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ view: Probe, context: Context) {}
+
+    final class Probe: UIView {
+        /// How often the field asks for the keyboard, and the pause between two asks.
+        private static let tries = 10
+        private static let pause = Duration.milliseconds(100)
+        private var asked = 0
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            asked = 0
+            ask()
+        }
+
+        private func ask() {
+            guard window != nil, asked < Self.tries else { return }
+            asked += 1
+            var up = superview
+            while let view = up, !(view is UICollectionViewCell) { up = view.superview }
+            if let field = up.flatMap(Self.field(in:)), field.isFirstResponder || field.becomeFirstResponder() {
+                return
+            }
+            Task { [weak self] in
+                try? await Task.sleep(for: Self.pause)
+                self?.ask()
+            }
+        }
+
+        /// The one text input of the row.
+        private static func field(in view: UIView) -> UIView? {
+            if view is UITextField || view is UITextView { return view }
+            return view.subviews.lazy.compactMap(field(in:)).first
+        }
     }
 }
 

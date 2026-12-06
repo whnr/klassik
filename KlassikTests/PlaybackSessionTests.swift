@@ -31,7 +31,8 @@ struct PlaybackSessionTests {
 
     private func makeSession(
         _ requests: Requests = Requests(), server: (any ServerPort)? = InMemoryServer(),
-        gainStage: (any GainStage)? = nil, defaults: UserDefaults? = nil
+        gainStage: (any GainStage)? = nil, defaults: UserDefaults? = nil,
+        nowPlaying: RecordingNowPlaying = RecordingNowPlaying()
     ) throws -> (session: PlaybackSession, engine: FakeEngine) {
         let defaults = try defaults ?? #require(UserDefaults(suiteName: UUID().uuidString))
         let store = TrackStore(
@@ -44,7 +45,8 @@ struct PlaybackSessionTests {
                 return file
             })
         let engine = FakeEngine()
-        let session = PlaybackSession(engine: engine, store: store, defaults: defaults, gainStage: gainStage)
+        let session = PlaybackSession(
+            engine: engine, store: store, defaults: defaults, gainStage: gainStage, nowPlaying: nowPlaying)
         session.server = server
         return (session, engine)
     }
@@ -1037,6 +1039,47 @@ struct PlaybackSessionTests {
         #expect(refused)
         await Task.detached { _ = handlers.toggle(allocated(MPRemoteCommandEvent.self)) }.value
         try await settle { session.state.isPaused }
+    }
+
+    /// iOS sends a headphone press as Pause or Play by what the system players show. They must show the state of the
+    /// session after every transition, or the press does the opposite of what the listener wants.
+    @Test func theSystemPlayersShowThePlayStateAfterEveryTransition() async throws {
+        let center = RecordingNowPlaying()
+        let (session, engine) = try makeSession(nowPlaying: center)
+        let handlers = PlaybackSession.remoteHandlers(for: session)
+        func expectShown(_ playing: Bool, _ step: String) {
+            #expect(session.state.isPaused == !playing, "\(step)")
+            #expect(center.playbackState == (playing ? .playing : .paused), "\(step)")
+            #expect(center.rate == (playing ? 1 : 0), "\(step)")
+        }
+        session.play(item("a", movements: 3))
+        expectShown(true, "play")
+        await Task.detached { _ = handlers.pause(allocated(MPRemoteCommandEvent.self)) }.value
+        try await settle { session.state.isPaused }
+        expectShown(false, "remote pause")
+        await Task.detached { _ = handlers.pause(allocated(MPRemoteCommandEvent.self)) }.value
+        await Task.detached { _ = handlers.toggle(allocated(MPRemoteCommandEvent.self)) }.value
+        try await settle { !session.state.isPaused }
+        expectShown(true, "second pause, then toggle")
+        await Task.detached { _ = handlers.toggle(allocated(MPRemoteCommandEvent.self)) }.value
+        try await settle { session.state.isPaused }
+        expectShown(false, "toggle")
+        await Task.detached { _ = handlers.play(allocated(MPRemoteCommandEvent.self)) }.value
+        try await settle { !session.state.isPaused }
+        expectShown(true, "remote play")
+        session.next()
+        expectShown(true, "next")
+        session.handle(.interruptionBegan)
+        expectShown(false, "interruption")
+        session.resume()
+        expectShown(true, "resume after the interruption")
+        engine.report(.failed("The output stopped."))
+        expectShown(false, "engine failure")
+        session.resume()
+        expectShown(true, "resume after the failure")
+        session.stop()
+        #expect(center.nowPlayingInfo == nil)
+        #expect(center.playbackState == .stopped)
     }
 
     private func settle(until condition: () -> Bool) async throws {

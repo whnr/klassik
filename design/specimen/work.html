@@ -162,7 +162,7 @@
           head,
           buttons,
           section,
-          partialSection,
+          ...(partialSection ? [partialSection] : []),
           el(
             "p",
             { class: "section-foot t-footnote", style: "margin: var(--space-s) var(--pad-right) 0 var(--pad-left)" },

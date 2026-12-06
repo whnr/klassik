@@ -447,6 +447,20 @@ enum Layout {
     /// The outline of a note that is being written, drawn inside the size of a saved mark.
     /// css: player.html .mv-bar .draft | box-shadow | 1px
     static let noteDraftLine: CGFloat = 1
+    /// The gap between two notes, and from the last note to the open note or to Add a note here.
+    /// css: notes.css .notes | row-gap
+    static let noteGap = Space.xs.points
+    /// The inset above and below a note row: two rows make one `noteGap`.
+    static var noteRowPadding: CGFloat { noteGap / 2 }
+    /// The text of a note, its time, its open field and the buttons of the open note.
+    /// css: notes.js "note-input t-subheadline" | class
+    static let noteText = TypeStyle.subheadline
+    /// Save keeps the size of the other buttons and takes the headline weight.
+    /// css: notes.css .note-actions .save-note | font-weight
+    static let noteSaveWeight = TypeStyle.headline
+    /// The tint underline of the open field. It sits below the field and takes no room.
+    /// css: notes.css .note-input | box-shadow | 1px
+    static let noteUnderline: CGFloat = 1
     /// The height of the player wash. It keeps its colour to `washSolid`, then fades into the page ground.
     /// css: player.html .wash | height
     static let washHeight: CGFloat = 640

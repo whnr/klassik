@@ -83,6 +83,24 @@ struct NoteDraft: Equatable, Sendable {
         if let end, end <= at { self.end = nil }
     }
 
+    /// Takes the text of the field and returns true for the Return key, which saves the note.
+    /// The field grows with its text, so Return would insert a line: one typed line break is that key, and the draft
+    /// keeps the text without it. A paste keeps its line breaks.
+    mutating func typed(_ new: String) -> Bool {
+        let old = Array(text)
+        let typed = Array(new)
+        guard typed.count == old.count + 1 else {
+            text = new
+            return false
+        }
+        let at = zip(old, typed).prefix { $0 == $1 }.count
+        guard typed[at] == "\n", typed[(at + 1)...].elementsEqual(old[at...]) else {
+            text = new
+            return false
+        }
+        return true
+    }
+
     /// The row shows whole seconds, so the note keeps the second that the listener saw.
     private static func whole(_ seconds: Double) -> Double { max(0, seconds.rounded(.down)) }
 }

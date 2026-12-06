@@ -610,6 +610,8 @@ struct RecordingView: View {
     @State private var spell = QuietSpell()
     /// The note that the listener writes in the playing row. It stays while the listener scrubs.
     @State private var draft: NoteDraft?
+    /// Counts the asks to show the open note above the keyboard.
+    @State private var reveals = 0
     /// The notes that the listener deleted on this page, until their Undo runs out.
     @State private var removed = RemovedNotes()
     /// Where the notes of each row live, by track position.
@@ -686,6 +688,18 @@ struct RecordingView: View {
             }
             .onChange(of: model.isScrubbing) { _, scrubbing in spell.hold(scrubbing) }
             .onChange(of: draft != nil) { _, writing in spell.writing(writing) }
+            // The buttons of the open note stay on top of the keyboard: the row ends at its top edge.
+            .onChange(of: reveals) {
+                guard let draft else { return }
+                // The row of the open note: the note that it edits, or the row that adds a note.
+                withAnimation(Motion.glide.animation(reduceMotion: reduceMotion)) {
+                    if let note = draft.editing {
+                        proxy.scrollTo(note, anchor: .bottom)
+                    } else {
+                        proxy.scrollTo(NoteEditor.rowID(draft.row), anchor: .bottom)
+                    }
+                }
+            }
             // A deleted note offers Undo for a few seconds.
             .task(id: removed.deletes) {
                 guard removed.latest != nil else { return }
@@ -1019,11 +1033,13 @@ struct RecordingView: View {
         .itemSeparator(first: first, last: last || !shown.isEmpty || adds)
         if let place {
             ForEach(shown) { note in
+                let closes = note.id == shown.last?.id && !adds
                 NoteRow(
                     note: note, row: index, canMark: isPlaying,
                     draft: $draft,
                     elapsed: elapsed,
                     save: { model.notes.save($0, at: place) },
+                    reveal: revealDraft,
                     touching: { spell.touchingNote($0) },
                     jump: { plays in jump(to: note, row: index, plays: plays) },
                     delete: {
@@ -1031,19 +1047,26 @@ struct RecordingView: View {
                         if model.notes.remove(note, at: place) { removed.add(note, at: place) }
                     }
                 )
+                // Two notes stand one note gap apart; the last one ends the movement with the row inset.
+                .pageEdges(top: Layout.noteRowPadding, bottom: closes ? Layout.rowPadding : Layout.noteRowPadding)
                 .playingRow(isCurrent)
                 .itemSeparator(first: true, last: note.id != shown.last?.id || adds || last)
             }
             if adds {
                 NoteEditor(
                     draft: $draft,
-                    row: index, place: place, elapsed: elapsed, rule: !last
+                    row: index, place: place, elapsed: elapsed, rule: !last, reveal: revealDraft
                 )
+                .pageEdges(top: Layout.noteRowPadding, bottom: Layout.rowPadding)
+                .id(NoteEditor.rowID(index))
                 .playingRow(isCurrent)
                 .itemSeparator(first: true, last: true)
             }
         }
     }
+
+    /// Asks the list to show the whole open note above the keyboard.
+    private func revealDraft() { reveals += 1 }
 
     /// The playing time of the playing movement.
     private func elapsed() -> Double { model.playback.progress?.elapsed ?? model.playback.position }
@@ -1305,6 +1328,7 @@ private struct NoteRow: View {
     @Binding var draft: NoteDraft?
     let elapsed: () -> Double
     let save: (NoteDraft) -> Bool
+    let reveal: () -> Void
     let touching: (Bool) -> Void
     let jump: (Bool) -> Void
     let delete: () -> Void
@@ -1313,7 +1337,7 @@ private struct NoteRow: View {
     var body: some View {
         if let current = draft, current.row == row, current.editing == note.id {
             // A container keeps the identifiers of its controls inside the row's identifier.
-            NoteDraftForm(draft: $draft, canMark: canMark, elapsed: elapsed, save: save)
+            NoteDraftForm(draft: $draft, canMark: canMark, elapsed: elapsed, save: save, reveal: reveal)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("note-editor")
         } else {
@@ -1336,7 +1360,7 @@ private struct NoteRow: View {
                 .accessibilityIdentifier("note-text")
             }
             .buttonStyle(.borderless)
-            .typeStyle(.subheadline)
+            .typeStyle(Layout.noteText)
             // A horizontal swipe is no scroll, so the scroll phase misses it. A SwiftUI drag on the row would compete
             // with the swipe, so the touch is watched from UIKit.
             .background(RowTouch(changed: touching))
@@ -1403,7 +1427,11 @@ private struct NoteEditor: View {
     let elapsed: () -> Double
     /// The row ends with a hairline above the next movement.
     let rule: Bool
+    let reveal: () -> Void
     @Environment(AppModel.self) private var model
+
+    /// The list identity of the row that adds a note to a movement.
+    static func rowID(_ row: Int) -> String { "add-note-\(row)" }
 
     var body: some View {
         // A container keeps the identifiers of its controls inside the row's identifier.
@@ -1421,10 +1449,11 @@ private struct NoteEditor: View {
     @ViewBuilder private var editor: some View {
         if let current = draft, current.row == row, current.editing == nil {
             NoteDraftForm(
-                draft: $draft, canMark: true, elapsed: elapsed, save: { model.notes.save($0, at: place) })
+                draft: $draft, canMark: true, elapsed: elapsed, save: { model.notes.save($0, at: place) },
+                reveal: reveal)
         } else {
             Button("Add a note here") { draft = NoteDraft(row: row, at: elapsed()) }
-                .typeStyle(.subheadline)
+                .typeStyle(Layout.noteText)
                 .foregroundStyle(Palette.tint)
                 .buttonStyle(.borderless)
                 // One note is open at a time, in any row: Save or Cancel it first.
@@ -1437,40 +1466,54 @@ private struct NoteEditor: View {
 /// The open note: its time, its text and its buttons. "Start here" and "End here" take the playing time, so they
 /// show only in the playing row; the listener scrubs to find the second. New and edited notes share this layout.
 private struct NoteDraftForm: View {
+    /// How often the form asks for the keyboard, and the pause between two asks.
+    private static let focusTries = 5
+    private static let focusPause = Duration.milliseconds(100)
+
     @Environment(AppModel.self) private var model
     @Binding var draft: NoteDraft?
     let canMark: Bool
     let elapsed: () -> Double
     /// Keeps the draft. False when the device file refused it, and the draft stays open.
     let save: (NoteDraft) -> Bool
+    /// Scrolls the whole form, its buttons included, to the top of the keyboard.
+    let reveal: () -> Void
     @FocusState private var isWriting: Bool
     @ScaledMetric(space: .xs) private var lineGap: CGFloat
     @ScaledMetric(space: .s) private var gap: CGFloat
-    @ScaledMetric(space: .xxs) private var fieldPadding: CGFloat
 
     var body: some View {
         if let current = draft {
             VStack(alignment: .leading, spacing: lineGap) {
                 HStack(alignment: .firstTextBaseline, spacing: gap) {
                     Text(ListeningNotes.time(at: current.at, end: current.end))
-                        .typeStyle(.subheadline)
+                        .typeStyle(Layout.noteText)
                         .monospacedDigit()
                         .foregroundStyle(Palette.tint)
                         .accessibilityIdentifier("note-draft-time")
-                    TextField("Write the note", text: text)
-                        .typeStyle(.body)
+                    // The field has the font and the place of the note text and grows with its lines. Return saves.
+                    TextField("Write the note", text: text, axis: .vertical)
+                        .typeStyle(Layout.noteText)
                         .foregroundStyle(Palette.textPrimary)
+                        .tint(Palette.tint)
                         .focused($isWriting)
                         .submitLabel(.done)
                         .onSubmit(commit)
-                        .padding(.vertical, fieldPadding)
-                        .overlay(alignment: .bottom) { Divider().overlay(Palette.separator) }
+                        .overlay(alignment: .bottom) {
+                            // The underline takes no room, so opening a note moves nothing.
+                            Rectangle()
+                                .fill(Palette.tint)
+                                .frame(height: Layout.noteUnderline)
+                                .offset(y: Layout.noteUnderline)
+                        }
                         .accessibilityIdentifier("note-field")
                 }
-                // One row for new and edited notes: the marks lead, Cancel and Save trail. The labels never wrap.
-                HStack(spacing: gap) {
+                // One row for new and edited notes: the marks lead, Cancel and Save trail. All four share one size
+                // and one baseline. The labels never wrap.
+                HStack(alignment: .firstTextBaseline, spacing: gap) {
                     actions(current)
                 }
+                .typeStyle(Layout.noteText)
                 .buttonStyle(.borderless)
                 .foregroundStyle(Palette.tint)
                 if let error = model.notes.error {
@@ -1479,34 +1522,52 @@ private struct NoteDraftForm: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
             }
-            .onAppear { isWriting = true }
+            .task {
+                // A list row that turns into the form is laid out again after it appears, and that layout can drop a
+                // focus set at once. The keyboard must open without a tap on the field.
+                for _ in 0..<Self.focusTries where !isWriting {
+                    isWriting = true
+                    try? await Task.sleep(for: Self.focusPause)
+                }
+            }
+            // The keyboard covers the lower part of the page; the buttons stay on top of it while the field grows.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                reveal()
+            }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: { _ in
+                if isWriting { reveal() }
+            }
         }
     }
 
     @ViewBuilder private func actions(_ current: NoteDraft) -> some View {
         if canMark {
             Button("Start here") { draft?.start(at: elapsed()) }
-                .typeStyle(.subheadline)
                 .fixedSize()
                 .accessibilityIdentifier("start-note")
             Button("End here") { draft?.end(at: elapsed()) }
-                .typeStyle(.subheadline)
                 .fixedSize()
                 .accessibilityIdentifier("end-note")
         }
         Spacer(minLength: 0)
         Button("Cancel") { draft = nil }
-            .typeStyle(.subheadline)
             .fixedSize()
             .accessibilityIdentifier("cancel-note")
         Button("Save", action: commit)
-            .typeStyle(.headline)
+            .fontWeight(Layout.noteSaveWeight.weight)
             .fixedSize()
             .accessibilityIdentifier("save-note")
     }
 
     private var text: Binding<String> {
-        Binding(get: { draft?.text ?? "" }, set: { draft?.text = $0 })
+        Binding(
+            get: { draft?.text ?? "" },
+            set: { new in
+                guard draft?.typed(new) == true else { return }
+                commit()
+            })
     }
 
     /// A failed write keeps the draft, so the text is not lost.

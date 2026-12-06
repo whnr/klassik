@@ -1260,10 +1260,11 @@ final class BrowseScreens: ScreensTestCase {
         let mark = app.buttons["favourite-composer"]
         XCTAssertTrue(mark.waitUntilExists(timeout: 10))
         let initial = mark.value as? String
-        mark.tap()
+        // This single-line title ends with the favourite mark; the words have no tap action.
+        tapVisible(mark, in: app, offset: CGVector(dx: 0.95, dy: 0.5))
         XCTAssertNotEqual(mark.value as? String, initial)
         snap(app, "03m-composer-picture-favourite")
-        mark.tap()
+        tapVisible(mark, in: app, offset: CGVector(dx: 0.95, dy: 0.5))
         XCTAssertEqual(mark.value as? String, initial)
 
         picture.tap()
@@ -2332,9 +2333,6 @@ final class PlaybackScreens: ScreensTestCase {
         // The last save closes the keyboard, and the page moves while it goes. A tap on a coordinate of the bar
         // that lands mid-move misses the lane and scrubs to the middle of the movement.
         XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 10), "The keyboard stayed open")
-        // The player also scrolls the playing row back 8 s after the last touch, as the specimen asks. The wait
-        // lets that happen before the taps; a later scroll has the same target and moves nothing.
-        RunLoop.current.run(until: Date().addingTimeInterval(10))
         reveal(position, in: app)
         XCTAssertTrue(waitUntilStill(position), "The position bar kept moving: \(position.frame)")
         // The notes are list rows: the ones under the keyboard are not on the screen until it closes.
@@ -2377,7 +2375,7 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertFalse(app.buttons["note-text"].exists, "A closed row shows its note")
         let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Allegro molto appassionato'"))
             .firstMatch
-        reveal(first, in: app).tap()
+        tapVisible(first, in: app)
         let note = app.buttons["note-time"].firstMatch
         XCTAssertTrue(note.waitUntilExists(timeout: 5), "The row with a note does not open")
         XCTAssertTrue(app.buttons["Resume"].firstMatch.exists, "Opening the row started playback")
@@ -2847,7 +2845,7 @@ final class PlaybackScreens: ScreensTestCase {
         composer(app, "Felix Mendelssohn").tap()
         let work = app.buttons.matching(identifier: "work").firstMatch
         XCTAssertTrue(work.waitUntilExists(timeout: 10))
-        work.tap()
+        tapVisible(work, in: app)
         XCTAssertTrue(app.buttons["play-work"].waitUntilExists(timeout: 10))
         let queue = pageMenuItem(app, "Add to Queue")
         XCTAssertTrue(queue.exists, "The work menu has no Add to Queue")
@@ -2873,7 +2871,7 @@ final class PlaybackScreens: ScreensTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         XCTAssertTrue(eventually(timeout: 5) { !rowTags.exists }, "The row menu stays open")
 
-        row.tap()
+        tapVisible(row, in: app)
         XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
         XCTAssertTrue(pageMenuItem(app, "Play Next").exists, "The recording menu has no Play Next")
         expectOrder(
@@ -2886,7 +2884,7 @@ final class PlaybackScreens: ScreensTestCase {
         openClassicalAlbums(app)
         let album = app.buttons.matching(identifier: "album").firstMatch
         XCTAssertTrue(reveal(album, in: app).isHittable)
-        album.tap()
+        tapVisible(album, in: app)
         XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
         XCTAssertTrue(pageMenuItem(app, "Tags and Grouping").exists, "The album menu has no Tags and Grouping")
         expectOrder(app, ["Play Next", "Add to Queue", "Download", "Tags and Grouping"], "album menu")
@@ -4005,7 +4003,7 @@ class ScreensTestCase: XCTestCase {
     func pageMenuItem(_ app: XCUIApplication, _ title: String) -> XCUIElement {
         let menu = app.buttons["page-menu"].firstMatch
         XCTAssertTrue(menu.waitUntilExists(timeout: 10), "The page has no menu")
-        menu.tap()
+        tapVisible(menu, in: app)
         let item = menuItem(app, title)
         _ = item.waitUntilExists(timeout: 3)
         return item
@@ -4070,7 +4068,12 @@ class ScreensTestCase: XCTestCase {
     @MainActor
     func closeMenuOnEmptyPage(_ app: XCUIApplication) {
         let item = menuItem(app, "Add to Queue")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
+        guard item.waitUntilExists(timeout: 5), waitUntilStill(item) else {
+            return XCTFail("The menu item is not ready")
+        }
+        // The left page edge clears the menu and avoids the links below it.
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.width * 0.02, dy: item.frame.midY - app.frame.minY)).tap()
         XCTAssertTrue(
             eventually(timeout: 5) { !item.exists && app.buttons["page-menu"].firstMatch.isHittable },
             "The menu stays open")
@@ -4776,6 +4779,30 @@ class ScreensTestCase: XCTestCase {
             from.press(forDuration: 0.05, thenDragTo: to)
         }
         return element
+    }
+
+    /// XCTest can choose an invalid activation point while a list row moves. Send one tap after layout settles.
+    @MainActor
+    func tapVisible(
+        _ element: XCUIElement, in app: XCUIApplication, offset: CGVector = CGVector(dx: 0.5, dy: 0.5)
+    ) {
+        guard element.waitUntilExists(timeout: 10) else { return XCTFail("The tap target does not exist") }
+        reveal(element, in: app)
+        guard waitUntilStill(element), eventually(timeout: 5, { element.exists && element.isHittable }) else {
+            return XCTFail("The tap target is not ready: \(element)")
+        }
+        let frame = element.frame
+        let tabs = app.descendants(matching: .any)["tab-row"].firstMatch
+        let floor = tabs.exists ? tabs.frame.minY : app.frame.maxY
+        guard !frame.isEmpty, frame.minY >= app.frame.minY, frame.maxY <= floor else {
+            return XCTFail("The tap target is outside the visible page: \(frame)")
+        }
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(
+                CGVector(
+                    dx: frame.minX - app.frame.minX + frame.width * offset.dx,
+                    dy: frame.minY - app.frame.minY + frame.height * offset.dy)
+            ).tap()
     }
 
     /// The first keyboard of a new simulator shows the system tip on sliding to type over the lower half of the

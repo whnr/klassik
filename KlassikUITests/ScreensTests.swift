@@ -1701,7 +1701,7 @@ final class PlaybackScreens: ScreensTestCase {
         let app = try launchAndConnect(arguments: ["-offlineMusic"])
         openRecording(app)
         startPlaying(app)
-        let line = app.staticTexts["slow-connection"]
+        let line = app.descendants(matching: .any)["playback-error"].firstMatch
         XCTAssertTrue(line.waitUntilExists(timeout: 10), "Offline Play must show its cause in the player")
         XCTAssertEqual(line.label, "This iPhone has no network for music now.")
         let handle = app.buttons["player-handle"]

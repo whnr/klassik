@@ -129,7 +129,7 @@ private struct EditList: View {
                 .accessibilityIdentifier("edit-add")
             }
             .listRowInsets(insets)
-            .listRowBackground(Palette.backgroundRow)
+            .listRowBackground(Rectangle().fill(Palette.backgroundRow))
             Section {
                 ForEach(rows) { row in
                     EditLine(
@@ -179,7 +179,7 @@ private struct EditLine: View {
         }
         .listRowBackground(
             Rectangle().fill(Palette.backgroundRow)
-                .overlay(Palette.tint.opacity(isSelected ? Layout.editSelectedTint : 0))
+                .overlay(Rectangle().fill(Palette.tint.opacity(isSelected ? Layout.editSelectedTint : 0)))
         )
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .accessibilityAction(named: Text("Move up")) { move(-1) }

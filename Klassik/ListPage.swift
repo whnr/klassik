@@ -63,7 +63,7 @@ struct ListPageVisit {
     mutating func showAll() { conditions = [] }
 }
 
-/// What a Library row title hands to its page (library.js `destination`): the row's conditions, its sort where the
+/// What a Library row title hands to its page, as the row link of library.js does: the row's conditions, its sort where the
 /// page offers it, and the people of a random people row in the row's order. A link tile hands nothing.
 struct ListPageStart: Hashable {
     var conditions: [Search.Condition] = []

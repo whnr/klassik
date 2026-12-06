@@ -426,7 +426,7 @@ struct LibraryPage {
     static func title(of row: LibraryRowSetup) -> String { LibraryTitles.title(of: row) }
 
     /// The pages that exist behind a row title. A page with a filter opens with the row's conditions and sort, and a
-    /// random row hands it the people that it shows today (library.js `destination`).
+    /// random row hands it the people that it shows today, as the row link of library.js does.
     private static func titlePage(of row: LibraryRowSetup, today: [String]) -> Page? {
         switch row.kind {
         case .composers:

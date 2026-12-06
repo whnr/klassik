@@ -52,7 +52,7 @@ A look under review adds its variants to `variants/variants.json` or `variants/l
 
 ## Run
 
-Raise the `?v=` stamp on the `tokens.css`, `specimen.css` and `specimen.js` links in every page before a deploy, because the server sends no cache header.
+Preview stamps every CSS and JavaScript link with the deployed git SHA. Pages on disk use plain links; no manual stamp is needed.
 
 In `design/`, run `python3 -m http.server 8765 --bind 0.0.0.0` and open `http://<laptop>:8765/specimen/`. Covers and pictures load from Wikimedia Commons.
 

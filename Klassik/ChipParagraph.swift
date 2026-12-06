@@ -292,9 +292,9 @@ final class ChipParagraphView: UIView {
                 element.accessibilityFrameInContainerSpace = frame
                 if found.count > 1 {
                     // A chip on two lines is one shape: the path keeps VoiceOver's focus ring on both parts.
-                    let path = UIBezierPath()
-                    for part in found { path.append(UIBezierPath(rect: part.tap)) }
-                    element.accessibilityPath = UIAccessibility.convertToScreenCoordinates(path, in: self)
+                    let shape = UIBezierPath()
+                    for part in found { shape.append(UIBezierPath(rect: part.tap)) }
+                    element.shape = shape
                 }
             }
             switch piece.kind {
@@ -315,6 +315,22 @@ final class ChipParagraphView: UIView {
 
 private final class ChipElement: UIAccessibilityElement {
     var onActivate: () -> Void = {}
+    /// The shape in the space of the paragraph. A scroll moves the paragraph without a new layout, so the screen
+    /// path is computed when VoiceOver reads it.
+    var shape: UIBezierPath?
+
+    override var accessibilityPath: UIBezierPath? {
+        get {
+            guard let shape, let view = accessibilityContainer as? UIView,
+                let screen = view.window?.windowScene?.screen
+            else { return nil }
+            let origin = view.convert(CGPoint.zero, to: screen.coordinateSpace)
+            let path = UIBezierPath(cgPath: shape.cgPath)
+            path.apply(CGAffineTransform(translationX: origin.x, y: origin.y))
+            return path
+        }
+        set {}
+    }
 
     override func accessibilityActivate() -> Bool {
         onActivate()

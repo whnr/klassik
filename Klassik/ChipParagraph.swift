@@ -321,8 +321,13 @@ private final class ChipElement: UIAccessibilityElement {
 
     override var accessibilityPath: UIBezierPath? {
         get {
-            guard let shape, let view = accessibilityContainer as? UIView else { return nil }
-            return UIAccessibility.convertToScreenCoordinates(shape, in: view)
+            guard let shape, let view = accessibilityContainer as? UIView,
+                let screen = view.window?.windowScene?.screen
+            else { return nil }
+            let origin = view.convert(CGPoint.zero, to: screen.coordinateSpace)
+            let path = UIBezierPath(cgPath: shape.cgPath)
+            path.apply(CGAffineTransform(translationX: origin.x, y: origin.y))
+            return path
         }
         set {}
     }

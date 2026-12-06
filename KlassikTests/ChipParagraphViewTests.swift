@@ -30,6 +30,8 @@ struct ChipParagraphViewTests {
         let elements = try #require(view.accessibilityElements as? [UIAccessibilityElement])
         let chip = try #require(elements.first { $0.accessibilityIdentifier == "filter-chip" })
         let before = try #require(chip.accessibilityPath, "The chip does not break over two lines").bounds
+        let top = view.convert(CGPoint.zero, to: scene.screen.coordinateSpace).y
+        #expect(before.minY >= top - 0.5 && before.maxY <= top + view.bounds.height + 0.5, "\(before), view at \(top)")
 
         let start = scroll.contentOffset.y
         scroll.contentOffset = CGPoint(x: 0, y: start + 120)

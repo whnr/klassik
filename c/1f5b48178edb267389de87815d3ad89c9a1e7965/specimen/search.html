@@ -5,15 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Search</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=53" />
-    <link rel="stylesheet" href="specimen.css?v=55" />
-    <link rel="stylesheet" href="sheet.css?v=53" />
-    <link rel="stylesheet" href="filters.css?v=53" />
-    <script src="specimen.js?v=54"></script>
-    <link rel="stylesheet" href="find-row.css?v=1" />
-    <script src="find-row.js?v=1"></script>
-    <script src="sheet.js?v=53"></script>
-    <script src="filters.js?v=53"></script>
+    <link rel="stylesheet" href="../tokens.css?v=1f5b48178edb267389de87815d3ad89c9a1e7965" />
+    <link rel="stylesheet" href="specimen.css?v=1f5b48178edb267389de87815d3ad89c9a1e7965" />
+    <link rel="stylesheet" href="sheet.css?v=1f5b48178edb267389de87815d3ad89c9a1e7965" />
+    <link rel="stylesheet" href="filters.css?v=1f5b48178edb267389de87815d3ad89c9a1e7965" />
+    <link rel="stylesheet" href="list.css?v=1f5b48178edb267389de87815d3ad89c9a1e7965" />
+    <script src="specimen.js?v=1f5b48178edb267389de87815d3ad89c9a1e7965"></script>
+    <link rel="stylesheet" href="find-row.css?v=1f5b48178edb267389de87815d3ad89c9a1e7965" />
+    <script src="find-row.js?v=1f5b48178edb267389de87815d3ad89c9a1e7965"></script>
+    <script src="sheet.js?v=1f5b48178edb267389de87815d3ad89c9a1e7965"></script>
+    <script src="filters.js?v=1f5b48178edb267389de87815d3ad89c9a1e7965"></script>
   </head>
   <body>
     <!--
@@ -21,6 +22,11 @@
   - A work row and an album row have the swipes and the long-press menu of their list rows.
   - Matching folds case and diacritics. No catalogue prefixes, no aliases, no suggestions.
   - Recent searches stay on the device.
+  - The Results page is Search for one term, pushed on the Library stack by a genre line. Its title is the term and
+    stays when the conditions change. It starts with the term as its condition, shows no Recent and saves nothing.
+    It has the list page head: title, find field with Filters, and one sentence with count and conditions.
+    Back returns to the page that opened it. ?term=genre:Piano opens it; ?conds= adds the conditions of that page.
+  - ?lang=de shows Search and the Results page in German. ?filters=roles opens the sheet on the Roles scope.
 -->
     <style>
       .specimen-bar {
@@ -65,12 +71,69 @@
       }
     </style>
     <script>
+      // German texts of Search and the Results page. `?lang=de` picks German, as the iPhone's per-app language does.
+      const SEARCH_DE = {
+        Library: "Bibliothek",
+        Chronology: "Chronologie",
+        Search: "Suche",
+        Filters: "Filter",
+        Done: "Fertig",
+        Back: "Zurück",
+        Clear: "Löschen",
+        Recent: "Zuletzt gesucht",
+        "Work or name": "Werk oder Name",
+        "Find in results": "In Ergebnissen suchen",
+        "Type a work, a catalogue number such as Op. 67 or K. 626, or a name.":
+          "Gib ein Werk, eine Katalognummer wie Op. 67 oder KV 626 oder einen Namen ein.",
+        Works: "Werke",
+        Composers: "Komponisten",
+        Albums: "Alben",
+        Performers: "Interpreten",
+        "Nickname:": "Beiname:",
+        "Track:": "Titel:",
+        "No work, name or album matches.": "Kein Werk, Name oder Album passt.",
+        "filtered by": "gefiltert nach",
+        "reset filters": "Filter zurücksetzen",
+        " is ": " ist ",
+        " or ": " oder ",
+        ", and ": ", und ",
+        Genre: "Genre",
+        Composer: "Komponist",
+        Conductor: "Dirigent",
+        Performer: "Interpret",
+        Role: "Rolle",
+        Conductors: "Dirigenten",
+        Genres: "Genres",
+        Roles: "Rollen",
+        "Find in composers": "In Komponisten suchen",
+        "Find in conductors": "In Dirigenten suchen",
+        "Find in genres": "In Genres suchen",
+        "Find in performers": "In Interpreten suchen",
+        "Find in roles": "In Rollen suchen",
+        remove: "entfernen",
+        Conditions: "Bedingungen",
+        and: "und",
+        or: "oder",
+        "+ or": "+ oder",
+        "Add an or term": "Oder-Begriff hinzufügen",
+        "No term of this kind is left.": "Kein Begriff dieser Art ist übrig.",
+        "No recording tags the role of a performer.": "Keine Aufnahme nennt die Rolle eines Interpreten.",
+        "Filter type": "Filterart",
+      };
       K.start(() => {
         const { el, href, ICON, M } = K;
         // The matching, the term index and the filter sheet parts are in filters.js, shared with the Library edit sheet.
         const { ONE, label, kindOf, words, queryTokens, matches, passes, line: filterLine } = Filters;
         const { recs } = Filters.index();
         const FUNNEL = FindRow.FUNNEL;
+        const locale = K.params.get("lang") === "de" ? "de" : "en";
+        const de = locale === "de";
+        const text = (value) => (de && SEARCH_DE[value]) || value;
+        const number = (value) => value.toLocaleString(locale);
+        // The Results page: Search for one term on the Library stack. It keeps nothing.
+        const term = K.params.get("term");
+        const resultsPage = Boolean(term && Filters.kindOf(term) && Filters.label(term));
+        document.documentElement.lang = locale;
 
         const EXAMPLE = [
           ["composer:Frédéric Chopin", "composer:Johann Sebastian Bach"],
@@ -143,7 +206,7 @@
         for (const { r, terms } of recs)
           for (const t of terms) {
             const k = kindOf(t);
-            if (k === "genre") continue;
+            if (k === "genre" || k === "role") continue;
             const name = label(t);
             if (!people.has(name))
               people.set(name, { name, roles: new Set(), recs: new Set(), byRole: new Map(), hay: words(name) });
@@ -159,27 +222,30 @@
         }));
 
         // ---------- State. The query and the conditions stay when the filters hide. ----------
-        let query = K.store("search3.q") || "";
-        let open = K.store("search3.open") || false;
+        let query = resultsPage ? "" : K.store("search3.q") || "";
+        let open = resultsPage ? false : K.store("search3.open") || false;
         // The filter sheet parts. The counts and the reach are those of the results that the page shows.
         const fx = Filters.make({
-          conds: K.store("search3.conds") || [],
-          kind: K.params.get("filters") === "example" ? "performer" : "composer",
+          conds: resultsPage ? [[term], ...JSON.parse(K.params.get("conds") || "[]")] : K.store("search3.conds") || [],
+          kind: { example: "performer", roles: "role" }[K.params.get("filters")] || "composer",
           count: (list) => count(list),
           scope: () => found(),
+          text,
+          formatNumber: number,
           onChange: () => {
             save();
             update();
           },
         });
         const save = () => {
+          if (resultsPage) return;
           K.store("search3.q", query);
           K.store("search3.conds", fx.conds);
           K.store("search3.open", open);
         };
         // Back from a result keeps the search. Any other arrival (a tab, a link) starts fresh: leaving the page already put the search into Recent.
         const nav = performance.getEntriesByType("navigation")[0];
-        if (!nav || nav.type === "navigate") {
+        if (!resultsPage && (!nav || nav.type === "navigate")) {
           query = "";
           fx.conds = [];
           open = false;
@@ -187,6 +253,7 @@
           K.store("search.session", null);
         }
         // Specimen only: ?filters=example opens the sheet on three conditions and the performers of the third, with a chip that breaks across lines.
+        if (K.params.get("filters") === "roles") open = true;
         if (K.params.get("filters") === "example") {
           fx.conds = EXAMPLE.map((c) => [...c]);
           // The marked condition lists enough performers to scroll the picker up to the header.
@@ -254,30 +321,39 @@
 
         // ---------- Page, field and tab bar ----------
         // Search is a tab, yet it keeps a back arrow to the page it was opened from (Flo, round 8).
+        const title = resultsPage ? Filters.label(term) : text("Search");
+        document.title = title;
         const { scroll } = K.page({
-          tab: "search",
-          title: "Search",
-          back: { label: "Library", href: "index.html" },
+          tab: resultsPage ? "library" : "search",
+          title,
+          back: { label: text("Library"), href: "index.html" },
         });
-        document.body.classList.add("search-page");
-        const { input, clear, badge, filtersBtn, resetBtn } = FindRow.make({
+        document.querySelectorAll(".tabs a").forEach((tab) => {
+          const name = tab.querySelector("span");
+          tab.setAttribute("aria-label", text(name.textContent));
+          name.textContent = text(name.textContent);
+        });
+        document.body.classList.add(resultsPage ? "list-page" : "search-page");
+        const { input, clear, badge, filtersBtn, resetBtn, fieldrow } = FindRow.make({
           query,
-          placeholder: "Work or name",
+          placeholder: text(resultsPage ? "Find in results" : "Work or name"),
           onClear: () => {
             query = "";
             save();
             update();
           },
           onFilters: () => setOpen(!open),
-          onReset: () => {
-            commit();
-            endSession();
-            query = "";
-            fx.conds = [];
-            fx.marked = null;
-            save();
-            update();
-          },
+          onReset: resultsPage
+            ? null
+            : () => {
+                commit();
+                endSession();
+                query = "";
+                fx.conds = [];
+                fx.marked = null;
+                save();
+                update();
+              },
         });
         input.addEventListener("input", () => {
           query = input.value;
@@ -303,6 +379,7 @@
         let session = K.store("search.session");
         const recentKey = (r) => r.q.trim().toLowerCase() + "|" + JSON.stringify(r.conds);
         function commit() {
+          if (resultsPage) return;
           const entry = {
             id: session || Math.random().toString(36).slice(2),
             q: query.trim(),
@@ -357,10 +434,28 @@
         document.addEventListener("focusout", follow);
         // ---------- Results: sections by kind; the conditions narrow every section. ----------
         const resultsBox = el("div");
+        // The Results page wears the list page head: the term as its title, the find row and one sentence.
+        const summary = el("p", { class: "conditions t-body" });
+        if (resultsPage)
+          scroll.append(
+            el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, title), fieldrow, summary),
+          );
+        clear.setAttribute("aria-label", text("Clear"));
         scroll.append(resultsBox);
 
-        const section = K.resultSection;
-        const plural = (n, word) => K.count(n, word);
+        const section = (heading, n, rows, inset) => K.resultSection(text(heading), number(n), rows, inset);
+        const WORDS_DE = {
+          recording: ["Aufnahme", "Aufnahmen"],
+          work: ["Werk", "Werke", "Werken"],
+          result: ["Ergebnis", "Ergebnisse"],
+        };
+        // German takes the dative after "von": "Komponist von 3 Werken".
+        const plural = (n, word, dative = false) =>
+          de
+            ? `${number(n)}\u00a0${n === 1 ? WORDS_DE[word][0] : WORDS_DE[word][dative ? 2 : 1] || WORDS_DE[word][1]}`
+            : K.count(n, word);
+        const ROLE_DE = { conductor: "Dirigent", performer: "Interpret" };
+        const joined = (parts) => new Intl.ListFormat(locale, { type: "conjunction" }).format(parts);
         // Each role has its own count: a composer has works, a conductor or performer has recordings.
         // The biggest comes first: "Conductor on 212 recordings, composer of 30 works and performer on 3 recordings".
         function roleCounts(p) {
@@ -369,24 +464,28 @@
               const mine = [...set].filter((r) => ok.has(r));
               if (k === "composer") {
                 const n = new Set(mine.map((r) => (r.workRef ? r.workRef.id : r.work))).size;
-                return { n, text: `composer of ${plural(n, "work")}` };
+                return {
+                  n,
+                  text: de ? `Komponist von ${plural(n, "work", true)}` : `composer of ${plural(n, "work")}`,
+                };
               }
-              return { n: mine.length, text: `${ONE[k].toLowerCase()} on ${plural(mine.length, "recording")}` };
+              const on = plural(mine.length, "recording");
+              return { n: mine.length, text: de ? `${ROLE_DE[k]} bei ${on}` : `${ONE[k].toLowerCase()} on ${on}` };
             })
             .filter((x) => x.n > 0)
             .sort((a, b) => b.n - a.n);
-          return K.joinNames(parts.map((x) => x.text)).replace(/^./, (c) => c.toUpperCase());
+          return joined(parts.map((x) => x.text)).replace(/^./, (c) => c.toUpperCase());
         }
         let ok = new Set();
         function results() {
           const tokens = queryTokens(query);
-          if (!tokens.length && !fx.conds.length) {
+          if (!resultsPage && !tokens.length && !fx.conds.length) {
             if (!recent.length)
               return [
                 el(
                   "div",
                   { class: "hint t-subheadline" },
-                  "Type a work, a catalogue number such as Op. 67 or K. 626, or a name.",
+                  text("Type a work, a catalogue number such as Op. 67 or K. 626, or a name."),
                 ),
               ];
             return [
@@ -396,7 +495,7 @@
                 el(
                   "div",
                   { class: "section-head t-footnote" },
-                  el("span", {}, "Recent"),
+                  el("span", {}, text("Recent")),
                   el(
                     "button",
                     {
@@ -406,7 +505,7 @@
                         update();
                       },
                     },
-                    "Clear",
+                    text("Clear"),
                   ),
                 ),
                 el(
@@ -459,9 +558,9 @@
                     : 2;
           const trackLine = (track, nickname) =>
             nickname
-              ? el("div", { class: "t-subheadline secondary" }, `Nickname: ${nickname}`)
+              ? el("div", { class: "t-subheadline secondary" }, `${text("Nickname:")} ${nickname}`)
               : track
-                ? el("div", { class: "t-subheadline secondary" }, `Track: ${track}`)
+                ? el("div", { class: "t-subheadline secondary" }, `${text("Track:")} ${track}`)
                 : null;
           const wl = works
             .map((x) => ({ ...x, track: tokens.length ? why(x, tokens) : "" }))
@@ -483,7 +582,7 @@
                 shown.map(({ w, n, track, nickname }) =>
                   el(
                     "a",
-                    { class: "row", href: href("work.html", { work: w.id, back: "Search" }) },
+                    { class: "row", href: href("work.html", { work: w.id, back: title }) },
                     el(
                       "div",
                       { class: "main" },
@@ -491,7 +590,13 @@
                       el(
                         "div",
                         { class: "t-subheadline secondary" },
-                        `${w.composer}, ${fx.conds.length ? `${n} of ${plural(w.recordings.length, "recording")} match` : plural(n, "recording")}`,
+                        `${w.composer}, ${
+                          fx.conds.length
+                            ? de
+                              ? `${number(n)} von ${plural(w.recordings.length, "recording", true)} passen`
+                              : `${n} of ${plural(w.recordings.length, "recording")} match`
+                            : plural(n, "recording")
+                        }`,
                       ),
                       trackLine(track, nickname),
                     ),
@@ -513,15 +618,15 @@
               }))
               .filter((x) => x.n > 0)
               .sort((a, b) => b.n - a.n || a.p.name.localeCompare(b.p.name));
-            const peopleSection = (title, rows) =>
+            const peopleSection = (heading, rows) =>
               rows.length
                 ? section(
-                    title,
+                    heading,
                     rows.length,
                     rows.map(({ p }) =>
                       el(
                         "a",
-                        { class: "row", href: K.personHref(p.name, { back: "Search" }) },
+                        { class: "row", href: K.personHref(p.name, { back: title }) },
                         el(
                           "div",
                           { class: "main" },
@@ -559,7 +664,7 @@
                   ...al.map(({ a, track }) =>
                     el(
                       "a",
-                      { class: "row", href: href("player.html", { album: a.id, back: "Search" }) },
+                      { class: "row", href: href("player.html", { album: a.id, back: title }) },
                       K.coverImage(a),
                       el(
                         "div",
@@ -580,7 +685,8 @@
               ),
             );
           if (performers) out.push(performers);
-          if (!out.length) out.push(el("div", { class: "nomatch t-subheadline" }, "No work, name or album matches."));
+          if (!out.length)
+            out.push(el("div", { class: "nomatch t-subheadline" }, text("No work, name or album matches.")));
           return out;
         }
 
@@ -588,12 +694,19 @@
         let frame = null;
         let handle = null;
         function buildSheet() {
-          frame = Frame.make({ title: "Filters", body: fx.body() });
+          frame = Frame.make({
+            title: text("Filters"),
+            body: fx.body(),
+            doneLabel: text("Done"),
+            backLabel: text("Back"),
+          });
           frame.draw = () => {
             // The count counts the rows that the page shows below: composers, works, albums and performers.
             const shown = resultsBox.querySelectorAll("section:not(.recent) .list > .row").length;
             // With no text and no condition the page shows Recent, and the count is that of the whole library.
-            frame.set({ count: plural(fx.conds.length || query.trim() ? shown : count([]), "result") });
+            frame.set({
+              count: plural(fx.conds.length || query.trim() || resultsPage ? shown : count([]), "result"),
+            });
             fx.draw();
           };
           riders.push((kb, up) => {
@@ -632,6 +745,40 @@
           badge.style.display = fx.conds.length && !open ? "" : "none";
           filtersBtn.classList.toggle("on", open);
           resultsBox.replaceChildren(...results());
+          // One sentence: count and conditions. The title stays the term, whatever the conditions become.
+          if (resultsPage) {
+            const n = resultsBox.querySelectorAll("section .list > .row").length;
+            const line = fx.conds
+              .map((c) =>
+                c
+                  .map(
+                    (t, i) =>
+                      (i === 0 || kindOf(t) !== kindOf(c[i - 1]) ? text(ONE[kindOf(t)]) + text(" is ") : "") + label(t),
+                  )
+                  .join(text(" or ")),
+              )
+              .join(text(", and "));
+            summary.replaceChildren(
+              `${plural(n, "result")}${fx.conds.length ? `; ${text("filtered by")} ${line}` : ""}`,
+            );
+            if (fx.conds.length)
+              summary.append(
+                "; ",
+                el(
+                  "button",
+                  {
+                    onclick: () => {
+                      fx.conds = [];
+                      fx.marked = null;
+                      fx.clearNarrow();
+                      update();
+                    },
+                  },
+                  text("reset filters"),
+                ),
+              );
+            summary.append(".");
+          }
           if (frame) frame.draw();
         }
 

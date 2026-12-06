@@ -3,6 +3,10 @@
 // An empty row hides on the tab.
 
 (() => {
+  // The Library, its list pages and the Roles page show the real lyricists and arranger of four works, which the
+  // sample library leaves untagged. One default for all of them keeps each tile and line equal to the page it opens.
+  if (!K.params.has("library")) K.params.set("library", "tagged");
+
   const { el, M } = K;
   const NB = K.NB;
 
@@ -252,10 +256,6 @@
     const performers = [...byPerson].map(([name, recs]) =>
       person(name, "performer", K.count(recs.length, "recording"), recs),
     );
-    const roles = new Set();
-    for (const r of M.recordings.values()) for (const p of r.performers) roles.add(p.subRole || p.role);
-    const genres = new Set();
-    for (const r of M.recordings.values()) for (const g of r.genres) genres.add(g);
     const mixed = [
       ...composers.filter((x) => x.fav).map((x) => ({ ...x, fact: "Composer" })),
       ...albums.filter((x) => x.fav).map((x) => ({ ...x, fact: "Album" })),
@@ -266,15 +266,17 @@
       performers: performers.length,
       works: works.length,
       albums: albums.length,
-      genres: genres.size,
-      roles: roles.size,
       playlists: sample.playlists,
       favourites: mixed.length,
     };
     return { composers, performers, works, recordings, albums, mixed, counts };
   }
   const library = () => {
-    data ??= build();
+    if (data) return data;
+    data = build();
+    // A link tile counts the lines of its page.
+    data.counts.genres = values("genres").length;
+    data.counts.roles = values("roles").length;
     return data;
   };
 
@@ -427,8 +429,9 @@
   }
   function destination(kind, row = null) {
     const page = { added: "albums", heard: "recordings", saved: "recordings" }[kind] || kind;
-    if (!["composers", "performers", "albums", "recordings", "favourites", "genres", "roles"].includes(page))
-      return null;
+    // Genres and Roles are plain value lists with their own page.
+    if (page === "genres" || page === "roles") return K.href("values.html", { kind: page });
+    if (!["composers", "performers", "albums", "recordings", "favourites"].includes(page)) return null;
     // A random people row hands its people to the page, which shows them first.
     const today = row?.sort === "random" && PEOPLE.includes(page);
     return K.href("list.html", {
@@ -438,24 +441,55 @@
       today: today ? JSON.stringify(items(row).map((x) => x.name)) : null,
     });
   }
-  // The frame reuses Library data while the separate page specimens await approval.
   function frameItems(kind) {
-    if (kind === "genres" || kind === "roles") {
-      const prefix = kind === "genres" ? "genre:" : "role:";
-      return [...Filters.index().allTerms.keys()]
-        .filter((t) => t.startsWith(prefix))
-        .map((t) => ({
-          type: kind,
-          name: Filters.label(t),
-          fact: "",
-          fav: false,
-          href: K.href("search.html"),
-          recs: Filters.index()
-            .recs.filter((x) => x.terms.has(t))
-            .map((x) => x.r),
-        }));
-    }
     return library()[kind === "favourites" ? "mixed" : kind] || library().composers;
+  }
+  // The value lines of the Genres and Roles pages under the conditions, A to Z. A line names its term and counts
+  // what its tap opens. A genre counts works; a recording without a work tag counts as one work.
+  // A role counts the people of the page that it opens, so the count always equals that page's count.
+  const ROLES = ["arranger", "composer", "conductor", "lyricist", "performer"];
+  // The app words a role, so roles sort by their worded name in the app language.
+  function values(kind, conds = [], locale = "en", word = (role) => role) {
+    const { recs } = Filters.index();
+    const name = (a, b) => a.name.localeCompare(b.name, locale);
+    if (kind === "genres") {
+      const works = new Map();
+      for (const x of recs) {
+        if (!Filters.passes(x, conds)) continue;
+        for (const t of x.terms) {
+          if (!t.startsWith("genre:")) continue;
+          if (!works.has(t)) works.set(t, new Set());
+          works.get(t).add(x.r.work ? `${x.r.composer}|${x.r.work}` : x.r.id);
+        }
+      }
+      return [...works].map(([term, set]) => ({ name: Filters.label(term), term, n: set.size, sub: false })).sort(name);
+    }
+    const { composers, performers } = library();
+    const people = (role) =>
+      role === "composer"
+        ? composers.filter((c) => Filters.hit(c.recs, conds)).length
+        : performers.filter((p) => Filters.personHit(p.name, p.recs, role ? [...conds, [role]] : conds)).length;
+    const tagged = new Set();
+    for (const r of M.recordings.values())
+      for (const song of r.songs) for (const c of song.contributors || []) tagged.add(c.role);
+    const groups = [];
+    for (const role of ROLES.filter((r) => tagged.has(r))) {
+      const term = role === "composer" || role === "performer" ? null : `role:${role[0].toUpperCase()}${role.slice(1)}`;
+      const n = role === "composer" ? people("composer") : people(term);
+      if (!n) continue;
+      const head = { role, name: word(role), term, n, sub: false };
+      // The subRoles stand under Performers, indented.
+      const subs =
+        role !== "performer"
+          ? []
+          : [...Filters.index().allTerms.keys()]
+              .filter((t) => t.startsWith("role:"))
+              .map((t) => ({ role, name: Filters.label(t), term: t, n: people(t), sub: true }))
+              .filter((x) => x.n)
+              .sort(name);
+      groups.push([head, ...subs]);
+    }
+    return groups.sort((a, b) => name(a[0], b[0])).flat();
   }
   function head(row) {
     const a = el(
@@ -618,6 +652,7 @@
 
   window.Library = {
     frameItems,
+    values,
     initials,
     sized,
     KINDS,

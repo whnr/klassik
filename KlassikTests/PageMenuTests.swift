@@ -36,6 +36,19 @@ struct PageMenuTests {
     }
 
     @Test func recoveredNetworkEnablesDownloadsDespiteOldPlaybackTrouble() throws {
+        let download = try downloadAfterUnreachableServer(failedIn: .offline, then: .normal)
+        #expect(!download.isDisabled)
+        #expect(download.subtitle != L("Needs the server"))
+    }
+
+    @Test func unreachableServerDimsDownloadWithTheNetworkUp() throws {
+        let download = try downloadAfterUnreachableServer(failedIn: .normal, then: .normal)
+        #expect(download.isDisabled)
+        #expect(download.subtitle == L("Needs the server"))
+    }
+
+    /// The Download item after playback found the server out of reach in one data mode, then moved to another.
+    private func downloadAfterUnreachableServer(failedIn mode: DataMode, then next: DataMode) throws -> PageMenu.Item {
         let defaults = try #require(UserDefaults(suiteName: "PageMenuTests.\(UUID().uuidString)"))
         let store = CredentialStore(defaults: defaults)
         try store.save(
@@ -43,17 +56,15 @@ struct PageMenuTests {
                 url: URL(string: "https://music.example.org")!, username: UUID().uuidString, password: "fixture"))
         defer { store.clear() }
         let model = AppModel(store: store, library: Library(), listener: ListenerData(), defaults: defaults)
-        model.playback.dataMode = .offline
+        model.playback.dataMode = mode
         model.playback.engine.onEvent?(.serverFailed(.unreachable))
         #expect(model.serverTrouble == .unreachable)
-        model.playback.dataMode = .normal
+        model.playback.dataMode = next
         let recording = recording(sizes: [10])
         let work = WorkIndex.Work(
             id: "w1", title: "Work", composer: "Fixture", isTagged: false, recordings: [recording])
         let target = PageMenuTarget(kind: .recording, item: QueueItem(work: work, recording: recording), album: nil)
-        let download = try item(target.menu(model), .download)
-        #expect(!download.isDisabled)
-        #expect(download.subtitle != L("Needs the server"))
+        return try item(target.menu(model), .download)
     }
 
     @Test func recordingAndAlbumKeepTheOneOrder() {

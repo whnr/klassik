@@ -181,7 +181,7 @@ struct PageMenuTarget {
 
     @MainActor func menu(_ model: AppModel, play: PageMenu.Item? = nil, notes: Bool = false) -> PageMenu {
         let tracks = model.tracks
-        let needsServer = model.client == nil || !tracks.networkAllowed
+        let needsServer = model.client == nil || !tracks.networkAllowed || model.serverTrouble == .unreachable
         let download = PageMenu.download(
             of: item.recording, parts: album?.parts.map(\.recordingID) ?? [], downloads: tracks.downloads,
             progress: tracks.progress, failures: tracks.failures)

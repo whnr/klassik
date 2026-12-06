@@ -78,6 +78,8 @@ final class PlaybackSession {
     var dataMode = DataMode.normal {
         didSet {
             store.networkAllowed = dataMode != .offline
+            // A failure without a network says nothing about the server once the network returns.
+            if oldValue == .offline, dataMode != .offline { playbackTrouble = nil }
             if dataMode != oldValue { prepareAhead() }
         }
     }

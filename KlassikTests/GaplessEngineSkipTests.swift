@@ -78,6 +78,64 @@ struct GaplessEngineSkipTests {
         player.discard()
     }
 
+    private final class StopObservation: Sendable {
+        let stoppedOnMain = Mutex<Bool?>(nil)
+        let releasedOnMain = Mutex<Bool?>(nil)
+    }
+
+    private final class StopObservedEngine: AVAudioEngine, @unchecked Sendable {
+        let observation: StopObservation
+
+        init(_ observation: StopObservation) {
+            self.observation = observation
+            super.init()
+        }
+
+        override func stop() {
+            observation.stoppedOnMain.withLock { if $0 == nil { $0 = Thread.isMainThread } }
+            super.stop()
+        }
+
+        deinit {
+            observation.releasedOnMain.withLock { $0 = Thread.isMainThread }
+        }
+    }
+
+    /// The new graph activates the session and starts its engine on the main actor. A stop of the old engine on
+    /// another thread at that moment can make the start fail, and a failed start pauses playback.
+    @Test func aRetiredSoundingEngineStopsOnTheMainThreadAndIsReleasedOffIt() async throws {
+        let observation = StopObservation()
+        try discardStopObservedEngine(observation)
+        #expect(await Self.eventually { observation.releasedOnMain.withLock { $0 != nil } })
+        #expect(observation.stoppedOnMain.withLock { $0 } == true)
+        #expect(observation.releasedOnMain.withLock { $0 } == false)
+    }
+
+    private func discardStopObservedEngine(_ observation: StopObservation) throws {
+        let (engine, node) = try Self.graph(StopObservedEngine(observation))
+        let player = GaplessEngine(fadeSeconds: 0.05)
+        player.adopt(engine, node, started: true, fade: FadeControl())
+        try player.start(node)
+        player.discard()
+    }
+
+    /// iOS shows an app as playing while its output runs, and then sends the next headphone press as Pause.
+    @Test func aPauseStopsTheOutputAfterTheFadeAndAStartRunsItAgain() async throws {
+        let (engine, node) = try Self.graph()
+        defer { engine.stop() }
+        let player = GaplessEngine(manualRendering: true, fadeSeconds: 0.05)
+        player.adopt(engine, node, started: true, fade: FadeControl())
+        try player.start(node)
+        player.pause()
+        #expect(engine.isRunning)
+        #expect(await Self.eventually { !engine.isRunning })
+        #expect(player.isRunning)
+        try player.start(node)
+        #expect(engine.isRunning)
+        #expect(node.isPlaying)
+        player.discard()
+    }
+
     @Test func aDiscardOfASoundingEngineFadesOutThenStopsIt() async throws {
         let (engine, node) = try Self.graph()
         defer { engine.stop() }

@@ -19,7 +19,10 @@ public final class GaplessEngine: PlaybackEngine {
     static let watchInterval = Duration.milliseconds(100)
 
     public var onEvent: (@MainActor (PlaybackEngineEvent) -> Void)?
-    public var isRunning: Bool { engine?.isRunning == true && node != nil }
+    /// True while the graph can play: its engine runs, or a pause stopped its output.
+    public var isRunning: Bool { node != nil && (engine?.isRunning == true || outputPaused) }
+    /// True while the graph's output runs, which iOS reads as playing.
+    var outputRuns: Bool { engine?.isRunning == true }
     /// Decoded audio on the node ahead of the render position. It stays below `decodedPeak`.
     var decodedSeconds: Double? {
         guard started, let played = playedSamples() else { return nil }
@@ -42,6 +45,9 @@ public final class GaplessEngine: PlaybackEngine {
     private var gain: AVAudioUnitEQ?
     private var decibels: Float = 0
     private var engineNotifications: PlaybackNotifications?
+    /// True while a pause holds the engine's output. iOS shows an app with a running output as playing, and then
+    /// sends the next headphone press as Pause.
+    private var outputPaused = false
     private var task: Task<Void, Never>?
     private var watcher: Task<Void, Never>?
     private var activation: Task<Void, Never>?
@@ -261,6 +267,7 @@ public final class GaplessEngine: PlaybackEngine {
         guard let node, node.isPlaying else {
             pausedAt = playedSamples()
             node?.pause()
+            pauseOutput()
             return report()
         }
         // The node keeps playing until the fade-out ends, so the stop lands on silence.
@@ -269,8 +276,16 @@ public final class GaplessEngine: PlaybackEngine {
             guard let self, generation == self.generation, !self.playing else { return }
             self.pausedAt = self.playedSamples()
             node.pause()
+            self.pauseOutput()
         }
         report()
+    }
+
+    /// Stops the output of a paused graph and keeps the graph, so that a start continues where it stopped.
+    private func pauseOutput() {
+        guard let engine, engine.isRunning else { return }
+        engine.pause()
+        outputPaused = true
     }
 
     public func resume() throws {
@@ -358,6 +373,7 @@ public final class GaplessEngine: PlaybackEngine {
         gain = nil
         format = nil
         pausedAt = nil
+        outputPaused = false
         timeline = AudioTimeline()
         formatBreak = nil
         lastEnded = nil
@@ -587,7 +603,12 @@ public final class GaplessEngine: PlaybackEngine {
                 onBus: 0, bufferSize: AVAudioFrameCount(incoming.sampleRate * Self.chunkSeconds), format: incoming
             ) { buffer, _ in rendered(buffer) }
         }
-        try engine.start()
+        // A Pause can come before the graph connects. Its output then stays stopped, and `start(_:)` runs it.
+        if playing {
+            try engine.start()
+        } else {
+            outputPaused = true
+        }
         installOutputTap()
         if manualRendering && !renderOnDemand { startPump(engine, node: node, generation: generation) }
         return .ready
@@ -1023,6 +1044,10 @@ public final class GaplessEngine: PlaybackEngine {
             if silenced { rampUp(from: nil) }
             return
         }
+        if outputPaused, let engine {
+            try engine.start()
+            outputPaused = false
+        }
         if let old = outgoing {
             crossfade(from: old)
         } else if let waiting = crossfadeTrigger, !waiting.isFired {
@@ -1127,8 +1152,9 @@ public final class GaplessEngine: PlaybackEngine {
             renderOffline(engine, frames: Int((wait + 3 * Self.tapSeconds) * rate))
         }
         let flush = tap == nil ? 0 : 1.5 * Self.tapSeconds
-        // AVAudioEngine destruction waits for its internal threads. The retired graph must leave the main actor
-        // before its last reference is released, as well as before stop runs.
+        // AVAudioEngine destruction waits for its internal threads, so the last release is off the main actor. The
+        // stop stays on the main actor: there a new graph activates the session and starts its engine, and a stop on
+        // another thread at that moment can fail that start.
         Task.detached { [retired = Box(engine), soundWaitLimit] in
             // The fade-out of a crossfade starts with the new sound, which can be late. A pause, a discard or a
             // second seek of the new graph releases the trigger. A new graph that stays silent is released here
@@ -1147,8 +1173,10 @@ public final class GaplessEngine: PlaybackEngine {
                 trigger.force()
             }
             try? await Task.sleep(for: .seconds(wait + flush))
-            await tap?.remove()
-            retired.value.stop()
+            await MainActor.run {
+                tap?.remove()
+                retired.value.stop()
+            }
         }
         return wait
     }
@@ -1204,7 +1232,7 @@ public final class GaplessEngine: PlaybackEngine {
     }
 
     private func finished(_ position: Int, generation: Int) {
-        guard generation == self.generation, engine?.isRunning == true else { return }
+        guard generation == self.generation, isRunning else { return }
         lastEnded = position
         onEvent?(.movementEnded(position))
         reportFormatBreak()

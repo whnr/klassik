@@ -15,11 +15,15 @@ window.SheetSettings = (() => {
       el("span", { class: "main" }, label),
       trail(value, !only),
     );
-  const filter = (conds, go) => {
+  const filter = (conds, go, text = (value) => value) => {
     const terms = conds.flat();
     return line(
-      "Filter",
-      terms.length === 0 ? "None" : terms.length === 1 ? Filters.label(terms[0]) : terms.length + " terms",
+      text("Filter"),
+      terms.length === 0
+        ? text("None")
+        : terms.length === 1
+          ? Filters.label(terms[0])
+          : `${terms.length} ${text("terms")}`,
       go,
     );
   };

@@ -1696,6 +1696,23 @@ final class PlaybackScreens: ScreensTestCase {
         snap(app, "05s-seek-popup-left-bottom-dark")
     }
 
+    @MainActor
+    func testOfflinePlaybackExplainsUnavailableMusic() throws {
+        let app = try launchAndConnect(arguments: ["-offlineMusic"])
+        openRecording(app)
+        startPlaying(app)
+        let line = app.staticTexts["slow-connection"]
+        XCTAssertTrue(line.waitUntilExists(timeout: 10), "Offline Play must show its cause in the player")
+        XCTAssertEqual(line.label, "This iPhone has no network for music now.")
+        let handle = app.buttons["player-handle"]
+        XCTAssertTrue(eventually(timeout: 5) { handle.isHittable }, "The offline message must be visible")
+        snap(app, "07u-offline-playback")
+        tab(app, "Library").tap()
+        XCTAssertTrue(handle.waitUntilGone(timeout: 5))
+        app.buttons["mini-player-pause"].tap()
+        XCTAssertTrue(line.waitUntilExists(timeout: 10), "Another failed tap must show the cause again")
+    }
+
     /// Music that arrives far below its bitrate shows the slow-connection line in place of the times (ADR 0060).
     @MainActor
     func testSlowConnectionLine() throws {

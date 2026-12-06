@@ -40,7 +40,7 @@ struct TrackStoreTests {
 
     /// Waits until no download runs.
     func settle(_ store: TrackStore) async {
-        for _ in 0..<500 where !store.progress.isEmpty || store.isRunning {
+        for _ in 0..<500 where store.isRunning {
             try? await Task.sleep(for: .milliseconds(10))
         }
     }
@@ -568,12 +568,44 @@ struct TrackStoreTests {
         store.download(work, title: "Work", client: client)
         for _ in 0..<500 where store.isRunning { try await Task.sleep(for: .milliseconds(10)) }
         #expect(!store.isDownloaded(work))
+        #expect(store.progress[work.id] == 0)
         connected = true
         store.networkPathChanged()
         store.resumeDownloads(client: client)
         await settle(store)
         #expect(store.isDownloaded(work))
         #expect(store.failures.isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func networkReturnDuringDownloadCleanupHonoursCancellation(cancelled: Bool) async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        var connected = false
+        var release: CheckedContinuation<Void, Never>?
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults,
+            fetch: { _, _ in
+                if !connected {
+                    await withCheckedContinuation { release = $0 }
+                    throw URLError(.notConnectedToInternet)
+                }
+                let file = root.appending(path: "incoming")
+                try Data(count: 10).write(to: file)
+                return file
+            })
+        let work = recording("r1", ["a"])
+        store.download(work, title: "Work", client: client)
+        for _ in 0..<500 where release == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let continuation = try #require(release)
+        connected = true
+        store.networkPathChanged()
+        store.resumeDownloads(client: client)
+        if cancelled { store.cancelDownload(work.id) }
+        continuation.resume()
+        await settle(store)
+        #expect(store.isDownloaded(work) == !cancelled)
+        #expect(store.progress.isEmpty)
     }
 
     @Test func unfinishedDownloadShowsAsRunningAfterARelaunchAndFinishes() async throws {

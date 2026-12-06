@@ -1626,7 +1626,7 @@ private struct PositionBar: View {
         let shown = min(scrub.shown(elapsed: elapsed), duration)
         VStack(alignment: .leading, spacing: lineGap) {
             bar(shown)
-            PlaybackProgress.under(shown, of: duration, line: player.slowLine)
+            PlaybackProgress.under(shown, of: duration, line: player.error ?? player.slowLine)
             if let quality = player.qualityLine {
                 Text(quality)
                     .typeStyle(.caption1)

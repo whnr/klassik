@@ -35,6 +35,27 @@ struct PageMenuTests {
         #expect(!navigator.isPlayerOpen)
     }
 
+    @Test func recoveredNetworkEnablesDownloadsDespiteOldPlaybackTrouble() throws {
+        let defaults = try #require(UserDefaults(suiteName: "PageMenuTests.\(UUID().uuidString)"))
+        let store = CredentialStore(defaults: defaults)
+        try store.save(
+            ServerCredentials(
+                url: URL(string: "https://music.example.org")!, username: UUID().uuidString, password: "fixture"))
+        defer { store.clear() }
+        let model = AppModel(store: store, library: Library(), listener: ListenerData(), defaults: defaults)
+        model.playback.dataMode = .offline
+        model.playback.engine.onEvent?(.serverFailed(.unreachable))
+        #expect(model.serverTrouble == .unreachable)
+        model.playback.dataMode = .normal
+        let recording = recording(sizes: [10])
+        let work = WorkIndex.Work(
+            id: "w1", title: "Work", composer: "Fixture", isTagged: false, recordings: [recording])
+        let target = PageMenuTarget(kind: .recording, item: QueueItem(work: work, recording: recording), album: nil)
+        let download = try item(target.menu(model), .download)
+        #expect(!download.isDisabled)
+        #expect(download.subtitle != L("Needs the server"))
+    }
+
     @Test func recordingAndAlbumKeepTheOneOrder() {
         for kind in [PageMenu.Kind.recording, .album] {
             let menu = PageMenu(kind: kind, download: .notDownloaded(bytes: nil), needsServer: false)

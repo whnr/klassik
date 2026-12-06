@@ -500,6 +500,15 @@ public final class GaplessEngine: PlaybackEngine {
             opening?.task.cancel()
             opening = nil
             guard generation == self.generation, !Task.isCancelled else { return }
+            decoding = false
+            // A successor's failure must not discard the audio before it. Wait for its played-back completion.
+            do {
+                while requested > index, (lastEnded ?? (index - 1)) < requested - 1 {
+                    try check(generation)
+                    try await Task.sleep(for: Self.watchInterval)
+                }
+            } catch { return }
+            guard generation == self.generation, !Task.isCancelled else { return }
             // A load that fails leaves no new graph to cross over to, so the parked one must not keep playing.
             retireOutgoing()
             if let failure = failureMapper.serverFailure(for: error) {

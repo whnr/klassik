@@ -89,7 +89,8 @@ struct PlaybackSessionEngineTests {
             store.rescan()
         }
         let session = PlaybackSession(
-            engine: GaplessEngine(deliverCompletion: { completions.hold($0) }), store: store, defaults: defaults)
+            engine: GaplessEngine(deliverCompletion: { completions.hold($0) }, failureMapper: AppFailureMapper()),
+            store: store, defaults: defaults)
         session.server = client
         if offline { session.dataMode = .offline }
         return session

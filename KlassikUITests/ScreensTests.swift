@@ -4817,12 +4817,17 @@ class ScreensTestCase: XCTestCase {
     func expectButtonsAboveKeyboard(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let keyboard = app.keyboards.firstMatch
         let save = app.buttons["save-note"]
+        let above = {
+            save.exists && !save.frame.isEmpty && save.frame.minY >= app.frame.minY
+                && save.frame.maxY <= keyboard.frame.minY
+        }
+        // The keyboard grows after it shows, for its suggestion bar. Save must stay above it once both are still.
+        XCTAssertTrue(eventually(timeout: 5, above), "Save never showed above the keyboard", file: file, line: line)
+        _ = waitUntilStill(keyboard)
+        _ = waitUntilStill(save)
         XCTAssertTrue(
-            eventually(timeout: 5) {
-                save.exists && !save.frame.isEmpty && save.frame.minY >= app.frame.minY
-                    && save.frame.maxY <= keyboard.frame.minY
-            },
-            "Save is not above the keyboard: \(save.frame), keyboard \(keyboard.frame)", file: file, line: line)
+            above(), "Save is not above the keyboard: \(save.frame), keyboard \(keyboard.frame)", file: file,
+            line: line)
     }
 
     /// The first keyboard of a new simulator shows the system tip on sliding to type over the lower half of the

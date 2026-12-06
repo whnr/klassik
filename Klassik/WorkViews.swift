@@ -1520,7 +1520,8 @@ private struct NoteDraftForm: View {
                 }
             }
             // The keyboard covers the lower part of the page; the buttons stay on top of it while the field grows.
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            // The keyboard also grows after it shows, for its suggestion bar, so every change of its frame counts.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidChangeFrameNotification)) { _ in
                 reveal()
             }
             .onGeometryChange(for: CGFloat.self) {

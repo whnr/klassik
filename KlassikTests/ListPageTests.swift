@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Klassik
@@ -238,11 +239,44 @@ struct ListPageTests {
         #expect(heard.count == 3)
     }
 
+    @Test func gridColumnsFollowTheTextSizeCategory() {
+        let sizes: [DynamicTypeSize] = [
+            .large, .xxxLarge, .accessibility1, .accessibility2, .accessibility3, .accessibility5,
+        ]
+        let faces = sizes.map { PageLines.columnCount(covers: false, textSize: $0) }
+        #expect(faces == [3, 3, 2, 2, 1, 1])
+        let covers = sizes.map { PageLines.columnCount(covers: true, textSize: $0) }
+        #expect(covers == [2, 2, 2, 2, 1, 1])
+    }
+
     private func song(_ id: String, composer: String, work: String) -> Song {
         Song(
             id: id, title: "Movement", album: "Album \(id)", albumId: id,
             displayComposer: composer,
             contributors: [.init(role: "composer", artist: .init(id: composer, name: composer))],
             works: [.init(name: work)])
+    }
+}
+
+@MainActor struct ListPageSummaryTests {
+    private typealias Underline = AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute
+
+    @Test func resetLinkCarriesColourOnlyWithoutIncreaseContrast() throws {
+        let text = ListPageFrame.summary(sentence: "1 Composer", filtered: true, underline: false)
+        let link = try #require(text.runs.first { $0.link != nil })
+        #expect(link[Underline.self] == nil)
+        #expect(String(text.characters) == "1 Composer; \(L("reset filters")).")
+    }
+
+    @Test func increaseContrastUnderlinesTheResetLink() throws {
+        let text = ListPageFrame.summary(sentence: "1 Composer", filtered: true, underline: true)
+        let link = try #require(text.runs.first { $0.link != nil })
+        #expect(link[Underline.self] != nil)
+    }
+
+    @Test func noConditionsLeaveNoLink() {
+        let text = ListPageFrame.summary(sentence: "6 Composers", filtered: false, underline: true)
+        #expect(!text.runs.contains { $0.link != nil })
+        #expect(String(text.characters) == "6 Composers.")
     }
 }

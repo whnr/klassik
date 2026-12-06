@@ -405,14 +405,18 @@ def check_work_capsules(context, base, failures):
         """() => {
             const works = [...K.M.works.values()].map(work => {
                 const recording = K.orderedRecordings(work)[0];
-                return {id: work.id, extra: recording.album.song.length > recording.songs.length};
+                return {id: work.id, extra: recording.album.song.length > recording.songs.length,
+                    partial: K.recordingLists(work).partial.length > 0};
             });
-            return [works.find(work => !work.extra), works.find(work => work.extra)];
+            return [works.find(work => !work.extra), works.find(work => work.extra),
+                works.find(work => !work.partial), works.find(work => work.partial)];
         }"""
     )
     for case in cases:
         if case is None:
-            failures.append("work capsules: fixtures need both whole-album and part-album references")
+            failures.append(
+                "work capsules: fixtures need whole-album and part-album references, with and without partials"
+            )
             continue
         page.goto(f"{base}work.html?work=" + page.evaluate("encodeURIComponent", case["id"]), wait_until="load")
         page.wait_for_selector(".button-row .capsule")
@@ -420,6 +424,11 @@ def check_work_capsules(context, base, failures):
             failures.append(f"{case['id']}: work must offer only its reference recording")
         if page.locator(".work-cover").count() != 0:
             failures.append(f"{case['id']}: work must have no album art")
+        if re.search(r"\bnull\b", page.locator(".app").inner_text()):
+            failures.append(f"{case['id']}: work shows null text")
+        partial = page.get_by_text("Partial recordings", exact=True).count() > 0
+        if partial != case["partial"]:
+            failures.append(f"{case['id']}: partial section must appear only for partial recordings")
     page.close()
 
 
@@ -1011,6 +1020,8 @@ def main(argv):
                     failures.append(f"{where}: {' | '.join(errors)}")
                 if not page.locator(".app").count():
                     failures.append(f"{where}: no app frame")
+                elif re.search(r"\bnull\b", page.locator(".app").inner_text()):
+                    failures.append(f"{where}: app frame shows null text")
                 if page.locator(".timeline .seg").count() == 0:
                     failures.append(f"{where}: no timeline")
                 if "overlay=" in page_path:

@@ -1058,6 +1058,8 @@ struct PlaybackSessionTests {
         try await settle { session.state.isPaused }
         expectShown(false, "remote pause")
         await Task.detached { _ = handlers.pause(allocated(MPRemoteCommandEvent.self)) }.value
+        try await settle { engine.calls.filter { $0 == .pause }.count == 2 }
+        expectShown(false, "second pause")
         await Task.detached { _ = handlers.toggle(allocated(MPRemoteCommandEvent.self)) }.value
         try await settle { !session.state.isPaused }
         expectShown(true, "second pause, then toggle")

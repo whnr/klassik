@@ -1,7 +1,7 @@
 {
-  "sha": "cf1eb5d33ca70172601f8b050467e6646564ca26",
+  "sha": "5f5ce507ccc7f8a09d954310807fcc57ea45455a",
   "branch": "claude2-sz-rs30.1.170.1",
   "path": "claude2-sz-rs30.1.170.1",
-  "subject": "Give the paused-connect test a whole duration",
-  "ts": 1796586937
+  "subject": "Pause the test load while its track opens",
+  "ts": 1796588406
 }

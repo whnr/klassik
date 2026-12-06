@@ -167,8 +167,7 @@ window.Filters = (() => {
           "aria-label": `${label(t)}, ${text("remove")}`,
           ...press(() => removeTerm(ci, t)),
         },
-        label(t),
-        el("span", { class: "x", "aria-hidden": "true" }, "×"),
+        el("span", { class: "in" }, label(t), el("span", { class: "x", "aria-hidden": "true" }, "×")),
       );
     }
     function removeTerm(ci, t) {

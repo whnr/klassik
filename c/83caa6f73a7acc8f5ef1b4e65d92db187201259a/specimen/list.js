@@ -6,8 +6,6 @@ const LIST_DE = {
   Recordings: "Aufnahmen",
   Album: "Album",
   Recording: "Aufnahme",
-  recording: "Aufnahme",
-  recordings: "Aufnahmen",
   Library: "Bibliothek",
   Chronology: "Chronologie",
   Search: "Suche",
@@ -348,8 +346,8 @@ K.start(async () => {
     });
   }
 
-  // An album reads its lead performer, its year and its number of recordings. A recording reads its composer and
-  // lead performer. A missing fact leaves no gap.
+  // An album reads its lead performer and its year. A recording reads its composer and lead performer. A missing
+  // fact leaves no gap.
   function mediaFacts(x) {
     const album = x.type === "album" ? x.album : x.rec.album;
     const undated = state === "missing" && album.id === MISSING.added;
@@ -358,21 +356,14 @@ K.start(async () => {
       year: x.type === "album" ? album.year || null : null,
       added: undated ? 0 : x.added,
       heard: undated ? 0 : x.heard,
-      line:
-        x.type === "album"
-          ? [x.fact, album.year, countOf(album.recordings.length)]
-          : [x.rec.composer, x.rec.composer === x.fact ? null : x.fact],
+      line: x.type === "album" ? [x.fact, album.year] : [x.rec.composer, x.rec.composer === x.fact ? null : x.fact],
     };
   }
-  function countOf(n) {
-    return `${number(n)}\u00a0${text(n === 1 ? "recording" : "recordings")}`;
-  }
-  const factsOf = (p, form) =>
-    (form === "grid" && p.type === "album" ? [p.line[0]] : p.line).filter(Boolean).join(", ");
+  const factsOf = (p) => p.line.filter(Boolean).join(", ");
   const coverLabel = (p, facts) => `${p.name}, ${text(p.fav ? "Favourite" : "Not a favourite")}, ${facts}`;
   // A rich line: the cover, the title and one line of facts. The whole line is one VoiceOver element.
   function mediaRow(p) {
-    const facts = factsOf(p, "rich");
+    const facts = factsOf(p);
     return el(
       "a",
       { class: "row", href: p.href, "aria-label": coverLabel(p, facts) },
@@ -388,9 +379,9 @@ K.start(async () => {
   }
   // A word joiner glues the favourite mark to the last word, yet a title word wider than its column still breaks.
   const marked = (p) => (p.fav ? [p.name + "\u2060", K.fermata(true, true)] : p.name);
-  // A grid cell: the cover and, under it, the whole title and the lead performer, as on the person page.
+  // A grid cell: the cover and, under it, the whole title and the facts line.
   function mediaCell(p) {
-    const facts = factsOf(p, "grid");
+    const facts = factsOf(p);
     return el(
       "a",
       { class: "cell cover-cell", href: p.href, "aria-label": coverLabel(p, facts) },

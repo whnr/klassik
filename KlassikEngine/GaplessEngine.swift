@@ -21,6 +21,8 @@ public final class GaplessEngine: PlaybackEngine {
     public var onEvent: (@MainActor (PlaybackEngineEvent) -> Void)?
     /// True while the graph can play: its engine runs, or a pause stopped its output.
     public var isRunning: Bool { node != nil && (engine?.isRunning == true || outputPaused) }
+    /// True while the graph's output runs, which iOS reads as playing.
+    var outputRuns: Bool { engine?.isRunning == true }
     /// Decoded audio on the node ahead of the render position. It stays below `decodedPeak`.
     var decodedSeconds: Double? {
         guard started, let played = playedSamples() else { return nil }
@@ -601,7 +603,12 @@ public final class GaplessEngine: PlaybackEngine {
                 onBus: 0, bufferSize: AVAudioFrameCount(incoming.sampleRate * Self.chunkSeconds), format: incoming
             ) { buffer, _ in rendered(buffer) }
         }
-        try engine.start()
+        // A Pause can come before the graph connects. Its output then stays stopped, and `start(_:)` runs it.
+        if playing {
+            try engine.start()
+        } else {
+            outputPaused = true
+        }
         installOutputTap()
         if manualRendering && !renderOnDemand { startPump(engine, node: node, generation: generation) }
         return .ready

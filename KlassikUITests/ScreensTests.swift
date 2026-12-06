@@ -926,7 +926,11 @@ final class BrowseScreens: ScreensTestCase {
         let download = app.buttons["Download"].firstMatch
         swipePartly(album, from: 0.15, to: 0.65)
         XCTAssertTrue(download.waitUntilExists(timeout: 5), "A swipe right on an album result shows no Download")
-        XCTAssertTrue(app.buttons["favourite-action"].firstMatch.exists, "The album swipe has no favourite")
+        let favourite = app.buttons["favourite-action"].firstMatch
+        XCTAssertTrue(favourite.exists, "The album swipe has no favourite")
+        // iOS sizes a pill to its content; one icon frame gives every pill on both edges one width.
+        let pill = download.frame.width
+        XCTAssertEqual(favourite.frame.width, pill, accuracy: 1, "The swipe pills on the right differ in width")
         snap(app, "19n-search-album-swipe")
 
         // The last work stays on screen above the album. Its swipe closes the album swipe. The list can drop the
@@ -934,7 +938,10 @@ final class BrowseScreens: ScreensTestCase {
         swipePartly(works.element(boundBy: works.count - 1), from: 0.85, to: 0.35)
         let add = app.buttons["Add to Queue"].firstMatch
         XCTAssertTrue(add.waitUntilExists(timeout: 5), "A swipe left on a work result shows no Add to Queue")
-        XCTAssertTrue(app.buttons["Play Next"].firstMatch.exists, "The work swipe has no Play Next")
+        let next = app.buttons["Play Next"].firstMatch
+        XCTAssertTrue(next.exists, "The work swipe has no Play Next")
+        XCTAssertEqual(next.frame.width, pill, accuracy: 1, "Play Next differs in width from the pills on the right")
+        XCTAssertEqual(add.frame.width, pill, accuracy: 1, "Add to Queue differs in width from the pills on the right")
         XCTAssertTrue(eventually(timeout: 5) { !download.exists }, "The album swipe stays open")
         snap(app, "19o-search-work-swipe")
     }

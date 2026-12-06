@@ -1,7 +1,7 @@
 {
-  "sha": "4cdda48105d849d289323a44043c6876fd9632cf",
+  "sha": "155ed5dfb3cb9e46f80db3c8ded7d6783ce36166",
   "branch": "claude2-sz-rs30.1.170.5",
   "path": "claude2-sz-rs30.1.170.5",
-  "subject": "Keep the note buttons above a growing keyboard",
-  "ts": 1796588906
+  "subject": "Lift the note row above the keyboard in UIKit",
+  "ts": 1796593260
 }

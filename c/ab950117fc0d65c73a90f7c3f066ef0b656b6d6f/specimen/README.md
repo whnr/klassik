@@ -23,6 +23,8 @@ The specimen is the design reference of Klassik: what is decided, in light, dark
 - `search.html`: Search and its Filters sheet, built on the shared frame. `?filters=example` opens it on three conditions, with the third marked and the Performers picker open. Scroll the sheet to see the picker stick under the header.
 - `list.html`: the shared list page frame, with the Composers and Performers pages. The frame uses English. `?kind=performers` picks the page, `?sort=best` or `heard` its sort, and `?form=compact` or `grid` its form. `?state=today`, `filtered`, `empty`, `no-match`, `keyboard`, `long`, `accessibility` or `favourites` opens a review state. `?find=<text>` fills the find field. `?sheet=settings`, `filter`, `sort` or `form` opens the shared sheet. The specimen bar switches states. `?kind=albums` or `recordings` opens a cover page, with `?sort=newest`, `az`, `year` or `heard`, `?form=grid` or `rich`, `?lang=de` for German and `?state=missing` for missing dates and a missing cover. The Favourites state checks mixed counts and section links only. Its page design stays in its own specimen bead.
 - `person.html`: a composer or performer page. `?name=<artist name>`.
+- `values.html`: the Genres and Roles pages, plain value lines on the list page frame, in English and German (`?lang=de`). `?kind=genres` or `roles` picks the page. `?state=filtered`, `no-match` or `empty` opens a review state; `?find=<text>` fills the find field. A genre opens the Results page: `search.html?term=genre:<name>`, Search for that term on the Library stack, which saves nothing. A role opens Composers or Performers.
+- `?library=` changes the sample tags on every page and every link carries it: `tagged` adds the real lyricists and the arranger of four works (the Library, list and Roles pages start with it), `case` also writes a genre and a subRole in lower case, `plain` removes every subRole. `search.html?library=plain&filters=roles` shows the empty Roles scope.
 - `settings.html`, `lookup.html`, `storage.html`, `server.html`, `rules.html`, `swipe.html`: Settings and its pages.
 - `tokens.html`: the token sheet: every colour in the four themes, contrast, type scale, spacing, radius, size and motion.
 - `sheet.html`: the shared sheet frame at its two levels, and its rules. `sheet.css` and `sheet.js` hold the frame. `filters.js` and `filters.css` hold the filter sheet that Search and the Library edit sheet share.
@@ -50,7 +52,7 @@ A look under review adds its variants to `variants/variants.json` or `variants/l
 
 ## Run
 
-Raise the `?v=` stamp on the `tokens.css`, `specimen.css` and `specimen.js` links in every page before a deploy, because the server sends no cache header.
+Preview stamps every CSS and JavaScript link with the deployed git SHA. Pages on disk use plain links; no manual stamp is needed.
 
 In `design/`, run `python3 -m http.server 8765 --bind 0.0.0.0` and open `http://<laptop>:8765/specimen/`. Covers and pictures load from Wikimedia Commons.
 

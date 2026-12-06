@@ -552,6 +552,30 @@ struct TrackStoreTests {
         #expect(store.failures["r1"] == "-1001 timed out")
     }
 
+    @Test func networkReturnResumesADownloadThatLostItsConnection() async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        var connected = false
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults,
+            fetch: { _, _ in
+                guard connected else { throw URLError(.notConnectedToInternet) }
+                let file = root.appending(path: "incoming")
+                try Data(count: 10).write(to: file)
+                return file
+            })
+        let work = recording("r1", ["a"])
+        store.download(work, title: "Work", client: client)
+        for _ in 0..<500 where store.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!store.isDownloaded(work))
+        connected = true
+        store.networkPathChanged()
+        store.resumeDownloads(client: client)
+        await settle(store)
+        #expect(store.isDownloaded(work))
+        #expect(store.failures.isEmpty)
+    }
+
     @Test func unfinishedDownloadShowsAsRunningAfterARelaunchAndFinishes() async throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let first = makeBackgroundStore(defaults, loads: Requests(), hold: true)

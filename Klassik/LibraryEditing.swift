@@ -279,28 +279,11 @@ final class LibraryEditor {
     func move(fromOffsets source: IndexSet, toOffset destination: Int) {
         rows.move(fromOffsets: source, toOffset: destination)
     }
-}
 
-/// The arithmetic of dragging a line by its handle.
-enum LibraryReorder {
-    /// The place that a line takes when the finger has moved `translation` points from where the line sits now:
-    /// the line whose span holds the centre of the dragged line.
-    static func destination(of index: Int, translation: CGFloat, heights: [CGFloat]) -> Int {
-        guard heights.indices.contains(index) else { return index }
-        let tops = heights.reduce(into: [CGFloat(0)]) { $0.append($0[$0.count - 1] + $1) }
-        let centre = tops[index] + heights[index] / 2 + translation
-        guard centre > 0 else { return 0 }
-        return heights.indices.last { tops[$0] <= centre } ?? index
-    }
-
-    /// The `toOffset` of `move(fromOffsets:toOffset:)` that puts the line from `from` at place `to`.
-    static func offset(from: Int, to: Int) -> Int { to > from ? to + 1 : to }
-
-    /// How far the dragged line moves in the layout when it goes from `from` to `to`. The drag takes it off the
-    /// translation, so the line stays under the finger.
-    static func shift(from: Int, to: Int, heights: [CGFloat]) -> CGFloat {
-        if to > from { return heights[(from + 1)...to].reduce(0, +) }
-        if to < from { return -heights[to..<from].reduce(0, +) }
-        return 0
+    /// One place up (`step` -1) or down (+1), for VoiceOver. A line at the end stays.
+    func move(_ id: String, by step: Int) {
+        let list = rows.rows
+        guard let index = list.firstIndex(where: { $0.id == id }), list.indices.contains(index + step) else { return }
+        rows.move(fromOffsets: [index], toOffset: step > 0 ? index + step + 1 : index + step)
     }
 }

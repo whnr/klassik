@@ -233,9 +233,11 @@ struct LibraryPage {
         let measures = row.kind == .composers ? people.composers : people.performers
         let scores = row.sort == .best ? BestKnown.scores(measures) : [:]
         let ordered = order(items, by: row.sort, seed: "\(dayKey)|\(row.id)", scores: scores)
+        let cards = Array(ordered.prefix(Self.limit(of: row))).map(\.card)
         return Section(
-            id: row.id, kindName: row.kind.rawValue, title: title(of: row), titlePage: titlePage(of: row.kind),
-            look: look, isTiles: row.form == .tiles, cards: Array(ordered.prefix(Self.limit(of: row))).map(\.card))
+            id: row.id, kindName: row.kind.rawValue, title: title(of: row),
+            titlePage: titlePage(of: row, today: cards.map(\.name)), look: look, isTiles: row.form == .tiles,
+            cards: cards)
     }
 
     /// The source before conditions or the display limit. The filter picker stays inside this source.
@@ -423,10 +425,15 @@ struct LibraryPage {
     /// The title of a row; `LibraryTitles` holds the rules.
     static func title(of row: LibraryRowSetup) -> String { LibraryTitles.title(of: row) }
 
-    /// The pages that exist behind a row title.
-    private static func titlePage(of kind: LibraryRowKind) -> Page? {
-        switch kind {
-        case .composers: .composers
+    /// The pages that exist behind a row title. A page with a filter opens with the row's conditions and sort, and a
+    /// random row hands it the people that it shows today (library.js `destination`).
+    private static func titlePage(of row: LibraryRowSetup, today: [String]) -> Page? {
+        switch row.kind {
+        case .composers:
+            .composers(
+                ListPageStart(
+                    conditions: row.searchConditions, sort: ListPageSort(row.sort),
+                    today: row.sort == .random ? today : []))
         case .favourites: .favourites
         case .albums, .added: .albums(classical: true)
         default: nil
@@ -442,7 +449,7 @@ struct LibraryPage {
             favourites.composers.count + favourites.performers.count + favourites.albums.count
             + favourites.works.count + favourites.recordings.count
         let known: [String: Link] = [
-            "composers": Link(id: "composers", title: L("Composers"), count: index.composers.count, page: .composers),
+            "composers": Link(id: "composers", title: L("Composers"), count: index.composers.count, page: .composers()),
             "favourites": Link(id: "favourites", title: L("Favourites"), count: favouriteCount, page: .favourites),
             "albums": Link(
                 id: "albums", title: L("Albums"), count: index.albums.count, page: .albums(classical: true)),

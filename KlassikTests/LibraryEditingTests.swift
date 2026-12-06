@@ -232,32 +232,20 @@ struct LibraryEditingTests {
 
     // MARK: Reorder
 
-    @Test func aDragPastHalfTheNeighbourMovesTheLine() {
-        let heights: [CGFloat] = [60, 60, 60, 60]
-        #expect(LibraryReorder.destination(of: 0, translation: 20, heights: heights) == 0)
-        #expect(LibraryReorder.destination(of: 0, translation: 40, heights: heights) == 1)
-        #expect(LibraryReorder.destination(of: 0, translation: 200, heights: heights) == 3)
-        #expect(LibraryReorder.destination(of: 3, translation: -100, heights: heights) == 1)
-        #expect(LibraryReorder.destination(of: 3, translation: -900, heights: heights) == 0)
-        #expect(LibraryReorder.destination(of: 1, translation: 0, heights: heights) == 1)
-    }
-
-    @Test func aDragCountsEachLineByItsOwnHeight() {
-        let heights: [CGFloat] = [60, 100, 60]
-        // The centre of line 0 is at 30; with 70 more it is at 100, inside line 1 (60 to 160).
-        #expect(LibraryReorder.destination(of: 0, translation: 70, heights: heights) == 1)
-        #expect(LibraryReorder.destination(of: 0, translation: 20, heights: heights) == 0)
-    }
-
-    @Test func moveOffsetsMatchOnMove() {
-        #expect(LibraryReorder.offset(from: 0, to: 2) == 3)
-        #expect(LibraryReorder.offset(from: 2, to: 0) == 0)
-    }
-
-    @Test func aDragTranslationLosesTheLayoutShiftOfItsMove() {
-        let heights: [CGFloat] = [60, 100, 60]
-        #expect(LibraryReorder.shift(from: 0, to: 1, heights: heights) == 100)
-        #expect(LibraryReorder.shift(from: 1, to: 0, heights: heights) == -60)
-        #expect(LibraryReorder.shift(from: 0, to: 2, heights: heights) == 160)
+    @Test func aStepMovesALineOnePlaceAndStopsAtTheEnds() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let rows = try rows()
+        let editor = LibraryEditor(rows: rows)
+        let before = kinds(rows)
+        let first = rows.rows[0].id
+        editor.move(first, by: 1)
+        #expect(kinds(rows) == [before[1], before[0]] + before.dropFirst(2))
+        editor.move(first, by: -1)
+        #expect(kinds(rows) == before)
+        editor.move(first, by: -1)
+        #expect(kinds(rows) == before)
+        let last = rows.rows[rows.rows.count - 1].id
+        editor.move(last, by: 1)
+        #expect(kinds(rows) == before)
     }
 }

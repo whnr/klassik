@@ -171,6 +171,23 @@ struct LibraryPageTests {
         #expect(try names(second) != names(today))
     }
 
+    @Test func aRowTitleHandsItsConditionsSortAndTodayToThePage() throws {
+        let term = RecentSearch.Term(kind: .composer, name: "Composer 03")
+        let random = Self.page(rows: [row(.composers) { $0.conditions = [[term]] }])
+        let section = try #require(random.sections.first)
+        #expect(
+            section.titlePage
+                == .composers(
+                    ListPageStart(
+                        conditions: [.init(terms: [term.searchTerm])], today: section.cards.map(\.name))))
+        let az = try #require(Self.page(rows: [row(.composers) { $0.sort = .az }]).sections.first)
+        #expect(az.titlePage == .composers(ListPageStart(sort: .az)))
+        let best = try #require(Self.page(rows: [row(.composers) { $0.sort = .best }]).sections.first)
+        #expect(best.titlePage == .composers(ListPageStart(sort: .best)))
+        let tiles = Self.page(rows: [row(.links) { $0.links = ["composers"] }])
+        #expect(try #require(tiles.sections.first?.links.first).page == .composers())
+    }
+
     @Test func recentlyAddedListsAlbumsNewestFirstAndSkipsUndated() throws {
         var songs = Self.songs
         songs.append(Self.song("undated", composer: "Composer 99"))

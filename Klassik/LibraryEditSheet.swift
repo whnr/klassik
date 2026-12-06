@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// The Library edit sheet (the specimen edit sheet), on the shared sheet frame. It raises over the live tab, and
 /// every change reaches the tab at once. Done closes it; there is no Save or Cancel.
@@ -30,7 +29,7 @@ struct LibraryEditSheet: View {
         } else {
             SheetFrame(
                 title: LocalizedStringKey(heading(of: level)), count: count(of: level), back: back(of: level),
-                done: { dismiss() }, identifier: "edit"
+                done: { dismiss() }, identifier: "edit", scrolls: level != .list
             ) {
                 switch level {
                 case .list:
@@ -109,114 +108,63 @@ private struct Foot: View {
 
 // MARK: Level 1: the rows
 
+/// The rows as a system list: a swipe to the left deletes a row, and a long press drags it to a new place.
+/// klassik-standard-ios-controls: the system swipe and reorder stand in for the specimen's own Delete and handle.
 private struct EditList: View {
     let editor: LibraryEditor
     let rows: [LibraryRowSetup]
     let page: LibraryPage
-    @State private var heights: [String: CGFloat] = [:]
-    @State private var dragging: String?
-    @State private var translation: CGFloat = 0
-    /// How far the layout moved the dragged line since the drag began.
-    @State private var shift: CGFloat = 0
 
     var body: some View {
-        EditCard {
-            Button {
-                editor.level = .add
-            } label: {
-                Text("Add row")
-                    .typeStyle(.body)
-                    .foregroundStyle(Palette.tint)
-                    .padding(.horizontal, Layout.editLineInset)
-                    .frame(maxWidth: .infinity, minHeight: Layout.editLineHeight, alignment: .leading)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(FlatPress())
-            .accessibilityIdentifier("edit-add")
-        }
-        EditCard {
-            ForEach(Array(rows.enumerated()), id: \.element.id) { position, row in
-                EditLine(
-                    row: row, isSelected: editor.selected == row.id, isEmpty: !page.shows(row.id),
-                    isFirst: position == 0, select: { editor.select(row.id) }, delete: { editor.delete(row.id) },
-                    move: { by in move(row.id, by: by) },
-                    drag: { drag(row.id, $0) }, drop: end
-                )
-                .onGeometryChange(for: CGFloat.self) {
-                    $0.size.height
-                } action: {
-                    heights[row.id] = $0
+        List {
+            Section {
+                Button {
+                    editor.level = .add
+                } label: {
+                    Text("Add row")
+                        .typeStyle(.body)
+                        .foregroundStyle(Palette.tint)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .offset(y: dragging == row.id ? translation - shift : 0)
-                .zIndex(dragging == row.id ? 1 : 0)
+                .accessibilityIdentifier("edit-add")
+            }
+            .listRowInsets(insets)
+            .listRowBackground(Palette.backgroundRow)
+            Section {
+                ForEach(rows) { row in
+                    EditLine(
+                        row: row, isSelected: editor.selected == row.id, isEmpty: !page.shows(row.id),
+                        select: { editor.select(row.id) }, move: { editor.move(row.id, by: $0) })
+                }
+                .onMove { editor.move(fromOffsets: $0, toOffset: $1) }
+                .onDelete { offsets in
+                    for id in offsets.map({ rows[$0].id }) { editor.delete(id) }
+                }
+                .listRowInsets(insets)
             }
         }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .listSectionSpacing(Layout.editSectionTop)
+        .contentMargins(.top, Layout.editSectionTop, for: .scrollContent)
+        .environment(\.defaultMinListRowHeight, Layout.editLineHeight)
     }
 
-    private var lineHeights: [CGFloat] { rows.map { heights[$0.id] ?? Layout.editLineHeight } }
-
-    /// The line follows the finger; the rows, and so the tab, move when it passes a neighbour.
-    private func drag(_ id: String, _ value: CGFloat) {
-        guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
-        dragging = id
-        translation = value
-        let target = LibraryReorder.destination(of: index, translation: value - shift, heights: lineHeights)
-        guard target != index else { return }
-        shift += LibraryReorder.shift(from: index, to: target, heights: lineHeights)
-        editor.move(fromOffsets: [index], toOffset: LibraryReorder.offset(from: index, to: target))
-    }
-
-    private func end() {
-        dragging = nil
-        translation = 0
-        shift = 0
-    }
-
-    /// The same move for VoiceOver, one place up or down.
-    private func move(_ id: String, by step: Int) {
-        guard let index = rows.firstIndex(where: { $0.id == id }), rows.indices.contains(index + step) else { return }
-        editor.move(fromOffsets: [index], toOffset: LibraryReorder.offset(from: index, to: index + step))
+    private var insets: EdgeInsets {
+        EdgeInsets(top: 0, leading: Layout.editLineInset, bottom: 0, trailing: Layout.editLineInset)
     }
 }
 
-/// A line: title, subtitle and drag handle. A swipe to the left shows Delete.
+/// A line: title and subtitle. A tap opens the settings of its row.
 private struct EditLine: View {
     let row: LibraryRowSetup
     let isSelected: Bool
     let isEmpty: Bool
-    let isFirst: Bool
     let select: () -> Void
-    let delete: () -> Void
     let move: (Int) -> Void
-    let drag: (CGFloat) -> Void
-    let drop: () -> Void
-    @State private var offset: CGFloat = 0
-    @State private var isOpen = false
 
     var body: some View {
-        front
-            .offset(x: offset)
-            .background(alignment: .trailing) {
-                Button(action: delete) {
-                    Text("Delete")
-                        .typeStyle(.body)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Palette.onAccent)
-                        .frame(width: Layout.editSwipeAction)
-                        .frame(maxHeight: .infinity)
-                        .background(Color.red)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHidden(offset == 0)
-                .accessibilityIdentifier("edit-delete")
-            }
-            .overlay(alignment: .top) { if !isFirst { LineSeparator() } }
-            .clipped()
-    }
-
-    private var front: some View {
-        HStack(spacing: Layout.editLineGap) {
-            // A tap gesture, not a Button: a Button takes the touch and cancels the swipe of the line.
+        Button(action: select) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: LibraryPage.title(of: row))
                     .typeStyle(Layout.editLineTitle)
@@ -228,92 +176,15 @@ private struct EditLine: View {
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
-            .onTapGesture {
-                if isOpen { close() } else { select() }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
-            .accessibilityAction(named: Text("Delete"), delete)
-            .accessibilityAction(named: Text("Move up")) { move(-1) }
-            .accessibilityAction(named: Text("Move down")) { move(1) }
-            .accessibilityIdentifier("edit-line")
-            Image(systemName: "line.3.horizontal")
-                .foregroundStyle(Palette.textTertiary)
-                .frame(width: Layout.editHandleWidth)
-                .frame(maxHeight: .infinity)
-                .contentShape(.rect)
-                .gesture(
-                    DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                        .onChanged { drag($0.translation.height) }
-                        .onEnded { _ in drop() }
-                )
-                .accessibilityHidden(true)
         }
-        .padding(.leading, Layout.editLineInset)
-        .padding(.trailing, Layout.editLineTrailing)
-        .frame(minHeight: Layout.editLineHeight)
-        .background {
-            ZStack {
-                Rectangle().fill(Palette.backgroundRow)
-                Rectangle().fill(Palette.tint.opacity(isSelected ? Layout.editSelectedTint : 0))
-            }
-        }
-        .gesture(
-            LineSwipe(
-                moved: { width in
-                    let base = isOpen ? -Layout.editSwipeAction : 0
-                    offset = max(-Layout.editSwipeAction, min(0, base + width))
-                },
-                ended: {
-                    isOpen = offset < -Layout.editSwipeAction / 2
-                    withAnimation { offset = isOpen ? -Layout.editSwipeAction : 0 }
-                })
+        .listRowBackground(
+            Rectangle().fill(Palette.backgroundRow)
+                .overlay(Palette.tint.opacity(isSelected ? Layout.editSelectedTint : 0))
         )
-    }
-
-    private func close() {
-        isOpen = false
-        withAnimation { offset = 0 }
-    }
-}
-
-/// The swipe of a line. A DragGesture on a line takes a vertical drag from the sheet scroll, and it cannot refuse a
-/// drag once it has started. This pan begins only for a sideways move, and the scroll waits for it to refuse.
-private struct LineSwipe: UIGestureRecognizerRepresentable {
-    let moved: (CGFloat) -> Void
-    let ended: () -> Void
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
-            // Velocity can be zero at the first callback; translation decides once the finger has moved.
-            let move = pan.translation(in: pan.view)
-            if move != .zero { return abs(move.x) > abs(move.y) }
-            let velocity = pan.velocity(in: pan.view)
-            return abs(velocity.x) > abs(velocity.y)
-        }
-
-        func gestureRecognizer(
-            _ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
-        ) -> Bool {
-            (other.view as? UIScrollView)?.panGestureRecognizer === other
-        }
-    }
-
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
-
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let pan = UIPanGestureRecognizer()
-        pan.delegate = context.coordinator
-        return pan
-    }
-
-    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
-        switch pan.state {
-        case .began, .changed: moved(pan.translation(in: pan.view).x)
-        case .ended, .cancelled, .failed: ended()
-        default: break
-        }
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityAction(named: Text("Move up")) { move(-1) }
+        .accessibilityAction(named: Text("Move down")) { move(1) }
+        .accessibilityIdentifier("edit-line")
     }
 }
 

@@ -197,7 +197,10 @@ final class PlacesScreens: ScreensTestCase {
         // The system drop needs a slow drag that rests on its target.
         first.press(
             forDuration: 1, thenDragTo: lines.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 1)
-        XCTAssertNotEqual(lines.element(boundBy: 0).label, before, "The drag did not move the line")
+        // The drop animates before the list reports the new order.
+        let moved = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label != %@", before), object: lines.element(boundBy: 0))
+        XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 5), .completed, "The drag did not move the line")
         XCTAssertTrue(app.buttons["edit-add"].exists, "The drag opened the settings of the line")
 
         // The system swipe to the left shows Delete, and Delete removes the row from the tab.

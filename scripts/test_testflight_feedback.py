@@ -86,7 +86,6 @@ class DailyRunTests(unittest.TestCase):
                 [("screenshot", "shot", "92"), ("crash", "crash", "92")],
             )
             self.assertEqual(new[0]["comment"], "Player title cut")
-            self.assertIn("Player title cut", log)
             self.assertNotIn("'old'", log)
             self.assertEqual(
                 sorted(p.name for p in out.iterdir() if p.suffix != ".json"), sorted(new[0]["files"] + new[1]["files"])
@@ -98,6 +97,43 @@ class DailyRunTests(unittest.TestCase):
             self.assertEqual(new, [])
             self.assertIn("no new TestFlight note", log)
             self.assertEqual(sorted(json.loads((out / "seen.json").read_text())), ["crash", "old", "shot"])
+
+
+class PublicLogTests(unittest.TestCase):
+    """The Actions log of a public repository holds no tester data."""
+
+    def test_log_holds_only_the_allow_list(self):
+        def api(path, **params):
+            data = fake_api(path, **params)
+            if path.endswith("/crashLog"):
+                data["data"]["attributes"]["logText"] = "Thread 0 crashed in CrashSecret"
+            elif path.endswith("Submissions"):
+                for item in data["data"]:
+                    item["attributes"] |= {
+                        "email": "tester@example.invalid",
+                        "firstName": "Ada",
+                        "deviceModel": "iPhone17_1",
+                        "osVersion": "27.0",
+                    }
+            return data
+
+        with tempfile.TemporaryDirectory() as folder:
+            out = pathlib.Path(folder) / "out"
+            with (
+                patch("testflight_feedback.token", return_value="t"),
+                patch("testflight_feedback.get", side_effect=api),
+                patch(
+                    "urllib.request.urlretrieve", side_effect=lambda url, name: pathlib.Path(name).write_bytes(b"png")
+                ),
+                contextlib.redirect_stdout(io.StringIO()) as output,
+            ):
+                main(state=pathlib.Path(folder) / "missing.json", out=out)
+            log = output.getvalue()
+            for secret in ("tester@example.invalid", "Ada", "Player title cut", "CrashSecret", "Thread 0"):
+                self.assertNotIn(secret, log)
+            for shown in ("2026-12-07T20:00:00Z", "92", "iPhone17_1 iOS 27.0"):
+                self.assertIn(shown, log)
+            self.assertIn("Player title cut", (out / "new.json").read_text())
 
 
 class CrashExportTests(unittest.TestCase):

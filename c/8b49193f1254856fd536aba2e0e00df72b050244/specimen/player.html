@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Player</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=356d07debbf44a9ae5dde8f4f34a580ca548f9d1" />
-    <link rel="stylesheet" href="specimen.css?v=356d07debbf44a9ae5dde8f4f34a580ca548f9d1" />
-    <link rel="stylesheet" href="notes.css?v=356d07debbf44a9ae5dde8f4f34a580ca548f9d1" />
-    <script src="specimen.js?v=356d07debbf44a9ae5dde8f4f34a580ca548f9d1"></script>
-    <script src="notes.js?v=356d07debbf44a9ae5dde8f4f34a580ca548f9d1"></script>
+    <link rel="stylesheet" href="../tokens.css?v=8b49193f1254856fd536aba2e0e00df72b050244" />
+    <link rel="stylesheet" href="specimen.css?v=8b49193f1254856fd536aba2e0e00df72b050244" />
+    <link rel="stylesheet" href="notes.css?v=8b49193f1254856fd536aba2e0e00df72b050244" />
+    <script src="specimen.js?v=8b49193f1254856fd536aba2e0e00df72b050244"></script>
+    <script src="notes.js?v=8b49193f1254856fd536aba2e0e00df72b050244"></script>
   </head>
   <body>
     <!--
@@ -27,6 +27,10 @@
   - Notes that overlap stack in lanes above the bar, as the app stacks them: each mark takes the lowest free lane,
     9 px above the one below, and the bar's row makes room for the lanes.
   - For approval: ?note=create or ?note=edit opens a draft.
+  - ?state=offline&overlay=open shows the player after unavailable music fails without a network.
+  - Playback pauses and the player opens, so the listener sees the cause.
+  - The warning sits between the header and movements, without a separator, in body type and primary text colour.
+  - It clears when playback rebuilds or stops. Network recovery alone does not clear it or resume playback.
 -->
     <style>
       .wash {
@@ -72,6 +76,25 @@
       }
       .hero .facts {
         margin-top: var(--space-inGroup);
+      }
+      .playback-error {
+        display: flex;
+        align-items: center;
+        gap: var(--space-l);
+        padding: var(--space-betweenGroups) var(--pad-right) 0 var(--pad-left);
+        color: var(--color-text-primary);
+      }
+      .playback-error svg {
+        flex: none;
+        width: 1.4em;
+        height: 1.4em;
+      }
+      .playback-error .message {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .playback-error + .section {
+        margin-top: calc(var(--space-betweenGroups) / 2);
       }
       .open-body {
         padding: 0 var(--space-l) var(--space-m);
@@ -263,6 +286,11 @@
     <script>
       K.start(() => {
         const { el, href, ICON, M } = K;
+        let offlineFailure = K.params.get("state") === "offline";
+        if (offlineFailure) {
+          Object.assign(K.P, { item: 0, index: 0, pos: 0, paused: true, net: null });
+          K.emit();
+        }
         const preview = ["create", "edit"].includes(K.params.get("note")) && K.params.get("playing") === "recording";
         const NOTES = (preview ? null : K.store("notes")) || {
           "640qawSbxRzx7BX6z3M2wM|1": [
@@ -890,7 +918,25 @@
             render.heroKey = heroKey;
             render.hero = hero();
           }
-          body.replaceChildren(...[render.hero, ...sections, tail].filter(Boolean));
+          const failure =
+            offlineFailure && playingHere()
+              ? el(
+                  "div",
+                  { class: "playback-error t-body", role: "status", lang: K.notes.lang },
+                  el("span", {
+                    "aria-hidden": "true",
+                    html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.8 2 19a1.8 1.8 0 0 0 1.6 2.7h16.8A1.8 1.8 0 0 0 22 19L13.7 3.8a1.9 1.9 0 0 0-3.4 0Z"/><path d="M12 9v5m0 3v.1"/></svg>',
+                  }),
+                  el(
+                    "span",
+                    { class: "message" },
+                    K.notes.lang === "de"
+                      ? "Dieses iPhone hat jetzt kein Netz für Musik."
+                      : "This iPhone has no network for music now.",
+                  ),
+                )
+              : null;
+          body.replaceChildren(...[render.hero, failure, ...sections, tail].filter(Boolean));
         }
 
         function wholeWork(songs) {
@@ -900,6 +946,7 @@
 
         let last = "";
         K.onPlay(() => {
+          if (!K.P.paused || !playingHere()) offlineFailure = false;
           if (K.P.scrubbing || editing) return tick();
           const now = [K.current()?.id, K.P.index, K.P.paused].join("|");
           if (now !== last) {

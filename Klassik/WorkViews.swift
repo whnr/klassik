@@ -1954,10 +1954,10 @@ private struct NextItemRow: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
             }
-            .keepsEveryLine()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minHeight: Measure.hitTarget)
+        .keepsEveryLine()
         .accessibilityElement(children: .combine)
     }
 }

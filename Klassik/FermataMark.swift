@@ -95,8 +95,8 @@ struct FavouriteTitle: View {
                 if isEnabled { action() }
             }
             .modifier(MarkActivation(mark: markFrame.rect))
-            .keepsEveryLine()
             .frame(minHeight: minimumHeight)
+            .keepsEveryLine()
     }
 
     private var mark: UIImage {

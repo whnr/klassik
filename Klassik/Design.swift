@@ -93,7 +93,8 @@ extension View {
     }
 
     /// Takes the height of every wrapped line. A list row can offer less height than the lines need, and text then
-    /// cuts itself to fewer lines with an ellipsis. The specimen shortens no title or name.
+    /// cuts itself to fewer lines with an ellipsis. The specimen shortens no title or name. It goes outside a
+    /// minimum-height frame, because that frame answers a short offer with its minimum.
     func keepsEveryLine() -> some View {
         fixedSize(horizontal: false, vertical: true)
     }

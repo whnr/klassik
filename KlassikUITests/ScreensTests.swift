@@ -510,11 +510,11 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(composer(app, "Frédéric Chopin").waitUntilExists(timeout: 10))
         composer(app, "Frédéric Chopin").tap()
         XCTAssertTrue(app.navigationBars["Frédéric Chopin"].waitUntilExists(timeout: 10))
-        XCTAssertFalse(tip.exists, "The tip shows a second time")
+        XCTAssertFalse(tip.waitUntilExists(timeout: 3), "The tip shows a second time")
         back(app)
         composer(app, "Felix Mendelssohn").tap()
         XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
-        XCTAssertFalse(tip.exists, "The first page shows the tip again")
+        XCTAssertFalse(tip.waitUntilExists(timeout: 3), "The first page shows the tip again")
     }
 
     /// Every tab stays in the bar when the Search keyboard closes on the Search page before the listener leaves it:

@@ -4128,6 +4128,7 @@ class ScreensTestCase: XCTestCase {
             "KLASSIK_MUSICBRAINZ_STUB": Self.musicBrainz,
             "KLASSIK_PERSON_STUB": Self.people,
             "KLASSIK_P43_LOG": p43Log,
+            "OS_ACTIVITY_DT_MODE": "YES",
         ]
         app.launch()
 

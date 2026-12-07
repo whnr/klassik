@@ -503,8 +503,9 @@ final class PlacesScreens: ScreensTestCase {
         let tip = app.staticTexts["Hold Back to Go Further"]
         composer(app, "Felix Mendelssohn").tap()
         XCTAssertTrue(tip.waitUntilExists(timeout: 10), "The tip does not show the first time")
-        let shown = app.descendants(matching: .any)["back-tip-shown"].firstMatch
+        let shown = app.descendants(matching: .any)["back-tip-record"].firstMatch
         XCTAssertTrue(shown.waitUntilExists(timeout: 10), "The app did not record the tip's appearance")
+        XCTAssertEqual(shown.value as? String, "true", "The tip's shown-record is false")
         back(app)
         XCTAssertTrue(composer(app, "Frédéric Chopin").waitUntilExists(timeout: 10))
         composer(app, "Frédéric Chopin").tap()

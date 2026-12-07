@@ -118,13 +118,27 @@ final class PlacesScreens: ScreensTestCase {
     @MainActor
     func testLibraryEditMode() throws { try libraryEditMode() }
 
-    // [DEBUG-p43] The same walk again, to catch the failing drag.
-    @MainActor func testP43Full0() throws { try libraryEditMode() }
-    @MainActor func testP43Full1() throws { try libraryEditMode() }
-    @MainActor func testP43Full2() throws { try libraryEditMode() }
-    @MainActor func testP43Full3() throws { try libraryEditMode() }
-    @MainActor func testP43Full4() throws { try libraryEditMode() }
-    @MainActor func testP43Full5() throws { try libraryEditMode() }
+    // [DEBUG-p43] The first test of the class: one drag before any other drag since the simulator booted.
+    @MainActor
+    func testAaaP43FirstDrag() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["edit-done"], timeout: 10))
+        let lines = app.buttons.matching(identifier: "edit-line")
+        XCTAssertTrue(lines.firstMatch.waitUntilExists(timeout: 5))
+        var results: [String] = []
+        for index in 0..<3 {
+            let before = lines.element(boundBy: 0).label
+            lines.element(boundBy: 0).press(
+                forDuration: 1, thenDragTo: lines.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 1)
+            let moved = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "label != %@", before), object: lines.element(boundBy: 0))
+            results.append("first\(index)=\(XCTWaiter.wait(for: [moved], timeout: 5) == .completed)")
+        }
+        print("[DEBUG-p43] FIRST RESULTS \(results.joined(separator: " "))")
+    }
 
     @MainActor
     private func libraryEditMode() throws {
@@ -4124,13 +4138,13 @@ class ScreensTestCase: XCTestCase {
         // every attribute that a query reads, inside the app. On a busy runner the main thread then blocks on the
         // console pipe: queries time out, frames read as infinite, and the app does not terminate.
         app.launchEnvironment = [
+            "OS_ACTIVITY_DT_MODE": "NO",
             "KLASSIK_SERVER_URL": server,
             "KLASSIK_USERNAME": env["KLASSIK_USERNAME"] ?? "",
             "KLASSIK_PASSWORD": env["KLASSIK_PASSWORD"] ?? "",
             "KLASSIK_MUSICBRAINZ_STUB": Self.musicBrainz,
             "KLASSIK_PERSON_STUB": Self.people,
             "KLASSIK_P43_LOG": p43Log,
-            "OS_ACTIVITY_DT_MODE": "YES",
         ]
         app.launch()
 

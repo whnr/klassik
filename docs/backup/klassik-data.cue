@@ -1,4 +1,4 @@
-// The Klassik data file, version 1: the full backup of one listener, or the listening notes of one recording.
+// The Klassik data file, version 2: the full backup of one listener, or the listening notes of one recording.
 //
 // This schema is the definition of the format. Every file names it in its `schema` field. A file is YAML.
 // `Klassik/Backup.swift` reads and writes the files. It cannot run CUE, so its decoder repeats each rule below.
@@ -9,13 +9,16 @@
 //
 // A new optional field keeps the version, because a reader ignores a field that it does not know. Any other change
 // raises `version` and keeps a reader for the old version.
+//
+// Version 2 writes nested maps: a condition is a map with `anyOf`, and each dot of a setting key is one level.
+// Version 1 wrote a condition as a bare list of terms and a setting under its key with dots. Klassik reads both.
 package klassik
 
 import "time"
 
 #File: {
 	format:  "de.whnr.klassik.data"
-	version: 1
+	version: 1 | 2
 	// The address of this schema.
 	schema: string
 	// When the file was written, RFC 3339.
@@ -34,7 +37,8 @@ import "time"
 	favouriteWorks?: [...#Text]
 	// Recent searches, newest first.
 	recentSearches?: [...#RecentSearch]
-	// The rows of the Library tab, as docs/library-setup/schema.json describes them.
+	// The rows of the Library tab, as docs/library-setup/schema.json describes them. In a setup of a version that
+	// Klassik knows, the conditions of a row have the form of #Condition.
 	library?: {
 		version: int & >=1
 		rows: [...]
@@ -126,18 +130,57 @@ import "time"
 #RecentSearch: {
 	id:   #UUID
 	text: string
-	// The terms in one condition join with "or"; the conditions join with "and".
-	conditions: [...[...{
-		kind: "genre" | "composer" | "conductor" | "performer"
-		name: string
-		...
-	}]]
+	// The conditions join with "and".
+	conditions: [...#Condition]
+	...
+}
+
+// The terms of one condition join with "or". Version 1 wrote the bare list of terms.
+#Condition: {anyOf: [...#Term], ...} | [...#Term]
+
+#Term: {
+	kind: "genre" | "composer" | "conductor" | "performer"
+	name: string
 	...
 }
 
 // Only these keys travel. Klassik ignores any other key.
 #Settings: {
-	accentFamily?:                    string
+	accentFamily?: string
+	timeline?: {
+		side?: string
+		...
+	}
+	composerWorks?: {
+		separatePartial?: bool
+		...
+	}
+	swipe?: {
+		leading?: [...string]
+		trailing?: [...string]
+		...
+	}
+	player?: {
+		tintStrength?:      number
+		scrobbles?:         bool
+		volumeLeveling?:    string
+		showsAudioQuality?: bool
+		closesMP3Gaps?:     bool
+		...
+	}
+	settings?: {
+		textFallback?: string
+		...
+	}
+	library?: {
+		filter?: {
+			rules?: {...}
+			...
+		}
+		...
+	}
+
+	// Version 1: each key with its dots.
 	"timeline.side"?:                 string
 	"composerWorks.separatePartial"?: bool
 	"swipe.leading"?: [...string]

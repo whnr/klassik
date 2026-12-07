@@ -1,5 +1,5 @@
 format: de.whnr.klassik.data
-version: 1
+version: 2
 schema: "https://github.com/whnr/klassik/blob/main/docs/backup/klassik-data.cue"
 scope: device
 exported: "2026-11-18T11:06:40Z"
@@ -17,22 +17,35 @@ favouriteWorks:
 - "mbid:6ad2b2c5-0b0c-4b1b-9f0e-0c5a3d1e2f40"
 library:
   version: 1
-  rows: []
+  rows:
+  - id: row-1
+    kind: recordings
+    conditions:
+    - anyOf:
+      - kind: genre
+        name: Symphony
 lyrics:
 - A section that a newer build may add
 recentSearches:
 - text: Kleiber
   id: "0A1B2C3D-0000-4000-8000-000000000001"
   conditions:
-  - - kind: composer
+  - anyOf:
+    - kind: composer
       name: Ludwig van Beethoven
 settings:
   accentFamily: Green
-  library.filter.rules:
-    rules: []
-  player.scrobbles: false
-  player.tintStrength: 2
-  some.newer.setting: 3
-  swipe.leading:
-  - download
-  - ""
+  library:
+    filter:
+      rules:
+        rules: []
+  player:
+    scrobbles: false
+    tintStrength: 2
+  some:
+    newer:
+      setting: 3
+  swipe:
+    leading:
+    - download
+    - ""

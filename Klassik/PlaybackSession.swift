@@ -662,9 +662,21 @@ final class PlaybackSession {
         return ([item] + upNext).contains { $0.recording.joins(tail.id, head.id) }
     }
 
+    /// The kind and reason of a failure pause. A pause that no listener asked for names its cause in any log, so
+    /// this text is public. It holds no path, title or other user data.
+    static func failureCause(_ trouble: ServerTrouble?) -> String {
+        switch trouble {
+        case .unreachable: "server unreachable"
+        case .refused: "server refused"
+        case nil: "engine"
+        }
+    }
+
     /// A server failure pauses quietly: the Library shows its cause in the one server status (ADR 0060).
     private func playbackFailed(_ text: String?, trouble: ServerTrouble? = nil) {
-        Self.log.error("Paused by a failure: \(trouble == nil ? text ?? "" : "server", privacy: .private)")
+        // An error text can carry a server URL or a file path, so it stays private.
+        Self.log.error(
+            "Paused by a failure: \(Self.failureCause(trouble), privacy: .public) \(text ?? "", privacy: .private)")
         savePosition()
         _ = playback.handle(.pause)
         discardEngine()

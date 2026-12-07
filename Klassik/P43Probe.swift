@@ -60,7 +60,8 @@ import UIKit
                 let active = (list.gestureRecognizers ?? []).contains { $0.state != .possible }
                 if list.hasActiveDrag || list.hasActiveDrop || active {
                     let drags = list.interactions.compactMap { $0 as? UIDragInteraction }
-                    let flags = drags.map { "\($0.isEnabled)/\($0.allowsSimultaneousDragSessions)" }.joined(separator: ",")
+                    let flags = drags.map { "\($0.isEnabled)/\($0.allowsSimultaneousDragSessions)" }
+                        .joined(separator: ",")
                     found.append(
                         "cv drag=\(list.hasActiveDrag) drop=\(list.hasActiveDrop) enabled=\(list.dragInteractionEnabled) "
                             + "ints=[\(flags)] offset=\(Int(list.contentOffset.y)) dragging=\(list.isDragging) "

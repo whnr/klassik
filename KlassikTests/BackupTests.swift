@@ -278,11 +278,15 @@ struct BackupTests {
         var row = LibraryRowSetup(kind: .recordings, id: "row-1")
         row.conditions = [[symphony]]
         device.library = LibrarySetup(rows: [row])
-        let settings: [String: JSONValue] = [
-            AccentFamily.storageKey: .string("Green"), CoverWash.strengthKey: .double(0.5),
-            PlaybackSession.closesMP3GapsKey: .bool(true), PlaybackSession.levelingKey: .string("album"),
-            Library.filterKey: .object(["rules": .array([])]),
-        ]
+        let settings = BackupSettings.keys.mapValues { kind -> JSONValue in
+            switch kind {
+            case .string: .string("album")
+            case .bool: .bool(true)
+            case .double: .double(0.5)
+            case .strings: .array([.string("download")])
+            case .json: .object(["rules": .array([])])
+            }
+        }
         let file = Backup.device(
             device, settings: settings, listener: Self.listener, describe: { Backup.Recording(key: $0, movements: []) },
             exported: Self.exported, app: "0.30.0")
@@ -294,8 +298,57 @@ struct BackupTests {
         #expect(lines.contains("player:"))
         #expect(lines.contains("closesMP3Gaps: true"))
         #expect(lines.contains("tintStrength: 0.5"))
+        #expect(lines.contains("textFallback: album"))
+        #expect(lines.contains("classicalFilter:"))
+        #expect(lines.filter { $0 == "library:" }.count == 1)
+        #expect(lines.filter { $0 == "settings:" }.count == 1)
+        #expect(repeatedKeys(text) == [])
         #expect(lines.filter { $0 == "- anyOf:" }.count == 3)
         #expect(try Backup.read(file.encoded()) == file)
+    }
+
+    /// The map keys that repeat the key of the map that holds them, such as `rules:` under `rules:`.
+    private func repeatedKeys(_ yaml: String) -> [String] {
+        var open: [(indent: Int, key: String)] = []
+        var repeated: [String] = []
+        for line in yaml.split(separator: "\n") {
+            var rest = Substring(line)
+            var indent = 0
+            while let first = rest.first, first == " " || first == "-" {
+                indent += 1
+                rest = rest.dropFirst()
+            }
+            guard let match = rest.prefixMatch(of: /([A-Za-z0-9_]+):/) else { continue }
+            let key = String(match.1)
+            while let last = open.last, last.indent >= indent { open.removeLast() }
+            if open.last?.key == key { repeated.append(key) }
+            open.append((indent, key))
+        }
+        return repeated
+    }
+
+    /// Two earlier forms of the settings still read: the stored keys with dots (version 1), and those keys split
+    /// into maps, which doubled a level (`settings: settings:`, `rules: rules:`).
+    @Test func earlierFormsOfTheSettingsStillRead() throws {
+        let expected: [String: JSONValue] = [
+            Localization.fallbackKey: .string("Deutsch"), Library.filterKey: .object(["rules": .array([])]),
+            CoverWash.strengthKey: .int(2),
+        ]
+        let version1 = "  settings.textFallback: Deutsch\n  library.filter.rules:\n    rules: []\n"
+        let doubled =
+            "  settings:\n    textFallback: Deutsch\n" + "  library:\n    filter:\n      rules:\n        rules: []\n"
+        let current = "  textFallback: Deutsch\n  classicalFilter:\n    rules: []\n"
+        let forms = [
+            ("backup-valid-device-version-1", version1), ("backup-valid-device", doubled),
+            ("backup-valid-device", current),
+        ]
+        for (fixture, settings) in forms {
+            let text = try #require(String(data: BackupFixtures.data(fixture), encoding: .utf8))
+            let head = try #require(text.components(separatedBy: "\nsettings:\n").first)
+            let strength = fixture.hasSuffix("1") ? "  player.tintStrength: 2\n" : "  player:\n    tintStrength: 2\n"
+            let file = try Backup.read(Data((head + "\nsettings:\n" + settings + strength).utf8))
+            #expect(file.settings == expected, "\(settings)")
+        }
     }
 
     /// A backup of version 1 wrote each condition as a bare list of terms and each setting under its stored key with

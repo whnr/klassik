@@ -261,12 +261,22 @@ enum BackupShape {
         return item
     }
 
+    /// The levels of maps that hold a stored setting in the file. Each level names its part once. Split at its dots,
+    /// the key of the text fallback would sit under a second `settings:`, and the classical filter under a second
+    /// `library:` and `rules: rules:`.
+    static func path(_ key: String) -> [String] {
+        switch key {
+        case Localization.fallbackKey: ["textFallback"]
+        case Library.filterKey: ["classicalFilter"]
+        default: key.split(separator: ".").map(String.init)
+        }
+    }
+
     /// The settings in maps. A key whose level already holds a value stays as it is.
     private static func nested(_ settings: [String: Any]) -> [String: Any] {
         var tree: [String: Any] = [:]
         for (key, value) in settings.sorted(by: { $0.key < $1.key }) {
-            let path = key.split(separator: ".").map(String.init)
-            if !insert(value, at: path[...], into: &tree) { tree[key] = value }
+            if !insert(value, at: path(key)[...], into: &tree) { tree[key] = value }
         }
         return tree
     }
@@ -289,16 +299,23 @@ enum BackupShape {
         return true
     }
 
-    /// Each setting that Klassik backs up, by its stored key, from its maps or from its key with dots. Other keys
-    /// are settings of a newer build and stay out.
+    /// Each setting that Klassik backs up, by its stored key. It reads from its path, from its stored key split
+    /// into maps, or from its key with dots. Other keys are settings of a newer build and stay out.
     private static func flat(_ settings: [String: Any]) -> [String: Any] {
         var flat: [String: Any] = [:]
         for key in BackupSettings.keys.keys {
-            var level: Any? = settings
-            for part in key.split(separator: ".") { level = (level as? [String: Any])?[String(part)] }
-            if let value = level ?? settings[key] { flat[key] = value }
+            let split = key.split(separator: ".").map(String.init)
+            if let value = value(at: path(key), in: settings) ?? value(at: split, in: settings) ?? settings[key] {
+                flat[key] = value
+            }
         }
         return flat
+    }
+
+    private static func value(at path: [String], in tree: [String: Any]) -> Any? {
+        var level: Any? = tree
+        for part in path { level = (level as? [String: Any])?[part] }
+        return level
     }
 }
 
@@ -855,7 +872,9 @@ enum BackupSettings {
     static func validate(_ settings: [String: JSONValue]) throws {
         for key in keys.keys.sorted() {
             guard let value = settings[key], let kind = keys[key] else { continue }
-            guard kind.accepts(value) else { throw BackupError.invalid("settings.\(key)", .form) }
+            guard kind.accepts(value) else {
+                throw BackupError.invalid((["settings"] + BackupShape.path(key)).joined(separator: "."), .form)
+            }
         }
     }
 

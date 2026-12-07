@@ -35,10 +35,8 @@ recentSearches:
       name: Ludwig van Beethoven
 settings:
   accentFamily: Green
-  library:
-    filter:
-      rules:
-        rules: []
+  classicalFilter:
+    rules: []
   player:
     scrobbles: false
     tintStrength: 2

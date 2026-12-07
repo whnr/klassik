@@ -168,6 +168,10 @@ import "time"
 		closesMP3Gaps?:     bool
 		...
 	}
+	textFallback?: string
+	classicalFilter?: {...}
+
+	// An earlier form: the stored key of each setting split at its dots.
 	settings?: {
 		textFallback?: string
 		...

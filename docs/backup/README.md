@@ -43,4 +43,5 @@ that note on the device.
 ## Version 1
 
 Version 1 wrote a condition as a bare list of terms (`- - kind: genre`) and a setting under its key with dots
-(`player.tintStrength`). Version 2 writes `- anyOf:` and nested maps. Klassik reads both and writes version 2.
+(`player.tintStrength`). Version 2 writes `- anyOf:` and nested maps. The text fallback is `textFallback`, and the
+classical filter is `classicalFilter`. Klassik reads both versions and writes version 2.

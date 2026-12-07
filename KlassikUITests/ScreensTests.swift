@@ -2341,6 +2341,25 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 10), "The keyboard stayed open")
         reveal(position, in: app)
         XCTAssertTrue(waitUntilStill(position), "The position bar kept moving: \(position.frame)")
+        // Move away from the follow position so the quiet-spell return is observable before any lane tap.
+        let movement = app.descendants(matching: .any)["player-overlay"].firstMatch
+            .descendants(matching: .any)["movement"].firstMatch
+        let from = rowTopInset(of: movement)
+        let to = from.withOffset(CGVector(dx: 0, dy: 0.1 * app.frame.height))
+        for _ in 0..<2 { from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2) }
+        guard waitUntilStill(position) else {
+            XCTFail("The position bar did not settle after scrolling away: \(position.frame)")
+            return
+        }
+        let displacedY = position.frame.midY
+        guard eventually(timeout: 15, { position.exists && position.frame.midY < displacedY - 40 }) else {
+            XCTFail("The player did not return after its quiet spell: bar at \(position.frame), was \(displacedY)")
+            return
+        }
+        guard waitUntilStill(position) else {
+            XCTFail("The position bar did not settle after its quiet-spell return: \(position.frame)")
+            return
+        }
         // The notes are list rows: the ones under the keyboard are not on the screen until it closes.
         XCTAssertTrue(
             eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 3 },

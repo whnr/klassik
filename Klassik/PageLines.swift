@@ -13,19 +13,21 @@ struct PageLines: View {
     }
 
     private var columns: [GridItem] {
-        if covers {
-            return [
-                GridItem(.flexible(), spacing: Layout.albumColumnGap, alignment: .top),
-                GridItem(.flexible(), alignment: .top),
-            ]
+        let count = Self.columnCount(covers: covers, textSize: textSize)
+        let gap = covers ? Layout.albumColumnGap : Layout.listGridColumnGap
+        return Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .top), count: count)
+    }
+
+    /// The text size category sets the columns, not the width.
+    nonisolated static func columnCount(covers: Bool, textSize: DynamicTypeSize) -> Int {
+        switch textSize {
+        case .accessibility3, .accessibility4, .accessibility5:
+            covers ? Layout.listCoverLargestColumns : Layout.listFaceLargestColumns
+        case .accessibility1, .accessibility2:
+            covers ? Layout.listCoverColumns : Layout.listFaceAccessibleColumns
+        default:
+            covers ? Layout.listCoverColumns : Layout.listFaceColumns
         }
-        let count =
-            switch textSize {
-            case .accessibility3, .accessibility4, .accessibility5: Layout.listFaceLargestColumns
-            case .accessibility1, .accessibility2: Layout.listFaceAccessibleColumns
-            default: Layout.listFaceColumns
-            }
-        return Array(repeating: GridItem(.flexible(), spacing: Layout.listGridColumnGap, alignment: .top), count: count)
     }
 
     var body: some View {

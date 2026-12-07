@@ -5,14 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Chronology</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=94f777abbccc70c71aaaf3c05e49678be95ce5a9" />
-    <link rel="stylesheet" href="specimen.css?v=94f777abbccc70c71aaaf3c05e49678be95ce5a9" />
-    <script src="specimen.js?v=94f777abbccc70c71aaaf3c05e49678be95ce5a9"></script>
+    <link rel="stylesheet" href="../tokens.css?v=7812bd6f2c5a4e71dcf9ed811430deaccbec01e0" />
+    <link rel="stylesheet" href="specimen.css?v=7812bd6f2c5a4e71dcf9ed811430deaccbec01e0" />
+    <script src="specimen.js?v=7812bd6f2c5a4e71dcf9ed811430deaccbec01e0"></script>
   </head>
   <body>
     <!--
   - Years run down the screen. A composer's life fits one screen. The chart never zooms.
   - Contemporaries are plain lines without names.
+  - A single work row has no swipe actions: sideways drags scrub. Its native long-press menu stays.
 -->
     <style>
       .scroll {
@@ -29,6 +30,7 @@
       }
       .chart {
         position: absolute;
+        isolation: isolate;
         overflow: hidden;
         left: 0;
         right: calc(var(--size-timeline) + var(--space-s));
@@ -73,6 +75,30 @@
         border-radius: 1px;
         background: var(--color-text-tertiary);
       }
+      /* Playing lies over picked, then focus or last opened, then others. Rows stay above all marks. */
+      .band,
+      .band-label,
+      .tick {
+        z-index: -1;
+      }
+      .line,
+      .dot {
+        z-index: 0;
+      }
+      .line.focus,
+      .line.last,
+      .dot.focus {
+        z-index: 1;
+      }
+      .line.picked,
+      .dot.picked {
+        z-index: 2;
+        transition-duration: 0s;
+      }
+      .line.playing,
+      .dot.playing {
+        z-index: 3;
+      }
       .line.focus,
       .line.last {
         width: 4px;
@@ -92,7 +118,9 @@
         margin-left: -3px;
         opacity: 1;
         background: var(--color-text-primary);
-        transition-duration: 0s;
+      }
+      .line.picked.playing {
+        background: var(--color-tint);
       }
       .chrono-head h1 a {
         color: inherit;
@@ -104,7 +132,8 @@
         border-radius: 50%;
         background: var(--color-text-tertiary);
       }
-      .dot.focus {
+      .dot.focus,
+      .dot.picked {
         width: 9px;
         height: 9px;
         margin: -4.5px 0 0 -4.5px;
@@ -122,6 +151,7 @@
         box-shadow: inset 0 0 0 4px var(--color-tint);
       }
       .wrow {
+        z-index: 4;
         display: flex;
         gap: var(--space-s);
         align-items: baseline;
@@ -500,6 +530,7 @@
             const n = live.get(k + c.name);
             if (n) n.classList.toggle("picked", on);
           }
+          for (const w of c.works) live.get("dot:" + w.id)?.classList.toggle("picked", on);
         }
         const end = (e) => {
           if (!g) return;

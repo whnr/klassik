@@ -6,7 +6,8 @@
 
 Env: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (key text). Screenshots and full crash logs land in ./feedback/.
 The seen IDs of the previous run come from ./previous/seen.json; feedback/seen.json and feedback/new.json are written.
-The run log shows only the head of each crash log; symbolication needs the crashing thread and binary images.
+The run log of this public repository shows only the date, build, device, OS and file names of a note.
+Note text, screenshots and crash logs go to files only.
 """
 
 import datetime
@@ -19,7 +20,7 @@ import urllib.request
 
 API = "https://api.appstoreconnect.apple.com"
 BUNDLE_ID = "de.whnr.klassik"
-# An agent filed every note up to this time into beads by hand (sz-rs30.1.170.39).
+# Notes up to this time are already filed. Without a seen state they count as seen.
 FILED_BY_HAND = datetime.datetime(2026, 12, 7, 11, 4, 51, tzinfo=datetime.UTC)
 
 
@@ -65,8 +66,6 @@ def device(attributes):
 def header(note):
     a = note["attributes"]
     print(f"\n=== {note['kind'].upper()} {a.get('createdDate')} build {note['build']} {device(a)}")
-    print(f"comment: {a.get('comment')!r}")
-    print("attributes: " + json.dumps({k: v for k, v in a.items() if k not in ("comment", "screenshots")}))
 
 
 def export_crash(item, out):
@@ -78,11 +77,10 @@ def export_crash(item, out):
     if not isinstance(log, str) or not log.strip():
         print("crash log unavailable: empty logText")
         return
-    print("crash log (head):\n" + "\n".join(log.splitlines()[:120]))
     name = out / f"{item['attributes']['createdDate'][:19].replace(':', '')}-{item['id']}.crash"
     # An export failure must fail the run: a missing artifact cannot support crash diagnosis.
     name.write_text(log, encoding="utf-8")
-    print(f"crash log: {name}")
+    print(f"crash log: {name.name}, {len(log.splitlines())} lines")
     return name
 
 
@@ -130,7 +128,7 @@ def export(note, out):
     for i, shot in enumerate(note["attributes"].get("screenshots") or []):
         name = out / f"{note['attributes']['createdDate'][:19].replace(':', '')}-{note['id']}-{i}.png"
         urllib.request.urlretrieve(shot["url"], name)
-        print(f"screenshot: {name}")
+        print(f"screenshot: {name.name}")
         names.append(name.name)
     return names
 

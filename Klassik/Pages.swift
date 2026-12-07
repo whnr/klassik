@@ -103,39 +103,63 @@ struct PersonPageLink<Label: View>: View {
     var disclosure = true
     /// Metadata belongs to the actionable button, so a line exposes no separate accessibility container.
     var accessibility: Accessibility?
+    /// The person whose actions a long press shows. A list row takes a context menu on the row instead. A grid shares
+    /// one row among its cells, and a row menu would act on the first cell, so each cell is a menu of its own.
+    var menu: String?
     @ViewBuilder let label: Label
     @State private var opening = false
 
     var body: some View {
-        let button = Button {
-            guard !opening else { return }
-            opening = true
-            let place = navigator.selection
-            let stack = navigator.pages(in: place)
-            Task {
-                await model.preparePortrait(for: page)
-                opening = false
-                guard navigator.selection == place, navigator.pages(in: place) == stack else { return }
-                navigator.open(page, in: place)
-            }
-        } label: {
-            Group {
-                if disclosure {
-                    DisclosureRow { label }
-                } else {
-                    label
-                }
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
         if let accessibility {
-            button
+            control
                 .accessibilityLabel(accessibility.label)
                 .accessibilityValue(accessibility.value)
                 .accessibilityIdentifier(accessibility.identifier)
         } else {
-            button
+            control
+        }
+    }
+
+    @ViewBuilder private var control: some View {
+        let actions = menu.map { PersonActions(name: $0, order: model.recordingOrder) }
+        if let actions, !actions.actions.isEmpty {
+            Menu {
+                PersonActionButtons(actions: actions)
+            } label: {
+                content
+            } primaryAction: {
+                open()
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+        } else {
+            Button(action: open) { content }
+                .buttonStyle(.plain)
+        }
+    }
+
+    private var content: some View {
+        Group {
+            if disclosure {
+                DisclosureRow { label }
+            } else {
+                label
+            }
+        }
+        .contentShape(.rect)
+    }
+
+    private func open() {
+        guard !opening else { return }
+        opening = true
+        let place = navigator.selection
+        let stack = navigator.pages(in: place)
+        Task {
+            await model.preparePortrait(for: page)
+            opening = false
+            guard navigator.selection == place, navigator.pages(in: place) == stack else { return }
+            navigator.open(page, in: place)
         }
     }
 }

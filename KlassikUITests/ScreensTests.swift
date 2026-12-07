@@ -1084,8 +1084,13 @@ final class BrowseScreens: ScreensTestCase {
         app.buttons["list-setting-form"].tap()
         app.buttons["Grid"].tap()
         app.buttons["list-filter-done"].tap()
-        let face = composer(app, "Johann Sebastian Bach")
-        XCTAssertTrue(waitUntilStill(face, timeout: 10))
+        // The last face, never the first: all faces share one list row, and a row menu would act on the first.
+        let faces = app.buttons.matching(identifier: "composer")
+        XCTAssertTrue(waitUntilStill(faces.firstMatch, timeout: 10))
+        XCTAssertGreaterThan(faces.count, 1)
+        let first = composer(app, faces.element(boundBy: 0).label)
+        let name = faces.element(boundBy: faces.count - 1).label
+        let face = composer(app, name)
         face.press(forDuration: 1.2)
         XCTAssertTrue(menuFavourite(app).waitUntilExists(timeout: 5))
         if menuFavourite(app).label == "Unfavourite" {
@@ -1098,6 +1103,10 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "02za-composer-grid-menu")
         menuFavourite(app).tap()
         XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists })
+        XCTAssertTrue(
+            eventually(timeout: 5) { (face.value as? String)?.hasPrefix("Favourite") == true },
+            "The menu of \(name) favourites \(name)")
+        XCTAssertEqual(first.value as? String, "Not a favourite", "The menu of \(name) favourites the first face")
         XCTAssertTrue(app.textFields["list-find"].waitUntilExists(timeout: 5))
         app.buttons["search-filters"].tap()
         app.buttons["list-setting-form"].tap()
@@ -1107,7 +1116,7 @@ final class BrowseScreens: ScreensTestCase {
         back(app)
         reveal(app.buttons["library-favourites"], in: app).tap()
         let row = app.buttons.matching(identifier: "favourite-composer-row").matching(
-            NSPredicate(format: "label CONTAINS %@", "Johann Sebastian Bach")
+            NSPredicate(format: "label CONTAINS %@", name)
         ).firstMatch
         let visible = reveal(row, in: app)
         visible.press(forDuration: 1.2)

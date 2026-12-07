@@ -432,6 +432,71 @@ def check_work_capsules(context, base, failures):
     page.close()
 
 
+def check_offline_failure(context, base, failures):
+    """The offline warning sits below the header, wraps in both languages, and clears on a playback rebuild."""
+    texts = {
+        "en": "This iPhone has no network for music now.",
+        "de": "Dieses iPhone hat jetzt kein Netz für Musik.",
+    }
+    for lang, text in texts.items():
+        for size in ("large", "AX1", "AX3", "AX5"):
+            for theme, contrast, accent, look, _, side in MODES:
+                page = context.new_page()
+                page.goto(
+                    f"{base}player.html?state=offline&overlay=open&playing=recording&lang={lang}&size={size}"
+                    f"&theme={theme}&contrast={contrast}&accent={accent}&player={look}&side={side}",
+                    wait_until="load",
+                )
+                frame = page.frame_locator(".player-overlay iframe")
+                warning = frame.locator(".playback-error")
+                warning.wait_for(state="attached")
+                where = f"offline {lang}/{size}/{theme}/{contrast}/{look}/{side}"
+                if warning.count() != 1 or warning.inner_text() != text:
+                    failures.append(f"{where}: expected one warning with the catalog text")
+                shown = warning.evaluate("""row => {
+                    const text = row.querySelector('.message');
+                    const box = text.getBoundingClientRect();
+                    const range = document.createRange();
+                    range.selectNodeContents(text);
+                    const style = getComputedStyle(row);
+                    const token = style.getPropertyValue('--color-text-primary').trim();
+                    const probe = document.createElement('span');
+                    probe.style.color = token;
+                    row.append(probe);
+                    const primary = getComputedStyle(probe).color;
+                    probe.remove();
+                    const rect = row.getBoundingClientRect();
+                    return {
+                        placed: row.previousElementSibling.matches('.hero') &&
+                            row.nextElementSibling.matches('.section') &&
+                            rect.top >= row.previousElementSibling.getBoundingClientRect().bottom &&
+                            rect.bottom <= row.nextElementSibling.getBoundingClientRect().top,
+                        fits: [...range.getClientRects()].every(r =>
+                            r.left >= box.left - 1 && r.right <= box.right + 1 && r.bottom <= box.bottom + 1) &&
+                            box.right <= innerWidth && box.left >= 0,
+                        primary: style.color === primary,
+                        body: style.fontSize === style.getPropertyValue('--type-body-size').trim(),
+                        icon: row.querySelector('svg') !== null
+                    };
+                }""")
+                if not all(shown.values()):
+                    failures.append(f"{where}: warning layout: {shown}")
+                player = page.frames[1]
+                if not player.evaluate("K.P.paused && K.P.index === 0 && K.P.pos === 0"):
+                    failures.append(f"{where}: failed playback must pause at its start")
+                player.evaluate("K.togglePause()")
+                if warning.count():
+                    failures.append(f"{where}: playback rebuild leaves the warning")
+                page.close()
+    page = context.new_page()
+    page.goto(f"{base}player.html?playing=recording&overlay=open", wait_until="load")
+    frame = page.frame_locator(".player-overlay iframe")
+    frame.locator(".hero").wait_for()
+    if frame.locator(".playback-error").count():
+        failures.append("player default: offline warning appears without a failure")
+    page.close()
+
+
 def check_slow_start(context, base, failures):
     """The waiting messages share stable space with the times, including when they wrap."""
     for size in ("large", "AX5"):
@@ -1000,6 +1065,8 @@ def main(argv):
             print("genres and roles", flush=True)
             check_values(context, base, failures)
         if "player.html" in names:
+            print("offline failure", flush=True)
+            check_offline_failure(context, base, failures)
             print("slow start", flush=True)
             check_slow_start(context, base, failures)
         for page_path in pages:

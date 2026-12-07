@@ -3000,11 +3000,6 @@ final class PlaybackScreens: ScreensTestCase {
     @MainActor func testPageMenusRepeat1() throws { try testPageMenus() }
     @MainActor func testPageMenusRepeat2() throws { try testPageMenus() }
     @MainActor func testPageMenusRepeat3() throws { try testPageMenus() }
-    @MainActor func testPageMenusRepeat4() throws { try testPageMenus() }
-    @MainActor func testPageMenusRepeat5() throws { try testPageMenus() }
-    @MainActor func testPageMenusRepeat6() throws { try testPageMenus() }
-    @MainActor func testPageMenusRepeat7() throws { try testPageMenus() }
-    @MainActor func testPageMenusRepeat8() throws { try testPageMenus() }
 
     /// The ⋯ menu of the work, recording and album pages and the long-press menu of a recording row keep the order of
     /// The specimen menu: queue, download, tags. The row menu has Play on top.

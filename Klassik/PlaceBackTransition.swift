@@ -14,6 +14,7 @@ final class PlaceBackTransition {
     private var distance: CGFloat = 0
     private var width: CGFloat = 0
     var onCompletion: (() -> Void)?
+    private let probe = BackSlideProbe.make()
 
     func begin(bottom: CGFloat, action: () -> (() -> Void)) -> Bool {
         guard !isRunning, let window = surface?.window else { return false }
@@ -35,6 +36,7 @@ final class PlaceBackTransition {
         distance = 0
         isRunning = true
         isTracking = true
+        probe?.began(width: width)
         withoutAnimation { undo = action() }
         return true
     }
@@ -43,12 +45,14 @@ final class PlaceBackTransition {
         guard isTracking else { return }
         self.distance = min(width, max(0, distance))
         snapshot?.transform = CGAffineTransform(translationX: self.distance, y: 0)
+        probe?.dragged(to: self.distance)
     }
 
     func finish(velocity: CGFloat, cancelled: Bool, reduceMotion: Bool) {
         guard isTracking else { return }
         isTracking = false
         let completes = !cancelled && distance + velocity * 0.2 > width / 2
+        if let snapshot { probe?.settling(snapshot) }
         UIView.animate(
             withDuration: reduceMotion ? 0.15 : 0.25, delay: 0, options: [.curveEaseOut, .beginFromCurrentState],
             animations: {
@@ -62,6 +66,7 @@ final class PlaceBackTransition {
                 if !completes { self.withoutAnimation { self.undo?() } }
                 // SwiftUI must restore the selected tab before the snapshot leaves the window.
                 DispatchQueue.main.async {
+                    self.probe?.ended(completes: completes, in: self.overlay?.window)
                     self.overlay?.removeFromSuperview()
                     self.overlay = nil
                     self.snapshot = nil
@@ -80,11 +85,13 @@ final class PlaceBackTransition {
                 return {}
             })
         {
-            update(distance: width)
-            snapshot?.transform = .identity
+            // The arrow has no finger: the page starts in place and slides the whole width.
+            distance = width
             finish(velocity: 0, cancelled: false, reduceMotion: reduceMotion)
         } else if !isRunning {
+            // Without a window or a snapshot the arrow must still go back, though the page cannot slide.
             action()
+            probe?.replaced(in: surface?.window)
         }
     }
 

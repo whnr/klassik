@@ -125,6 +125,7 @@ SHARDS = {
         }
     },
     "places-search": {
+        "places": {"testP43Drag"},
         "browse": {
             "testRecentSearches",
             "testSearch",

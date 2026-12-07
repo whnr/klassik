@@ -220,6 +220,44 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(app.navigationBars["Library"].exists)
     }
 
+    // [DEBUG-p43] Repeats the walk's drag to measure how often the system reorder drops.
+    @MainActor
+    func testP43Drag() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["edit-done"], timeout: 10))
+        let lines = app.buttons.matching(identifier: "edit-line")
+        XCTAssertTrue(lines.firstMatch.waitUntilExists(timeout: 5))
+        var results: [String] = []
+        func drag(_ tag: String) {
+            let before = lines.element(boundBy: 0).label
+            print("[DEBUG-p43] TEST drag \(tag) start \(Date())")
+            lines.element(boundBy: 0).press(
+                forDuration: 1, thenDragTo: lines.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 1)
+            let moved = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "label != %@", before), object: lines.element(boundBy: 0))
+            let ok = XCTWaiter.wait(for: [moved], timeout: 5) == .completed
+            print("[DEBUG-p43] TEST drag \(tag) end \(Date()) moved=\(ok)")
+            results.append("\(tag)=\(ok)")
+        }
+        for index in 0..<3 { drag("fresh\(index)") }
+        app.buttons["library-row-composers"].tap()
+        XCTAssertTrue(app.buttons["edit-back"].waitUntilExists(timeout: 5))
+        app.buttons["edit-back"].tap()
+        for index in 0..<3 { drag("selected\(index)") }
+        for index in 0..<5 {
+            app.buttons["edit-add"].tap()
+            XCTAssertTrue(app.buttons["edit-kind-pick"].waitUntilExists(timeout: 5))
+            app.buttons["edit-back"].tap()
+            XCTAssertTrue(app.buttons["edit-add"].waitUntilExists(timeout: 5))
+            drag("afterAdd\(index)")
+        }
+        print("[DEBUG-p43] RESULTS \(results.joined(separator: " "))")
+        XCTAssertFalse(results.contains { $0.hasSuffix("false") }, results.joined(separator: " "))
+    }
+
     /// A row title opens its page with the row's filter, and reset filters shows the whole page.
     @MainActor
     func testLibraryRowOpensItsPageFiltered() throws {
@@ -3894,6 +3932,18 @@ final class SettingsScreens: ScreensTestCase {
 /// What every area needs: the fixture server, the MusicBrainz answers, and the steps that several tests share.
 /// The screens workflow passes the server through TEST_RUNNER_KLASSIK_* variables.
 class ScreensTestCase: XCTestCase {
+    // [DEBUG-p43] The app writes its probe here; the tear down prints it into the walk log.
+    lazy var p43Log = NSTemporaryDirectory() + "p43-\(UUID().uuidString).log"
+
+    override func tearDownWithError() throws {
+        if let text = try? String(contentsOfFile: p43Log, encoding: .utf8) {
+            print("[DEBUG-p43] BEGIN \(name)")
+            print(text)
+            print("[DEBUG-p43] END \(name)")
+        }
+        try super.tearDownWithError()
+    }
+
     override func setUpWithError() throws {
         try super.setUpWithError()
         // A failed launch must stop before later queries use an invalid app process.
@@ -4066,6 +4116,7 @@ class ScreensTestCase: XCTestCase {
             "KLASSIK_PASSWORD": env["KLASSIK_PASSWORD"] ?? "",
             "KLASSIK_MUSICBRAINZ_STUB": Self.musicBrainz,
             "KLASSIK_PERSON_STUB": Self.people,
+            "KLASSIK_P43_LOG": p43Log,
         ]
         app.launch()
 

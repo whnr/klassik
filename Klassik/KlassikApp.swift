@@ -40,6 +40,9 @@ struct KlassikApp: App {
             ]
         }
         Self.configureTips()
+        #if DEBUG
+            P43Probe.start()
+        #endif
     }
 
     /// A test run reuses the simulator, and these switches survive a relaunch. Each run starts with their defaults.

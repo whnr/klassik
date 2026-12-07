@@ -116,6 +116,11 @@ private struct EditList: View {
     let page: LibraryPage
 
     var body: some View {
+        #if DEBUG
+            let _ = P43Probe.rows(
+                rows.map { "\($0.id.prefix(6)):\(LibraryPage.title(of: $0)):\(page.shows($0.id))" }.joined(
+                    separator: ","))
+        #endif
         List {
             Section {
                 Button {
@@ -136,7 +141,12 @@ private struct EditList: View {
                         row: row, isSelected: editor.selected == row.id, isEmpty: !page.shows(row.id),
                         select: { editor.select(row.id) }, move: { editor.move(row.id, by: $0) })
                 }
-                .onMove { editor.move(fromOffsets: $0, toOffset: $1) }
+                .onMove {
+                    #if DEBUG
+                        P43Probe.log("onMove \(Array($0)) to \($1)")
+                    #endif
+                    editor.move(fromOffsets: $0, toOffset: $1)
+                }
                 .onDelete { offsets in
                     for id in offsets.map({ rows[$0].id }) { editor.delete(id) }
                 }

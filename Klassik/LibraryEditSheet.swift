@@ -117,6 +117,7 @@ private struct EditList: View {
 
     var body: some View {
         #if DEBUG
+            let _ = P43Probe.body()
             let _ = P43Probe.rows(
                 rows.map { "\($0.id.prefix(6)):\(LibraryPage.title(of: $0)):\(page.shows($0.id))" }.joined(
                     separator: ","))

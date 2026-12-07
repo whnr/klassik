@@ -10,6 +10,15 @@ import UIKit
         private static var last = ""
         private static var lastTick = CACurrentMediaTime()
         private static var lastRows = ""
+        private static var proxies: [ObjectIdentifier: P43DragProxy] = [:]
+        private static var lastCells: [ObjectIdentifier: String] = [:]
+        private static var bodies = 0
+
+        static func body() {
+            guard path != nil else { return }
+            bodies += 1
+            log("body \(bodies)")
+        }
 
         static func start() {
             guard let path, timer == nil else { return }
@@ -56,12 +65,29 @@ import UIKit
             for recognizer in view.gestureRecognizers ?? [] where recognizer.state != .possible {
                 found.append("\(type(of: view))/\(type(of: recognizer))=\(recognizer.state.rawValue)")
             }
+            if view.isFirstResponder { found.append("fr \(type(of: view))") }
             if let list = view as? UICollectionView, list.window != nil {
+                if let delegate = list.dragDelegate, !(delegate is P43DragProxy) {
+                    let proxy = P43DragProxy(target: delegate)
+                    proxies[ObjectIdentifier(list)] = proxy
+                    list.dragDelegate = proxy
+                    log("dd install \(type(of: delegate))")
+                }
+                var cells = (0..<list.numberOfSections).map { "\(list.numberOfItems(inSection: $0))" }
+                    .joined(separator: "/")
+                cells +=
+                    " "
+                    + list.visibleCells.map { "\(ObjectIdentifier($0).hashValue % 10000)" }
+                    .joined(separator: ",")
+                let key = ObjectIdentifier(list)
+                if lastCells[key] != cells {
+                    lastCells[key] = cells
+                    log("cells \(key.hashValue % 10000) \(cells)")
+                }
                 let active = (list.gestureRecognizers ?? []).contains { $0.state != .possible }
                 if list.hasActiveDrag || list.hasActiveDrop || active {
                     let drags = list.interactions.compactMap { $0 as? UIDragInteraction }
-                    let flags = drags.map { "\($0.isEnabled)/\($0.allowsSimultaneousDragSessions)" }
-                        .joined(separator: ",")
+                    let flags = drags.map { "\($0.isEnabled)" }.joined(separator: ",")
                     found.append(
                         "cv drag=\(list.hasActiveDrag) drop=\(list.hasActiveDrop) enabled=\(list.dragInteractionEnabled) "
                             + "ints=[\(flags)] offset=\(Int(list.contentOffset.y)) dragging=\(list.isDragging) "
@@ -70,5 +96,41 @@ import UIKit
             }
             for sub in view.subviews { walk(sub, into: &found) }
         }
+    }
+
+    /// Logs the drag delegate calls of a list and forwards every call to the list's own delegate.
+    @MainActor
+    final class P43DragProxy: NSObject, UICollectionViewDragDelegate {
+        nonisolated(unsafe) weak var target: AnyObject?
+
+        init(target: any UICollectionViewDragDelegate) {
+            self.target = target
+        }
+
+        private var real: (any UICollectionViewDragDelegate)? { target as? any UICollectionViewDragDelegate }
+
+        func collectionView(
+            _ collectionView: UICollectionView, itemsForBeginning session: UIDragSession, at indexPath: IndexPath
+        ) -> [UIDragItem] {
+            let items = real?.collectionView(collectionView, itemsForBeginning: session, at: indexPath) ?? []
+            P43Probe.log("dd items \(indexPath) -> \(items.count) real=\(real != nil)")
+            return items
+        }
+
+        func collectionView(_ collectionView: UICollectionView, dragSessionWillBegin session: UIDragSession) {
+            P43Probe.log("dd willBegin")
+            real?.collectionView?(collectionView, dragSessionWillBegin: session)
+        }
+
+        func collectionView(_ collectionView: UICollectionView, dragSessionDidEnd session: UIDragSession) {
+            P43Probe.log("dd didEnd")
+            real?.collectionView?(collectionView, dragSessionDidEnd: session)
+        }
+
+        nonisolated override func responds(to aSelector: Selector!) -> Bool {
+            super.responds(to: aSelector) || target?.responds(to: aSelector) == true
+        }
+
+        nonisolated override func forwardingTarget(for aSelector: Selector!) -> Any? { target }
     }
 #endif

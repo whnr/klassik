@@ -71,6 +71,19 @@ struct LibraryTitlesTests {
         #expect(title(row(.saved), .german) == "Gespeicherte Suche")
     }
 
+    /// The settings sheet of a row names only the main part of its title. The rows of the sheet name the filter.
+    @Test func theSettingsHeadingLeavesOutTheQualifier() {
+        func heading(_ row: LibraryRowSetup, _ language: AppLanguage) -> String {
+            LibraryTitles.heading(of: row, in: language)
+        }
+        #expect(heading(row(.composers, sort: .best, [[chopin]]), .english) == "Best known composers")
+        #expect(heading(row(.composers, sort: .best, [[chopin]]), .german) == "Bekannteste Komponisten")
+        #expect(heading(row(.composers, [[chopin, strauss], [song]]), .english) == "Composers")
+        #expect(heading(row(.added, sort: .az), .english) == "Recently added")
+        #expect(heading(row(.saved, [[chopin, strauss], [song]]), .english) == "Saved search")
+        #expect(heading(row(.recordings, sort: .newest), .english) == "Newest recordings")
+    }
+
     @Test func titlesCarryNoCountAndNoUnresolvedFormat() {
         for kind in LibraryRowKind.allCases {
             var setup = row(kind, [[chopin]])

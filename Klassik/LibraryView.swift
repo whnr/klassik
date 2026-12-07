@@ -54,10 +54,12 @@ struct LibraryView: View {
         .pageTitle(L("Library"))
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Edit") { editor = LibraryEditor(rows: model.libraryRows) }
-                    .opacity(editor == nil ? 1 : 0)
-                    .disabled(editor != nil)
-                    .accessibilityIdentifier("library-edit")
+                // While the sheet is up, Edit keeps its place and shows as selected. A tap on it ends editing.
+                if editor == nil {
+                    editButton
+                } else {
+                    editButton.buttonStyle(.borderedProminent)
+                }
                 NavigationLink(value: Page.settings) {
                     Label("Settings", systemImage: "gearshape")
                 }
@@ -78,6 +80,12 @@ struct LibraryView: View {
 }
 
 extension LibraryView {
+    fileprivate var editButton: some View {
+        Button("Edit") { editor = editor == nil ? LibraryEditor(rows: model.libraryRows) : nil }
+            .accessibilityAddTraits(editor == nil ? [] : .isSelected)
+            .accessibilityIdentifier("library-edit")
+    }
+
     /// The part of the list that the edit sheet covers.
     fileprivate var sheetCover: CGFloat {
         guard let height = editor?.sheetHeight else { return 0 }

@@ -502,6 +502,8 @@ private struct PlaceInsets: ViewModifier {
 
 /// Tells the listener once that the back button opens a list of the pages behind it.
 struct BackTip: Tip {
+    static let shownKey = "backTipShown"
+
     var title: Text { Text("Hold Back to Go Further") }
     var message: Text? { Text("Touch and hold the back button to jump to any page behind this one.") }
     var image: Image? { Image(systemName: "chevron.backward") }
@@ -512,14 +514,29 @@ struct BackTip: Tip {
 /// that it does not draw as TipKit's grey card on the ground of the page.
 struct BackTipRow: View {
     @Environment(\.showsBackTip) private var showsBackTip
+    @AppStorage(BackTip.shownKey) private var hasShown = false
+    @State private var isShowing = false
+
+    private var showsAllForTesting: Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.contains("-resetServer") && arguments.contains("-showTips")
+    }
 
     var body: some View {
-        if showsBackTip {
+        if showsBackTip && (!hasShown || isShowing || showsAllForTesting) {
             TipView(BackTip())
-                .tipViewStyle(PageTipStyle())
+                .tipViewStyle(
+                    PageTipStyle {
+                        // TipKit can record its display count after the listener has already left the page.
+                        isShowing = true
+                        hasShown = true
+                        BackTipProbe.publish()
+                    }
+                )
                 .tipBackground(Palette.backgroundRow.color)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
+                .onDisappear { isShowing = false }
         }
     }
 }
@@ -527,6 +544,8 @@ struct BackTipRow: View {
 /// A tip in the type and colours of a page row: the title in ink, the message one level quieter, the mark in
 /// the tint of the app.
 struct PageTipStyle: TipViewStyle {
+    let onDisplay: () -> Void
+
     func makeBody(configuration: Configuration) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.m.points) {
             configuration.image?
@@ -556,6 +575,29 @@ struct PageTipStyle: TipViewStyle {
         // The row insets of the list give the page edges; the tip adds only its height.
         .padding(.vertical, Space.l.points)
         .accessibilityElement(children: .contain)
+        .onAppear(perform: onDisplay)
+    }
+}
+
+/// TipKit owns its accessibility tree. The walk reads the persisted record through a separate window element.
+@MainActor
+private enum BackTipProbe {
+    private static let element: UIView = {
+        let view = UIView(frame: CGRect(origin: .zero, size: CGSize(width: 1, height: 1)))
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = true
+        view.accessibilityIdentifier = "back-tip-record"
+        return view
+    }()
+
+    static func publish() {
+        guard ProcessInfo.processInfo.arguments.contains("-tipRules") else { return }
+        guard
+            let window = UIApplication.shared.connectedScenes
+                .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
+        else { return }
+        element.accessibilityValue = String(UserDefaults.standard.bool(forKey: BackTip.shownKey))
+        if element.superview !== window { window.addSubview(element) }
     }
 }
 

@@ -31,7 +31,8 @@ One comment on the release PR that mentions `@whnr`.
 
 - Group by feature. Give each feature 1 to 5 checks, by how complex it is.
 - Write each check as what the owner does and what he expects to see. Never one check per commit.
-- Known issues: one line each.
+- Known issues: one line each. List an issue only when a tester or a walk saw it in this build. An open bead is no
+  proof: a fix can land without closing an older bead about the same issue.
 - End with: reply here with what does not match your expectations.
 
 Example (0.20.0):

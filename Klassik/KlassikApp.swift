@@ -57,6 +57,7 @@ struct KlassikApp: App {
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-resetServer") {
             try? Tips.resetDatastore()
+            UserDefaults.standard.removeObject(forKey: BackTip.shownKey)
             if arguments.contains("-showTips") {
                 Tips.showAllTipsForTesting()
             } else if !arguments.contains("-tipRules") {

@@ -29,12 +29,15 @@ struct TrackTransferTests {
     }
 
     /// Blocking byte reads need a dispatch worker; they must not occupy the cooperative task executor.
-    nonisolated static func readOnWorker(_ transfer: TrackTransfer, at position: Int64, count: Int) async throws
+    nonisolated static func readOnWorker(
+        _ transfer: TrackTransfer, at position: Int64, count: Int, timeout: Duration = StreamDecoder.readTimeout
+    ) async throws
         -> [UInt8]
     {
         try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global().async {
-                continuation.resume(with: Result { try Self.read(transfer, at: position, count: count) })
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(
+                    with: Result { try Self.read(transfer, at: position, count: count, timeout: timeout) })
             }
         }
     }
@@ -456,7 +459,7 @@ struct TrackTransferTests {
             let started = ContinuousClock.now
             for step in 0..<60 {
                 let before = ContinuousClock.now
-                let bytes = try Self.read(transfer, at: position, count: 4_000)
+                let bytes = try await Self.readOnWorker(transfer, at: position, count: 4_000)
                 waits.append(before.duration(to: .now))
                 #expect(bytes == Array(server.data[Int(position)..<Int(position) + 4_000]))
                 position += 4_000
@@ -477,22 +480,23 @@ struct TrackTransferTests {
     @Test func aWaitTimesOutOnlyWithoutArrivingBytes() async throws {
         let transfer = self.transfer()
         transfer.begin(length: 1_000, validator: nil)
-        let feeder = Task.detached {
-            for _ in 0..<10 {
-                try? await Task.sleep(for: .milliseconds(100))
-                transfer.append(Data(count: 100))
+        defer {
+            transfer.cancel()
+            try? FileManager.default.removeItem(at: root)
+        }
+        let feedInterval = Duration.milliseconds(100)
+        let schedulerMargin = Duration.milliseconds(900)
+        let stallTimeout = feedInterval + schedulerMargin
+        // Two seconds of progress exceed the stall timeout. The feeder must not depend on the cooperative pool.
+        let feeder = DispatchQueue(label: "fixture.progress", qos: .userInitiated)
+        feeder.async {
+            for _ in 0..<20 {
+                Thread.sleep(forTimeInterval: feedInterval / .seconds(1))
+                transfer.append(Data(count: 50))
             }
         }
-        let bytes = try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global().async {
-                continuation.resume(
-                    with: Result { try Self.read(transfer, at: 990, count: 10, timeout: .milliseconds(300)) })
-            }
-        }
-        await feeder.value
+        let bytes = try await Self.readOnWorker(transfer, at: 990, count: 10, timeout: stallTimeout)
         #expect(bytes.count == 10)
-        transfer.cancel()
-        try? FileManager.default.removeItem(at: root)
     }
 
     /// A server that stops sending is not a slow connection (ADR 0060).

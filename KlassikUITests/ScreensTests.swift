@@ -503,11 +503,17 @@ final class PlacesScreens: ScreensTestCase {
         let tip = app.staticTexts["Hold Back to Go Further"]
         composer(app, "Felix Mendelssohn").tap()
         XCTAssertTrue(tip.waitUntilExists(timeout: 10), "The tip does not show the first time")
+        let shown = app.descendants(matching: .any)["back-tip-shown"].firstMatch
+        XCTAssertTrue(shown.waitUntilExists(timeout: 10), "The app did not record the tip's appearance")
         back(app)
         XCTAssertTrue(composer(app, "Frédéric Chopin").waitUntilExists(timeout: 10))
         composer(app, "Frédéric Chopin").tap()
         XCTAssertTrue(app.navigationBars["Frédéric Chopin"].waitUntilExists(timeout: 10))
-        XCTAssertFalse(tip.waitUntilExists(timeout: 3), "The tip shows a second time")
+        XCTAssertFalse(tip.exists, "The tip shows a second time")
+        back(app)
+        composer(app, "Felix Mendelssohn").tap()
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+        XCTAssertFalse(tip.exists, "The first page shows the tip again")
     }
 
     /// Every tab stays in the bar when the Search keyboard closes on the Search page before the listener leaves it:

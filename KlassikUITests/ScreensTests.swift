@@ -202,13 +202,19 @@ final class PlacesScreens: ScreensTestCase {
         // A long press lifts a line, as in any iOS list, and a drag puts it in another place.
         let first = lines.element(boundBy: 0)
         let before = first.label
-        // The system drop needs a slow drag that rests on its target.
-        first.press(
-            forDuration: 1, thenDragTo: lines.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 1)
-        // The drop animates before the list reports the new order.
-        let moved = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label != %@", before), object: lines.element(boundBy: 0))
-        XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 5), .completed, "The drag did not move the line")
+        // The system drop needs a slow drag that rests on its target. The first drag since the simulator booted can
+        // lift the line and then start no drag session; later drags start one, also in a new app process. That
+        // drag is lost, so a lost drag repeats; three lost drags fail the check.
+        var result = XCTWaiter.Result.timedOut
+        for _ in 0..<3 where result != .completed {
+            first.press(
+                forDuration: 1, thenDragTo: lines.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 1)
+            // The drop animates before the list reports the new order.
+            let moved = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "label != %@", before), object: lines.element(boundBy: 0))
+            result = XCTWaiter.wait(for: [moved], timeout: 5)
+        }
+        XCTAssertEqual(result, .completed, "The drag did not move the line")
         XCTAssertTrue(app.buttons["edit-add"].exists, "The drag opened the settings of the line")
 
         // The system swipe to the left shows Delete, and Delete removes the row from the tab.

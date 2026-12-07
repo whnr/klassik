@@ -1,7 +1,7 @@
 {
-  "sha": "af2fd988db157b080e15194fd0d3424fa4f4844f",
+  "sha": "d3ccd58431132e59a6e1ad2d7986d1ce383bfdec",
   "branch": "claude2-sz-rs30.1.170.20-spec",
   "path": "claude2-sz-rs30.1.170.20-spec",
-  "subject": "Scale Library strips with text size in specimen",
-  "ts": 1796632275
+  "subject": "Make every Library strip card 100 pt wide",
+  "ts": 1796647784
 }

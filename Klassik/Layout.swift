@@ -624,13 +624,13 @@ enum Layout {
     /// css: library.css .lib-tiles | column-gap
     static let libraryTileColumnGap = Space.m.points
     /// The width of a card with a round face. The picture is as wide as the card.
-    /// css: library.css .lib-card.faces | width
+    /// css: library.css .lib-strip .lib-card | width
     static let libraryFaceCard: CGFloat = 100
     /// The width of a card with a cover.
-    /// css: library.css .lib-card.covers | width
+    /// css: library.css .lib-strip .lib-card | width
     static let libraryCoverCard: CGFloat = 100
     /// The width of a card in a row that mixes faces and covers, such as Favourites.
-    /// css: library.css .lib-card.mixed | width
+    /// css: library.css .lib-strip .lib-card | width
     static let libraryMixedCard: CGFloat = 100
     /// The gap from the picture of a card to its name.
     /// css: library.css .lib-cap | margin-top

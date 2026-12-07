@@ -1,7 +1,7 @@
 {
-  "sha": "5298eebd21949bd95e8e6deec2c9056e19e50882",
+  "sha": "4c96f539d572e959ab2ddd16a67c3a44eeec72f4",
   "branch": "claude2-sz-rs30.1.170.16",
   "path": "claude2-sz-rs30.1.170.16",
-  "subject": "Underline reset link only with Increase Contrast",
-  "ts": 1796601188
+  "subject": "Drop the reset link underline change",
+  "ts": 1796633449
 }

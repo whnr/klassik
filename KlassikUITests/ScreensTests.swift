@@ -3949,7 +3949,10 @@ class ScreensTestCase: XCTestCase {
     override func tearDownWithError() throws {
         if let text = try? String(contentsOfFile: p43Log, encoding: .utf8) {
             print("[DEBUG-p43] BEGIN \(name)")
-            print(text)
+            let words = ["[DEBUG-p43]", "drag", "Drag", "DnD", "lift", "Lift", "druid", "session"]
+            for line in text.split(separator: "\n") where words.contains(where: { line.contains($0) }) {
+                print(line.prefix(600))
+            }
             print("[DEBUG-p43] END \(name)")
         }
         try super.tearDownWithError()
@@ -4121,7 +4124,6 @@ class ScreensTestCase: XCTestCase {
         // every attribute that a query reads, inside the app. On a busy runner the main thread then blocks on the
         // console pipe: queries time out, frames read as infinite, and the app does not terminate.
         app.launchEnvironment = [
-            "OS_ACTIVITY_DT_MODE": "NO",
             "KLASSIK_SERVER_URL": server,
             "KLASSIK_USERNAME": env["KLASSIK_USERNAME"] ?? "",
             "KLASSIK_PASSWORD": env["KLASSIK_PASSWORD"] ?? "",

@@ -1,7 +1,7 @@
 {
-  "sha": "baf50e49515449039e4b2cc8b0d7018c3bb19f1e",
+  "sha": "acb9a48b84f99b6eaafce12fca922a468c0495a7",
   "branch": "codex-sz-58c0",
   "path": "codex-sz-58c0",
-  "subject": "[sz-58c0] Stabilize transfer and back-tip tests",
-  "ts": 1796618279
+  "subject": "[sz-58c0] Expose the stored tip state to the walk",
+  "ts": 1796621304
 }

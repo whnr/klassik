@@ -47,7 +47,7 @@ final class LibrarySyncTests: XCTestCase {
         XCTAssertEqual(fifth.recordings.map(\.year), [1990, 2015])
         XCTAssertEqual(
             fifth.recordings.first?.names.flatMap(\.names), ["Anna Probe", "Testing Philharmonic"])
-        let encores = library.songs.filter { $0.album.hasPrefix("Romantic Encores") }
+        let encores = library.songs.filter { $0.album?.hasPrefix("Romantic Encores") == true }
         for tracks in [encores, Array(encores.reversed())] {
             let album = try XCTUnwrap(WorkIndex.album(tracks))
             XCTAssertEqual(

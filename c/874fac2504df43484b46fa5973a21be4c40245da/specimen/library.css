@@ -15,6 +15,13 @@
   pointer-events: none;
 }
 
+/* While the edit sheet is up, Edit keeps its place in the bar and shows as selected. */
+.nav .actions button.on {
+  background: var(--color-accent-fill, var(--color-tint));
+  border-radius: var(--radius-full);
+  color: var(--color-on-accent, #fff);
+}
+
 /* The row title is a way in to the page behind the row. */
 .lib-head {
   align-items: center;

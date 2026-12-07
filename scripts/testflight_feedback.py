@@ -79,10 +79,16 @@ def export_crash(item, out):
     print(f"crash log: {name}")
 
 
+def app_id():
+    apps = get("/v1/apps", **{"filter[bundleId]": BUNDLE_ID})["data"]
+    # The filter also returns de.whnr.klassik.lab, in no fixed order.
+    return next(a["id"] for a in apps if a["attributes"]["bundleId"] == BUNDLE_ID)
+
+
 def main():
     global TOKEN
     TOKEN = token()
-    app = get("/v1/apps", **{"filter[bundleId]": BUNDLE_ID})["data"][0]["id"]
+    app = app_id()
     out = pathlib.Path("feedback")
     out.mkdir(exist_ok=True)
 

@@ -6,12 +6,13 @@
 
 import contextlib
 import io
+import json
 import pathlib
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from testflight_feedback import app_id, export_crash
+from testflight_feedback import app_id, export_crash, main, select_new
 
 
 class AppLookupTests(unittest.TestCase):
@@ -22,6 +23,81 @@ class AppLookupTests(unittest.TestCase):
         ]
         with patch("testflight_feedback.get", return_value={"data": apps}):
             self.assertEqual(app_id(), "app")
+
+    def test_missing_app_names_the_bundle_id(self):
+        apps = [{"id": "lab", "attributes": {"bundleId": "de.whnr.klassik.lab"}}]
+        with patch("testflight_feedback.get", return_value={"data": apps}):
+            with self.assertRaisesRegex(SystemExit, r"bundle ID de\.whnr\.klassik$"):
+                app_id()
+
+
+def note(id, created="2026-12-08T05:00:00Z"):
+    return {"id": id, "attributes": {"createdDate": created}}
+
+
+class NewNoteTests(unittest.TestCase):
+    def test_only_unseen_notes_are_new_and_all_become_seen(self):
+        new, seen = select_new([note("a"), note("b")], seen={"a", "gone"})
+        self.assertEqual([n["id"] for n in new], ["b"])
+        self.assertEqual(seen, {"a", "b", "gone"})
+
+    def test_without_state_only_notes_after_the_last_manual_filing_are_new(self):
+        notes = [note("filed", "2026-12-04T18:00:00Z"), note("later", "2026-12-07T12:00:00Z")]
+        new, seen = select_new(notes, seen=None)
+        self.assertEqual([n["id"] for n in new], ["later"])
+        self.assertEqual(seen, {"filed", "later"})
+
+
+def fake_api(path, **params):
+    if path == "/v1/apps":
+        return {"data": [{"id": "app", "attributes": {"bundleId": "de.whnr.klassik"}}]}
+    build = {"relationships": {"build": {"data": {"id": "b"}}}}
+    included = [{"type": "builds", "id": "b", "attributes": {"version": "92"}}]
+    if path.endswith("/betaFeedbackScreenshotSubmissions"):
+        old = note("old", "2026-12-04T18:00:00Z") | build
+        shot = note("shot", "2026-12-07T20:00:00Z") | build
+        shot["attributes"] |= {"comment": "Player title cut", "screenshots": [{"url": "https://example.invalid/s"}]}
+        return {"data": [old, shot], "included": included}
+    if path.endswith("/betaFeedbackCrashSubmissions"):
+        return {"data": [note("crash", "2026-12-08T01:00:00Z") | build], "included": included}
+    if path.endswith("/crashLog"):
+        return {"data": {"attributes": {"logText": "Thread 0 crashed"}}}
+    raise AssertionError(path)
+
+
+class DailyRunTests(unittest.TestCase):
+    def run_once(self, folder, state):
+        out = pathlib.Path(folder) / "out"
+        with (
+            patch("testflight_feedback.token", return_value="t"),
+            patch("testflight_feedback.get", side_effect=fake_api),
+            patch("urllib.request.urlretrieve", side_effect=lambda url, name: pathlib.Path(name).write_bytes(b"png")),
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            main(state=state, out=out)
+        new = json.loads((out / "new.json").read_text())
+        return new, out, output.getvalue()
+
+    def test_a_note_is_reported_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            new, out, log = self.run_once(folder, pathlib.Path(folder) / "missing.json")
+            self.assertEqual(
+                [(n["kind"], n["id"], n["build"]) for n in new],
+                [("screenshot", "shot", "92"), ("crash", "crash", "92")],
+            )
+            self.assertEqual(new[0]["comment"], "Player title cut")
+            self.assertIn("Player title cut", log)
+            self.assertNotIn("'old'", log)
+            self.assertEqual(
+                sorted(p.name for p in out.iterdir() if p.suffix != ".json"), sorted(new[0]["files"] + new[1]["files"])
+            )
+
+            state = pathlib.Path(folder) / "seen.json"
+            state.write_text((out / "seen.json").read_text())
+            new, out, log = self.run_once(folder + "/second", state)
+            self.assertEqual(new, [])
+            self.assertIn("no new TestFlight note", log)
+            self.assertEqual(sorted(json.loads((out / "seen.json").read_text())), ["crash", "old", "shot"])
 
 
 class CrashExportTests(unittest.TestCase):

@@ -2849,11 +2849,11 @@ final class PlaybackScreens: ScreensTestCase {
         openPlayer(app)
         let next = app.buttons["Next"].firstMatch
         XCTAssertTrue(next.waitUntilExists(timeout: 30), "No Next button")
-        next.tap()
+        tapVisible(next, in: app)
         XCTAssertTrue(
             app.staticTexts["Now playing, Andante"].waitUntilExists(timeout: 5),
             "Next did not reach the second movement")
-        next.tap()
+        tapVisible(next, in: app)
         XCTAssertTrue(
             app.staticTexts["Now playing, Allegretto non troppo – Allegro molto vivace"].waitUntilExists(timeout: 5),
             "Next did not reach the last movement")

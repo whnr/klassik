@@ -194,7 +194,9 @@ final class PlacesScreens: ScreensTestCase {
         // A long press lifts a line, as in any iOS list, and a drag puts it in another place.
         let first = lines.element(boundBy: 0)
         let before = first.label
-        first.press(forDuration: 1, thenDragTo: lines.element(boundBy: 2))
+        // The system drop needs a slow drag that rests on its target.
+        first.press(
+            forDuration: 1, thenDragTo: lines.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 1)
         XCTAssertNotEqual(lines.element(boundBy: 0).label, before, "The drag did not move the line")
         XCTAssertTrue(app.buttons["edit-add"].exists, "The drag opened the settings of the line")
 
@@ -300,16 +302,25 @@ final class PlacesScreens: ScreensTestCase {
         let total = Int(count.prefix(while: \.isNumber)) ?? 0
         XCTAssertGreaterThanOrEqual(total, 8, count)
         let lines = app.buttons.matching(identifier: "edit-line")
-        let last = lines.element(boundBy: total - 1)
         let floor = app.frame.maxY - homeIndicator
-        func scrollToLast() {
-            for _ in 0..<12 where !(last.exists && last.frame.maxY <= floor) {
+        // The system list draws only the lines near the screen, so the last line is the lowest one once the sheet
+        // stops scrolling.
+        func lowest() -> XCUIElement? {
+            lines.allElementsBoundByIndex.filter(\.exists).max { $0.frame.maxY < $1.frame.maxY }
+        }
+        func scrollToLast() -> XCUIElement {
+            var before: CGFloat?
+            for _ in 0..<12 {
+                let now = lowest()?.frame.maxY
+                if let now, now <= floor, now == before { break }
+                before = now
                 let from = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.85))
                 from.press(
                     forDuration: 0.05, thenDragTo: sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)))
             }
+            return lowest() ?? lines.firstMatch
         }
-        scrollToLast()
+        var last = scrollToLast()
         XCTAssertTrue(last.exists, "The sheet shows no last line")
         XCTAssertLessThanOrEqual(last.frame.maxY, floor, "The last line stays under the home indicator")
         XCTAssertTrue(last.isHittable, "The last line is covered")
@@ -328,7 +339,7 @@ final class PlacesScreens: ScreensTestCase {
 
         // A swipe to the left on the last line shows Delete, and Delete removes the row.
         XCTAssertTrue(app.buttons["edit-add"].waitUntilExists(timeout: 5))
-        scrollToLast()
+        last = scrollToLast()
         XCTAssertLessThanOrEqual(last.frame.maxY, floor, "Back left the last line under the home indicator")
         last.swipeLeft()
         let delete = app.buttons["Delete"].firstMatch

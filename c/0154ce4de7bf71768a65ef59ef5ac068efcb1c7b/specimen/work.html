@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Work page</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=f4ca2200524778959ff7858231dc7e64b5b946d8" />
-    <link rel="stylesheet" href="specimen.css?v=f4ca2200524778959ff7858231dc7e64b5b946d8" />
-    <script src="specimen.js?v=f4ca2200524778959ff7858231dc7e64b5b946d8"></script>
+    <link rel="stylesheet" href="../tokens.css?v=0154ce4de7bf71768a65ef59ef5ac068efcb1c7b" />
+    <link rel="stylesheet" href="specimen.css?v=0154ce4de7bf71768a65ef59ef5ac068efcb1c7b" />
+    <script src="specimen.js?v=0154ce4de7bf71768a65ef59ef5ac068efcb1c7b"></script>
   </head>
   <body>
     <!--
@@ -162,7 +162,7 @@
           head,
           buttons,
           section,
-          partialSection,
+          ...(partialSection ? [partialSection] : []),
           el(
             "p",
             { class: "section-foot t-footnote", style: "margin: var(--space-s) var(--pad-right) 0 var(--pad-left)" },

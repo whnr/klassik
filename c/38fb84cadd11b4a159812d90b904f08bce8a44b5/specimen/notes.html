@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Listening notes</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../tokens.css?v=38fb84cadd11b4a159812d90b904f08bce8a44b5" />
+    <link rel="stylesheet" href="specimen.css?v=38fb84cadd11b4a159812d90b904f08bce8a44b5" />
+    <link rel="stylesheet" href="notes.css?v=38fb84cadd11b4a159812d90b904f08bce8a44b5" />
+    <script src="specimen.js?v=38fb84cadd11b4a159812d90b904f08bce8a44b5"></script>
+    <script src="notes.js?v=38fb84cadd11b4a159812d90b904f08bce8a44b5"></script>
+  </head>
+  <body>
+    <!--
+  The listening notes and the Undo toast, in English and German (`?lang=de`), for approval.
+  - Only the row that plays is tinted: on the recording page its title, its pause button and its notes. No other row
+    and no note of another row is tinted. The tint is the ground of the row and stays whole under a swipe.
+  - A note is edited in its row, in any row of the recording, never in a modal. The field has the size and the place
+    of the rendered note, with a tint underline and a caret: nothing moves.
+  - A note is added only in the player, on the track that plays, and only there are Start and End. Both show when
+    the note is new or edited: the listener scrubs and taps either. The player screens show the bar.
+  - The buttons share one size and one row. Marks left, Cancel and Save right.
+  - An open note has no ground of its own and the gap of two notes to its neighbours.
+  - The shared toast is a contrasting pill centered on the content area, excluding the timeline.
+    Its message and action share one font size. The app's UndoBanner must follow this page after approval.
+  - After a delete the toast stays 6 seconds. A second delete adds to the first and starts the 6 seconds again.
+    Undo restores the latest note and does not start the time again. The toast fades out; Reduce Motion only cuts it.
+    VoiceOver announces the text as a status, not as a focus change.
+  - `?state=toast` shows the toast above the tab bar. The specimen keeps it open: the app lets it time out.
+-->
+    <script>
+      K.start(() => {
+        const { el, href } = K;
+        const N = K.notes;
+        const state = K.params.get("state");
+        const { scroll } = K.page({
+          tab: "library",
+          title: "Listening notes",
+          back: { label: "Library", href: href("index.html") },
+        });
+        // The movement plays at 2:24; the notes belong to it.
+        const NOW = 144;
+        const sample = () =>
+          N.lang === "de"
+            ? [
+                { at: 92, text: "Die Celli und Bratschen übernehmen das Thema." },
+                { at: 300, span: 40, text: "Blechbläser-Fanfare in C-Dur." },
+              ]
+            : [
+                { at: 92, text: "The cellos and violas take the theme." },
+                { at: 300, span: 40, text: "Brass fanfare in C major." },
+              ];
+        const play = () => {};
+        const view = (n, swiped = false) => N.row(n, { play, edit: () => {}, swiped });
+        const open = (n, canMark) =>
+          N.editor(n, { canMark, now: () => NOW, onSave: () => {}, onCancel: () => {} }).node;
+        // A row of the recording page. The playing row is tinted and has the pause button; no other row is tinted.
+        const movementRow = (title, time, playing, ...content) =>
+          el(
+            "div",
+            { class: "list" },
+            el(
+              "div",
+              { class: "row-block" + (playing ? " playing" : "") },
+              el(
+                "div",
+                { class: "notes-head" },
+                el(
+                  "div",
+                  { class: "row", style: "padding: 0" },
+                  el("div", { class: "main t-body" }, title),
+                  el(
+                    "div",
+                    { class: "trail t-subheadline nums" },
+                    time,
+                    playing ? el("button", { class: "round quiet", "aria-label": "Pause", html: K.ICON.pause }) : null,
+                  ),
+                ),
+              ),
+              el("div", { class: "notes-body" }, el("div", { class: "notes" }, ...content)),
+            ),
+          );
+        const section = (head, row, foot) =>
+          el(
+            "section",
+            { class: "section" },
+            el("div", { class: "section-head t-footnote" }, head),
+            row,
+            foot ? el("p", { class: "section-foot t-footnote" }, foot) : null,
+          );
+        const language = (code, label) =>
+          el("a", { class: "link", href: href("notes.html", { lang: code, state }) }, label);
+        const [first, second] = sample();
+        const parts = [
+          el(
+            "div",
+            { class: "page-head" },
+            el("h1", { class: "t-largeTitle" }, "Listening notes"),
+            el(
+              "p",
+              { class: "t-subheadline secondary meta" },
+              "Language: ",
+              language("en", "English"),
+              " · ",
+              language("de", "Deutsch"),
+            ),
+          ),
+        ];
+        const fresh = { at: NOW, text: "" };
+        const editing = () => ({ ...first });
+        const playing = (...content) => movementRow("II. Andante con moto", "11:21", true, ...content);
+        const inPlayer = (...content) => movementRow("II. Andante con moto", "11:21", false, ...content);
+        const other = (...content) => movementRow("III. Scherzo", "4:02", false, ...content);
+        if (state === "toast") {
+          parts.push(
+            section("Viewing", playing(view(first), view(second))),
+            section(
+              "Undo toast",
+              el(
+                "p",
+                { class: "t-subheadline secondary", style: "padding: 0 var(--space-l)" },
+                "Above the tab bar, after a delete.",
+              ),
+            ),
+            N.toast(() => {}),
+          );
+        } else {
+          parts.push(
+            section(
+              "Playing row",
+              playing(view(first), view(second)),
+              "On the recording page. Only this row is tinted.",
+            ),
+            section(
+              "Playing row, editing",
+              playing(open(editing(), false), view(second)),
+              "Any note can be edited. The text keeps its size and place.",
+            ),
+            section(
+              "Playing row, swiped",
+              playing(view(first, true), view(second)),
+              "Delete sits on the tint. The tint does not step.",
+            ),
+            section(
+              "Another row, editing",
+              other(open(editing(), false), view(second)),
+              "A row that does not play has no tint, no add and no Start or End.",
+            ),
+            section(
+              "Player, adding",
+              inPlayer(view(first), view(second), open(fresh, true)),
+              "A new note starts at the playing time. Scrub, then Start or End sets either end.",
+            ),
+            section(
+              "Player, editing",
+              inPlayer(open(editing(), true), view(second)),
+              "Editing in the player has the same two marks.",
+            ),
+            section(
+              "Undo toast",
+              el(
+                "div",
+                { class: "list" },
+                el(
+                  "a",
+                  { class: "row", href: href("notes.html", { lang: N.lang === "de" ? "de" : null, state: "toast" }) },
+                  el("div", { class: "main t-body" }, "Show the toast above the tab bar"),
+                  el("span", { html: K.ICON.chevron }),
+                ),
+              ),
+            ),
+          );
+        }
+        scroll.append(...parts);
+      });
+    </script>
+  </body>
+</html>

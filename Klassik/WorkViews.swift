@@ -866,6 +866,7 @@ struct RecordingView: View {
             actions
         }
         .multilineTextAlignment(.center)
+        .keepsEveryLine()
         .frame(maxWidth: .infinity)
     }
 
@@ -1953,6 +1954,7 @@ private struct NextItemRow: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
             }
+            .keepsEveryLine()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minHeight: Measure.hitTarget)

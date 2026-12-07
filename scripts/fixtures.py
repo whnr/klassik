@@ -106,9 +106,9 @@ ALBUMS = [
         "2000-09-15",
         work(MOZART, K467, K467_MOVEMENTS, [("piano", "Daniel Keys")] + ORCH_A, "Anna Probe"),
     ),
-    # A recital disc with only part of a work, for the completeness badge.
+    # A recital disc with only part of a work, for the completeness badge. Its long title wraps in the album hero.
     (
-        "Romantic Encores",
+        "Romantic Encores: Short Pieces for Orchestra and Piano",
         "Sine Wave Chamber Orchestra; Carl Fixture",
         "Classical",
         "2021",

@@ -1,7 +1,7 @@
 import UIKit
 
-/// The walk's view of the cross-tab Back. One accessibility element in the window holds the summary of the last
-/// Back. It exists only with the launch argument, so the app that a listener runs has no probe.
+/// The walk's view of the cross-tab Back. One accessibility element in the window holds the number and the summary
+/// of the last Back. It exists only with the launch argument, so the app that a listener runs has no probe.
 @MainActor
 final class BackSlideProbe: NSObject {
     static let argument = "-traceBackSlide"
@@ -12,6 +12,8 @@ final class BackSlideProbe: NSObject {
     }
 
     private var trace = BackSlideTrace.replaced
+    /// Counts each Back, so the walk can tell a new summary from the one that a Back without a probe call left.
+    private var number = 0
     private var link: CADisplayLink?
     private weak var page: UIView?
     private let element: UIView = {
@@ -24,6 +26,7 @@ final class BackSlideProbe: NSObject {
 
     func began(width: CGFloat) {
         trace = BackSlideTrace(width: width)
+        number += 1
         publish(in: nil)
     }
 
@@ -54,11 +57,12 @@ final class BackSlideProbe: NSObject {
 
     func replaced(in window: UIWindow?) {
         trace = .replaced
+        number += 1
         publish(in: window)
     }
 
     private func publish(in window: UIWindow?) {
-        element.accessibilityValue = trace.summary
+        element.accessibilityValue = "\(number) \(trace.summary)"
         let window =
             window ?? element.window
             ?? UIApplication.shared.connectedScenes

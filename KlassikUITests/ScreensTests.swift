@@ -438,16 +438,18 @@ final class PlacesScreens: ScreensTestCase {
             popped = field.waitUntilExists(timeout: 4)
         }
         XCTAssertTrue(popped, "Three edge swipes did not leave the Chopin page")
+        let swipe = backSlideNumber(app)
         swipeBack(app, to: "Felix Mendelssohn")
         XCTAssertTrue(tab(app, "Library").isSelected)
-        expectSlide(app, following: true)
-        snap(app, "02q-swipe-through-the-stack")
+        expectSlide(app, after: swipe, following: true)
+        snap(app, "02zd-swipe-through-the-stack")
 
         openPlace(app, "Chronology")
         expectBackArrow(app, to: "Mendelssohn")
+        let arrow = backSlideNumber(app)
         app.buttons["place-back"].tap()
         XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
-        expectSlide(app, following: false)
+        expectSlide(app, after: arrow, following: false)
     }
 
     /// The check of sz-rs30.1.87. It reads the accessibility label of the system back button only. The screenshots
@@ -4055,13 +4057,15 @@ class ScreensTestCase: XCTestCase {
         openPlace(app, "Search")
         let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.001, dy: 0.4))
         let short = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.4))
+        let shortBack = backSlideNumber(app)
         origin.press(forDuration: 0.05, thenDragTo: short, withVelocity: .slow, thenHoldForDuration: 1)
         XCTAssertTrue(eventually(timeout: 5) { tab(app, "Search").isSelected })
-        let cancelled = backSlide(app)
+        let cancelled = backSlide(app, after: shortBack)
         XCTAssertTrue(cancelled.hasPrefix("cancel"), "The short drag did not return: \(cancelled)")
         expectBackArrow(app, to: "Mendelssohn")
+        let swipe = backSlideNumber(app)
         swipeBack(app, to: "Felix Mendelssohn")
-        expectSlide(app, following: true)
+        expectSlide(app, after: swipe, following: true)
         swipeBack(app, to: "Composers")
         XCTAssertEqual(bar.value as? String, before, "Back changed the playback position")
     }
@@ -4069,15 +4073,28 @@ class ScreensTestCase: XCTestCase {
     /// The launch argument that adds the probe of the cross-tab Back to the app.
     let backSlideArgument = "-traceBackSlide"
 
-    /// The summary of the last cross-tab Back from the probe: its outcome, then how many places the finger and the
-    /// settling animation showed the page at between its two ends.
+    /// The number of the last cross-tab Back that the probe saw, or 0 before the first. Read it before a Back, so the
+    /// check after it cannot read the summary that an earlier Back left.
     @MainActor
-    func backSlide(_ app: XCUIApplication) -> String {
+    func backSlideNumber(_ app: XCUIApplication) -> Int {
         let probe = app.descendants(matching: .any)["back-slide-trace"].firstMatch
-        var summary = ""
+        guard probe.exists, let value = probe.value as? String else { return 0 }
+        return value.split(separator: " ").first.flatMap { Int($0) } ?? 0
+    }
+
+    /// The summary of the first cross-tab Back after the one with this number: its outcome, then how many places the
+    /// finger and the settling animation showed the page at between its two ends. A Back that never reached the
+    /// probe gives "no new trace".
+    @MainActor
+    func backSlide(_ app: XCUIApplication, after number: Int) -> String {
+        let probe = app.descendants(matching: .any)["back-slide-trace"].firstMatch
+        var summary = "no new trace after Back \(number)"
         _ = eventually(timeout: 5) {
-            summary = probe.value as? String ?? ""
-            return !summary.isEmpty && !summary.hasPrefix("running")
+            guard probe.exists, let value = probe.value as? String else { return false }
+            let parts = value.split(separator: " ", maxSplits: 1)
+            guard parts.count == 2, let current = Int(parts[0]), current > number else { return false }
+            summary = String(parts[1])
+            return !summary.hasPrefix("running")
         }
         return summary
     }
@@ -4085,9 +4102,10 @@ class ScreensTestCase: XCTestCase {
     /// A tab change that no moving page covers is a replace, which every landing check passes.
     @MainActor
     func expectSlide(
-        _ app: XCUIApplication, following finger: Bool, file: StaticString = #filePath, line: UInt = #line
+        _ app: XCUIApplication, after number: Int, following finger: Bool, file: StaticString = #filePath,
+        line: UInt = #line
     ) {
-        let summary = backSlide(app)
+        let summary = backSlide(app, after: number)
         XCTAssertTrue(
             summary.hasPrefix("slide"), "Back to the previous tab did not slide: \(summary)", file: file, line: line)
         guard finger else { return }

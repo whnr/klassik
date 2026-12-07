@@ -88,6 +88,41 @@ final class PlacesScreens: ScreensTestCase {
         }
     }
 
+    /// From AX1 a Library strip shows the face columns of the list grid, then part of the next card.
+    @MainActor
+    func testLibraryStripsAtAccessibilitySizes() throws {
+        for (size, across) in [
+            ("UICTContentSizeCategoryAccessibilityM", 2), ("UICTContentSizeCategoryAccessibilityXL", 1),
+        ] {
+            let app = try launchAndConnect(
+                openComposers: false, arguments: ["-UIPreferredContentSizeCategoryName", size])
+            let first = app.descendants(matching: .any).matching(identifier: "library-card").firstMatch
+            XCTAssertTrue(first.waitUntilExists(timeout: 10))
+            let top = reveal(first, in: app).frame.minY
+            // The first strip: every card at the height of its first card, in reading order. A card that the query
+            // finds twice counts once.
+            let frames = app.descendants(matching: .any).matching(identifier: "library-card").allElementsBoundByIndex
+                .map(\.frame).filter { abs($0.minY - top) < 1 }.sorted { $0.minX < $1.minX }
+            let strip = frames.reduce(into: [CGRect]()) { cards, frame in
+                if let last = cards.last, abs(last.minX - frame.minX) < 1 { return }
+                cards.append(frame)
+            }
+            XCTAssertGreaterThan(strip.count, across, "The strip has no card after its whole cards")
+            guard strip.count > across else { return }
+            let screen = app.frame
+            for card in strip.prefix(across) {
+                XCTAssertGreaterThanOrEqual(card.minX, screen.minX - 1, "\(size): a whole card starts off screen")
+                XCTAssertLessThanOrEqual(card.maxX, screen.maxX + 1, "\(size): a whole card ends off screen")
+            }
+            let next = strip[across]
+            XCTAssertGreaterThan(next.maxX, screen.maxX, "\(size): the next card shows whole")
+            XCTAssertGreaterThanOrEqual(
+                screen.maxX - next.minX, next.width * 0.6 - 1, "\(size): the next card shows less than 0.6")
+            if across == 2 { snap(app, "02u-library-strips-ax1") } else { snap(app, "02v-library-strips-ax3") }
+            app.terminate()
+        }
+    }
+
     @MainActor
     func testLibrary() throws {
         let app = try launchAndConnect(snapConnect: true, openComposers: false)

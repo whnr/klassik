@@ -80,7 +80,7 @@ struct HyphenationTests {
 
     @Test func aCardKeepsAShortNameWholeAtTheDefaultTextSize() {
         let name = Hyphenation.soften(
-            "Clara Schumann", locale: Self.english, width: Layout.libraryFaceCard, font: Self.nameFont(.large))
+            "Clara Schumann", locale: Self.english, width: Layout.libraryCard, font: Self.nameFont(.large))
         #expect(name == "Clara Schumann")
     }
 
@@ -92,7 +92,7 @@ struct HyphenationTests {
         let sizes: [UIContentSizeCategory] = [
             .extraSmall, .small, .medium, .large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge,
         ]
-        let widths = [Layout.libraryFaceCard, Layout.libraryMixedCard, Layout.libraryCoverCard]
+        let widths = [Layout.libraryCard]
         // The regular weight and the weight of Bold Text.
         let weights: [UIFont.Weight] = [.regular, .semibold]
         for size in sizes {
@@ -113,7 +113,7 @@ struct HyphenationTests {
 
     @Test(arguments: ["Dimitri Shostakovich", "Felix Mendelssohn"])
     func aPersonNameHasNoBareLetterBreakInACard(person: String) {
-        for width in [Layout.libraryFaceCard, Layout.libraryMixedCard, Layout.libraryCoverCard] {
+        for width in [Layout.libraryCard] {
             let font = Self.nameFont(.large)
             let name = Hyphenation.soften(person, locale: Self.english, width: width, font: font)
             let text = name as NSString

@@ -40,6 +40,25 @@ struct FavouriteTitleTests {
         }
     }
 
+    /// A list row can offer a heading less height than its lines need. The heading must answer with all its lines,
+    /// or the text cuts the title to fewer lines with an ellipsis.
+    @Test(arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility3])
+    func aLongTitleKeepsEveryLineWhenOfferedOne(size: DynamicTypeSize) throws {
+        let title = "Aux étoiles: French Symphonic Poems"
+        let headings: [(String, AnyView)] = [
+            ("favourite title", AnyView(FavouriteTitle(title: title, isSet: true, action: {}))),
+            ("section heading", AnyView(SectionHeading(title))),
+        ]
+        for (name, heading) in headings {
+            let host = UIHostingController(rootView: heading.environment(\.dynamicTypeSize, size))
+            let width: CGFloat = 345
+            let full = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
+            let line = TypeStyle.pageTitle.size * TypeStyle.pageTitle.lineHeight
+            let offered = host.sizeThatFits(in: CGSize(width: width, height: line)).height
+            #expect(offered >= full - 0.5, "The \(name) shrinks to \(offered) of \(full) points at \(size)")
+        }
+    }
+
     @Test func theMarkTakesTapsInAHitTargetAroundItself() {
         let mark = CGRect(x: 200, y: 20, width: 22, height: 14)
         let area = FermataShape.hitArea(around: mark)

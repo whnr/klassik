@@ -4,7 +4,7 @@ import SwiftUI
 /// the library when a sync changes it.
 enum Page: Hashable {
     case settings
-    case composers
+    case composers(ListPageStart = .init())
     case favourites
     case composer(String)
     case work(String)
@@ -197,8 +197,8 @@ struct PageView: View {
         switch page {
         case .settings:
             SettingsView()
-        case .composers:
-            ComposersView()
+        case .composers(let start):
+            ComposersView(start: start)
         case .favourites:
             FavouritesView()
         case .composer(let name):

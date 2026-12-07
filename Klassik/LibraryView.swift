@@ -420,10 +420,14 @@ struct FaceImage: View {
     }
 }
 
-/// Every composer of the library.
+/// Every composer of the library. The visit starts from what the link hands over; reset filters keeps sort and Today.
 struct ComposersView: View {
     @Environment(AppModel.self) private var model
-    @State private var visit = ListPageVisit(kind: .composers)
+    @State private var visit: ListPageVisit
+
+    init(start: ListPageStart = .init()) {
+        _visit = State(initialValue: ListPageVisit(kind: .composers, start: start))
+    }
 
     var body: some View {
         let listener = ListPage.Listener(

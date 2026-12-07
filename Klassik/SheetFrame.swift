@@ -12,18 +12,21 @@ struct SheetFrame<Content: View>: View {
     let done: () -> Void
     /// The start of the accessibility identifiers of the sheet and its Done, Back and count.
     let identifier: String
+    /// False when the content is a `List`, which scrolls by itself and cannot sit in another scroll view.
+    let scrolls: Bool
     let content: Content
     @ScaledMetric(relativeTo: .body) private var hitTarget = Layout.frameHeadHeight
 
     init(
         title: LocalizedStringKey, count: String = "", back: (() -> Void)? = nil, done: @escaping () -> Void,
-        identifier: String = "sheet", @ViewBuilder content: () -> Content
+        identifier: String = "sheet", scrolls: Bool = true, @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.count = count
         self.back = back
         self.done = done
         self.identifier = identifier
+        self.scrolls = scrolls
         self.content = content()
     }
 
@@ -38,15 +41,23 @@ struct SheetFrame<Content: View>: View {
                 .padding(.bottom, Layout.frameCountBottom)
                 .accessibilityIdentifier("\(identifier)-count")
                 .accessibilityHidden(count.isEmpty)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    content
+            if scrolls {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                        content
+                    }
+                    .padding(.leading, Layout.frameScrollInset)
+                    .padding(.trailing, Layout.frameScrollTrailing)
+                    .padding(.bottom, Layout.frameScrollBottom)
                 }
-                .padding(.leading, Layout.frameScrollInset)
-                .padding(.trailing, Layout.frameScrollTrailing)
-                .padding(.bottom, Layout.frameScrollBottom)
+                .scrollDismissesKeyboard(.interactively)
+            } else {
+                content
+                    .contentMargins(.leading, Layout.frameScrollInset, for: .scrollContent)
+                    .contentMargins(.trailing, Layout.frameScrollTrailing, for: .scrollContent)
+                    .contentMargins(.bottom, Layout.frameScrollBottom, for: .scrollContent)
+                    .frame(maxHeight: .infinity)
             }
-            .scrollDismissesKeyboard(.interactively)
         }
         .background(Palette.backgroundGrouped)
         .accessibilityElement(children: .contain)

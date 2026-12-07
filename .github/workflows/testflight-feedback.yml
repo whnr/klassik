@@ -1,8 +1,10 @@
 name: TestFlight feedback
 
-# Prints the date, build and device of the TestFlight notes that no earlier run saw. The log is public.
-# Only main runs give the seen state: a branch run would mark notes seen that the filer never read. Screenshots and crash logs go to the testflight-feedback artifact.
-# The testflight-seen artifact holds new.json (the new notes, for the box-side filer) and seen.json (the state).
+# Lists the TestFlight notes that no earlier run saw. The log and the artifacts of this public repository are
+# readable by others, so they hold no tester data: no email, name, note text, screenshot or crash log.
+# The box-side filer fetches those by submission ID from App Store Connect.
+# Only main runs give the seen state: a branch run would mark notes seen that the filer never read.
+# The testflight-seen artifact holds new.json (IDs, counts and device data of the new notes) and seen.json (the state).
 # It is uploaded only when the script succeeds, so the newest one is always a complete state.
 on:
   schedule:
@@ -52,15 +54,6 @@ jobs:
           path: |
             feedback/new.json
             feedback/seen.json
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: testflight-feedback
-          retention-days: 7
-          path: |
-            feedback/
-            !feedback/*.json
-          if-no-files-found: ignore
 
   ci-summary:
     needs: [fetch]

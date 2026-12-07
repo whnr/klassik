@@ -3,7 +3,6 @@ import SwiftUI
 /// The title, find row, sentence and results share one scroll, as list.html draws them.
 struct ListPageFrame: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.colorSchemeContrast) private var contrast
     let page: ListPage
     @Binding var visit: ListPageVisit
     @State private var showsFilters = false
@@ -76,18 +75,13 @@ struct ListPageFrame: View {
     }
 
     private var summary: AttributedString {
-        Self.summary(sentence: page.sentence, filtered: !visit.conditions.isEmpty, underline: contrast == .increased)
-    }
-
-    /// The reset link carries colour only; Increase Contrast underlines it in its own colour (specimen `.link`).
-    static func summary(sentence: String, filtered: Bool, underline: Bool) -> AttributedString {
-        var text = AttributedString(sentence)
-        if filtered {
+        var text = AttributedString(page.sentence)
+        if !visit.conditions.isEmpty {
             text += AttributedString("; ")
             var reset = AttributedString(L("reset filters"))
             reset.link = URL(string: "klassik-list:reset")
             reset.foregroundColor = Palette.tint.color
-            if underline { reset.underlineStyle = Text.LineStyle.single }
+            reset.underlineStyle = .single
             text += reset
         }
         text += AttributedString(".")

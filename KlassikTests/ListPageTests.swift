@@ -257,26 +257,3 @@ struct ListPageTests {
             works: [.init(name: work)])
     }
 }
-
-@MainActor struct ListPageSummaryTests {
-    private typealias Underline = AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute
-
-    @Test func resetLinkCarriesColourOnlyWithoutIncreaseContrast() throws {
-        let text = ListPageFrame.summary(sentence: "1 Composer", filtered: true, underline: false)
-        let link = try #require(text.runs.first { $0.link != nil })
-        #expect(link[Underline.self] == nil)
-        #expect(String(text.characters) == "1 Composer; \(L("reset filters")).")
-    }
-
-    @Test func increaseContrastUnderlinesTheResetLink() throws {
-        let text = ListPageFrame.summary(sentence: "1 Composer", filtered: true, underline: true)
-        let link = try #require(text.runs.first { $0.link != nil })
-        #expect(link[Underline.self] != nil)
-    }
-
-    @Test func noConditionsLeaveNoLink() {
-        let text = ListPageFrame.summary(sentence: "6 Composers", filtered: false, underline: true)
-        #expect(!text.runs.contains { $0.link != nil })
-        #expect(String(text.characters) == "6 Composers.")
-    }
-}

@@ -52,15 +52,10 @@
 .list-page .page-head + div > .section:first-child {
   margin-top: var(--space-betweenGroups);
 }
-/* The reset link follows the link rule of the frame: colour only, an underline under Increase Contrast. */
 .list-page .conditions button {
   display: inline;
   color: var(--color-tint);
-}
-:root[data-contrast="high"] .list-page .conditions button {
   text-decoration: underline;
-  text-decoration-color: currentColor;
-  text-underline-offset: 0.2em;
 }
 /* Value lines of Genres and Roles: a subRole stands under Performers, indented, and its hairline starts at its
    text. The first subRole follows Performers without a hairline, so the group reads as one. */

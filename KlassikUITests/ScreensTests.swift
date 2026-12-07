@@ -2996,11 +2996,6 @@ final class PlaybackScreens: ScreensTestCase {
         snap(app, "05d-next-ends")
     }
 
-    // TEMPORARY repetition for sz-q88c: reverted before merge.
-    @MainActor func testPageMenusRepeat1() throws { try testPageMenus() }
-    @MainActor func testPageMenusRepeat2() throws { try testPageMenus() }
-    @MainActor func testPageMenusRepeat3() throws { try testPageMenus() }
-
     /// The ⋯ menu of the work, recording and album pages and the long-press menu of a recording row keep the order of
     /// The specimen menu: queue, download, tags. The row menu has Play on top.
     @MainActor

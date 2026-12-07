@@ -1,0 +1,70 @@
+"""Decides if a Test run of a pull request builds the app on macOS: the build, its compiler baseline and the walk.
+
+The macOS jobs read only the paths below. A pull request that changes none of them skips those jobs, and the
+`test` job still reports. A release title or a requested walk always builds. Any doubt builds.
+Only pull requests use this plan. Main pushes, nightly and manual runs build as before.
+
+Usage: python3 scripts/build_plan.py <base> <head> <ui> <release_launch>
+Prints `build=true` or `build=false`, and writes the same line to GITHUB_OUTPUT.
+"""
+
+import os
+import sys
+
+import green_test_gate as gate
+
+# The app targets of project.yml, and the workflow and scripts that the macOS jobs of test.yml run.
+BUILD_PATHS = ("Klassik/", "KlassikTests/", "KlassikUITests/", "KlassikEngine/", "TaskRegistry/")
+BUILD_FILES = (
+    "project.yml",
+    ".github/workflows/test.yml",
+    ".github/workflows/ci-summary.yml",
+    "scripts/build_plan.py",
+    "scripts/ci_summary.py",
+    "scripts/fixture-server.sh",
+    "scripts/fixtures.py",
+    "scripts/install-xcodegen.sh",
+    "scripts/name_screenshots.py",
+    "scripts/release-launch.sh",
+    "scripts/screen_report.py",
+    "scripts/screens.sh",
+    "scripts/simulator.sh",
+    "scripts/start-simulator.sh",
+)
+ZERO = "0" * 40
+# ci_summary.py reads this line in the plan log: a run that prints it has no compiler output to compare.
+SKIPPED = "No file that the Klassik build reads changed, so build and unit tests do not run."
+
+
+def needs_build(paths):
+    return any(path.startswith(BUILD_PATHS) or path in BUILD_FILES for path in paths)
+
+
+def plan(base, head, ui="false", release_launch="false", cwd=None):
+    """'true' or 'false'. A missing base or a failed git call builds."""
+    if release_launch != "false" or ui != "false" or not base or base == ZERO:
+        return "true"
+    try:
+        paths = gate.parse_paths(gate.git("diff", "--name-only", "--no-renames", base, head, cwd=cwd))
+    except Exception:  # noqa: BLE001 - any doubt builds
+        return "true"
+    return "true" if needs_build(paths) else "false"
+
+
+def main(args):
+    build = plan(*args[:4])
+    line = f"build={build}"
+    print(line)
+    if build == "false":
+        print(SKIPPED)
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            output.write(line + "\n")
+    if build == "false" and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+            summary.write(SKIPPED + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

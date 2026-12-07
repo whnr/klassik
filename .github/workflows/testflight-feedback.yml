@@ -1,13 +1,25 @@
 name: TestFlight feedback
 
-# Checks the App Store Connect key, then prints TestFlight screenshot and crash feedback to the log; screenshots as an artifact.
+# Prints the TestFlight notes that no earlier run saw. Screenshots and crash logs go to the testflight-feedback artifact.
+# The testflight-seen artifact holds new.json (the new notes, for the box-side filer) and seen.json (the state).
+# It is uploaded only when the script succeeds, so the newest one is always a complete state.
 on:
+  schedule:
+    - cron: "0 6 * * *"
   workflow_dispatch:
+
+# Two runs at the same time would both read the same state and report the same notes.
+concurrency:
+  group: testflight-feedback
+  cancel-in-progress: false
 
 jobs:
   fetch:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -17,14 +29,36 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: false
+      - name: Download the newest seen state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run=$(gh api "repos/$GH_REPO/actions/artifacts?name=testflight-seen&per_page=20" \
+            --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
+          if [ -z "$run" ]; then
+            echo "no seen state: the script uses its cutoff date"
+          else
+            gh run download "$run" --name testflight-seen --dir previous
+            echo "seen state from run $run"
+          fi
       - run: uv run --no-project --with 'pyjwt[crypto]' scripts/asc_check.py
       - run: uv run --script scripts/testflight_feedback.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: testflight-seen
+          retention-days: 90
+          path: |
+            feedback/new.json
+            feedback/seen.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: testflight-feedback
           retention-days: 7
-          path: feedback/
+          path: |
+            feedback/
+            !feedback/*.json
           if-no-files-found: ignore
 
   ci-summary:

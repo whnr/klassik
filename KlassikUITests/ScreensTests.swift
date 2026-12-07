@@ -413,6 +413,45 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertFalse(app.buttons["place-back"].exists)
     }
 
+    /// Back through the stack of a tab and on from its root: the last swipe slides the page away and shows the page
+    /// that the listener left in the previous tab. The arrow slides it too. The landing checks above cannot tell a
+    /// slide from a plain tab change, so the walk-only probe reports how the page moved.
+    @MainActor
+    func testSwipeThroughTheStackSlidesToThePreviousTab() throws {
+        let app = try launchAndConnect(arguments: [backSlideArgument])
+        composer(app, "Felix Mendelssohn").tap()
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+        openPlace(app, "Search")
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitUntilExists(timeout: 10))
+        field.tap()
+        field.typeText("chopin\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 5), "Search keeps the keyboard up")
+        let person = app.buttons.matching(identifier: "search-person").firstMatch
+        XCTAssertTrue(person.waitUntilExists(timeout: 10))
+        reveal(person, in: app).tap()
+        XCTAssertTrue(app.navigationBars["Frédéric Chopin"].waitUntilExists(timeout: 10))
+        // The system pop inside Search, then the swipe on from its root.
+        var popped = false
+        for _ in 0..<3 where !popped {
+            swipeFromLeftEdge(app)
+            popped = field.waitUntilExists(timeout: 4)
+        }
+        XCTAssertTrue(popped, "Three edge swipes did not leave the Chopin page")
+        let swipe = backSlideNumber(app)
+        swipeBack(app, to: "Felix Mendelssohn")
+        XCTAssertTrue(tab(app, "Library").isSelected)
+        expectSlide(app, after: swipe, following: true)
+        snap(app, "02zd-swipe-through-the-stack")
+
+        openPlace(app, "Chronology")
+        expectBackArrow(app, to: "Mendelssohn")
+        let arrow = backSlideNumber(app)
+        app.buttons["place-back"].tap()
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+        expectSlide(app, after: arrow, following: false)
+    }
+
     /// The check of sz-rs30.1.87. It reads the accessibility label of the system back button only. The screenshots
     /// 02i and 02j show the arrow of a place next to the system back button.
     @MainActor
@@ -3316,7 +3355,7 @@ final class TimelineScreens: ScreensTestCase {
     /// The timeline runs down the right edge into the pill. The pill sits in the tab row beside the tabs.
     @MainActor
     func testTimelineAndPill() throws {
-        let app = try launchAndConnect()
+        let app = try launchAndConnect(arguments: [backSlideArgument])
         let pill = pausedPlayerInLibrary(app)
         let bar = timeline(app)
         XCTAssertTrue(bar.exists)
@@ -3390,7 +3429,7 @@ final class TimelineScreens: ScreensTestCase {
     /// On the left edge, a swipe from the edge goes back a page or a place. It never scrubs.
     @MainActor
     func testTimelineOnTheLeft() throws {
-        let app = try launchAndConnect(arguments: ["-\(timelineSideKey)", "left"])
+        let app = try launchAndConnect(arguments: ["-\(timelineSideKey)", "left", backSlideArgument])
         openRecording(app)
         playPaused(app)
         let bar = timeline(app)
@@ -4035,12 +4074,60 @@ class ScreensTestCase: XCTestCase {
         openPlace(app, "Search")
         let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.001, dy: 0.4))
         let short = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.4))
+        let shortBack = backSlideNumber(app)
         origin.press(forDuration: 0.05, thenDragTo: short, withVelocity: .slow, thenHoldForDuration: 1)
         XCTAssertTrue(eventually(timeout: 5) { tab(app, "Search").isSelected })
+        let cancelled = backSlide(app, after: shortBack)
+        XCTAssertTrue(cancelled.hasPrefix("cancel"), "The short drag did not return: \(cancelled)")
         expectBackArrow(app, to: "Mendelssohn")
+        let swipe = backSlideNumber(app)
         swipeBack(app, to: "Felix Mendelssohn")
+        expectSlide(app, after: swipe, following: true)
         swipeBack(app, to: "Composers")
         XCTAssertEqual(bar.value as? String, before, "Back changed the playback position")
+    }
+
+    /// The launch argument that adds the probe of the cross-tab Back to the app.
+    let backSlideArgument = "-traceBackSlide"
+
+    /// The number of the last cross-tab Back that the probe saw, or 0 before the first. Read it before a Back, so the
+    /// check after it cannot read the summary that an earlier Back left.
+    @MainActor
+    func backSlideNumber(_ app: XCUIApplication) -> Int {
+        let probe = app.descendants(matching: .any)["back-slide-trace"].firstMatch
+        guard probe.exists, let value = probe.value as? String else { return 0 }
+        return value.split(separator: " ").first.flatMap { Int($0) } ?? 0
+    }
+
+    /// The summary of the first cross-tab Back after the one with this number: its outcome, then how many places the
+    /// finger and the settling animation showed the page at between its two ends. A Back that never reached the
+    /// probe gives "no new trace".
+    @MainActor
+    func backSlide(_ app: XCUIApplication, after number: Int) -> String {
+        let probe = app.descendants(matching: .any)["back-slide-trace"].firstMatch
+        var summary = "no new trace after Back \(number)"
+        _ = eventually(timeout: 5) {
+            guard probe.exists, let value = probe.value as? String else { return false }
+            let parts = value.split(separator: " ", maxSplits: 1)
+            guard parts.count == 2, let current = Int(parts[0]), current > number else { return false }
+            summary = String(parts[1])
+            return !summary.hasPrefix("running")
+        }
+        return summary
+    }
+
+    /// A tab change that no moving page covers is a replace, which every landing check passes.
+    @MainActor
+    func expectSlide(
+        _ app: XCUIApplication, after number: Int, following finger: Bool, file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let summary = backSlide(app, after: number)
+        XCTAssertTrue(
+            summary.hasPrefix("slide"), "Back to the previous tab did not slide: \(summary)", file: file, line: line)
+        guard finger else { return }
+        let drag = summary.split(separator: " ").first { $0.hasPrefix("drag=") }.flatMap { Int($0.dropFirst(5)) } ?? 0
+        XCTAssertGreaterThanOrEqual(drag, 2, "The page did not follow the finger: \(summary)", file: file, line: line)
     }
 
     /// Opens the menu in the bar of a work, recording or album page and returns its item with the title.

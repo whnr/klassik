@@ -131,6 +131,9 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertGreaterThanOrEqual(lines.count, 3)
         XCTAssertTrue(lines.element(boundBy: 0).label.contains("Daily pick"), lines.element(boundBy: 0).label)
         XCTAssertTrue(lines.element(boundBy: 1).label.contains("Composers"), lines.element(boundBy: 1).label)
+        // Edit keeps its place in the bar and shows as selected while the sheet is up.
+        XCTAssertTrue(edit.isHittable, "Edit leaves an empty place in the bar")
+        XCTAssertTrue(edit.isSelected, "Edit is not selected while the sheet is up")
         snap(app, "02u-library-edit-list")
 
         // A tap on the tab selects the row and shows its settings. It opens no page.
@@ -156,6 +159,11 @@ final class PlacesScreens: ScreensTestCase {
         app.buttons["filter-back"].tap()
         XCTAssertTrue(app.buttons["edit-field-filter"].waitUntilExists(timeout: 5))
         XCTAssertTrue(app.buttons["edit-field-filter"].label.contains("Johann Sebastian Bach"))
+        // The settings head names the main part of the row title. The Filter line names the filter.
+        let sheet = app.otherElements["edit-sheet"]
+        XCTAssertTrue(sheet.staticTexts["Composers"].exists, "The row settings head is not the main part")
+        XCTAssertFalse(sheet.staticTexts["Composers, Johann Sebastian Bach"].exists, "The head names the filter")
+        snap(app, "02x-library-row-filtered-head")
         app.buttons["edit-field-filter"].tap()
         let used = app.buttons.matching(identifier: "filter-term")
             .matching(NSPredicate(format: "label CONTAINS %@", "Johann Sebastian Bach")).firstMatch
@@ -218,6 +226,13 @@ final class PlacesScreens: ScreensTestCase {
         done.tap()
         XCTAssertTrue(done.waitUntilGone(timeout: 5))
         XCTAssertTrue(app.navigationBars["Library"].exists)
+        XCTAssertFalse(edit.isSelected, "Edit stays selected after Done")
+
+        // A tap on the selected Edit ends editing, as Done does.
+        edit.tap()
+        XCTAssertTrue(waitUntilStill(done, timeout: 10))
+        edit.tap()
+        XCTAssertTrue(done.waitUntilGone(timeout: 5), "A tap on the selected Edit leaves the sheet up")
     }
 
     /// A row title opens its page with the row's filter, and reset filters shows the whole page.

@@ -32,6 +32,16 @@ enum ListPageKind: CaseIterable {
 enum ListPageSort: CaseIterable {
     case az, best, heard
 
+    /// The sort of a Library row, where the page offers it. Other row sorts open the page in its standard sort.
+    init?(_ sort: LibrarySort) {
+        switch sort {
+        case .az: self = .az
+        case .best: self = .best
+        case .heard: self = .heard
+        case .random, .newest: return nil
+        }
+    }
+
     var title: String {
         switch self {
         case .az: L("A to Z")
@@ -51,6 +61,20 @@ struct ListPageVisit {
     var sort = ListPageSort.az
 
     mutating func showAll() { conditions = [] }
+}
+
+/// What a Library row title hands to its page, as the row link of library.js does: the row's conditions, its sort where the
+/// page offers it, and the people of a random people row in the row's order. A link tile hands nothing.
+struct ListPageStart: Hashable {
+    var conditions: [Search.Condition] = []
+    var sort: ListPageSort?
+    var today: [String] = []
+}
+
+extension ListPageVisit {
+    init(kind: ListPageKind, start: ListPageStart) {
+        self.init(kind: kind, conditions: start.conditions, today: start.today, sort: start.sort ?? .az)
+    }
 }
 
 /// Cached library and listener inputs give the whole page without IO.

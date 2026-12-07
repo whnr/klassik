@@ -1,0 +1,21 @@
+format: de.whnr.klassik.data
+version: 2
+schema: "https://github.com/whnr/klassik/blob/main/docs/backup/klassik-data.cue"
+scope: device
+exported: "2026-11-18T11:06:40Z"
+app: "0.30.0"
+listener:
+  server: "https://music.example.org"
+  username: listener
+recentSearches:
+- text: Kleiber
+  id: "0A1B2C3D-0000-4000-8000-000000000001"
+  conditions:
+  - anyOf:
+    - kind: composer
+      name: Ludwig van Beethoven
+settings:
+  accentFamily: Green
+  player:
+    scrobbles: "no"
+    tintStrength: 2

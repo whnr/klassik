@@ -13,19 +13,21 @@ struct PageLines: View {
     }
 
     private var columns: [GridItem] {
-        if covers {
-            return [
-                GridItem(.flexible(), spacing: Layout.albumColumnGap, alignment: .top),
-                GridItem(.flexible(), alignment: .top),
-            ]
+        let count = Self.columnCount(covers: covers, textSize: textSize)
+        let gap = covers ? Layout.albumColumnGap : Layout.listGridColumnGap
+        return Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .top), count: count)
+    }
+
+    /// The text size category sets the columns, not the width.
+    nonisolated static func columnCount(covers: Bool, textSize: DynamicTypeSize) -> Int {
+        switch textSize {
+        case .accessibility3, .accessibility4, .accessibility5:
+            covers ? Layout.listCoverLargestColumns : Layout.listFaceLargestColumns
+        case .accessibility1, .accessibility2:
+            covers ? Layout.listCoverColumns : Layout.listFaceAccessibleColumns
+        default:
+            covers ? Layout.listCoverColumns : Layout.listFaceColumns
         }
-        let count =
-            switch textSize {
-            case .accessibility3, .accessibility4, .accessibility5: Layout.listFaceLargestColumns
-            case .accessibility1, .accessibility2: Layout.listFaceAccessibleColumns
-            default: Layout.listFaceColumns
-            }
-        return Array(repeating: GridItem(.flexible(), spacing: Layout.listGridColumnGap, alignment: .top), count: count)
     }
 
     var body: some View {
@@ -34,12 +36,11 @@ struct PageLines: View {
                 columns: columns, spacing: covers ? Layout.albumRowGap : Layout.listGridRowGap
             ) {
                 ForEach(lines) { line in
-                    link(line) {
+                    link(line, menu: true) {
                         GridCell(line: line, isCover: covers) { width in
                             picture(line, width: width)
                         }
                     }
-                    .personActions(line.destination.person, swipes: false)
                 }
             }
             .pageEdges()
@@ -157,13 +158,17 @@ struct PageLines: View {
         }
     }
 
-    @ViewBuilder private func link<Label: View>(_ line: PageLine, @ViewBuilder label: () -> Label) -> some View {
+    /// With `menu`, a person line carries its own long-press menu, as a grid cell needs.
+    @ViewBuilder private func link<Label: View>(
+        _ line: PageLine, menu: Bool = false, @ViewBuilder label: () -> Label
+    ) -> some View {
         if let page = line.destination.page {
             PersonPageLink(
                 page: page, disclosure: false,
                 accessibility: .init(
                     label: line.name, value: line.spokenValue(in: form),
-                    identifier: line.destination.isComposer ? "composer" : "page-line")
+                    identifier: line.destination.isComposer ? "composer" : "page-line"),
+                menu: menu ? line.destination.person : nil
             ) {
                 label().foregroundStyle(Palette.textPrimary)
             }

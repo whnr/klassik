@@ -191,33 +191,71 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertFalse(app.buttons["edit-kind-pick"].isEnabled, "A second Daily pick can be added")
         app.buttons["edit-back"].tap()
 
-        // The handle moves a line, and the sheet follows the finger.
+        // A long press lifts a line, as in any iOS list, and a drag puts it in another place.
         let first = lines.element(boundBy: 0)
         let before = first.label
-        let origin = app.coordinate(withNormalizedOffset: .zero)
-        let from = origin.withOffset(CGVector(dx: first.frame.maxX + 20, dy: first.frame.midY))
-        let to = origin.withOffset(CGVector(dx: first.frame.maxX + 20, dy: first.frame.midY + first.frame.height * 2))
-        from.press(forDuration: 0.3, thenDragTo: to)
-        XCTAssertNotEqual(lines.element(boundBy: 0).label, before, "The drag did not move the line")
+        // The system drop needs a slow drag that rests on its target.
+        first.press(
+            forDuration: 1, thenDragTo: lines.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 1)
+        // The drop animates before the list reports the new order.
+        let moved = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label != %@", before), object: lines.element(boundBy: 0))
+        XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 5), .completed, "The drag did not move the line")
+        XCTAssertTrue(app.buttons["edit-add"].exists, "The drag opened the settings of the line")
 
-        // A swipe to the left shows Delete, and Delete removes the row from the tab.
-        let count = lines.count
-        let top = lines.element(boundBy: 0)
-        let startX = top.frame.minX
-        let right = origin.withOffset(CGVector(dx: top.frame.maxX - 10, dy: top.frame.midY))
-        let left = origin.withOffset(CGVector(dx: top.frame.minX + 20, dy: top.frame.midY))
-        right.press(forDuration: 0.1, thenDragTo: left)
-        XCTAssertLessThan(lines.element(boundBy: 0).frame.minX, startX - 40, "The swipe did not move the line")
-        let delete = app.buttons["edit-delete"].firstMatch
+        // The system swipe to the left shows Delete, and Delete removes the row from the tab.
+        // The system list draws only the lines near the screen, so the sheet count says how many rows are left.
+        let rowCount = app.staticTexts["edit-count"]
+        let count = Int(rowCount.label.prefix(while: \.isNumber)) ?? 0
+        lines.element(boundBy: 0).swipeLeft()
+        let delete = app.buttons["Delete"].firstMatch
         XCTAssertTrue(delete.waitUntilExists(timeout: 5), "A swipe shows no Delete")
-        XCTAssertTrue(delete.isHittable, "Delete is covered")
         delete.tap()
-        let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == %d", count - 1), object: lines)
+        let removed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label BEGINSWITH %@", "\(count - 1)"), object: rowCount)
         XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 5), .completed, "Delete left the line in the sheet")
 
         done.tap()
         XCTAssertTrue(done.waitUntilGone(timeout: 5))
         XCTAssertTrue(app.navigationBars["Library"].exists)
+    }
+
+    /// A row title opens its page with the row's filter, and reset filters shows the whole page.
+    @MainActor
+    func testLibraryRowOpensItsPageFiltered() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["edit-done"], timeout: 10))
+        app.buttons["library-row-composers"].tap()
+        XCTAssertTrue(app.buttons["edit-field-filter"].waitUntilExists(timeout: 5))
+        app.buttons["edit-field-filter"].tap()
+        let narrow = app.textFields["filter-narrow"]
+        XCTAssertTrue(narrow.waitUntilExists(timeout: 5))
+        narrow.tap()
+        narrow.typeText("Bach\n")
+        let bach = app.buttons.matching(identifier: "filter-term")
+            .matching(NSPredicate(format: "label CONTAINS %@", "Johann Sebastian Bach")).firstMatch
+        XCTAssertTrue(bach.waitUntilExists(timeout: 5))
+        bach.tap()
+        app.buttons["filter-back"].tap()
+        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
+        app.buttons["edit-done"].tap()
+        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+
+        app.buttons["library-composers"].tap()
+        let summary = app.staticTexts["list-summary"]
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(summary.label.contains("Johann Sebastian Bach"), summary.label)
+        XCTAssertEqual(app.buttons.matching(identifier: "composer").count, 1)
+        snap(app, "02za-composers-from-filtered-row")
+        let reset = app.links["reset filters"]
+        XCTAssertTrue(reset.exists)
+        reset.tap()
+        XCTAssertFalse(summary.label.contains("filtered by"), summary.label)
+        XCTAssertGreaterThan(app.buttons.matching(identifier: "composer").count, 1)
+        snap(app, "02zb-composers-reset-from-row")
     }
 
     /// With a long tab and a large text size, the tab scrolls its last row above the edit sheet, and the sheet
@@ -270,16 +308,25 @@ final class PlacesScreens: ScreensTestCase {
         let total = Int(count.prefix(while: \.isNumber)) ?? 0
         XCTAssertGreaterThanOrEqual(total, 8, count)
         let lines = app.buttons.matching(identifier: "edit-line")
-        let last = lines.element(boundBy: total - 1)
         let floor = app.frame.maxY - homeIndicator
-        func scrollToLast() {
-            for _ in 0..<12 where !(last.exists && last.frame.maxY <= floor) {
+        // The system list draws only the lines near the screen, so the last line is the lowest one once the sheet
+        // stops scrolling.
+        func lowest() -> XCUIElement? {
+            lines.allElementsBoundByIndex.filter(\.exists).max { $0.frame.maxY < $1.frame.maxY }
+        }
+        func scrollToLast() -> XCUIElement {
+            var before: CGFloat?
+            for _ in 0..<12 {
+                let now = lowest()?.frame.maxY
+                if let now, now <= floor, now == before { break }
+                before = now
                 let from = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.85))
                 from.press(
                     forDuration: 0.05, thenDragTo: sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)))
             }
+            return lowest() ?? lines.firstMatch
         }
-        scrollToLast()
+        var last = scrollToLast()
         XCTAssertTrue(last.exists, "The sheet shows no last line")
         XCTAssertLessThanOrEqual(last.frame.maxY, floor, "The last line stays under the home indicator")
         XCTAssertTrue(last.isHittable, "The last line is covered")
@@ -298,15 +345,12 @@ final class PlacesScreens: ScreensTestCase {
 
         // A swipe to the left on the last line shows Delete, and Delete removes the row.
         XCTAssertTrue(app.buttons["edit-add"].waitUntilExists(timeout: 5))
-        scrollToLast()
+        last = scrollToLast()
         XCTAssertLessThanOrEqual(last.frame.maxY, floor, "Back left the last line under the home indicator")
-        let origin = app.coordinate(withNormalizedOffset: .zero)
-        let right = origin.withOffset(CGVector(dx: last.frame.maxX - 10, dy: last.frame.midY))
-        let left = origin.withOffset(CGVector(dx: last.frame.minX + 20, dy: last.frame.midY))
-        right.press(forDuration: 0.1, thenDragTo: left)
-        let delete = app.buttons.matching(identifier: "edit-delete").allElementsBoundByIndex.first { $0.isHittable }
-        XCTAssertNotNil(delete, "A swipe on the last line shows no Delete")
-        delete?.tap()
+        last.swipeLeft()
+        let delete = app.buttons["Delete"].firstMatch
+        XCTAssertTrue(delete.waitUntilExists(timeout: 5), "A swipe on the last line shows no Delete")
+        delete.tap()
         let removed = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "label BEGINSWITH %@", "\(total - 1)"), object: app.staticTexts["edit-count"]
         )
@@ -503,11 +547,18 @@ final class PlacesScreens: ScreensTestCase {
         let tip = app.staticTexts["Hold Back to Go Further"]
         composer(app, "Felix Mendelssohn").tap()
         XCTAssertTrue(tip.waitUntilExists(timeout: 10), "The tip does not show the first time")
+        let shown = app.descendants(matching: .any)["back-tip-record"].firstMatch
+        XCTAssertTrue(shown.waitUntilExists(timeout: 10), "The app did not record the tip's appearance")
+        XCTAssertEqual(shown.value as? String, "true", "The tip's shown-record is false")
         back(app)
         XCTAssertTrue(composer(app, "Frédéric Chopin").waitUntilExists(timeout: 10))
         composer(app, "Frédéric Chopin").tap()
         XCTAssertTrue(app.navigationBars["Frédéric Chopin"].waitUntilExists(timeout: 10))
         XCTAssertFalse(tip.waitUntilExists(timeout: 3), "The tip shows a second time")
+        back(app)
+        composer(app, "Felix Mendelssohn").tap()
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+        XCTAssertFalse(tip.waitUntilExists(timeout: 3), "The first page shows the tip again")
     }
 
     /// Every tab stays in the bar when the Search keyboard closes on the Search page before the listener leaves it:
@@ -1033,8 +1084,13 @@ final class BrowseScreens: ScreensTestCase {
         app.buttons["list-setting-form"].tap()
         app.buttons["Grid"].tap()
         app.buttons["list-filter-done"].tap()
-        let face = composer(app, "Johann Sebastian Bach")
-        XCTAssertTrue(waitUntilStill(face, timeout: 10))
+        // The last face, never the first: all faces share one list row, and a row menu would act on the first.
+        let faces = app.buttons.matching(identifier: "composer")
+        XCTAssertTrue(waitUntilStill(faces.firstMatch, timeout: 10))
+        XCTAssertGreaterThan(faces.count, 1)
+        let first = composer(app, faces.element(boundBy: 0).label)
+        let name = faces.element(boundBy: faces.count - 1).label
+        let face = composer(app, name)
         face.press(forDuration: 1.2)
         XCTAssertTrue(menuFavourite(app).waitUntilExists(timeout: 5))
         if menuFavourite(app).label == "Unfavourite" {
@@ -1047,6 +1103,10 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "02za-composer-grid-menu")
         menuFavourite(app).tap()
         XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists })
+        XCTAssertTrue(
+            eventually(timeout: 5) { (face.value as? String)?.hasPrefix("Favourite") == true },
+            "The menu of \(name) favourites \(name)")
+        XCTAssertEqual(first.value as? String, "Not a favourite", "The menu of \(name) favourites the first face")
         XCTAssertTrue(app.textFields["list-find"].waitUntilExists(timeout: 5))
         app.buttons["search-filters"].tap()
         app.buttons["list-setting-form"].tap()
@@ -1056,7 +1116,7 @@ final class BrowseScreens: ScreensTestCase {
         back(app)
         reveal(app.buttons["library-favourites"], in: app).tap()
         let row = app.buttons.matching(identifier: "favourite-composer-row").matching(
-            NSPredicate(format: "label CONTAINS %@", "Johann Sebastian Bach")
+            NSPredicate(format: "label CONTAINS %@", name)
         ).firstMatch
         let visible = reveal(row, in: app)
         visible.press(forDuration: 1.2)

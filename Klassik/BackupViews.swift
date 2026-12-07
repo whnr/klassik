@@ -131,6 +131,7 @@ extension Backup.Report {
     /// The result of an import, one plain sentence for each kind of note.
     var lines: String {
         var lines = [L("%lld notes added.", count: added)]
+        if updated > 0 { lines.append(L("%lld notes updated.", count: updated)) }
         if skipped > 0 { lines.append(L("%lld notes were already here.", count: skipped)) }
         if unplaced > 0 {
             lines.append(L("%lld notes wait until their recording is on this server.", count: unplaced))

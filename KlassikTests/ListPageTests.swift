@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Klassik
@@ -93,6 +94,24 @@ struct ListPageTests {
         #expect(again.sections.first?.lines == initial.sections.first?.lines)
         #expect(again.sentence == initial.sentence)
         #expect(ListPage(index: index, listener: .init(), visit: .init(kind: .composers), date: date).count == 3)
+    }
+
+    @Test func aRowStartOpensFilteredAndResetFiltersLeavesSortAndToday() {
+        let chopin = Search.Term(scope: .composers, name: "Frédéric Chopin")
+        let start = ListPageStart(
+            conditions: [.init(terms: [chopin])], sort: .heard, today: ["Frédéric Chopin", "Johann Sebastian Bach"])
+        var visit = ListPageVisit(kind: .composers, start: start)
+        #expect(visit.sort == .heard)
+        #expect(visit.form == ListPageKind.composers.defaultForm)
+        let filtered = ListPage(index: index, listener: .init(), visit: visit, date: date)
+        #expect(filtered.count == 1)
+        #expect(filtered.sections.first?.lines.map(\.name) == ["Frédéric Chopin"])
+        visit.showAll()
+        #expect(visit.sort == .heard)
+        let bare = ListPage(index: index, listener: .init(), visit: visit, date: date)
+        #expect(bare.count == 3)
+        #expect(bare.sections.map(\.title) == ["Today", "All others"])
+        #expect(ListPageVisit(kind: .composers, start: .init()).sort == .az)
     }
 
     @Test func theSentenceNamesAKindOnceForItsTermsAndJoinsConditionsWithAnd() {
@@ -236,6 +255,16 @@ struct ListPageTests {
                 "Ludwig van Beethoven", "Johann Sebastian Bach", "Frédéric Chopin",
             ])
         #expect(heard.count == 3)
+    }
+
+    @Test func gridColumnsFollowTheTextSizeCategory() {
+        let sizes: [DynamicTypeSize] = [
+            .large, .xxxLarge, .accessibility1, .accessibility2, .accessibility3, .accessibility5,
+        ]
+        let faces = sizes.map { PageLines.columnCount(covers: false, textSize: $0) }
+        #expect(faces == [3, 3, 2, 2, 1, 1])
+        let covers = sizes.map { PageLines.columnCount(covers: true, textSize: $0) }
+        #expect(covers == [2, 2, 2, 2, 1, 1])
     }
 
     private func song(_ id: String, composer: String, work: String) -> Song {

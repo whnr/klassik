@@ -11,7 +11,17 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from testflight_feedback import export_crash
+from testflight_feedback import app_id, export_crash
+
+
+class AppLookupTests(unittest.TestCase):
+    def test_exact_bundle_id_wins_over_prefix_match(self):
+        apps = [
+            {"id": "lab", "attributes": {"bundleId": "de.whnr.klassik.lab"}},
+            {"id": "app", "attributes": {"bundleId": "de.whnr.klassik"}},
+        ]
+        with patch("testflight_feedback.get", return_value={"data": apps}):
+            self.assertEqual(app_id(), "app")
 
 
 class CrashExportTests(unittest.TestCase):

@@ -711,6 +711,13 @@ struct PlaybackSessionTests {
         for failure in failures { #expect(!failure.localizedDescription.contains("Klassik."), "\(failure)") }
     }
 
+    /// The public part of the failure log names the kind and reason, and no text that can hold user data.
+    @Test func aFailurePauseLogsAPublicCause() {
+        #expect(PlaybackSession.failureCause(.unreachable) == "server unreachable")
+        #expect(PlaybackSession.failureCause(.refused) == "server refused")
+        #expect(PlaybackSession.failureCause(nil) == "engine")
+    }
+
     @Test func aFailurePausesAndPlayRetries() throws {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 2))

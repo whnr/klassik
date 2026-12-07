@@ -35,6 +35,10 @@ enum Layout {
     static let listFaceAccessibleColumns = 2
     /// css: list.css [data-type-size="AX3"] .list-page .grid | grid-template-columns | 1
     static let listFaceLargestColumns = 1
+    /// css: list.css .list-page .grid.covers | grid-template-columns | 2
+    static let listCoverColumns = 2
+    /// css: list.css [data-type-size="AX3"] .list-page .grid | grid-template-columns | 1
+    static let listCoverLargestColumns = 1
     /// css: list.css .list-page .favorite-group + .favorite-group | margin-top
     static let listGroupGap = Space.betweenGroups.points
     /// css: list.css .list-page .section .favorite-group .favorite-work | padding-left
@@ -673,7 +677,7 @@ enum Layout {
 
     // MARK: Library edit sheet
 
-    /// The line of a row in the edit sheet: title, subtitle and drag handle.
+    /// The line of a row in the edit sheet: title and subtitle.
     /// css: library-edit.css .le-front | min-height
     static let editLineHeight: CGFloat = 58
     /// css: library-edit.css .le-front | padding-left
@@ -688,12 +692,6 @@ enum Layout {
     /// The subtitle of a line: what the row shows, in words with commas.
     /// css: library-edit.js "le-sub t-footnote secondary" | class
     static let editLineSubtitle = TypeStyle.footnote
-    /// The drag handle of a line. Its width is a tap target.
-    /// css: library-edit.css .le-handle | width
-    static let editHandleWidth = Measure.hitTarget
-    /// The width of the Delete action that a swipe to the left shows.
-    /// css: library-edit.css .le-del | width
-    static let editSwipeAction: CGFloat = 88
     /// The check mark of a choice and of a link.
     /// css: sheet-settings.css .le-check | width
     static let editCheckWidth: CGFloat = 22

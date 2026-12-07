@@ -122,7 +122,9 @@ class PublicLogTests(unittest.TestCase):
             with (
                 patch("testflight_feedback.token", return_value="t"),
                 patch("testflight_feedback.get", side_effect=api),
-                patch("urllib.request.urlretrieve", side_effect=lambda url, name: pathlib.Path(name).write_bytes(b"png")),
+                patch(
+                    "urllib.request.urlretrieve", side_effect=lambda url, name: pathlib.Path(name).write_bytes(b"png")
+                ),
                 contextlib.redirect_stdout(io.StringIO()) as output,
             ):
                 main(state=pathlib.Path(folder) / "missing.json", out=out)

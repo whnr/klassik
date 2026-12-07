@@ -1,7 +1,7 @@
 {
-  "sha": "c6909fcb74e3b4fede610737bb264ab3de8827b8",
+  "sha": "55f40a02e63f3f17a189402ca7939539c6985619",
   "branch": "main",
   "path": "main",
-  "subject": "Merge pull request #367 from whnr/claude2-sz-rs30.1.170.40",
-  "ts": 1796646118
+  "subject": "Fix pick breaks, Edit button and row sheet title (#365)",
+  "ts": 1796650682
 }

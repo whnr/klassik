@@ -58,7 +58,11 @@ struct LibraryView: View {
                 if editor == nil {
                     editButton
                 } else {
-                    editButton.buttonStyle(.borderedProminent)
+                    // A selected control takes the accent fill and its text colour, not the plain tint.
+                    editButton
+                        .buttonStyle(.borderedProminent)
+                        .tint(Palette.accentFill)
+                        .foregroundStyle(Palette.onAccent)
                 }
                 NavigationLink(value: Page.settings) {
                     Label("Settings", systemImage: "gearshape")

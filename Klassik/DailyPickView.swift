@@ -171,8 +171,19 @@ final class PickTextView: UITextView {
                 attributes[.foregroundColor] = tint
                 position += 1
             }
-            result.append(NSAttributedString(string: piece.string, attributes: attributes))
+            result.append(
+                NSAttributedString(string: shown(piece, locale: Localization.shared.locale), attributes: attributes))
         }
         return result
+    }
+
+    /// A name is tagged, often in another language than the app, so the app dictionary alone finds no break in it.
+    /// Every word of a name gets its soft hyphens, as with `hyphens: auto`: a long title fills the line beside the
+    /// cover. The catalog text breaks through the paragraph style.
+    nonisolated static func shown(_ piece: LibraryPage.Piece, locale: Locale) -> String {
+        switch piece {
+        case .text(let text): text
+        case .name(let name, _): Hyphenation.soften(name, locale: locale) { _ in false }
+        }
     }
 }

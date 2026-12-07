@@ -54,7 +54,7 @@ struct LibraryEditSheet: View {
         switch level {
         case .list: L("Edit Library")
         case .add: L("Add row")
-        case .row(let id): row(id).map(LibraryPage.title(of:)) ?? L("Edit Library")
+        case .row(let id): row(id).map { LibraryTitles.heading(of: $0) } ?? L("Edit Library")
         case .choice(_, let field): field.title
         }
     }

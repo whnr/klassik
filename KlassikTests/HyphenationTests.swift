@@ -134,6 +134,17 @@ struct HyphenationTests {
         }
     }
 
+    /// The pick sentence hyphenates its tagged names as a card does, at any dictionary point, so that a long title
+    /// fills the line beside the cover.
+    @Test func aDailyPickNameMayBreakAtEveryDictionaryPoint() {
+        let title = LibraryPage.Piece.name("Gewandhausorchester", .album("a"))
+        let shown = PickTextView.shown(title, locale: Locale(identifier: "de"))
+        #expect(shown.contains(Self.soft))
+        #expect(Self.plain(shown) == "Gewandhausorchester")
+        let text = LibraryPage.Piece.text("Today from your library: ")
+        #expect(PickTextView.shown(text, locale: Self.english) == "Today from your library: ")
+    }
+
     private static func nameFont(_ size: UIContentSizeCategory, weight: UIFont.Weight = .regular) -> UIFont {
         let traits = UITraitCollection(preferredContentSizeCategory: size)
         let points = UIFontMetrics(forTextStyle: .subheadline)

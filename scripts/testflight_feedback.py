@@ -2,12 +2,13 @@
 # requires-python = ">=3.12"
 # dependencies = ["pyjwt[crypto]"]
 # ///
-"""Prints the TestFlight feedback (screenshots + crashes) for Klassik that no earlier run saw.
+"""Lists the TestFlight notes (screenshot and crash submissions) for Klassik that no earlier run saw.
 
-Env: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (key text). Screenshots and full crash logs land in ./feedback/.
+Env: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (key text).
 The seen IDs of the previous run come from ./previous/seen.json; feedback/seen.json and feedback/new.json are written.
-The run log of this public repository shows only the date, build, device, OS and file names of a note.
-Note text, screenshots and crash logs go to files only.
+The log and the artifacts of this public repository are readable by others, so they hold no tester data:
+no email, name, note text, screenshot or crash log. new.json keeps the submission ID, counts and generic device data.
+The box-side filer fetches the text, screenshots and crash log by that ID from App Store Connect.
 """
 
 import datetime
@@ -22,6 +23,23 @@ API = "https://api.appstoreconnect.apple.com"
 BUNDLE_ID = "de.whnr.klassik"
 # Notes up to this time are already filed. Without a seen state they count as seen.
 FILED_BY_HAND = datetime.datetime(2026, 12, 7, 11, 4, 51, tzinfo=datetime.UTC)
+# Submission attributes that describe the device, not the tester. Every other attribute stays out of the output:
+# an attribute that Apple adds later can hold tester data.
+DEVICE_ATTRIBUTES = (
+    "deviceModel",
+    "deviceFamily",
+    "devicePlatform",
+    "osVersion",
+    "appPlatform",
+    "architecture",
+    "connectionType",
+    "batteryPercentage",
+    "appUptimeInMilliseconds",
+    "diskBytesAvailable",
+    "diskBytesTotal",
+    "screenWidthInPoints",
+    "screenHeightInPoints",
+)
 
 
 def token():
@@ -59,29 +77,39 @@ def builds(doc):
     return {b["id"]: b["attributes"].get("version") for b in doc.get("included", []) if b["type"] == "builds"}
 
 
-def device(attributes):
-    return f"{attributes.get('deviceModel')} iOS {attributes.get('osVersion')}"
-
-
-def header(note):
-    a = note["attributes"]
-    print(f"\n=== {note['kind'].upper()} {a.get('createdDate')} build {note['build']} {device(a)}")
-
-
-def export_crash(item, out):
+def crash_log_present(note):
+    """True when App Store Connect holds a crash log with text. The text itself is dropped here."""
+    if note["kind"] != "crash":
+        return False
     try:
-        log = get(f"/v1/betaFeedbackCrashSubmissions/{item['id']}/crashLog")["data"]["attributes"].get("logText")
-    except Exception as error:  # Apple can defer processing a crash log.
-        print(f"crash log unavailable: {error}")
-        return
-    if not isinstance(log, str) or not log.strip():
-        print("crash log unavailable: empty logText")
-        return
-    name = out / f"{item['attributes']['createdDate'][:19].replace(':', '')}-{item['id']}.crash"
-    # An export failure must fail the run: a missing artifact cannot support crash diagnosis.
-    name.write_text(log, encoding="utf-8")
-    print(f"crash log: {name.name}, {len(log.splitlines())} lines")
-    return name
+        log = get(f"/v1/betaFeedbackCrashSubmissions/{note['id']}/crashLog")["data"]["attributes"].get("logText")
+    except Exception:  # Apple can defer processing a crash log. The error text can quote the request.
+        return False
+    return isinstance(log, str) and bool(log.strip())
+
+
+def summary(note):
+    a = note["attributes"]
+    return {
+        "id": note["id"],
+        "kind": note["kind"],
+        "created": a.get("createdDate"),
+        "build": note["build"],
+        "words": len((a.get("comment") or "").split()),
+        "screenshots": len(a.get("screenshots") or []),
+        "crash_log": crash_log_present(note),
+        "device": {key: a[key] for key in DEVICE_ATTRIBUTES if a.get(key) is not None},
+    }
+
+
+def log_line(entry):
+    d = entry["device"]
+    crash = f", crash log {'yes' if entry['crash_log'] else 'no'}" if entry["kind"] == "crash" else ""
+    return (
+        f"=== {entry['kind'].upper()} {entry['id']} {entry['created']} build {entry['build']} "
+        f"{d.get('deviceModel')} iOS {d.get('osVersion')}: "
+        f"{entry['words']} words, {entry['screenshots']} screenshots{crash}"
+    )
 
 
 def created(note):
@@ -119,22 +147,8 @@ def submissions(app, kind, path):
             yield {"id": item["id"], "kind": kind, "build": versions.get(build, "?"), "attributes": item["attributes"]}
 
 
-def export(note, out):
-    header(note)
-    if note["kind"] == "crash":
-        name = export_crash(note, out)
-        return [name.name] if name else []
-    names = []
-    for i, shot in enumerate(note["attributes"].get("screenshots") or []):
-        name = out / f"{note['attributes']['createdDate'][:19].replace(':', '')}-{note['id']}-{i}.png"
-        urllib.request.urlretrieve(shot["url"], name)
-        print(f"screenshot: {name.name}")
-        names.append(name.name)
-    return names
-
-
 def main(state=pathlib.Path("previous/seen.json"), out=pathlib.Path("feedback")):
-    """Prints and exports only the notes that no earlier run saw.
+    """Lists only the notes that no earlier run saw.
 
     out/new.json lists them for the box-side filer; out/seen.json is the state of the next run.
     """
@@ -150,24 +164,12 @@ def main(state=pathlib.Path("previous/seen.json"), out=pathlib.Path("feedback"))
     if seen is None:
         print(f"no earlier state: notes before {FILED_BY_HAND.isoformat()} count as seen")
     new, seen = select_new(notes, seen)
-    report = []
-    for note in new:
-        a = note["attributes"]
-        files = export(note, out)
-        report.append(
-            {
-                "id": note["id"],
-                "kind": note["kind"],
-                "created": a.get("createdDate"),
-                "build": note["build"],
-                "device": device(a),
-                "comment": a.get("comment"),
-                "files": files,
-            }
-        )
+    report = [summary(note) for note in new]
+    for entry in report:
+        print(log_line(entry))
     if not new:
         print("no new TestFlight note")
-    (out / "new.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (out / "new.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     (out / "seen.json").write_text(json.dumps(sorted(seen), indent=2) + "\n", encoding="utf-8")
 
 

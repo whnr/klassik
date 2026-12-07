@@ -2,17 +2,20 @@
 # requires-python = ">=3.12"
 # dependencies = ["pyjwt[crypto]"]
 # ///
-"""Crash exports must contain evidence, and failed writes must fail the run."""
+"""The public run of testflight-feedback.yml keeps only IDs, counts and generic device data."""
 
 import contextlib
 import io
 import json
 import pathlib
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from testflight_feedback import app_id, export_crash, main, select_new
+from testflight_feedback import app_id, crash_log_present, main, select_new
+
+WORKFLOW = pathlib.Path(__file__).resolve().parent.parent / ".github/workflows/testflight-feedback.yml"
 
 
 class AppLookupTests(unittest.TestCase):
@@ -48,6 +51,21 @@ class NewNoteTests(unittest.TestCase):
         self.assertEqual(seen, {"filed", "later"})
 
 
+# Tester data that ASC returns. None of it may reach the log or a file.
+SECRETS = (
+    "tester@example.invalid",
+    "Ada",
+    "Lovelace",
+    "Player title cut",
+    "CrashSecret",
+    "Thread 0",
+    "Europe/Berlin",
+    "screenshot-secret",
+)
+PERSONAL = {"email": "tester@example.invalid", "firstName": "Ada", "lastName": "Lovelace", "timeZone": "Europe/Berlin"}
+GENERIC = {"deviceModel": "iPhone17_1", "osVersion": "27.0", "deviceFamily": "IPHONE", "batteryPercentage": 80}
+
+
 def fake_api(path, **params):
     if path == "/v1/apps":
         return {"data": [{"id": "app", "attributes": {"bundleId": "de.whnr.klassik"}}]}
@@ -56,22 +74,36 @@ def fake_api(path, **params):
     if path.endswith("/betaFeedbackScreenshotSubmissions"):
         old = note("old", "2026-12-04T18:00:00Z") | build
         shot = note("shot", "2026-12-07T20:00:00Z") | build
-        shot["attributes"] |= {"comment": "Player title cut", "screenshots": [{"url": "https://example.invalid/s"}]}
+        shot["attributes"] |= PERSONAL | GENERIC
+        shot["attributes"] |= {
+            "comment": "Player title cut on the second line",
+            "screenshots": [
+                {"url": "https://example.invalid/screenshot-secret/1"},
+                {"url": "https://example.invalid/2"},
+            ],
+        }
         return {"data": [old, shot], "included": included}
     if path.endswith("/betaFeedbackCrashSubmissions"):
-        return {"data": [note("crash", "2026-12-08T01:00:00Z") | build], "included": included}
+        crash = note("crash", "2026-12-08T01:00:00Z") | build
+        crash["attributes"] |= PERSONAL | GENERIC | {"comment": None}
+        return {"data": [crash], "included": included}
     if path.endswith("/crashLog"):
-        return {"data": {"attributes": {"logText": "Thread 0 crashed"}}}
+        return {"data": {"attributes": {"logText": "Thread 0 crashed in CrashSecret"}}}
     raise AssertionError(path)
 
 
+def no_download(*args, **kwargs):
+    raise AssertionError("the run downloads no screenshot")
+
+
 class DailyRunTests(unittest.TestCase):
-    def run_once(self, folder, state):
+    def run_once(self, folder, state, api=fake_api):
         out = pathlib.Path(folder) / "out"
         with (
             patch("testflight_feedback.token", return_value="t"),
-            patch("testflight_feedback.get", side_effect=fake_api),
-            patch("urllib.request.urlretrieve", side_effect=lambda url, name: pathlib.Path(name).write_bytes(b"png")),
+            patch("testflight_feedback.get", side_effect=api),
+            patch("urllib.request.urlretrieve", side_effect=no_download),
+            patch("urllib.request.urlopen", side_effect=no_download),
             contextlib.redirect_stdout(io.StringIO()) as output,
         ):
             main(state=state, out=out)
@@ -85,11 +117,7 @@ class DailyRunTests(unittest.TestCase):
                 [(n["kind"], n["id"], n["build"]) for n in new],
                 [("screenshot", "shot", "92"), ("crash", "crash", "92")],
             )
-            self.assertEqual(new[0]["comment"], "Player title cut")
             self.assertNotIn("'old'", log)
-            self.assertEqual(
-                sorted(p.name for p in out.iterdir() if p.suffix != ".json"), sorted(new[0]["files"] + new[1]["files"])
-            )
 
             state = pathlib.Path(folder) / "seen.json"
             state.write_text((out / "seen.json").read_text())
@@ -98,79 +126,95 @@ class DailyRunTests(unittest.TestCase):
             self.assertIn("no new TestFlight note", log)
             self.assertEqual(sorted(json.loads((out / "seen.json").read_text())), ["crash", "old", "shot"])
 
+    def test_report_holds_ids_counts_and_generic_data(self):
+        with tempfile.TemporaryDirectory() as folder:
+            new, _, _ = self.run_once(folder, pathlib.Path(folder) / "missing.json")
+        device = {"deviceModel": "iPhone17_1", "osVersion": "27.0", "deviceFamily": "IPHONE", "batteryPercentage": 80}
+        self.assertEqual(
+            new,
+            [
+                {
+                    "id": "shot",
+                    "kind": "screenshot",
+                    "created": "2026-12-07T20:00:00Z",
+                    "build": "92",
+                    "words": 7,
+                    "screenshots": 2,
+                    "crash_log": False,
+                    "device": device,
+                },
+                {
+                    "id": "crash",
+                    "kind": "crash",
+                    "created": "2026-12-08T01:00:00Z",
+                    "build": "92",
+                    "words": 0,
+                    "screenshots": 0,
+                    "crash_log": True,
+                    "device": device,
+                },
+            ],
+        )
 
-class PublicLogTests(unittest.TestCase):
-    """The Actions log of a public repository holds no tester data."""
+    def test_no_file_and_no_log_line_holds_tester_data(self):
+        with tempfile.TemporaryDirectory() as folder:
+            _, out, log = self.run_once(folder, pathlib.Path(folder) / "missing.json")
+            self.assertEqual(sorted(p.name for p in out.iterdir()), ["new.json", "seen.json"])
+            files = {p.name: p.read_text(encoding="utf-8") for p in out.iterdir()}
+        for secret in SECRETS:
+            self.assertNotIn(secret, log)
+            for name, text in files.items():
+                self.assertNotIn(secret, text, name)
+        for shown in ("2026-12-07T20:00:00Z", "build 92", "iPhone17_1 iOS 27.0", "7 words", "2 screenshots"):
+            self.assertIn(shown, log)
 
-    def test_log_holds_only_the_allow_list(self):
+    def test_failed_crash_log_request_prints_no_error_text(self):
         def api(path, **params):
-            data = fake_api(path, **params)
             if path.endswith("/crashLog"):
-                data["data"]["attributes"]["logText"] = "Thread 0 crashed in CrashSecret"
-            elif path.endswith("Submissions"):
-                for item in data["data"]:
-                    item["attributes"] |= {
-                        "email": "tester@example.invalid",
-                        "firstName": "Ada",
-                        "deviceModel": "iPhone17_1",
-                        "osVersion": "27.0",
-                    }
-            return data
+                raise RuntimeError("tester@example.invalid CrashSecret")
+            return fake_api(path, **params)
 
         with tempfile.TemporaryDirectory() as folder:
-            out = pathlib.Path(folder) / "out"
-            with (
-                patch("testflight_feedback.token", return_value="t"),
-                patch("testflight_feedback.get", side_effect=api),
-                patch(
-                    "urllib.request.urlretrieve", side_effect=lambda url, name: pathlib.Path(name).write_bytes(b"png")
-                ),
-                contextlib.redirect_stdout(io.StringIO()) as output,
-            ):
-                main(state=pathlib.Path(folder) / "missing.json", out=out)
-            log = output.getvalue()
-            for secret in ("tester@example.invalid", "Ada", "Player title cut", "CrashSecret", "Thread 0"):
-                self.assertNotIn(secret, log)
-            for shown in ("2026-12-07T20:00:00Z", "92", "iPhone17_1 iOS 27.0"):
-                self.assertIn(shown, log)
-            self.assertIn("Player title cut", (out / "new.json").read_text())
+            new, out, log = self.run_once(folder, pathlib.Path(folder) / "missing.json", api)
+            report = (out / "new.json").read_text()
+        self.assertFalse(new[1]["crash_log"])
+        for secret in SECRETS:
+            self.assertNotIn(secret, log)
+            self.assertNotIn(secret, report)
 
 
-class CrashExportTests(unittest.TestCase):
-    item = {"id": "fixture", "attributes": {"createdDate": "2026-11-17T10:20:30Z"}}
+class CrashLogTests(unittest.TestCase):
+    item = {"id": "fixture", "kind": "crash", "attributes": {}}
 
-    def export(self, attributes, out):
+    def present(self, attributes):
         with patch("testflight_feedback.get", return_value={"data": {"attributes": attributes}}):
-            export_crash(self.item, out)
+            return crash_log_present(self.item)
 
-    def test_empty_logs_create_no_artifact(self):
+    def test_empty_logs_are_absent(self):
         for attributes in ({}, {"logText": None}, {"logText": ""}, {"logText": " \n\t"}):
-            with self.subTest(attributes=attributes), tempfile.TemporaryDirectory() as folder:
-                out = pathlib.Path(folder)
-                self.export(attributes, out)
-                self.assertEqual(list(out.iterdir()), [])
+            with self.subTest(attributes=attributes):
+                self.assertFalse(self.present(attributes))
 
-    def test_full_log_survives_export(self):
-        log = "\n".join(f"Thread {index}: fixture é" for index in range(150))
-        with tempfile.TemporaryDirectory() as folder:
-            out = pathlib.Path(folder)
-            self.export({"logText": log}, out)
-            files = list(out.iterdir())
-            self.assertEqual([file.name for file in files], ["2026-11-17T102030-fixture.crash"])
-            self.assertEqual(files[0].read_text(encoding="utf-8"), log)
+    def test_a_log_with_text_is_present(self):
+        self.assertTrue(self.present({"logText": "Thread 1: fixture"}))
 
-    def test_write_failure_propagates_without_success_message(self):
-        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as output:
-            with patch.object(pathlib.Path, "write_text", side_effect=OSError("disk full")):
-                with self.assertRaisesRegex(OSError, "disk full"):
-                    self.export({"logText": "Thread 1: fixture"}, pathlib.Path(folder))
-            self.assertNotIn("crash log: ", output.getvalue())
+    def test_an_unprocessed_log_is_absent(self):
+        with patch("testflight_feedback.get", side_effect=RuntimeError("not processed")):
+            self.assertFalse(crash_log_present(self.item))
 
-    def test_unprocessed_log_creates_no_artifact(self):
-        with tempfile.TemporaryDirectory() as folder:
-            with patch("testflight_feedback.get", side_effect=RuntimeError("not processed")):
-                export_crash(self.item, pathlib.Path(folder))
-            self.assertEqual(list(pathlib.Path(folder).iterdir()), [])
+    def test_a_screenshot_note_asks_for_no_crash_log(self):
+        with patch("testflight_feedback.get", side_effect=AssertionError("no request")):
+            self.assertFalse(crash_log_present({"id": "s", "kind": "screenshot", "attributes": {}}))
+
+
+class WorkflowTests(unittest.TestCase):
+    """Artifacts of a public repository are readable by any signed-in GitHub user."""
+
+    def test_only_the_report_and_the_seen_state_are_uploaded(self):
+        text = WORKFLOW.read_text()
+        self.assertEqual(text.count("actions/upload-artifact"), 1)
+        paths = re.search(r"path: \|\n((?: {12}\S.*\n)+)", text).group(1).split()
+        self.assertEqual(paths, ["feedback/new.json", "feedback/seen.json"])
 
 
 if __name__ == "__main__":

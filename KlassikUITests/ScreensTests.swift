@@ -201,12 +201,15 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(app.buttons["edit-add"].exists, "The drag opened the settings of the line")
 
         // The system swipe to the left shows Delete, and Delete removes the row from the tab.
-        let count = lines.count
+        // The system list draws only the lines near the screen, so the sheet count says how many rows are left.
+        let rowCount = app.staticTexts["edit-count"]
+        let count = Int(rowCount.label.prefix(while: \.isNumber)) ?? 0
         lines.element(boundBy: 0).swipeLeft()
         let delete = app.buttons["Delete"].firstMatch
         XCTAssertTrue(delete.waitUntilExists(timeout: 5), "A swipe shows no Delete")
         delete.tap()
-        let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == %d", count - 1), object: lines)
+        let removed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label BEGINSWITH %@", "\(count - 1)"), object: rowCount)
         XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 5), .completed, "Delete left the line in the sheet")
 
         done.tap()

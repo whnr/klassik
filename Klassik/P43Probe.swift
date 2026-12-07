@@ -18,7 +18,7 @@ import UIKit
             freopen(path, "a", stderr)
             setvbuf(stdout, nil, _IOLBF, 0)
             log("start pid \(ProcessInfo.processInfo.processIdentifier)")
-            timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
+            timer = Timer.scheduledTimer(withTimeInterval: 0.01, repeats: true) { _ in
                 MainActor.assumeIsolated { tick() }
             }
             RunLoop.main.add(timer!, forMode: .common)
@@ -56,8 +56,16 @@ import UIKit
             for recognizer in view.gestureRecognizers ?? [] where recognizer.state != .possible {
                 found.append("\(type(of: view))/\(type(of: recognizer))=\(recognizer.state.rawValue)")
             }
-            if let list = view as? UICollectionView, list.window != nil, list.hasActiveDrag || list.hasActiveDrop {
-                found.append("cv drag=\(list.hasActiveDrag) drop=\(list.hasActiveDrop)")
+            if let list = view as? UICollectionView, list.window != nil {
+                let active = (list.gestureRecognizers ?? []).contains { $0.state != .possible }
+                if list.hasActiveDrag || list.hasActiveDrop || active {
+                    let drags = list.interactions.compactMap { $0 as? UIDragInteraction }
+                    let flags = drags.map { "\($0.isEnabled)/\($0.allowsSimultaneousDragSessions)" }.joined(separator: ",")
+                    found.append(
+                        "cv drag=\(list.hasActiveDrag) drop=\(list.hasActiveDrop) enabled=\(list.dragInteractionEnabled) "
+                            + "ints=[\(flags)] offset=\(Int(list.contentOffset.y)) dragging=\(list.isDragging) "
+                            + "tracking=\(list.isTracking) decel=\(list.isDecelerating) alpha=\(list.alpha)")
+                }
             }
             for sub in view.subviews { walk(sub, into: &found) }
         }

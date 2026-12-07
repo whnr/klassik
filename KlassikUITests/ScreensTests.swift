@@ -116,7 +116,18 @@ final class PlacesScreens: ScreensTestCase {
     /// Edit raises the half-height sheet over the live tab. Add, select, set, move and delete change the tab at once,
     /// and a tap on the tab selects a row and opens nothing.
     @MainActor
-    func testLibraryEditMode() throws {
+    func testLibraryEditMode() throws { try libraryEditMode() }
+
+    // [DEBUG-p43] The same walk again, to catch the failing drag.
+    @MainActor func testP43Full0() throws { try libraryEditMode() }
+    @MainActor func testP43Full1() throws { try libraryEditMode() }
+    @MainActor func testP43Full2() throws { try libraryEditMode() }
+    @MainActor func testP43Full3() throws { try libraryEditMode() }
+    @MainActor func testP43Full4() throws { try libraryEditMode() }
+    @MainActor func testP43Full5() throws { try libraryEditMode() }
+
+    @MainActor
+    private func libraryEditMode() throws {
         let app = try launchAndConnect(openComposers: false)
         let edit = app.buttons["library-edit"]
         XCTAssertTrue(edit.waitUntilExists(timeout: 10))

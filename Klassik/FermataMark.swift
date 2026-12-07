@@ -148,13 +148,19 @@ private struct MarkFrameRenderer: TextRenderer {
 /// VoiceOver and the walk need an activation point on the visible mark.
 private struct MarkActivation: ViewModifier {
     let mark: CGRect
+    @State private var size = CGSize.zero
 
     func body(content: Content) -> some View {
-        if mark.isNull {
-            content
-        } else {
-            content.accessibilityActivationPoint(CGPoint(x: mark.midX, y: mark.midY))
-        }
+        content
+            .onGeometryChange(for: CGSize.self) {
+                $0.size
+            } action: {
+                size = $0
+            }
+            .accessibilityActivationPoint(
+                mark.isNull || size.width == 0 || size.height == 0
+                    ? .center : UnitPoint(x: mark.midX / size.width, y: mark.midY / size.height)
+            )
     }
 }
 

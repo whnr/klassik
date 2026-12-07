@@ -36,6 +36,8 @@ final class AppModel {
     @ObservationIgnored private var dataModes: DataModeMonitor?
     /// The timeline and the mini player show while an item is in playback; the page insets follow them.
     var showsTimeline: Bool { playback.item != nil }
+    /// The work of the audible track, also inside an album of several composers.
+    var playingWork: WorkIndex.Work? { library.index.work(playing: playback.item, song: playback.coverSong) }
     let enrichment: Enrichment
     let people: PersonFactsStore
     let sweep: PersonSweep

@@ -249,7 +249,64 @@ struct ChronologyTests {
         #expect(place.open(Self.chronology, playing: fifth).composer == "Frédéric Chopin")
     }
 
+    @Test func aCompilationPlaysTheWorkOfItsAudibleTrack() throws {
+        func track(_ number: Int, _ composer: String, _ work: String) -> Song {
+            WorkIndexTests.song("c\(number)", album: "Encores", track: number, composer: composer, work: work)
+        }
+        let index = WorkIndex(songs: [
+            track(1, "Frédéric Chopin", "Nocturne, Op. 9 No. 2"),
+            track(2, "Felix Mendelssohn", "Violin Concerto, Op. 64"),
+            track(3, "Felix Mendelssohn", "Violin Concerto, Op. 64"),
+        ])
+        let album = try #require(index.album("Encores")).item
+        // The whole album names only the composer of its first track.
+        #expect(album.work.composer == "Frédéric Chopin")
+        let concerto = index.work(playing: album, song: album.recording.songs[1])
+        #expect(concerto?.composer == "Felix Mendelssohn")
+        #expect(concerto?.title == "Violin Concerto, Op. 64")
+        #expect(index.work(playing: album, song: album.recording.songs[0])?.composer == "Frédéric Chopin")
+        let chronology = Chronology(index: index, facts: { Self.facts[$0] }, year: { Self.years[$0.title] })
+        #expect(chronology.opening(playing: concerto, left: nil).composer == "Felix Mendelssohn")
+        // A single work plays itself on every track.
+        let work = try #require(concerto)
+        let single = QueueItem(work: work, recording: work.recordings[0])
+        #expect(index.work(playing: single, song: single.recording.songs[1])?.id == work.id)
+        #expect(index.work(playing: nil, song: nil) == nil)
+    }
+
     // MARK: The scrub
+
+    @Test func scrubKeepsThePlayingTintAndDrawsThePickedDotsAsSelected() {
+        let playing = ChronologyInk(composer: "Chopin", playing: "Chopin", picked: "Chopin", selected: "Bach")
+        #expect(playing.line.colour == .tint)
+        #expect(playing.line.width == Layout.linePicked)
+        #expect(playing.dot.colour == .tint)
+        #expect(playing.dot.width == Layout.dotFocus)
+        let other = ChronologyInk(composer: "Brahms", playing: "Chopin", picked: "Brahms", selected: "Bach")
+        #expect(other.line.colour == .textPrimary)
+        #expect(other.line.width == Layout.linePicked)
+        #expect(other.dot.colour == .textPrimary)
+        #expect(other.dot.width == Layout.dotFocus)
+        #expect(other.dot.ring == Layout.dotFocusRing)
+        // Without a scrub a contemporary keeps its quiet line and small dots.
+        let quiet = ChronologyInk(composer: "Brahms", playing: "Chopin", picked: nil, selected: "Bach")
+        #expect(quiet.line.colour == .textTertiary)
+        #expect(quiet.line.width == Layout.line)
+        #expect(quiet.dot.colour == .textTertiary)
+        #expect(quiet.dot.width == Layout.dot)
+    }
+
+    @Test func thePlayingComposerLiesOverTheSelectedOverTheOthers() {
+        func layer(_ name: String, picked: String? = nil) -> Double {
+            ChronologyInk(composer: name, playing: "Chopin", picked: picked, selected: "Bach").layer
+        }
+        #expect(layer("Chopin") > layer("Bach"))
+        #expect(layer("Bach") > layer("Brahms"))
+        // A scrub selects: the picked composer lies over the focus, but under the playing one.
+        #expect(layer("Brahms", picked: "Brahms") > layer("Bach", picked: "Brahms"))
+        #expect(layer("Chopin", picked: "Brahms") > layer("Brahms", picked: "Brahms"))
+        #expect(layer("Chopin", picked: "Chopin") > layer("Bach", picked: "Chopin"))
+    }
 
     @Test func scrubMapsTheChartWidthOntoTheLinesInOrder() {
         #expect(Chronology.lane(at: 0, width: 300, count: 3) == 0)

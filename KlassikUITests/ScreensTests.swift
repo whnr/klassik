@@ -413,6 +413,45 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertFalse(app.buttons["place-back"].exists)
     }
 
+    /// Back through the stack of a tab and on from its root: the last swipe slides the page away and shows the page
+    /// that the listener left in the previous tab. The arrow slides it too. The landing checks above cannot tell a
+    /// slide from a plain tab change, so the walk-only probe reports how the page moved.
+    @MainActor
+    func testSwipeThroughTheStackSlidesToThePreviousTab() throws {
+        let app = try launchAndConnect(arguments: [backSlideArgument])
+        composer(app, "Felix Mendelssohn").tap()
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+        openPlace(app, "Search")
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitUntilExists(timeout: 10))
+        field.tap()
+        field.typeText("chopin\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 5), "Search keeps the keyboard up")
+        let person = app.buttons.matching(identifier: "search-person").firstMatch
+        XCTAssertTrue(person.waitUntilExists(timeout: 10))
+        reveal(person, in: app).tap()
+        XCTAssertTrue(app.navigationBars["Frédéric Chopin"].waitUntilExists(timeout: 10))
+        // The system pop inside Search, then the swipe on from its root.
+        var popped = false
+        for _ in 0..<3 where !popped {
+            swipeFromLeftEdge(app)
+            popped = field.waitUntilExists(timeout: 4)
+        }
+        XCTAssertTrue(popped, "Three edge swipes did not leave the Chopin page")
+        let swipe = backSlideNumber(app)
+        swipeBack(app, to: "Felix Mendelssohn")
+        XCTAssertTrue(tab(app, "Library").isSelected)
+        expectSlide(app, after: swipe, following: true)
+        snap(app, "02zd-swipe-through-the-stack")
+
+        openPlace(app, "Chronology")
+        expectBackArrow(app, to: "Mendelssohn")
+        let arrow = backSlideNumber(app)
+        app.buttons["place-back"].tap()
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+        expectSlide(app, after: arrow, following: false)
+    }
+
     /// The check of sz-rs30.1.87. It reads the accessibility label of the system back button only. The screenshots
     /// 02i and 02j show the arrow of a place next to the system back button.
     @MainActor
@@ -1230,6 +1269,10 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(single.waitUntilExists(timeout: 30), "Mendelssohn shows no single dated work")
         XCTAssertTrue(single.label.contains("Violin Concerto"), single.label)
         expectWorkActions(on: single, in: app, "02i-chronology-work-actions")
+        // A sideways swipe over the row scrubs the chart: the row shows no swipe actions.
+        single.swipeLeft()
+        XCTAssertFalse(
+            app.buttons["Play Next"].firstMatch.waitUntilExists(timeout: 2), "A single work shows swipe actions")
     }
 
     @MainActor
@@ -1260,10 +1303,11 @@ final class BrowseScreens: ScreensTestCase {
         let mark = app.buttons["favourite-composer"]
         XCTAssertTrue(mark.waitUntilExists(timeout: 10))
         let initial = mark.value as? String
-        mark.tap()
+        // This single-line title ends with the favourite mark; the words have no tap action.
+        tapVisible(mark, in: app, offset: CGVector(dx: 0.95, dy: 0.5))
         XCTAssertNotEqual(mark.value as? String, initial)
         snap(app, "03m-composer-picture-favourite")
-        mark.tap()
+        tapVisible(mark, in: app, offset: CGVector(dx: 0.95, dy: 0.5))
         XCTAssertEqual(mark.value as? String, initial)
 
         picture.tap()
@@ -2301,9 +2345,11 @@ final class PlaybackScreens: ScreensTestCase {
         let barDrop = { position.frame.maxY - playing.frame.minY }
         let bare = barDrop()
         add.tap()
-        let field = app.textFields["note-field"]
+        let field = noteField(app)
         XCTAssertTrue(field.waitUntilExists(timeout: 10), "Add a note here opened no field")
         XCTAssertGreaterThan(field.frame.minY, position.frame.maxY, "The note field is not in the playing row")
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilExists(timeout: 10), "Add a note here opened no keyboard")
+        expectButtonsAboveKeyboard(app)
         // The field takes focus by itself; the tap makes the walk independent of keyboard timing.
         field.tap()
         dismissKeyboardTip(app)
@@ -2349,15 +2395,38 @@ final class PlaybackScreens: ScreensTestCase {
         // The last save closes the keyboard, and the page moves while it goes. A tap on a coordinate of the bar
         // that lands mid-move misses the lane and scrubs to the middle of the movement.
         XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 10), "The keyboard stayed open")
-        // The player also scrolls the playing row back 8 s after the last touch, as the specimen asks. The wait
-        // lets that happen before the taps; a later scroll has the same target and moves nothing.
-        RunLoop.current.run(until: Date().addingTimeInterval(10))
         reveal(position, in: app)
         XCTAssertTrue(waitUntilStill(position), "The position bar kept moving: \(position.frame)")
+        // Move away from the follow position so the quiet-spell return is observable before any lane tap.
+        let movement = app.descendants(matching: .any)["player-overlay"].firstMatch
+            .descendants(matching: .any)["movement"].firstMatch
+        let from = rowTopInset(of: movement)
+        let to = from.withOffset(CGVector(dx: 0, dy: 0.1 * app.frame.height))
+        for _ in 0..<2 { from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2) }
+        guard waitUntilStill(position) else {
+            XCTFail("The position bar did not settle after scrolling away: \(position.frame)")
+            return
+        }
+        let displacedY = position.frame.midY
+        guard eventually(timeout: 15, { position.exists && position.frame.midY < displacedY - 40 }) else {
+            XCTFail("The player did not return after its quiet spell: bar at \(position.frame), was \(displacedY)")
+            return
+        }
+        guard waitUntilStill(position) else {
+            XCTFail("The position bar did not settle after its quiet-spell return: \(position.frame)")
+            return
+        }
         // The notes are list rows: the ones under the keyboard are not on the screen until it closes.
         XCTAssertTrue(
             eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 3 },
             "The page shows \(app.buttons.matching(identifier: "note-text").count) of 3 notes")
+        // Two notes stand one note gap apart, the gap under the title of the work.
+        let texts = app.buttons.matching(identifier: "note-text").allElementsBoundByIndex.map(\.frame)
+            .sorted { $0.minY < $1.minY }
+        for (upper, lower) in zip(texts, texts.dropFirst()) {
+            XCTAssertEqual(
+                lower.minY - upper.maxY, Layout.noteGap, accuracy: 1, "Two notes are not one note gap apart")
+        }
         // Each lane above the first adds the pitch of one lane (Layout.noteDotTop).
         let pitch: CGFloat = 9
         XCTAssertEqual(barDrop(), bare + 2 * pitch, accuracy: 0.5, "The bar has no room for the third lane")
@@ -2394,7 +2463,7 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertFalse(app.buttons["note-text"].exists, "A closed row shows its note")
         let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Allegro molto appassionato'"))
             .firstMatch
-        reveal(first, in: app).tap()
+        tapVisible(first, in: app)
         let note = app.buttons["note-time"].firstMatch
         XCTAssertTrue(note.waitUntilExists(timeout: 5), "The row with a note does not open")
         XCTAssertTrue(app.buttons["Resume"].firstMatch.exists, "Opening the row started playback")
@@ -2408,7 +2477,7 @@ final class PlaybackScreens: ScreensTestCase {
         field.typeText("Half")
         reveal(app.buttons["note-text"].firstMatch, in: app).tap()
         XCTAssertEqual(
-            app.textFields.matching(identifier: "note-field").count, 1,
+            noteFields(app).count, 1,
             "A tap on a note in another row opened a second note")
         XCTAssertEqual(field.value as? String, "Half", "A tap on a note in another row replaced the open note")
         reveal(app.buttons["cancel-note"], in: app).tap()
@@ -2430,7 +2499,7 @@ final class PlaybackScreens: ScreensTestCase {
         openRecording(app)
         playPaused(app)
         openPlayer(app)
-        let field = app.textFields["note-field"]
+        let field = noteField(app)
         reveal(app.buttons["add-note"], in: app).tap()
         XCTAssertTrue(field.waitUntilExists(timeout: 10), "Add a note here opened no field")
         field.tap()
@@ -2447,14 +2516,27 @@ final class PlaybackScreens: ScreensTestCase {
         reveal(note, in: app).tap()
         XCTAssertTrue(field.waitUntilExists(timeout: 10), "A tap on the note opened no field")
         XCTAssertEqual(field.value as? String, "Theme")
+        // The keyboard opens with the note, without a tap on the field.
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilExists(timeout: 10), "Editing a note opened no keyboard")
         XCTAssertTrue(app.buttons["start-note"].exists, "The open note has no Start here")
         XCTAssertTrue(app.buttons["end-note"].exists, "The open note has no End here")
-        XCTAssertEqual(
-            app.buttons["start-note"].frame.midY, app.buttons["save-note"].frame.midY, accuracy: 2,
-            "Start here and Save are not in one row")
-        field.tap()
-        field.typeText(" in the violins")
-        reveal(app.buttons["save-note"], in: app).tap()
+        // The four buttons share one size and one baseline.
+        let save = app.buttons["save-note"]
+        for id in ["start-note", "end-note", "cancel-note"] {
+            XCTAssertEqual(
+                app.buttons[id].frame.midY, save.frame.midY, accuracy: 1, "\(id) and Save are not in one row")
+            XCTAssertEqual(
+                app.buttons[id].frame.height, save.frame.height, accuracy: 0.5, "\(id) and Save differ in size")
+        }
+        expectButtonsAboveKeyboard(app)
+        // The field grows with its lines, and the buttons stay above the keyboard.
+        let oneLine = field.frame.height
+        field.typeText(" in the violins, while the horns hold a long pedal under the whole of the passage")
+        XCTAssertTrue(
+            eventually(timeout: 5) { field.frame.height > oneLine * 1.5 }, "The field did not grow: \(field.frame)")
+        expectButtonsAboveKeyboard(app)
+        snap(app, "41g-note-long")
+        save.tap()
         XCTAssertTrue(field.waitUntilGone(timeout: 10), "Save left the note open")
         XCTAssertTrue(
             eventually(timeout: 5) { app.buttons["note-text"].firstMatch.label.contains("Theme in the violins") },
@@ -2519,7 +2601,7 @@ final class PlaybackScreens: ScreensTestCase {
         openRecording(app)
         playPaused(app)
         openPlayer(app)
-        let field = app.textFields["note-field"]
+        let field = noteField(app)
         let position = app.sliders["position"]
         let time = app.staticTexts["note-draft-time"]
         reveal(app.buttons["add-note"], in: app).tap()
@@ -2842,11 +2924,11 @@ final class PlaybackScreens: ScreensTestCase {
         openPlayer(app)
         let next = app.buttons["Next"].firstMatch
         XCTAssertTrue(next.waitUntilExists(timeout: 30), "No Next button")
-        next.tap()
+        tapVisible(next, in: app)
         XCTAssertTrue(
             app.staticTexts["Now playing, Andante"].waitUntilExists(timeout: 5),
             "Next did not reach the second movement")
-        next.tap()
+        tapVisible(next, in: app)
         XCTAssertTrue(
             app.staticTexts["Now playing, Allegretto non troppo – Allegro molto vivace"].waitUntilExists(timeout: 5),
             "Next did not reach the last movement")
@@ -2864,7 +2946,7 @@ final class PlaybackScreens: ScreensTestCase {
         composer(app, "Felix Mendelssohn").tap()
         let work = app.buttons.matching(identifier: "work").firstMatch
         XCTAssertTrue(work.waitUntilExists(timeout: 10))
-        work.tap()
+        tapVisible(work, in: app)
         XCTAssertTrue(app.buttons["play-work"].waitUntilExists(timeout: 10))
         let queue = pageMenuItem(app, "Add to Queue")
         XCTAssertTrue(queue.exists, "The work menu has no Add to Queue")
@@ -2890,7 +2972,7 @@ final class PlaybackScreens: ScreensTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         XCTAssertTrue(eventually(timeout: 5) { !rowTags.exists }, "The row menu stays open")
 
-        row.tap()
+        tapVisible(row, in: app)
         XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
         XCTAssertTrue(pageMenuItem(app, "Play Next").exists, "The recording menu has no Play Next")
         expectOrder(
@@ -2903,7 +2985,7 @@ final class PlaybackScreens: ScreensTestCase {
         openClassicalAlbums(app)
         let album = app.buttons.matching(identifier: "album").firstMatch
         XCTAssertTrue(reveal(album, in: app).isHittable)
-        album.tap()
+        tapVisible(album, in: app)
         XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
         XCTAssertTrue(pageMenuItem(app, "Tags and Grouping").exists, "The album menu has no Tags and Grouping")
         expectOrder(app, ["Play Next", "Add to Queue", "Download", "Tags and Grouping"], "album menu")
@@ -3290,7 +3372,7 @@ final class TimelineScreens: ScreensTestCase {
     /// The timeline runs down the right edge into the pill. The pill sits in the tab row beside the tabs.
     @MainActor
     func testTimelineAndPill() throws {
-        let app = try launchAndConnect()
+        let app = try launchAndConnect(arguments: [backSlideArgument])
         let pill = pausedPlayerInLibrary(app)
         let bar = timeline(app)
         XCTAssertTrue(bar.exists)
@@ -3364,7 +3446,7 @@ final class TimelineScreens: ScreensTestCase {
     /// On the left edge, a swipe from the edge goes back a page or a place. It never scrubs.
     @MainActor
     func testTimelineOnTheLeft() throws {
-        let app = try launchAndConnect(arguments: ["-\(timelineSideKey)", "left"])
+        let app = try launchAndConnect(arguments: ["-\(timelineSideKey)", "left", backSlideArgument])
         openRecording(app)
         playPaused(app)
         let bar = timeline(app)
@@ -4009,12 +4091,60 @@ class ScreensTestCase: XCTestCase {
         openPlace(app, "Search")
         let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.001, dy: 0.4))
         let short = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.4))
+        let shortBack = backSlideNumber(app)
         origin.press(forDuration: 0.05, thenDragTo: short, withVelocity: .slow, thenHoldForDuration: 1)
         XCTAssertTrue(eventually(timeout: 5) { tab(app, "Search").isSelected })
+        let cancelled = backSlide(app, after: shortBack)
+        XCTAssertTrue(cancelled.hasPrefix("cancel"), "The short drag did not return: \(cancelled)")
         expectBackArrow(app, to: "Mendelssohn")
+        let swipe = backSlideNumber(app)
         swipeBack(app, to: "Felix Mendelssohn")
+        expectSlide(app, after: swipe, following: true)
         swipeBack(app, to: "Composers")
         XCTAssertEqual(bar.value as? String, before, "Back changed the playback position")
+    }
+
+    /// The launch argument that adds the probe of the cross-tab Back to the app.
+    let backSlideArgument = "-traceBackSlide"
+
+    /// The number of the last cross-tab Back that the probe saw, or 0 before the first. Read it before a Back, so the
+    /// check after it cannot read the summary that an earlier Back left.
+    @MainActor
+    func backSlideNumber(_ app: XCUIApplication) -> Int {
+        let probe = app.descendants(matching: .any)["back-slide-trace"].firstMatch
+        guard probe.exists, let value = probe.value as? String else { return 0 }
+        return value.split(separator: " ").first.flatMap { Int($0) } ?? 0
+    }
+
+    /// The summary of the first cross-tab Back after the one with this number: its outcome, then how many places the
+    /// finger and the settling animation showed the page at between its two ends. A Back that never reached the
+    /// probe gives "no new trace".
+    @MainActor
+    func backSlide(_ app: XCUIApplication, after number: Int) -> String {
+        let probe = app.descendants(matching: .any)["back-slide-trace"].firstMatch
+        var summary = "no new trace after Back \(number)"
+        _ = eventually(timeout: 5) {
+            guard probe.exists, let value = probe.value as? String else { return false }
+            let parts = value.split(separator: " ", maxSplits: 1)
+            guard parts.count == 2, let current = Int(parts[0]), current > number else { return false }
+            summary = String(parts[1])
+            return !summary.hasPrefix("running")
+        }
+        return summary
+    }
+
+    /// A tab change that no moving page covers is a replace, which every landing check passes.
+    @MainActor
+    func expectSlide(
+        _ app: XCUIApplication, after number: Int, following finger: Bool, file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let summary = backSlide(app, after: number)
+        XCTAssertTrue(
+            summary.hasPrefix("slide"), "Back to the previous tab did not slide: \(summary)", file: file, line: line)
+        guard finger else { return }
+        let drag = summary.split(separator: " ").first { $0.hasPrefix("drag=") }.flatMap { Int($0.dropFirst(5)) } ?? 0
+        XCTAssertGreaterThanOrEqual(drag, 2, "The page did not follow the finger: \(summary)", file: file, line: line)
     }
 
     /// Opens the menu in the bar of a work, recording or album page and returns its item with the title.
@@ -4022,7 +4152,7 @@ class ScreensTestCase: XCTestCase {
     func pageMenuItem(_ app: XCUIApplication, _ title: String) -> XCUIElement {
         let menu = app.buttons["page-menu"].firstMatch
         XCTAssertTrue(menu.waitUntilExists(timeout: 10), "The page has no menu")
-        menu.tap()
+        tapVisible(menu, in: app)
         let item = menuItem(app, title)
         _ = item.waitUntilExists(timeout: 3)
         return item
@@ -4087,7 +4217,12 @@ class ScreensTestCase: XCTestCase {
     @MainActor
     func closeMenuOnEmptyPage(_ app: XCUIApplication) {
         let item = menuItem(app, "Add to Queue")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
+        guard item.waitUntilExists(timeout: 5), waitUntilStill(item) else {
+            return XCTFail("The menu item is not ready")
+        }
+        // The left page edge clears the menu and avoids the links below it.
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.width * 0.02, dy: item.frame.midY - app.frame.minY)).tap()
         XCTAssertTrue(
             eventually(timeout: 5) { !item.exists && app.buttons["page-menu"].firstMatch.isHittable },
             "The menu stays open")
@@ -4793,6 +4928,61 @@ class ScreensTestCase: XCTestCase {
             from.press(forDuration: 0.05, thenDragTo: to)
         }
         return element
+    }
+
+    /// XCTest can choose an invalid activation point while a list row moves. Send one tap after layout settles.
+    @MainActor
+    func tapVisible(
+        _ element: XCUIElement, in app: XCUIApplication, offset: CGVector = CGVector(dx: 0.5, dy: 0.5)
+    ) {
+        guard element.waitUntilExists(timeout: 10) else { return XCTFail("The tap target does not exist") }
+        reveal(element, in: app)
+        guard waitUntilStill(element), eventually(timeout: 5, { element.exists && element.isHittable }) else {
+            return XCTFail("The tap target is not ready: \(element)")
+        }
+        let frame = element.frame
+        let tabs = app.descendants(matching: .any)["tab-row"].firstMatch
+        let floor = tabs.exists ? tabs.frame.minY : app.frame.maxY
+        guard !frame.isEmpty, frame.minY >= app.frame.minY, frame.maxY <= floor else {
+            return XCTFail("The tap target is outside the visible page: \(frame)")
+        }
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(
+                CGVector(
+                    dx: frame.minX - app.frame.minX + frame.width * offset.dx,
+                    dy: frame.minY - app.frame.minY + frame.height * offset.dy)
+            ).tap()
+    }
+
+    /// The fields of the open notes. A field that grows with its lines can be a text view.
+    @MainActor
+    func noteFields(_ app: XCUIApplication) -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == 'note-field' AND (elementType == %lu OR elementType == %lu)",
+                XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue))
+    }
+
+    @MainActor
+    func noteField(_ app: XCUIApplication) -> XCUIElement { noteFields(app).firstMatch }
+
+    /// The buttons of the open note sit on screen, on top of the keyboard, with no scroll by the walk.
+    @MainActor
+    func expectButtonsAboveKeyboard(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let keyboard = app.keyboards.firstMatch
+        let save = app.buttons["save-note"]
+        // The keyboard element leaves out its suggestion bar, so only a hit test shows that nothing covers Save.
+        let above = {
+            save.exists && !save.frame.isEmpty && save.frame.minY >= app.frame.minY
+                && save.frame.maxY <= keyboard.frame.minY && save.isHittable
+        }
+        // The keyboard grows after it shows, for its suggestion bar. Save must stay above it once both are still.
+        XCTAssertTrue(eventually(timeout: 5, above), "Save never showed above the keyboard", file: file, line: line)
+        _ = waitUntilStill(keyboard)
+        _ = waitUntilStill(save)
+        XCTAssertTrue(
+            above(), "Save is not above the keyboard: \(save.frame), keyboard \(keyboard.frame)", file: file,
+            line: line)
     }
 
     /// The first keyboard of a new simulator shows the system tip on sliding to type over the lower half of the

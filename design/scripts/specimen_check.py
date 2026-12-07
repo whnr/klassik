@@ -25,6 +25,7 @@ It checks the Albums and Recordings lists in English and German: one flat list f
 each sort with missing dates last, facts without a gap, lead performer and year of each album, the grid columns of each
 text size category, the empty states, the Library ways in, the album or recording page behind a line, and Favourites
 reached from a sorted cover page.
+It checks Chronology: playing tint during scrubbing, picked dots at focus size, layers, and rows without swipe actions.
 It cannot judge looks or Safari.
 """
 
@@ -1033,6 +1034,110 @@ def check_media(context, base, failures):
     page.close()
 
 
+def check_chronology(context, base, failures):
+    """A scrub keeps playing tint, enlarges picked dots, and preserves the chart's layer order."""
+    page = context.new_page()
+    focus, playing, picked = "Felix Mendelssohn", "Ludwig van Beethoven", "Frédéric Chopin"
+
+    def marks(name):
+        return page.locator(".chart .line, .chart .dot").evaluate_all(
+            """(nodes, name) => nodes.filter(n => n.dataset.key === 'line:' + name ||
+                n.dataset.key === 'linea:' + name || n.dataset.key.startsWith('dot:' + name + '|')).map(n => {
+                    const s = getComputedStyle(n);
+                    return {dot: n.matches('.dot'), marked: n.matches('.marked'), width: s.width,
+                        colour: s.backgroundColor, ring: s.boxShadow, opacity: s.opacity, layer: +s.zIndex};
+                })""",
+            name,
+        )
+
+    def scrub(name, start=None):
+        names = page.locator('.chart .line[data-key^="line:"]').evaluate_all(
+            "nodes => nodes.map(n => n.dataset.key.slice(5))"
+        )
+        box = page.locator(".chart").bounding_box()
+        x = box["x"] + box["width"] * (names.index(name) + 0.5) / len(names)
+        y = start[1] if start else box["y"] + box["height"] / 2
+        origin = box["x"] + box["width"] * (0.75 if x < box["x"] + box["width"] / 2 else 0.25)
+        page.mouse.move(*(start or (origin, y)))
+        page.mouse.down()
+        page.mouse.move(x, y, steps=8)
+        page.wait_for_timeout(200)
+        if page.locator(".pick-label.on").text_content() != name:
+            failures.append(f"chronology: scrub did not pick {name}")
+
+    def cancel():
+        page.locator(".chart").dispatch_event("pointercancel")
+        page.mouse.up()
+        page.wait_for_timeout(600)
+
+    for theme, contrast, accent, player, _, side in MODES:
+        settings = f"theme={theme}&contrast={contrast}&accent={accent}&player={player}&side={side}"
+        for level in ("composer", "overview"):
+            page.goto(
+                f"{base}chronology.html?composer={focus}&level={level}&playing=recording&{settings}",
+                wait_until="load",
+            )
+            page.wait_for_selector(".chart .line.playing")
+            page.wait_for_timeout(600)
+            # The overview marks the last opened composer, independently of what plays.
+            if level == "overview":
+                page.evaluate("name => K.store('chronology', name)", focus)
+                page.reload(wait_until="load")
+                page.wait_for_selector(".chart .line.last")
+                page.wait_for_timeout(600)
+            where = f"chronology {level} {theme}/{contrast}/{accent}/{side}"
+            before = marks(picked)
+            selected = marks(focus)
+            tint = marks(playing)[0]["colour"]
+            if not all(m["layer"] == 1 for m in selected):
+                failures.append(f"{where}: focus or last opened must lie over other composers")
+            if not all(m["layer"] == 0 for m in before):
+                failures.append(f"{where}: an unselected contemporary must use the lowest layer")
+            scrub(picked)
+            for m in marks(picked):
+                reference = next(s for s in selected if s["dot"] == m["dot"] and not s["marked"])
+                if m["layer"] != 2 or m["colour"] != reference["colour"]:
+                    failures.append(f"{where}: picked marks must lie over focus and use its ink")
+                if m["dot"] and (m["width"], m["ring"]) != (reference["width"], reference["ring"]):
+                    failures.append(f"{where}: picked dots must have focus size and ring")
+                if not m["dot"] and (m["width"] != "6px" or m["opacity"] != "1"):
+                    failures.append(f"{where}: the picked line must be bold and undimmed")
+            if not all(m["layer"] == 3 for m in marks(playing)):
+                failures.append(f"{where}: playing marks must lie above the picked marks")
+            cancel()
+            if marks(picked) != before:
+                failures.append(f"{where}: cancelling a scrub must restore the contemporary's marks")
+            scrub(playing)
+            for m in marks(playing):
+                if m["layer"] != 3 or (not m["marked"] and m["colour"] != tint):
+                    failures.append(f"{where}: scrubbing the playing composer must keep its tint and top layer")
+                if m["dot"] and not m["marked"]:
+                    reference = next(s for s in selected if s["dot"] and not s["marked"])
+                    if (m["width"], m["ring"]) != (reference["width"], reference["ring"]):
+                        failures.append(f"{where}: picked playing dots must have focus size and ring")
+            cancel()
+            if level == "composer":
+                key = page.locator(".wrow").evaluate_all(
+                    "nodes => nodes.find(n => n._spec.works.length === 1).dataset.key"
+                )
+                row = page.locator(f'.wrow[data-key="{key}"]')
+                row_box = row.bounding_box()
+                content = row.inner_html()
+                scrub(focus, (row_box["x"] + row_box["width"] / 2, row_box["y"] + row_box["height"] / 2))
+                if row.inner_html() != content or page.locator(".chart button").count():
+                    failures.append(f"{where}: a sideways drag over a single work must scrub without swipe actions")
+                if not all(
+                    z > 3
+                    for z in page.locator(".wrow").evaluate_all("nodes => nodes.map(n => +getComputedStyle(n).zIndex)")
+                ):
+                    failures.append(f"{where}: work rows must lie above all marks")
+                page.mouse.up()
+                page.wait_for_timeout(600)
+                if page.locator(".chrono-head h1").text_content() != focus or page.locator(".picked").count():
+                    failures.append(f"{where}: release must focus the picked composer and clear its scrub state")
+    page.close()
+
+
 def main(argv):
     # Imported here so the page selection runs without Playwright installed.
     from playwright.sync_api import sync_playwright
@@ -1048,6 +1153,9 @@ def main(argv):
         )
         # Each extra check belongs to the page it opens.
         names = {page.split("?")[0] for page in pages}
+        if "chronology.html" in names:
+            print("chronology", flush=True)
+            check_chronology(context, base, failures)
         if "work.html" in names:
             print("work capsules", flush=True)
             check_work_capsules(context, base, failures)

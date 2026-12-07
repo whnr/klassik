@@ -95,6 +95,24 @@ struct ListPageTests {
         #expect(ListPage(index: index, listener: .init(), visit: .init(kind: .composers), date: date).count == 3)
     }
 
+    @Test func aRowStartOpensFilteredAndResetFiltersLeavesSortAndToday() {
+        let chopin = Search.Term(scope: .composers, name: "Frédéric Chopin")
+        let start = ListPageStart(
+            conditions: [.init(terms: [chopin])], sort: .heard, today: ["Frédéric Chopin", "Johann Sebastian Bach"])
+        var visit = ListPageVisit(kind: .composers, start: start)
+        #expect(visit.sort == .heard)
+        #expect(visit.form == ListPageKind.composers.defaultForm)
+        let filtered = ListPage(index: index, listener: .init(), visit: visit, date: date)
+        #expect(filtered.count == 1)
+        #expect(filtered.sections.first?.lines.map(\.name) == ["Frédéric Chopin"])
+        visit.showAll()
+        #expect(visit.sort == .heard)
+        let bare = ListPage(index: index, listener: .init(), visit: visit, date: date)
+        #expect(bare.count == 3)
+        #expect(bare.sections.map(\.title) == ["Today", "All others"])
+        #expect(ListPageVisit(kind: .composers, start: .init()).sort == .az)
+    }
+
     @Test func theSentenceNamesAKindOnceForItsTermsAndJoinsConditionsWithAnd() {
         let chopin = Search.Term(scope: .composers, name: "Frédéric Chopin")
         let bach = Search.Term(scope: .composers, name: "Johann Sebastian Bach")

@@ -4210,10 +4210,40 @@ class ScreensTestCase: XCTestCase {
     func pageMenuItem(_ app: XCUIApplication, _ title: String) -> XCUIElement {
         let menu = app.buttons["page-menu"].firstMatch
         XCTAssertTrue(menu.waitUntilExists(timeout: 10), "The page has no menu")
+        let started = Date()
         tapVisible(menu, in: app)
+        // A tap returns in well under a second. A tap that took XCTest's whole animation wait (60 s) met the
+        // simulator stall: the first bar menu of a process never finishes its glass morph there, and the app is idle.
+        if Date().timeIntervalSince(started) > Self.menuStallSeconds {
+            menuOpenStalled = true
+            XCTContext.runActivity(named: "The open menu never settled: simulator stall, not a lost tap") { _ in }
+        }
         let item = menuItem(app, title)
         _ = item.waitUntilExists(timeout: 3)
         return item
+    }
+
+    /// Opening a bar menu counts as stalled when its tap took longer than this.
+    static let menuStallSeconds: TimeInterval = 20
+
+    /// True while the menu that `pageMenuItem` opened met the simulator stall.
+    private var menuOpenStalled = false
+
+    /// Taps beside an open menu until `gone` holds. The close tap of a menu that stalled while it opened can only
+    /// unstick the presentation, so that menu gets one more tap, and the activity log names it. A menu that opened
+    /// without a stall must close with one tap: a lost tap there fails the check.
+    @MainActor
+    func tapToCloseMenu(at point: XCUICoordinate, until gone: () -> Bool, _ message: String) {
+        point.tap()
+        var closed = eventually(timeout: 5, gone)
+        if !closed, menuOpenStalled {
+            XCTContext.runActivity(named: "The tap after a stalled open only unstuck the menu: tap again") { _ in
+                point.tap()
+            }
+            closed = eventually(timeout: 5, gone)
+        }
+        menuOpenStalled = false
+        XCTAssertTrue(closed, message)
     }
 
     /// An item of an open menu. The line below the title can join the title in the label, as "Download, 1 MB".
@@ -4264,10 +4294,9 @@ class ScreensTestCase: XCTestCase {
         let item = app.buttons.matching(
             NSPredicate(format: "label BEGINSWITH 'Download' OR label BEGINSWITH 'Remove Download'")
         ).firstMatch
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
-        XCTAssertTrue(
-            eventually(timeout: 5) { !item.exists && app.buttons["page-menu"].firstMatch.isHittable },
-            "The menu stays open")
+        tapToCloseMenu(
+            at: app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)),
+            until: { !item.exists && app.buttons["page-menu"].firstMatch.isHittable }, "The menu stays open")
     }
 
     /// Closes an open menu with a tap on the empty page below the rows. A tap at the side of the list reaches the
@@ -4279,10 +4308,10 @@ class ScreensTestCase: XCTestCase {
             return XCTFail("The menu item is not ready")
         }
         // The left page edge clears the menu and avoids the links below it.
-        app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: app.frame.width * 0.02, dy: item.frame.midY - app.frame.minY)).tap()
-        XCTAssertTrue(
-            eventually(timeout: 5) { !item.exists && app.buttons["page-menu"].firstMatch.isHittable },
+        let point = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.width * 0.02, dy: item.frame.midY - app.frame.minY))
+        tapToCloseMenu(
+            at: point, until: { !item.exists && app.buttons["page-menu"].firstMatch.isHittable },
             "The menu stays open")
     }
 

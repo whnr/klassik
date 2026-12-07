@@ -7,7 +7,9 @@ internal import Yams
 /// `BackupTests` checks both against the same example files. The file holds no password and no token.
 struct Backup: Codable, Equatable, Sendable {
     nonisolated static let format = "de.whnr.klassik.data"
-    nonisolated static let version = 1
+    /// Version 1 wrote a condition as a bare list of terms and a setting under its stored key with dots. The reader
+    /// still takes both forms; `BackupShape` turns them into the one form of the types.
+    nonisolated static let version = 2
     /// The file names its schema, so that a person, a language model or a tool that finds the file can read it.
     nonisolated static let schemaAddress = "https://github.com/whnr/klassik/blob/main/docs/backup/klassik-data.cue"
 
@@ -75,6 +77,7 @@ struct Backup: Codable, Equatable, Sendable {
     var favouriteWorks: [String]?
     var recentSearches: [RecentSearch]?
     var library: LibrarySetup?
+    /// By stored key, such as `player.tintStrength`. The file nests one map for each dot.
     var settings: [String: JSONValue]?
 }
 
@@ -110,7 +113,7 @@ enum BackupCoding {
     static func encode(_ file: Backup) throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        let object = try JSONSerialization.jsonObject(with: encoder.encode(file))
+        let object = try BackupShape.written(JSONSerialization.jsonObject(with: encoder.encode(file)))
         return try Data(Yams.serialize(node: node(object), indent: 2, width: -1, allowUnicode: true).utf8)
     }
 
@@ -136,12 +139,12 @@ enum BackupCoding {
         return formatter.date(from: text)
     }
 
-    /// The YAML text as JSON. A JSON file is also YAML, so it reads too.
+    /// The YAML text as JSON, in the form of the Codable types. A JSON file is also YAML, so it reads too.
     static func json(_ data: Data) throws -> Data {
         guard let text = String(data: data, encoding: .utf8), let root = try Yams.compose(yaml: text, resolver) else {
             throw BackupError.notKlassik
         }
-        return try JSONSerialization.data(withJSONObject: value(root), options: [.fragmentsAllowed])
+        return try JSONSerialization.data(withJSONObject: BackupShape.read(value(root)), options: [.fragmentsAllowed])
     }
 
     private static func value(_ node: Node) throws -> Any {
@@ -201,6 +204,118 @@ enum BackupCoding {
         default:
             return .scalar(NSNull().represented())
         }
+    }
+}
+
+/// The form of a file around the Codable types, which the device file shares. A person reads nested maps: a
+/// condition is a map whose `anyOf` lists its terms, and each dot of a stored setting key is one level of maps.
+/// The reader also takes the form of version 1: a condition as a bare list, a setting under its key with dots.
+enum BackupShape {
+    /// The terms of one condition, which join with "or".
+    static let anyOf = "anyOf"
+
+    static func written(_ file: Any) -> Any {
+        guard var file = file as? [String: Any] else { return file }
+        if let searches = file["recentSearches"] as? [Any] { file["recentSearches"] = searches.map(wrapped) }
+        if var library = file["library"] as? [String: Any], knows(library), let rows = library["rows"] as? [Any] {
+            library["rows"] = rows.map(wrapped)
+            file["library"] = library
+        }
+        if let settings = file["settings"] as? [String: Any] { file["settings"] = nested(settings) }
+        return file
+    }
+
+    static func read(_ file: Any) -> Any {
+        guard var file = file as? [String: Any] else { return file }
+        if let searches = file["recentSearches"] as? [Any] { file["recentSearches"] = searches.map(unwrapped) }
+        if var library = file["library"] as? [String: Any], knows(library), let rows = library["rows"] as? [Any] {
+            library["rows"] = rows.map(unwrapped)
+            file["library"] = library
+        }
+        if let settings = file["settings"] as? [String: Any] { file["settings"] = flat(settings) }
+        return file
+    }
+
+    /// A Library setup of a newer version is kept as read, so its form stays as it is.
+    private static func knows(_ library: [String: Any]) -> Bool {
+        // The reader gives Int64 and JSONSerialization gives NSNumber; both cast to Int64.
+        (library["version"] as? Int64).map { $0 <= Int64(LibrarySetup.version) } ?? false
+    }
+
+    /// A recent search or a Library row, with each condition as a map.
+    private static func wrapped(_ item: Any) -> Any {
+        guard var item = item as? [String: Any], let conditions = item["conditions"] as? [Any] else { return item }
+        item["conditions"] = conditions.map { condition -> Any in
+            guard let terms = condition as? [Any] else { return condition }
+            return [anyOf: terms]
+        }
+        return item
+    }
+
+    private static func unwrapped(_ item: Any) -> Any {
+        guard var item = item as? [String: Any], let conditions = item["conditions"] as? [Any] else { return item }
+        item["conditions"] = conditions.map { condition -> Any in
+            guard let map = condition as? [String: Any], let terms = map[anyOf] else { return condition }
+            return terms
+        }
+        return item
+    }
+
+    /// The levels of maps that hold a stored setting in the file. Each level names its part once. Split at its dots,
+    /// the key of the text fallback would sit under a second `settings:`, and the classical filter under a second
+    /// `library:` and `rules: rules:`.
+    static func path(_ key: String) -> [String] {
+        switch key {
+        case Localization.fallbackKey: ["textFallback"]
+        case Library.filterKey: ["classicalFilter"]
+        default: key.split(separator: ".").map(String.init)
+        }
+    }
+
+    /// The settings in maps. A key whose level already holds a value stays as it is.
+    private static func nested(_ settings: [String: Any]) -> [String: Any] {
+        var tree: [String: Any] = [:]
+        for (key, value) in settings.sorted(by: { $0.key < $1.key }) {
+            if !insert(value, at: path(key)[...], into: &tree) { tree[key] = value }
+        }
+        return tree
+    }
+
+    private static func insert(_ value: Any, at path: ArraySlice<String>, into tree: inout [String: Any]) -> Bool {
+        guard let first = path.first else { return false }
+        if path.count == 1 {
+            guard tree[first] == nil else { return false }
+            tree[first] = value
+            return true
+        }
+        var branch: [String: Any]
+        switch tree[first] {
+        case nil: branch = [:]
+        case let existing as [String: Any]: branch = existing
+        default: return false
+        }
+        guard insert(value, at: path.dropFirst(), into: &branch) else { return false }
+        tree[first] = branch
+        return true
+    }
+
+    /// Each setting that Klassik backs up, by its stored key. It reads from its path, from its stored key split
+    /// into maps, or from its key with dots. Other keys are settings of a newer build and stay out.
+    private static func flat(_ settings: [String: Any]) -> [String: Any] {
+        var flat: [String: Any] = [:]
+        for key in BackupSettings.keys.keys {
+            let split = key.split(separator: ".").map(String.init)
+            if let value = value(at: path(key), in: settings) ?? value(at: split, in: settings) ?? settings[key] {
+                flat[key] = value
+            }
+        }
+        return flat
+    }
+
+    private static func value(at path: [String], in tree: [String: Any]) -> Any? {
+        var level: Any? = tree
+        for part in path { level = (level as? [String: Any])?[part] }
+        return level
     }
 }
 
@@ -302,7 +417,7 @@ extension Backup {
         guard let header = try? BackupCoding.decode(Header.self, from: data), header.format == format,
             let version = header.version
         else { throw BackupError.notKlassik }
-        guard version == Self.version else { throw BackupError.unknownVersion(version) }
+        guard (1...Self.version).contains(version) else { throw BackupError.unknownVersion(version) }
         let file: Backup
         let sections: Sections
         do {
@@ -509,7 +624,9 @@ extension Backup {
     /// What an import did.
     struct Report: Equatable, Sendable {
         var added = 0
-        /// Notes that the device already holds: the same ID, or the same movement, times and text.
+        /// Notes of the device whose ID the file holds with other text, times or movement. The file's version wins.
+        var updated = 0
+        /// Notes that the device already holds: the same ID and content, or the same movement, times and text.
         var skipped = 0
         /// Notes with no recording on this server. They wait in the unplaced list.
         var unplaced = 0
@@ -517,8 +634,8 @@ extension Backup {
         var dropped = 0
     }
 
-    /// Imports a notes file onto one recording of this server. The file must describe this recording. A note never
-    /// replaces or deletes one on the device.
+    /// Imports a notes file onto one recording of this server. The file must describe this recording. A note with
+    /// the ID of a note on the device updates that note; no note on the device is deleted.
     func importNotes(into data: inout DeviceStore.Data, recording candidate: Candidate) throws -> Report {
         guard scope == .notes, let recording = recordings?.first else { throw BackupError.wrongScope(scope) }
         guard Self.matches(recording, candidate) else { throw BackupError.otherRecording(recording.name) }
@@ -597,8 +714,24 @@ extension Backup {
             for note in notes {
                 let placed = ListeningNote(
                     id: note.id ?? UUID(), movement: index, at: note.at, end: note.end, text: note.text)
-                let known = note.id.map { holds($0, in: data) } ?? false
-                if known || (data.notes[candidate.id] ?? []).contains(where: { sameContent($0, placed) }) {
+                // The ID names the note: the file's text, times and movement replace those on the device.
+                if let id = note.id, let found = location(of: id, in: data) {
+                    if found.key == candidate.id, let held = data.notes[found.key]?[found.position],
+                        sameContent(held, placed)
+                    {
+                        report.skipped += 1
+                    } else if found.key == candidate.id {
+                        data.notes[found.key]?[found.position] = placed
+                        report.updated += 1
+                    } else {
+                        data.notes[found.key]?.remove(at: found.position)
+                        if data.notes[found.key]?.isEmpty == true { data.notes[found.key] = nil }
+                        data.notes[candidate.id, default: []].append(placed)
+                        report.updated += 1
+                    }
+                    continue
+                }
+                if (data.notes[candidate.id] ?? []).contains(where: { sameContent($0, placed) }) {
                     report.skipped += 1
                     continue
                 }
@@ -609,7 +742,15 @@ extension Backup {
     }
 
     private static func holds(_ id: UUID, in data: DeviceStore.Data) -> Bool {
-        data.notes.values.contains { $0.contains { $0.id == id } }
+        location(of: id, in: data) != nil
+    }
+
+    /// The recording key and the list position of the note with this ID on the device.
+    private static func location(of id: UUID, in data: DeviceStore.Data) -> (key: String, position: Int)? {
+        for (key, notes) in data.notes {
+            if let position = notes.firstIndex(where: { $0.id == id }) { return (key, position) }
+        }
+        return nil
     }
 
     private static func waits(_ id: UUID, in data: DeviceStore.Data) -> Bool {
@@ -731,7 +872,9 @@ enum BackupSettings {
     static func validate(_ settings: [String: JSONValue]) throws {
         for key in keys.keys.sorted() {
             guard let value = settings[key], let kind = keys[key] else { continue }
-            guard kind.accepts(value) else { throw BackupError.invalid("settings.\(key)", .form) }
+            guard kind.accepts(value) else {
+                throw BackupError.invalid((["settings"] + BackupShape.path(key)).joined(separator: "."), .form)
+            }
         }
     }
 

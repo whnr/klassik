@@ -114,8 +114,9 @@ struct BackupTests {
             ("notes-with-listener", .invalid("listener", .notInNotesFile)),
             ("device-without-listener", .invalid("listener", .missing)),
             ("setting-type", .invalid("settings.player.scrobbles", .form)),
+            ("nested-setting-type", .invalid("settings.player.scrobbles", .form)),
             ("library-without-version", .invalid("library.version", .missing)),
-            ("version-2", .unknownVersion(2)),
+            ("version-3", .unknownVersion(3)),
             ("other-format", .notKlassik),
         ]
         for (name, error) in cases {
@@ -188,6 +189,26 @@ struct BackupTests {
         #expect(read.recordings?.first?.movements[1].notes?.first?.text == "First line\nSecond line")
     }
 
+    /// Text with line breaks comes back from export and import as it was, character for character.
+    @Test(arguments: [
+        "First line\nSecond line", "Ends with a break\n", "Ends with two breaks\n\n", "\nStarts with a break",
+        "  Indented first line\nsecond", "Trailing space \nnext", "Windows\r\nbreak", "Tab\tand\nbreak",
+        "Line\u{2028}separator\nnext", "Empty line\n\nbetween", "Umlaut ü\n— dash",
+    ])
+    func multiLineTextRoundTripsExactly(_ text: String) throws {
+        let note = ListeningNote(movement: 1, at: 10, text: text)
+        let file = try Backup.read(notesFile([note]).encoded())
+        var data = DeviceStore.Data()
+        #expect(try file.importNotes(into: &data, recording: Self.here) == Backup.Report(added: 1))
+        #expect(data.notes[Self.here.id]?.first?.text == text)
+    }
+
+    /// A person writes text over several lines as a YAML block, as docs/backup/README.md shows.
+    @Test func aHandWrittenBlockKeepsItsLineBreaks() throws {
+        let file = try Backup.read(notesYAML("at: 30", "text: |", "  Horns", "  then strings", "end: 45"))
+        #expect(file.recordings?.first?.movements[0].notes?.first?.text == "Horns\nthen strings\n")
+    }
+
     /// The schema reads YAML 1.2: `no` is a word and `1:30` is text, not a number. The app reads them the same way.
     @Test func theAppReadsYAMLAsTheSchemaDoes() throws {
         let file = notesYAML("at: 30", "text: no")
@@ -246,10 +267,113 @@ struct BackupTests {
         #expect(try Backup.read(file.encoded()) == file)
     }
 
+    /// A person reads the backup as plain YAML: each setting in nested maps, each condition as a map, no list in a
+    /// list and no key with dots.
+    @Test func theBackupIsPlainNestedYAML() throws {
+        let beethoven = RecentSearch.Term(kind: .composer, name: "Ludwig van Beethoven")
+        let brahms = RecentSearch.Term(kind: .composer, name: "Johannes Brahms")
+        let symphony = RecentSearch.Term(kind: .genre, name: "Symphony")
+        var device = Self.device
+        device.recentSearches = [RecentSearch(text: "", conditions: [[beethoven, brahms], [symphony]])]
+        var row = LibraryRowSetup(kind: .recordings, id: "row-1")
+        row.conditions = [[symphony]]
+        device.library = LibrarySetup(rows: [row])
+        let settings = BackupSettings.keys.mapValues { kind -> JSONValue in
+            switch kind {
+            case .string: .string("album")
+            case .bool: .bool(true)
+            case .double: .double(0.5)
+            case .strings: .array([.string("download")])
+            case .json: .object(["rules": .array([])])
+            }
+        }
+        let file = Backup.device(
+            device, settings: settings, listener: Self.listener, describe: { Backup.Recording(key: $0, movements: []) },
+            exported: Self.exported, app: "0.30.0")
+
+        let text = try #require(String(data: file.encoded(), encoding: .utf8))
+        let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        #expect(!lines.contains { $0.hasPrefix("- -") })
+        #expect(!lines.contains { $0.wholeMatch(of: /[A-Za-z]+(\.[A-Za-z]+)+:.*/) != nil })
+        #expect(lines.contains("player:"))
+        #expect(lines.contains("closesMP3Gaps: true"))
+        #expect(lines.contains("tintStrength: 0.5"))
+        #expect(lines.contains("textFallback: album"))
+        #expect(lines.contains("classicalFilter:"))
+        #expect(lines.filter { $0 == "library:" }.count == 1)
+        #expect(lines.filter { $0 == "settings:" }.count == 1)
+        #expect(repeatedKeys(text) == [])
+        #expect(lines.filter { $0 == "- anyOf:" }.count == 3)
+        #expect(try Backup.read(file.encoded()) == file)
+    }
+
+    /// The map keys that repeat the key of the map that holds them, such as `rules:` under `rules:`.
+    private func repeatedKeys(_ yaml: String) -> [String] {
+        var open: [(indent: Int, key: String)] = []
+        var repeated: [String] = []
+        for line in yaml.split(separator: "\n") {
+            var rest = Substring(line)
+            var indent = 0
+            while let first = rest.first, first == " " || first == "-" {
+                indent += 1
+                rest = rest.dropFirst()
+            }
+            guard let match = rest.prefixMatch(of: /([A-Za-z0-9_]+):/) else { continue }
+            let key = String(match.1)
+            while let last = open.last, last.indent >= indent { open.removeLast() }
+            if open.last?.key == key { repeated.append(key) }
+            open.append((indent, key))
+        }
+        return repeated
+    }
+
+    /// Two earlier forms of the settings still read: the stored keys with dots (version 1), and those keys split
+    /// into maps, which doubled a level (`settings: settings:`, `rules: rules:`).
+    @Test func earlierFormsOfTheSettingsStillRead() throws {
+        let expected: [String: JSONValue] = [
+            Localization.fallbackKey: .string("Deutsch"), Library.filterKey: .object(["rules": .array([])]),
+            CoverWash.strengthKey: .int(2),
+        ]
+        let version1 = "  settings.textFallback: Deutsch\n  library.filter.rules:\n    rules: []\n"
+        let doubled =
+            "  settings:\n    textFallback: Deutsch\n" + "  library:\n    filter:\n      rules:\n        rules: []\n"
+        let current = "  textFallback: Deutsch\n  classicalFilter:\n    rules: []\n"
+        let forms = [
+            ("backup-valid-device-version-1", version1), ("backup-valid-device", doubled),
+            ("backup-valid-device", current),
+        ]
+        for (fixture, settings) in forms {
+            let text = try #require(String(data: BackupFixtures.data(fixture), encoding: .utf8))
+            let head = try #require(text.components(separatedBy: "\nsettings:\n").first)
+            let strength = fixture.hasSuffix("1") ? "  player.tintStrength: 2\n" : "  player:\n    tintStrength: 2\n"
+            let file = try Backup.read(Data((head + "\nsettings:\n" + settings + strength).utf8))
+            #expect(file.settings == expected, "\(settings)")
+        }
+    }
+
+    /// A backup of version 1 wrote each condition as a bare list of terms and each setting under its stored key with
+    /// dots. It still reads, and gives the same data as the file of the current version.
+    @Test func aVersion1BackupStillReads() throws {
+        let old = try Backup.read(BackupFixtures.data("backup-valid-device-version-1"))
+        let current = try Backup.read(BackupFixtures.data("backup-valid-device"))
+        #expect(old.version == 1 && current.version == 2)
+        #expect(old.recentSearches?.first?.conditions == [[.init(kind: .composer, name: "Ludwig van Beethoven")]])
+        #expect(old.library?.rows.first?.conditions == [[.init(kind: .genre, name: "Symphony")]])
+        #expect(old.settings?[CoverWash.strengthKey] == .int(2))
+        #expect(old.settings?[PlaybackSession.scrobblesKey] == .bool(false))
+        #expect(old.recentSearches == current.recentSearches)
+        #expect(old.library == current.library)
+        #expect(old.settings == current.settings)
+
+        var restored = DeviceStore.Data()
+        try old.restore(into: &restored, recordings: [])
+        #expect(restored.recentSearches == old.recentSearches)
+    }
+
     @Test func theFileNamesItsFormatVersionAndSchema() throws {
         let object = try json(backup().encoded())
         #expect(object["format"] as? String == "de.whnr.klassik.data")
-        #expect(object["version"] as? Int == 1)
+        #expect(object["version"] as? Int == 2)
         #expect(object["schema"] as? String == "https://github.com/whnr/klassik/blob/main/docs/backup/klassik-data.cue")
         #expect(object["exported"] as? String == "2026-11-18T11:06:40Z")
     }
@@ -343,6 +467,31 @@ struct BackupTests {
         data.notes[Self.symphony.key] = [retyped]
         #expect(try notesFile().importNotes(into: &data, recording: Self.here) == Backup.Report(skipped: 1))
         #expect(data.notes[Self.symphony.key] == [retyped])
+    }
+
+    /// The ID names the note. A file with other text or another time for a note of the device updates that note.
+    @Test func anImportWithChangedTextUpdatesTheNote() throws {
+        var data = DeviceStore.Data()
+        let other = ListeningNote(movement: 0, at: 1, text: "Start")
+        data.notes[Self.here.id] = [Self.horns, other]
+        var changed = Self.horns
+        changed.at = 62
+        changed.text = "Horns,\nthen the strings"
+        let file = try Backup.read(notesFile([changed]).encoded())
+
+        #expect(try file.importNotes(into: &data, recording: Self.here) == Backup.Report(updated: 1))
+        #expect(data.notes[Self.here.id] == [changed, other])
+        #expect(try file.importNotes(into: &data, recording: Self.here) == Backup.Report(skipped: 1))
+    }
+
+    @Test func aRestoreUpdatesANoteWithTheSameID() throws {
+        var data = DeviceStore.Data()
+        var older = Self.horns
+        older.text = "Horns, first draft"
+        data.notes[Self.here.id] = [older]
+        let report = try Backup.read(backup().encoded()).restore(into: &data, recordings: [Self.here])
+        #expect(report == Backup.Report(updated: 1))
+        #expect(data.notes[Self.here.id] == [Self.horns])
     }
 
     // MARK: Full restore

@@ -59,10 +59,10 @@
 }
 .lib-card.faces {
   text-align: center;
-  width: 88px;
+  width: 100px;
 }
 .lib-card.covers {
-  width: 112px;
+  width: 100px;
 }
 .lib-card.mixed {
   width: 100px;
@@ -71,11 +71,11 @@
   width: auto;
 }
 
-/* Up to xxxLarge a card keeps its width, so a strip shows about 3.6 faces or 2.9 covers. From AX1 the cards across
-   follow the text size category, as the grid of a list page does: a strip takes the face columns of that grid, two at
-   AX1 and AX2 and one from AX3, and adds 0.6 of the next card, so it still reads as scrollable. Covers and mixed
-   strips take the same count. The card width then follows from the width of the strip. Tiles take the same columns
-   without the peek. */
+/* Up to xxxLarge every card is 100 pt wide, faces, covers and mixed alike, so a strip shows about 3.6 cards. From AX1
+   the cards across follow the text size category, as the grid of a list page does: a strip takes the face columns of
+   that grid, two at AX1 and AX2 and one from AX3, and adds 0.6 of the next card, so it still reads as scrollable.
+   Covers and mixed strips take the same count. The card width then follows from the width of the strip. Tiles take
+   the same columns without the peek. */
 [data-type-size="AX1"] :is(.lib-strip, .lib-tiles),
 [data-type-size="AX2"] :is(.lib-strip, .lib-tiles) {
   --lib-across: 2;

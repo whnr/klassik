@@ -625,11 +625,11 @@ STRIPS = """() => [...document.querySelectorAll('.lib-strip, .lib-tiles')].map(s
 
 
 def check_library(context, base, failures):
-    """The Library strips keep their card widths up to xxxLarge. From AX1 strips and tiles take the face columns of the
-    list grid, and a strip adds a peek of the next card."""
+    """The Library strips keep one card width, 100 pt, up to xxxLarge. From AX1 strips and tiles take the face columns
+    of the list grid, and a strip adds a peek of the next card."""
     page = context.new_page()
     # Card width up to xxxLarge; from AX1 the cards across, for strips and tiles.
-    widths = {"faces": 88, "covers": 112, "mixed": 100}
+    widths = {"faces": 100, "covers": 100, "mixed": 100}
     across = {"large": None, "xxxLarge": None, "AX1": 2, "AX2": 2, "AX3": 1, "AX5": 1}
     # The Library has no German texts yet; the German run proves that the language does not change the counts.
     for lang in ("en", "de"):

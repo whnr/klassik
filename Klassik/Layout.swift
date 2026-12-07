@@ -625,10 +625,10 @@ enum Layout {
     static let libraryTileColumnGap = Space.m.points
     /// The width of a card with a round face. The picture is as wide as the card.
     /// css: library.css .lib-card.faces | width
-    static let libraryFaceCard: CGFloat = 88
+    static let libraryFaceCard: CGFloat = 100
     /// The width of a card with a cover.
     /// css: library.css .lib-card.covers | width
-    static let libraryCoverCard: CGFloat = 112
+    static let libraryCoverCard: CGFloat = 100
     /// The width of a card in a row that mixes faces and covers, such as Favourites.
     /// css: library.css .lib-card.mixed | width
     static let libraryMixedCard: CGFloat = 100

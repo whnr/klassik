@@ -149,6 +149,8 @@
     const { head, qualifier } = titleParts(row);
     return qualifier ? `${head}, ${qualifier}` : head;
   }
+  // The main part of the title, for a sheet heading. The settings under the heading name the filter and the sort.
+  const heading = (row) => titleParts(row).head;
 
   // ---------- The sample library as items ----------
   const today = () => new Date().toISOString().slice(0, 10);
@@ -662,6 +664,7 @@
     make,
     fromParam,
     title,
+    heading,
     items,
     render,
     mount,

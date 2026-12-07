@@ -116,6 +116,40 @@ struct ListeningNotesTests {
         #expect(draft.at == 10 && draft.end == nil)
     }
 
+    @Test func typedTextGoesIntoTheDraft() {
+        var draft = NoteDraft(row: 0, at: 10)
+        #expect(draft.typed("Horns") == false)
+        #expect(draft.text == "Horns")
+    }
+
+    @Test func returnAtTheEndSavesAndAddsNoLine() {
+        var draft = NoteDraft(row: 0, at: 10)
+        draft.text = "Horns"
+        #expect(draft.typed("Horns\n") == true)
+        #expect(draft.text == "Horns")
+    }
+
+    @Test func returnInsideTheTextSavesAndAddsNoLine() {
+        var draft = NoteDraft(row: 0, at: 10)
+        draft.text = "Horns enter"
+        #expect(draft.typed("Horns\n enter") == true)
+        #expect(draft.text == "Horns enter")
+    }
+
+    @Test func pastedLinesStayAndDoNotSave() {
+        var draft = NoteDraft(row: 0, at: 10)
+        draft.text = "Horns"
+        #expect(draft.typed("Horns\nOboe\nFlute") == false)
+        #expect(draft.text == "Horns\nOboe\nFlute")
+    }
+
+    @Test func aDeletionIsNoReturn() {
+        var draft = NoteDraft(row: 0, at: 10)
+        draft.text = "Horns\nOboe"
+        #expect(draft.typed("HornsOboe") == false)
+        #expect(draft.text == "HornsOboe")
+    }
+
     private func span(_ at: Double, _ end: Double) -> NoteDraft {
         var draft = NoteDraft(row: 0, at: at)
         draft.end(at: end)

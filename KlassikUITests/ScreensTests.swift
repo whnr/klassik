@@ -1230,6 +1230,10 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(single.waitUntilExists(timeout: 30), "Mendelssohn shows no single dated work")
         XCTAssertTrue(single.label.contains("Violin Concerto"), single.label)
         expectWorkActions(on: single, in: app, "02i-chronology-work-actions")
+        // A sideways swipe over the row scrubs the chart: the row shows no swipe actions.
+        single.swipeLeft()
+        XCTAssertFalse(
+            app.buttons["Play Next"].firstMatch.waitUntilExists(timeout: 2), "A single work shows swipe actions")
     }
 
     @MainActor
@@ -2285,9 +2289,11 @@ final class PlaybackScreens: ScreensTestCase {
         let barDrop = { position.frame.maxY - playing.frame.minY }
         let bare = barDrop()
         add.tap()
-        let field = app.textFields["note-field"]
+        let field = noteField(app)
         XCTAssertTrue(field.waitUntilExists(timeout: 10), "Add a note here opened no field")
         XCTAssertGreaterThan(field.frame.minY, position.frame.maxY, "The note field is not in the playing row")
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilExists(timeout: 10), "Add a note here opened no keyboard")
+        expectButtonsAboveKeyboard(app)
         // The field takes focus by itself; the tap makes the walk independent of keyboard timing.
         field.tap()
         dismissKeyboardTip(app)
@@ -2339,6 +2345,13 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(
             eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 3 },
             "The page shows \(app.buttons.matching(identifier: "note-text").count) of 3 notes")
+        // Two notes stand one note gap apart, the gap under the title of the work.
+        let texts = app.buttons.matching(identifier: "note-text").allElementsBoundByIndex.map(\.frame)
+            .sorted { $0.minY < $1.minY }
+        for (upper, lower) in zip(texts, texts.dropFirst()) {
+            XCTAssertEqual(
+                lower.minY - upper.maxY, Layout.noteGap, accuracy: 1, "Two notes are not one note gap apart")
+        }
         // Each lane above the first adds the pitch of one lane (Layout.noteDotTop).
         let pitch: CGFloat = 9
         XCTAssertEqual(barDrop(), bare + 2 * pitch, accuracy: 0.5, "The bar has no room for the third lane")
@@ -2389,7 +2402,7 @@ final class PlaybackScreens: ScreensTestCase {
         field.typeText("Half")
         reveal(app.buttons["note-text"].firstMatch, in: app).tap()
         XCTAssertEqual(
-            app.textFields.matching(identifier: "note-field").count, 1,
+            noteFields(app).count, 1,
             "A tap on a note in another row opened a second note")
         XCTAssertEqual(field.value as? String, "Half", "A tap on a note in another row replaced the open note")
         reveal(app.buttons["cancel-note"], in: app).tap()
@@ -2411,7 +2424,7 @@ final class PlaybackScreens: ScreensTestCase {
         openRecording(app)
         playPaused(app)
         openPlayer(app)
-        let field = app.textFields["note-field"]
+        let field = noteField(app)
         reveal(app.buttons["add-note"], in: app).tap()
         XCTAssertTrue(field.waitUntilExists(timeout: 10), "Add a note here opened no field")
         field.tap()
@@ -2428,14 +2441,27 @@ final class PlaybackScreens: ScreensTestCase {
         reveal(note, in: app).tap()
         XCTAssertTrue(field.waitUntilExists(timeout: 10), "A tap on the note opened no field")
         XCTAssertEqual(field.value as? String, "Theme")
+        // The keyboard opens with the note, without a tap on the field.
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilExists(timeout: 10), "Editing a note opened no keyboard")
         XCTAssertTrue(app.buttons["start-note"].exists, "The open note has no Start here")
         XCTAssertTrue(app.buttons["end-note"].exists, "The open note has no End here")
-        XCTAssertEqual(
-            app.buttons["start-note"].frame.midY, app.buttons["save-note"].frame.midY, accuracy: 2,
-            "Start here and Save are not in one row")
-        field.tap()
-        field.typeText(" in the violins")
-        reveal(app.buttons["save-note"], in: app).tap()
+        // The four buttons share one size and one baseline.
+        let save = app.buttons["save-note"]
+        for id in ["start-note", "end-note", "cancel-note"] {
+            XCTAssertEqual(
+                app.buttons[id].frame.midY, save.frame.midY, accuracy: 1, "\(id) and Save are not in one row")
+            XCTAssertEqual(
+                app.buttons[id].frame.height, save.frame.height, accuracy: 0.5, "\(id) and Save differ in size")
+        }
+        expectButtonsAboveKeyboard(app)
+        // The field grows with its lines, and the buttons stay above the keyboard.
+        let oneLine = field.frame.height
+        field.typeText(" in the violins, while the horns hold a long pedal under the whole of the passage")
+        XCTAssertTrue(
+            eventually(timeout: 5) { field.frame.height > oneLine * 1.5 }, "The field did not grow: \(field.frame)")
+        expectButtonsAboveKeyboard(app)
+        snap(app, "41g-note-long")
+        save.tap()
         XCTAssertTrue(field.waitUntilGone(timeout: 10), "Save left the note open")
         XCTAssertTrue(
             eventually(timeout: 5) { app.buttons["note-text"].firstMatch.label.contains("Theme in the violins") },
@@ -2500,7 +2526,7 @@ final class PlaybackScreens: ScreensTestCase {
         openRecording(app)
         playPaused(app)
         openPlayer(app)
-        let field = app.textFields["note-field"]
+        let field = noteField(app)
         let position = app.sliders["position"]
         let time = app.staticTexts["note-draft-time"]
         reveal(app.buttons["add-note"], in: app).tap()
@@ -4803,6 +4829,37 @@ class ScreensTestCase: XCTestCase {
                     dx: frame.minX - app.frame.minX + frame.width * offset.dx,
                     dy: frame.minY - app.frame.minY + frame.height * offset.dy)
             ).tap()
+    }
+
+    /// The fields of the open notes. A field that grows with its lines can be a text view.
+    @MainActor
+    func noteFields(_ app: XCUIApplication) -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == 'note-field' AND (elementType == %lu OR elementType == %lu)",
+                XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue))
+    }
+
+    @MainActor
+    func noteField(_ app: XCUIApplication) -> XCUIElement { noteFields(app).firstMatch }
+
+    /// The buttons of the open note sit on screen, on top of the keyboard, with no scroll by the walk.
+    @MainActor
+    func expectButtonsAboveKeyboard(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let keyboard = app.keyboards.firstMatch
+        let save = app.buttons["save-note"]
+        // The keyboard element leaves out its suggestion bar, so only a hit test shows that nothing covers Save.
+        let above = {
+            save.exists && !save.frame.isEmpty && save.frame.minY >= app.frame.minY
+                && save.frame.maxY <= keyboard.frame.minY && save.isHittable
+        }
+        // The keyboard grows after it shows, for its suggestion bar. Save must stay above it once both are still.
+        XCTAssertTrue(eventually(timeout: 5, above), "Save never showed above the keyboard", file: file, line: line)
+        _ = waitUntilStill(keyboard)
+        _ = waitUntilStill(save)
+        XCTAssertTrue(
+            above(), "Save is not above the keyboard: \(save.frame), keyboard \(keyboard.frame)", file: file,
+            line: line)
     }
 
     /// The first keyboard of a new simulator shows the system tip on sliding to type over the lower half of the

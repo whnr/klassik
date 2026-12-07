@@ -25,6 +25,8 @@ It checks the Albums and Recordings lists in English and German: one flat list f
 each sort with missing dates last, facts without a gap, lead performer and year of each album, the grid columns of each
 text size category, the empty states, the Library ways in, the album or recording page behind a line, and Favourites
 reached from a sorted cover page.
+It checks the Library strips and tiles in English and German: card widths up to xxxLarge, cards across and the peek
+from AX1, and names that stay in their card.
 It checks Chronology: playing tint during scrubbing, picked dots at focus size, layers, and rows without swipe actions.
 It cannot judge looks or Safari.
 """
@@ -42,6 +44,8 @@ PAGES = (
     "index.html",
     "library.html",
     "library.html?rows=all",
+    "library.html?rows=all&size=AX1",
+    "library.html?rows=all&size=AX5",
     "library.html?edit=1",
     "library.html?edit=row",
     "library.html?edit=empty",
@@ -600,6 +604,69 @@ def check_notes(context, base, failures):
     page.close()
 
 
+# Each strip: its look, the cards that show and the card widths. A card counts by the part of it inside the strip.
+STRIPS = """() => [...document.querySelectorAll('.lib-strip, .lib-tiles')].map(strip => {
+    const style = getComputedStyle(strip);
+    const box = strip.getBoundingClientRect();
+    const left = box.left + parseFloat(style.paddingLeft);
+    const right = box.left + strip.clientWidth - parseFloat(style.paddingRight);
+    const cards = [...strip.querySelectorAll('.lib-card')].map(c => c.getBoundingClientRect());
+    return {
+        tiles: strip.classList.contains('lib-tiles'),
+        look: ['faces', 'covers', 'mixed'].find(k => strip.classList.contains(k)) || 'tiles',
+        shown: cards.reduce((n, c) => n + Math.max(0, Math.min(c.right, right) - Math.max(c.left, left)) / c.width, 0),
+        columns: new Set(cards.map(c => Math.round(c.left))).size,
+        widths: [...new Set(cards.map(c => Math.round(c.width)))],
+        wide: [...strip.querySelectorAll('.lib-name')]
+            .filter(e => e.scrollWidth > e.clientWidth + 1)
+            .map(e => e.textContent),
+    };
+})"""
+
+
+def check_library(context, base, failures):
+    """The Library strips keep their card widths up to xxxLarge. From AX1 strips and tiles take the face columns of the
+    list grid, and a strip adds a peek of the next card."""
+    page = context.new_page()
+    # Card width up to xxxLarge; from AX1 the cards across, for strips and tiles.
+    widths = {"faces": 88, "covers": 112, "mixed": 100}
+    across = {"large": None, "xxxLarge": None, "AX1": 2, "AX2": 2, "AX3": 1, "AX5": 1}
+    # The Library has no German texts yet; the German run proves that the language does not change the counts.
+    for lang in ("en", "de"):
+        for size, count in across.items():
+            where = f"library {lang} {size}"
+            page.goto(f"{base}library.html?size={size}&lang={lang}", wait_until="load")
+            page.evaluate("""() => Library.keep([
+                Library.make('composers', { id: 'c' }),
+                Library.make('albums', { id: 'a' }),
+                Library.make('favourites', { id: 'f' }),
+                Library.make('albums', { id: 't', form: 'tiles' }),
+            ])""")
+            page.reload(wait_until="load")
+            page.wait_for_selector(".lib-card")
+            page.wait_for_timeout(300)
+            strips = page.evaluate(STRIPS)
+            looks = {strip["look"] for strip in strips}
+            if looks != {"faces", "covers", "mixed", "tiles"}:
+                failures.append(f"{where}: a strip of faces, of covers, of both and tiles expected: {looks}")
+            for strip in strips:
+                if strip["tiles"]:
+                    if strip["columns"] != (count or 3):
+                        failures.append(f"{where}: {count or 3} tiles across expected, {strip['columns']} shown")
+                    continue
+                fixed = [widths[strip["look"]]] if count is None else strip["widths"][:1]
+                if strip["widths"] != fixed:
+                    failures.append(f"{where}: {strip['look']} cards of one width expected: {strip['widths']}")
+                if count is not None and abs(strip["shown"] - (count + 0.6)) > 0.05:
+                    failures.append(
+                        f"{where}: {strip['look']} strip shows {strip['shown']:.2f} cards, {count + 0.6} expected"
+                    )
+                if strip["wide"]:
+                    failures.append(f"{where}: a name leaves its card: {strip['wide'][:3]}")
+    page.evaluate("() => Library.keep(null)")
+    page.close()
+
+
 def check_favourites(context, base, failures):
     """The sentence counts only types with results. A hairline separates works, from their text to their right edge."""
     views = (
@@ -1088,6 +1155,9 @@ def main(argv):
         )
         # Each extra check belongs to the page it opens.
         names = {page.split("?")[0] for page in pages}
+        if "library.html" in names:
+            print("library strips", flush=True)
+            check_library(context, base, failures)
         if "chronology.html" in names:
             print("chronology", flush=True)
             check_chronology(context, base, failures)

@@ -1,7 +1,0 @@
-{
-  "sha": "0fd51184115ddcc8e05e0f80cf91935946f1adbf",
-  "branch": "claude2-sz-rs30.1.170.17",
-  "path": "claude2-sz-rs30.1.170.17",
-  "subject": "Fix titles outside their minimum height",
-  "ts": 1796635602
-}

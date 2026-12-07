@@ -1,7 +1,7 @@
 {
-  "sha": "0fd51184115ddcc8e05e0f80cf91935946f1adbf",
+  "sha": "803c582b106c1dd159d86f5d09be84f6eb8f7973",
   "branch": "claude2-sz-rs30.1.170.17",
   "path": "claude2-sz-rs30.1.170.17",
-  "subject": "Fix titles outside their minimum height",
-  "ts": 1796635602
+  "subject": "Merge main into the title wrap fix",
+  "ts": 1796645237
 }

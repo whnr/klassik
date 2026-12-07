@@ -15,6 +15,7 @@ Rules for coding agents in this repository.
 
 - SwiftUI system components: `List`, `Form`, `NavigationStack`, swipe actions, `Menu`. Style by hand only when no system component does the job.
 - The specimen (`design/specimen/`) is the only design source: its pages and their comments. Other files point to it and state no design rule.
+- Before you write code, read the specimen pages of each area that you change in full. Read the HTML, its JavaScript and CSS, every comment, and the shared parts that they use. Check the gestures and behaviour of your change against them. List the files that you read on the bead.
 - Layout numbers come from `Klassik/Layout.swift` and `Klassik/Tokens.swift`, never from a literal in a view.
 - iOS 27 or later, Swift 6, iPhone only.
 - OpenSubsonic standard fields only. No server-specific features.
@@ -84,6 +85,7 @@ CI, the UI walk and TestFlight: read docs/agents/ci.md before you push or touch 
 - Each later push that changes the UI updates the `## Screenshots` section, or adds a PR comment, with the new run and the head SHA.
 - The review reads `CODING_STANDARDS.md`.
 - The review compares the `screens` artifact of that run with the specimen pages and ADRs. A missing inline image is not a finding.
+- The review also reads the specimen source of each changed area, the same files as in [App rules](#app-rules). It checks the code and the gestures against that source. Each difference is a blocking Spec finding that cites the specimen file and line.
 - Report on the PR and on the bead. A bead comment alone is not enough.
 - Workers do not push to the `screenshots` branch.
 

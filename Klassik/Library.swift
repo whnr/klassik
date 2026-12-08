@@ -146,7 +146,7 @@ final class Library {
         isChecking = true
         defer { isChecking = false }
         guard let current = try? await client.changeMarker() else { return }
-        if current == known {
+        if SubsonicClient.isSameLibrary(known: known, current: current) {
             checkedAt = .now
         } else {
             await sync(with: client)

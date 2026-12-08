@@ -54,8 +54,6 @@
 }
 .list-page .conditions button {
   display: inline;
-  color: var(--color-tint);
-  text-decoration: underline;
 }
 /* Value lines of Genres and Roles: a subRole stands under Performers, indented, and its hairline starts at its
    text. The first subRole follows Performers without a hairline, so the group reads as one. */

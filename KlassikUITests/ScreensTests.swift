@@ -4214,8 +4214,8 @@ class ScreensTestCase: XCTestCase {
         tapVisible(menu, in: app)
         // A tap returns in well under a second. A tap that took XCTest's whole animation wait (60 s) met the
         // simulator stall: the first bar menu of a process never finishes its glass morph there, and the app is idle.
-        if Date().timeIntervalSince(started) > Self.menuStallSeconds {
-            menuOpenStalled = true
+        menuOpenStalled = Date().timeIntervalSince(started) > Self.menuStallSeconds
+        if menuOpenStalled {
             XCTContext.runActivity(named: "The open menu never settled: simulator stall, not a lost tap") { _ in }
         }
         let item = menuItem(app, title)

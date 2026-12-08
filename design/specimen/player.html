@@ -67,9 +67,6 @@
         width: 64px;
         height: 64px;
       }
-      .hero .roles a {
-        color: var(--color-tint);
-      }
       .hero .facts {
         margin-top: var(--space-inGroup);
       }
@@ -377,7 +374,7 @@
                     p.name,
                   )
                 : p.id
-                  ? el("a", { href: K.personHref(p.name, { back: item.title }) }, p.name)
+                  ? el("a", { class: "link", href: K.personHref(p.name, { back: item.title }) }, p.name)
                   : p.name,
           });
           if (roles) {

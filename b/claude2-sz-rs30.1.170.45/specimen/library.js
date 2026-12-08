@@ -402,13 +402,14 @@
       .slice(0, 2)
       .join("");
 
-  function face(x, width) {
+  // A card is up to a full strip wide from AX3, so the image is fetched at that width.
+  function face(x) {
     const url = M.people[x.name]?.picture?.url;
-    if (url) return el("img", { class: "lib-face", src: sized(url, 250), alt: "", loading: "lazy" });
-    return el("div", { class: "lib-face t-footnote", style: `font-size:${width / 3}px` }, initials(x.name));
+    if (url) return el("img", { class: "lib-face", src: sized(url, 500), alt: "", loading: "lazy" });
+    return el("div", { class: "lib-face t-footnote" }, initials(x.name));
   }
-  const picture = (x, width) =>
-    x.type === "composer" || x.type === "performer" ? face(x, width) : K.coverImage(x.album, "cover", 250);
+  const picture = (x) =>
+    x.type === "composer" || x.type === "performer" ? face(x) : K.coverImage(x.album, "cover", 500);
 
   // One shape per row: faces, covers or both. Faces are round and centred; covers are square.
   function shape(list) {
@@ -416,11 +417,10 @@
     return faces === list.length ? "faces" : faces ? "mixed" : "covers";
   }
   function card(x, look) {
-    const width = { faces: 88, mixed: 100, covers: 112 }[look];
     return el(
       "a",
       { class: `lib-card ${look}`, href: x.href },
-      el("div", { class: "lib-img" }, picture(x, width)),
+      el("div", { class: "lib-img" }, picture(x)),
       el(
         "div",
         { class: "lib-cap" },
@@ -510,7 +510,7 @@
     const body =
       row.form === "tiles"
         ? el("div", { class: "lib-tiles" }, ...list.map((x) => card(x, look)))
-        : el("div", { class: "lib-strip" }, ...list.map((x) => card(x, look)));
+        : el("div", { class: `lib-strip ${look}` }, ...list.map((x) => card(x, look)));
     return el("div", {}, head(row), body);
   }
   function links(row) {

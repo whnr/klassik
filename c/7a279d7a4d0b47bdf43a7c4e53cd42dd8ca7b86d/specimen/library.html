@@ -5,19 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Klassik specimen: Library</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=15e3343c6ea00cc3e9812ff7a60359791b5a6431" />
-    <link rel="stylesheet" href="specimen.css?v=15e3343c6ea00cc3e9812ff7a60359791b5a6431" />
-    <link rel="stylesheet" href="sheet.css?v=15e3343c6ea00cc3e9812ff7a60359791b5a6431" />
-    <link rel="stylesheet" href="filters.css?v=15e3343c6ea00cc3e9812ff7a60359791b5a6431" />
-    <link rel="stylesheet" href="library.css?v=15e3343c6ea00cc3e9812ff7a60359791b5a6431" />
-    <link rel="stylesheet" href="library-edit.css?v=15e3343c6ea00cc3e9812ff7a60359791b5a6431" />
-    <script src="specimen.js?v=15e3343c6ea00cc3e9812ff7a60359791b5a6431"></script>
-    <script src="sheet.js?v=15e3343c6ea00cc3e9812ff7a60359791b5a6431"></script>
-    <script src="filters.js?v=15e3343c6ea00cc3e9812ff7a60359791b5a6431"></script>
-    <link rel="stylesheet" href="sheet-settings.css?v=15e3343c6ea00cc3e9812ff7a60359791b5a6431" />
-    <script src="sheet-settings.js?v=15e3343c6ea00cc3e9812ff7a60359791b5a6431"></script>
-    <script src="library.js?v=15e3343c6ea00cc3e9812ff7a60359791b5a6431"></script>
-    <script src="library-edit.js?v=15e3343c6ea00cc3e9812ff7a60359791b5a6431"></script>
+    <link rel="stylesheet" href="../tokens.css?v=7a279d7a4d0b47bdf43a7c4e53cd42dd8ca7b86d" />
+    <link rel="stylesheet" href="specimen.css?v=7a279d7a4d0b47bdf43a7c4e53cd42dd8ca7b86d" />
+    <link rel="stylesheet" href="sheet.css?v=7a279d7a4d0b47bdf43a7c4e53cd42dd8ca7b86d" />
+    <link rel="stylesheet" href="filters.css?v=7a279d7a4d0b47bdf43a7c4e53cd42dd8ca7b86d" />
+    <link rel="stylesheet" href="library.css?v=7a279d7a4d0b47bdf43a7c4e53cd42dd8ca7b86d" />
+    <link rel="stylesheet" href="library-edit.css?v=7a279d7a4d0b47bdf43a7c4e53cd42dd8ca7b86d" />
+    <script src="specimen.js?v=7a279d7a4d0b47bdf43a7c4e53cd42dd8ca7b86d"></script>
+    <script src="sheet.js?v=7a279d7a4d0b47bdf43a7c4e53cd42dd8ca7b86d"></script>
+    <script src="filters.js?v=7a279d7a4d0b47bdf43a7c4e53cd42dd8ca7b86d"></script>
+    <link rel="stylesheet" href="sheet-settings.css?v=7a279d7a4d0b47bdf43a7c4e53cd42dd8ca7b86d" />
+    <script src="sheet-settings.js?v=7a279d7a4d0b47bdf43a7c4e53cd42dd8ca7b86d"></script>
+    <script src="library.js?v=7a279d7a4d0b47bdf43a7c4e53cd42dd8ca7b86d"></script>
+    <script src="library-edit.js?v=7a279d7a4d0b47bdf43a7c4e53cd42dd8ca7b86d"></script>
   </head>
   <body>
     <!--
@@ -25,9 +25,12 @@
   - Default rows: Daily pick, Composers, Favourites, the link list, Recently added, Recently heard.
   - A row with nothing to show hides. A card holds the full name in up to three lines, then one fact line, the same kind for the whole row.
   - A strip is as tall as its tallest card. Strips hold 6, 9 or 12 cards; tiles hold 3, 6 or 9.
+  - From AX1 the cards across follow the text size category, as the grid of a list page does, and a strip shows 0.6 of the next card.
   - The Daily pick is the only larger text in the app. A tap on its cover or title opens the item and plays nothing.
   - ?rows=all draws every row kind. ?rows=composers,performers,... draws the kinds named.
-  - Edit raises the sheet that sets up the rows. ?edit=1 opens it on load; ?edit=row opens the settings of the Composers row; ?edit=empty adds a row with nothing to show.
+  - Edit raises the sheet that sets up the rows. While the sheet is up, Edit keeps its place, selected; a tap on it closes the sheet.
+  - The settings of a row take the main part of the row title as their heading, without the filter.
+  - ?edit=1 opens the sheet on load; ?edit=row opens the settings of the Composers row; ?edit=empty adds a row with nothing to show.
   - The rows stay for the browser session, except with ?rows=. The Reset rows control of the specimen bar clears them.
 -->
     <script>
@@ -36,7 +39,11 @@
         await Library.load();
         const { nav, scroll } = K.page({ tab: "library", title: "Library" });
         const actions = nav.querySelector(".actions");
-        const editButton = el("button", { class: "t-body tint", onclick: () => openEdit() }, "Edit");
+        const editButton = el(
+          "button",
+          { class: "t-body tint", "aria-pressed": "false", onclick: () => openEdit() },
+          "Edit",
+        );
         actions.append(
           editButton,
           el("a", {
@@ -77,8 +84,12 @@
         const startEdit = K.params.get("edit");
         const tab = Library.mount(host, rows, { onSelect: (id) => edit?.select(id) });
         function openEdit(start = null) {
-          if (edit) return;
-          editButton.style.visibility = "hidden";
+          if (edit) {
+            edit.close();
+            return;
+          }
+          editButton.classList.add("on");
+          editButton.setAttribute("aria-pressed", "true");
           edit = LibraryEdit.open({
             rows,
             tab,
@@ -86,7 +97,8 @@
             onChange: named || startEdit === "empty" ? null : Library.keep,
             onClose: () => {
               edit = null;
-              editButton.style.visibility = "";
+              editButton.classList.remove("on");
+              editButton.setAttribute("aria-pressed", "false");
             },
           });
         }

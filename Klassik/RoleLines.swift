@@ -79,17 +79,16 @@ struct RoleLines: View {
     private func names(_ row: Roles.Line.Row, of line: Roles.Line) -> Text {
         let font = UIFont.systemFont(ofSize: size, weight: legibilityWeight == .bold ? .semibold : .regular)
         let linked = LinkedNames.text(
-            row.text, names: line.names, link: { link(line, $0) }, tint: tint, underline: contrast == .increased,
+            row.text, names: line.names, link: { link(line, $0) }, style: LinkStyle(tint: tint, contrast: contrast),
             soften: { Hyphenation.soften($0, locale: Localization.shared.locale, width: width, font: font) })
         return Text(linked).font(style.font(size: size))
     }
 }
 
-/// Names in a line of text, each name that has a page as a link. Increase Contrast underlines a link in its own
-/// colour.
+/// Names in a line of text, each name that has a page as a link in the one link style.
 enum LinkedNames {
     static func text(
-        _ text: String, names: [String], link: (String) -> Page?, tint: Color, underline: Bool,
+        _ text: String, names: [String], link: (String) -> Page?, style: LinkStyle,
         soften: (String) -> String = { $0 }
     ) -> AttributedString {
         var result = AttributedString()
@@ -97,13 +96,12 @@ enum LinkedNames {
         for name in names {
             guard let range = text[start...].range(of: name) else { continue }
             result += AttributedString(String(text[start..<range.lowerBound]))
-            var shown = AttributedString(soften(name))
+            let shown = AttributedString(soften(name))
             if let page = link(name), let url = PageLink.url(page) {
-                shown.link = url
-                shown.foregroundColor = tint
-                if underline { shown.underlineStyle = Text.LineStyle.single }
+                result += style.link(shown, to: url)
+            } else {
+                result += shown
             }
-            result += shown
             start = range.upperBound
         }
         result += AttributedString(String(text[start...]))

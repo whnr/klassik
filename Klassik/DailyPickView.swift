@@ -55,6 +55,7 @@ private struct PickSentence: UIViewRepresentable {
     let cover: CGSize
     let open: (Page) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -69,6 +70,7 @@ private struct PickSentence: UIViewRepresentable {
             if case .name(_, let page) = piece { page } else { nil }
         }
         context.coordinator.open = open
+        view.linkTextAttributes = LinkStyle.attributes(tint: PickTextView.tint, contrast: contrast)
         view.apply(pieces, cover: cover, typeSize: typeSize)
     }
 
@@ -115,12 +117,11 @@ final class PickTextView: UITextView {
         backgroundColor = .clear
         textContainerInset = .zero
         box.lineFragmentPadding = 0
-        linkTextAttributes = [.foregroundColor: Self.tint]
     }
 
     required init?(coder: NSCoder) { nil }
 
-    private static var tint: UIColor { UIColor(named: Palette.tint.rawValue) ?? .tintColor }
+    static var tint: UIColor { UIColor(named: Palette.tint.rawValue) ?? .tintColor }
 
     func apply(_ pieces: [LibraryPage.Piece], cover: CGSize, typeSize: DynamicTypeSize) {
         self.cover = cover
@@ -167,8 +168,8 @@ final class PickTextView: UITextView {
             ]
             if case .name = piece {
                 if index == title { attributes[.font] = italic ?? regular }
+                // The text view draws every link in its link style.
                 attributes[.link] = URL(string: "klassik-pick://\(position)")
-                attributes[.foregroundColor] = tint
                 position += 1
             }
             result.append(

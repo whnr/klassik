@@ -217,8 +217,7 @@ private struct GenreChips: View {
     @ScaledMetric(relativeTo: .subheadline) private var height = Layout.chipHeight
 }
 
-/// One credit line as in the specimen: the source, then its link in the tint.
-/// Increase Contrast underlines the link in its own colour.
+/// One credit line as in the specimen: the source, then its link in the one link style.
 struct CreditRow: View {
     @Environment(\.colorSchemeContrast) private var contrast
     let credit: PersonCredit
@@ -242,7 +241,7 @@ struct CreditRow: View {
     private func words(link: String?) -> Text {
         let lead = Text(credit.lead(linked: link != nil)).foregroundStyle(Palette.textPrimary.color)
         guard let link else { return lead }
-        let label = Text(link).foregroundStyle(Palette.tint.color).underline(contrast == .increased)
+        let label = Text(LinkStyle(contrast: contrast).link(AttributedString(link), to: nil))
         return Text("\(lead) \(label)")
     }
 }
@@ -610,8 +609,7 @@ struct PersonHero: View {
     }
 }
 
-/// The credit under the whole picture: author and licence, then "File page" in the tint.
-/// Increase Contrast underlines the link in its own colour.
+/// The credit under the whole picture: author and licence, then "File page" in the one link style.
 private struct PictureCredit: View {
     @Environment(\.colorSchemeContrast) private var contrast
     let credit: PersonCredit
@@ -624,10 +622,7 @@ private struct PictureCredit: View {
     /// Only the words "File page" are the link, as in the specimen; the author and licence are plain text.
     private var text: Text {
         guard let url = PersonFactsService.trusted(credit.url) else { return Text(credit.text) }
-        var file = AttributedString(L("File page"))
-        file.link = url
-        file.foregroundColor = Palette.tint.color
-        if contrast == .increased { file.underlineStyle = Text.LineStyle.single }
+        let file = LinkStyle(contrast: contrast).link(AttributedString(L("File page")), to: url)
         return Text(AttributedString("\(credit.source(linked: true)). ") + file)
     }
 

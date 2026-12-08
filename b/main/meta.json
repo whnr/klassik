@@ -1,7 +1,7 @@
 {
-  "sha": "db3e4949b86f3a1f2e785cb0f64fbdbc4634b9fc",
+  "sha": "ffc145fa142776a72298bfab69b9401a975afdf4",
   "branch": "main",
   "path": "main",
-  "subject": "Cap Chronology lanes and give works own rows (#377)",
-  "ts": 1796764344
+  "subject": "Show albums in the Recently heard specimen row (#376)",
+  "ts": 1796764374
 }

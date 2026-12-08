@@ -312,9 +312,26 @@ class RetryReportTests(unittest.TestCase):
         tests = case_tree("Failed", ["Expectation failed: failure == nil", CRASH])
         with tempfile.TemporaryDirectory() as directory:
             causes = screen_report.crash_causes(attachments(directory, AUDIO_RPC_STACK))
-        self.assertEqual(screen_report.assertion_failures(tests, causes), [])
+        self.assertEqual(screen_report.assertion_failures(tests, causes), ["KlassikTests/PlayTests/testPlay"])
+        self.assertIsNone(screen_report.retry_plan(tests, causes))
         (_, messages), *_ = screen_report.failed_cases(tests, causes)
         self.assertIsNone(screen_report.runner_error_reason(messages))
+
+    def test_crash_report_without_an_abort_frame_proves_nothing(self):
+        # A Swift trap or a watchdog kill: the crashed thread has no abort frame, or no thread is marked as crashed.
+        tests = case_tree("Failed", [CRASH], extra=("testOther", ["Test runner crashed: lost connection"]))
+        trap = (("libswiftCore.dylib", "_assertionFailure(_:_:file:line:flags:)"),) + APP_ABORT_STACK[2:]
+        with tempfile.TemporaryDirectory() as directory:
+            folder = attachments(directory, trap)
+            self.assertEqual(screen_report.crash_causes(folder), {})
+            report = json.loads((folder / "751D7689.ips").read_text().split("\n", 1)[1])
+            for thread in report["threads"]:
+                thread.pop("triggered", None)
+            (folder / "751D7689.ips").write_text("{}\n" + json.dumps(report))
+            causes = screen_report.crash_causes(folder)
+        self.assertEqual(causes, {})
+        self.assertEqual(screen_report.retry_plan(tests, causes), ["KlassikTests/PlayTests/testOther"])
+        self.assertEqual(screen_report.assertion_failures(tests, causes), ["KlassikTests/PlayTests/testPlay"])
 
     def test_unreadable_crash_report_proves_nothing(self):
         with tempfile.TemporaryDirectory() as directory:

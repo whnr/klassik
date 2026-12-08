@@ -411,13 +411,20 @@ def audio_deadlock(report):
     report, else None. An .ips report is a JSON header line, then the JSON report."""
     body = json.loads(report.split("\n", 1)[1])
     images = body["usedImages"]
-    thread = next(thread for thread in body["threads"] if thread.get("triggered"))
+    thread = next((thread for thread in body["threads"] if thread.get("triggered")), None)
+    if thread is None:
+        return None
     frames = [(images[frame["imageIndex"]].get("name", ""), frame.get("symbol", "")) for frame in thread["frames"]]
-    aborted = next(index for index, (_, symbol) in enumerate(frames) if symbol == "abort")
+    aborted = next((index for index, (_, symbol) in enumerate(frames) if symbol == "abort"), None)
+    if aborted is None or aborted + 1 >= len(frames):
+        return None
     image, caller = frames[aborted + 1]
     if not (image.startswith("AudioToolbox") and caller.startswith("_ReportRPCTimeout")):
         return None
-    call = next(symbol for _, symbol in frames[aborted + 1 :] if not symbol.startswith(("_ReportRPC", "_CheckRPC")))
+    call = next(
+        (symbol for _, symbol in frames[aborted + 1 :] if not symbol.startswith(("_ReportRPC", "_CheckRPC"))),
+        "an audio RPC",
+    )
     return f"{AUDIO_DEADLOCK}: {call} got no answer, so AudioToolbox aborted the app"
 
 
@@ -460,7 +467,8 @@ def failed_cases(tests, causes=None):
 
                 collect(node)
                 cause = causes.get(test_key(name))
-                if cause:
+                # A check failure next to the crash is a failed test, so the cause replaces only a lone crash.
+                if cause and messages and all(message.startswith("Crash: ") for message in messages):
                     messages = [cause if message.startswith("Crash: ") else message for message in messages]
                 found.append((f"{bundle}/{name}" if bundle else name, messages))
             return

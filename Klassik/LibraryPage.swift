@@ -282,11 +282,12 @@ struct LibraryPage {
         filteredItems(row, index: index, favourites: favourites, filters: filters ?? SearchFilters(index: index)).count
     }
 
+    /// The source items as the rows of the filter sheet, so that its terms count items as `matchingCount` does.
     static func filterPool(
         _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, filters: SearchFilters? = nil
     ) -> Search.Pool {
         (filters ?? SearchFilters(index: index)).pool(
-            recordings: Set(sourceItems(row, index: index, favourites: favourites).flatMap(\.recordings)))
+            rows: sourceItems(row, index: index, favourites: favourites).map(\.recordings))
     }
 
     private static func limit(of row: LibraryRowSetup) -> Int {

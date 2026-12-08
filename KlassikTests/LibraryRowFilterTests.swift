@@ -67,6 +67,22 @@ struct LibraryRowFilterTests {
         #expect(choices.map { $0.term.name } == ["Bach"])
     }
 
+    /// Three Dvořák recordings are one Composers card, so the Symphony term counts one item, as the sheet title does.
+    @Test func termsCountTheItemsThatATapLeaves() {
+        let index = SearchFiltersTests.index
+        let filters = SearchFilters(index: index)
+        let composers = LibraryRowSetup(kind: .composers)
+        let pool = LibraryPage.filterPool(composers, index: index, favourites: .init(), filters: filters)
+        let genres = filters.choices(in: .genres, conditions: [], pool: pool)
+        #expect(SearchFiltersTests.summary(genres) == ["Chamber 1", "Piano 1", "Symphony 1"])
+        for choice in genres {
+            var tapped = composers
+            tapped.conditions = RecentSearch.terms(of: [Search.Condition(terms: [choice.term])])
+            let count = LibraryPage.matchingCount(tapped, index: index, favourites: .init(), filters: filters)
+            #expect(count == choice.count)
+        }
+    }
+
     @Test func favouritesKeepTheirSourceWhenFiltered() {
         let index = index
         let favourite = index.composers.first { $0.name == "Bach" }!

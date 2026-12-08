@@ -37,7 +37,7 @@ extension Search {
         var terms: [Term]
     }
 
-    /// A term of the sheet, with what a tap on it does and the recordings that remain after the tap.
+    /// A term of the sheet, with what a tap on it does and the result rows that remain after the tap.
     struct Choice: Identifiable, Equatable, Sendable {
         enum Effect: Sendable {
             /// The first condition of the search.
@@ -63,16 +63,35 @@ extension Search {
         var matching: [String: Int] = [:]
     }
 
-    /// The recordings that a text found, through its works, people and albums. Without a text it holds every
-    /// recording.
+    /// The result rows of a page, each with its recordings. A row stays when one of its recordings passes; the
+    /// sheet counts rows, not recordings.
     struct Pool: Sendable {
+        /// The recordings of the rows. Nil holds every recording.
         fileprivate var members: Set<Int>?
+        /// The rows of each recording, by position.
+        fileprivate var rowsOf: [Int: [Int]] = [:]
+
+        init() {}
+
+        fileprivate init(rows: [[Int]], every: Bool = false) {
+            for (row, positions) in rows.enumerated() {
+                for position in positions { rowsOf[position, default: []].append(row) }
+            }
+            if !every { members = Set(rowsOf.keys) }
+        }
+
+        /// The rows that hold one of the recordings.
+        fileprivate func rows(of positions: some Sequence<Int>, adding to: Set<Int> = []) -> Set<Int> {
+            var rows = to
+            for position in positions { rows.formUnion(rowsOf[position] ?? []) }
+            return rows
+        }
     }
 }
 
 /// The conditions of a search over the work index. It knows the search terms of each
-/// recording, counts what a tap on a term leaves, and narrows the results of a text. It does no text matching of its
-/// own: the pool of a text comes from the results of `Search`.
+/// recording, counts the result rows that a tap on a term leaves, and narrows the results of a text. It does no text
+/// matching of its own: the pool of a text comes from the results of `Search`.
 struct SearchFilters: Sendable {
     /// Invalidates cached Library rows when the prepared index changes.
     let revision = UUID()
@@ -93,6 +112,8 @@ struct SearchFilters: Sendable {
     /// The tagged works by title, for conditions without a text.
     private var works: [WorkIndex.Work] = []
     private var albums: [WorkIndex.Album] = []
+    /// The rows of a search without a text: every tagged work and every album.
+    private var everyRow = Search.Pool()
 
     init(index: WorkIndex) {
         var positions: [String: Int] = [:]
@@ -148,21 +169,25 @@ struct SearchFilters: Sendable {
         works = index.composers.flatMap(\.works).filter(\.isTagged)
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         albums = index.albums
+        everyRow = Search.Pool(
+            rows: works.map { workRecordings[$0.id] ?? [] } + albums.map { albumRecordings[$0.id] ?? [] },
+            every: true)
     }
 
-    /// The recordings that a text found: those of its works, people and albums. Nil results stand for no text.
+    /// The rows of a search: the works, people and albums that its text found. Nil results stand for no text; the
+    /// rows are then those that `narrow` finds without a text.
     func pool(of results: Search.Results?) -> Search.Pool {
-        guard let results else { return Search.Pool() }
-        var members = Set<Int>()
-        for work in results.works { members.formUnion(workRecordings[work.id] ?? []) }
-        for person in results.people { members.formUnion(personRecordings[person.name] ?? []) }
-        for album in results.albums { members.formUnion(albumRecordings[album.id] ?? []) }
-        return Search.Pool(members: members)
+        guard let results else { return everyRow }
+        let rows =
+            results.works.map { workRecordings[$0.id] ?? [] } + results.people.map(recordings(of:))
+            + results.albums.map { albumRecordings[$0.id] ?? [] }
+        return Search.Pool(rows: rows)
     }
 
-    /// The row's source bounds the terms offered by the shared filter picker.
-    func pool(recordings: Set<String>) -> Search.Pool {
-        Search.Pool(members: Set(recordings.compactMap { recordingPositions[$0] }))
+    /// The rows of a page that lists its own items, each by the IDs of its recordings. They bound the terms of the
+    /// sheet and its counts.
+    func pool(rows: [[String]]) -> Search.Pool {
+        Search.Pool(rows: rows.map { $0.compactMap { recordingPositions[$0] } })
     }
 
     /// All conditions must pass on the same recording, including for a person or album card.
@@ -171,20 +196,21 @@ struct SearchFilters: Sendable {
         return Set(recordingPositions.compactMap { passing.contains($0.value) ? $0.key : nil })
     }
 
-    /// The recordings of the pool that pass every condition.
+    /// The rows of the pool that the conditions leave.
     func count(_ conditions: [Search.Condition], in pool: Search.Pool) -> Int {
-        remaining(conditions, in: pool).count
+        pool.rows(of: remaining(conditions, in: pool)).count
     }
 
     /// The terms of one scope that a tap can pick, with the effect of the tap. `joining` is the condition that the
     /// next term joins with "or"; without it a term starts a new condition. `narrowing` keeps the terms whose name
-    /// has a word that starts with each of its words. A term that would leave no recording does not show.
+    /// has a word that starts with each of its words. A term that would leave no row does not show.
     func choices(
         in scope: Search.Scope, conditions: [Search.Condition], joining: Int? = nil, narrowing: String = "",
         pool: Search.Pool
     ) -> [Search.Choice] {
         let joining = joining.flatMap { conditions.indices.contains($0) ? $0 : nil }
         let remain = remaining(conditions, in: pool)
+        let rows = pool.rows(of: remain)
         // In "or": the recordings that pass every other condition, and the open condition alone.
         let others = joining.map { open in
             remaining(conditions.enumerated().filter { $0.offset != open }.map(\.element), in: pool)
@@ -196,7 +222,7 @@ struct SearchFilters: Sendable {
             if !tokens.isEmpty, !Search.matches(tokens, Search.words(of: term.name)) { continue }
             // A term in use shows a check wherever it is used, and a tap on it removes it.
             if used.contains(term) {
-                choices.append(Search.Choice(term: term, effect: .check, count: remain.count))
+                choices.append(Search.Choice(term: term, effect: .check, count: rows.count))
                 continue
             }
             let posted = postings[term] ?? []
@@ -205,10 +231,10 @@ struct SearchFilters: Sendable {
                 let condition = conditions[open]
                 // Existing matches must not make an unrelated term available for "or".
                 guard posted.contains(where: { others.contains($0) }) else { continue }
-                let added = posted.count(where: { others.contains($0) && !passes($0, condition) })
-                choice = Search.Choice(term: term, effect: .or, count: remain.count + added)
+                let added = posted.filter { others.contains($0) && !passes($0, condition) }
+                choice = Search.Choice(term: term, effect: .or, count: pool.rows(of: added, adding: rows).count)
             } else {
-                let count = posted.count(where: { remain.contains($0) })
+                let count = pool.rows(of: posted.filter { remain.contains($0) }).count
                 choice = Search.Choice(term: term, effect: conditions.isEmpty ? .start : .and, count: count)
             }
             if choice.count > 0 || choice.effect == .check { choices.append(choice) }
@@ -241,6 +267,19 @@ struct SearchFilters: Sendable {
             (albumRecordings[$0.id] ?? []).contains { passing.contains($0) }
         }
         return filtered
+    }
+
+    /// The recordings that `person(_:passing:)` counts for the person: their works and their recordings in each role.
+    private func recordings(of person: Search.Person) -> [Int] {
+        var mine = Set<Int>()
+        for role in person.roles {
+            if role.countsWorks {
+                mine.formUnion((composerWorks[person.name] ?? []).joined())
+            } else {
+                mine.formUnion(personRoles[person.name]?[role.label] ?? [])
+            }
+        }
+        return mine.sorted()
     }
 
     /// A person with the counts of each role over the recordings that pass, the biggest first. Nil when none pass.

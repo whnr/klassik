@@ -56,6 +56,53 @@ def case_tree(result, messages, extra=None):
     return {"testNodes": [{"nodeType": "Test Plan", "name": "Klassik", "children": [bundle]}]}
 
 
+AUDIO_RPC_STACK = (
+    ("libsystem_kernel.dylib", "__pthread_kill"),
+    ("libsystem_c.dylib", "abort"),
+    ("AudioToolboxCore", "_ReportRPCTimeout(char const*, int)"),
+    ("AudioToolboxCore", "_CheckRPCError(char const*, int, int)"),
+    ("libEmbeddedSystemAUs.dylib", "AURemoteIO::Initialize()"),
+    ("AVFAudio", "-[AVAudioEngine mainMixerNode]"),
+    ("Klassik", "GaplessEngine.connect(_:generation:)"),
+)
+APP_ABORT_STACK = (
+    ("libsystem_kernel.dylib", "__pthread_kill"),
+    ("libsystem_c.dylib", "abort"),
+    ("Klassik", "GaplessEngine.connect(_:generation:)"),
+)
+CRASH = "Crash: Klassik at GaplessEngine.connect(_:generation:)"
+
+
+def attachments(directory, stack, test="PlayTests/testPlay()"):
+    """An `xcresulttool export attachments` folder with one crash report of `stack` for `test`, as the bundle of
+    run 48127614017 held it: a JSON header line, then the JSON report."""
+    folder = pathlib.Path(directory)
+    folder.mkdir(parents=True, exist_ok=True)
+    images = sorted({image for image, _ in stack})
+    report = {
+        "usedImages": [{"name": image} for image in images],
+        "threads": [
+            {"queue": "com.apple.audio.IOThread.client", "frames": [{"imageIndex": 0, "symbol": "mach_msg"}]},
+            {
+                "triggered": True,
+                "queue": "com.apple.main-thread",
+                "frames": [{"imageIndex": images.index(image), "symbol": symbol} for image, symbol in stack],
+            },
+        ],
+    }
+    (folder / "751D7689.ips").write_text(json.dumps({"app_name": "Klassik"}) + "\n" + json.dumps(report))
+    manifest = [
+        {
+            "testIdentifier": test,
+            "attachments": [
+                {"exportedFileName": "751D7689.ips", "suggestedHumanReadableName": "Crash Log 06.40.47 PM.ips"}
+            ],
+        }
+    ]
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    return folder
+
+
 def run(run_id, branch="main"):
     return {"id": run_id, "head_sha": "abcdef123456", "head_branch": branch}
 
@@ -151,7 +198,9 @@ class RetryReportTests(unittest.TestCase):
                 'if [ "$1" = xcresulttool ] && [ "$3" = test-results ]; then\n'
                 '  case "$*" in *-retry.xcresult*) cat "$TEST_JSON_RETRY" ;; *) cat "$TEST_JSON" ;; esac; exit 0; fi\n'
                 'if [ "$1" = xcresulttool ] && [ "$2" = export ]; then dest="${@: -1}"; mkdir -p "$dest"; '
-                'echo "[]" > "$dest/manifest.json"; exit 0; fi\n'
+                'echo "[]" > "$dest/manifest.json"\n'
+                '  case "$*" in *-retry.xcresult*) ;; '
+                '*) [ -z "$TEST_ATTACHMENTS" ] || cp "$TEST_ATTACHMENTS"/* "$dest" ;; esac; exit 0; fi\n'
                 'if [ "$1" = xcresulttool ]; then exit 0; fi\n'
                 'echo "${2:-$1}" >> "$TEST_COMMANDS"\n'
                 "exit 0\n"
@@ -188,6 +237,7 @@ class RetryReportTests(unittest.TestCase):
             "TEST_COMMANDS": str(temporary / "commands"),
             "TEST_JSON": str(temporary / "tests.json"),
             "TEST_JSON_RETRY": str(temporary / "retry.json"),
+            "TEST_ATTACHMENTS": "",
             "ENUMERATION": str(temporary / "enumeration.json"),
             "ENUMERATE_FAILS": "0" if expected is not None else "1",
             "ALWAYS_FAIL": "1" if always_fail else "0",
@@ -236,6 +286,74 @@ class RetryReportTests(unittest.TestCase):
         self.assertEqual(run.returncode, 65, run.stdout + run.stderr)
         self.assertEqual(sum(c.startswith("test-without-building") for c in commands), 1)
         self.assertIsNone(screen_report.retry_plan(tests))
+
+    def test_audio_service_deadlock_is_a_named_runner_error(self):
+        # Run 48127614017: AudioToolbox aborted the app because the simulator audio service gave no answer.
+        tests = case_tree("Failed", [CRASH])
+        with tempfile.TemporaryDirectory() as directory:
+            causes = screen_report.crash_causes(attachments(directory, AUDIO_RPC_STACK))
+        self.assertEqual(screen_report.retry_plan(tests, causes), ["KlassikTests/PlayTests/testPlay"])
+        self.assertEqual(screen_report.assertion_failures(tests, causes), [])
+        (_, messages), *_ = screen_report.failed_cases(tests, causes)
+        self.assertIn("AURemoteIO::Initialize()", messages[0])
+        self.assertIn("simulator audio service", screen_report.runner_error_reason(messages))
+
+    def test_app_crash_without_the_audio_rpc_timeout_stays_a_fault(self):
+        tests = case_tree("Failed", [CRASH])
+        self.assertIsNone(screen_report.retry_plan(tests, {}))
+        with tempfile.TemporaryDirectory() as directory:
+            causes = screen_report.crash_causes(attachments(directory, APP_ABORT_STACK))
+            self.assertEqual(causes, {})
+            other = screen_report.crash_causes(attachments(directory, AUDIO_RPC_STACK, "PlayTests/testOther()"))
+        self.assertIsNone(screen_report.retry_plan(tests, other))
+        self.assertEqual(screen_report.assertion_failures(tests, other), ["KlassikTests/PlayTests/testPlay"])
+
+    def test_check_failure_before_the_audio_deadlock_is_no_runner_error(self):
+        tests = case_tree("Failed", ["Expectation failed: failure == nil", CRASH])
+        with tempfile.TemporaryDirectory() as directory:
+            causes = screen_report.crash_causes(attachments(directory, AUDIO_RPC_STACK))
+        self.assertEqual(screen_report.assertion_failures(tests, causes), ["KlassikTests/PlayTests/testPlay"])
+        self.assertIsNone(screen_report.retry_plan(tests, causes))
+        (_, messages), *_ = screen_report.failed_cases(tests, causes)
+        self.assertIsNone(screen_report.runner_error_reason(messages))
+
+    def test_crash_report_without_an_abort_frame_proves_nothing(self):
+        # A Swift trap or a watchdog kill: the crashed thread has no abort frame, or no thread is marked as crashed.
+        tests = case_tree("Failed", [CRASH], extra=("testOther", ["Test runner crashed: lost connection"]))
+        trap = (("libswiftCore.dylib", "_assertionFailure(_:_:file:line:flags:)"),) + APP_ABORT_STACK[2:]
+        with tempfile.TemporaryDirectory() as directory:
+            folder = attachments(directory, trap)
+            self.assertEqual(screen_report.crash_causes(folder), {})
+            report = json.loads((folder / "751D7689.ips").read_text().split("\n", 1)[1])
+            for thread in report["threads"]:
+                thread.pop("triggered", None)
+            (folder / "751D7689.ips").write_text("{}\n" + json.dumps(report))
+            causes = screen_report.crash_causes(folder)
+        self.assertEqual(causes, {})
+        self.assertEqual(screen_report.retry_plan(tests, causes), ["KlassikTests/PlayTests/testOther"])
+        self.assertEqual(screen_report.assertion_failures(tests, causes), ["KlassikTests/PlayTests/testPlay"])
+
+    def test_unreadable_crash_report_proves_nothing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = attachments(directory, AUDIO_RPC_STACK)
+            (folder / "751D7689.ips").write_text("{ not json")
+            self.assertEqual(screen_report.crash_causes(folder), {})
+            self.assertEqual(screen_report.crash_causes(pathlib.Path(directory) / "missing"), {})
+
+    def test_audio_service_deadlock_is_retried_and_reported_as_a_runner_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = attachments(directory, AUDIO_RPC_STACK)
+            run, out, commands = self.run_screens(
+                case_tree("Failed", [CRASH]), extra_env={"TEST_ATTACHMENTS": str(folder)}
+            )
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        runs = [c for c in commands if c.startswith("test-without-building")]
+        self.assertEqual(len(runs), 2)
+        self.assertIn("-only-testing:KlassikTests/PlayTests/testPlay", runs[1])
+        report = (out / "unit-retries.txt").read_text()
+        self.assertIn("**Runner error, retried**", report)
+        self.assertIn("`KlassikTests/PlayTests/testPlay`: the simulator audio service", report)
+        self.assertIn("::notice::Runner error in unit", run.stdout)
 
     def test_runner_crash_that_fails_again_fails_the_run(self):
         tests = case_tree("Failed", ["Test runner crashed: lost connection to the test host"])

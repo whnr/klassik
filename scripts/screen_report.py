@@ -13,12 +13,15 @@ Usage:
         Prints the results of scripts/screens.sh as Markdown and writes <screens-dir>/missing.txt.
     python3 scripts/screen_report.py retries <raw-log>
         Prints failed test names, attempt counts, outcomes, and first failures before log formatting.
-    python3 scripts/screen_report.py retry-plan <tests.json>
+    python3 scripts/screen_report.py retry-plan <tests.json> [<attachments>]
         Reads `xcresulttool get test-results tests`. Prints the failed tests that the simulator or runner failed, one
         Target/Class/method per line, or ALL when the bundle holds no test. Prints nothing when nothing may be retried.
-        Any error exits 2.
-    python3 scripts/screen_report.py assertion-failures <tests.json>
+        Any error exits 2. <attachments> is the `xcresulttool export attachments` folder of the bundle: a crash report
+        there can name a crash a runner error.
+    python3 scripts/screen_report.py assertion-failures <tests.json> [<attachments>]
         Prints the failed tests that are not an infrastructure failure. Any error exits 2, so a caller fails closed.
+    python3 scripts/screen_report.py runner-errors <tests.json> [<attachments>]
+        Prints a Markdown line with the reason for each failed test that only a runner error in its crash report failed.
     python3 scripts/screen_report.py expected-tests <enumeration.json>
         Prints the tests of `xcodebuild -enumerate-tests` output, one Class/method per line.
     python3 scripts/screen_report.py unrun <expected.txt> <target> <tests.json>
@@ -354,13 +357,19 @@ INFRASTRUCTURE = re.compile(
     r"|test runner (?:hung|failed|exited|crashed)"
     r"|Application '[^']+' does not have a process ID"
     r"|CoreSimulator|simulator (?:device )?(?:failed|crashed|disconnected)|Mach error"
-    r"|(?:testmanagerd|XCTRunner) .*crashed",
+    r"|(?:testmanagerd|XCTRunner) .*crashed"
+    r"|Simulator audio service deadlock",
     re.IGNORECASE,
 )
 
+# The name of a crash that the simulator audio service causes. AudioToolbox aborts the app when the audio service
+# gives no answer to an RPC: the frame that calls abort is AudioToolbox's report of the RPC timeout, below the audio
+# call of the app. The app holds no part of the deadlock, so only the crash report can tell it from a fault of the app.
+AUDIO_DEADLOCK = "Simulator audio service deadlock"
 
-# Failures that count as a runner error, not a failed test: the simulator or runner broke while the app was idle, and
-# no check inside the app failed. Each has a reason for the report. Every pattern here must also match INFRASTRUCTURE,
+
+# Failures that count as a runner error, not a failed test: the simulator or runner broke, and no check inside the app
+# failed. Each has a reason for the report. Every pattern here must also match INFRASTRUCTURE,
 # so the failed test is retried. A failed check in the app never belongs here.
 RUNNER_ERRORS = (
     (re.compile(r"Failed to terminate \S+", re.IGNORECASE), "the simulator could not terminate the app"),
@@ -368,7 +377,55 @@ RUNNER_ERRORS = (
         re.compile(r"Application '[^']+' does not have a process ID", re.IGNORECASE),
         "the runner lost the app process, on a starved simulator",
     ),
+    (
+        re.compile(re.escape(AUDIO_DEADLOCK)),
+        "the simulator audio service gave no answer to an RPC, so AudioToolbox aborted the app",
+    ),
 )
+
+
+def crash_causes(raw):
+    """Class/method to a runner-error message for each test whose crash report shows a known runner error. `raw` is
+    the folder of `xcresulttool export attachments`. A missing or unreadable report proves nothing."""
+    causes = {}
+    try:
+        manifest = json.loads((pathlib.Path(raw) / "manifest.json").read_text())
+    except (OSError, ValueError):
+        return causes
+    for test in manifest:
+        for attachment in test.get("attachments", []):
+            name = attachment.get("exportedFileName", "")
+            if not name.endswith(".ips"):
+                continue
+            try:
+                cause = audio_deadlock(pathlib.Path(raw, name).read_text())
+            except (OSError, ValueError, LookupError, TypeError, AttributeError):
+                continue
+            if cause:
+                causes[test_key(test.get("testIdentifier", ""))] = cause
+    return causes
+
+
+def audio_deadlock(report):
+    """The runner-error message when the crashed thread of an .ips report aborted from AudioToolbox's RPC timeout
+    report, else None. An .ips report is a JSON header line, then the JSON report."""
+    body = json.loads(report.split("\n", 1)[1])
+    images = body["usedImages"]
+    thread = next((thread for thread in body["threads"] if thread.get("triggered")), None)
+    if thread is None:
+        return None
+    frames = [(images[frame["imageIndex"]].get("name", ""), frame.get("symbol", "")) for frame in thread["frames"]]
+    aborted = next((index for index, (_, symbol) in enumerate(frames) if symbol == "abort"), None)
+    if aborted is None or aborted + 1 >= len(frames):
+        return None
+    image, caller = frames[aborted + 1]
+    if not (image.startswith("AudioToolbox") and caller.startswith("_ReportRPCTimeout")):
+        return None
+    call = next(
+        (symbol for _, symbol in frames[aborted + 1 :] if not symbol.startswith(("_ReportRPC", "_CheckRPC"))),
+        "an audio RPC",
+    )
+    return f"{AUDIO_DEADLOCK}: {call} got no answer, so AudioToolbox aborted the app"
 
 
 def runner_error_reason(messages):
@@ -383,9 +440,11 @@ def runner_error_reason(messages):
     return reasons[0] if reasons else None
 
 
-def failed_cases(tests):
+def failed_cases(tests, causes=None):
     """The failed test cases of `xcresulttool get test-results tests` JSON: (identifier, messages) pairs, where the
-    identifier is Target/Class/method for -only-testing."""
+    identifier is Target/Class/method for -only-testing. `causes` from crash_causes replaces the crash message of a
+    test whose crash report names a runner error."""
+    causes = causes or {}
     found = []
 
     def walk(node, bundle):
@@ -407,6 +466,10 @@ def failed_cases(tests):
                         collect(grandchild)
 
                 collect(node)
+                cause = causes.get(test_key(name))
+                # A check failure next to the crash is a failed test, so the cause replaces only a lone crash.
+                if cause and messages and all(message.startswith("Crash: ") for message in messages):
+                    messages = [cause if message.startswith("Crash: ") else message for message in messages]
                 found.append((f"{bundle}/{name}" if bundle else name, messages))
             return
         for child in node.get("children", []):
@@ -429,15 +492,22 @@ def infrastructure_failure(messages):
     return any(INFRASTRUCTURE.search(message) for message in messages)
 
 
-def retry_plan(tests):
+def retry_plan(tests, causes=None):
     """The tests to run once more, or None when no failed test may be retried. ["ALL"] if the bundle holds no test."""
     if not has_cases(tests):
         return ["ALL"]
-    return [name for name, messages in failed_cases(tests) if infrastructure_failure(messages)] or None
+    return [name for name, messages in failed_cases(tests, causes) if infrastructure_failure(messages)] or None
 
 
-def assertion_failures(tests):
-    return [name for name, messages in failed_cases(tests) if not infrastructure_failure(messages)]
+def assertion_failures(tests, causes=None):
+    return [name for name, messages in failed_cases(tests, causes) if not infrastructure_failure(messages)]
+
+
+def runner_errors(tests, causes):
+    """A Markdown line with the reason for each failed test whose crash report names a runner error, when no other
+    failure message accompanies it. The log report names every other runner error."""
+    found = [(name, runner_error_reason(messages)) for name, messages in failed_cases(tests, causes)]
+    return [f"- `{name}`: {reason}" for name, reason in found if reason and test_key(name) in causes]
 
 
 def test_key(identifier):
@@ -647,7 +717,7 @@ def main(args):
         attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "1")
         print(retry_report(pathlib.Path(args[1]).read_text(), int(attempt) if attempt.isdigit() else 1))
         return
-    if command in ("retry-plan", "assertion-failures", "expected-tests", "unrun", "unfinished"):
+    if command in ("retry-plan", "assertion-failures", "runner-errors", "expected-tests", "unrun", "unfinished"):
         # Exit 0 whatever the answer, and 2 on any error: a traceback exits 1, which a caller could read as "none".
         try:
 
@@ -657,10 +727,15 @@ def main(args):
             def lines(path):
                 return pathlib.Path(path).read_text().split()
 
+            def causes():
+                return crash_causes(args[2]) if len(args) > 2 else {}
+
             if command == "retry-plan":
-                found = retry_plan(read(args[1])) or []
+                found = retry_plan(read(args[1]), causes()) or []
             elif command == "assertion-failures":
-                found = assertion_failures(read(args[1]))
+                found = assertion_failures(read(args[1]), causes())
+            elif command == "runner-errors":
+                found = runner_errors(read(args[1]), causes())
             elif command == "expected-tests":
                 found = enumerated_tests(read(args[1]))
                 if not found:

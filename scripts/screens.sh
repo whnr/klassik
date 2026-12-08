@@ -158,7 +158,13 @@ retry_tests() {
     # An unreadable bundle may hold finished tests; a rerun of the selection would repeat them.
     xcrun xcresulttool get test-results tests --path "$out/$bundle.xcresult" > "$out/$bundle-tests.json" 2> /dev/null ||
       { echo "$unplanned the result bundle is unreadable."; return 0; }
-    python3 scripts/screen_report.py retry-plan "$out/$bundle-tests.json" > "$plan" || { echo "$unplanned no plan."; return 0; }
+    # A crash report can prove that a crash of the app under test is a runner error. Without a report, a crash stays a
+    # fault of the app.
+    rm -rf "$out/crash-$bundle"
+    xcrun xcresulttool export attachments --path "$out/$bundle.xcresult" --output-path "$out/crash-$bundle" > /dev/null ||
+      echo "::warning::No attachments exported from $bundle.xcresult: a crash counts as a fault of the app."
+    python3 scripts/screen_report.py retry-plan "$out/$bundle-tests.json" "$out/crash-$bundle" > "$plan" ||
+      { echo "$unplanned no plan."; return 0; }
     # Tests after an early runner exit have no result at all; the retry runs them too.
     target=$(printf '%s\n' "$@" | sed -n 's/^-only-testing:\([^/]*\).*/\1/p' | sort -u)
     case "$target" in "" | *$'\n'*) echo "$unplanned the selection has no single test target."; return 0 ;; esac
@@ -191,10 +197,15 @@ retry_tests() {
   missing=$(python3 scripts/screen_report.py unfinished "$expected" "${reports[@]}") ||
     { echo "::error::The results of $bundle could not be checked."; return 0; }
   [ -z "$missing" ] || { echo "::error::No passed result after the retry in $bundle: $(echo $missing)"; return 0; }
-  failures=$(python3 scripts/screen_report.py assertion-failures "${reports[@]:0:1}") ||
+  failures=$(python3 scripts/screen_report.py assertion-failures "${reports[@]:0:1}" "$out/crash-$bundle") ||
     { echo "::error::The failures of $bundle could not be read."; return 0; }
   [ -z "$failures" ] || { echo "::error::Assertion failures in $bundle: $(echo $failures)"; return 0; }
   retry_status=0
+  # xcbeautify prints no failed line for a crashed Swift test, so the log report cannot name its runner error.
+  local named
+  named=$(python3 scripts/screen_report.py runner-errors "${reports[0]}" "$out/crash-$bundle") || named=""
+  [ -z "$named" ] || printf '\n**Runner error, retried** (not a failed test; the retry passed). %s\n%s\n' \
+    "A reviewer does not block on these:" "$named" > "$out/$bundle-runner-errors.md"
 }
 
 run_tests() {
@@ -208,6 +219,7 @@ run_tests() {
     status=$retry_status
   fi
   python3 scripts/screen_report.py retries "$out/$bundle.log" > "$out/$bundle-retries.txt" || return $?
+  [ ! -f "$out/$bundle-runner-errors.md" ] || cat "$out/$bundle-runner-errors.md" >> "$out/$bundle-retries.txt"
   cat "$out/$bundle-retries.txt"
   if grep -q '^\*\*Flaky' "$out/$bundle-retries.txt"; then
     echo "::warning::Flaky test in $bundle: it failed on a simulator or runner failure and passed on the retry. File a bead."

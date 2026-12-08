@@ -250,10 +250,12 @@ struct LibraryPage {
             items = index.performers.map(performerItem)
         case .works:
             items = index.composers.flatMap(\.works).map(workItem)
-        case .recordings, .heard:
+        case .recordings:
             items = index.composers.flatMap(\.works).flatMap { work in
                 work.recordings.map { recordingItem(work: work, recording: $0) }
             }
+        case .heard:
+            items = heardItems(index)
         case .albums:
             items = index.albums.map(albumItem)
         case .added:
@@ -383,6 +385,32 @@ struct LibraryPage {
                 picture: .cover(album.tracks.first), page: .album(album.id)),
             recordings: Array(Set(album.tracks.map { "\(WorkIndex.workKey($0))|\($0.albumKey)" })),
             added: added(of: album.recording), isHeard: heard.isHeard, lastHeard: heard.last)
+    }
+
+    /// Recently heard shows what the player shows: the album when the listener heard the album, else the recording.
+    /// An album of several recordings counts as heard when more than half of them were; its recordings then never
+    /// show alone. The server keeps no record of how a play began, so the plays decide.
+    private static func heardItems(_ index: WorkIndex) -> [Item] {
+        let recordings = index.composers.flatMap(\.works).flatMap { work in
+            work.recordings.map { (work: work, recording: $0) }
+        }
+        let byID = Dictionary(
+            recordings.map { ($0.recording.id, $0.recording) }, uniquingKeysWith: { first, _ in first })
+        var grouped = Set<String>()
+        var items: [Item] = []
+        for album in index.albums {
+            var item = albumItem(album)
+            let parts = item.recordings.compactMap { byID[$0] }
+            guard parts.count > 1, parts.filter(\.isHeard).count * 2 > parts.count else { continue }
+            let heard = heardState(of: parts)
+            item.isHeard = heard.isHeard
+            item.lastHeard = heard.last
+            grouped.formUnion(item.recordings)
+            items.append(item)
+        }
+        return items
+            + recordings.filter { !grouped.contains($0.recording.id) }
+            .map { recordingItem(work: $0.work, recording: $0.recording) }
     }
 
     /// An item is heard when one of its recordings is; its date is the newest play of those.

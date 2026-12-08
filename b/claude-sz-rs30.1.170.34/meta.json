@@ -1,7 +1,7 @@
 {
-  "sha": "346222c718a3bc34de01efa955567bb5ad99749b",
+  "sha": "32dfecddb1e78b5344db34613718378f0543e545",
   "branch": "claude-sz-rs30.1.170.34",
   "path": "claude-sz-rs30.1.170.34",
-  "subject": "Draw the edit sheet rows with system gestures",
-  "ts": 1796740930
+  "subject": "Restore always-visible reorder handles as a mock",
+  "ts": 1796766368
 }

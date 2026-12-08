@@ -50,6 +50,7 @@
 .lib-strip::-webkit-scrollbar {
   display: none;
 }
+
 .lib-tiles {
   display: grid;
   gap: 14px var(--space-m);
@@ -65,18 +66,33 @@
 }
 .lib-card.faces {
   text-align: center;
-  width: 88px;
 }
-.lib-card.covers {
-  width: 112px;
-}
-.lib-card.mixed {
+
+/* Every strip has one card width, whatever its shape: 100 pt up to xxxLarge, so a strip shows about 3.6 cards. From
+   AX1 the cards across follow the text size category, as the grid of a list page does: a strip takes the face columns
+   of that grid, two at AX1 and AX2 and one from AX3, and adds 0.6 of the next card inside the page insets, so it still
+   reads as scrollable. The card width then follows from the width of the strip. Tiles take the same columns without
+   the peek. */
+.lib-strip .lib-card {
   width: 100px;
 }
-.lib-tiles .lib-card {
-  width: auto;
+[data-type-size="AX1"] :is(.lib-strip, .lib-tiles),
+[data-type-size="AX2"] :is(.lib-strip, .lib-tiles) {
+  --lib-across: 2;
+}
+[data-type-size="AX3"] :is(.lib-strip, .lib-tiles),
+[data-type-size="AX4"] :is(.lib-strip, .lib-tiles),
+[data-type-size="AX5"] :is(.lib-strip, .lib-tiles) {
+  --lib-across: 1;
+}
+[data-type-size^="AX"] .lib-strip .lib-card {
+  width: calc((100% - var(--lib-across) * var(--space-m)) / (var(--lib-across) + 0.6));
+}
+[data-type-size^="AX"] .lib-tiles {
+  grid-template-columns: repeat(var(--lib-across), minmax(0, 1fr));
 }
 .lib-img {
+  container-type: inline-size;
   display: flex;
   justify-content: center;
 }
@@ -93,6 +109,10 @@
   object-fit: cover;
   object-position: 50% 20%;
   place-items: center;
+}
+/* Initials scale with the face, never with the text size. */
+div.lib-face {
+  font-size: 33cqi;
 }
 .lib-cap {
   margin-top: var(--space-s);

@@ -5,6 +5,10 @@
 window.LibraryEdit = (() => {
   const { el, ICON } = K;
 
+  // The reorder handle of a system List in edit mode (SF Symbol line.3.horizontal). It is always visible, so a line
+  // shows that it moves without a touch and hold.
+  const HANDLE =
+    '<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><path d="M1 1h16M1 6h16M1 11h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   // The previews of Add row. They draw the shape of a row, never real content.
   const dot = (cx, cy, r, o) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="currentColor" opacity="${o}"/>`;
   const bar = (x, y, w, o, h = 2.5) =>
@@ -73,27 +77,92 @@ window.LibraryEdit = (() => {
         "Add row",
       );
       const list = el("div", { class: "list" }, ...rows.map(line));
+      reorder(
+        list,
+        (ids) => {
+          rows.splice(0, rows.length, ...ids.map(byId));
+          changed();
+        },
+        (id) => {
+          // The selected row returns to the top, as on select. Without a selection the moved row comes into view.
+          if (sel) tab.select(sel, { scroll: true });
+          else tab.reveal(id);
+        },
+      );
       return [
         el("section", { class: "section" }, el("div", { class: "list" }, add)),
         el("section", { class: "section" }, list),
       ];
     }
 
-    // A line: title and subtitle. The app draws the system List gestures, which the specimen does not redraw:
-    // a swipe to the left shows the system Delete, and a touch and hold lifts the line to reorder it, with no handle.
+    // A line: title, subtitle and the reorder handle. The app uses a system List in edit mode with onMove.
+    // Delete is the system List delete; the specimen does not draw it.
     function line(row) {
       const empty = Library.empty(row);
       const front = el(
         "div",
-        { class: "le-front" + (sel === row.id ? " cur" : ""), onclick: () => select(row.id) },
+        {
+          class: "le-front" + (sel === row.id ? " cur" : ""),
+          onclick: (e) => {
+            if (!e.target.closest(".le-handle")) select(row.id);
+          },
+        },
         el(
           "div",
           { class: "le-main" },
           el("div", { class: "le-title t-body" }, Library.title(row)),
           el("div", { class: "le-sub t-footnote secondary" }, empty ? "Nothing to show yet" : Library.facts(row)),
         ),
+        grip(),
       );
       return el("div", { class: "le-line", "data-id": row.id }, front);
+    }
+    const grip = () => el("span", { class: "le-handle", "aria-label": "Reorder", role: "img", html: HANDLE });
+
+    // MOCK of the system List reorder. iOS draws the real one: a drag on the handle lifts the line with a shadow,
+    // and the other lines make room. This mock only swaps a line with its neighbour at half its height.
+    function reorder(container, onSwap, onDrop = null) {
+      container.addEventListener("pointerdown", (e) => {
+        const hold = e.target.closest(".le-handle");
+        if (!hold) return;
+        const node = hold.closest(".le-line");
+        e.preventDefault();
+        hold.setPointerCapture(e.pointerId);
+        let startY = e.clientY;
+        let dragged = false;
+        node.classList.add("moving");
+        const ids = () => [...container.querySelectorAll(".le-line")].map((n) => n.dataset.id);
+        const move = (ev) => {
+          let dy = ev.clientY - startY;
+          const prev = node.previousElementSibling;
+          const next = node.nextElementSibling;
+          if (next && dy > next.offsetHeight / 2) {
+            const size = next.offsetHeight;
+            next.after(node);
+            startY += size;
+            dy -= size;
+            dragged = true;
+            onSwap(ids());
+          } else if (prev && dy < -prev.offsetHeight / 2) {
+            const size = prev.offsetHeight;
+            prev.before(node);
+            startY -= size;
+            dy += size;
+            dragged = true;
+            onSwap(ids());
+          }
+          node.style.transform = `translateY(${dy}px)`;
+        };
+        const release = () => {
+          node.style.transform = "";
+          node.classList.remove("moving");
+          hold.removeEventListener("pointermove", move);
+          if (dragged) onDrop?.(node.dataset.id);
+        };
+        hold.addEventListener("pointermove", move);
+        hold.addEventListener("pointerup", release, { once: true });
+        hold.addEventListener("pointercancel", release, { once: true });
+      });
     }
 
     // ---------- Add row ----------
@@ -175,7 +244,7 @@ window.LibraryEdit = (() => {
       });
     }
 
-    // The links of a link list: check to show. A touch and hold lifts a link to reorder it, as in the app.
+    // The links of a link list: check to show, drag the handle to reorder.
     function linksBody(row) {
       const list = el("div", { class: "list" });
       const sync = () => {
@@ -201,12 +270,13 @@ window.LibraryEdit = (() => {
               },
               Library.LINKS[key],
             ),
+            grip(),
           ),
         );
       list.append(...row.order.map(entry));
       list.addEventListener("click", (e) => {
         const node = e.target.closest(".le-line");
-        if (!node) return;
+        if (!node || e.target.closest(".le-handle")) return;
         const key = node.dataset.id;
         row.links = row.links.includes(key) ? row.links.filter((k) => k !== key) : [...row.links, key];
         const on = row.links.includes(key);
@@ -214,11 +284,15 @@ window.LibraryEdit = (() => {
         node.querySelector("[role=checkbox]").setAttribute("aria-checked", String(on));
         sync();
       });
+      reorder(list, (ids) => {
+        row.order = ids;
+        sync();
+      });
       return el(
         "section",
         { class: "section" },
         list,
-        el("p", { class: "section-foot t-footnote" }, "Check a link to show it. Touch and hold a link to reorder."),
+        el("p", { class: "section-foot t-footnote" }, "Check a link to show it. Drag the handle to reorder."),
       );
     }
 

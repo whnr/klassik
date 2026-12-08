@@ -149,38 +149,26 @@ struct PageMenu: Equatable, Sendable {
 /// The items of a page menu as system menu buttons, one section for each group.
 struct PageMenuItems: View {
     let menu: PageMenu
-    /// The notes file of the recording. Export Notes opens the share sheet with it.
-    var notes: DataFileExport?
     let run: (PageMenu.Action) -> Void
 
     var body: some View {
         ForEach(Array(menu.sections.enumerated()), id: \.offset) { _, items in
             Section {
                 ForEach(items) { item in
-                    Group {
-                        if item.action == .exportNotes, let notes {
-                            ShareLink(item: notes, preview: notes.preview) { label(item) }
-                        } else {
-                            Button(role: item.isDestructive ? .destructive : nil) {
-                                run(item.action)
-                            } label: {
-                                label(item)
-                            }
-                        }
+                    Button(role: item.isDestructive ? .destructive : nil) {
+                        run(item.action)
+                    } label: {
+                        // A system menu reads a plain label: the first text is the title, a second text the line
+                        // below it, the image the symbol. Inside a Label it drops the second text.
+                        Text(item.title)
+                        if let subtitle = item.subtitle { Text(subtitle) }
+                        Image(systemName: item.systemImage)
                     }
                     .disabled(item.isDisabled)
                     .accessibilityIdentifier(item.action.identifier)
                 }
             }
         }
-    }
-
-    /// A system menu reads a plain label: the first text is the title, a second text the line below it, the image the
-    /// symbol. Inside a Label it drops the second text.
-    @ViewBuilder private func label(_ item: PageMenu.Item) -> some View {
-        Text(item.title)
-        if let subtitle = item.subtitle { Text(subtitle) }
-        Image(systemName: item.systemImage)
     }
 }
 
@@ -240,8 +228,10 @@ struct PageMenuButton: View {
 
     var body: some View {
         Menu {
-            PageMenuItems(menu: target.menu(model, notes: notes), notes: notesFile) { action in
+            PageMenuItems(menu: target.menu(model, notes: notes)) { action in
                 switch action {
+                case .exportNotes:
+                    transfer.export(model.notesFile(of: target.item.recording, in: target.item.work))
                 case .importNotes: transfer.isImporting = true
                 default: target.run(action, model: model, navigator: navigator)
                 }
@@ -264,11 +254,5 @@ struct PageMenuButton: View {
             let report = try model.importNotes(data, to: target.item.recording, in: target.item.work)
             return DataFileTransfer.Notice(title: L("Notes Imported"), message: report.lines)
         }
-    }
-
-    private var notesFile: DataFileExport? {
-        guard notes else { return nil }
-        let (model, recording, work) = (model, target.item.recording, target.item.work)
-        return DataFileExport(title: L("Notes")) { model.notesFile(of: recording, in: work) }
     }
 }

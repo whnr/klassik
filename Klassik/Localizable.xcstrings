@@ -5661,6 +5661,16 @@
         }
       }
     },
+    "Export Failed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export fehlgeschlagen"
+          }
+        }
+      }
+    },
     "Notes": {
       "localizations": {
         "de": {

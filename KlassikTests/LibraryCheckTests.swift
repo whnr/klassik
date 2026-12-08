@@ -115,8 +115,9 @@ struct LibraryCheckTests {
 
     @Test func aFailedScanReadAfterAGoodSyncRunsNoSync() async throws {
         let library = try makeLibrary()
-        let host = "scanfail-\(UUID().uuidString.prefix(8)).test"
-        await library.sync(with: client("good-\(host)"))
+        let id = UUID().uuidString.prefix(8)
+        let host = "scanfail-\(id).test"
+        await library.sync(with: client("good-\(id).test"))
         let changedAt = try #require(library.syncedAt)
 
         await library.syncIfChanged(with: client(host))
@@ -127,8 +128,9 @@ struct LibraryCheckTests {
 
     @Test func aNewIndexDateRunsTheSyncWhenTheScanReadFails() async throws {
         let library = try makeLibrary()
-        let host = "changed-scanfail-\(UUID().uuidString.prefix(8)).test"
-        await library.sync(with: client("good-\(host)"))
+        let id = UUID().uuidString.prefix(8)
+        let host = "changed-scanfail-\(id).test"
+        await library.sync(with: client("good-\(id).test"))
 
         await library.syncIfChanged(with: client(host))
 
@@ -153,6 +155,11 @@ struct LibraryCheckTests {
         await library.syncIfChanged(with: client(host))
 
         #expect(CheckServerProtocol.songRequests(from: host) == 1)
+    }
+
+    @Test func aFailedScanReadMatchesAKnownScanDate() {
+        #expect(SubsonicClient.isSameLibrary(known: "1|2026-10-18T01:29:20Z", current: "1|?"))
+        #expect(!SubsonicClient.isSameLibrary(known: "1|2026-10-18T01:29:20Z", current: "2|?"))
     }
 
     @Test func aFailedCheckStaysQuiet() async throws {

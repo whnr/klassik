@@ -16,14 +16,9 @@
   }
 }
 
-/* A line of the list: title, subtitle and handle. A swipe to the left shows Delete under it.
-   The red is system chrome, as .destructive in specimen.css. */
+/* A line of the list: title and subtitle. Delete and reorder are system List gestures that the app draws. */
 .le-line {
   position: relative;
-  overflow: hidden;
-}
-[data-theme="dark"] .le-del {
-  background: #ff453a;
 }
 .le-line + .le-line::before {
   content: "";
@@ -43,13 +38,6 @@
   min-height: 58px;
   padding: var(--space-s) var(--space-s) var(--space-s) var(--space-l);
   background: var(--color-background-row);
-  touch-action: pan-y;
-  transition: transform 0.2s;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.le-front.drag {
-  transition: none;
 }
 .le-front.cur {
   background: color-mix(in srgb, var(--color-tint) 10%, var(--color-background-row));
@@ -63,43 +51,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.le-line.moving {
-  z-index: 5;
-  box-shadow: 0 8px 28px rgb(0 0 0 / 0.22);
-}
-.le-line.moving .le-front {
-  transition: none;
-}
-.le-handle {
-  display: grid;
-  place-items: center;
-  align-self: stretch;
-  width: var(--size-hitTarget);
-  color: var(--color-text-tertiary);
-  cursor: grab;
-  touch-action: none;
-}
-.le-del {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  display: grid;
-  place-items: center;
-  width: 88px;
-  background: #ff3b30;
-  opacity: 0;
-  transition: opacity 0s 0.2s;
-  color: #fff;
-  font-weight: 600;
-}
-.le-line.swiped .le-del {
-  opacity: 1;
-  transition: none;
-}
-.le-link {
-  touch-action: auto;
 }
 /* A row kind of Add row: a small preview and two lines. */
 .le-kind {

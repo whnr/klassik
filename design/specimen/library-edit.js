@@ -5,8 +5,6 @@
 window.LibraryEdit = (() => {
   const { el, ICON } = K;
 
-  const HANDLE =
-    '<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><path d="M1 1h16M1 6h16M1 11h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   // The previews of Add row. They draw the shape of a row, never real content.
   const dot = (cx, cy, r, o) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="currentColor" opacity="${o}"/>`;
   const bar = (x, y, w, o, h = 2.5) =>
@@ -75,159 +73,27 @@ window.LibraryEdit = (() => {
         "Add row",
       );
       const list = el("div", { class: "list" }, ...rows.map(line));
-      sortable(
-        list,
-        ".le-line",
-        (ids) => {
-          rows.splice(0, rows.length, ...ids.map(byId));
-          changed();
-        },
-        (id) => {
-          // The selected row returns to the top, as on select. Without a selection the moved row comes into view.
-          if (sel) tab.select(sel, { scroll: true });
-          else tab.reveal(id);
-        },
-      );
       return [
         el("section", { class: "section" }, el("div", { class: "list" }, add)),
         el("section", { class: "section" }, list),
       ];
     }
 
-    // A line: title, subtitle, drag handle. A swipe to the left shows Delete.
+    // A line: title and subtitle. The app draws the system List gestures, which the specimen does not redraw:
+    // a swipe to the left shows the system Delete, and a touch and hold lifts the line to reorder it, with no handle.
     function line(row) {
-      const W = 88;
       const empty = Library.empty(row);
-      const front = el("div", { class: "le-front" + (sel === row.id ? " cur" : "") });
-      const del = el(
-        "button",
-        { class: "le-del t-body", type: "button", tabindex: "-1", onclick: () => remove(row) },
-        "Delete",
-      );
-      const node = el("div", { class: "le-line", "data-id": row.id }, del, front);
-      front.append(
+      const front = el(
+        "div",
+        { class: "le-front" + (sel === row.id ? " cur" : ""), onclick: () => select(row.id) },
         el(
           "div",
           { class: "le-main" },
           el("div", { class: "le-title t-body" }, Library.title(row)),
           el("div", { class: "le-sub t-footnote secondary" }, empty ? "Nothing to show yet" : Library.facts(row)),
         ),
-        el("span", { class: "le-handle", "aria-label": "Reorder", role: "img", html: HANDLE }),
       );
-      let startX = null;
-      let startY = 0;
-      let base = 0;
-      let offset = 0;
-      let mode = null;
-      let moved = false;
-      let shown = false;
-      const set = (v, animate) => {
-        front.classList.toggle("drag", !animate);
-        front.style.transform = `translateX(${v}px)`;
-        node.classList.toggle("swiped", v < 0);
-        // A hidden Delete takes no focus.
-        del.tabIndex = v < 0 ? 0 : -1;
-        offset = v;
-      };
-      front.addEventListener("pointerdown", (e) => {
-        if (e.target.closest(".le-handle")) return;
-        for (const other of node.parentElement.querySelectorAll(".le-line")) if (other !== node) other._close?.();
-        startX = e.clientX;
-        startY = e.clientY;
-        base = shown ? -W : 0;
-        mode = null;
-        moved = false;
-      });
-      front.addEventListener("pointermove", (e) => {
-        if (startX == null) return;
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        if (!mode && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
-          mode = "h";
-          moved = true;
-          front.setPointerCapture(e.pointerId);
-        }
-        if (mode === "h") set(Math.max(-W, Math.min(0, base + dx)), false);
-      });
-      const end = () => {
-        if (startX == null) return;
-        startX = null;
-        if (mode === "h") {
-          shown = offset < -W / 2;
-          set(shown ? -W : 0, true);
-        }
-        mode = null;
-      };
-      front.addEventListener("pointerup", end);
-      front.addEventListener("pointercancel", end);
-      node._close = () => {
-        shown = false;
-        set(0, true);
-      };
-      front.addEventListener("click", (e) => {
-        if (e.target.closest(".le-handle")) return;
-        if (moved) {
-          moved = false;
-          return;
-        }
-        if (shown) return node._close();
-        select(row.id);
-      });
-      return node;
-    }
-    function remove(row) {
-      rows.splice(rows.indexOf(row), 1);
-      if (sel === row.id) {
-        sel = null;
-        tab.select(null);
-      }
-      changed();
-      show();
-    }
-
-    // Drag a handle: the list and the tab both follow the finger.
-    function sortable(container, item, onSwap, onDrop = null) {
-      container.addEventListener("pointerdown", (e) => {
-        const handle = e.target.closest(".le-handle");
-        if (!handle) return;
-        const node = handle.closest(item);
-        e.preventDefault();
-        handle.setPointerCapture(e.pointerId);
-        let startY = e.clientY;
-        let dragged = false;
-        node.classList.add("moving");
-        const ids = () => [...container.querySelectorAll(item)].map((n) => n.dataset.id);
-        const move = (ev) => {
-          let dy = ev.clientY - startY;
-          const prev = node.previousElementSibling;
-          const next = node.nextElementSibling;
-          if (next && dy > next.offsetHeight / 2) {
-            const size = next.offsetHeight;
-            next.after(node);
-            startY += size;
-            dy -= size;
-            dragged = true;
-            onSwap(ids());
-          } else if (prev && dy < -prev.offsetHeight / 2) {
-            const size = prev.offsetHeight;
-            prev.before(node);
-            startY -= size;
-            dy += size;
-            dragged = true;
-            onSwap(ids());
-          }
-          node.style.transform = `translateY(${dy}px)`;
-        };
-        const release = () => {
-          node.style.transform = "";
-          node.classList.remove("moving");
-          handle.removeEventListener("pointermove", move);
-          if (dragged) onDrop?.(node.dataset.id);
-        };
-        handle.addEventListener("pointermove", move);
-        handle.addEventListener("pointerup", release, { once: true });
-        handle.addEventListener("pointercancel", release, { once: true });
-      });
+      return el("div", { class: "le-line", "data-id": row.id }, front);
     }
 
     // ---------- Add row ----------
@@ -309,7 +175,7 @@ window.LibraryEdit = (() => {
       });
     }
 
-    // The links of a link list: check to show, drag to reorder.
+    // The links of a link list: check to show. A touch and hold lifts a link to reorder it, as in the app.
     function linksBody(row) {
       const list = el("div", { class: "list" });
       const sync = () => {
@@ -335,13 +201,12 @@ window.LibraryEdit = (() => {
               },
               Library.LINKS[key],
             ),
-            el("span", { class: "le-handle", "aria-label": "Reorder", role: "img", html: HANDLE }),
           ),
         );
       list.append(...row.order.map(entry));
       list.addEventListener("click", (e) => {
         const node = e.target.closest(".le-line");
-        if (!node || e.target.closest(".le-handle")) return;
+        if (!node) return;
         const key = node.dataset.id;
         row.links = row.links.includes(key) ? row.links.filter((k) => k !== key) : [...row.links, key];
         const on = row.links.includes(key);
@@ -349,15 +214,11 @@ window.LibraryEdit = (() => {
         node.querySelector("[role=checkbox]").setAttribute("aria-checked", String(on));
         sync();
       });
-      sortable(list, ".le-line", (ids) => {
-        row.order = ids;
-        sync();
-      });
       return el(
         "section",
         { class: "section" },
         list,
-        el("p", { class: "section-foot t-footnote" }, "Check a link to show it. Drag the handle to reorder."),
+        el("p", { class: "section-foot t-footnote" }, "Check a link to show it. Touch and hold a link to reorder."),
       );
     }
 

@@ -69,9 +69,78 @@ class NeedsBuildTests(unittest.TestCase):
                 pending |= set(re.findall(r"scripts/[\w.-]+", (ROOT / path).read_text())) - seen
         self.assertEqual(seen - set(build_plan.BUILD_FILES), set())
 
+    def test_every_design_file_that_the_unit_tests_read_needs_the_build(self):
+        names = {path.name for path in (ROOT / "design").glob("*.tokens.json")}
+        for source in (ROOT / "KlassikTests").rglob("*.swift"):
+            text = source.read_text()
+            if "#filePath" in text and '"design"' in text:
+                names |= set(re.findall(r'"([\w.-]+\.json)"', text))
+        names |= set(re.findall(r'"\$ref": "([\w.-]+)"', (ROOT / "design/klassik.resolver.json").read_text()))
+        self.assertIn("klassik.resolver.json", names)
+        for name in names:
+            self.assertTrue((ROOT / "design" / name).is_file(), name)
+            self.assertTrue(build_plan.needs_build([f"design/{name}"]), name)
+
     def test_every_build_file_exists(self):
         for path in build_plan.BUILD_FILES:
             self.assertTrue((ROOT / path).is_file(), path)
+
+
+def workflow_jobs():
+    text = (ROOT / ".github/workflows/test.yml").read_text()
+    jobs = re.split(r"^  ([a-z][a-z0-9-]*):$", text.split("\njobs:\n")[1], flags=re.M)
+    return dict(zip(jobs[1::2], jobs[2::2]))
+
+
+def job_needs(body):
+    return re.search(r"^    needs: \[(.*)\]$", body, flags=re.M).group(1).split(", ")
+
+
+class TestGateTests(unittest.TestCase):
+    """Runs the gate step of the test job with the results of a run that skipped its build."""
+
+    def setUp(self):
+        body = workflow_jobs()["test"]
+        step = body.split("      - name: Require plan, build, test and release launch jobs\n")[1]
+        env, script = step.split("        run: |\n")
+        # A folded value (>-) continues on the deeper lines below its key.
+        pairs = re.findall(r"^          ([A-Z_]+): (.*)\n((?:            .*\n)*)", env, flags=re.M)
+        self.env = {
+            key: " ".join(part.strip() for part in rest.splitlines()) if value == ">-" else value
+            for key, value, rest in pairs
+        }
+        self.script = "\n".join(line[10:] for line in script.split("\n\n  ")[0].splitlines())
+        self.needs = job_needs(body)
+        self.prerequisites = [job for job in job_needs(workflow_jobs()["build"]) if job != "plan"]
+
+    def gate(self, results, outputs):
+        def value(match):
+            job, kind, name = match.groups()
+            return results[job] if kind == "result" else outputs.get(name, "")
+
+        env = {
+            key: re.sub(r"\$\{\{ needs\.([\w-]+)\.(result|outputs\.(\w+)) \}\}", value, raw)
+            for key, raw in self.env.items()
+        }
+        return subprocess.run(["bash", "-e", "-c", self.script], env={**os.environ, **env}, capture_output=True)
+
+    def results(self, **failed):
+        results = {"plan": "success", "build": "skipped", "walk": "skipped", "release-launch": "skipped"}
+        return {**results, **{job: "success" for job in self.prerequisites}, **failed}
+
+    def test_the_gate_waits_for_every_build_prerequisite(self):
+        self.assertEqual(set(self.prerequisites) - set(self.needs), set())
+
+    def test_a_planned_skip_passes_when_every_prerequisite_passed(self):
+        self.assertEqual(self.gate(self.results(), {"build": "false", "release_launch": "false"}).returncode, 0)
+
+    def test_a_planned_skip_fails_when_a_prerequisite_failed(self):
+        for job in self.prerequisites:
+            run = self.gate(self.results(**{job: "failure"}), {"build": "false", "release_launch": "false"})
+            self.assertNotEqual(run.returncode, 0, job)
+
+    def test_an_unplanned_skip_fails(self):
+        self.assertNotEqual(self.gate(self.results(), {"build": "true", "release_launch": "false"}).returncode, 0)
 
 
 class PlanTests(unittest.TestCase):
@@ -102,6 +171,10 @@ class PlanTests(unittest.TestCase):
 
     def test_an_app_change_builds(self):
         head = self.commit("Klassik/App.swift")
+        self.assertEqual(build_plan.plan(self.base, head, cwd=self.repo), "true")
+
+    def test_a_tokens_only_change_builds(self):
+        head = self.commit("design/accent-plum.tokens.json")
         self.assertEqual(build_plan.plan(self.base, head, cwd=self.repo), "true")
 
     def test_a_release_or_a_requested_walk_builds(self):

@@ -8,6 +8,7 @@ Usage: python3 scripts/build_plan.py <base> <head> <ui> <release_launch>
 Prints `build=true` or `build=false`, and writes the same line to GITHUB_OUTPUT.
 """
 
+import fnmatch
 import os
 import sys
 
@@ -31,13 +32,20 @@ BUILD_FILES = (
     "scripts/simulator.sh",
     "scripts/start-simulator.sh",
 )
+# TokensTests reads the token files from the checkout at test time, so a token edit runs the unit tests.
+BUILD_PATTERNS = ("design/*.tokens.json", "design/klassik.resolver.json")
 ZERO = "0" * 40
 # ci_summary.py reads this line in the plan log: a run that prints it has no compiler output to compare.
 SKIPPED = "No file that the Klassik build reads changed, so build and unit tests do not run."
 
 
 def needs_build(paths):
-    return any(path.startswith(BUILD_PATHS) or path in BUILD_FILES for path in paths)
+    return any(
+        path.startswith(BUILD_PATHS)
+        or path in BUILD_FILES
+        or any(fnmatch.fnmatchcase(path, pattern) for pattern in BUILD_PATTERNS)
+        for path in paths
+    )
 
 
 def plan(base, head, ui="false", release_launch="false", cwd=None):

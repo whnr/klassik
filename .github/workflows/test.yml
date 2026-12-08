@@ -495,7 +495,7 @@ jobs:
 
   # Keep the public artifact and check names stable for comparisons and release checks.
   test:
-    needs: [plan, build, walk, release-launch]
+    needs: [plan, lint, layout, localization, library-setup, backup-schema, fixtures, build, walk, release-launch]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -576,10 +576,21 @@ jobs:
           COVERED: ${{ needs.plan.outputs.covered }}
           PLANNED_BUILD: ${{ needs.plan.outputs.build }}
           WANT_RELEASE: ${{ needs.plan.outputs.release_launch }}
+          # A failed prerequisite also skips the build, so a skipped build alone does not prove that they passed.
+          PREREQUISITES: >-
+            lint=${{ needs.lint.result }}
+            layout=${{ needs.layout.result }}
+            localization=${{ needs.localization.result }}
+            library-setup=${{ needs.library-setup.result }}
+            backup-schema=${{ needs.backup-schema.result }}
+            fixtures=${{ needs.fixtures.result }}
         run: |
           # Explicit ifs: `set -e` ignores a failed test inside `a || { b && c; }`, so that form passed after a failed build.
           fail() { echo "::error::$1"; exit 1; }
           [ "$PLAN" = success ] || fail "plan: $PLAN"
+          for job in $PREREQUISITES; do
+            if [ "${job#*=}" != success ]; then fail "${job%%=*}: ${job#*=}"; fi
+          done
           if [ "$BUILD" != success ] && { [ "$BUILD" != skipped ] || { [ -z "$COVERED" ] && [ "$PLANNED_BUILD" != false ]; }; }; then
             fail "build: $BUILD"
           fi

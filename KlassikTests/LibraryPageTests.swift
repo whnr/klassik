@@ -259,6 +259,38 @@ struct LibraryPageTests {
         #expect(try #require(page.sections.first?.cards).map(\.fact) == [.text("Lead 4"), .text("Lead U")])
     }
 
+    /// One album of `works` one-track works; work `n` was played on day `2n` of 2026-10 when `heard` holds `n`.
+    private static func albumSongs(works: Int, heard: Set<Int>) -> [Song] {
+        (1...works).map {
+            song(
+                "a\($0)", composer: "Album composer", work: "Album work \($0)", album: "Recital",
+                conductor: "Album lead", track: $0, playCount: heard.contains($0) ? 1 : nil,
+                played: heard.contains($0) ? "2026-10-\(String(format: "%02d", $0 * 2))T08:00:00Z" : nil)
+        }
+    }
+
+    @Test func recentlyHeardShowsAMostlyHeardAlbumAsOneAlbumCard() throws {
+        let songs = Self.albumSongs(works: 3, heard: [1, 3])
+        let others = Self.heardIndex([5, 7]).composers.flatMap(\.works).flatMap(\.recordings).flatMap(\.songs)
+        let index = WorkIndex(songs: songs + others)
+        let album = try #require(index.albums.first { $0.title == "Recital" })
+        let page = Self.page(rows: [row(.heard)], index: index)
+        let cards = try #require(page.sections.first?.cards)
+        // The album was last heard on day 6, between the recordings of days 7 and 5.
+        #expect(cards.map(\.name) == ["Heard work 7", "Recital", "Heard work 5"])
+        #expect(cards[1].page == .album(album.id))
+        #expect(cards[1].fact == .text("Album lead"))
+        #expect(LibraryPage.matchingCount(row(.heard), index: index, favourites: .init()) == 3)
+    }
+
+    @Test(arguments: [(3, Set([2])), (2, Set([1])), (4, Set([1, 4]))])
+    func recentlyHeardShowsTheHeardRecordingsOfAnAlbumHeardHalfOrLess(works: Int, heard: Set<Int>) throws {
+        let page = Self.page(rows: [row(.heard)], index: WorkIndex(songs: Self.albumSongs(works: works, heard: heard)))
+        let cards = try #require(page.sections.first?.cards)
+        #expect(Set(cards.map(\.name)) == Set(heard.map { "Album work \($0)" }))
+        #expect(!cards.contains { if case .album = $0.page { true } else { false } })
+    }
+
     @Test func recentlyHeardFollowsTheCountAndIsDefaultAndLast() throws {
         let page = Self.page(rows: [row(.heard) { $0.count = 6 }], index: Self.heardIndex(Array(1...9)))
         #expect(try #require(page.sections.first?.cards).count == 6)

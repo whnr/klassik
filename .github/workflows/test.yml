@@ -6,6 +6,8 @@ name: Test
 # The Release launch check runs on nightly and manual runs and on release pull requests. A main push does not run it:
 # the TestFlight gate takes the release PR head run, which proves it (scripts/green_test_gate.py).
 # A merge to main that adds nothing to its green PR head skips the build: TestFlight accepts that PR run.
+# A pull request that changes no file of the app build skips the macOS jobs (scripts/build_plan.py). Its run proves
+# no build, so its merge to main builds.
 # A failed walk test blocks the run in an area that the pull request requested: the head commit's [ui: ...] line, or
 # every area of a release title that walks everything. The plan job marks each walk group as required or not.
 # The nightly walk and manual walks report only.
@@ -53,6 +55,7 @@ jobs:
       release_launch: ${{ steps.plan.outputs.release_launch }}
       ui_required: ${{ steps.plan.outputs.ui_required }}
       covered: ${{ steps.covered.outputs.head }}
+      build: ${{ steps.build.outputs.build }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -91,6 +94,16 @@ jobs:
           fi
           python3 scripts/screen_report.py plan "$EVENT" "$INPUT" "$TITLE" "$GITHUB_REF" "$RUNNER_TEMP/project.yml" \
             < "$RUNNER_TEMP/messages" | tee -a "$GITHUB_OUTPUT"
+      # A pull request that changes no file of the app build starts no macOS runner. A release title or a requested
+      # walk always builds. Main pushes, nightly and manual runs build as before.
+      - id: build
+        name: Plan the app build of a pull request
+        if: github.event_name == 'pull_request'
+        env:
+          UI: ${{ steps.plan.outputs.ui }}
+          RELEASE: ${{ steps.plan.outputs.release_launch }}
+        # The checkout is the merge of the PR head into its base, so its first parent is the base.
+        run: python3 scripts/build_plan.py HEAD^1 HEAD "$UI" "$RELEASE"
 
   # Runs on Linux, because macOS runner time is expensive. The macOS job starts only on clean code.
   lint:
@@ -207,7 +220,7 @@ jobs:
   # The base needs the same full compile as the PR. Legacy main logs can omit cached source warnings.
   compiler-baseline:
     needs: plan
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && needs.plan.outputs.build != 'false'
     runs-on: xcode-27
     timeout-minutes: 40
     env:
@@ -249,7 +262,7 @@ jobs:
 
   build:
     needs: [plan, lint, layout, localization, library-setup, backup-schema, fixtures]
-    if: needs.plan.outputs.covered == ''
+    if: needs.plan.outputs.covered == '' && needs.plan.outputs.build != 'false'
     runs-on: xcode-27
     timeout-minutes: 40
     # The xcode-27 image holds the iOS 27 SDK. Its default Xcode 27.1 has one simulator on its own iOS;
@@ -482,7 +495,7 @@ jobs:
 
   # Keep the public artifact and check names stable for comparisons and release checks.
   test:
-    needs: [plan, build, walk, release-launch]
+    needs: [plan, lint, layout, localization, library-setup, backup-schema, fixtures, build, walk, release-launch]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -561,12 +574,26 @@ jobs:
           WALK: ${{ needs.walk.result }}
           RELEASE: ${{ needs.release-launch.result }}
           COVERED: ${{ needs.plan.outputs.covered }}
+          PLANNED_BUILD: ${{ needs.plan.outputs.build }}
           WANT_RELEASE: ${{ needs.plan.outputs.release_launch }}
+          # A failed prerequisite also skips the build, so a skipped build alone does not prove that they passed.
+          PREREQUISITES: >-
+            lint=${{ needs.lint.result }}
+            layout=${{ needs.layout.result }}
+            localization=${{ needs.localization.result }}
+            library-setup=${{ needs.library-setup.result }}
+            backup-schema=${{ needs.backup-schema.result }}
+            fixtures=${{ needs.fixtures.result }}
         run: |
           # Explicit ifs: `set -e` ignores a failed test inside `a || { b && c; }`, so that form passed after a failed build.
           fail() { echo "::error::$1"; exit 1; }
           [ "$PLAN" = success ] || fail "plan: $PLAN"
-          if [ "$BUILD" != success ] && { [ "$BUILD" != skipped ] || [ -z "$COVERED" ]; }; then fail "build: $BUILD"; fi
+          for job in $PREREQUISITES; do
+            if [ "${job#*=}" != success ]; then fail "${job%%=*}: ${job#*=}"; fi
+          done
+          if [ "$BUILD" != success ] && { [ "$BUILD" != skipped ] || { [ -z "$COVERED" ] && [ "$PLANNED_BUILD" != false ]; }; }; then
+            fail "build: $BUILD"
+          fi
           if [ "$WALK" != success ] && [ "$WALK" != skipped ]; then fail "walk: $WALK"; fi
           if [ "$RELEASE" != success ] && { [ "$RELEASE" != skipped ] || [ "$WANT_RELEASE" != false ]; }; then
             fail "release launch: $RELEASE"

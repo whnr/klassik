@@ -26,6 +26,8 @@ COMPILER = re.compile(r"^(.+?):(\d+(?::\d+)?): warning: (.+)")
 ERROR = re.compile(r"error:|##\[error\]|::error|Test .+ failed|Assertion|FAILED|^FAIL:|^ERROR:", re.I)
 SELF = "new-warnings-vs-main"
 COMPILER_BASELINE = "compiler-baseline"
+# scripts/build_plan.py prints this line when a pull request skips the app build. Its run has no compiler output.
+UNBUILT = "No file that the Klassik build reads changed, so build and unit tests do not run."
 # actions/cache reports a failed restore or save as a warning. It is GitHub infrastructure, not code.
 INFRASTRUCTURE = re.compile(r"^Failed to (?:restore|save): ")
 # scripts/screens.sh prints this error only when a required walk fails. GitHub raw logs show ::error:: as ##[error].
@@ -280,8 +282,16 @@ def baseline(client, workflow_id):
     return run, baseline_warnings(client, run, workflow_id)
 
 
+def unbuilt(jobs, logs):
+    """True if the plan skipped the app build of a pull request, so the run has no compiler output."""
+    compiling = [j for j in jobs if j["name"] in ("build", COMPILER_BASELINE)]
+    return any(UNBUILT in log for log in logs) and all(j["conclusion"] == "skipped" for j in compiling)
+
+
 def covered_run(client, run, workflow_id, jobs, logs):
     if any(j["conclusion"] not in ("success", "skipped") for j in jobs if SELF not in j["name"]):
+        return None
+    if unbuilt(jobs, logs):
         return None
     covered = None
     for log in logs:
@@ -390,6 +400,7 @@ def collect(client, run_id):
                 report["walk"].append({"area": job["name"], **record})
         except (subprocess.CalledProcessError, RuntimeError) as error:
             report["errors"].append(f"Cannot read job {job['name']}: {error}")
+    report["unbuilt"] = unbuilt(jobs, logs)
     try:
         if covered := covered_run(client, run_id, run.get("workflow_id"), jobs, logs):
             report["covered_run_id"] = covered
@@ -439,7 +450,12 @@ def main(path):
         run, report = collect(client, run_id)
         if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
             base_id, previous = baseline(client, run["workflow_id"])
-            if run.get("path") == ".github/workflows/test.yml" and "compiler_baseline" not in report:
+            # A pull request without an app build compiles nothing, so it needs no compiler baseline.
+            if (
+                run.get("path") == ".github/workflows/test.yml"
+                and "compiler_baseline" not in report
+                and not report.get("unbuilt")
+            ):
                 raise RuntimeError("The Test run has no fresh compiler baseline")
             if "compiler_baseline" in report:
                 # Cached main logs cannot describe all source diagnostics. Compare fresh builds for those files.

@@ -7,7 +7,8 @@ import Testing
     import FoundationNetworking
 #endif
 
-/// A server by host name: `changed` answers with a new change marker, `down` refuses every call.
+/// A server by host name: `changed` answers with a new change marker, `rescanned` with a new scan date, `down`
+/// refuses every call, and a host that contains `scanfail` times out on the scan status.
 private final class CheckServerProtocol: URLProtocol {
     private static let lock = NSLock()
     private nonisolated(unsafe) static var calls: [String: Int] = [:]
@@ -35,13 +36,18 @@ private final class CheckServerProtocol: URLProtocol {
             Self.lock.withLock { Self.markerCalls[host, default: 0] += 1 }
             if host.hasPrefix("slow") { Thread.sleep(forTimeInterval: 0.5) }
         }
+        if path == "getScanStatus", host.contains("scanfail") {
+            client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+            return
+        }
         if path == "search3" { Self.lock.withLock { Self.calls[host, default: 0] += 1 } }
         let body: String
         switch path {
         case "getIndexes":
             body = #""indexes":{"lastModified":\#(host.hasPrefix("changed") ? 2 : 1)}"#
         case "getScanStatus":
-            body = #""scanStatus":{"scanning":false,"lastScan":"2026-10-18T01:29:20Z"}"#
+            let day = host.hasPrefix("rescanned") ? 19 : 18
+            body = #""scanStatus":{"scanning":false,"lastScan":"2026-10-\#(day)T01:29:20Z"}"#
         default:
             body = #""searchResult3":{"song":[{"id":"a-1","title":"Movement 1","album":"a","albumId":"a"}]}"#
         }
@@ -105,6 +111,55 @@ struct LibraryCheckTests {
         #expect(try #require(library.syncedAt) > before)
         #expect(CheckServerProtocol.songRequests(from: host) == 1)
         #expect(library.unchangedCheck == nil)
+    }
+
+    @Test func aFailedScanReadAfterAGoodSyncRunsNoSync() async throws {
+        let library = try makeLibrary()
+        let id = UUID().uuidString.prefix(8)
+        let host = "scanfail-\(id).test"
+        await library.sync(with: client("good-\(id).test"))
+        let changedAt = try #require(library.syncedAt)
+
+        await library.syncIfChanged(with: client(host))
+
+        #expect(library.syncedAt == changedAt)
+        #expect(CheckServerProtocol.songRequests(from: host) == 0)
+    }
+
+    @Test func aNewIndexDateRunsTheSyncWhenTheScanReadFails() async throws {
+        let library = try makeLibrary()
+        let id = UUID().uuidString.prefix(8)
+        let host = "changed-scanfail-\(id).test"
+        await library.sync(with: client("good-\(id).test"))
+
+        await library.syncIfChanged(with: client(host))
+
+        #expect(CheckServerProtocol.songRequests(from: host) == 1)
+    }
+
+    @Test func aNewScanDateRunsTheSync() async throws {
+        let library = try makeLibrary()
+        let host = "rescanned-\(UUID().uuidString.prefix(8)).test"
+        await library.sync(with: client("good-\(host)"))
+
+        await library.syncIfChanged(with: client(host))
+
+        #expect(CheckServerProtocol.songRequests(from: host) == 1)
+    }
+
+    @Test func aSyncWithoutAScanDateSyncsAgainWhenTheScanDateArrives() async throws {
+        let library = try makeLibrary()
+        let host = "\(UUID().uuidString.prefix(8)).test"
+        await library.sync(with: client("scanfail-\(host)"))
+
+        await library.syncIfChanged(with: client(host))
+
+        #expect(CheckServerProtocol.songRequests(from: host) == 1)
+    }
+
+    @Test func aFailedScanReadMatchesAKnownScanDate() {
+        #expect(SubsonicClient.isSameLibrary(known: "1|2026-10-18T01:29:20Z", current: "1|?"))
+        #expect(!SubsonicClient.isSameLibrary(known: "1|2026-10-18T01:29:20Z", current: "2|?"))
     }
 
     @Test func aFailedCheckStaysQuiet() async throws {

@@ -249,12 +249,31 @@ struct SubsonicClient: Sendable {
     }
 
     /// Changes when the server scans new or changed files. The classic `getIndexes` date alone can miss a change
-    /// to an existing artist, so the scan date joins it where the server reports one.
+    /// to an existing artist, so the scan date joins it where the server reports one. A failed scan read gives
+    /// `unknownScan`, which `isSameLibrary` does not count as a change.
     func changeMarker() async throws -> String {
         let indexes = try await retried { try await get("getIndexes", timeout: Self.quickReadTimeout) }
             .indexes?.lastModified
-        let scan = try? await get("getScanStatus", timeout: Self.quickReadTimeout).scanStatus?.lastScan
-        return "\(indexes.map(String.init) ?? "-")|\(scan ?? "-")"
+        let scan: String
+        do {
+            scan = try await get("getScanStatus", timeout: Self.quickReadTimeout).scanStatus?.lastScan ?? "-"
+        } catch {
+            scan = Self.unknownScan
+        }
+        return "\(indexes.map(String.init) ?? "-")|\(scan)"
+    }
+
+    static let unknownScan = "?"
+
+    /// True when `current` shows no change since `known`. A slow server can fail the scan read inside the short
+    /// timeout; a full sync for that alone would load the whole library again, so only the index date counts then.
+    static func isSameLibrary(known: String, current: String) -> Bool {
+        let knownParts = known.split(separator: "|", omittingEmptySubsequences: false)
+        let currentParts = current.split(separator: "|", omittingEmptySubsequences: false)
+        guard knownParts.count == 2, currentParts.count == 2, currentParts[1] == unknownScan else {
+            return known == current
+        }
+        return knownParts[0] == currentParts[0]
     }
 
     var listeningDataKey: String {

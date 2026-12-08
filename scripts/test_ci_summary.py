@@ -466,6 +466,27 @@ class FreshBaselineTests(unittest.TestCase):
                 self.assertEqual(ci.main(path), 1)
             self.assertIn("The Test run has no fresh compiler baseline", json.loads(path.read_text())["errors"])
 
+    def test_unbuilt_pull_request_needs_no_compiler_baseline(self):
+        run = {"workflow_id": 1, "path": ".github/workflows/test.yml"}
+        report = {"jobs": [], "errors": [], "warnings": [], "warning_count": 0, "unbuilt": True}
+        previous = ci.warnings("Klassik/A.swift:1: warning: old")
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "summary.json"
+            with (
+                patch.dict(
+                    os.environ,
+                    GITHUB_REPOSITORY="whnr/klassik",
+                    GITHUB_RUN_ID="1",
+                    GITHUB_EVENT_NAME="pull_request",
+                    GITHUB_STEP_SUMMARY=os.devnull,
+                ),
+                patch.object(ci, "collect", return_value=(run, report)),
+                patch.object(ci, "baseline", return_value=(7, previous)),
+                patch("builtins.print"),
+            ):
+                self.assertEqual(ci.main(path), 0)
+            self.assertEqual(json.loads(path.read_text())["errors"], [])
+
     def test_full_reference_comparison_precedes_report_limit(self):
         warnings = [{"file": "A.swift", "message": f"unused {i}"} for i in range(60)]
         report = self.check_gate(warnings, warnings, 0)
@@ -646,6 +667,35 @@ class CollectionTests(unittest.TestCase):
         _, report = ci.collect(client, 7)
         self.assertEqual(report["warning_count"], 1)
         self.assertEqual(report["covered_run_id"], 6)
+
+    def unbuilt_collection(self, build):
+        client = Mock()
+        client.json.return_value = {"head_sha": "head", "run_attempt": 1, "workflow_id": 42}
+        client.pages.side_effect = [
+            [
+                {"id": 1, "name": "plan", "conclusion": "success"},
+                {"id": 2, "name": "compiler-baseline", "conclusion": "skipped"},
+                {"id": 3, "name": "build", "conclusion": build},
+            ],
+            [],
+        ]
+        client.log.return_value = f"2026-12-07T17:21:59Z {ci.UNBUILT}"
+        return client, ci.collect(client, 7)[1]
+
+    def test_pull_request_without_app_build_inherits_no_warnings(self):
+        client, report = self.unbuilt_collection("skipped")
+        self.assertTrue(report["unbuilt"])
+        self.assertEqual(report["errors"], [])
+        self.assertNotIn("covered_run_id", report)
+        client.json.assert_called_once()
+
+    def test_unbuilt_line_with_a_build_that_ran_still_needs_the_baseline(self):
+        self.assertFalse(self.unbuilt_collection("success")[1]["unbuilt"])
+
+    def test_unbuilt_line_matches_the_build_plan(self):
+        import build_plan
+
+        self.assertEqual(ci.UNBUILT, build_plan.SKIPPED)
 
     def test_fresh_base_warnings_do_not_pollute_current_warnings(self):
         client = Mock()

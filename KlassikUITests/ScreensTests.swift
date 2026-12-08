@@ -88,6 +88,41 @@ final class PlacesScreens: ScreensTestCase {
         }
     }
 
+    /// From AX1 a Library strip shows the face columns of the list grid, then part of the next card.
+    @MainActor
+    func testLibraryStripsAtAccessibilitySizes() throws {
+        for (size, across) in [
+            ("UICTContentSizeCategoryAccessibilityM", 2), ("UICTContentSizeCategoryAccessibilityXL", 1),
+        ] {
+            let app = try launchAndConnect(
+                openComposers: false, arguments: ["-UIPreferredContentSizeCategoryName", size])
+            let first = app.descendants(matching: .any).matching(identifier: "library-card").firstMatch
+            XCTAssertTrue(first.waitUntilExists(timeout: 10))
+            let top = reveal(first, in: app).frame.minY
+            // The first strip: every card at the height of its first card, in reading order. A card that the query
+            // finds twice counts once.
+            let frames = app.descendants(matching: .any).matching(identifier: "library-card").allElementsBoundByIndex
+                .map(\.frame).filter { abs($0.minY - top) < 1 }.sorted { $0.minX < $1.minX }
+            let strip = frames.reduce(into: [CGRect]()) { cards, frame in
+                if let last = cards.last, abs(last.minX - frame.minX) < 1 { return }
+                cards.append(frame)
+            }
+            XCTAssertGreaterThan(strip.count, across, "The strip has no card after its whole cards")
+            guard strip.count > across else { return }
+            let screen = app.frame
+            for card in strip.prefix(across) {
+                XCTAssertGreaterThanOrEqual(card.minX, screen.minX - 1, "\(size): a whole card starts off screen")
+                XCTAssertLessThanOrEqual(card.maxX, screen.maxX + 1, "\(size): a whole card ends off screen")
+            }
+            let next = strip[across]
+            XCTAssertGreaterThan(next.maxX, screen.maxX, "\(size): the next card shows whole")
+            XCTAssertGreaterThanOrEqual(
+                screen.maxX - next.minX, next.width * 0.6 - 1, "\(size): the next card shows less than 0.6")
+            if across == 2 { snap(app, "02u-library-strips-ax1") } else { snap(app, "02v-library-strips-ax3") }
+            app.terminate()
+        }
+    }
+
     @MainActor
     func testLibrary() throws {
         let app = try launchAndConnect(snapConnect: true, openComposers: false)
@@ -202,13 +237,19 @@ final class PlacesScreens: ScreensTestCase {
         // A long press lifts a line, as in any iOS list, and a drag puts it in another place.
         let first = lines.element(boundBy: 0)
         let before = first.label
-        // The system drop needs a slow drag that rests on its target.
-        first.press(
-            forDuration: 1, thenDragTo: lines.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 1)
-        // The drop animates before the list reports the new order.
-        let moved = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label != %@", before), object: lines.element(boundBy: 0))
-        XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 5), .completed, "The drag did not move the line")
+        // The system drop needs a slow drag that rests on its target. The first drag since the simulator booted can
+        // lift the line and then start no drag session; later drags start one, also in a new app process. That
+        // drag is lost, so a lost drag repeats; three lost drags fail the check.
+        var result = XCTWaiter.Result.timedOut
+        for _ in 0..<3 where result != .completed {
+            first.press(
+                forDuration: 1, thenDragTo: lines.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 1)
+            // The drop animates before the list reports the new order.
+            let moved = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "label != %@", before), object: lines.element(boundBy: 0))
+            result = XCTWaiter.wait(for: [moved], timeout: 5)
+        }
+        XCTAssertEqual(result, .completed, "The drag did not move the line")
         XCTAssertTrue(app.buttons["edit-add"].exists, "The drag opened the settings of the line")
 
         // The system swipe to the left shows Delete, and Delete removes the row from the tab.
@@ -3068,8 +3109,8 @@ final class PlaybackScreens: ScreensTestCase {
         closeMenu(app)
     }
 
-    /// Export Notes of the recording page opens the system dialog that saves the notes file. Import Notes opens the
-    /// one that picks a file.
+    /// Export Notes of the recording page opens the share sheet with the notes file. Import Notes opens the system
+    /// dialog that picks a file.
     @MainActor
     func testNotesFileDialogs() throws {
         let app = try launchAndConnect()
@@ -3793,7 +3834,7 @@ final class SettingsScreens: ScreensTestCase {
         XCTAssertTrue(app.navigationBars["Settings"].exists)
     }
 
-    /// Export Backup opens the system dialog that saves the backup file. Restore Backup opens the one that picks a
+    /// Export Backup opens the share sheet with the backup file. Restore Backup opens the system dialog that picks a
     /// file.
     @MainActor
     func testBackupDialogs() throws {
@@ -4226,10 +4267,40 @@ class ScreensTestCase: XCTestCase {
     func pageMenuItem(_ app: XCUIApplication, _ title: String) -> XCUIElement {
         let menu = app.buttons["page-menu"].firstMatch
         XCTAssertTrue(menu.waitUntilExists(timeout: 10), "The page has no menu")
+        let started = Date()
         tapVisible(menu, in: app)
+        // A tap returns in well under a second. A tap that took XCTest's whole animation wait (60 s) met the
+        // simulator stall: the first bar menu of a process never finishes its glass morph there, and the app is idle.
+        menuOpenStalled = Date().timeIntervalSince(started) > Self.menuStallSeconds
+        if menuOpenStalled {
+            XCTContext.runActivity(named: "The open menu never settled: simulator stall, not a lost tap") { _ in }
+        }
         let item = menuItem(app, title)
         _ = item.waitUntilExists(timeout: 3)
         return item
+    }
+
+    /// Opening a bar menu counts as stalled when its tap took longer than this.
+    static let menuStallSeconds: TimeInterval = 20
+
+    /// True while the menu that `pageMenuItem` opened met the simulator stall.
+    private var menuOpenStalled = false
+
+    /// Taps beside an open menu until `gone` holds. The close tap of a menu that stalled while it opened can only
+    /// unstick the presentation, so that menu gets one more tap, and the activity log names it. A menu that opened
+    /// without a stall must close with one tap: a lost tap there fails the check.
+    @MainActor
+    func tapToCloseMenu(at point: XCUICoordinate, until gone: () -> Bool, _ message: String) {
+        point.tap()
+        var closed = eventually(timeout: 5, gone)
+        if !closed, menuOpenStalled {
+            XCTContext.runActivity(named: "The tap after a stalled open only unstuck the menu: tap again") { _ in
+                point.tap()
+            }
+            closed = eventually(timeout: 5, gone)
+        }
+        menuOpenStalled = false
+        XCTAssertTrue(closed, message)
     }
 
     /// An item of an open menu. The line below the title can join the title in the label, as "Download, 1 MB".
@@ -4249,7 +4320,8 @@ class ScreensTestCase: XCTestCase {
         return favourite
     }
 
-    /// The Cancel button of a system file dialog, once the dialog has settled. The dialog runs in another process, so
+    /// The Cancel button of a system file dialog or the Close button of the share sheet, once the dialog has settled.
+    /// The dialog runs in another process, so
     /// the walk only looks at it and checks the app after it.
     @MainActor
     func systemDialogCancel(_ app: XCUIApplication) -> XCUIElement {
@@ -4280,10 +4352,9 @@ class ScreensTestCase: XCTestCase {
         let item = app.buttons.matching(
             NSPredicate(format: "label BEGINSWITH 'Download' OR label BEGINSWITH 'Remove Download'")
         ).firstMatch
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
-        XCTAssertTrue(
-            eventually(timeout: 5) { !item.exists && app.buttons["page-menu"].firstMatch.isHittable },
-            "The menu stays open")
+        tapToCloseMenu(
+            at: app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)),
+            until: { !item.exists && app.buttons["page-menu"].firstMatch.isHittable }, "The menu stays open")
     }
 
     /// Closes an open menu with a tap on the empty page below the rows. A tap at the side of the list reaches the
@@ -4295,10 +4366,10 @@ class ScreensTestCase: XCTestCase {
             return XCTFail("The menu item is not ready")
         }
         // The left page edge clears the menu and avoids the links below it.
-        app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: app.frame.width * 0.02, dy: item.frame.midY - app.frame.minY)).tap()
-        XCTAssertTrue(
-            eventually(timeout: 5) { !item.exists && app.buttons["page-menu"].firstMatch.isHittable },
+        let point = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.width * 0.02, dy: item.frame.midY - app.frame.minY))
+        tapToCloseMenu(
+            at: point, until: { !item.exists && app.buttons["page-menu"].firstMatch.isHittable },
             "The menu stays open")
     }
 

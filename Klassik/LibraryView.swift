@@ -58,7 +58,11 @@ struct LibraryView: View {
                 if editor == nil {
                     editButton
                 } else {
-                    editButton.buttonStyle(.borderedProminent)
+                    // A selected control takes the accent fill and its text colour, not the plain tint.
+                    editButton
+                        .buttonStyle(.borderedProminent)
+                        .tint(Palette.accentFill)
+                        .foregroundStyle(Palette.onAccent)
                 }
                 NavigationLink(value: Page.settings) {
                     Label("Settings", systemImage: "gearshape")
@@ -136,8 +140,17 @@ private struct LibrarySectionView: View {
     var isSelected = false
     /// Set while the edit sheet is up: a tap selects the row, and no card or title opens a page.
     var select: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var textSize
+    /// The width of the row, from screen edge to screen edge.
+    @State private var rowWidth: CGFloat = 0
 
     private var edges: EdgeInsets { Layout.edges(side: .standard, timeline: false) }
+
+    /// The width of a strip card. The strip width leaves out the page insets, so the next card shows up to the
+    /// screen edge.
+    private var cardWidth: CGFloat {
+        LibraryStrip.cardWidth(stripWidth: rowWidth - edges.leading - edges.trailing, textSize: textSize)
+    }
 
     var body: some View {
         content
@@ -172,7 +185,7 @@ private struct LibrarySectionView: View {
                 LazyVGrid(
                     columns: Array(
                         repeating: GridItem(.flexible(), spacing: Layout.libraryTileColumnGap, alignment: .top),
-                        count: Layout.libraryTileColumns),
+                        count: LibraryStrip.tileColumns(textSize: textSize)),
                     alignment: .leading, spacing: Layout.libraryTileRowGap
                 ) {
                     ForEach(section.cards) { LibraryCardView(card: $0, look: section.look, width: nil) }
@@ -185,7 +198,7 @@ private struct LibrarySectionView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: Layout.libraryStripGap) {
                         ForEach(section.cards) {
-                            LibraryCardView(card: $0, look: section.look, width: Self.width(of: section.look))
+                            LibraryCardView(card: $0, look: section.look, width: cardWidth)
                         }
                     }
                     .padding(.leading, edges.leading)
@@ -195,13 +208,10 @@ private struct LibrarySectionView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private static func width(of look: LibraryPage.Look) -> CGFloat {
-        switch look {
-        case .faces: Layout.libraryFaceCard
-        case .covers: Layout.libraryCoverCard
-        case .mixed: Layout.libraryMixedCard
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            rowWidth = $0
         }
     }
 
@@ -298,6 +308,12 @@ private struct LibraryCardView: View {
             card.name, locale: Localization.shared.locale, width: width ?? tileWidth ?? .infinity, font: font)
     }
 
+    /// The width of the picture: the strip sets it, or the column of a tile.
+    private var pictureWidth: CGFloat { width ?? tileWidth ?? Layout.libraryCard }
+
+    /// Initials scale with the face, never with the text size.
+    private var initialsSize: CGFloat { pictureWidth * Layout.libraryInitials }
+
     private var isFace: Bool {
         switch card.picture {
         case .composer, .performer: true
@@ -351,10 +367,10 @@ private struct LibraryCardView: View {
     @ViewBuilder
     private var picture: some View {
         switch card.picture {
-        case .composer(let name): FaceImage(name: name, isPerformer: false)
-        case .performer(let name): FaceImage(name: name, isPerformer: true)
+        case .composer(let name): FaceImage(name: name, isPerformer: false, initialsSize: initialsSize)
+        case .performer(let name): FaceImage(name: name, isPerformer: true, initialsSize: initialsSize)
         case .cover(let song):
-            CoverImage(song: song, points: width ?? Layout.libraryCoverCard)
+            CoverImage(song: song, points: pictureWidth)
                 .clipShape(RoundedRectangle(cornerRadius: Layout.albumCorner))
         }
     }

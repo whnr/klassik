@@ -627,15 +627,15 @@ enum Layout {
     static let libraryTileRowGap: CGFloat = 14
     /// css: library.css .lib-tiles | column-gap
     static let libraryTileColumnGap = Space.m.points
-    /// The width of a card with a round face. The picture is as wide as the card.
-    /// css: library.css .lib-card.faces | width
-    static let libraryFaceCard: CGFloat = 88
-    /// The width of a card with a cover.
-    /// css: library.css .lib-card.covers | width
-    static let libraryCoverCard: CGFloat = 112
-    /// The width of a card in a row that mixes faces and covers, such as Favourites.
-    /// css: library.css .lib-card.mixed | width
-    static let libraryMixedCard: CGFloat = 100
+    /// The width of every card of a strip up to xxxLarge, whatever its shape. The picture is as wide as the card.
+    /// css: library.css .lib-strip .lib-card | width
+    static let libraryCard: CGFloat = 100
+    /// From AX1 a strip shows this part of the card after its whole cards (`LibraryStrip`).
+    /// css: library.css [data-type-size^="AX"] .lib-strip .lib-card | width | 0.6
+    static let libraryPeek: CGFloat = 0.6
+    /// The initials of a face, as a part of the face width.
+    /// css: library.css div.lib-face | font-size | 33cqi
+    static let libraryInitials: CGFloat = 0.33
     /// The gap from the picture of a card to its name.
     /// css: library.css .lib-cap | margin-top
     static let libraryCaptionTop = Space.s.points

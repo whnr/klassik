@@ -652,6 +652,7 @@ K.start(async () => {
         el(
           "button",
           {
+            class: "link",
             onclick: () => {
               fx.conds = [];
               fx.marked = null;

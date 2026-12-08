@@ -407,7 +407,8 @@ input {
 .link {
   color: var(--color-tint);
 }
-/* Links carry colour only. Increase Contrast adds an underline in the link's own colour. */
+/* The one link style: every text drawn as a link carries .link, and no page sets its own link colour or underline.
+   Links carry colour only. Increase Contrast adds an underline in the link's own colour. */
 :root[data-contrast="high"] :is(.link, .roles a[href]) {
   text-decoration: underline;
   text-decoration-color: currentColor;

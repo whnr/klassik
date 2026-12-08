@@ -547,11 +547,11 @@
     if (!x) return null;
     // The title and the cover open the recording or the album that the sentence names, never its work.
     const open = x.href;
-    const who = (name) => el("a", { class: "who", href: K.personHref(name, { back: "Library" }) }, name);
+    const who = (name) => el("a", { class: "who link", href: K.personHref(name, { back: "Library" }) }, name);
     const composer = x.rec?.composer && M.people[x.rec.composer] ? x.rec.composer : null;
     const l = x.rec ? lead(x.rec) : x.fact;
     const leadLink = l && M.people[l] ? who(l) : null;
-    const title = el("a", { class: "title", href: open }, x.name);
+    const title = el("a", { class: "title link", href: open }, x.name);
     // The app localises one whole string for each case (title only, with composer, with lead, with both), never parts.
     const sentence = el(
       "p",

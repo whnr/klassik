@@ -1,7 +1,7 @@
 {
-  "sha": "c3f6bfbb7d2aac203674552e3794058cd1bedb56",
+  "sha": "5115a58a79b2d8824b9bcac275f68c61278cca96",
   "branch": "claude2-sz-cdna",
   "path": "claude2-sz-cdna",
-  "subject": "Retry a crash of the simulator audio service",
-  "ts": 1796761579
+  "subject": "Keep check failures and odd crash reports faults",
+  "ts": 1796767399
 }

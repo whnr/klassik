@@ -3093,8 +3093,8 @@ final class PlaybackScreens: ScreensTestCase {
         closeMenu(app)
     }
 
-    /// Export Notes of the recording page opens the system dialog that saves the notes file. Import Notes opens the
-    /// one that picks a file.
+    /// Export Notes of the recording page opens the share sheet with the notes file. Import Notes opens the system
+    /// dialog that picks a file.
     @MainActor
     func testNotesFileDialogs() throws {
         let app = try launchAndConnect()
@@ -3818,7 +3818,7 @@ final class SettingsScreens: ScreensTestCase {
         XCTAssertTrue(app.navigationBars["Settings"].exists)
     }
 
-    /// Export Backup opens the system dialog that saves the backup file. Restore Backup opens the one that picks a
+    /// Export Backup opens the share sheet with the backup file. Restore Backup opens the system dialog that picks a
     /// file.
     @MainActor
     func testBackupDialogs() throws {
@@ -4304,7 +4304,8 @@ class ScreensTestCase: XCTestCase {
         return favourite
     }
 
-    /// The Cancel button of a system file dialog, once the dialog has settled. The dialog runs in another process, so
+    /// The Cancel button of a system file dialog or the Close button of the share sheet, once the dialog has settled.
+    /// The dialog runs in another process, so
     /// the walk only looks at it and checks the app after it.
     @MainActor
     func systemDialogCancel(_ app: XCUIApplication) -> XCUIElement {

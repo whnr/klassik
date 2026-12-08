@@ -1,47 +1,33 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The bytes of a data file, for the system file dialogs.
-struct BackupDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [BackupCoding.contentType] }
+/// A data file for the share sheet. `make` reads the listener data only when the listener shares, so the file holds
+/// the state of that moment and not the state of the last redraw.
+struct DataFileExport: Transferable {
+    /// The title at the top of the share sheet.
+    let title: String
+    let make: @MainActor @Sendable () -> Backup
 
-    let data: Data
-
-    init(_ file: Backup) throws {
-        data = try file.encoded()
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: BackupCoding.contentType) { export in
+            SentTransferredFile(try await export.make().write(into: .temporaryDirectory))
+        }
     }
 
-    init(configuration: ReadConfiguration) throws {
-        data = configuration.file.regularFileContents ?? Data()
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
+    var preview: SharePreview<Never, Never> {
+        SharePreview(title)
     }
 }
 
-/// The state of the system dialogs that write and read one data file, and the notice of their result.
+/// The state of the system dialog that reads one data file, and the notice of its result.
 struct DataFileTransfer {
     struct Notice {
         let title: String
         let message: String
     }
 
-    var document: BackupDocument?
-    var filename = ""
-    var isExporting = false
     var isImporting = false
     var notice: Notice?
-
-    mutating func export(_ file: Backup) {
-        do {
-            document = try BackupDocument(file)
-            filename = file.filename
-            isExporting = true
-        } catch {
-            fail(L("Export Failed"), error)
-        }
-    }
 
     mutating func fail(_ title: String, _ error: any Error) {
         notice = Notice(title: title, message: error.localizedDescription)
@@ -49,8 +35,8 @@ struct DataFileTransfer {
 }
 
 extension View {
-    /// The system dialogs of a data file. `opened` reads the picked file and returns the notice of its result. When
-    /// it throws, the notice says why, under `failure`.
+    /// The system dialog that picks a data file. `opened` reads the picked file and returns the notice of its result.
+    /// When it throws, the notice says why, under `failure`.
     func dataFileTransfer(
         _ transfer: Binding<DataFileTransfer>, failure: String,
         opened: @escaping @MainActor (Data) throws -> DataFileTransfer.Notice?
@@ -66,14 +52,6 @@ private struct DataFileDialogs: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .fileExporter(
-                isPresented: $transfer.isExporting, document: transfer.document,
-                contentType: BackupCoding.contentType, defaultFilename: transfer.filename
-            ) { result in
-                if case .failure(let error) = result, !Self.isCancel(error) {
-                    transfer.fail(L("Export Failed"), error)
-                }
-            }
             .fileImporter(isPresented: $transfer.isImporting, allowedContentTypes: [BackupCoding.contentType]) {
                 open($0)
             }
@@ -125,6 +103,16 @@ extension Backup {
         // A slash or a colon would end the name early in the Files app.
         return parts.joined(separator: " – ").map { "/:".contains($0) ? "-" : String($0) }.joined()
     }
+
+    /// Writes the file under its name into a new folder inside `folder`, and returns its address. The share sheet
+    /// shows that name, and the own folder keeps two exports with one name apart.
+    func write(into folder: URL) throws -> URL {
+        let own = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+        let url = own.appending(path: filename).appendingPathExtension(for: BackupCoding.contentType)
+        try encoded().write(to: url)
+        return url
+    }
 }
 
 extension Backup.Report {
@@ -152,9 +140,8 @@ struct BackupRows: View {
     @State private var picked: Backup?
 
     var body: some View {
-        Button {
-            transfer.export(model.backupFile())
-        } label: {
+        let backup = DataFileExport(title: L("Klassik Backup")) { [model] in model.backupFile() }
+        ShareLink(item: backup, preview: backup.preview) {
             InkLabel("Export Backup", systemImage: "square.and.arrow.up")
         }
         .accessibilityIdentifier("export-backup")

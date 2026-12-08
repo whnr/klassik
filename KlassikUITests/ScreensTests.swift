@@ -861,13 +861,17 @@ final class BrowseScreens: ScreensTestCase {
         app.buttons["Genres"].tap()
         let romantic = terms.matching(NSPredicate(format: "label CONTAINS %@", "Romantic")).firstMatch
         XCTAssertTrue(romantic.waitUntilExists(timeout: 5))
-        XCTAssertTrue(romantic.label.contains("2"), "Romantic does not count two recordings: \(romantic.label)")
+        // A term counts the result rows that a tap on it leaves: the count under the title after the tap.
+        let promised = romantic.label.split(separator: ",").last?.trimmingCharacters(in: .whitespaces) ?? ""
         romantic.tap()
         // Each condition ends with its "+ or" button.
         let conditions = app.buttons.matching(identifier: "filter-or")
         XCTAssertTrue(conditions.firstMatch.waitUntilExists(timeout: 5))
         XCTAssertEqual(conditions.count, 1)
         XCTAssertNotEqual(count.label, "\(found)\u{00A0}results", "A condition left the count unchanged")
+        XCTAssertEqual(
+            count.label, promised == "1" ? "1\u{00A0}result" : "\(promised)\u{00A0}results",
+            "Romantic did not count the result rows that its tap leaves: \(romantic.label)")
         let solo = terms.matching(NSPredicate(format: "label CONTAINS %@", "Solo")).firstMatch
         XCTAssertTrue(solo.waitUntilExists(timeout: 5))
         XCTAssertFalse(solo.isSelected, "A term not in use shows a check")

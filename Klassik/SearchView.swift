@@ -127,7 +127,7 @@ struct SearchView: View {
         var version: Int
     }
 
-    /// The recordings that the text found. The sheet counts only these.
+    /// The result rows that the text found. The sheet counts only these.
     private func pool(of found: Search.Results?) -> Search.Pool {
         model.library.searchFilters.pool(of: found)
     }

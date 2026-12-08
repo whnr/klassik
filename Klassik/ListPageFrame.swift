@@ -88,12 +88,12 @@ struct ListPageFrame: View {
         return text
     }
 
-    /// Picker counts follow find text but leave the current conditions for the picker to apply.
+    /// Picker counts follow find text but leave the current conditions for the picker to apply. Each composer is one
+    /// row, as the page counts them.
     private var pool: Search.Pool {
         let tokens = Search.words(of: visit.findText)
         let composers = model.library.index.composers.filter { Search.matches(tokens, Search.words(of: $0.name)) }
-        let ids = Set(composers.flatMap(\.works).flatMap(\.recordings).map(\.id))
-        return model.library.searchFilters.pool(recordings: ids)
+        return model.library.searchFilters.pool(rows: composers.map { $0.works.flatMap(\.recordings).map(\.id) })
     }
 }
 

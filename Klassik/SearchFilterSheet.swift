@@ -8,7 +8,7 @@ struct FilterSheet: View {
     @Binding var conditions: [Search.Condition]
     /// The condition that the next term joins with "or".
     @Binding var joining: Int?
-    /// The recordings that the text found. The term counts use only these.
+    /// The result rows of the page. Each term counts the rows that a tap on it leaves.
     let pool: Search.Pool
     /// The rows of the page, or nil while the page has no search to count.
     let results: Int?
@@ -109,7 +109,7 @@ struct FilterSheet: View {
     }
 }
 
-/// A term with the recordings that remain after a tap, or a check when the term is in use.
+/// A term with the result rows that remain after a tap, and a check when the term is in use.
 private struct TermRow: View {
     let choice: Search.Choice
     let action: () -> Void

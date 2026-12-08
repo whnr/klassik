@@ -84,6 +84,15 @@ class TokenTests(unittest.TestCase):
         """
         self.assertIn("does not hold 471px", self.check(swift))
 
+    def test_a_container_width_literal_is_a_part(self):
+        swift = """
+        /// css: library.css div.lib-face | font-size | 33cqi
+        static let libraryInitials: CGFloat = 0.33
+        """
+        self.assertIsNone(self.check(swift))
+        wrong = swift.replace("0.33", "33")
+        self.assertIn("is 0.33, the Swift value is 33", self.check(wrong))
+
     def test_a_type_role(self):
         swift = """
         /// css: specimen.css h1[class] | font

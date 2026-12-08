@@ -202,11 +202,11 @@ def css_number(value: str) -> float:
 
 
 def literal_number(literal: str) -> float:
-    match = re.fullmatch(r"(-?\d*\.?\d+)(px|vw|em|%)?", literal)
+    match = re.fullmatch(r"(-?\d*\.?\d+)(px|vw|cqi|em|%)?", literal)
     if not match:
         raise ValueError(f"not a literal: {literal}")
     number = float(match.group(1))
-    return number / 100 if match.group(2) in ("vw", "%") else number
+    return number / 100 if match.group(2) in ("vw", "cqi", "%") else number
 
 
 def swift_number(expression: str, properties: dict[str, str]) -> float:

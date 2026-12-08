@@ -140,6 +140,12 @@ class RepositoryTests(unittest.TestCase):
     def test_the_app_passes_its_own_check(self):
         self.assertEqual(l10n_check.main([]), 0)
 
+    def test_each_catalog_is_in_the_format_that_the_review_writes(self):
+        # The review refuses a catalog in another format, such as one without the final newline.
+        for path, data in l10n_check.load().items():
+            with self.subTest(path=path):
+                self.assertEqual((l10n_check.ROOT / path).read_text(encoding="utf-8"), l10n_check.dump(data))
+
     def test_the_table_prints_the_source_against_the_chosen_language(self):
         catalogs = l10n_check.load()
         language = l10n_check.languages_of(catalogs)[1]

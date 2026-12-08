@@ -77,7 +77,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("close-mp3-gaps")
             } footer: {
                 Text(
-                    "Close MP3 Gaps removes the short silence that some MP3 files leave between movements. It never removes music."
+                    "Close MP3 Gaps removes the short silence that some MP3 files leave between movements and between consecutive tracks of an album. It never removes music."
                 )
             }
 

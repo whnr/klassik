@@ -4422,8 +4422,10 @@ class ScreensTestCase: XCTestCase {
     @MainActor
     func openSettings(_ app: XCUIApplication) {
         openPlace(app, "Library")
-        for _ in 0..<10 where !app.buttons["library-settings"].exists { back(app) }
         let cog = app.buttons["library-settings"]
+        // A tap on the open tab pops to the root with an animation. A check that does not wait sees neither the
+        // cog nor, a moment later, a back button.
+        for _ in 0..<10 where !cog.waitUntilExists(timeout: 3) { back(app) }
         XCTAssertTrue(cog.waitUntilExists(timeout: 10))
         cog.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitUntilExists(timeout: 10))

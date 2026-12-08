@@ -1,7 +1,7 @@
 {
-  "sha": "92fe63a4cff5d04e90d5ce444a1ab9db9414a990",
+  "sha": "c8cf34f9a2d53d0eaa97ddd2bf31df8b4a7f5657",
   "branch": "claude2-sz-rs30.1.170.14",
   "path": "claude2-sz-rs30.1.170.14",
-  "subject": "Cap Chronology lanes and give works own rows",
-  "ts": 1796770396
+  "subject": "Walk single Chronology rows and the works sheet",
+  "ts": 1796774238
 }

@@ -5,14 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Chronology</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=874fac2504df43484b46fa5973a21be4c40245da" />
-    <link rel="stylesheet" href="specimen.css?v=874fac2504df43484b46fa5973a21be4c40245da" />
-    <script src="specimen.js?v=874fac2504df43484b46fa5973a21be4c40245da"></script>
+    <link rel="stylesheet" href="../tokens.css?v=c8cf34f9a2d53d0eaa97ddd2bf31df8b4a7f5657" />
+    <link rel="stylesheet" href="specimen.css?v=c8cf34f9a2d53d0eaa97ddd2bf31df8b4a7f5657" />
+    <script src="specimen.js?v=c8cf34f9a2d53d0eaa97ddd2bf31df8b4a7f5657"></script>
   </head>
   <body>
     <!--
   - Years run down the screen. A composer's life fits one screen. The chart never zooms.
   - Contemporaries are plain lines without names.
+  - A composer shows at most ten contemporaries on each side, the nearest in overview order. The sample library never has more.
+  - Each work has its own row while the rows fit. Rows merge only when they would run past the end of the life.
   - A single work row has no swipe actions: sideways drags scrub. Its native long-press menu stays.
 -->
     <style>
@@ -212,6 +214,7 @@
           .filter((c) => c.facts?.born)
           .sort((a, b) => a.facts.born - b.facts.born || a.name.localeCompare(b.name));
         const byName = new Map(composers.map((c) => [c.name, c]));
+        const NEIGHBOURS = 10;
         const playingWork = () => {
           const r = K.current()?.recording;
           const s = K.song();
@@ -320,7 +323,10 @@
             out.push({ key: "tick:" + y, cls: "tick t-caption2 nums", text: String(y), s: { left: 0, top: Y(y) } });
           const lanesRight = gutter + (W - gutter) * 0.42;
           // Lanes keep the overview's order (birth year, then name), so a composer never changes places with the focus.
-          const people = [...contemporaries(focus), focus].sort((a, b) => composers.indexOf(a) - composers.indexOf(b));
+          const all = [...contemporaries(focus), focus].sort((a, b) => composers.indexOf(a) - composers.indexOf(b));
+          // At most ten lines on each side of the focus: a busy period still leaves each line room for a finger.
+          const at = all.indexOf(focus);
+          const people = all.slice(Math.max(0, at - NEIGHBOURS), at + NEIGHBOURS + 1);
           const lx = (i) => gutter + 8 + (i + 0.5) * ((lanesRight - gutter - 8) / people.length);
           const playingName = playingWork()?.composer;
           people.forEach((c, i) => {
@@ -361,36 +367,51 @@
             if (isFocus) state.focusX = x;
           });
           state.lanes = people.map((c, i) => ({ c, x: lx(i) }));
-          // Rows: one per year while they fit; else one row stands for a span of years, with a count.
+          // Rows: one per work. A row sits at its year, or one row below the row before it, never above its year.
+          // While the last row runs past the end of the life, the stack that pushes it merges its two neighbouring
+          // rows with the shortest span of years (then the fewest works, then the earliest). A merged row has a count.
           const dated = [...focus.works]
             .filter((w) => w.year)
             .sort((a, b) => a.year - b.year || a.name.localeCompare(b.name));
-          const years = [...new Set(dated.map((w) => w.year))];
-          const bins = [];
-          for (const y of years) {
-            const works = dated.filter((w) => w.year === y);
-            const last = bins.at(-1);
-            if (last && Y(y) < last.bottom) {
-              last.to = y;
-              last.works.push(...works);
-              last.bottom = Math.max(last.bottom, last.y + rh);
-              continue;
+          // Source dates can fall outside the life. Their labels stay; their rows fit inside the chart.
+          const rowY = (y) => Y(Math.min(Math.max(y, y0), y1));
+          const rows = dated.map((w) => ({ from: w.year, to: w.year, works: [w] }));
+          const place = () => {
+            let prev = -Infinity;
+            for (const r of rows) {
+              const own = rowY((r.from + r.to) / 2);
+              r.y = Math.max(own, prev + rh);
+              r.pushed = r.y > own;
+              prev = r.y;
             }
-            const top = last ? Math.max(Y(y), last.bottom) : Y(y);
-            bins.push({ from: y, to: y, works: [...works], y: top, bottom: top + rh });
+          };
+          place();
+          while (rows.length > 1 && rows.at(-1).y > span + 0.01) {
+            let first = rows.length - 1;
+            while (first > 0 && rows[first].pushed) first--;
+            const cost = (i) => [rows[i + 1].to - rows[i].from, rows[i].works.length + rows[i + 1].works.length];
+            let best = first;
+            for (let i = first + 1; i < rows.length - 1; i++) {
+              const [s, n] = cost(i),
+                [bs, bn] = cost(best);
+              if (s < bs || (s === bs && n < bn)) best = i;
+            }
+            const [a, b] = rows.splice(best, 2);
+            rows.splice(best, 0, { from: a.from, to: b.to, works: [...a.works, ...b.works] });
+            place();
           }
           const rx = lanesRight + 8;
-          bins.forEach((b) => {
+          rows.forEach((b) => {
             const one = b.works.length === 1;
             const yr =
               b.from === b.to
                 ? String(b.from)
                 : `${b.from}–${String(b.to).slice(b.from.toString().slice(0, 2) === b.to.toString().slice(0, 2) ? 2 : 0)}`;
             out.push({
-              key: "row:" + b.from,
+              key: "row:" + b.works[0].id,
               cls: "wrow t-footnote" + (b.works.includes(playingWork()) ? " marked" : ""),
               html: [yr, one ? b.works[0].name : `${b.works.length} works`],
-              s: { left: rx, top: Y((b.from + b.to) / 2) < b.y ? b.y + rh / 2 : Y((b.from + b.to) / 2), width: W - rx },
+              s: { left: rx, top: b.y, width: W - rx },
               works: b.works,
             });
           });

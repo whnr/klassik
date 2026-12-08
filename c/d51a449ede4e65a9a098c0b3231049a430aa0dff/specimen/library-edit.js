@@ -391,7 +391,8 @@ window.LibraryEdit = (() => {
       if (level.t === "add") return frame.set({ title: "Add row", count: "", onBack: toList, body: addBody() });
       if (level.t === "row")
         return frame.set({
-          title: Library.title(row),
+          // A whole title with a long filter would fill several lines of the head.
+          title: Library.heading(row),
           count: Library.empty(row) ? "Nothing to show yet" : "",
           onBack: toList,
           body: rowBody(row),

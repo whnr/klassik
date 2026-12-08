@@ -1,7 +1,7 @@
 {
-  "sha": "874fac2504df43484b46fa5973a21be4c40245da",
+  "sha": "d51a449ede4e65a9a098c0b3231049a430aa0dff",
   "branch": "claude-sz-q88c",
   "path": "claude-sz-q88c",
-  "subject": "Revert the temporary testPageMenus repetition",
-  "ts": 1796684703
+  "subject": "Set the menu stall flag on every open",
+  "ts": 1796735520
 }

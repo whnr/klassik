@@ -396,6 +396,34 @@ struct BackupTests {
         #expect(try Backup.read(Data(contentsOf: second)).scope == .notes)
     }
 
+    /// A file that cannot be written opens no share sheet. The alert says why.
+    @Test func aFailedExportShowsTheAlert() throws {
+        // A plain file in the place of the folder makes the write fail, as a full disk does.
+        let blocked = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try Data().write(to: blocked)
+        defer { try? FileManager.default.removeItem(at: blocked) }
+        var transfer = DataFileTransfer()
+        transfer.export(notesFile(), into: blocked)
+        #expect(transfer.shared == nil)
+        #expect(transfer.notice?.title == L("Export Failed"))
+        #expect(transfer.notice?.message.isEmpty == false)
+    }
+
+    /// The share sheet holds the written file. When it closes, the file and its own folder go.
+    @Test func aFinishedShareRemovesTheFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var transfer = DataFileTransfer()
+        transfer.export(notesFile(), into: folder)
+        let shared = try #require(transfer.shared)
+        #expect(FileManager.default.fileExists(atPath: shared.path(percentEncoded: false)))
+        #expect(transfer.notice == nil)
+        transfer.finishShare()
+        #expect(transfer.shared == nil)
+        #expect(!FileManager.default.fileExists(atPath: shared.deletingLastPathComponent().path(percentEncoded: false)))
+        #expect(FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
+    }
+
     /// A file never holds a password, and a notes file names no server and no user.
     @Test func noFileCarriesCredentials() throws {
         let signedIn = ServerCredentials(

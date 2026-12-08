@@ -1,25 +1,9 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
-/// A data file for the share sheet. `make` reads the listener data only when the listener shares, so the file holds
-/// the state of that moment and not the state of the last redraw.
-struct DataFileExport: Transferable {
-    /// The title at the top of the share sheet.
-    let title: String
-    let make: @MainActor @Sendable () -> Backup
-
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: BackupCoding.contentType) { export in
-            SentTransferredFile(try await export.make().write(into: .temporaryDirectory))
-        }
-    }
-
-    var preview: SharePreview<Never, Never> {
-        SharePreview(title)
-    }
-}
-
-/// The state of the system dialog that reads one data file, and the notice of its result.
+/// The state of the share sheet that sends one data file and of the system dialog that reads one, and the notice of
+/// their result.
 struct DataFileTransfer {
     struct Notice {
         let title: String
@@ -28,6 +12,25 @@ struct DataFileTransfer {
 
     var isImporting = false
     var notice: Notice?
+    /// The written file that the share sheet sends.
+    private(set) var shared: URL?
+
+    /// Writes `file` when the listener shares, so it holds the state of that moment. The share sheet then sends it.
+    /// A failed write opens the alert instead.
+    mutating func export(_ file: Backup, into folder: URL = .temporaryDirectory) {
+        finishShare()
+        do {
+            shared = try file.write(into: folder)
+        } catch {
+            fail(L("Export Failed"), error)
+        }
+    }
+
+    /// The share sheet closed. The file goes with its own folder, so no copy of the listener data stays behind.
+    mutating func finishShare() {
+        if let shared { try? FileManager.default.removeItem(at: shared.deletingLastPathComponent()) }
+        shared = nil
+    }
 
     mutating func fail(_ title: String, _ error: any Error) {
         notice = Notice(title: title, message: error.localizedDescription)
@@ -35,8 +38,8 @@ struct DataFileTransfer {
 }
 
 extension View {
-    /// The system dialog that picks a data file. `opened` reads the picked file and returns the notice of its result.
-    /// When it throws, the notice says why, under `failure`.
+    /// The share sheet of an exported data file and the system dialog that picks one. `opened` reads the picked file
+    /// and returns the notice of its result. When it throws, the notice says why, under `failure`.
     func dataFileTransfer(
         _ transfer: Binding<DataFileTransfer>, failure: String,
         opened: @escaping @MainActor (Data) throws -> DataFileTransfer.Notice?
@@ -52,6 +55,9 @@ private struct DataFileDialogs: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .onChange(of: transfer.shared) { _, url in
+                if let url { ShareSheet.present(url) { transfer.finishShare() } }
+            }
             .fileImporter(isPresented: $transfer.isImporting, allowedContentTypes: [BackupCoding.contentType]) {
                 open($0)
             }
@@ -84,6 +90,20 @@ private struct DataFileDialogs: ViewModifier {
 
     private static func isCancel(_ error: any Error) -> Bool {
         (error as? CocoaError)?.code == .userCancelled
+    }
+}
+
+/// The system share sheet of one file. A ShareLink does not tell when its sheet closes, and the file must go then.
+/// The sheet opens from the key window, because a page menu button in a bar hosts no view to open it from.
+@MainActor private enum ShareSheet {
+    static func present(_ url: URL, finished: @escaping @MainActor () -> Void) {
+        var top = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        guard let top else { return finished() }
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        sheet.completionWithItemsHandler = { _, _, _, _ in MainActor.assumeIsolated { finished() } }
+        top.present(sheet, animated: true)
     }
 }
 
@@ -140,8 +160,9 @@ struct BackupRows: View {
     @State private var picked: Backup?
 
     var body: some View {
-        let backup = DataFileExport(title: L("Klassik Backup")) { [model] in model.backupFile() }
-        ShareLink(item: backup, preview: backup.preview) {
+        Button {
+            transfer.export(model.backupFile())
+        } label: {
             InkLabel("Export Backup", systemImage: "square.and.arrow.up")
         }
         .accessibilityIdentifier("export-backup")

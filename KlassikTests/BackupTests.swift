@@ -416,12 +416,12 @@ struct BackupTests {
         var transfer = DataFileTransfer()
         transfer.export(notesFile(), into: folder)
         let shared = try #require(transfer.shared)
-        #expect(FileManager.default.fileExists(atPath: shared.path()))
+        #expect(FileManager.default.fileExists(atPath: shared.path(percentEncoded: false)))
         #expect(transfer.notice == nil)
         transfer.finishShare()
         #expect(transfer.shared == nil)
-        #expect(!FileManager.default.fileExists(atPath: shared.deletingLastPathComponent().path()))
-        #expect(FileManager.default.fileExists(atPath: folder.path()))
+        #expect(!FileManager.default.fileExists(atPath: shared.deletingLastPathComponent().path(percentEncoded: false)))
+        #expect(FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
     }
 
     /// A file never holds a password, and a notes file names no server and no user.

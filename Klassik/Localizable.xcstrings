@@ -3701,12 +3701,12 @@
         }
       }
     },
-    "Close MP3 Gaps removes the short silence that some MP3 files leave between movements. It never removes music.": {
+    "Close MP3 Gaps removes the short silence that some MP3 files leave between movements and between consecutive tracks of an album. It never removes music.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„MP3-Lücken schließen“ entfernt die kurze Stille, die manche MP3-Dateien zwischen Sätzen lassen. Musik entfernt es nie."
+            "value": "„MP3-Lücken schließen“ entfernt die kurze Stille, die manche MP3-Dateien zwischen Sätzen und zwischen aufeinanderfolgenden Titeln eines Albums lassen. Musik entfernt es nie."
           }
         }
       }

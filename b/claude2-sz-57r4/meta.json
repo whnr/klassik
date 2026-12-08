@@ -1,7 +1,0 @@
-{
-  "sha": "9631ce9086736d73e94442a644d6f2345f7c978d",
-  "branch": "claude2-sz-57r4",
-  "path": "claude2-sz-57r4",
-  "subject": "Ignore a failed scan read in the change check",
-  "ts": 1796766536
-}

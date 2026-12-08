@@ -1,7 +1,0 @@
-{
-  "sha": "a2cdb6bcd6c2e7a19c357366b3b497c03af30227",
-  "branch": "claude-sz-rs30.1.170.43",
-  "path": "claude-sz-rs30.1.170.43",
-  "subject": "Mirror the app's system log into the probe",
-  "ts": 1796668011
-}

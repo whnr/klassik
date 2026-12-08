@@ -6,7 +6,7 @@ import UIKit
 
 @MainActor
 struct LibraryCardFactTests {
-    private static let widths = [Layout.libraryFaceCard, Layout.libraryMixedCard, Layout.libraryCoverCard]
+    private static let widths = [Layout.libraryCard]
     private static let facts: [LibraryPage.Card.Fact] = [
         .text("Shostakovich"), .text("Dmitri Shostakovich"),
     ]
@@ -47,7 +47,7 @@ struct LibraryCardFactTests {
 
     /// Without this, a measurement that ignores the width would pass the test above.
     @Test func theMeasurementSeesAWrappedLine() {
-        let width = Layout.libraryMixedCard
+        let width = Layout.libraryCard
         let line = Self.height(of: Text(verbatim: "A"), width: width, textSize: .accessibility5)
         let wrapped = Self.height(of: Text(verbatim: "Dmitri Shostakovich"), width: width, textSize: .accessibility5)
         #expect(wrapped > line * 1.5)

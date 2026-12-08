@@ -378,6 +378,21 @@ struct BackupTests {
         #expect(object["exported"] as? String == "2026-11-18T11:06:40Z")
     }
 
+    /// The share sheet sends a file, so the export writes one under the name that the listener sees. Two exports
+    /// with one name each get a folder of their own and never overwrite each other.
+    @Test func anExportWritesTheFileUnderItsName() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = notesFile()
+        let first = try file.write(into: folder)
+        let second = try file.write(into: folder)
+        let name = "Notes – Ludwig van Beethoven – Symphony No. 5 – Kleiber conducts Beethoven.yaml"
+        #expect(first.lastPathComponent == name)
+        #expect(first != second)
+        #expect(try Data(contentsOf: first) == file.encoded())
+        #expect(try Backup.read(Data(contentsOf: second)).scope == .notes)
+    }
+
     /// A file never holds a password, and a notes file names no server and no user.
     @Test func noFileCarriesCredentials() throws {
         let signedIn = ServerCredentials(

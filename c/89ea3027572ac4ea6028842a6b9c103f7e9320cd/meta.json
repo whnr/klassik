@@ -1,7 +1,0 @@
-{
-  "sha": "89ea3027572ac4ea6028842a6b9c103f7e9320cd",
-  "branch": "claude2-sz-14o6",
-  "path": "claude2-sz-14o6",
-  "subject": "Skip the app build of PRs that cannot change it",
-  "ts": 1796667770
-}

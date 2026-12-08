@@ -1,7 +1,7 @@
 {
-  "sha": "12f5fcd3844dc9ed96b62eab7bc03352c068b072",
+  "sha": "c32d62a30c157f1728e3cc84354d4243e9da9a44",
   "branch": "claude2-sz-rs30.1.170.17",
   "path": "claude2-sz-rs30.1.170.17",
-  "subject": "Merge main into the title wrap fix",
-  "ts": 1796759707
+  "subject": "Wait for the Library root before going back",
+  "ts": 1796767746
 }

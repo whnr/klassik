@@ -386,8 +386,11 @@ struct BackupTests {
         let file = notesFile()
         let first = try file.write(into: folder)
         let second = try file.write(into: folder)
-        let name = "Notes – Ludwig van Beethoven – Symphony No. 5 – Kleiber conducts Beethoven.yaml"
-        #expect(first.lastPathComponent == name)
+        // The name follows the app language, so the test compares it with the name that the file gives.
+        let ext = try #require(BackupCoding.contentType.preferredFilenameExtension)
+        #expect(first.deletingPathExtension().lastPathComponent == file.filename)
+        #expect(first.pathExtension == ext)
+        #expect(file.filename.hasSuffix("Ludwig van Beethoven – Symphony No. 5 – Kleiber conducts Beethoven"))
         #expect(first != second)
         #expect(try Data(contentsOf: first) == file.encoded())
         #expect(try Backup.read(Data(contentsOf: second)).scope == .notes)

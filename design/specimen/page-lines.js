@@ -45,6 +45,9 @@
         return [x.fact, count ?? words.plural(x.recs.length, "recording")];
     }
   }
+  // The text that a list page's find field matches: what the rich line shows, so the name or title and its facts.
+  // The count of the line does not match, so "works" does not find every composer. Search matches more.
+  const findText = (x, words) => [x.name, ...facts(x, { ...ENGLISH, ...words }, "")].filter(Boolean).join(" ");
   // A word joiner glues the favourite mark to the last word, yet a title word wider than its column still breaks.
   // A name keeps its last word whole with the mark.
   const marked = (x) =>
@@ -88,5 +91,5 @@
     );
   }
 
-  window.PageLines = { lifeYears, taggedRoles, facts, marked, rich };
+  window.PageLines = { lifeYears, taggedRoles, facts, findText, marked, rich };
 })();

@@ -1,7 +1,0 @@
-{
-  "sha": "f6b34fc19ba17fcf9aac434c78b8e496a8106ea0",
-  "branch": "claude2-sz-57r4",
-  "path": "claude2-sz-57r4",
-  "subject": "Keep the scan part of a failed scan read out of the check",
-  "ts": 1796762868
-}

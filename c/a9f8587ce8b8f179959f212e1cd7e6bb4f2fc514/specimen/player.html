@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Player</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=f6b34fc19ba17fcf9aac434c78b8e496a8106ea0" />
-    <link rel="stylesheet" href="specimen.css?v=f6b34fc19ba17fcf9aac434c78b8e496a8106ea0" />
-    <link rel="stylesheet" href="notes.css?v=f6b34fc19ba17fcf9aac434c78b8e496a8106ea0" />
-    <script src="specimen.js?v=f6b34fc19ba17fcf9aac434c78b8e496a8106ea0"></script>
-    <script src="notes.js?v=f6b34fc19ba17fcf9aac434c78b8e496a8106ea0"></script>
+    <link rel="stylesheet" href="../tokens.css?v=a9f8587ce8b8f179959f212e1cd7e6bb4f2fc514" />
+    <link rel="stylesheet" href="specimen.css?v=a9f8587ce8b8f179959f212e1cd7e6bb4f2fc514" />
+    <link rel="stylesheet" href="notes.css?v=a9f8587ce8b8f179959f212e1cd7e6bb4f2fc514" />
+    <script src="specimen.js?v=a9f8587ce8b8f179959f212e1cd7e6bb4f2fc514"></script>
+    <script src="notes.js?v=a9f8587ce8b8f179959f212e1cd7e6bb4f2fc514"></script>
   </head>
   <body>
     <!--
@@ -66,9 +66,6 @@
       .hero .big.none svg {
         width: 64px;
         height: 64px;
-      }
-      .hero .roles a {
-        color: var(--color-tint);
       }
       .hero .facts {
         margin-top: var(--space-inGroup);
@@ -377,7 +374,7 @@
                     p.name,
                   )
                 : p.id
-                  ? el("a", { href: K.personHref(p.name, { back: item.title }) }, p.name)
+                  ? el("a", { class: "link", href: K.personHref(p.name, { back: item.title }) }, p.name)
                   : p.name,
           });
           if (roles) {

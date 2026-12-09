@@ -157,8 +157,10 @@ final class PickTextView: UITextView {
         paragraph.minimumLineHeight = size * style.lineHeight
         paragraph.maximumLineHeight = size * style.lineHeight
         // TextKit hyphenates a tagged name with the dictionary of the app language, at a point that is no syllable
-        // of the name. The soft hyphens of `shown` are the only break points inside a word.
+        // of the name. The soft hyphens of `shown` are the only break points inside a word. The system default
+        // hyphenation applies in spite of a zero factor, so it is switched off too.
         paragraph.hyphenationFactor = 0
+        paragraph.usesDefaultHyphenation = false
         let ink = UIColor(named: Palette.textPrimary.rawValue) ?? .label
         let result = NSMutableAttributedString()
         var position = 0

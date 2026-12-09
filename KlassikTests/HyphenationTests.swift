@@ -204,6 +204,13 @@ struct HyphenationTests {
         ]
         let view = PickTextView()
         view.apply(pieces, cover: .zero, typeSize: .large)
+        // The test host lays out without the system default hyphenation, so only the style can prove it is off.
+        view.textStorage.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: view.textStorage.length))
+        { value, _, _ in
+            let style = value as? NSParagraphStyle
+            #expect(style?.hyphenationFactor == 0)
+            #expect(style?.usesDefaultHyphenation == false)
+        }
         let text = view.textStorage.string as NSString
         let name = text.range(of: "Mendel")
         let manager = view.layoutManager

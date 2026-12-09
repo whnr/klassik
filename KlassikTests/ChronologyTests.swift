@@ -101,31 +101,48 @@ struct ChronologyTests {
 
     // MARK: One composer
 
-    @Test func worksAreRowsByYearWhileTheyFit() {
+    @Test func eachWorkHasItsOwnRowWhileTheRowsFit() {
         let chopin = Self.composer("Frédéric Chopin")
         let scale = Self.chronology.scale(of: chopin, height: 2000, rowHeight: 20)
         let rows = Self.chronology.rows(of: chopin, scale: scale)
-        #expect(rows.map(\.years) == ["1829", "1830", "1832", "1835", "1842", "No date"])
+        // Two works of one year are two rows: a row below its year is pushed, not merged.
+        #expect(rows.map(\.years) == ["1829", "1830", "1830", "1832", "1835", "1842", "No date"])
         #expect(
             rows.map(\.title) == [
-                "Étude, Op. 10 No. 1", "2 works", "Étude, Op. 10 No. 3", "Ballade No. 1",
-                "Ballade No. 4", "2 works",
+                "Étude, Op. 10 No. 1", "Étude, Op. 10 No. 2", "Nocturne, Op. 9 No. 2", "Étude, Op. 10 No. 3",
+                "Ballade No. 1", "Ballade No. 4", "2 works",
             ])
+        #expect(Set(rows.map(\.id)).count == rows.count)
         // A row sits at its year: the life fills the height above the undated row.
         #expect(rows[0].y == scale.y(1829))
+        #expect(rows[2].y == rows[1].y + scale.rowHeight)
         #expect(scale.y(chopin.born) == 10)
         #expect(scale.y(1849) == scale.span)
     }
 
-    @Test func rowsThatDoNotFitMergeIntoASpanWithACount() {
+    @Test func rowsThatRunPastTheLifeMergeTheShortestSpanFirst() {
         let chopin = Self.composer("Frédéric Chopin")
-        let scale = Self.chronology.scale(of: chopin, height: 200, rowHeight: 20)
+        let scale = Self.chronology.scale(of: chopin, height: 150, rowHeight: 20)
         let rows = Self.chronology.rows(of: chopin, scale: scale)
         let dated = rows.filter { $0.from != nil }
-        #expect(dated.map(\.years) == ["1829–35", "1842"])
-        #expect(dated.map(\.title) == ["5 works", "Ballade No. 4"])
+        // The two works of 1830 merge first (no span), then 1829 with them (one year), then 1832 with 1835: the
+        // same span of three years as 1829–32, but fewer works.
+        #expect(dated.map(\.years) == ["1829–30", "1832–35", "1842"])
+        #expect(dated.map(\.title) == ["3 works", "2 works", "Ballade No. 4"])
+        #expect(dated.last!.y <= scale.span)
         // Rows never overlap.
         #expect(zip(rows, rows.dropFirst()).allSatisfy { $1.y - $0.y >= scale.rowHeight - 0.001 })
+    }
+
+    @Test func onlyTheStackThatRunsPastTheLifeMerges() {
+        var chopin = Self.composer("Frédéric Chopin")
+        for (index, year) in [1815, 1846, 1847, 1848, 1849, 1849].enumerated() { chopin.works[index].year = year }
+        let scale = Self.chronology.scale(of: chopin, height: 150, rowHeight: 20)
+        let rows = Self.chronology.rows(of: chopin, scale: scale)
+        // The early work stands apart from the late stack and keeps its own row.
+        #expect(rows.map(\.years) == ["1815", "1846–49", "No date"])
+        #expect(rows[0].title == chopin.works[0].work.title)
+        #expect(rows[1].title == "5 works")
     }
 
     @Test func spanAcrossTwoCenturiesKeepsBothYearsWhole() {
@@ -330,9 +347,26 @@ struct ChronologyTests {
     @Test func aRowOfSeveralWorksListsThem() {
         let chopin = Self.composer("Frédéric Chopin")
         let rows = Self.chronology.rows(
-            of: chopin, scale: Self.chronology.scale(of: chopin, height: 2000, rowHeight: 20))
-        let row = rows.first { $0.years == "1830" }
-        #expect(row?.works.map(\.title) == ["Étude, Op. 10 No. 2", "Nocturne, Op. 9 No. 2"])
+            of: chopin, scale: Self.chronology.scale(of: chopin, height: 150, rowHeight: 20))
+        let row = rows.first { $0.years == "1829–30" }
+        #expect(row?.works.map(\.title) == ["Étude, Op. 10 No. 1", "Étude, Op. 10 No. 2", "Nocturne, Op. 9 No. 2"])
+        #expect(row?.opensList == true)
+    }
+
+    @Test func aComposerShowsAtMostTenLanesOnEachSide() throws {
+        // Twenty-five composers whose lives all overlap, born a year apart.
+        let names = (0..<25).map { "Crowd \(String(format: "%02d", $0))" }
+        let facts = Dictionary(
+            uniqueKeysWithValues: names.enumerated().map { ($1, Self.person($1, 1800 + $0, 1850 + $0)) })
+        let index = WorkIndex(
+            songs: names.enumerated().map { EnrichmentTests.song("crowd\($0)", composer: $1, work: "Sonata") })
+        let chronology = Chronology(index: index, facts: { facts[$0] }, year: { _ in nil }, now: 2026)
+        let middle = try #require(chronology.composer(named: names[12]))
+        #expect(chronology.contemporaries(of: middle).count == 24)
+        #expect(chronology.lanes(of: middle).map(\.name) == Array(names[2...22]))
+        // A side with fewer lanes does not borrow from the other side.
+        let early = try #require(chronology.composer(named: names[3]))
+        #expect(chronology.lanes(of: early).map(\.name) == Array(names[0...13]))
     }
 
     // MARK: Contemporaries

@@ -127,10 +127,16 @@ struct Chronology: Sendable {
         return composers.filter { $0 != focus && $0.activeYears(now: now).overlaps(window) }
     }
 
-    /// The focus composer and the contemporaries, in overview order, so that a lane never swaps with the focus.
+    /// The most lanes on each side of the focus composer: a busy period still leaves each line room for a finger.
+    static let neighbours = 10
+
+    /// The focus composer and the nearest contemporaries, in overview order, so that a lane never swaps with
+    /// the focus. A side with fewer lanes does not borrow from the other side.
     func lanes(of focus: Composer) -> [Composer] {
         let names = Set(contemporaries(of: focus).map(\.name) + [focus.name])
-        return composers.filter { names.contains($0.name) }
+        let all = composers.filter { names.contains($0.name) }
+        guard let at = all.firstIndex(of: focus) else { return all }
+        return Array(all[max(0, at - Self.neighbours)...min(all.count - 1, at + Self.neighbours)])
     }
 
     /// The years of the overview: ten before the first birth to five after the last line end.
@@ -182,7 +188,8 @@ struct Chronology: Sendable {
         var works: [WorkIndex.Work]
         /// The centre of the row on the chart.
         var y: CGFloat
-        var id: String { from.map { "row:\($0)" } ?? "row:undated" }
+        /// A year can hold several rows, so the first work names the row.
+        var id: String { from == nil ? "row:undated" : "row:" + (works.first?.id ?? "") }
 
         static func == (a: Row, b: Row) -> Bool {
             a.id == b.id && a.y == b.y && a.works.map(\.id) == b.works.map(\.id)
@@ -205,30 +212,47 @@ struct Chronology: Sendable {
         }
     }
 
-    /// The rows of the focus composer: one per year while they fit; else one row stands for the span of years that
-    /// share its place, with a count. Undated works are one row at the end. A row sits at the middle of
-    /// its years, at least one row below the row before it, and never below the last year of the life.
+    /// The rows of the focus composer: one per work. A row sits at the middle of its years, or one row below the
+    /// row before it, never above its years. While the last row runs past the end of the life, the stack that
+    /// pushes it merges its two neighbouring rows with the shortest span of years, then the fewest works, then
+    /// the earliest. A merged row has a count. Undated works are one row at the end.
     func rows(of focus: Composer, scale: Scale) -> [Row] {
-        var rows: [Row] = []
         // Source dates can fall outside the life. Keep their labels, but fit their rows inside the chart.
         func rowY(_ year: Double) -> CGFloat {
             scale.y(min(max(year, Double(scale.years.lowerBound)), Double(scale.years.upperBound)))
         }
-        let dated = focus.dated
-        let years = dated.compactMap(\.year).reduce(into: [Int]()) { if $0.last != $1 { $0.append($1) } }
-        for year in years {
-            let works = dated.filter { $0.year == year }.map(\.work)
-            let y = rowY(Double(year))
-            let floor = rows.dropLast().last.map { $0.y + scale.rowHeight } ?? -CGFloat.infinity
-            if var last = rows.last, y < last.y + scale.rowHeight || last.y + scale.rowHeight > scale.span {
-                last.to = year
-                last.works += works
-                last.y = max(rowY((Double(last.from ?? year) + Double(year)) / 2), floor)
-                rows[rows.count - 1] = last
-                continue
+        let dated = focus.dated.compactMap { work in work.year.map { (year: $0, work: work.work) } }
+            .sorted { a, b in a.year != b.year ? a.year < b.year : Self.precedes(a.work.title, b.work.title) }
+        var rows = dated.map { Row(from: $0.year, to: $0.year, works: [$0.work], y: 0) }
+        var pushed: [Bool] = []
+        // A merge moves only its own row and the rows below it.
+        func place(from start: Int = 0) {
+            pushed.removeSubrange(start...)
+            var floor = start > 0 ? rows[start - 1].y + scale.rowHeight : -CGFloat.infinity
+            for index in rows.indices.dropFirst(start) {
+                let own = rowY((Double(rows[index].from ?? 0) + Double(rows[index].to ?? 0)) / 2)
+                rows[index].y = max(own, floor)
+                pushed.append(rows[index].y > own)
+                floor = rows[index].y + scale.rowHeight
             }
-            rows.append(
-                Row(from: year, to: year, works: works, y: max(y, rows.last.map { $0.y + scale.rowHeight } ?? y)))
+        }
+        place()
+        // The tolerance keeps a row that ends exactly on the last year from merging on a rounding error.
+        while rows.count > 1, let last = rows.last, last.y > scale.span + 0.01 {
+            var first = rows.count - 1
+            while first > 0 && pushed[first] { first -= 1 }
+            first = min(first, rows.count - 2)
+            // The span of years, then the count of works: tuples compare in that order.
+            func cost(_ index: Int) -> (Int, Int) {
+                let span = (rows[index + 1].to ?? 0) - (rows[index].from ?? 0)
+                return (span, rows[index].works.count + rows[index + 1].works.count)
+            }
+            var best = first
+            for index in (first + 1)..<(rows.count - 1) where cost(index) < cost(best) { best = index }
+            let next = rows.remove(at: best + 1)
+            rows[best].to = next.to
+            rows[best].works += next.works
+            place(from: best)
         }
         let undated = focus.undated.map(\.work)
         if !undated.isEmpty { rows.append(Row(from: nil, to: nil, works: undated, y: scale.undatedY)) }

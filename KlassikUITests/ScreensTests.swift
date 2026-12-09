@@ -1318,32 +1318,14 @@ final class BrowseScreens: ScreensTestCase {
             XCTAssertTrue(
                 lines.matching(NSPredicate(format: "label == %@", other)).firstMatch.exists, "No lane for \(other)")
         }
-        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'chronology-work'"))
-        XCTAssertTrue(rows.firstMatch.waitUntilExists(timeout: 30), "Chopin shows no rows of works")
+        // Each of the four nocturnes has its own row while the rows fit, also the two of 1830.
+        let singles = app.buttons.matching(identifier: "chronology-work")
+        let four = expectation(for: NSPredicate(format: "count == 4"), evaluatedWith: singles)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [four], timeout: 30), .completed, "Chopin shows \(singles.count) single rows, not 4")
+        XCTAssertEqual(singles.matching(NSPredicate(format: "label BEGINSWITH '1830, '")).count, 2)
+        XCTAssertFalse(app.buttons.matching(identifier: "chronology-works").firstMatch.exists)
         snap(app, "02c-chronology-composer")
-        // A row for several works lists them; a work in the list opens its work page.
-        let several = app.buttons.matching(identifier: "chronology-works").firstMatch
-        if several.exists {
-            several.tap()
-            let listed = app.buttons.matching(identifier: "chronology-listed-work").firstMatch
-            XCTAssertTrue(listed.waitUntilExists(timeout: 10), "A row of several works lists none")
-            // The sheet head has a leading title and a plain Done on its trailing edge.
-            let title = app.staticTexts["sheet-title"]
-            let done = app.buttons["sheet-done"]
-            XCTAssertTrue(title.exists, "The sheet has no head")
-            XCTAssertLessThan(title.frame.minX, app.frame.width / 4, "The sheet title is not leading")
-            XCTAssertGreaterThan(done.frame.minX, app.frame.width / 2, "Done is not on the trailing edge")
-            snap(app, "02d-chronology-listed")
-            title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
-            XCTAssertTrue(listed.isHittable)
-            XCTAssertLessThan(title.frame.minY, app.frame.minY + 100)
-            snap(app, "02g-chronology-listed-full")
-            listed.tap()
-            XCTAssertTrue(app.buttons.matching(identifier: "recording").firstMatch.waitUntilExists(timeout: 10))
-            back(app)
-            XCTAssertTrue(name.waitUntilExists(timeout: 10))
-        }
 
         // A sideways drag scrubs across the lanes in order; on release the chart moves to the last one, Brahms.
         let chart = app.descendants(matching: .any)["chronology-chart"]
@@ -1362,9 +1344,24 @@ final class BrowseScreens: ScreensTestCase {
         undated.tap()
         let undatedWork = app.buttons.matching(identifier: "chronology-listed-work").firstMatch
         XCTAssertTrue(undatedWork.waitUntilExists(timeout: 10), "The single undated work did not open a list")
+        // The sheet head has a leading title and a plain Done on its trailing edge.
+        let title = app.staticTexts["sheet-title"]
+        let done = app.buttons["sheet-done"]
+        XCTAssertTrue(title.exists, "The sheet has no head")
+        XCTAssertLessThan(title.frame.minX, app.frame.width / 4, "The sheet title is not leading")
+        XCTAssertGreaterThan(done.frame.minX, app.frame.width / 2, "Done is not on the trailing edge")
         snap(app, "02f-chronology-undated")
         expectWorkActions(on: undatedWork, in: app, "02j-chronology-listed-actions")
-        app.buttons["Done"].tap()
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
+        XCTAssertTrue(undatedWork.isHittable)
+        XCTAssertLessThan(title.frame.minY, app.frame.minY + 100)
+        snap(app, "02g-chronology-listed-full")
+        // A work in the list opens its work page.
+        undatedWork.tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "recording").firstMatch.waitUntilExists(timeout: 10))
+        back(app)
+        XCTAssertTrue(name.waitUntilExists(timeout: 10))
 
         // The name opens the composer page.
         name.tap()

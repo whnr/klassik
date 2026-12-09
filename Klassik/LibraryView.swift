@@ -444,8 +444,8 @@ struct FaceImage: View {
     }
 }
 
-/// Every composer, performer or classical album of the library. The visit starts from what the link hands over; reset
-/// filters keeps sort and Today.
+/// Every composer, performer, classical album or recording of the library. The visit starts from what the link hands
+/// over; reset filters keeps sort and Today.
 struct ListPageView: View {
     @Environment(AppModel.self) private var model
     @State private var visit: ListPageVisit
@@ -455,8 +455,12 @@ struct ListPageView: View {
     }
 
     private var listener: ListPage.Listener {
-        if visit.kind == .albums {
-            return ListPage.Listener(albums: Set(model.recordingOrder.favouriteAlbums.map(\.id)))
+        switch visit.kind {
+        case .albums: return ListPage.Listener(albums: Set(model.recordingOrder.favouriteAlbums.map(\.id)))
+        case .recordings:
+            let starred = model.library.starredSongs
+            return ListPage.Listener(isFavouriteRecording: { $0.isFavourite(starred: starred) })
+        default: break
         }
         let performers = visit.kind == .performers
         // Best known divides by the median of the page's own kind of person, so each page reads only its own facts.

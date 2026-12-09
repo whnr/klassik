@@ -14,6 +14,7 @@ enum Page: Hashable {
     case sources(work: String)
     case performer(String)
     case albums(ListPageStart = .init())
+    case recordings(ListPageStart = .init())
     /// The albums that the classical rules let in or keep out, to check the rules.
     case ruleAlbums(classical: Bool)
     case album(String)
@@ -78,6 +79,7 @@ extension Page {
         case .sources: return L("Dates and Sources")
         case .performer(let name): return name
         case .albums: return L("Albums")
+        case .recordings: return L("Recordings")
         case .ruleAlbums(let classical): return classical ? L("Classical Albums") : L("Other Albums")
         case .album(let key): return library.album(key)?.title ?? L("Album")
         case .dataEnrichment: return L("Data Enrichment")
@@ -232,6 +234,8 @@ struct PageView: View {
             ListPageView(kind: .performers, start: start)
         case .albums(let start):
             ListPageView(kind: .albums, start: start)
+        case .recordings(let start):
+            ListPageView(kind: .recordings, start: start)
         case .favourites:
             FavouritesView()
         case .composer(let name):

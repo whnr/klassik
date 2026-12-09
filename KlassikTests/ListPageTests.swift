@@ -514,6 +514,159 @@ struct ListPageTests {
         #expect(ListPageVisit(kind: .albums, start: .init()).form == .grid)
     }
 
+    /// Six recordings. Ballade, Nocturnes and the Cello Suite were heard around midnight between two days. Of the three
+    /// movements of the Symphony only one was played, so it is not heard. Recital has no work tag. Boulez conducts his
+    /// own Notations.
+    private var recordingIndex: WorkIndex {
+        func track(
+            _ id: String, work: String?, album: String, composer: String, lead: String, played: String? = nil,
+            movement: Int = 1, of total: Int = 1
+        ) -> Song {
+            Song(
+                id: id, title: "Track \(id)", album: album, albumId: "album-\(album)", displayAlbumArtist: "Label",
+                track: movement, discNumber: 1, displayComposer: composer,
+                contributors: [
+                    .init(role: "composer", artist: .init(id: composer, name: composer)),
+                    .init(role: "conductor", artist: .init(id: lead, name: lead)),
+                ], works: work.map { [.init(name: $0)] },
+                movements: total > 1 ? [.init(name: "Movement \(movement)", number: movement, count: total)] : nil,
+                playCount: played == nil ? nil : 1, played: played)
+        }
+        let symphony = (1...3).map {
+            track(
+                "brahms\($0)", work: "Symphony No. 4", album: "Brahms Symphonies", composer: "Johannes Brahms",
+                lead: "Claudio Abbado", played: $0 == 1 ? "2026-10-07T12:00:00Z" : nil, movement: $0, of: 3)
+        }
+        return WorkIndex(
+            songs: [
+                track(
+                    "bach", work: "Cello Suite No. 1", album: "Cello Suites", composer: "Johann Sebastian Bach",
+                    lead: "Pieter Wispelwey", played: "2026-10-05T08:00:00Z"),
+                track(
+                    "noct", work: "Nocturnes", album: "Nocturnes", composer: "Frédéric Chopin",
+                    lead: "Maria João Pires", played: "2026-10-05T23:59:00Z"),
+                track(
+                    "ballade", work: "Ballade No. 1", album: "Ballades", composer: "Frédéric Chopin",
+                    lead: "Krystian Zimerman", played: "2026-10-06T00:01:00Z"),
+                track(
+                    "boulez", work: "Notations", album: "Boulez", composer: "Pierre Boulez", lead: "Pierre Boulez"),
+                track("recital", work: nil, album: "Recital", composer: "Clara Schumann", lead: "Lise de la Salle"),
+            ] + symphony)
+    }
+
+    private func recordings(_ visit: ListPageVisit, listener: ListPage.Listener = .init()) -> [String] {
+        ListPage(index: recordingIndex, listener: listener, visit: visit, date: date).sections.flatMap(\.lines)
+            .map(\.name)
+    }
+
+    @Test func recordingsListEveryRecordingLastHeardFirstWithWorkComposerAndLead() throws {
+        let work = try #require(recordingIndex.composers.flatMap(\.works).first { $0.title == "Cello Suite No. 1" })
+        let suite = try #require(work.recordings.first)
+        let visit = ListPageVisit(kind: .recordings)
+        #expect(visit.sort == .heard)
+        #expect(visit.form == .rich)
+        let page = ListPage(
+            index: recordingIndex, listener: .init(isFavouriteRecording: { $0.id == suite.id }), visit: visit,
+            date: date)
+        #expect(page.title == L("Recordings"))
+        #expect(page.forms == [.rich, .grid])
+        #expect(page.sorts == [.heard, .az])
+        let lines = try #require(page.sections.first?.lines)
+        #expect(
+            lines.map(\.name) == [
+                "Ballade No. 1", "Nocturnes", "Cello Suite No. 1", "Notations", "Recital", "Symphony No. 4",
+            ])
+        #expect(lines[2].facts == ["Johann Sebastian Bach", "Pieter Wispelwey"])
+        #expect(lines[2].count == nil)
+        #expect(lines[2].isFavourite)
+        #expect(!lines[0].isFavourite)
+        #expect(lines[2].destination == .recording(work: work.id, recording: suite.id))
+        #expect(lines[2].picture == .cover(suite.songs.first))
+        // A composer who leads the recording is named once.
+        #expect(lines[3].facts == ["Pierre Boulez"])
+        // Without a work tag, the album title stands for the work.
+        #expect(lines[4].facts == ["Clara Schumann", "Lise de la Salle"])
+        #expect(page.sentence == "6\u{00A0}Recordings; sorted by last heard")
+        #expect(page.resultsCount == "6\u{00A0}Recordings")
+    }
+
+    /// The approved specimen draws every sort as one flat list without headings, so Last heard has no day sections.
+    @Test func lastHeardIsOneFlatListAcrossDayBoundariesForAnyDate() {
+        for date in [date, Date(timeIntervalSince1970: 1_791_331_200)] {
+            let page = ListPage(index: recordingIndex, listener: .init(), visit: .init(kind: .recordings), date: date)
+            #expect(page.sections.count == 1)
+            #expect(page.sections.first?.title == nil)
+            #expect(
+                page.sections.first?.lines.prefix(3).map(\.name) == ["Ballade No. 1", "Nocturnes", "Cello Suite No. 1"])
+        }
+        var today = ListPageVisit(kind: .recordings)
+        today.today = ["Nocturnes"]
+        #expect(
+            ListPage(index: recordingIndex, listener: .init(), visit: today, date: date).sections.map(\.title) == [nil])
+    }
+
+    @Test func recordingsAToZSortByWorkTitle() {
+        var visit = ListPageVisit(kind: .recordings)
+        visit.sort = .az
+        #expect(
+            recordings(visit) == [
+                "Ballade No. 1", "Cello Suite No. 1", "Nocturnes", "Notations", "Recital", "Symphony No. 4",
+            ])
+        let page = ListPage(index: recordingIndex, listener: .init(), visit: visit, date: date)
+        #expect(page.sentence == "6\u{00A0}Recordings; sorted by work")
+    }
+
+    @Test func recordingFindMatchesTitlesAndConditionsNarrowTheRecordings() {
+        #expect(recordings(.init(kind: .recordings, findText: "noct")) == ["Nocturnes"])
+        #expect(recordings(.init(kind: .recordings, findText: "Pires")).isEmpty)
+        let one = ListPage(
+            index: recordingIndex, listener: .init(), visit: .init(kind: .recordings, findText: "noct"), date: date)
+        #expect(one.sentence == "1\u{00A0}Recording; sorted by last heard")
+        #expect(one.resultsCount == "1\u{00A0}Recording")
+        let chopin = ListPageVisit(
+            kind: .recordings, conditions: [.init(terms: [.init(scope: .composers, name: "Frédéric Chopin")])])
+        #expect(recordings(chopin) == ["Ballade No. 1", "Nocturnes"])
+        let filtered = ListPage(index: recordingIndex, listener: .init(), visit: chopin, date: date)
+        #expect(
+            filtered.sentence == "2\u{00A0}Recordings; sorted by last heard; filtered by Composer is Frédéric Chopin")
+        let items = ListPage.items(of: .recordings, in: recordingIndex)
+        #expect(items.count == 6)
+        #expect(items.allSatisfy { $0.recordings.count == 1 })
+    }
+
+    /// The page reads favourite state in its own pass: one question for each line, and no list of favourites.
+    @Test func recordingPageAsksFavouriteStateOncePerLineInItsOnePass() {
+        final class Asked { var ids: [String] = [] }
+        let asked = Asked()
+        let listener = ListPage.Listener(isFavouriteRecording: {
+            asked.ids.append($0.id)
+            return false
+        })
+        let all = ListPage(index: recordingIndex, listener: listener, visit: .init(kind: .recordings), date: date)
+        let lines = all.sections.flatMap(\.lines)
+        #expect(asked.ids.count == lines.count)
+        #expect(Set(asked.ids).count == lines.count)
+        asked.ids = []
+        _ = ListPage(
+            index: recordingIndex, listener: listener, visit: .init(kind: .recordings, findText: "noct"), date: date)
+        #expect(asked.ids.count == 1)
+    }
+
+    @Test func recordingEmptyStatesTellAnEmptyLibraryFromNoMatches() {
+        let none = ListPage(
+            index: recordingIndex, listener: .init(), visit: .init(kind: .recordings, findText: "zzzz"), date: date)
+        #expect(none.empty == .matches)
+        #expect(none.sections.isEmpty)
+        let bare = ListPage(index: WorkIndex(), listener: .init(), visit: .init(kind: .recordings), date: date)
+        #expect(bare.empty == .library)
+    }
+
+    @Test func aRowStartKeepsTheRecordingSortWhereThePageOffersIt() {
+        #expect(ListPageVisit(kind: .recordings, start: .init()).sort == .heard)
+        #expect(ListPageVisit(kind: .recordings, start: .init(sort: .az)).sort == .az)
+        #expect(ListPageVisit(kind: .recordings, start: .init(sort: .best)).sort == .heard)
+    }
+
     private func song(_ id: String, composer: String, work: String) -> Song {
         Song(
             id: id, title: "Movement", album: "Album \(id)", albumId: id,

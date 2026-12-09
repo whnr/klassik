@@ -15,7 +15,8 @@ struct ListPageFrame: View {
             HStack(spacing: Layout.searchRowGap) {
                 SearchField(
                     text: $visit.findText, focused: $focused,
-                    prompt: page.kind == .albums ? "Find by title" : "Find by name", identifier: "list-find")
+                    prompt: [.albums, .recordings].contains(page.kind) ? "Find by title" : "Find by name",
+                    identifier: "list-find")
                 FiltersButton(conditions: showsFilters ? 0 : visit.conditions.count, isOpen: showsFilters) {
                     focused = false
                     showsFilters.toggle()
@@ -87,16 +88,18 @@ struct ListPageFrame: View {
         case (.matches, _): "No matches"
         case (.library, .performers): "No performers yet"
         case (.library, .albums): "No albums yet"
+        case (.library, .recordings): "No recordings yet"
         case (.library, _): "No composers yet"
         }
     }
 
     private func emptyMessage(_ empty: ListPage.Empty) -> LocalizedStringKey {
         switch (empty, page.kind) {
-        case (.matches, .albums): "Change the title or filters."
+        case (.matches, .albums), (.matches, .recordings): "Change the title or filters."
         case (.matches, _): "Change the name or filters."
         case (.library, .performers): "Performers in your library appear here."
         case (.library, .albums): "Albums in your library appear here."
+        case (.library, .recordings): "Recordings in your library appear here."
         case (.library, _): "Composers in your library appear here."
         }
     }

@@ -466,6 +466,8 @@ struct LibraryPage {
         case .favourites: .favourites
         // A Newest added row hands no sort, so Albums opens in its standard sort: newest added first.
         case .albums, .added: .albums(start)
+        // Recordings has no link tile: only these row titles reach it.
+        case .recordings, .heard: .recordings(start)
         default: nil
         }
     }

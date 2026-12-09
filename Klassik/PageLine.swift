@@ -83,12 +83,15 @@ struct PageLine: Identifiable, Equatable {
             isFavourite: isFavourite, destination: .album(album.id))
     }
 
+    /// A recording reads its composer, then its lead performer; a composer who leads is named once. Without a work tag
+    /// the work is the album, so the album title shows.
     static func recording(
         _ recording: WorkIndex.Recording, work: WorkIndex.Work, isFavourite: Bool = false
     ) -> PageLine {
-        PageLine(
+        let performer = lead(of: recording)
+        return PageLine(
             id: "recording|\(recording.id)", picture: .cover(recording.songs.first), name: work.title,
-            facts: [work.composer, lead(of: recording)].filter { !$0.isEmpty },
+            facts: [work.composer, performer == work.composer ? "" : performer].filter { !$0.isEmpty },
             isFavourite: isFavourite, destination: .recording(work: work.id, recording: recording.id))
     }
 

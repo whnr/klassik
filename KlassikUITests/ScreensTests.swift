@@ -202,6 +202,126 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02zj-albums-recently-added")
     }
 
+    /// The Recently heard title opens Recordings, last heard first, as one flat list: work title, composer and lead
+    /// performer. A recording opens its page and Back keeps the visit. A Recordings row title opens the same page.
+    @MainActor
+    func testRecordingListPage() throws {
+        // The server holds the listen data. Two plays of the fixture library, the later one last.
+        try scrobble("Nocturne No. 20 in C-sharp minor, Op. posth.", minutesAgo: 90)
+        try scrobble("Nocturne No. 4 in F major, Op. 15 No. 1", minutesAgo: 30)
+        let app = try launchAndConnect(openComposers: false)
+        // The row is the last one, and the list creates a row only when it comes near the screen.
+        let heard = reveal(app.buttons["library-heard"], in: app)
+        XCTAssertTrue(heard.waitUntilExists(timeout: 10), "No Recently heard row: \(visibleTexts(app))")
+        heard.tap()
+        let summary = app.staticTexts["list-summary"]
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(summary.label.contains("Recordings; sorted by last heard"), summary.label)
+        let lines = app.buttons.matching(identifier: "recording")
+        XCTAssertTrue(lines.firstMatch.waitUntilExists(timeout: 10))
+        XCTAssertGreaterThan(lines.count, 2)
+        XCTAssertTrue(lines.element(boundBy: 0).label.hasPrefix("Nocturne No. 4"), lines.element(boundBy: 0).label)
+        XCTAssertTrue(lines.element(boundBy: 1).label.hasPrefix("Nocturne No. 20"), lines.element(boundBy: 1).label)
+        let facts = lines.element(boundBy: 0).value as? String ?? ""
+        XCTAssertTrue(facts.contains("Frédéric Chopin, Pia Nissimo"), facts)
+        // One flat list: no Today or date headings.
+        XCTAssertFalse(app.staticTexts["Today"].exists)
+        snap(app, "02zk-recordings-heard")
+
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        app.buttons["Grid"].tap()
+        XCTAssertTrue(app.staticTexts["list-filter-count"].label.hasSuffix("Recordings"))
+        app.buttons["list-filter-done"].tap()
+        let first = lines.element(boundBy: 0).frame
+        let second = lines.element(boundBy: 1).frame
+        XCTAssertEqual(first.minY, second.minY, accuracy: 1, "Two covers do not stand across")
+        snap(app, "02zl-recordings-grid")
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-sort"].tap()
+        app.buttons["A to Z"].tap()
+        app.buttons["list-filter-done"].tap()
+        XCTAssertTrue(summary.label.contains("sorted by work"), summary.label)
+
+        lines.firstMatch.tap()
+        XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
+        back(app)
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(summary.label.contains("sorted by work"), "Back lost the visit: \(summary.label)")
+        back(app)
+
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["edit-done"], timeout: 10))
+        app.buttons["edit-add"].tap()
+        XCTAssertTrue(app.buttons["edit-kind-recordings"].waitUntilExists(timeout: 5))
+        app.buttons["edit-kind-recordings"].tap()
+        XCTAssertTrue(app.buttons["edit-back"].waitUntilExists(timeout: 5))
+        app.buttons["edit-back"].tap()
+        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
+        app.buttons["edit-done"].tap()
+        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+        reveal(app.buttons["library-recordings"], in: app).tap()
+        // A random row hands no sort, so the page opens in its standard settings.
+        let standard = expectation(
+            for: NSPredicate(format: "label CONTAINS 'sorted by last heard'"), evaluatedWith: summary)
+        XCTAssertEqual(XCTWaiter.wait(for: [standard], timeout: 10), .completed, summary.label)
+        XCTAssertTrue(lines.firstMatch.waitUntilExists(timeout: 10))
+        snap(app, "02zm-recordings-from-row")
+    }
+
+    /// Records a play of the fixture track `title` on the server, as the app's scrobble does.
+    private func scrobble(_ title: String, minutesAgo: Int) throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let server = env["KLASSIK_SERVER_URL"] else { throw XCTSkip("No fixture server configured") }
+        let password = Data((env["KLASSIK_PASSWORD"] ?? "").utf8).map { String(format: "%02x", $0) }.joined()
+        func call(_ method: String, _ query: [URLQueryItem]) throws -> Data {
+            var url = try XCTUnwrap(URLComponents(string: "\(server)/rest/\(method)"))
+            url.queryItems =
+                [
+                    .init(name: "u", value: env["KLASSIK_USERNAME"] ?? ""), .init(name: "p", value: "enc:\(password)"),
+                    .init(name: "v", value: "1.16.1"), .init(name: "c", value: "klassik-walk"),
+                    .init(name: "f", value: "json"),
+                ] + query
+            let request = try XCTUnwrap(url.url)
+            let done = expectation(description: method)
+            nonisolated(unsafe) var body: Data?
+            URLSession.shared.dataTask(with: request) { data, _, _ in
+                body = data
+                done.fulfill()
+            }.resume()
+            wait(for: [done], timeout: 30)
+            return try XCTUnwrap(body, "\(method) gave no answer")
+        }
+        struct Found: Decodable {
+            struct Response: Decodable {
+                struct Result: Decodable {
+                    struct Song: Decodable {
+                        var id: String
+                        var title: String
+                    }
+                    var song: [Song]?
+                }
+                var searchResult3: Result?
+            }
+            var response: Response
+            enum CodingKeys: String, CodingKey { case response = "subsonic-response" }
+        }
+        let found = try JSONDecoder().decode(
+            Found.self,
+            from: try call("search3", [.init(name: "query", value: title), .init(name: "songCount", value: "5")]))
+        let song = try XCTUnwrap(found.response.searchResult3?.song?.first { $0.title == title }, "No track \(title)")
+        let time = Int((Date.now.timeIntervalSince1970 - Double(minutesAgo * 60)) * 1000)
+        let answer = try call(
+            "scrobble",
+            [
+                .init(name: "id", value: song.id), .init(name: "submission", value: "true"),
+                .init(name: "time", value: "\(time)"),
+            ])
+        XCTAssertTrue(String(decoding: answer, as: UTF8.self).contains("\"ok\""), "The server refused the play")
+    }
+
     /// From AX1 a Library strip shows the face columns of the list grid, then part of the next card.
     @MainActor
     func testLibraryStripsAtAccessibilitySizes() throws {

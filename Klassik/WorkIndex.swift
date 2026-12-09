@@ -550,6 +550,7 @@ extension WorkIndex.Recording {
         case "performer": L("\(number) performers")
         // A cover page names its items as its title does, as list.js resultsCount does.
         case "Album": L("\(number) Albums")
+        case "Recording": L("\(number) Recordings")
         case "recording": L("\(number) recordings")
         case "track": L("\(number) tracks")
         case "movement": L("\(number) movements")

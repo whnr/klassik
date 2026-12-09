@@ -271,6 +271,37 @@ struct LibraryPageTests {
         #expect(page.sections.first?.title == L("Recently heard"))
     }
 
+    @Test func recentlyHeardOpensRecordingsLastHeardFirst() throws {
+        let index = Self.heardIndex([3, 12, 7])
+        let section = try #require(Self.page(rows: [row(.heard)], index: index).sections.first)
+        #expect(section.titlePage == .recordings(ListPageStart(sort: .heard)))
+        guard case .recordings(let start)? = section.titlePage else { return }
+        let page = ListPage(
+            index: index, listener: .init(), visit: ListPageVisit(kind: .recordings, start: start), date: .now)
+        #expect(page.title == L("Recordings"))
+        // The page lists every recording: the heard ones first, then those never heard, A to Z.
+        #expect(
+            page.sections.flatMap(\.lines).map(\.name) == [
+                "Heard work 12", "Heard work 7", "Heard work 3", "Never work 0", "Never work 1",
+            ])
+        #expect(page.sentence.hasSuffix("; sorted by last heard"))
+    }
+
+    @Test func aRecordingsRowTitleOpensRecordingsWithItsSortWhereThePageOffersIt() throws {
+        let random = try #require(Self.page(rows: [row(.recordings)]).sections.first)
+        #expect(random.titlePage == .recordings())
+        let az = try #require(Self.page(rows: [row(.recordings) { $0.sort = .az }]).sections.first)
+        #expect(az.titlePage == .recordings(ListPageStart(sort: .az)))
+        let newest = try #require(Self.page(rows: [row(.recordings) { $0.sort = .newest }]).sections.first)
+        #expect(newest.titlePage == .recordings())
+    }
+
+    @Test func noLinkTileOpensRecordings() throws {
+        let page = Self.page(rows: [row(.links)], unbuiltLinks: true)
+        let links = try #require(page.sections.first?.links)
+        #expect(!links.contains { if case .recordings = $0.page { true } else { false } })
+    }
+
     @Test func recentlyHeardLeavesOutRecordingsNeverHeard() throws {
         let page = Self.page(rows: [row(.heard)], index: Self.heardIndex([5]))
         #expect(try #require(page.sections.first?.cards).count == 1)

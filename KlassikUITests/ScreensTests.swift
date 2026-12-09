@@ -1542,7 +1542,15 @@ final class BrowseScreens: ScreensTestCase {
         let picture = app.descendants(matching: .any)["composer-picture"]
         XCTAssertTrue(picture.waitUntilExists(timeout: 30), "The composer page shows no picture")
         XCTAssertEqual(picture.frame.minY, 0, accuracy: 1, "The picture does not reach the top edge")
-        XCTAssertTrue(app.navigationBars.buttons.firstMatch.exists, "No back button over the picture")
+        let back = app.navigationBars.buttons.firstMatch
+        XCTAssertTrue(back.exists, "No back button over the picture")
+        // The status bar clock over the picture. The band left of the island and above the back button holds only the
+        // clock and the picture. At the screenshot scale the glyph cores are solid ink, so the darkest and the
+        // lightest pixel of the band are the clock and its ground. The ratio is their WCAG 2 contrast.
+        let band = CGRect(x: 0, y: 0, width: app.frame.width * 0.3, height: back.frame.minY - app.frame.minY)
+        let contrast = try XCTUnwrap(ScreenPixels(app)?.contrast(in: band), "No status bar pixels")
+        print("pictureTop \(arguments): status bar clock contrast \(String(format: "%.1f", contrast)):1")
+        XCTAssertGreaterThanOrEqual(contrast, 4.5, "The status bar clock is not legible on the picture \(arguments)")
         return app
     }
 
@@ -3789,6 +3797,15 @@ final class SettingsScreens: ScreensTestCase {
         snap(app, "08f-player-tint-setting")
     }
 
+    /// The rows keep their ground and ink in the dark room.
+    @MainActor
+    func testSettingsInTheDarkRoom() throws {
+        let app = try launchAndConnect(arguments: ["-darkRoom"])
+        openSettings(app)
+        XCTAssertTrue(reveal(row(app, "timeline-side"), in: app).exists)
+        snap(app, "08c-settings-top-dark")
+    }
+
     /// The slider value is a label ("2.5×"), not a percentage, and XCUITest has no step API, only `adjust`, which drags
     /// from a thumb place it can only estimate. The value never falls as the aim rises, so the aim is bisected on the
     /// value read back until it equals the target. The bound is generous for the 11 stops; the final value is asserted.
@@ -3801,13 +3818,19 @@ final class SettingsScreens: ScreensTestCase {
         var low: CGFloat = 0
         var high: CGFloat = 1
         var aim = CGFloat(wanted / 5)
-        for _ in 0..<16 {
+        var lastAim = aim
+        var tries = 0
+        while tries < 16 {
             slider.adjust(toNormalizedSliderPosition: aim)
+            tries += 1
+            lastAim = aim
             guard let now = strength(slider.value as? String), now != wanted else { break }
             if now < wanted { low = aim } else { high = aim }
             aim = (low + high) / 2
         }
-        XCTAssertEqual(slider.value as? String, value)
+        XCTAssertEqual(
+            slider.value as? String, value,
+            "The slider did not reach \(value) after \(tries) tries; the last aim was \(lastAim)")
     }
 
     /// The drawn ink of the page title, after the push has settled.
@@ -4218,7 +4241,12 @@ class ScreensTestCase: XCTestCase {
 
         let connect = app.buttons["connect"]
         XCTAssertTrue(connect.waitUntilExists(timeout: 10))
-        if snapConnect { snap(app, "01-connect") }
+        if snapConnect {
+            // As on every page, the form draws the heading and the bar stays empty.
+            XCTAssertTrue(app.staticTexts["page-heading"].exists, "The connect page shows no heading")
+            XCTAssertFalse(app.navigationBars.staticTexts["Klassik"].exists, "The connect bar shows a title")
+            snap(app, "01-connect")
+        }
         // The Library place lists its rows at once. The composers fill in while the first sync runs.
         let composers = app.buttons["library-composers"]
         // On a loaded runner the fixture server can answer a ping after the app's 10 second read limit. The
@@ -4750,6 +4778,29 @@ class ScreensTestCase: XCTestCase {
             }
             guard count > 0 else { return nil }
             return (sum[0] / count, sum[1] / count, sum[2] / count)
+        }
+
+        /// The WCAG 2 contrast of the darkest and the lightest pixel in a rect, in points.
+        func contrast(in rect: CGRect) -> Double? {
+            let xs = pixels(rect.minX...rect.maxX).clamped(to: 0..<width)
+            let ys = pixels(rect.minY...rect.maxY).clamped(to: 0..<height)
+            func linear(_ byte: UInt8) -> Double {
+                let value = Double(byte) / 255
+                return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            var (darkest, lightest) = (Double.infinity, -Double.infinity)
+            for y in ys {
+                for x in xs {
+                    let index = (y * width + x) * 4
+                    let luminance =
+                        0.2126 * linear(bytes[index]) + 0.7152 * linear(bytes[index + 1])
+                        + 0.0722 * linear(bytes[index + 2])
+                    darkest = min(darkest, luminance)
+                    lightest = max(lightest, luminance)
+                }
+            }
+            guard darkest <= lightest else { return nil }
+            return (lightest + 0.05) / (darkest + 0.05)
         }
 
         /// The share of pixels in a rect, in points, that differ from the same pixels of another screenshot.

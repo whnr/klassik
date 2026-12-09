@@ -731,6 +731,7 @@ public final class GaplessEngine: PlaybackEngine {
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return }
         pump = Task { [weak self] in
             var tailed = false
+            var retry = PumpRetry()
             while !Task.isCancelled {
                 guard let self, generation == self.generation else { return }
                 var waiting = self.scheduledEnd - (self.playedSamples() ?? 0)
@@ -752,8 +753,13 @@ public final class GaplessEngine: PlaybackEngine {
                     self.onEvent?(.failed(error.localizedDescription))
                     return
                 }
-                guard status == .success else {
-                    self.onEvent?(.failed("Offline render ended with status \(status.rawValue)"))
+                switch retry.step(after: status) {
+                case .advance: break
+                case .retry:
+                    try? await Task.sleep(for: .milliseconds(1))
+                    continue
+                case .fail(let message):
+                    self.onEvent?(.failed(message))
                     return
                 }
                 self.pumped += Int64(frames)
@@ -1412,5 +1418,35 @@ private final class GraphTap {
         gate.open.store(false, ordering: .releasing)
         engine.mainMixerNode.removeTap(onBus: 0)
         sink.finish()
+    }
+}
+
+/// What the test pump does after one offline render. Apple documents `cannotDoInCurrentContext` as a pass to try
+/// again, so a busy render thread does not fail a gapless test. Every other status that is not a success is final.
+struct PumpRetry {
+    /// The refused passes in a row before the pump gives up, so a graph that never renders still fails the test.
+    static let limit = 8
+
+    enum Step: Equatable {
+        case advance
+        case retry
+        case fail(String)
+    }
+
+    private var refused = 0
+
+    mutating func step(after status: AVAudioEngineManualRenderingStatus) -> Step {
+        switch status {
+        case .success:
+            refused = 0
+            return .advance
+        case .cannotDoInCurrentContext where refused < Self.limit:
+            refused += 1
+            return .retry
+        case .cannotDoInCurrentContext:
+            return .fail("Offline render ended with status \(status.rawValue) after \(Self.limit) retries")
+        default:
+            return .fail("Offline render ended with status \(status.rawValue)")
+        }
     }
 }

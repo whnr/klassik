@@ -92,9 +92,11 @@ struct PlaybackSessionHistoryTests {
     }
 
     @Test func favouriteStateFollowsTheLibraryWhileThePageShowsAQueueCopy() async throws {
-        let songs = ["a", "b"].enumerated().map { index, id in
+        // The work has a second recording, so a page that keeps the queue's work copy lists too few recordings.
+        let songs = [("a", "Album"), ("b", "Album"), ("c", "Other Album"), ("d", "Other Album")].enumerated().map {
+            index, entry in
             Song(
-                id: id, title: id, album: "Album", track: index + 1, duration: 600,
+                id: entry.0, title: entry.0, album: entry.1, track: index % 2 + 1, duration: 600,
                 genres: [.init(name: "Classical")], works: [.init(name: "Work")])
         }
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -106,11 +108,16 @@ struct PlaybackSessionHistoryTests {
             to: cache)
         let library = Library(cacheURL: cache, defaults: try defaults())
         await library.load(for: credentials)
-        // The queue holds one movement of the recording, as a partial restore does.
         let work = try #require(library.index.composers.first?.works.first)
-        var copy = try #require(work.recordings.first)
+        #expect(work.recordings.count == 2)
+        // The queue holds one movement of one recording, as a partial restore does.
+        var copy = try #require(work.recordings.first { $0.songs.first?.id == "a" })
         copy.songs = [copy.songs[1]]
-        #expect(library.current(work: work, recording: copy).recording.songs.map(\.id) == ["a", "b"])
+        var queued = work
+        queued.recordings = [copy]
+        let current = library.current(work: queued, recording: copy)
+        #expect(current.recording.songs.map(\.id) == ["a", "b"])
+        #expect(Set(current.work.recordings.flatMap(\.songs).map(\.id)) == ["a", "b", "c", "d"])
         #expect(!library.isFavourite(library.current(work: work, recording: copy).recording))
         library.setStarred(["a", "b"], true)
         #expect(library.isFavourite(library.current(work: work, recording: copy).recording))

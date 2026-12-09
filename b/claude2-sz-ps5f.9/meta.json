@@ -1,7 +1,7 @@
 {
-  "sha": "cdec19dd8288fb901fffa34aa694049772cb7070",
+  "sha": "ab2e605390690d9962b6c45ca17429fb2392df10",
   "branch": "claude2-sz-ps5f.9",
   "path": "claude2-sz-ps5f.9",
-  "subject": "Add the Recordings list page",
-  "ts": 1796800946
+  "subject": "Reveal the Recently heard row before the wait",
+  "ts": 1796805807
 }

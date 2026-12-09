@@ -713,6 +713,39 @@ def check_library_sync(context, base, failures):
         page.wait_for_timeout(5500)
         if not page.locator(".lib-sync").is_visible():
             failures.append(f"{where}: the failed line closes on its own")
+    check_library_swipe(context, base, failures)
+    page.close()
+
+
+# The pull distance that the refresh control shows.
+PULL = "() => parseFloat(getComputedStyle(document.querySelector('.lib-refresh')).getPropertyValue('--pull')) || 0"
+
+
+def check_library_swipe(context, base, failures):
+    """As on iOS, the refresh control takes only a vertical pan. A sideways swipe on a strip with a small downward
+    drift scrolls the strip and does not pull."""
+    page = context.new_page()
+    page.goto(f"{base}library.html", wait_until="load")
+    page.wait_for_selector(".lib-card")
+    box = page.locator(".lib-strip").first.bounding_box()
+    cdp = context.new_cdp_session(page)
+    x, y = box["x"] + box["width"] * 0.8, box["y"] + box["height"] / 2
+
+    def touch(kind, points):
+        cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+
+    touch("touchStart", [{"x": x, "y": y}])
+    pulled = 0
+    for i in range(1, 16):
+        touch("touchMove", [{"x": x - i * 15, "y": y + i * 1.5}])
+        pulled = max(pulled, page.evaluate(PULL))
+        page.wait_for_timeout(16)
+    touch("touchEnd", [])
+    page.wait_for_timeout(600)
+    if page.evaluate("() => document.querySelector('.lib-strip').scrollLeft") == 0:
+        failures.append("library sync: a sideways swipe with a downward drift does not scroll the strip")
+    if pulled or page.evaluate("() => LibrarySync.live.step()") != "idle":
+        failures.append("library sync: a sideways swipe on a strip pulls to refresh")
     page.close()
 
 

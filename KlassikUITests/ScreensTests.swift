@@ -210,9 +210,10 @@ final class PlacesScreens: ScreensTestCase {
         try scrobble("Nocturne No. 20 in C-sharp minor, Op. posth.", minutesAgo: 90)
         try scrobble("Nocturne No. 4 in F major, Op. 15 No. 1", minutesAgo: 30)
         let app = try launchAndConnect(openComposers: false)
-        let heard = app.buttons["library-heard"]
-        XCTAssertTrue(heard.waitUntilExists(timeout: 30), "No Recently heard row: \(visibleTexts(app))")
-        reveal(heard, in: app).tap()
+        // The row is the last one, and the list creates a row only when it comes near the screen.
+        let heard = reveal(app.buttons["library-heard"], in: app)
+        XCTAssertTrue(heard.waitUntilExists(timeout: 10), "No Recently heard row: \(visibleTexts(app))")
+        heard.tap()
         let summary = app.staticTexts["list-summary"]
         XCTAssertTrue(summary.waitUntilExists(timeout: 10))
         XCTAssertTrue(summary.label.contains("Recordings; sorted by last heard"), summary.label)

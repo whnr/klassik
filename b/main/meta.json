@@ -1,7 +1,7 @@
 {
-  "sha": "301da815af030690b524c5dfdf554a2218a0c978",
+  "sha": "481b1928328422bb857f195eeab556e7aeb1579f",
   "branch": "main",
   "path": "main",
-  "subject": "Merge pull request #403 from whnr/claude-sz-rs30.1.144.6",
-  "ts": 1796825765
+  "subject": "Specimen: edit sheet rows use system swipe and reorder (#379)",
+  "ts": 1796854482
 }

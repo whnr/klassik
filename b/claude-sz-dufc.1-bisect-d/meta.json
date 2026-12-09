@@ -1,7 +1,0 @@
-{
-  "sha": "e44d3418dfd495cf913d160cc5bfb4668e475d83",
-  "branch": "claude-sz-dufc.1-bisect-d",
-  "path": "claude-sz-dufc.1-bisect-d",
-  "subject": "Pad the broken ends of a wrapped filter chip (#344)",
-  "ts": 1796498422
-}

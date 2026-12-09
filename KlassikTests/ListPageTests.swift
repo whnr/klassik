@@ -170,7 +170,7 @@ struct ListPageTests {
         let index = WorkIndex(songs: [first, second])
         let listener = ListPage.Listener(people: ["Person": .init(years: "born 1950", isFavourite: true)])
         let performer = try #require(index.performer(named: "Person"))
-        let line = PageLine.performer(performer, index: index, listener: listener)
+        let line = PageLine.performer(performer, listener: listener)
         #expect(line.name == "Person")
         #expect(
             line.facts == [

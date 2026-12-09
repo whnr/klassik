@@ -566,7 +566,8 @@ struct ListPageTests {
         #expect(visit.sort == .heard)
         #expect(visit.form == .rich)
         let page = ListPage(
-            index: recordingIndex, listener: .init(recordings: [suite.id]), visit: visit, date: date)
+            index: recordingIndex, listener: .init(isFavouriteRecording: { $0.id == suite.id }), visit: visit,
+            date: date)
         #expect(page.title == L("Recordings"))
         #expect(page.forms == [.rich, .grid])
         #expect(page.sorts == [.heard, .az])
@@ -631,6 +632,24 @@ struct ListPageTests {
         let items = ListPage.items(of: .recordings, in: recordingIndex)
         #expect(items.count == 6)
         #expect(items.allSatisfy { $0.recordings.count == 1 })
+    }
+
+    /// The page reads favourite state in its own pass: one question for each line, and no list of favourites.
+    @Test func recordingPageAsksFavouriteStateOncePerLineInItsOnePass() {
+        final class Asked { var ids: [String] = [] }
+        let asked = Asked()
+        let listener = ListPage.Listener(isFavouriteRecording: {
+            asked.ids.append($0.id)
+            return false
+        })
+        let all = ListPage(index: recordingIndex, listener: listener, visit: .init(kind: .recordings), date: date)
+        let lines = all.sections.flatMap(\.lines)
+        #expect(asked.ids.count == lines.count)
+        #expect(Set(asked.ids).count == lines.count)
+        asked.ids = []
+        _ = ListPage(
+            index: recordingIndex, listener: listener, visit: .init(kind: .recordings, findText: "noct"), date: date)
+        #expect(asked.ids.count == 1)
     }
 
     @Test func recordingEmptyStatesTellAnEmptyLibraryFromNoMatches() {

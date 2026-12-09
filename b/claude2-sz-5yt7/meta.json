@@ -1,7 +1,7 @@
 {
-  "sha": "9bfef12a47ebcd154ad329aba2f20bcaddbfdfd0",
+  "sha": "ae8c36866797c9a66c3d178570a843b4d678de5a",
   "branch": "claude2-sz-5yt7",
   "path": "claude2-sz-5yt7",
-  "subject": "Switch off default hyphenation in the pick",
-  "ts": 1796795371
+  "subject": "Allow hyphen breaks only at soft hyphens in pick",
+  "ts": 1796798860
 }

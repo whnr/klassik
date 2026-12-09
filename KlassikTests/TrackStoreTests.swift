@@ -383,6 +383,92 @@ struct TrackStoreTests {
         var peak = 0
     }
 
+    /// Holds the background load of one track until the test opens it.
+    @MainActor final class Gate {
+        var open = false
+    }
+
+    /// Lets a load closure reach the store that it belongs to.
+    @MainActor final class StoreBox {
+        weak var store: TrackStore?
+    }
+
+    /// A store with a background session and a transport that only records which transfers start.
+    func makeSharedStore(loads: Requests, transfers: Requests, gate: Gate, held: String) throws -> TrackStore {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        return TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults, transport: { song, _, _ in transfers.ids.append(song.id) },
+            background: { song, _ in
+                loads.ids.append(song.id)
+                while song.id == held, !gate.open, !Task.isCancelled { try await Task.sleep(for: .milliseconds(10)) }
+                let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+                try Data(count: 10).write(to: file)
+                return file
+            })
+    }
+
+    @Test func readAheadWaitsForTheDownloadLoadOfTheSameTrack() async throws {
+        let loads = Requests()
+        let transfers = Requests()
+        let gate = Gate()
+        let store = try makeSharedStore(loads: loads, transfers: transfers, gate: gate, held: "b")
+        defer { store.clearAll() }
+        let recording = recording("r1", ["a", "b", "c"])
+        store.download(recording, title: "Work", client: client)
+        for _ in 0..<200 where !loads.ids.contains("b") { try await Task.sleep(for: .milliseconds(10)) }
+        let reader = Task { try await store.file(for: song("b"), client: client) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(transfers.ids.isEmpty)
+        // A transfer from the transport above never ends, so the reader would wait for good.
+        guard transfers.ids.isEmpty else { return reader.cancel() }
+        gate.open = true
+        let file = try await reader.value
+        #expect(file.path() == root.appending(path: "support/downloads/b.mp3").path())
+        await settle(store)
+        #expect(store.isDownloaded(recording))
+        #expect(loads.ids.filter { $0 == "b" }.count == 1)
+    }
+
+    @Test func aParallelLoadSharesATransferThatOpenedBeforeItStarted() async throws {
+        let loads = Requests()
+        let transfers = Requests()
+        let gate = Gate()
+        let box = StoreBox()
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let shared = TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults, transport: { song, _, _ in transfers.ids.append(song.id) },
+            background: { song, _ in
+                loads.ids.append(song.id)
+                // Read-ahead asks for "b" after the download window opens and before its parallel loads run.
+                if song.id == "a" {
+                    let next = self.song("b")
+                    let client = self.client
+                    Task { @MainActor in box.store?.transfer(for: next, client: client) }
+                }
+                while song.id == "c", !gate.open, !Task.isCancelled { try await Task.sleep(for: .milliseconds(10)) }
+                let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+                try Data(count: 10).write(to: file)
+                return file
+            })
+        box.store = shared
+        defer { shared.clearAll() }
+        let recording = recording("r1", ["a", "b", "c"])
+        shared.download(recording, title: "Work", client: client)
+        for _ in 0..<200 where !loads.ids.contains("c") { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(transfers.ids == ["b"])
+        #expect(!loads.ids.contains("b"))
+        let transfer = try #require(shared.transfers["b"])
+        transfer.begin(length: 10, validator: nil)
+        transfer.append(Data(count: 10))
+        transfer.finish(nil)
+        gate.open = true
+        await settle(shared)
+        #expect(shared.isDownloaded(recording))
+        #expect(loads.ids.sorted() == ["a", "c"])
+    }
+
     @Test func failedBackgroundLoadLeavesAFailedStateNotTheDownloadButton() async throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let store = TrackStore(

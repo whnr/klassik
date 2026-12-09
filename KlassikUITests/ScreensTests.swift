@@ -2923,6 +2923,7 @@ final class PlaybackScreens: ScreensTestCase {
         // check sets the mark and takes it away again.
         let mark = app.buttons["favourite-album"]
         XCTAssertTrue(mark.waitUntilExists(timeout: 10), "The album page has no favourite mark")
+        assertTitleWraps(app, "on the album page")
         let before = mark.value as? String
         mark.tap()
         XCTAssertTrue(eventually(timeout: 2) { mark.value as? String != before }, "The album mark did not change")
@@ -2932,6 +2933,21 @@ final class PlaybackScreens: ScreensTestCase {
         startPlaying(app)
         pause(app)
         snap(app, "05e-play-album")
+        openPlayer(app)
+        assertTitleWraps(app, "in the player")
+        snap(app, "05e-album-player-title")
+    }
+
+    /// The album title is longer than one line. A title that keeps one line is cut with an ellipsis.
+    @MainActor
+    private func assertTitleWraps(_ app: XCUIApplication, _ place: String) {
+        let line = TypeStyle.pageTitle.size * TypeStyle.pageTitle.lineHeight
+        // The page under the player keeps its own title, so only a title on screen counts.
+        let titles = app.buttons.matching(identifier: "favourite-album").allElementsBoundByIndex.filter(\.isHittable)
+        XCTAssertFalse(titles.isEmpty, "No album title \(place)")
+        for title in titles {
+            XCTAssertGreaterThan(title.frame.height, line * 1.5, "The album title keeps one line \(place)")
+        }
     }
 
     /// An opened row links the names that differ from the header, as the header does. On an album of two composers, each row names its composer.
@@ -4410,8 +4426,10 @@ class ScreensTestCase: XCTestCase {
     @MainActor
     func openSettings(_ app: XCUIApplication) {
         openPlace(app, "Library")
-        for _ in 0..<10 where !app.buttons["library-settings"].exists { back(app) }
         let cog = app.buttons["library-settings"]
+        // A tap on the open tab pops to the root with an animation. A check that does not wait sees neither the
+        // cog nor, a moment later, a back button.
+        for _ in 0..<10 where !cog.waitUntilExists(timeout: 3) { back(app) }
         XCTAssertTrue(cog.waitUntilExists(timeout: 10))
         cog.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitUntilExists(timeout: 10))

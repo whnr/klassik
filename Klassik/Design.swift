@@ -92,6 +92,13 @@ extension View {
         modifier(MotionModifier(motion: motion, value: value))
     }
 
+    /// Takes the height of every wrapped line. A list row can offer less height than the lines need, and text then
+    /// cuts itself to fewer lines with an ellipsis. The specimen shortens no title or name. It goes outside a
+    /// minimum-height frame, because that frame answers a short offer with its minimum.
+    func keepsEveryLine() -> some View {
+        fixedSize(horizontal: false, vertical: true)
+    }
+
     /// Sets ink for text, and the two quieter text colours for the levels below it.
     /// A button must not get it: a foreground style replaces the tint of a button.
     func ink() -> some View {
@@ -246,6 +253,7 @@ struct SectionHeading: View {
             .foregroundStyle(Palette.textPrimary)
             .textCase(nil)
             .multilineTextAlignment(.leading)
+            .keepsEveryLine()
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("section-heading")
             .pageSectionHeader(isPageList)
@@ -274,6 +282,7 @@ private struct PageHeading: View {
             .typeStyle(Layout.pageTitle)
             .foregroundStyle(Palette.textPrimary)
             .multilineTextAlignment(.leading)
+            .keepsEveryLine()
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
             .listRowBackground(Color.clear)

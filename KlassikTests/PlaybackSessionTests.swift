@@ -780,23 +780,19 @@ struct PlaybackSessionTests {
         return PlaybackSignalPath(engineRate: rate, engineChannels: 2, outputs: outputs, gainStage: gainStage)
     }
 
-    /// A ReplayGain change swaps the stage of the graph that plays. Nothing reloads, so the sound has no gap, and a
-    /// second change does not reload either.
-    @Test func aReplayGainChangeSwapsTheGainStageWithoutAReload() throws {
+    /// ReplayGain off builds the next graph without a gain stage, and a graph that has one reloads at the checkpoint.
+    @Test func replayGainOffReloadsTheGraphWithoutAGainStage() throws {
         let (session, engine) = try makeSession()
         #expect(engine.gainStageRequests == [true])
         session.play(item("a", movements: 2))
         engine.signalPath = path(gainStage: true)
-        session.showsAudioQuality = true
-        let played = engine.calls.count
         session.leveling = .off
         #expect(engine.gainStageRequests == [true, false])
-        #expect(session.qualityLine?.contains("ReplayGain") == false)
+        #expect(engine.loads.count == 2)
+        engine.signalPath = path(gainStage: false)
         session.leveling = .album
         #expect(engine.gainStageRequests == [true, false, true])
-        #expect(session.qualityLine?.contains("ReplayGain stage in the path") == true)
-        #expect(engine.loads.count == 1)
-        #expect(!engine.calls.dropFirst(played).contains(.discard))
+        #expect(engine.loads.count == 3)
     }
 
     @Test func aChangeThatLeavesTheGraphAloneReloadsNothing() throws {
@@ -915,7 +911,7 @@ struct PlaybackSessionTests {
         #expect(try #require(engine.paddingTrim).joins(first.playbackTrack, second.playbackTrack))
     }
 
-    /// A paused graph swaps its stage too, so the line drops the old stage reason at once.
+    /// A paused session discards its graph on a ReplayGain change, so the line must drop the old stage reason at once.
     @Test func theQualityLineDropsTheGainStageReasonWhenReplayGainChangesWhilePaused() throws {
         let (session, engine) = try makeSession()
         session.play(item("a"))

@@ -750,9 +750,13 @@ final class PlaybackSession {
         return leveling != .off
     }
 
-    /// The engine swaps the stage of the graph that plays, so playback goes on without a reload.
+    /// A graph that is already built keeps its stage. A change of the setting reloads it at the checkpoint.
     private func syncGainStage() {
-        engine.useGainStage(Self.wantsGainStage(leveling, gainStage))
+        let wanted = Self.wantsGainStage(leveling, gainStage)
+        engine.useGainStage(wanted)
+        guard let path = engine.signalPath, path.gainStage != wanted else { return }
+        if playback.shouldPlay { rebuild() } else { discardEngine() }
+        // A discarded graph has no path, so the old reason must leave the line now, not at the next play.
         refreshQuality()
     }
 

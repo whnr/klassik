@@ -43,8 +43,6 @@ public final class GaplessEngine: PlaybackEngine {
     private var node: AVAudioPlayerNode?
     /// Applies the ReplayGain. The node volume cannot go above 1, so it cannot boost.
     private var gain: AVAudioUnitEQ?
-    /// The node that feeds the gain node, or the mixer when the graph has no gain node.
-    private var beforeGain: AVAudioNode?
     private var decibels: Float = 0
     private var engineNotifications: PlaybackNotifications?
     /// True while a pause holds the engine's output. iOS shows an app with a running output as playing, and then
@@ -126,61 +124,7 @@ public final class GaplessEngine: PlaybackEngine {
             sessionRate: activatedSampleRate, gainStage: gain != nil)
     }
 
-    /// A graph that is up swaps its gain stage in place, so the sound goes on without a gap and without a reload.
-    public func useGainStage(_ on: Bool) {
-        gainNode = on
-        guard let engine, (gain != nil) != on else { return }
-        // A graph that has not connected yet only needs the node attached or detached.
-        guard format != nil, let upstream = beforeGain else {
-            if let gain {
-                engine.detach(gain)
-                self.gain = nil
-            } else {
-                gain = attachGain(to: engine)
-            }
-            return
-        }
-        do {
-            try swapGain(in: engine, after: upstream)
-        } catch {
-            onEvent?(.failed(error.localizedDescription))
-        }
-    }
-
-    /// AVAudioEngine allows a change of connections upstream of a mixer while it runs.
-    private func swapGain(in engine: AVAudioEngine, after upstream: AVAudioNode) throws {
-        guard let format else { return }
-        let oldLast: AVAudioNode = gain ?? upstream
-        if rendered != nil { oldLast.removeTap(onBus: 0) }
-        engine.disconnectNodeOutput(upstream)
-        var last = upstream
-        if let gain {
-            engine.disconnectNodeOutput(gain)
-            engine.detach(gain)
-            self.gain = nil
-        } else {
-            let made = attachGain(to: engine)
-            try engine.connectNode(upstream, to: made, format: format)
-            gain = made
-            last = made
-        }
-        try engine.connectNode(last, to: engine.mainMixerNode, format: format)
-        try installRenderedTap(on: last, format: format)
-    }
-
-    private func attachGain(to engine: AVAudioEngine) -> AVAudioUnitEQ {
-        let gain = AVAudioUnitEQ(numberOfBands: 0)
-        gain.globalGain = decibels
-        engine.attach(gain)
-        return gain
-    }
-
-    private func installRenderedTap(on last: AVAudioNode, format: AVAudioFormat) throws {
-        guard let rendered else { return }
-        try last.installAudioTap(
-            onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate * Self.chunkSeconds), format: format
-        ) { buffer, _ in rendered(buffer) }
-    }
+    public func useGainStage(_ on: Bool) { gainNode = on }
 
     /// A paused node reports no player time, so the position is kept here.
     private(set) var pausedAt: Int64?
@@ -219,7 +163,8 @@ public final class GaplessEngine: PlaybackEngine {
     private let deliverCompletion: CompletionDelivery
     /// Internal so that the app's tests can check which mapper the app passes.
     let failureMapper: any PlaybackFailureMapper
-    /// False builds a signal path without the gain node, for a host that applies no ReplayGain (`useGainStage`).
+    /// False builds a signal path without the gain node, for a host that applies no ReplayGain. A change takes
+    /// effect at the next graph (`useGainStage`).
     private var gainNode: Bool
     private let rendered: (@Sendable (AVReadOnlyAudioPCMBuffer) -> Void)?
     /// Tests only. The engine renders offline and only audio that is already on the node, so the output does not
@@ -433,7 +378,6 @@ public final class GaplessEngine: PlaybackEngine {
         engine = nil
         node = nil
         gain = nil
-        beforeGain = nil
         format = nil
         pausedAt = nil
         outputPaused = false
@@ -507,10 +451,13 @@ public final class GaplessEngine: PlaybackEngine {
     private func buildGraph(generation: Int) {
         let engine = AVAudioEngine()
         let node = AVAudioPlayerNode()
+        let gain = gainNode ? AVAudioUnitEQ(numberOfBands: 0) : nil
         engine.attach(node)
+        if let gain { engine.attach(gain) }
         self.engine = engine
         self.node = node
-        gain = gainNode ? attachGain(to: engine) : nil
+        self.gain = gain
+        gain?.globalGain = decibels
         let observers = PlaybackNotifications()
         observers.observe(.AVAudioEngineConfigurationChange, object: engine) { [weak self] _ in
             // The engine posts from an internal queue; teardown must run after that callback returns.
@@ -652,7 +599,6 @@ public final class GaplessEngine: PlaybackEngine {
             fade = made.control
             last = made.stage
         }
-        beforeGain = last
         if let gain {
             try engine.connectNode(last, to: gain, format: incoming)
             last = gain
@@ -661,7 +607,11 @@ public final class GaplessEngine: PlaybackEngine {
         if manualRendering {
             try engine.enableManualRenderingMode(.offline, format: incoming, maximumFrameCount: 1_024)
         }
-        try installRenderedTap(on: last, format: incoming)
+        if let rendered {
+            try last.installAudioTap(
+                onBus: 0, bufferSize: AVAudioFrameCount(incoming.sampleRate * Self.chunkSeconds), format: incoming
+            ) { buffer, _ in rendered(buffer) }
+        }
         // A Pause can come before the graph connects. Its output then stays stopped, and `start(_:)` runs it.
         if playing {
             try engine.start()

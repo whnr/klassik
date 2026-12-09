@@ -157,10 +157,8 @@ final class FakeEngine: PlaybackEngine {
     var signalPath: PlaybackSignalPath?
     private(set) var gainStageRequests: [Bool] = []
 
-    /// The real engine swaps the stage of a graph that is up.
     func useGainStage(_ on: Bool) {
         gainStageRequests.append(on)
-        signalPath?.gainStage = on
     }
 
     /// The trim hooks that the session set last. Nil keeps every frame.

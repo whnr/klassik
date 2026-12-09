@@ -50,7 +50,7 @@
     const note = el(
       "div",
       { class: "note t-subheadline" },
-      el("button", { class: "at nums", onclick: play }, when(n)),
+      el("button", { class: "at nums link", onclick: play }, when(n)),
       el("button", { class: "text", onclick: edit }, n.text),
     );
     return el(
@@ -86,7 +86,7 @@
       el(
         "button",
         {
-          class: "t-subheadline",
+          class: "link t-subheadline",
           onclick: () => {
             mark(n, which, Math.floor(now()));
             at.textContent = when(n);
@@ -110,8 +110,8 @@
           el(
             "div",
             { class: "group" },
-            el("button", { class: "cancel-note t-subheadline", onclick: onCancel }, t("cancel")),
-            el("button", { class: "save-note t-subheadline", onclick: onSave }, t("save")),
+            el("button", { class: "cancel-note link t-subheadline", onclick: onCancel }, t("cancel")),
+            el("button", { class: "save-note link t-subheadline", onclick: onSave }, t("save")),
           ),
         ),
       ),
@@ -119,7 +119,7 @@
   }
 
   function addButton(onclick) {
-    return el("button", { class: "add-note t-subheadline", onclick }, t("add"));
+    return el("button", { class: "add-note link t-subheadline", onclick }, t("add"));
   }
 
   function toast(onUndo) {

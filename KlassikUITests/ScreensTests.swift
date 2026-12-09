@@ -118,6 +118,12 @@ final class PlacesScreens: ScreensTestCase {
             XCTAssertGreaterThan(next.maxX, screen.maxX, "\(size): the next card shows whole")
             XCTAssertGreaterThanOrEqual(
                 screen.maxX - next.minX, next.width * 0.6 - 1, "\(size): the next card shows less than 0.6")
+            // The Today sentence marks no break after "Mendel": that is no syllable of the name.
+            let pick = app.descendants(matching: .any)["library-pick-text"]
+            let sentence = (pick.value as? String) ?? pick.label
+            XCTAssertFalse(
+                sentence.contains("Mendel\u{00AD}ssohn"),
+                "\(size): \(sentence.unicodeScalars.map { $0.isASCII ? String($0) : "<\($0.value)>" }.joined())")
             if across == 2 { snap(app, "02u-library-strips-ax1") } else { snap(app, "02v-library-strips-ax3") }
             app.terminate()
         }

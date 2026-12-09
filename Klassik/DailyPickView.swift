@@ -99,6 +99,8 @@ private struct PickSentence: UIViewRepresentable {
 final class PickTextView: UITextView {
     private let manager: NSLayoutManager
     private let box: NSTextContainer
+    /// The layout manager holds its delegate weakly.
+    private let breaks = SoftHyphenBreaks()
     private var cover = CGSize.zero
     private var applied: (pieces: [LibraryPage.Piece], typeSize: DynamicTypeSize)?
 
@@ -108,6 +110,7 @@ final class PickTextView: UITextView {
         let box = NSTextContainer()
         storage.addLayoutManager(manager)
         manager.addTextContainer(box)
+        manager.delegate = breaks
         self.manager = manager
         self.box = box
         super.init(frame: .zero, textContainer: box)
@@ -157,8 +160,8 @@ final class PickTextView: UITextView {
         paragraph.minimumLineHeight = size * style.lineHeight
         paragraph.maximumLineHeight = size * style.lineHeight
         // TextKit hyphenates a tagged name with the dictionary of the app language, at a point that is no syllable
-        // of the name. The soft hyphens of `shown` are the only break points inside a word. The system default
-        // hyphenation applies in spite of a zero factor, so it is switched off too.
+        // of the name. The soft hyphens of `shown` are the only break points inside a word. The app still hyphenates
+        // with a zero factor and without default hyphenation, so `SoftHyphenBreaks` refuses every other break.
         paragraph.hyphenationFactor = 0
         paragraph.usesDefaultHyphenation = false
         let ink = UIColor(named: Palette.textPrimary.rawValue) ?? .label
@@ -190,5 +193,20 @@ final class PickTextView: UITextView {
         case .text(let text): Hyphenation.soften(text, locale: locale, isName: false) { _ in false }
         case .name(let name, _): Hyphenation.soften(name, locale: locale) { _ in false }
         }
+    }
+}
+
+/// Refuses a hyphen break inside a word unless a soft hyphen of `PickTextView.shown` marks it.
+final class SoftHyphenBreaks: NSObject, NSLayoutManagerDelegate {
+    func layoutManager(
+        _ layoutManager: NSLayoutManager, shouldBreakLineByHyphenatingBeforeCharacterAt charIndex: Int
+    ) -> Bool {
+        Self.allows(layoutManager.textStorage?.string ?? "", before: charIndex)
+    }
+
+    /// A line ends inside a word only right after a soft hyphen.
+    static func allows(_ text: String, before index: Int) -> Bool {
+        let units = text as NSString
+        return index > 0 && index <= units.length && units.character(at: index - 1) == 0x00AD
     }
 }

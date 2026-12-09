@@ -214,6 +214,11 @@ struct HyphenationTests {
         let text = view.textStorage.string as NSString
         let name = text.range(of: "Mendel")
         let manager = view.layoutManager
+        // The app hyphenates where the test host does not, so the delegate must refuse the break after "Mendel".
+        #expect(manager.delegate is SoftHyphenBreaks)
+        #expect(!SoftHyphenBreaks.allows(text as String, before: NSMaxRange(name)))
+        let soft = text.range(of: Self.soft, range: NSRange(location: name.location, length: 13))
+        if soft.location != NSNotFound { #expect(SoftHyphenBreaks.allows(text as String, before: NSMaxRange(soft))) }
         for line in stride(from: CGFloat(80), through: 400, by: 2) {
             _ = view.height(fitting: line)
             manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: view.textContainer)) {

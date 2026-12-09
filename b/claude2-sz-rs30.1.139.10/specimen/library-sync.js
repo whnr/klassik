@@ -150,17 +150,31 @@
     }
 
     // The pull: only from the top of the page, with the rubber band of iOS. Touch and mouse both pull.
+    // As on iOS, the refresh control takes only a vertical pan. The first move decides the axis: a sideways move
+    // leaves the touch to the strip under it, so the strip scrolls.
     let start = null;
     let distance = 0;
-    const begin = (y) => {
+    let vertical = false;
+    const begin = (x, y) => {
       if (scroll.scrollTop > 0 || ["tracks", "rules", "saving"].includes(step)) return;
-      start = y;
+      start = { x, y };
       distance = 0;
+      vertical = false;
       control.classList.add("dragging");
     };
-    const move = (y, event) => {
+    const move = (x, y, event) => {
       if (start === null) return;
-      const dy = y - start;
+      const dx = x - start.x;
+      const dy = y - start.y;
+      if (!vertical) {
+        if (dx === 0 && dy === 0) return;
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          start = null;
+          control.classList.remove("dragging");
+          return;
+        }
+        vertical = true;
+      }
       if (dy <= 0) {
         pull(0);
         return;
@@ -178,12 +192,14 @@
       if (distance >= THRESHOLD) run({ fails: failNext });
       else pull(0);
     };
-    scroll.addEventListener("touchstart", (e) => begin(e.touches[0].clientY), { passive: true });
-    scroll.addEventListener("touchmove", (e) => move(e.touches[0].clientY, e), { passive: false });
+    scroll.addEventListener("touchstart", (e) => begin(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+    scroll.addEventListener("touchmove", (e) => move(e.touches[0].clientX, e.touches[0].clientY, e), {
+      passive: false,
+    });
     scroll.addEventListener("touchend", end);
     scroll.addEventListener("touchcancel", end);
-    scroll.addEventListener("mousedown", (e) => begin(e.clientY));
-    addEventListener("mousemove", (e) => move(e.clientY, e));
+    scroll.addEventListener("mousedown", (e) => begin(e.clientX, e.clientY));
+    addEventListener("mousemove", (e) => move(e.clientX, e.clientY, e));
     addEventListener("mouseup", end);
 
     // Specimen only: the review state of the link, and the controls of the specimen bar.

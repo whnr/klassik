@@ -6,10 +6,7 @@ struct TimelineBarView: View {
     @Environment(AppModel.self) private var model
     let side: TimelineSide
     @State private var touch = TimelineTouch.undecided
-    /// The start of the touch that `touch` belongs to. The system can cancel a drag without `onEnded`, so a new
-    /// start point begins a new touch.
-    @State private var touchStart: CGPoint?
-    /// True while a finger is down. It turns false on a cancel too, which takes the scrub label away.
+    /// True while a finger is down. It turns false on a cancel too, which ends the touch without `onEnded`.
     @GestureState private var isTouching = false
     /// The place under the finger while it scrubs. The bar draws it, and the music moves there when the finger
     /// lifts, so the movement does not restart for every step of the drag.
@@ -58,7 +55,11 @@ struct TimelineBarView: View {
                     .contentShape(.rect)
                     .gesture(drag(on: bar))
                     .onChange(of: isTouching) { _, touching in
-                        if !touching { scrubbed = nil }
+                        // A cancelled touch performs nothing, and its decision must not carry into the next touch.
+                        if !touching {
+                            touch = .undecided
+                            scrubbed = nil
+                        }
                     }
                     .onChange(of: scrubbed != nil) { _, scrubbing in
                         model.isScrubbing = scrubbing
@@ -148,11 +149,6 @@ struct TimelineBarView: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("timeline"))
             .updating($isTouching) { _, state, _ in state = true }
             .onChanged { value in
-                if value.startLocation != touchStart {
-                    touchStart = value.startLocation
-                    touch = .undecided
-                    scrubbed = nil
-                }
                 touch = touch.moved(dx: value.translation.width, dy: value.translation.height)
                 if touch == .scrub {
                     finger = value.location.y
@@ -163,7 +159,6 @@ struct TimelineBarView: View {
                 let action = touch.moved(dx: value.translation.width, dy: value.translation.height)
                     .end(at: bar.place(at: value.location.y))
                 touch = .undecided
-                touchStart = nil
                 perform(action)
                 scrubbed = nil
             }

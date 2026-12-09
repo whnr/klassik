@@ -4244,7 +4244,7 @@ class ScreensTestCase: XCTestCase {
         if snapConnect {
             // As on every page, the form draws the heading and the bar stays empty.
             XCTAssertTrue(app.staticTexts["page-heading"].exists, "The connect page shows no heading")
-            XCTAssertFalse(app.navigationBars.staticTexts["Klassik"].exists, "The connect bar shows a title")
+            XCTAssertFalse(app.navigationBars.staticTexts["Server Connection"].exists, "The connect bar shows a title")
             snap(app, "01-connect")
         }
         // The Library place lists its rows at once. The composers fill in while the first sync runs.

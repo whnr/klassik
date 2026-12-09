@@ -35,3 +35,28 @@ struct PumpRetryTests {
         #expect(retry.step(after: status) == .fail("Offline render ended with status \(status.rawValue)"))
     }
 }
+
+/// The silent block after the final audio lets the node report the end of its last buffer.
+struct PumpTailTests {
+    @Test func queuedAudioRendersAsItIs() {
+        let tail = PumpTail()
+        #expect(tail.frames(waiting: 300, decoding: false, playing: true, block: 512) == 300)
+    }
+
+    @Test func aRefusedTailPassIsSetUpAgain() {
+        var tail = PumpTail()
+        #expect(tail.frames(waiting: 0, decoding: false, playing: true, block: 512) == 512)
+        var retry = PumpRetry()
+        #expect(retry.step(after: .cannotDoInCurrentContext) == .retry)
+        #expect(tail.frames(waiting: 0, decoding: false, playing: true, block: 512) == 512)
+        #expect(retry.step(after: .success) == .advance)
+        tail.advanced(after: 0)
+        #expect(tail.frames(waiting: 0, decoding: false, playing: true, block: 512) == 0)
+    }
+
+    @Test func noTailWhileTheDecoderRunsOrTheNodeStands() {
+        let tail = PumpTail()
+        #expect(tail.frames(waiting: 0, decoding: true, playing: true, block: 512) == 0)
+        #expect(tail.frames(waiting: 0, decoding: false, playing: false, block: 512) == 0)
+    }
+}

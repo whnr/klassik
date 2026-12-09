@@ -81,12 +81,62 @@
         }
       }
     },
+    "%@; sorted by work": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@; sortiert nach Werk"
+          }
+        }
+      }
+    },
     "%@; sorted by year": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@; sortiert nach Jahr"
+          }
+        }
+      }
+    },
+    "%lld Recordings": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Recording"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Recordings"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufnahme"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufnahmen"
+                }
+              }
+            }
           }
         }
       }
@@ -567,6 +617,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine Alben"
+          }
+        }
+      }
+    },
+    "No recordings yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Aufnahmen"
+          }
+        }
+      }
+    },
+    "Recordings in your library appear here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufnahmen aus deiner Bibliothek erscheinen hier."
           }
         }
       }

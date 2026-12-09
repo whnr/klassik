@@ -114,6 +114,8 @@ struct ListPage {
         var people: [String: Person] = [:]
         /// The IDs of the favourite albums.
         var albums: Set<String> = []
+        /// The IDs of the favourite recordings.
+        var recordings: Set<String> = []
     }
 
     struct Section: Identifiable {
@@ -148,6 +150,7 @@ struct ListPage {
         switch kind {
         case .performers: "performer"
         case .albums: "Album"
+        case .recordings: "Recording"
         default: "composer"
         }
     }
@@ -171,11 +174,17 @@ struct ListPage {
         }
     }
 
+    /// Every recording of the index with its work, in one pass over composers and works.
+    static func recordings(in index: WorkIndex) -> [(work: WorkIndex.Work, recording: WorkIndex.Recording)] {
+        index.composers.flatMap(\.works).flatMap { work in work.recordings.map { (work, $0) } }
+    }
+
     /// The name that find reads and the recording IDs that conditions read, for each item of a page before find and
     /// conditions. The filter sheet counts these rows, so its counts equal the page's.
     static func items(of kind: ListPageKind, in index: WorkIndex) -> [(name: String, recordings: [String])] {
         switch kind {
         case .albums: index.albums.map { ($0.title, $0.recordingIDs) }
+        case .recordings: recordings(in: index).map { ($0.work.title, [$0.recording.id]) }
         default: people(of: kind, in: index).map { ($0.name, $0.recordings.map(\.id)) }
         }
     }
@@ -184,11 +193,12 @@ struct ListPage {
         index: WorkIndex, listener: Listener, visit: ListPageVisit, date: Date,
         searchFilters: SearchFilters? = nil, isSyncing: Bool = false
     ) {
-        kind = [.performers, .albums].contains(visit.kind) ? visit.kind : .composers
+        kind = [.performers, .albums, .recordings].contains(visit.kind) ? visit.kind : .composers
         title =
             switch kind {
             case .performers: L("Performers")
             case .albums: L("Albums")
+            case .recordings: L("Recordings")
             default: L("Composers")
             }
         forms = kind.forms
@@ -211,6 +221,13 @@ struct ListPage {
                 PageLine.album($0, isFavourite: listener.albums.contains($0.id))
             }
             isLibraryEmpty = index.albums.isEmpty
+        case .recordings:
+            let all = Self.recordings(in: index)
+            lines = Self.recordings(all.filter { keeps($0.work.title, [$0.recording.id]) }, by: sort).map {
+                PageLine.recording(
+                    $0.recording, work: $0.work, isFavourite: listener.recordings.contains($0.recording.id))
+            }
+            isLibraryEmpty = all.isEmpty
         default:
             let everyone = Self.people(of: kind, in: index)
             let people = everyone.filter { keeps($0.name, $0.recordings.map(\.id)) }
@@ -234,6 +251,7 @@ struct ListPage {
             switch kind {
             case .performers: L("\(lines.count) Performers")
             case .albums: L("\(lines.count) Albums")
+            case .recordings: L("\(lines.count) Recordings")
             default: L("\(lines.count) Composers")
             }
         sentence = Self.sentence(count: count.replacing(" ", with: "\u{00A0}"), kind: kind, sort: sort)
@@ -259,6 +277,7 @@ struct ListPage {
     private static func sentence(count: String, kind: ListPageKind, sort: ListPageSort) -> String {
         switch (sort, kind) {
         case (.az, .albums): L("\(count); sorted by title")
+        case (.az, .recordings): L("\(count); sorted by work")
         case (.az, _): L("\(count); sorted by name")
         case (.best, _): L("\(count); sorted by best known")
         case (.heard, _): L("\(count); sorted by last heard")
@@ -328,6 +347,22 @@ struct ListPage {
             let order = $0.album.title.localizedStandardCompare($1.album.title)
             return order == .orderedSame ? $0.album.id < $1.album.id : order == .orderedAscending
         }.map(\.album)
+    }
+
+    /// Last heard puts the newest play first; a recording never heard follows, A to Z by work, as list.js mediaOrder
+    /// does. A to Z sorts by work title.
+    private static func recordings(
+        _ recordings: [(work: WorkIndex.Work, recording: WorkIndex.Recording)], by sort: ListPageSort
+    ) -> [(work: WorkIndex.Work, recording: WorkIndex.Recording)] {
+        // Each play date is read once per recording, not once per comparison.
+        let keyed = recordings.map { item in
+            (item: item, heard: sort == .heard && item.recording.isHeard ? item.recording.lastHeard : nil)
+        }
+        return keyed.sorted {
+            if $0.heard != $1.heard { return ($0.heard ?? .distantPast) > ($1.heard ?? .distantPast) }
+            let order = $0.item.work.title.localizedStandardCompare($1.item.work.title)
+            return order == .orderedSame ? $0.item.recording.id < $1.item.recording.id : order == .orderedAscending
+        }.map(\.item)
     }
 }
 

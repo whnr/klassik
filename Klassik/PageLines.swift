@@ -250,12 +250,13 @@ extension PageLine.Destination {
         }
     }
 
-    /// The walk finds people and album lines by their kind.
+    /// The walk finds people, album and recording lines by their kind.
     var identifier: String {
         switch self {
         case .composer: "composer"
         case .performer: "performer"
         case .album: "album"
+        case .recording: "recording"
         default: "page-line"
         }
     }

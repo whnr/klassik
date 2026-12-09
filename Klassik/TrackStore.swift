@@ -194,6 +194,12 @@ final class TrackStore {
     func file(for song: Song, client: any ServerPort) async throws -> URL {
         if let local = localFile(song) { return local }
         guard networkAllowed else { throw Failure.offline }
+        // A download that loads this track already brings its bytes; a transfer would load them a second time.
+        if transfers[song.id] == nil, let load = downloadLoad(of: song.id) {
+            _ = await load.result
+            try Task.checkCancellation()
+            if let local = localFile(song) { return local }
+        }
         if transport != nil { return try await transfer(for: song, client: client).finished() }
         if let running = fetches[song.id] { return try await running.value }
         let cached = cacheFolder.appending(path: Self.fileName(song))
@@ -374,6 +380,9 @@ final class TrackStore {
                         where ahead.tasks[next.id] == nil && needsOwnLoad(next) {
                             let file = downloadFolder.appending(path: Self.fileName(next))
                             ahead.tasks[next.id] = Task {
+                                // Playback or read-ahead can open a transfer before this load runs; the loop
+                                // below then shares that transfer.
+                                guard needsOwnLoad(next) else { return }
                                 do {
                                     try await fetch(next, to: file, client: client, session: session)
                                 } catch {
@@ -384,13 +393,15 @@ final class TrackStore {
                             }
                         }
                     }
-                    if let running = ahead.tasks.removeValue(forKey: song.id) {
+                    // The load stays listed while the loop waits, so that read-ahead of this track waits for it too.
+                    if let running = ahead.tasks[song.id] {
                         // Waiting does not pass a cancel on to the load, so the handler does.
                         try await withTaskCancellationHandler {
                             try await running.value
                         } onCancel: {
                             running.cancel()
                         }
+                        ahead.tasks[song.id] = nil
                     }
                     if !FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) {
                         let cached = cacheFolder.appending(path: Self.fileName(song))
@@ -472,6 +483,12 @@ final class TrackStore {
             return false
         }
         return !(transport != nil && (background == nil || transfers[song.id] != nil))
+    }
+
+    /// The parallel download load of a track while it runs. A stream cannot read its file before it is complete, so
+    /// only whole-file reads wait for it.
+    private func downloadLoad(of songID: String) -> Task<Void, any Error>? {
+        aheadLoads.values.lazy.compactMap { $0.tasks[songID] }.first
     }
 
     /// The download stops at once for the listener. Its task releases the files in the background.

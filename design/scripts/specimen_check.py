@@ -27,6 +27,8 @@ text size category, the empty states, the Library ways in, the album or recordin
 reached from a sorted cover page.
 It checks the Library strips and tiles in English and German: card widths up to xxxLarge, cards across and the peek
 from AX1, and names that stay in their card.
+It checks the Library pull to refresh in English and German: each sync step in order under the large title, the control
+closed after the sync, and a failed line that stays.
 It checks Chronology: playing tint during scrubbing, picked dots at focus size, layers, and rows without swipe actions.
 It cannot judge looks or Safari.
 """
@@ -49,6 +51,10 @@ PAGES = (
     "library.html?edit=1",
     "library.html?edit=row",
     "library.html?edit=empty",
+    "library.html?sync=pull",
+    "library.html?sync=tracks",
+    "library.html?sync=done&lang=de",
+    "library.html?sync=failed",
     "work.html",
     "player.html",
     "player.html?album=3Is4qK0IBSlUYtEHMhh8YH",
@@ -667,6 +673,49 @@ def check_library(context, base, failures):
     page.close()
 
 
+SYNC_STEPS = {
+    "en": ("Syncing…", "Applying the classical rules…", "Saving the library", "Synced just now."),
+    "de": ("Synchronisiere …", "Wende die Klassik-Regeln an …", "Speichere die Bibliothek", "Gerade synchronisiert."),
+}
+
+
+def check_library_sync(context, base, failures):
+    """A pull names each sync step in order under the large title, above the first row, and the refresh control
+    closes when the library is saved. A failed pull keeps its line."""
+    page = context.new_page()
+    for lang, steps in SYNC_STEPS.items():
+        where = f"library sync {lang}"
+        page.goto(f"{base}library.html?lang={lang}", wait_until="load")
+        page.wait_for_selector(".lib-card")
+        seen = page.evaluate("""() => new Promise((done) => {
+            const texts = [];
+            const line = document.querySelector('.lib-sync');
+            const note = () => { if (texts.at(-1) !== line.textContent) texts.push(line.textContent); };
+            new MutationObserver(note).observe(line, { childList: true, subtree: true });
+            LibrarySync.live.run();
+            const wait = () => LibrarySync.live.step() === 'done' ? done(texts) : setTimeout(wait, 50);
+            wait();
+        })""")
+        order = [next((i for i, text in enumerate(seen) if text.startswith(step)), -1) for step in steps]
+        if -1 in order or order != sorted(order):
+            failures.append(f"{where}: steps out of order or missing: {seen[:2]} … {seen[-3:]}")
+        place = page.evaluate("""() => {
+            const y = (s) => document.querySelector(s).getBoundingClientRect().top;
+            return y('.page-head h1') < y('.lib-sync') && y('.lib-sync') < y('.lib-row:not([hidden])');
+        }""")
+        if not place:
+            failures.append(f"{where}: the line is not between the large title and the first row")
+        page.wait_for_timeout(500)
+        if page.evaluate("() => LibrarySync.live.height()") != 0:
+            failures.append(f"{where}: the refresh control stays open after the sync")
+        page.evaluate("() => LibrarySync.live.run({ fails: true })")
+        page.wait_for_function("() => LibrarySync.live.step() === 'failed'", timeout=10000)
+        page.wait_for_timeout(5500)
+        if not page.locator(".lib-sync").is_visible():
+            failures.append(f"{where}: the failed line closes on its own")
+    page.close()
+
+
 def check_favourites(context, base, failures):
     """The sentence counts only types with results. A hairline separates works, from their text to their right edge."""
     views = (
@@ -1158,6 +1207,8 @@ def main(argv):
         if "library.html" in names:
             print("library strips", flush=True)
             check_library(context, base, failures)
+            print("library sync", flush=True)
+            check_library_sync(context, base, failures)
         if "chronology.html" in names:
             print("chronology", flush=True)
             check_chronology(context, base, failures)

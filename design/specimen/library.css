@@ -180,6 +180,56 @@ div.lib-face {
   font-style: italic;
 }
 
+/* The system refresh control over the large title: it opens as far as the page is pulled, holds while the sync runs
+   and closes when the library is saved. Its size, bars and turn are iOS chrome. */
+.lib-refresh {
+  display: grid;
+  height: var(--pull, 0px);
+  overflow: hidden;
+  place-items: center;
+  transition: height var(--motion-transition-glide-duration) var(--motion-transition-glide-easing);
+}
+.lib-refresh.dragging {
+  transition: none;
+}
+.lib-refresh svg {
+  color: var(--color-text-secondary);
+  height: 26px;
+  width: 26px;
+}
+.lib-refresh rect {
+  fill: currentColor;
+  opacity: 0;
+}
+.lib-refresh rect.on {
+  opacity: 0.55;
+}
+.lib-refresh.turning rect {
+  opacity: var(--trail);
+}
+.lib-refresh.turning svg {
+  animation: lib-turn 0.8s steps(8) infinite;
+}
+@keyframes lib-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The sync line under the large title: one step at a time, quiet, above the first row. It never truncates. */
+.lib-sync {
+  color: var(--color-text-secondary);
+  margin: 0;
+  padding: 0 var(--pad-right) 0 var(--pad-left);
+  transition: opacity var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
+}
+.lib-sync span {
+  display: block;
+}
+.lib-sync.closing {
+  opacity: 0;
+}
+
 .lib-empty {
   border: 1px dashed var(--color-separator);
   border-radius: var(--radius-m);

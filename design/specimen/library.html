@@ -18,6 +18,7 @@
     <script src="sheet-settings.js"></script>
     <script src="library.js"></script>
     <script src="library-edit.js"></script>
+    <script src="library-sync.js"></script>
   </head>
   <body>
     <!--
@@ -33,6 +34,16 @@
   - The settings of a row take the main part of the row title as their heading, without the filter.
   - ?edit=1 opens the sheet on load; ?edit=row opens the settings of the Composers row; ?edit=empty adds a row with nothing to show.
   - The rows stay for the browser session, except with ?rows=. The Reset rows control of the specimen bar clears them.
+  The pull to refresh:
+  - A pull from the top of the tab starts the full sync. The system refresh control turns above the large title; the look and the threshold are those of iOS.
+  - One footnote line under the large title, above the first row, names the step that runs: Syncing… with the tracks read so far, Applying the classical rules…, Saving the library on this iPhone…
+  - The server tells no total, so the count only counts up. The line shows no bar and no percentage.
+  - The pull ends when the library is saved. The line then says Synced just now. and, on a second line, which passes go on in the background: covers, people from Wikidata, works from MusicBrainz. It names only the passes that have work to do, joined in the list format of the app language. The line stays 5 seconds, then closes.
+  - A failed sync shows Sync failed: and the system's text of the error, then that the library on this iPhone stays as it was. That line stays until the next sync. Server trouble stays one quiet line here, never an alert.
+  - Only a pull shows the line. A sync that starts on its own (at launch, on return to the app) stays quiet. A pull during such a sync shows its steps and starts no second one.
+  - The live status of the background passes (covers, people, works, with their counts) is not part of this line.
+  - VoiceOver reads the finished and the failed line. A three-finger swipe down starts the sync, as in every iOS list.
+  - ?sync=pull, tracks, rules, saving, done or failed opens a review state; ?lang=de shows the German line. The specimen bar has Pull, Pull with a failure, the state and the language.
 -->
     <script>
       K.start(async () => {
@@ -56,8 +67,9 @@
         );
         const all = K.params.get("rows") === "all";
         const host = el("div");
+        const head = el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Library"));
         scroll.append(
-          el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Library")),
+          head,
           host,
           el(
             "p",
@@ -104,6 +116,7 @@
           });
         }
         if (startEdit) openEdit(startEdit === "row" ? "row" : null);
+        LibrarySync.mount(scroll, head);
         // Specimen only: a reset for the rows.
         document.querySelector(".specimen-bar")?.append(
           el(

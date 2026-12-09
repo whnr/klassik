@@ -5,21 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>List page</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70" />
-    <link rel="stylesheet" href="specimen.css?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70" />
-    <link rel="stylesheet" href="sheet.css?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70" />
-    <link rel="stylesheet" href="filters.css?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70" />
-    <link rel="stylesheet" href="list.css?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70" />
-    <script src="specimen.js?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70"></script>
-    <link rel="stylesheet" href="find-row.css?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70" />
-    <link rel="stylesheet" href="sheet-settings.css?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70" />
-    <script src="find-row.js?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70"></script>
-    <script src="sheet-settings.js?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70"></script>
-    <script src="library.js?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70"></script>
-    <script src="page-lines.js?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70"></script>
-    <script src="sheet.js?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70"></script>
-    <script src="filters.js?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70"></script>
-    <script src="list.js?v=0f31dcd7e2a0100deee00bd79b1b524d83c46c70"></script>
+    <link rel="stylesheet" href="../tokens.css?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9" />
+    <link rel="stylesheet" href="specimen.css?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9" />
+    <link rel="stylesheet" href="sheet.css?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9" />
+    <link rel="stylesheet" href="filters.css?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9" />
+    <link rel="stylesheet" href="list.css?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9" />
+    <script src="specimen.js?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9"></script>
+    <link rel="stylesheet" href="find-row.css?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9" />
+    <link rel="stylesheet" href="sheet-settings.css?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9" />
+    <script src="find-row.js?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9"></script>
+    <script src="sheet-settings.js?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9"></script>
+    <script src="library.js?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9"></script>
+    <script src="page-lines.js?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9"></script>
+    <script src="sheet.js?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9"></script>
+    <script src="filters.js?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9"></script>
+    <script src="list.js?v=d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9"></script>
   </head>
   <body>
     <!--
@@ -27,7 +27,13 @@
       The other kinds borrow the frame until their pages are drawn.
       The page heading, shared find row and results scroll together. The find row has no separate background.
       One body sentence states count, sort and conditions. A reset filter link ends the sentence when conditions apply.
-      Find matches names or titles at once. No page waits for the network or saves settings to a Library row.
+      Find matches at once the text that the current form shows. The count of a line does not match.
+      A rich line and a cover cell match the name or title and the facts line. A compact line and a face match the name.
+      So Mozart on Recordings also finds his works played by others, and Piano on a rich Performers list finds pianists.
+      Each form shows other text, so a change of form can change the results.
+      Search keeps its wider match: it also finds track titles and nicknames.
+      Search finds a work from any part of the library, so it reaches text that no line shows.
+      No page waits for the network or saves settings to a Library row.
       Section headings scroll with results. Each heading folds its whole section, as in Search; its count stays visible.
       A person line shows the picture or the initials, the full name and one line of facts. Initials never grow with text.
       A composer reads life years and number of works. A performer reads life years, roles and number of recordings.
@@ -72,7 +78,7 @@
       A missing year, date or cover leaves no gap. A cover without a picture shows the empty cover.
       Each line and each grid cell is one VoiceOver element: title, favourite state and facts.
       The favourite mark stays with the last word of a title, and a word wider than its column still breaks.
-      Find matches titles. The sentence names count, sort and filter: "63 Albums; sorted by date added."
+      The sentence names count, sort and filter: "63 Albums; sorted by date added."
       Names and tags keep their spelling. The people pages use English. Albums and Recordings also show German.
       ?state=today,filtered,empty,no-match,keyboard,long or accessibility opens a review state.
       ?kind=performers opens the Performers page, ?sort=best or heard another sort, ?form=compact or grid another form,

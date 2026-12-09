@@ -146,7 +146,7 @@ jobs:
     needs: upload
     if: ${{ !cancelled() && (inputs.notes_build != '' || needs.upload.result == 'success') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

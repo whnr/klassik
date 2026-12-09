@@ -31,32 +31,12 @@
         }
       }
     },
-    "%@ of %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: %@"
-          }
-        }
-      }
-    },
     "%@ of %@ on server": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ von %@ auf dem Server"
-          }
-        }
-      }
-    },
-    "%@ on %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: %@"
           }
         }
       }

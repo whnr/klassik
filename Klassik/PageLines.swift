@@ -1,10 +1,14 @@
 import SwiftUI
 
 /// Each page form draws the same lines; a caller supplies destinations for value lines.
-struct PageLines: View {
+/// `row` adds what a page puts on a list row beyond the line, such as Search's swipes on a work.
+struct PageLines<Row: ViewModifier>: View {
     let lines: [PageLine]
     let form: ListPageForm
     var openValue: ((PageLine.Destination) -> Void)?
+    /// The walk's name for a line, when a page names its lines itself.
+    var identifier: ((PageLine) -> String)?
+    let row: (PageLine) -> Row
     @Environment(\.dynamicTypeSize) private var textSize
 
     private var covers: Bool {
@@ -13,21 +17,9 @@ struct PageLines: View {
     }
 
     private var columns: [GridItem] {
-        let count = Self.columnCount(covers: covers, textSize: textSize)
+        let count = PageGrid.columnCount(covers: covers, textSize: textSize)
         return Array(
             repeating: GridItem(.flexible(), spacing: Layout.listGridColumnGap, alignment: .top), count: count)
-    }
-
-    /// The text size category sets the columns, not the width.
-    nonisolated static func columnCount(covers: Bool, textSize: DynamicTypeSize) -> Int {
-        switch textSize {
-        case .accessibility3, .accessibility4, .accessibility5:
-            covers ? Layout.listCoverLargestColumns : Layout.listFaceLargestColumns
-        case .accessibility1, .accessibility2:
-            covers ? Layout.listCoverColumns : Layout.listFaceAccessibleColumns
-        default:
-            covers ? Layout.listCoverColumns : Layout.listFaceColumns
-        }
     }
 
     var body: some View {
@@ -47,6 +39,7 @@ struct PageLines: View {
             ForEach(lines) { line in
                 link(line) { label(line, compact: form == .compact) }
                     .personActions(line.destination.person)
+                    .modifier(row(line))
                     .padding(.top, form == .grouped && line.id != lines.first?.id ? Layout.listGroupGap : 0)
                     .itemSeparator(
                         first: line.id == lines.first?.id, last: line.id == lines.last?.id || form == .grouped)
@@ -113,6 +106,11 @@ struct PageLines: View {
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
                     name(line)
                     facts(line)
+                    if let note = line.note {
+                        Text(verbatim: note)
+                            .typeStyle(.subheadline)
+                            .foregroundStyle(Palette.textSecondary)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -168,7 +166,7 @@ struct PageLines: View {
                 page: page, disclosure: false,
                 accessibility: .init(
                     label: line.name, value: line.spokenValue(in: form),
-                    identifier: line.destination.identifier),
+                    identifier: identifier?(line) ?? line.destination.identifier),
                 menu: menu ? line.destination.person : nil
             ) {
                 label().foregroundStyle(Palette.textPrimary)
@@ -183,8 +181,31 @@ struct PageLines: View {
             .disabled(openValue == nil)
             .accessibilityLabel(line.name)
             .accessibilityValue(line.spokenValue(in: form))
-            .accessibilityIdentifier("page-line")
+            .accessibilityIdentifier(identifier?(line) ?? "page-line")
         }
+    }
+}
+
+/// The text size category sets the columns, not the width.
+enum PageGrid {
+    nonisolated static func columnCount(covers: Bool, textSize: DynamicTypeSize) -> Int {
+        switch textSize {
+        case .accessibility3, .accessibility4, .accessibility5:
+            covers ? Layout.listCoverLargestColumns : Layout.listFaceLargestColumns
+        case .accessibility1, .accessibility2:
+            covers ? Layout.listCoverColumns : Layout.listFaceAccessibleColumns
+        default:
+            covers ? Layout.listCoverColumns : Layout.listFaceColumns
+        }
+    }
+}
+
+extension PageLines where Row == EmptyModifier {
+    init(
+        lines: [PageLine], form: ListPageForm, openValue: ((PageLine.Destination) -> Void)? = nil,
+        identifier: ((PageLine) -> String)? = nil
+    ) {
+        self.init(lines: lines, form: form, openValue: openValue, identifier: identifier) { _ in EmptyModifier() }
     }
 }
 
@@ -236,6 +257,7 @@ extension PageLine.Destination {
         switch self {
         case .composer(let name): .composer(name)
         case .performer(let name): .performer(name)
+        case .work(let id): .work(id)
         case .album(let id): .album(id)
         case .recording(let work, let recording): .recording(work: work, recording: recording)
         case .genre, .role: nil
@@ -255,6 +277,7 @@ extension PageLine.Destination {
         switch self {
         case .composer: "composer"
         case .performer: "performer"
+        case .work: "work"
         case .album: "album"
         case .recording: "recording"
         default: "page-line"

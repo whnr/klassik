@@ -4,8 +4,6 @@ import Testing
 @testable import Klassik
 
 struct SearchTests {
-    static let british = Locale(identifier: "en_GB")
-
     static func song(
         _ id: String, album: String, track: Int = 1, title: String? = nil, composer: String, work: String? = nil,
         albumArtist: String? = nil, year: Int? = nil, people: [(role: String, sub: String?, name: String)] = [],
@@ -210,24 +208,83 @@ struct SearchTests {
         #expect(Self.search.results(for: "  ,. ").isEmpty)
     }
 
-    /// One count for each role, the biggest first, in prose.
+    /// One count for each role, the biggest first. A person who composes is a composer result.
     @Test func countsEachRoleOfAPerson() throws {
+        func roles(_ text: String) throws -> [Search.Person.Role] {
+            try #require(Self.search.results(for: text).people.first).roles
+        }
         let kubelik = try #require(Self.search.results(for: "rafael").people.first)
         #expect(kubelik.composes)
         #expect(
-            kubelik.counts(locale: Self.british)
-                == "Conductor on 2\u{00A0}recordings, composer of 1\u{00A0}work and violin on 1\u{00A0}recording")
-        let dvorak = try #require(Self.search.results(for: "antonin").people.first)
-        #expect(dvorak.counts(locale: Self.british) == "Composer of 3\u{00A0}works")
+            try roles("rafael") == [
+                .init(label: "conductor", count: 2, countsWorks: false),
+                .init(label: "composer", count: 1, countsWorks: true),
+                .init(label: "violin", count: 1, countsWorks: false),
+            ])
+        #expect(try roles("antonin") == [.init(label: "composer", count: 3, countsWorks: true)])
         let talich = try #require(Self.search.results(for: "talich").people.first)
         #expect(!talich.composes)
-        #expect(talich.counts(locale: Self.british) == "Conductor on 1\u{00A0}recording")
+        #expect(try roles("talich") == [.init(label: "conductor", count: 1, countsWorks: false)])
     }
 
     /// People in more of the library come first.
     @Test func peopleWithMoreRecordingsComeFirst() {
         let names = Self.search.results(for: "b").people.map(\.name)
         #expect(names == ["Berliner Philharmoniker", "Johann Sebastian Bach"])
+    }
+
+    /// A result is the line of its list page: a person and an album read on Search as on Composers, Performers and
+    /// Albums.
+    @Test func resultsDrawTheLinesOfTheListPages() throws {
+        let index = WorkIndex(songs: Self.songs)
+        let album = try #require(index.albums.first { $0.title == "Dvořák Symphonies" })
+        let listener = ListPage.Listener(
+            people: [
+                Self.dvorak: .init(years: "1841–1904", isFavourite: true),
+                "Clara Cellotest": .init(years: "born 1970"),
+            ],
+            albums: [album.id])
+        func listed(_ kind: ListPageKind, _ name: String) throws -> PageLine {
+            try #require(
+                ListPage(index: index, listener: listener, visit: .init(kind: kind), date: .now)
+                    .sections.flatMap(\.lines).first { $0.name == name })
+        }
+        func lines(_ text: String) -> Search.Lines {
+            Search.Filtered(results: Self.search.results(for: text)).lines(in: index, listener: listener)
+        }
+        let composer = try listed(.composers, Self.dvorak)
+        #expect(composer.facts == ["1841–1904"])
+        #expect(lines("dvorak").composers == [composer])
+        #expect(lines("dvorak").albums.filter { $0.id == "album|\(album.id)" } == [try listed(.albums, album.title)])
+        let performer = try listed(.performers, "Clara Cellotest")
+        #expect(performer.facts == ["born\u{00A0}1970", "cello"])
+        #expect(lines("clara").performers == [performer])
+        #expect(lines("clara").composers.isEmpty)
+    }
+
+    /// A work line reads its composer and recordings, or with conditions the recordings that match, and then the
+    /// track title or nickname that found it.
+    @Test func aWorkLineReadsComposerRecordingsAndWhatFoundIt() throws {
+        let index = WorkIndex(songs: Self.songs)
+        let found = Self.search.results(for: "symphony 9")
+        let nine = try #require(found.works.first)
+        var filtered = Search.Filtered(results: found)
+        let line = try #require(filtered.lines(in: index, listener: .init()) { $0.id == nine.id }.works.first)
+        #expect(line.name == nine.title)
+        #expect(line.facts == [Self.dvorak])
+        #expect(line.count == .recordings(2))
+        #expect(line.picture == .none)
+        #expect(line.destination == .work(nine.id))
+        #expect(line.isFavourite)
+        #expect(line.note == nil)
+        filtered.matching = [nine.id: 1]
+        let narrowed = try #require(filtered.lines(in: index, listener: .init()).works.first)
+        #expect(narrowed.count == .matching(1, of: 2))
+        #expect(!narrowed.isFavourite)
+        let track = Search.Filtered(results: Self.search.results(for: "humoresque")).lines(in: index, listener: .init())
+        #expect(track.albums.map(\.note) == [L("Track: Humoresque")])
+        let byTrack = Search.Filtered(results: Self.search.results(for: "track 2")).lines(in: index, listener: .init())
+        #expect(byTrack.works.map(\.note) == [L("Track: Track 2")])
     }
 
     /// A work without a composer tag is found by its title, never by the stand-in name.

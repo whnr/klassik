@@ -18,7 +18,7 @@ struct LibraryStripTests {
         #expect(Self.standard.map { LibraryStrip.across(textSize: $0) } == Array(repeating: nil, count: 7))
         #expect(Self.accessible.map { LibraryStrip.across(textSize: $0) } == [2, 2, 1, 1, 1])
         for size in Self.accessible {
-            #expect(LibraryStrip.across(textSize: size) == PageLines.columnCount(covers: false, textSize: size))
+            #expect(LibraryStrip.across(textSize: size) == PageGrid.columnCount(covers: false, textSize: size))
         }
     }
 

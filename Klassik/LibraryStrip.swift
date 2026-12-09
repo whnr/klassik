@@ -6,7 +6,7 @@ import SwiftUI
 enum LibraryStrip {
     /// The whole cards across a strip, or nil while the cards keep their standard width.
     nonisolated static func across(textSize: DynamicTypeSize) -> Int? {
-        textSize.isAccessibilitySize ? PageLines.columnCount(covers: false, textSize: textSize) : nil
+        textSize.isAccessibilitySize ? PageGrid.columnCount(covers: false, textSize: textSize) : nil
     }
 
     /// The width of a card in a strip whose cards, inside the page insets, have `stripWidth`. The next card shows

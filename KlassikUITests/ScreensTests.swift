@@ -1268,9 +1268,11 @@ final class BrowseScreens: ScreensTestCase {
         field.typeText("sarabande\n")
         XCTAssertTrue(works.firstMatch.waitUntilExists(timeout: 10), "A track title finds no work")
         XCTAssertEqual(works.count, 1)
-        XCTAssertTrue(works.firstMatch.label.contains("Cello Suite No. 1"), works.firstMatch.label)
-        XCTAssertTrue(works.firstMatch.label.contains("Track: "), "The row does not name the track")
-        XCTAssertTrue(works.firstMatch.label.contains("Sarabande"), works.firstMatch.label)
+        // A line is one element: its name is the label, and its facts and the track are the value.
+        let spoken = "\(works.firstMatch.label), \(works.firstMatch.value as? String ?? "")"
+        XCTAssertTrue(spoken.contains("Cello Suite No. 1"), spoken)
+        XCTAssertTrue(spoken.contains("Track: "), "The row does not name the track: \(spoken)")
+        XCTAssertTrue(spoken.contains("Sarabande"), spoken)
         XCTAssertFalse(albums.firstMatch.exists, "A tagged track title finds its album")
         snap(app, "19k-search-track-match")
     }

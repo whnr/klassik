@@ -323,13 +323,12 @@ private struct RecentList: View {
 }
 
 /// Composers, works, albums, then performers, each in its own section. A recording shows only inside its
-/// work, so Albums holds only albums.
+/// work, so Albums holds only albums. Each result is the Rich list line of its list page.
 private struct SearchResults: View {
     @Environment(AppModel.self) private var model
     let results: Search.Results
     /// The recordings of each work that pass the conditions. Empty without conditions.
     let matching: [String: Int]
-    @ScaledMetric(space: .inGroup) private var gap: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var folds = SectionFolds()
 
@@ -345,99 +344,88 @@ private struct SearchResults: View {
             ))
     }
 
+    /// The listener facts of the people that the results show, each as their list page reads them.
+    private var listener: ListPage.Listener {
+        let order = model.recordingOrder
+        func person(_ name: String, facts: PersonFacts?) -> (String, ListPage.Listener.Person) {
+            (name, .init(years: facts?.years, isFavourite: order.isFavourite(person: name)))
+        }
+        let people =
+            results.composers.map { person($0.name, facts: model.people.facts(ofComposer: $0.name)) }
+            + results.performers.map { person($0.name, facts: model.people.facts(ofPerformer: $0.name)) }
+        return ListPage.Listener(
+            people: Dictionary(people, uniquingKeysWith: { first, _ in first }),
+            albums: Set(results.albums.map(\.id).filter { order.isFavourite(album: $0) }))
+    }
+
     var body: some View {
-        let playing = model.playback.item
-        people(results.composers, title: "Composers")
-        if !results.works.isEmpty {
-            Section {
-                heading("Works", count: results.works.count)
-                ForEach(folds.isFolded("Works") ? [] : results.works) { work in
-                    NavigationLink(value: Page.work(work.id)) {
-                        let total = WorkIndex.Recording.count(work.recordings.count, "recording")
-                        let recordings = matching[work.id].map { L("\($0) of \(total) match") } ?? total
-                        lines(
-                            title: work.title, isFavourite: model.recordingOrder.isFavourite(work),
-                            detail: "\(work.composer), \(recordings)", track: results.workTracks[work.id],
-                            nickname: results.workNicknames[work.id])
-                    }
-                    .playingRow(playing?.work.id == work.id)
-                    .workActions(work, order: model.recordingOrder)
-                    .accessibilityIdentifier("search-work")
-                    .itemSeparator(first: work.id == results.works.first?.id, last: work.id == results.works.last?.id)
-                }
-            }
-        }
-        if !results.albums.isEmpty {
-            Section {
-                heading("Albums", count: results.albums.count)
-                ForEach(folds.isFolded("Albums") ? [] : results.albums) { album in
-                    NavigationLink(value: Page.album(album.id)) {
-                        HStack(spacing: Layout.rowGap) {
-                            CoverImage(song: album.tracks.first, points: Layout.rowCover)
-                                .frame(width: Layout.rowCover, height: Layout.rowCover)
-                                .clipShape(.rect(cornerRadius: Layout.coverCorner))
-                                .accessibilityHidden(true)
-                            lines(
-                                title: album.title, isFavourite: model.recordingOrder.isFavourite(album: album.id),
-                                detail: [Search.artist(of: album), album.year.map(String.init)].compactMap { $0 }
-                                    .joined(separator: ", "),
-                                track: results.albumTracks[album.id])
-                        }
-                    }
-                    .playingRow(playing?.recording.albumKey.map { album.keys.contains($0) } ?? false)
-                    .itemActions(album.item, downloads: true, favouriteAlbum: true)
-                    .accessibilityIdentifier("search-album")
-                    .itemSeparator(
-                        first: album.id == results.albums.first?.id, last: album.id == results.albums.last?.id)
-                }
-            }
-        }
-        people(results.performers, title: "Performers")
+        let order = model.recordingOrder
+        let lines = Search.Filtered(results: results, matching: matching).lines(
+            in: model.library.index, listener: listener, isFavourite: { order.isFavourite($0) })
+        let works = Dictionary(results.works.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let albums = Dictionary(results.albums.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        section("Composers", lines.composers) { _ in SearchRow() }
+        section("Works", lines.works) { SearchRow(work: $0.destination.work.flatMap { works[$0] }) }
+        section("Albums", lines.albums) { SearchRow(album: $0.destination.album.flatMap { albums[$0] }) }
+        section("Performers", lines.performers) { _ in SearchRow() }
     }
 
     @ViewBuilder
-    private func people(_ people: [Search.Person], title: String) -> some View {
-        if !people.isEmpty {
+    private func section(_ title: String, _ lines: [PageLine], row: @escaping (PageLine) -> SearchRow) -> some View {
+        if !lines.isEmpty {
             Section {
-                heading(title, count: people.count)
-                ForEach(folds.isFolded(title) ? [] : people) { person in
-                    PersonPageLink(page: person.composes ? .composer(person.name) : .performer(person.name)) {
-                        lines(
-                            title: person.name, isFavourite: model.recordingOrder.isFavourite(person: person.name),
-                            detail: person.counts())
-                    }
-                    .personActions(person.name)
-                    .accessibilityIdentifier("search-person")
-                    .itemSeparator(first: person.id == people.first?.id, last: person.id == people.last?.id)
+                heading(title, count: lines.count)
+                if !folds.isFolded(title) {
+                    PageLines(lines: lines, form: .rich, identifier: Self.identifier, row: row)
                 }
             }
         }
     }
 
-    /// `track` is the track title that found the result when its own words do not match.
-    /// `nickname` is the nickname that found a work whose title does not match.
-    private func lines(
-        title: String, isFavourite: Bool, detail: String, track: String? = nil, nickname: String? = nil
-    ) -> some View {
-        VStack(alignment: .leading, spacing: gap) {
-            MarkedTitle(title: title, isFavourite: isFavourite)
-                .ink()
-            if !detail.isEmpty {
-                Text(detail)
-                    .typeStyle(.subheadline)
-                    .foregroundStyle(Palette.textSecondary)
-            }
-            if let track {
-                Text("Track: \(track)")
-                    .typeStyle(.subheadline)
-                    .foregroundStyle(Palette.textSecondary)
-            }
-            if let nickname {
-                Text("Nickname: \(nickname)")
-                    .typeStyle(.subheadline)
-                    .foregroundStyle(Palette.textSecondary)
-            }
+    /// The walk finds every person of Search by one name, whatever the section.
+    private static func identifier(_ line: PageLine) -> String {
+        switch line.destination {
+        case .work: "search-work"
+        case .album: "search-album"
+        default: "search-person"
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A work row and an album row keep the playing mark, the swipes and the long-press menu of their list rows.
+private struct SearchRow: ViewModifier {
+    @Environment(AppModel.self) private var model
+    var work: WorkIndex.Work?
+    var album: WorkIndex.Album?
+
+    @ViewBuilder func body(content: Content) -> some View {
+        let playing = model.playback.item
+        if let work {
+            content
+                .playingRow(playing?.work.id == work.id)
+                .workActions(work, order: model.recordingOrder)
+        } else if let album {
+            content
+                .playingRow(playing?.recording.albumKey.map { album.keys.contains($0) } ?? false)
+                .itemActions(album.item, downloads: true, favouriteAlbum: true)
+        } else {
+            content
+        }
+    }
+}
+
+extension PageLine.Destination {
+    fileprivate var work: String? {
+        switch self {
+        case .work(let id): id
+        default: nil
+        }
+    }
+
+    fileprivate var album: String? {
+        switch self {
+        case .album(let id): id
+        default: nil
+        }
     }
 }

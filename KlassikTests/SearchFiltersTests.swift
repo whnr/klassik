@@ -195,7 +195,7 @@ struct SearchFiltersTests {
         #expect(filtered.results.albums.isEmpty)
         let dvorak = try #require(filtered.results.people.first)
         #expect(filtered.results.people.map(\.name) == [Self.dvorak])
-        #expect(dvorak.counts(locale: Locale(identifier: "en_GB")) == "Composer of 1\u{00A0}work")
+        #expect(dvorak.roles == [.init(label: "composer", count: 1, countsWorks: true)])
         #expect(dvorak.recordings == 1)
     }
 

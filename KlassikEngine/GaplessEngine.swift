@@ -730,16 +730,14 @@ public final class GaplessEngine: PlaybackEngine {
         let capacity = engine.manualRenderingMaximumFrameCount
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return }
         pump = Task { [weak self] in
-            var tailed = false
+            var tail = PumpTail()
+            var retry = PumpRetry()
             while !Task.isCancelled {
                 guard let self, generation == self.generation else { return }
-                var waiting = self.scheduledEnd - (self.playedSamples() ?? 0)
-                // The node reports the end of its last buffer on the render pass after it. One silent block
-                // follows the final audio.
-                if waiting <= 0, !self.decoding, !tailed, node.isPlaying {
-                    tailed = true
-                    waiting = Int64(buffer.frameCapacity)
-                }
+                let queued = self.scheduledEnd - (self.playedSamples() ?? 0)
+                let waiting = tail.frames(
+                    waiting: queued, decoding: self.decoding, playing: node.isPlaying,
+                    block: Int64(buffer.frameCapacity))
                 guard node.isPlaying, waiting > 0 else {
                     try? await Task.sleep(for: .milliseconds(1))
                     continue
@@ -752,8 +750,13 @@ public final class GaplessEngine: PlaybackEngine {
                     self.onEvent?(.failed(error.localizedDescription))
                     return
                 }
-                guard status == .success else {
-                    self.onEvent?(.failed("Offline render ended with status \(status.rawValue)"))
+                switch retry.step(after: status) {
+                case .advance: tail.advanced(after: queued)
+                case .retry:
+                    try? await Task.sleep(for: .milliseconds(1))
+                    continue
+                case .fail(let message):
+                    self.onEvent?(.failed(message))
                     return
                 }
                 self.pumped += Int64(frames)
@@ -1412,5 +1415,51 @@ private final class GraphTap {
         gate.open.store(false, ordering: .releasing)
         engine.mainMixerNode.removeTap(onBus: 0)
         sink.finish()
+    }
+}
+
+/// The node reports the end of its last buffer on the render pass after it, so one silent block follows the final
+/// audio. The block counts as rendered only after a pass that advances: a refused pass must set it up again.
+struct PumpTail {
+    private var rendered = false
+
+    /// The frames for the next pass: the queued audio, or the silent block when the final audio has played.
+    func frames(waiting: Int64, decoding: Bool, playing: Bool, block: Int64) -> Int64 {
+        waiting <= 0 && !decoding && !rendered && playing ? block : waiting
+    }
+
+    /// Records a pass that advanced. With no queued audio, that pass rendered the silent block.
+    mutating func advanced(after waiting: Int64) {
+        if waiting <= 0 { rendered = true }
+    }
+}
+
+/// What the test pump does after one offline render. Apple documents `cannotDoInCurrentContext` as a pass to try
+/// again, so a busy render thread does not fail a gapless test. Every other status that is not a success is final.
+struct PumpRetry {
+    /// The refused passes in a row before the pump gives up, so a graph that never renders still fails the test.
+    static let limit = 8
+
+    enum Step: Equatable {
+        case advance
+        case retry
+        case fail(String)
+    }
+
+    private var refused = 0
+
+    mutating func step(after status: AVAudioEngineManualRenderingStatus) -> Step {
+        switch status {
+        case .success:
+            refused = 0
+            return .advance
+        case .cannotDoInCurrentContext where refused < Self.limit:
+            refused += 1
+            return .retry
+        case .cannotDoInCurrentContext:
+            return .fail("Offline render ended with status \(status.rawValue) after \(Self.limit) retries")
+        default:
+            return .fail("Offline render ended with status \(status.rawValue)")
+        }
     }
 }

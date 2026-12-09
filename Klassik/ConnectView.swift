@@ -57,7 +57,9 @@ struct ConnectView: View {
                     }
                 }
             }
-            .navigationTitle("Klassik")
+            .pageTitle(L("Server Connection"))
+            // As on every page, the form draws the heading and the bar shows no title.
+            .toolbar(removing: .title)
         }
     }
 

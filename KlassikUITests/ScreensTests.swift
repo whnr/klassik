@@ -2103,6 +2103,37 @@ final class PlaybackScreens: ScreensTestCase {
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0)).withOffset(CGVector(dx: 0, dy: -8))
     }
 
+    /// Moves the rows away from the follow position, so that the quiet-spell return is observable, and waits until
+    /// that return brings the playing row back and stands still. A tap after it cannot meet the return mid-move.
+    @MainActor
+    func awaitQuietSpellReturn(
+        _ app: XCUIApplication, bar position: XCUIElement, file: StaticString = #filePath, line: UInt = #line
+    ) -> Bool {
+        let movement = app.descendants(matching: .any)["player-overlay"].firstMatch
+            .descendants(matching: .any)["movement"].firstMatch
+        let from = rowTopInset(of: movement)
+        let to = from.withOffset(CGVector(dx: 0, dy: 0.1 * app.frame.height))
+        for _ in 0..<2 { from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2) }
+        guard waitUntilStill(position) else {
+            XCTFail("The position bar did not settle after scrolling away: \(position.frame)", file: file, line: line)
+            return false
+        }
+        let displacedY = position.frame.midY
+        guard eventually(timeout: 15, { position.exists && position.frame.midY < displacedY - 40 }) else {
+            XCTFail(
+                "The player did not return after its quiet spell: bar at \(position.frame), was \(displacedY)",
+                file: file, line: line)
+            return false
+        }
+        guard waitUntilStill(position) else {
+            XCTFail(
+                "The position bar did not settle after its quiet-spell return: \(position.frame)", file: file,
+                line: line)
+            return false
+        }
+        return true
+    }
+
     /// A drag down from the cover of the player moves the whole player, and a fling closes it.
     @MainActor
     func testHeadingDragClosesThePlayer() throws {
@@ -2500,25 +2531,8 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 10), "The keyboard stayed open")
         reveal(position, in: app)
         XCTAssertTrue(waitUntilStill(position), "The position bar kept moving: \(position.frame)")
-        // Move away from the follow position so the quiet-spell return is observable before any lane tap.
-        let movement = app.descendants(matching: .any)["player-overlay"].firstMatch
-            .descendants(matching: .any)["movement"].firstMatch
-        let from = rowTopInset(of: movement)
-        let to = from.withOffset(CGVector(dx: 0, dy: 0.1 * app.frame.height))
-        for _ in 0..<2 { from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2) }
-        guard waitUntilStill(position) else {
-            XCTFail("The position bar did not settle after scrolling away: \(position.frame)")
-            return
-        }
-        let displacedY = position.frame.midY
-        guard eventually(timeout: 15, { position.exists && position.frame.midY < displacedY - 40 }) else {
-            XCTFail("The player did not return after its quiet spell: bar at \(position.frame), was \(displacedY)")
-            return
-        }
-        guard waitUntilStill(position) else {
-            XCTFail("The position bar did not settle after its quiet-spell return: \(position.frame)")
-            return
-        }
+        // The quiet-spell return must be over before any lane tap.
+        guard awaitQuietSpellReturn(app, bar: position) else { return }
         // The notes are list rows: the ones under the keyboard are not on the screen until it closes.
         XCTAssertTrue(
             eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 3 },
@@ -2563,6 +2577,9 @@ final class PlaybackScreens: ScreensTestCase {
         // Another movement plays; the row of the note now opens and shows it.
         reveal(app.buttons["Play from here"].firstMatch, in: app).tap()
         pause(app)
+        // The tap on Play from here starts a quiet spell, and its return scrolls the new playing row up. The row tap
+        // waits until that return is over, or it lands on the row that moves in under it.
+        guard awaitQuietSpellReturn(app, bar: position) else { return }
         XCTAssertFalse(app.buttons["note-text"].exists, "A closed row shows its note")
         let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Allegro molto appassionato'"))
             .firstMatch

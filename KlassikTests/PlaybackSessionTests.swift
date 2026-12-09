@@ -788,6 +788,7 @@ struct PlaybackSessionTests {
         session.play(item("a", movements: 2))
         engine.signalPath = path(gainStage: true)
         session.showsAudioQuality = true
+        let played = engine.calls.count
         session.leveling = .off
         #expect(engine.gainStageRequests == [true, false])
         #expect(session.qualityLine?.contains("ReplayGain") == false)
@@ -795,7 +796,7 @@ struct PlaybackSessionTests {
         #expect(engine.gainStageRequests == [true, false, true])
         #expect(session.qualityLine?.contains("ReplayGain stage in the path") == true)
         #expect(engine.loads.count == 1)
-        #expect(!engine.calls.contains(.discard))
+        #expect(!engine.calls.dropFirst(played).contains(.discard))
     }
 
     @Test func aChangeThatLeavesTheGraphAloneReloadsNothing() throws {

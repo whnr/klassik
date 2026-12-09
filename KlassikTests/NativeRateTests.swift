@@ -277,8 +277,29 @@ struct NativeRateTests {
         let output = rendered(tap, channel: 0)
         let expected = Self.signal(count)
         #expect(output.count >= count, "The output holds \(output.count) of \(count) frames")
-        let error = zip(output.prefix(count), expected).map { abs($0 - $1) }.max() ?? .infinity
-        #expect(error < 0.001)
+        let errors = zip(output.prefix(count), expected).map { abs($0 - $1) }
+        let wrong = errors.indices.filter { errors[$0] >= 0.001 }
+        #expect(wrong.isEmpty, "\(Self.mismatch(Array(output), expected, wrong))")
+    }
+
+    /// Where the output leaves the source, and by how many frames the rest of it is shifted.
+    private static func mismatch(_ output: [Float], _ expected: [Float], _ wrong: [Int]) -> String {
+        guard let first = wrong.first else { return "" }
+        let window = 256
+        let shift = (-2048...2048).min { a, b in
+            func cost(_ k: Int) -> Float {
+                (first + 512..<first + 512 + window).reduce(0) { sum, i in
+                    let j = i + k
+                    guard output.indices.contains(i), expected.indices.contains(j) else { return .infinity }
+                    return sum + abs(output[i] - expected[j])
+                }
+            }
+            return cost(a) < cost(b)
+        }
+        let near = output[first..<min(first + 8, output.count)].map { String(format: "%.4f", $0) }
+        let wanted = expected[first..<min(first + 8, expected.count)].map { String(format: "%.4f", $0) }
+        return "first \(first), last \(wrong.last!), wrong \(wrong.count), shift after \(shift ?? 0), "
+            + "output \(near), expected \(wanted)"
     }
 
     /// With the gain node in the path and 0 dB set, the stage can still change samples. The number goes to the log,

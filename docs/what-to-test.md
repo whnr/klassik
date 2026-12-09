@@ -1,12 +1,10 @@
-Klassik 0.27.0
+Klassik 0.27.1
 
-- Composers has a new page with filters, sorting and forms.
-- Search works and albums gain swipe actions and menus.
-- Composer and performer rows gain Favourite.
-- Library card facts stay on one line.
-- Export listening notes, or back up everything in Settings.
-- Long names hyphenate; Settings help sits below controls.
-- Small portraits appear sooner.
-- Cleared covers return on shared recordings.
-- Next and Stop stay responsive.
-- Note controls work with the keyboard open.
+- Music no longer pauses by itself; the lock screen shows the right play state.
+- The note editor opens the keyboard and grows with the text.
+- Chronology keeps the playing composer highlighted, also while scrubbing.
+- Library edit uses standard swipe to delete and drag to reorder.
+- A Library row opens its page with the row's filter.
+- Long titles show in full; grids follow the text size.
+- Recently heard shows albums as the player does.
+- Export opens the share sheet; importing notes keeps changed text.

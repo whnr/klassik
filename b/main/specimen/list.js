@@ -237,57 +237,9 @@ K.start(async () => {
     results,
   );
 
-  function lifeYears({ born, died }) {
-    return born ? (died ? `${born}–${died}` : `born${K.NB}${born}`) : null;
-  }
-  // The roles that the tags give this name, the role of most recordings first. Composer is a role too.
-  // Every recording that tags the name counts: a person may compose on recordings they do not perform on.
-  // A performer role reads as tagged; the app words the other roles, such as Composer and Conductor.
-  function taggedRoles(p) {
-    const roles = new Map();
-    for (const r of M.recordings.values())
-      for (const song of r.songs)
-        for (const c of song.contributors || []) {
-          if (c.artist.name !== p.name) continue;
-          const label = c.role === "performer" ? c.subRole : c.role[0].toLocaleUpperCase(locale) + c.role.slice(1);
-          if (!label) continue;
-          const key = label.toLocaleLowerCase(locale);
-          if (!roles.has(key)) roles.set(key, { label, on: new Set() });
-          roles.get(key).on.add(r);
-        }
-    return [...roles.values()].sort((a, b) => b.on.size - a.on.size).map((role) => role.label);
-  }
-  function row(p) {
-    const favourite = p.fav;
-    const facts = [lifeYears(p.facts), ...(p.type === "performer" ? taggedRoles(p) : []), p.fact]
-      .filter(Boolean)
-      .join(", ");
-    const picture = p.facts.picture?.url;
-    return el(
-      "a",
-      {
-        class: "row",
-        href: p.href,
-        "aria-label": `${p.name}, ${text(favourite ? "Favourite" : "Not a favourite")}, ${facts}`,
-      },
-      el(
-        "span",
-        { "aria-hidden": "true" },
-        p.album
-          ? K.coverImage(p.album, "face", 250)
-          : picture
-            ? el("img", { class: "face", src: Library.sized(picture, 250), alt: "", loading: "lazy" })
-            : el("span", { class: "face t-footnote" }, Library.initials(p.name)),
-      ),
-      el(
-        "div",
-        { class: "main", "aria-hidden": "true" },
-        el("div", { class: "t-body" }, favourite ? K.titled(p.name, K.fermata(true, true)) : p.name),
-        el("div", { class: "t-subheadline secondary" }, facts),
-      ),
-      el("span", { html: ICON.chevron, "aria-hidden": "true" }),
-    );
-  }
+  // The page's words for the shared page lines.
+  const words = { text, locale, plural: (n, word) => K.count(n, word) };
+  const row = (p) => PageLines.rich(p, words);
   // A compact line holds the name and the count only.
   function compactRow(p) {
     const favourite = p.fav;
@@ -346,8 +298,7 @@ K.start(async () => {
     });
   }
 
-  // An album reads its lead performer and its year. A recording reads its composer and lead performer. A missing
-  // fact leaves no gap.
+  // The dates that a cover page sorts by. The shared page lines give the facts.
   function mediaFacts(x) {
     const album = x.type === "album" ? x.album : x.rec.album;
     const undated = state === "missing" && album.id === MISSING.added;
@@ -356,29 +307,11 @@ K.start(async () => {
       year: x.type === "album" ? album.year || null : null,
       added: undated ? 0 : x.added,
       heard: undated ? 0 : x.heard,
-      line: x.type === "album" ? [x.fact, album.year] : [x.rec.composer, x.rec.composer === x.fact ? null : x.fact],
     };
   }
-  const factsOf = (p) => p.line.filter(Boolean).join(", ");
+  const factsOf = (p) => PageLines.facts(p, words).filter(Boolean).join(", ");
   const coverLabel = (p, facts) => `${p.name}, ${text(p.fav ? "Favourite" : "Not a favourite")}, ${facts}`;
-  // A rich line: the cover, the title and one line of facts. The whole line is one VoiceOver element.
-  function mediaRow(p) {
-    const facts = factsOf(p);
-    return el(
-      "a",
-      { class: "row", href: p.href, "aria-label": coverLabel(p, facts) },
-      el("span", { "aria-hidden": "true" }, K.coverImage(p.album, "cover", 250)),
-      el(
-        "div",
-        { class: "main", "aria-hidden": "true" },
-        el("div", { class: "t-body" }, marked(p)),
-        el("div", { class: "t-subheadline secondary" }, facts),
-      ),
-      el("span", { html: ICON.chevron, "aria-hidden": "true" }),
-    );
-  }
-  // A word joiner glues the favourite mark to the last word, yet a title word wider than its column still breaks.
-  const marked = (p) => (p.fav ? [p.name + "\u2060", K.fermata(true, true)] : p.name);
+  const marked = PageLines.marked;
   // A grid cell: the cover and, under it, the whole title and the facts line.
   function mediaCell(p) {
     const facts = factsOf(p);
@@ -406,7 +339,7 @@ K.start(async () => {
         { class: "section" },
         form === "grid"
           ? el("div", { class: "grid covers" }, ...shown.map(mediaCell))
-          : el("div", { class: "list" }, ...shown.map(mediaRow)),
+          : el("div", { class: "list" }, ...shown.map(row)),
       ),
     );
     const plural = pageTitle.toLocaleLowerCase("en");

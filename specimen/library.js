@@ -230,11 +230,14 @@
         byPerson.get(p.name).push(r);
       }
     }
-    const person = (name, type, fact, recs) => ({
+    // A page line counts `n` of `unit` in the words of its page; a card shows `fact`.
+    const person = (name, type, n, unit, recs) => ({
       type,
       id: type + ":" + name,
       name,
-      fact,
+      fact: K.count(n, unit),
+      n,
+      unit,
       href: K.personHref(name, { back: "Library" }),
       fav: fav((type === "composer" ? "composer:" : "performer:") + name),
       added: Math.max(0, ...recs.map((r) => addedOf(r.album))),
@@ -251,13 +254,12 @@
         person(
           c.name,
           "composer",
-          K.count(c.works.size, "work"),
+          c.works.size,
+          "work",
           [...c.works].flatMap((w) => w.recordings),
         ),
       );
-    const performers = [...byPerson].map(([name, recs]) =>
-      person(name, "performer", K.count(recs.length, "recording"), recs),
-    );
+    const performers = [...byPerson].map(([name, recs]) => person(name, "performer", recs.length, "recording", recs));
     const mixed = [
       ...composers.filter((x) => x.fav).map((x) => ({ ...x, fact: "Composer" })),
       ...albums.filter((x) => x.fav).map((x) => ({ ...x, fact: "Album" })),

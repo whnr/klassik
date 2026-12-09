@@ -152,8 +152,10 @@ K.start(async () => {
         ? K.href("player.html", { [x.type]: x.id, back: text(pageTitle) })
         : x.href,
     ...(media ? mediaFacts(x) : {}),
-    // Every form matches the text of the rich line, so a change of form never changes the results.
+    // Find matches the text that a form shows. A cover cell shows the facts of a rich line; a compact line and a face
+    // show the name and no facts.
     found: Filters.words(PageLines.findText(x, words)),
+    foundName: Filters.words(x.name),
   }));
   // The people of a random Library row. The review state takes those that the Library draws today.
   const todayNames = !peopleKinds.includes(pageKind)
@@ -191,9 +193,10 @@ K.start(async () => {
     onChange: update,
   });
   function filtered(conds = fx.conds) {
+    const namesOnly = form === "compact" || (form === "grid" && !media);
     return pool.filter(
       (p) =>
-        Filters.matches(Filters.queryTokens(query), p.found) &&
+        Filters.matches(Filters.queryTokens(query), namesOnly ? p.foundName : p.found) &&
         (p.type === "performer" ? Filters.personHit(p.name, p.recordings, conds) : Filters.hit(p.recordings, conds)),
     );
   }

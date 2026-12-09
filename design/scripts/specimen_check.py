@@ -249,6 +249,22 @@ ROLE_HEADS = {
 }
 
 
+FIND_COPY = {
+    "en": ("Find", "Change the find text or filters."),
+    "de": ("Suchen", "Ändere den Suchtext oder die Filter."),
+}
+
+
+def find_copy(page, url, lang, where, failures):
+    """Every list page shares one find placeholder and one no-match hint."""
+    page.goto(f"{url}&lang={lang}&find=zzzz", wait_until="load")
+    page.wait_for_selector(".empty")
+    placeholder = page.locator(".fieldrow input").get_attribute("placeholder")
+    hint = page.locator(".empty p.secondary").text_content()
+    if (placeholder, hint) != FIND_COPY[lang]:
+        failures.append(f"{where} {lang}: find must read {FIND_COPY[lang]}, not {(placeholder, hint)}")
+
+
 def check_values(context, base, failures):
     """Genres and Roles read A to Z with merged case variants, and each line opens a page that its count names."""
     page = context.new_page()
@@ -314,6 +330,9 @@ def check_values(context, base, failures):
             failures.append(f"{kind}: the empty state must read {none}")
         if not (read(f"kind={kind}&find=zzzz")["empty"] or "").startswith("No matches"):
             failures.append(f"{kind}: the no-match state must read No matches")
+    for kind in ("genres", "roles"):
+        for lang in ("en", "de"):
+            find_copy(page, f"{base}values.html?kind={kind}", lang, kind, failures)
     # Find keeps Performers as the heading of a matching subRole and counts the matches only.
     shown = read("kind=roles&find=piano")
     if [(line["name"], line["sub"]) for line in shown["lines"]] != [("Performers", False), ("Piano", True)]:
@@ -781,10 +800,19 @@ def check_people(context, base, failures):
             lines = {row["name"]: row["facts"] for section in read("&find=zender")["sections"] for row in section}
             if lines.get("Hans Zender") != "1936–2019, Composer, Conductor, 1\xa0recording":
                 failures.append(f"{kind}: Hans Zender must read Composer, Conductor and 1 recording: {lines}")
-            # Find matches the facts line too: a role finds every person who shows it.
+            # A rich line matches its facts line too: a role finds every person who shows it.
             rows = [row for section in read("&find=conductor")["sections"] for row in section]
             if not rows or any("Conductor" not in row["facts"] for row in rows):
                 failures.append(f"{kind}: find 'conductor' must show the people whose line reads Conductor: {rows[:3]}")
+            # A compact line and a face show the name only, so a role finds nobody there, and a name still matches.
+            for form in ("compact", "grid"):
+                for find, expected in (("conductor", 0), ("zender", 1)):
+                    page.goto(f"{base}list.html?kind={kind}&form={form}&find={find}", wait_until="load")
+                    page.wait_for_selector(".conditions")
+                    shown = page.locator(".scroll .row.compact, .scroll .cell").count()
+                    if shown != expected:
+                        failures.append(f"{kind} {form}: find '{find}' must show {expected} people, not {shown}")
+        find_copy(page, f"{base}list.html?kind={kind}", "en", kind, failures)
         # The count of a line does not match.
         page.goto(f"{base}list.html?kind={kind}&find={noun[:-1]}", wait_until="load")
         page.wait_for_selector(".conditions")
@@ -993,10 +1021,15 @@ def check_media(context, base, failures):
                 failures.append(f"{kind} {lang}: no-match state must read {empty}")
             if not (read(f"kind={kind}&lang={lang}&state=empty")["empty"] or "").startswith(none):
                 failures.append(f"{kind} {lang}: empty state must read {none}")
-        # Find matches the facts line too: the last word of the first name in a line finds an item without it in
-        # its title, in every form.
+        for lang in ("en", "de"):
+            find_copy(page, f"{base}list.html?kind={kind}", lang, kind, failures)
+        # A rich line and a cover cell both show the facts line, so find matches it in both forms: the last word of
+        # the first name in a line finds an item without it in its title.
         items = read(f"kind={kind}&form=rich&sort=az")["items"]
-        first = next(i for i in items if i["facts"].split(", ")[0].split()[-1].lower() not in i["name"].lower())
+        first = next((i for i in items if i["facts"].split(", ")[0].split()[-1].lower() not in i["name"].lower()), None)
+        if first is None:
+            failures.append(f"{kind}: no item has a facts word outside its title, so find on facts is unchecked")
+            continue
         word = first["facts"].split(", ")[0].split()[-1]
         for form in spec["forms"]:
             found = [i["id"] for i in read(f"kind={kind}&form={form}&find={quote(word)}")["items"]]

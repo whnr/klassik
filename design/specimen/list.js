@@ -20,7 +20,7 @@ const LIST_DE = {
   terms: "Begriffe",
   Favourite: "Favorit",
   "Not a favourite": "Kein Favorit",
-  "Find by title": "Nach Titel suchen",
+  Find: "Suchen",
   "Newest added": "Zuletzt hinzugefügt",
   "A to Z": "A bis Z",
   Year: "Jahr",
@@ -62,7 +62,7 @@ const LIST_DE = {
   "No term of this kind is left.": "Kein Begriff dieser Art ist übrig.",
   "Filter type": "Filterart",
   "No matches": "Keine Treffer",
-  "Change the title or filters.": "Ändere den Titel oder die Filter.",
+  "Change the find text or filters.": "Ändere den Suchtext oder die Filter.",
   "No albums yet": "Noch keine Alben",
   "Albums in your library appear here.": "Alben aus deiner Bibliothek erscheinen hier.",
   "No recordings yet": "Noch keine Aufnahmen",
@@ -80,6 +80,8 @@ K.start(async () => {
   const locale = mediaKinds.includes(pageKind) && K.params.get("lang") === "de" ? "de" : "en";
   const text = (value) => (locale === "de" && LIST_DE[value]) || value;
   const number = (value) => value.toLocaleString(locale);
+  // The page's words for the shared page lines.
+  const words = { text, locale, plural: (n, word) => K.count(n, word) };
   // Albums offer Grid first, Recordings Rich list first. Each sort is one flat list.
   const MEDIA = {
     albums: {
@@ -150,6 +152,10 @@ K.start(async () => {
         ? K.href("player.html", { [x.type]: x.id, back: text(pageTitle) })
         : x.href,
     ...(media ? mediaFacts(x) : {}),
+    // Find matches the text that a form shows. A cover cell shows the facts of a rich line; a compact line and a face
+    // show the name and no facts.
+    found: Filters.words(PageLines.findText(x, words)),
+    foundName: Filters.words(x.name),
   }));
   // The people of a random Library row. The review state takes those that the Library draws today.
   const todayNames = !peopleKinds.includes(pageKind)
@@ -187,9 +193,10 @@ K.start(async () => {
     onChange: update,
   });
   function filtered(conds = fx.conds) {
+    const namesOnly = form === "compact" || (form === "grid" && !media);
     return pool.filter(
       (p) =>
-        Filters.matches(Filters.queryTokens(query), Filters.words(p.name)) &&
+        Filters.matches(Filters.queryTokens(query), namesOnly ? p.foundName : p.found) &&
         (p.type === "performer" ? Filters.personHit(p.name, p.recordings, conds) : Filters.hit(p.recordings, conds)),
     );
   }
@@ -215,7 +222,7 @@ K.start(async () => {
     fieldrow,
   } = FindRow.make({
     query,
-    placeholder: media ? text("Find by title") : "Find by name",
+    placeholder: text("Find"),
     onClear: () => {
       query = "";
       update();
@@ -237,8 +244,6 @@ K.start(async () => {
     results,
   );
 
-  // The page's words for the shared page lines.
-  const words = { text, locale, plural: (n, word) => K.count(n, word) };
   const row = (p) => PageLines.rich(p, words);
   // A compact line holds the name and the count only.
   function compactRow(p) {
@@ -352,7 +357,7 @@ K.start(async () => {
           el(
             "p",
             { class: "t-body secondary" },
-            text(pool.length ? "Change the title or filters." : `${pageTitle} in your library appear here.`),
+            text(pool.length ? "Change the find text or filters." : `${pageTitle} in your library appear here.`),
           ),
         ),
       );
@@ -388,7 +393,7 @@ K.start(async () => {
           el(
             "p",
             { class: "t-body secondary" },
-            text(pool.length ? "Change the name or filters." : `${pageTitle} in your library appear here.`),
+            text(pool.length ? "Change the find text or filters." : `${pageTitle} in your library appear here.`),
           ),
         ),
       );

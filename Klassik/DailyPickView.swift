@@ -99,6 +99,8 @@ private struct PickSentence: UIViewRepresentable {
 final class PickTextView: UITextView {
     private let manager: NSLayoutManager
     private let box: NSTextContainer
+    /// The layout manager holds its delegate weakly.
+    private let breaks = SoftHyphenBreaks()
     private var cover = CGSize.zero
     private var applied: (pieces: [LibraryPage.Piece], typeSize: DynamicTypeSize)?
 
@@ -108,6 +110,7 @@ final class PickTextView: UITextView {
         let box = NSTextContainer()
         storage.addLayoutManager(manager)
         manager.addTextContainer(box)
+        manager.delegate = breaks
         self.manager = manager
         self.box = box
         super.init(frame: .zero, textContainer: box)
@@ -156,7 +159,11 @@ final class PickTextView: UITextView {
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = size * style.lineHeight
         paragraph.maximumLineHeight = size * style.lineHeight
-        paragraph.hyphenationFactor = 1
+        // TextKit hyphenates a tagged name with the dictionary of the app language, at a point that is no syllable
+        // of the name. The soft hyphens of `shown` are the only break points inside a word. The app still hyphenates
+        // with a zero factor and without default hyphenation, so `SoftHyphenBreaks` refuses every other break.
+        paragraph.hyphenationFactor = 0
+        paragraph.usesDefaultHyphenation = false
         let ink = UIColor(named: Palette.textPrimary.rawValue) ?? .label
         let result = NSMutableAttributedString()
         var position = 0
@@ -180,11 +187,26 @@ final class PickTextView: UITextView {
 
     /// A name is tagged, often in another language than the app, so the app dictionary alone finds no break in it.
     /// Every word of a name gets its soft hyphens, as with `hyphens: auto`: a long title fills the line beside the
-    /// cover. The catalog text breaks through the paragraph style.
+    /// cover. The catalog text breaks at the points of the app dictionary only.
     nonisolated static func shown(_ piece: LibraryPage.Piece, locale: Locale) -> String {
         switch piece {
-        case .text(let text): text
+        case .text(let text): Hyphenation.soften(text, locale: locale, isName: false) { _ in false }
         case .name(let name, _): Hyphenation.soften(name, locale: locale) { _ in false }
         }
+    }
+}
+
+/// Refuses a hyphen break inside a word unless a soft hyphen of `PickTextView.shown` marks it.
+final class SoftHyphenBreaks: NSObject, NSLayoutManagerDelegate {
+    func layoutManager(
+        _ layoutManager: NSLayoutManager, shouldBreakLineByHyphenatingBeforeCharacterAt charIndex: Int
+    ) -> Bool {
+        Self.allows(layoutManager.textStorage?.string ?? "", before: charIndex)
+    }
+
+    /// A line ends inside a word only right after a soft hyphen.
+    static func allows(_ text: String, before index: Int) -> Bool {
+        let units = text as NSString
+        return index > 0 && index <= units.length && units.character(at: index - 1) == 0x00AD
     }
 }

@@ -23,7 +23,8 @@ enum Hyphenation {
     /// The text with soft hyphens in each word that does not fit a line. A word that fits stays whole: the line
     /// breaker fills a line with the first part of any word that has a break, also when the whole word fits the next
     /// line.
-    static func soften(_ text: String, locale: Locale, fits: (String) -> Bool) -> String {
+    /// `isName` lets the other bundled dictionaries break a word that the dictionary of `locale` cannot break.
+    static func soften(_ text: String, locale: Locale, isName: Bool = true, fits: (String) -> Bool) -> String {
         text.split(separator: " ", omittingEmptySubsequences: false)
             .map { word in
                 // A line can also end after a hyphen, so each part of a compound name needs to fit only by itself.
@@ -31,7 +32,7 @@ enum Hyphenation {
                 return parts.enumerated()
                     .map { index, part in
                         let shown = index < parts.count - 1 ? "\(part)-" : String(part)
-                        return fits(shown) ? String(part) : soften(word: String(part), locale: locale)
+                        return fits(shown) ? String(part) : soften(word: String(part), locale: locale, isName: isName)
                     }
                     .joined(separator: "-")
             }
@@ -39,8 +40,9 @@ enum Hyphenation {
     }
 
     /// Only words wider than a line need syllable breaks. The system dictionary does not cover every person name.
-    private static func soften(word: String, locale: Locale) -> String {
+    private static func soften(word: String, locale: Locale, isName: Bool) -> String {
         guard word.range(of: otherLetter, options: .regularExpression) == nil else { return word }
+        guard isName else { return dictionaryParts(of: word, locale: locale).joined(separator: soft) }
         let locales = [locale] + nameLocales.filter { $0.language.languageCode != locale.language.languageCode }
         let parts = locales.lazy.map { dictionaryParts(of: word, locale: $0) }.first { $0.count > 1 } ?? [word]
         guard parts.count == 1, let breaks = personBreaks[word.lowercased()] else {

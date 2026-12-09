@@ -1,7 +1,0 @@
-{
-  "sha": "d22062cb5a956b1c5437d36a0b51884ba186a868",
-  "branch": "claude2-sz-rs30.1.113",
-  "path": "claude2-sz-rs30.1.113",
-  "subject": "Reset the timeline touch when the system cancels it",
-  "ts": 1796782886
-}

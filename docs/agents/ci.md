@@ -59,6 +59,7 @@ The report adds no walk, build, release, or version rule.
 - `scripts/testflight_notes.py --check` rejects version mismatches, excess length, more than 150 words, numbered checks, bead IDs, unambiguous development terms, and a line repeated from the newest release tag's notes. `--release-summary` prints the text for the GitHub release Summary.
 - `.github/workflows/testflight-notes.yml` runs this narrow backstop and its tests on every PR and `main` push.
 - `testflight.yml` validates notes before its macOS job. `scripts/testflight_notes.py` sets them after upload.
+- Recovery when the `notes` job failed after a good upload: start `testflight.yml` by hand with input `notes_build` set to that build number. Only the `notes` job runs; `due`, `upload` and `release` skip.
 - `.github/workflows/testflight-feedback.yml` runs daily at 06:00 UTC and by hand. It checks the API key secrets (`scripts/asc_check.py`), then lists the new TestFlight notes. The repository is public, so its log and artifacts hold no tester data: only submission IDs, counts and device data. The box-side filer fetches note text, screenshots and crash logs by ID from App Store Connect.
 - Repository secrets: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the text of the `.p8` key). Bundle ID: `de.whnr.klassik`.
 

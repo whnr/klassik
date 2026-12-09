@@ -19,7 +19,6 @@
 }
 .note .at {
   flex: none;
-  color: var(--color-tint);
 }
 .note .text {
   flex: 1;
@@ -28,7 +27,6 @@
 }
 .add-note {
   justify-self: start;
-  color: var(--color-tint);
 }
 /* An open note is a row of the list: the same gap to its neighbours as between two notes, and no ground of its own. */
 .note-edit {
@@ -111,7 +109,6 @@
   display: none;
 }
 .note-actions button {
-  color: var(--color-tint);
   white-space: nowrap;
 }
 .note-actions .save-note {

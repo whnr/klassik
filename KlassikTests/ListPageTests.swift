@@ -311,6 +311,20 @@ struct ListPageTests {
         #expect(one.resultsCount == "1\u{00A0}performer")
     }
 
+    @Test func theIndexRoleMapGivesTheRolesOfEachPerformerLine() throws {
+        let map = WorkIndex.taggedRoles(in: performerIndex.composers)
+        #expect(
+            map["Anna Probe"] == [.init(label: "Piano", isAppWord: false), .init(label: "conductor", isAppWord: true)])
+        #expect(map["Bert Test"] == [.init(label: "Violin", isAppWord: false)])
+        let page = ListPage(index: performerIndex, listener: .init(), visit: .init(kind: .performers), date: date)
+        let lines = try #require(page.sections.first?.lines)
+        for performer in performerIndex.performers {
+            #expect(performer.roles == map[performer.name])
+            let line = try #require(lines.first { $0.name == performer.name })
+            #expect(line.facts.count == performer.roles.count)
+        }
+    }
+
     @Test func performerConditionsAndEmptyStatesCountPerformers() {
         let violin = ListPageVisit(
             kind: .performers, conditions: [.init(terms: [.init(scope: .performers, name: "Bert Test")])])

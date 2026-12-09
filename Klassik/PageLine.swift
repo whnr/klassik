@@ -65,14 +65,12 @@ struct PageLine: Identifiable, Equatable {
             isFavourite: person?.isFavourite == true, destination: .composer(composer.name))
     }
 
-    static func performer(
-        _ performer: WorkIndex.Performer, index: WorkIndex, listener: ListPage.Listener = .init()
-    ) -> PageLine {
+    static func performer(_ performer: WorkIndex.Performer, listener: ListPage.Listener = .init()) -> PageLine {
         let person = listener.people[performer.name]
         return PageLine(
             id: "performer|\(performer.name)", picture: .person(performer.name, performer: true), name: performer.name,
             facts: [person?.years].compactMap { $0?.replacing(" ", with: "\u{00A0}", maxReplacements: 1) }
-                + taggedRoles(of: performer.name, index: index),
+                + performer.roles.map { $0.isAppWord ? roleWord($0.label) : $0.label },
             count: .recordings(Set(performer.entries.map(\.id)).count),
             isFavourite: person?.isFavourite == true, destination: .performer(performer.name))
     }
@@ -104,34 +102,6 @@ struct PageLine: Identifiable, Equatable {
 
     private static func lead(of recording: WorkIndex.Recording) -> String? {
         recording.performerNames.first ?? recording.songs.first?.displayAlbumArtist ?? recording.songs.first?.artist
-    }
-
-    /// Counts recordings, so repeated movement tags cannot give one role extra weight.
-    private static func taggedRoles(of name: String, index: WorkIndex) -> [String] {
-        var roles: [String: [String: Set<String>]] = [:]
-        var appLabels = Set<String>()
-        for recording in index.composers.flatMap(\.works).flatMap(\.recordings) {
-            for contributor in recording.songs.flatMap({ $0.contributors ?? [] }) where contributor.artist.name == name
-            {
-                let role = contributor.role.lowercased()
-                let label = role == "performer" ? contributor.subRole ?? "" : role
-                guard !label.isEmpty else { continue }
-                if role != "performer" { appLabels.insert(label.lowercased()) }
-                roles[label.lowercased(), default: [:]][label, default: []].insert(recording.id)
-            }
-        }
-        let counted = roles.map { key, spellings in
-            let label =
-                spellings.keys.sorted {
-                    let a = spellings[$0]?.count ?? 0
-                    let b = spellings[$1]?.count ?? 0
-                    return a == b ? $0 < $1 : a > b
-                }.first ?? key
-            return (key: key, label: label, count: Set(spellings.values.flatMap { $0 }).count)
-        }
-        return counted.sorted {
-            $0.count == $1.count ? $0.key < $1.key : $0.count > $1.count
-        }.map { appLabels.contains($0.key) ? roleWord($0.key) : $0.label }
     }
 
     /// The app's own role words read as names in a facts line, "Composer, Conductor", while tagged roles keep their

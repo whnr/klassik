@@ -102,7 +102,7 @@ struct ListPage {
     struct Person {
         var name: String
         var recordings: [WorkIndex.Recording]
-        /// Builds the line only for people that find and filters keep: performer roles read every recording.
+        /// Builds the line only for people that find and filters keep.
         var line: (Listener) -> PageLine
     }
 
@@ -124,7 +124,7 @@ struct ListPage {
         case .performers:
             index.performers.map { performer in
                 Person(name: performer.name, recordings: performer.entries.map(\.recording)) {
-                    PageLine.performer(performer, index: index, listener: $0)
+                    PageLine.performer(performer, listener: $0)
                 }
             }
         default:

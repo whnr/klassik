@@ -1,7 +1,7 @@
 {
-  "sha": "1fee8e14e4fc1ee15c1c652824dc4af969b8b846",
+  "sha": "019c1e88e4b85b3a96d04cc9188e430402a75b3f",
   "branch": "claude2-sz-5yt7",
   "path": "claude2-sz-5yt7",
-  "subject": "Report where the gain swap output departs",
-  "ts": 1796788710
+  "subject": "Leave the ReplayGain stage swap out of this batch",
+  "ts": 1796790249
 }

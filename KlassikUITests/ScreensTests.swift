@@ -122,7 +122,7 @@ final class PlacesScreens: ScreensTestCase {
             let pick = app.descendants(matching: .any)["library-pick-text"]
             let sentence = (pick.value as? String) ?? pick.label
             XCTAssertFalse(
-                sentence.contains("Mendel\u{00AD}ssohn"),
+                sentence.contains("l\u{00AD}ssohn"),
                 "\(size): \(sentence.unicodeScalars.map { $0.isASCII ? String($0) : "<\($0.value)>" }.joined())")
             if across == 2 { snap(app, "02u-library-strips-ax1") } else { snap(app, "02v-library-strips-ax3") }
             app.terminate()

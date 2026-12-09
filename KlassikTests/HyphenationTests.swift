@@ -212,11 +212,30 @@ struct HyphenationTests {
             #expect(style?.usesDefaultHyphenation == false)
         }
         let text = view.textStorage.string as NSString
-        let name = text.range(of: "Mendel")
+        // Soft hyphens split the name in the text, so the plain text locates it.
+        let plain = Self.plain(text as String) as NSString
+        let start = plain.range(of: "Mendelssohn").location
+        guard start != NSNotFound else {
+            Issue.record("No Mendelssohn in \(plain)")
+            return
+        }
+        // The index in the text of the character at `offset` in the plain text.
+        func position(_ offset: Int) -> Int {
+            var index = 0
+            var seen = 0
+            while seen < offset || text.character(at: index) == 0x00AD {
+                if text.character(at: index) != 0x00AD { seen += 1 }
+                index += 1
+            }
+            return index
+        }
+        let name = NSRange(location: position(start), length: 0)
         let manager = view.layoutManager
+        // The index of the letter after "Mendel".
+        let mendel = position(start + 6)
         // The app hyphenates where the test host does not, so the delegate must refuse the break after "Mendel".
         #expect(manager.delegate is SoftHyphenBreaks)
-        #expect(!SoftHyphenBreaks.allows(text as String, before: NSMaxRange(name)))
+        #expect(!SoftHyphenBreaks.allows(text as String, before: mendel))
         let soft = text.range(of: Self.soft, range: NSRange(location: name.location, length: 13))
         if soft.location != NSNotFound { #expect(SoftHyphenBreaks.allows(text as String, before: NSMaxRange(soft))) }
         for line in stride(from: CGFloat(80), through: 400, by: 2) {

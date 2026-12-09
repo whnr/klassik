@@ -11,7 +11,9 @@
   color: var(--color-text-primary);
   overflow-wrap: anywhere;
 }
-.list-page .face {
+/* Search draws the page lines of the list pages. */
+.list-page .face,
+.search-page .face {
   width: var(--size-coverRow);
   height: var(--size-coverRow);
   border-radius: var(--radius-full);
@@ -22,7 +24,8 @@
   place-items: center;
   flex: none;
 }
-.list-page .row .main {
+.list-page .row .main,
+.search-page .row .main {
   overflow-wrap: anywhere;
 }
 .list-page .empty {
@@ -32,16 +35,19 @@
   display: none !important;
 }
 
-.list-page img.face {
+.list-page img.face,
+.search-page img.face {
   display: block;
 }
 
 /* Initials belong to the picture, so they keep its size at every text size. */
-.list-page span.face {
+.list-page span.face,
+.search-page span.face {
   font-size: calc(var(--size-coverRow) / 3);
 }
 
-.list-page .t-body .fermata {
+.list-page .t-body .fermata,
+.search-page .t-body .fermata {
   margin-left: var(--space-inGroup);
 }
 

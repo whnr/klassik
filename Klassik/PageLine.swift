@@ -12,11 +12,15 @@ struct PageLine: Identifiable, Equatable {
         case works(Int)
         case recordings(Int)
         case people(Int)
+        /// The recordings of a work that pass Search's conditions, of all its recordings.
+        case matching(Int, of: Int)
 
         var text: String {
             switch self {
             case .works(let count): WorkIndex.Recording.count(count, "work")
             case .recordings(let count): WorkIndex.Recording.count(count, "recording")
+            case .matching(let count, let total):
+                L("\(count) of \(WorkIndex.Recording.count(total, "recording")) match")
             case .people(let count): L("\(count) people").replacing(" ", with: "\u{00A0}", maxReplacements: 1)
             }
         }
@@ -25,6 +29,7 @@ struct PageLine: Identifiable, Equatable {
     enum Destination: Equatable {
         case composer(String)
         case performer(String)
+        case work(String)
         case album(String)
         case recording(work: String, recording: String)
         case genre(String)
@@ -38,6 +43,8 @@ struct PageLine: Identifiable, Equatable {
     var count: Count?
     var isFavourite = false
     var destination: Destination
+    /// A further line under the facts, such as the track title that found a Search result.
+    var note: String?
     /// Grouped lists draw children at the text column of their head.
     var children: [PageLine] = []
 
@@ -51,7 +58,7 @@ struct PageLine: Identifiable, Equatable {
         case (.grid, .cover): shown = factsText
         case (.grid, _): shown = ""
         case (.compact, _): shown = count?.text ?? ""
-        default: shown = factsText
+        default: shown = [factsText, note ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
         }
         return [state, shown].filter { !$0.isEmpty }.joined(separator: ", ")
     }
@@ -90,6 +97,16 @@ struct PageLine: Identifiable, Equatable {
             id: "recording|\(recording.id)", picture: .cover(recording.songs.first), name: work.title,
             facts: [work.composer, lead(of: recording)].filter { !$0.isEmpty },
             isFavourite: isFavourite, destination: .recording(work: work.id, recording: recording.id))
+    }
+
+    /// A work has no cover and no lead performer, so it reads its composer and recordings.
+    static func work(
+        _ work: WorkIndex.Work, isFavourite: Bool = false, count: Count? = nil, note: String? = nil
+    ) -> PageLine {
+        PageLine(
+            id: "work|\(work.id)", picture: .none, name: work.title, facts: [work.composer],
+            count: count ?? .recordings(work.recordings.count), isFavourite: isFavourite,
+            destination: .work(work.id), note: note)
     }
 
     static func value(_ name: String, count: Count, destination: Destination) -> PageLine {

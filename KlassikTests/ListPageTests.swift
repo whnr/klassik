@@ -262,9 +262,9 @@ struct ListPageTests {
         let sizes: [DynamicTypeSize] = [
             .large, .xxxLarge, .accessibility1, .accessibility2, .accessibility3, .accessibility5,
         ]
-        let faces = sizes.map { PageLines.columnCount(covers: false, textSize: $0) }
+        let faces = sizes.map { PageGrid.columnCount(covers: false, textSize: $0) }
         #expect(faces == [3, 3, 2, 2, 1, 1])
-        let covers = sizes.map { PageLines.columnCount(covers: true, textSize: $0) }
+        let covers = sizes.map { PageGrid.columnCount(covers: true, textSize: $0) }
         #expect(covers == [2, 2, 2, 2, 1, 1])
     }
 

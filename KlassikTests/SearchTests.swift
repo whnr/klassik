@@ -4,8 +4,6 @@ import Testing
 @testable import Klassik
 
 struct SearchTests {
-    static let british = Locale(identifier: "en_GB")
-
     static func song(
         _ id: String, album: String, track: Int = 1, title: String? = nil, composer: String, work: String? = nil,
         albumArtist: String? = nil, year: Int? = nil, people: [(role: String, sub: String?, name: String)] = [],
@@ -210,18 +208,23 @@ struct SearchTests {
         #expect(Self.search.results(for: "  ,. ").isEmpty)
     }
 
-    /// One count for each role, the biggest first, in prose.
+    /// One count for each role, the biggest first. A person who composes is a composer result.
     @Test func countsEachRoleOfAPerson() throws {
+        func roles(_ text: String) throws -> [Search.Person.Role] {
+            try #require(Self.search.results(for: text).people.first).roles
+        }
         let kubelik = try #require(Self.search.results(for: "rafael").people.first)
         #expect(kubelik.composes)
         #expect(
-            kubelik.counts(locale: Self.british)
-                == "Conductor on 2\u{00A0}recordings, composer of 1\u{00A0}work and violin on 1\u{00A0}recording")
-        let dvorak = try #require(Self.search.results(for: "antonin").people.first)
-        #expect(dvorak.counts(locale: Self.british) == "Composer of 3\u{00A0}works")
+            try roles("rafael") == [
+                .init(label: "conductor", count: 2, countsWorks: false),
+                .init(label: "composer", count: 1, countsWorks: true),
+                .init(label: "violin", count: 1, countsWorks: false),
+            ])
+        #expect(try roles("antonin") == [.init(label: "composer", count: 3, countsWorks: true)])
         let talich = try #require(Self.search.results(for: "talich").people.first)
         #expect(!talich.composes)
-        #expect(talich.counts(locale: Self.british) == "Conductor on 1\u{00A0}recording")
+        #expect(try roles("talich") == [.init(label: "conductor", count: 1, countsWorks: false)])
     }
 
     /// People in more of the library come first.

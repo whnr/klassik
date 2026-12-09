@@ -13,12 +13,6 @@ struct Search: Sendable {
             var count: Int
             /// True for the composer role, which counts works. Every other role counts recordings.
             var countsWorks: Bool
-
-            var text: String {
-                countsWorks
-                    ? L("\(Roles.displayLabel(label)) of \(WorkIndex.Recording.count(count, "work"))")
-                    : L("\(Roles.displayLabel(label)) on \(WorkIndex.Recording.count(count, "recording"))")
-            }
         }
 
         var name: String
@@ -29,12 +23,6 @@ struct Search: Sendable {
 
         /// True when the index holds works of the person, so the row opens the composer page.
         var composes: Bool { roles.contains(where: \.countsWorks) }
-
-        /// "Conductor on 212 recordings, composer of 30 works and violin on 3 recordings".
-        func counts(locale: Locale = Localization.shared.locale) -> String {
-            let text = Roles.Line.list(roles.map(\.text), locale: locale)
-            return text.prefix(1).uppercased() + text.dropFirst()
-        }
     }
 
     /// The results of the text, by kind: composers, works, albums, then performers. A recording shows
@@ -255,6 +243,46 @@ struct Search: Sendable {
     /// True when each token starts a word of either list.
     static func matches(_ tokens: [String], _ words: [String], _ more: [String]) -> Bool {
         tokens.allSatisfy { token in words.contains { $0.hasPrefix(token) } || more.contains { $0.hasPrefix(token) } }
+    }
+}
+
+extension Search {
+    /// The page lines of each section, in Search's order. Each line is the line of its list page.
+    struct Lines: Equatable {
+        var composers: [PageLine] = []
+        var works: [PageLine] = []
+        var albums: [PageLine] = []
+        var performers: [PageLine] = []
+    }
+}
+
+extension Search.Filtered {
+    /// Draws every result with the shared builders, so a person or an album reads as on its list page. A work line
+    /// counts the recordings that pass the conditions, and a result that a track title or a nickname found says so.
+    func lines(
+        in index: WorkIndex, listener: ListPage.Listener, isFavourite: (WorkIndex.Work) -> Bool = { _ in false }
+    ) -> Search.Lines {
+        let composers = Dictionary(index.composers.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let performers = Dictionary(index.performers.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        return Search.Lines(
+            composers: results.composers.compactMap { composers[$0.name] }.map {
+                PageLine.composer($0, listener: listener)
+            },
+            works: results.works.map { work in
+                let nickname = results.workNicknames[work.id].map { L("Nickname: \($0)") }
+                return PageLine.work(
+                    work, isFavourite: isFavourite(work),
+                    count: matching[work.id].map { .matching($0, of: work.recordings.count) },
+                    note: nickname ?? results.workTracks[work.id].map { L("Track: \($0)") })
+            },
+            albums: results.albums.map { album in
+                var line = PageLine.album(album, isFavourite: listener.albums.contains(album.id))
+                line.note = results.albumTracks[album.id].map { L("Track: \($0)") }
+                return line
+            },
+            performers: results.performers.compactMap { performers[$0.name] }.map {
+                PageLine.performer($0, listener: listener)
+            })
     }
 }
 

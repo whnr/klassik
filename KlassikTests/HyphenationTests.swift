@@ -142,7 +142,43 @@ struct HyphenationTests {
         #expect(shown.contains(Self.soft))
         #expect(Self.plain(shown) == "Gewandhausorchester")
         let text = LibraryPage.Piece.text("Today from your library: ")
-        #expect(PickTextView.shown(text, locale: Self.english) == "Today from your library: ")
+        #expect(Self.plain(PickTextView.shown(text, locale: Self.english)) == "Today from your library: ")
+    }
+
+    /// At a large text size a name is wider than a line of the pick sentence. TextKit then breaks it only at the soft
+    /// hyphens, never at a point of its own dictionary, such as "Mendel-ssohn".
+    @MainActor @Test func aDailyPickSentenceBreaksANameOnlyAtASyllable() {
+        let pieces: [LibraryPage.Piece] = [
+            .text("Today from your library:\u{00A0}"), .name("Symphony No. 3", .album("a")), .text(" by "),
+            .name("Felix Mendelssohn", .composer("Felix Mendelssohn")), .text("."),
+        ]
+        let shown = PickTextView.shown(pieces[3], locale: Self.english)
+        let syllables = shown.components(separatedBy: " ").last!.components(separatedBy: Self.soft)
+        #expect(syllables.count > 1)
+        #expect(!syllables.dropLast().reduce(into: [Int]()) { $0.append(($0.last ?? 0) + $1.count) }.contains(6))
+        let size = UIFontMetrics(forTextStyle: .title2).scaledValue(for: Layout.dailyPickText.size)
+        let font = UIFont.systemFont(ofSize: size)
+        func width(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width }
+        // A line that holds each syllable of the name, but not the whole name.
+        let line = ceil(syllables.map { width($0 + "-") }.max()!) + 1
+        #expect(line < width("Mendelssohn"))
+        let view = PickTextView()
+        view.apply(pieces, cover: .zero, typeSize: .large)
+        _ = view.height(fitting: line)
+        let text = view.textStorage.string as NSString
+        let manager = view.layoutManager
+        var ends: [Int] = []
+        manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: view.textContainer)) {
+            _, _, _, glyphs, _ in
+            ends.append(NSMaxRange(manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)))
+        }
+        let name = text.range(of: syllables.joined(separator: Self.soft))
+        let inside = ends.filter { $0 > name.location && $0 < NSMaxRange(name) }
+        #expect(!inside.isEmpty, "\(ends) in \(text)")
+        for end in inside {
+            let last = text.substring(with: NSRange(location: end - 1, length: 1))
+            #expect(last == Self.soft, "Break at \(end) in \(text)")
+        }
     }
 
     private static func nameFont(_ size: UIContentSizeCategory, weight: UIFont.Weight = .regular) -> UIFont {

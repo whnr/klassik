@@ -82,8 +82,8 @@ public protocol PlaybackEngine: AnyObject {
     func duration(of movement: Int) -> Double?
     /// What the sound passes on its way to the output, or nil before the first track connects.
     var signalPath: PlaybackSignalPath? { get }
-    /// False keeps the gain stage out of the next graph, so nothing scales the samples. The graph that plays keeps
-    /// its stage until the host reloads.
+    /// False keeps the gain stage out of the graph, so nothing scales the samples. The graph that plays swaps its
+    /// stage in place, without a reload.
     func useGainStage(_ on: Bool)
     /// The hooks cut the padding at the joins that they name between MP3 files without gapless data, at the next
     /// scheduled file. Nil plays every frame.

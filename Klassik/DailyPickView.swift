@@ -156,7 +156,9 @@ final class PickTextView: UITextView {
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = size * style.lineHeight
         paragraph.maximumLineHeight = size * style.lineHeight
-        paragraph.hyphenationFactor = 1
+        // TextKit hyphenates a tagged name with the dictionary of the app language, at a point that is no syllable
+        // of the name. The soft hyphens of `shown` are the only break points inside a word.
+        paragraph.hyphenationFactor = 0
         let ink = UIColor(named: Palette.textPrimary.rawValue) ?? .label
         let result = NSMutableAttributedString()
         var position = 0
@@ -180,10 +182,10 @@ final class PickTextView: UITextView {
 
     /// A name is tagged, often in another language than the app, so the app dictionary alone finds no break in it.
     /// Every word of a name gets its soft hyphens, as with `hyphens: auto`: a long title fills the line beside the
-    /// cover. The catalog text breaks through the paragraph style.
+    /// cover. The catalog text breaks at the points of the app dictionary only.
     nonisolated static func shown(_ piece: LibraryPage.Piece, locale: Locale) -> String {
         switch piece {
-        case .text(let text): text
+        case .text(let text): Hyphenation.soften(text, locale: locale, isName: false) { _ in false }
         case .name(let name, _): Hyphenation.soften(name, locale: locale) { _ in false }
         }
     }

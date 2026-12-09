@@ -82,7 +82,9 @@ public struct ITunesSMPB: Equatable, Sendable {
         default: string = String(data: Data(text), encoding: .isoLatin1)
         }
         guard let string, let name = string.range(of: "iTunSMPB") else { return nil }
-        let values = string[name.upperBound...].split(whereSeparator: { $0.isWhitespace || $0 == "\0" })
+        // A UTF-16 frame can start its text with a second byte order mark, which decodes to U+FEFF.
+        let values = string[name.upperBound...]
+            .split(whereSeparator: { $0.isWhitespace || $0 == "\0" || $0 == "\u{FEFF}" })
             .compactMap { Int64($0, radix: 16) }
         // Reserved field, delay, padding, count.
         guard values.count >= 4 else { return nil }

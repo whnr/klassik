@@ -46,6 +46,21 @@ struct ITunesSMPBTests {
         #expect(ITunesSMPB.parse(tag: Self.tag(frame: "COMM", body: body))?.count == 134_029)
     }
 
+    /// Mutagen 1.47 output of `ID3().add(COMM(encoding=1, lang="eng", desc="iTunSMPB", text=...))`, saved as v2.3.
+    /// The description and the text each start with their own UTF-16 BOM.
+    static let mutagenComment =
+        "4944330300000000007c434f4d4d00000072000001656e67fffe6900540075006e0053004d00500042000000fffe3000300030"
+        + "0030003000300030003000200030003000300030003000320034003000200030003000300030003000320046003300200030"
+        + "003000300030003000300030003000300030003000320030004200380044000000"
+
+    @Test func readsUTF16CommentWithASecondByteOrderMark() throws {
+        let hex = Array(Self.mutagenComment)
+        let tag = try stride(from: 0, to: hex.count, by: 2).map {
+            try #require(UInt8(String(hex[$0...$0 + 1]), radix: 16))
+        }
+        #expect(ITunesSMPB.parse(tag: tag) == ITunesSMPB(delay: 576, padding: 755, count: 134_029))
+    }
+
     @Test func ignoresOtherComment() {
         let other: [UInt8] = [3] + Array("eng".utf8) + [0] + Array("hello".utf8)
         #expect(ITunesSMPB.parse(tag: Self.tag(frame: "COMM", body: other)) == nil)

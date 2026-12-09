@@ -231,6 +231,56 @@ struct NativeRateTests {
         expectExact(second.tap, channel: 1, Self.signal(48_000, channel: 1), rate: 48_000)
     }
 
+    /// Records the final output of the engine, after the mixer, which stays in place when the gain stage changes.
+    private final class OutputSink: OutputTapSink {
+        let into: Tap
+        init(_ into: Tap) { self.into = into }
+        func tap(_ buffer: AVReadOnlyAudioPCMBuffer, atSeconds seconds: Double) { into.record(buffer) }
+        func finish() {}
+    }
+
+    /// A ReplayGain change takes the gain stage out of the graph that plays and puts it back. The output goes on
+    /// sample for sample: no gap, no repeated audio, no reload.
+    @MainActor @Test func aGainStageChangeSwapsTheStageWithoutAGap() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let rate = 48_000.0
+        let count = 48_000
+        let file = try wav("swap.wav", rate: rate, channels: 1, count: count)
+        let tap = Tap()
+        let events = Events()
+        let engine = GaplessEngine(
+            manualRendering: true, gainNode: true, fadeSeconds: 0, watchesStarvation: false, renderOnDemand: true)
+        defer { engine.discard() }
+        engine.setOutputTap { _ in OutputSink(tap) }
+        engine.onEvent = { event in
+            switch event {
+            case .movementEnded(let index): events.log.append("end \(index)")
+            case .failed(let text), .problem(let text): events.log.append("failed \(text)")
+            default: break
+            }
+        }
+        engine.load([PlaybackTrack(id: "0", duration: 1, suffix: "wav")], from: 0, offset: 0) { _ in .file(file) }
+        for _ in 0..<200 where !engine.hasScheduled(movement: 0) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(engine.signalPath?.gainStage == true)
+        engine.render(frames: count / 4)
+        engine.useGainStage(false)
+        #expect(engine.signalPath?.gainStage == false)
+        engine.render(frames: count / 4)
+        engine.useGainStage(true)
+        #expect(engine.signalPath?.gainStage == true)
+        // The rest of the track, and enough silence after it that the tap delivers its last block.
+        engine.render(frames: count / 2 + Int(rate * 0.5))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!events.log.contains { $0.hasPrefix("failed") }, "\(events.log)")
+        let output = rendered(tap, channel: 0)
+        let expected = Self.signal(count)
+        #expect(output.count >= count, "The output holds \(output.count) of \(count) frames")
+        let error = zip(output.prefix(count), expected).map { abs($0 - $1) }.max() ?? .infinity
+        #expect(error < 0.001)
+    }
+
     /// With the gain node in the path and 0 dB set, the stage can still change samples. The number goes to the log,
     /// so that the Lab can decide whether the node must leave the path when leveling is off.
     @MainActor @Test func measureTheGainNodeAtZeroDecibels() async throws {

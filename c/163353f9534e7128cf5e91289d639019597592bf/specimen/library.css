@@ -177,11 +177,7 @@ div.lib-face {
   overflow-wrap: break-word;
 }
 .lib-pick .title {
-  color: var(--color-tint);
   font-style: italic;
-}
-.lib-pick .who {
-  color: var(--color-tint);
 }
 
 .lib-empty {

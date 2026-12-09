@@ -18,7 +18,7 @@
     albums: { label: "Albums", unit: "albums" },
     favourites: { label: "Favourites", unit: "mixed" },
     added: { label: "Recently added", unit: "albums" },
-    heard: { label: "Recently heard", unit: "recordings" },
+    heard: { label: "Recently heard", unit: "heard" },
     saved: { label: "Saved search", unit: "recordings" },
     links: { label: "Link list" },
   };
@@ -263,6 +263,13 @@
       ...albums.filter((x) => x.fav).map((x) => ({ ...x, fact: "Album" })),
       ...recordings.filter((x) => x.fav).map((x) => ({ ...x, fact: "Recording" })),
     ];
+    // Recently heard shows what the player shows: the album when the listener heard the album, else the recording.
+    // An album of several recordings counts as heard when more than half of them were; its recordings then
+    // never show alone. The server keeps no record of how a play began, so the plays decide.
+    const albumHeard = (album) =>
+      album.recordings.length > 1 &&
+      album.recordings.filter((r) => sample.heard[r.id]).length * 2 > album.recordings.length;
+    const heard = [...albums.filter((x) => albumHeard(x.album)), ...recordings.filter((x) => !albumHeard(x.album))];
     const counts = {
       composers: composers.length,
       performers: performers.length,
@@ -271,7 +278,7 @@
       playlists: sample.playlists,
       favourites: mixed.length,
     };
-    return { composers, performers, works, recordings, albums, mixed, counts };
+    return { composers, performers, works, recordings, albums, mixed, heard, counts };
   }
   const library = () => {
     if (data) return data;
@@ -547,11 +554,11 @@
     if (!x) return null;
     // The title and the cover open the recording or the album that the sentence names, never its work.
     const open = x.href;
-    const who = (name) => el("a", { class: "who", href: K.personHref(name, { back: "Library" }) }, name);
+    const who = (name) => el("a", { class: "who link", href: K.personHref(name, { back: "Library" }) }, name);
     const composer = x.rec?.composer && M.people[x.rec.composer] ? x.rec.composer : null;
     const l = x.rec ? lead(x.rec) : x.fact;
     const leadLink = l && M.people[l] ? who(l) : null;
-    const title = el("a", { class: "title", href: open }, x.name);
+    const title = el("a", { class: "title link", href: open }, x.name);
     // The app localises one whole string for each case (title only, with composer, with lead, with both), never parts.
     const sentence = el(
       "p",

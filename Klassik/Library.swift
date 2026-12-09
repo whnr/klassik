@@ -338,8 +338,12 @@ extension Library {
         return (work, recording)
     }
 
+    func isFavourite(_ recording: WorkIndex.Recording) -> Bool { recording.isFavourite(starred: starredSongs) }
+}
+
+extension WorkIndex.Recording {
     /// A favourite recording has a star on every track.
-    func isFavourite(_ recording: WorkIndex.Recording) -> Bool {
-        !recording.songs.isEmpty && recording.songs.allSatisfy { starredSongs.contains($0.id) }
+    func isFavourite(starred: Set<String>) -> Bool {
+        !songs.isEmpty && songs.allSatisfy { starred.contains($0.id) }
     }
 }

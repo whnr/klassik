@@ -457,7 +457,9 @@ struct ListPageView: View {
     private var listener: ListPage.Listener {
         switch visit.kind {
         case .albums: return ListPage.Listener(albums: Set(model.recordingOrder.favouriteAlbums.map(\.id)))
-        case .recordings: return ListPage.Listener(recordings: Set(model.recordingOrder.favouriteRecordings.map(\.id)))
+        case .recordings:
+            let starred = model.library.starredSongs
+            return ListPage.Listener(isFavouriteRecording: { $0.isFavourite(starred: starred) })
         default: break
         }
         let performers = visit.kind == .performers

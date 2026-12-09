@@ -114,8 +114,8 @@ struct ListPage {
         var people: [String: Person] = [:]
         /// The IDs of the favourite albums.
         var albums: Set<String> = []
-        /// The IDs of the favourite recordings.
-        var recordings: Set<String> = []
+        /// Asked once for each recording line in the page's one pass, so no list of favourites walks the index first.
+        var isFavouriteRecording: (WorkIndex.Recording) -> Bool = { _ in false }
     }
 
     struct Section: Identifiable {
@@ -225,7 +225,7 @@ struct ListPage {
             let all = Self.recordings(in: index)
             lines = Self.recordings(all.filter { keeps($0.work.title, [$0.recording.id]) }, by: sort).map {
                 PageLine.recording(
-                    $0.recording, work: $0.work, isFavourite: listener.recordings.contains($0.recording.id))
+                    $0.recording, work: $0.work, isFavourite: listener.isFavouriteRecording($0.recording))
             }
             isLibraryEmpty = all.isEmpty
         default:

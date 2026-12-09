@@ -98,6 +98,15 @@ struct ListPage {
     /// Why a page has no lines: the library holds none, or find and filters leave none.
     enum Empty { case library, matches }
 
+    /// One person of a people page with the recordings that tie them to the library.
+    struct Person {
+        var name: String
+        var recordings: [WorkIndex.Recording]
+        /// Builds the line only for people that find and filters keep: performer roles read every recording.
+        var line: (Listener) -> PageLine
+    }
+
+    var kind: ListPageKind
     var title: String
     var empty: Empty?
     var sentence: String
@@ -106,23 +115,43 @@ struct ListPage {
     var sections: [Section]
     var count: Int { sections.reduce(0) { $0 + $1.lines.count } }
     /// The sheet names what the page lists, as list.js resultsCount does.
-    var noun: String { "composer" }
+    var noun: String { kind == .performers ? "performer" : "composer" }
     var resultsCount: String { WorkIndex.Recording.count(count, noun) }
+
+    /// The people of a people page; any other kind lists composers until its own page exists.
+    static func people(of kind: ListPageKind, in index: WorkIndex) -> [Person] {
+        switch kind {
+        case .performers:
+            index.performers.map { performer in
+                Person(name: performer.name, recordings: performer.entries.map(\.recording)) {
+                    PageLine.performer(performer, index: index, listener: $0)
+                }
+            }
+        default:
+            index.composers.map { composer in
+                Person(name: composer.name, recordings: composer.works.flatMap(\.recordings)) {
+                    PageLine.composer(composer, listener: $0)
+                }
+            }
+        }
+    }
 
     init(
         index: WorkIndex, listener: Listener, visit: ListPageVisit, date: Date,
         searchFilters: SearchFilters? = nil, isSyncing: Bool = false
     ) {
-        title = L("Composers")
-        forms = ListPageKind.composers.forms
-        defaultForm = .rich
+        kind = visit.kind == .performers ? .performers : .composers
+        title = kind == .performers ? L("Performers") : L("Composers")
+        forms = kind.forms
+        defaultForm = kind.defaultForm ?? .rich
         let tokens = Search.words(of: visit.findText)
         let passing =
             visit.conditions.isEmpty
             ? nil : (searchFilters ?? SearchFilters(index: index)).recordings(matching: visit.conditions)
-        let composers = index.composers.filter { composer in
-            Search.matches(tokens, Search.words(of: composer.name))
-                && (passing.map { ids in composer.works.flatMap(\.recordings).contains { ids.contains($0.id) } } ?? true)
+        let everyone = Self.people(of: kind, in: index)
+        let people = everyone.filter { person in
+            Search.matches(tokens, Search.words(of: person.name))
+                && (passing.map { ids in person.recordings.contains { ids.contains($0.id) } } ?? true)
         }
         let songs = index.composers.flatMap(\.works).flatMap(\.recordings).flatMap(\.songs)
         var sortNames: [String: String] = [:]
@@ -137,10 +166,10 @@ struct ListPage {
         }
         let scores = BestKnown.scores(listener.people.compactMapValues(\.measures))
         let heard = Dictionary(
-            uniqueKeysWithValues: composers.map { composer in
-                (composer.name, composer.works.flatMap(\.recordings).filter(\.isHeard).compactMap(\.lastHeard).max())
+            uniqueKeysWithValues: people.map { person in
+                (person.name, person.recordings.filter(\.isHeard).compactMap(\.lastHeard).max())
             })
-        let ordered = composers.sorted {
+        let ordered = people.sorted {
             if visit.sort == .best, scores[$0.name] != scores[$1.name] {
                 return (scores[$0.name] ?? -1) > (scores[$1.name] ?? -1)
             }
@@ -153,7 +182,7 @@ struct ListPage {
             let b = sortName($1.name)
             return a == b ? $0.name < $1.name : a.localizedStandardCompare(b) == .orderedAscending
         }
-        let lines = ordered.map { PageLine.composer($0, listener: listener) }
+        let lines = ordered.map { $0.line(listener) }
         var seen = Set<String>()
         let today = visit.today.compactMap { name in
             seen.insert(name).inserted ? lines.first { $0.name == name } : nil
@@ -164,8 +193,10 @@ struct ListPage {
         if !rest.isEmpty { sections.append(Section(id: .all, title: "All others", lines: rest)) }
         if sections.count == 1 { sections[0].title = nil }
         // An empty library says nothing while its first sync can still fill it.
-        if lines.isEmpty { empty = !index.composers.isEmpty ? .matches : isSyncing ? nil : .library }
-        let count = L("\(lines.count) Composers").replacing(" ", with: "\u{00A0}")
+        if lines.isEmpty { empty = !everyone.isEmpty ? .matches : isSyncing ? nil : .library }
+        let count =
+            (kind == .performers ? L("\(lines.count) Performers") : L("\(lines.count) Composers"))
+            .replacing(" ", with: "\u{00A0}")
         sentence =
             switch visit.sort {
             case .az: L("\(count); sorted by name")

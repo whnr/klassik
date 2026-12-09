@@ -495,6 +495,7 @@ extension WorkIndex.Recording {
         switch noun {
         case "work": L("\(number) works")
         case "composer": L("\(number) composers")
+        case "performer": L("\(number) performers")
         case "recording": L("\(number) recordings")
         case "track": L("\(number) tracks")
         case "movement": L("\(number) movements")

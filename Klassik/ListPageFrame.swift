@@ -54,9 +54,9 @@ struct ListPageFrame: View {
             }
             if let empty = page.empty {
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
-                    Text(empty == .library ? "No composers yet" : "No matches")
+                    Text(emptyTitle(empty))
                         .typeStyle(.headline)
-                    Text(empty == .library ? "Composers in your library appear here." : "Change the name or filters.")
+                    Text(emptyMessage(empty))
                         .typeStyle(.body)
                         .foregroundStyle(Palette.textSecondary)
                 }
@@ -88,12 +88,29 @@ struct ListPageFrame: View {
         return text
     }
 
-    /// Picker counts follow find text but leave the current conditions for the picker to apply. Each composer is one
+    private func emptyTitle(_ empty: ListPage.Empty) -> LocalizedStringKey {
+        switch (empty, page.kind) {
+        case (.matches, _): "No matches"
+        case (.library, .performers): "No performers yet"
+        case (.library, _): "No composers yet"
+        }
+    }
+
+    private func emptyMessage(_ empty: ListPage.Empty) -> LocalizedStringKey {
+        switch (empty, page.kind) {
+        case (.matches, _): "Change the name or filters."
+        case (.library, .performers): "Performers in your library appear here."
+        case (.library, _): "Composers in your library appear here."
+        }
+    }
+
+    /// Picker counts follow find text but leave the current conditions for the picker to apply. Each person is one
     /// row, as the page counts them.
     private var pool: Search.Pool {
         let tokens = Search.words(of: visit.findText)
-        let composers = model.library.index.composers.filter { Search.matches(tokens, Search.words(of: $0.name)) }
-        return model.library.searchFilters.pool(rows: composers.map { $0.works.flatMap(\.recordings).map(\.id) })
+        let people = ListPage.people(of: page.kind, in: model.library.index)
+            .filter { Search.matches(tokens, Search.words(of: $0.name)) }
+        return model.library.searchFilters.pool(rows: people.map { $0.recordings.map(\.id) })
     }
 }
 

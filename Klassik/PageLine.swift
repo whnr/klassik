@@ -131,6 +131,13 @@ struct PageLine: Identifiable, Equatable {
         }
         return counted.sorted {
             $0.count == $1.count ? $0.key < $1.key : $0.count > $1.count
-        }.map { appLabels.contains($0.key) ? Roles.displayLabel($0.key) : $0.label }
+        }.map { appLabels.contains($0.key) ? roleWord($0.key) : $0.label }
+    }
+
+    /// The app's own role words read as names in a facts line, "Composer, Conductor", while tagged roles keep their
+    /// spelling. The catalog keeps them lower case for use inside sentences.
+    private static func roleWord(_ role: String) -> String {
+        let word = Roles.displayLabel(role)
+        return word.prefix(1).uppercased(with: Localization.shared.locale) + word.dropFirst()
     }
 }

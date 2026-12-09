@@ -174,7 +174,7 @@ struct ListPageTests {
         #expect(line.name == "Person")
         #expect(
             line.facts == [
-                "born\u{00A0}1950", "Violin", Roles.displayLabel("composer"), Roles.displayLabel("conductor"),
+                "born\u{00A0}1950", "Violin", "Composer", "Conductor",
             ])
         #expect(line.count == .recordings(2))
         #expect(line.isFavourite)
@@ -265,6 +265,116 @@ struct ListPageTests {
         #expect(faces == [3, 3, 2, 2, 1, 1])
         let covers = sizes.map { PageLines.columnCount(covers: true, textSize: $0) }
         #expect(covers == [2, 2, 2, 2, 1, 1])
+    }
+
+    /// Anna plays the piano on two recordings and conducts one; Bert plays the violin on one; Carl only composes.
+    private var performerIndex: WorkIndex {
+        var suite = song("s", composer: "Carl Composer", work: "Suite")
+        suite.contributors = [
+            .init(role: "composer", artist: .init(id: "c", name: "Carl Composer")),
+            .init(role: "performer", subRole: "Piano", artist: .init(id: "a", name: "Anna Probe")),
+        ]
+        var concerto = song("c", composer: "Carl Composer", work: "Concerto")
+        concerto.contributors = [
+            .init(role: "composer", artist: .init(id: "c", name: "Carl Composer")),
+            .init(role: "performer", subRole: "piano", artist: .init(id: "a", name: "Anna Probe")),
+            .init(role: "performer", subRole: "Violin", artist: .init(id: "b", name: "Bert Test")),
+        ]
+        var sonata = song("o", composer: "Carl Composer", work: "Sonata")
+        sonata.contributors = [
+            .init(role: "composer", artist: .init(id: "c", name: "Carl Composer")),
+            .init(role: "conductor", artist: .init(id: "a", name: "Anna Probe")),
+        ]
+        return WorkIndex(songs: [suite, concerto, sonata])
+    }
+
+    @Test func performersReturnTaggedRolesOptionalYearsAndRecordingCounts() throws {
+        let listener = ListPage.Listener(people: ["Bert Test": .init(years: "born 1970", isFavourite: true)])
+        let page = ListPage(index: performerIndex, listener: listener, visit: .init(kind: .performers), date: date)
+        #expect(page.title == L("Performers"))
+        #expect(page.forms == [.rich, .compact, .grid])
+        #expect(page.defaultForm == .rich)
+        #expect(page.sections.count == 1)
+        #expect(page.sections.first?.title == nil)
+        let lines = try #require(page.sections.first?.lines)
+        #expect(lines.map(\.name) == ["Anna Probe", "Bert Test"])
+        #expect(lines.map(\.count) == [.recordings(3), .recordings(1)])
+        #expect(lines[0].facts == ["Piano", "Conductor"])
+        #expect(lines[1].facts == ["born\u{00A0}1970", "Violin"])
+        #expect(lines[1].isFavourite)
+        #expect(lines.map(\.destination) == [.performer("Anna Probe"), .performer("Bert Test")])
+        #expect(page.sentence == "2\u{00A0}Performers; sorted by name")
+        #expect(page.resultsCount == "2\u{00A0}performers")
+        let one = ListPage(
+            index: performerIndex, listener: listener, visit: .init(kind: .performers, findText: "bert"), date: date)
+        #expect(one.sentence == "1\u{00A0}Performer; sorted by name")
+        #expect(one.resultsCount == "1\u{00A0}performer")
+    }
+
+    @Test func performerConditionsAndEmptyStatesCountPerformers() {
+        let violin = ListPageVisit(
+            kind: .performers, conditions: [.init(terms: [.init(scope: .performers, name: "Bert Test")])])
+        let filtered = ListPage(index: performerIndex, listener: .init(), visit: violin, date: date)
+        // Anna plays on the concerto too, so a condition on Bert's recordings keeps both people.
+        #expect(filtered.sections.first?.lines.map(\.name) == ["Anna Probe", "Bert Test"])
+        #expect(filtered.sentence.hasSuffix("; filtered by Performer is Bert Test"))
+        let none = ListPage(
+            index: performerIndex, listener: .init(), visit: .init(kind: .performers, findText: "nobody"), date: date)
+        #expect(none.empty == .matches)
+        let bare = ListPage(index: index, listener: .init(), visit: .init(kind: .performers), date: date)
+        #expect(bare.empty == .library)
+        #expect(bare.sections.isEmpty)
+    }
+
+    @Test(arguments: [ListPageKind.composers, .performers])
+    func everyPeopleSortIsFlatAndPutsMissingValuesLast(kind: ListPageKind) {
+        let names =
+            kind == .composers
+            ? ["Johann Sebastian Bach", "Ludwig van Beethoven", "Frédéric Chopin"]
+            : ["Anna Probe", "Bert Test", "Cleo Third"]
+        var songs = (kind == .composers ? index : performerIndex).composers.flatMap(\.works).flatMap(\.recordings)
+            .flatMap(\.songs)
+        if kind == .performers {
+            var third = song("t", composer: "Carl Composer", work: "Trio")
+            third.contributors = [
+                .init(role: "performer", subRole: "Cello", artist: .init(id: "t", name: "Cleo Third"))
+            ]
+            songs.append(third)
+        }
+        // The last name was heard; the second has a Best known value, the others none.
+        let tags = { (song: Song) in song.contributors?.contains { $0.artist.name == names[2] } == true }
+        for i in songs.indices where tags(songs[i]) {
+            songs[i].playCount = 1
+            songs[i].played = "2026-10-01T00:00:00Z"
+        }
+        let pool = WorkIndex(songs: songs)
+        let listener = ListPage.Listener(people: [names[1]: .init(measures: .init(sitelinks: 10, pageViews: 10))])
+        func order(_ sort: ListPageSort) -> [[String]] {
+            var visit = ListPageVisit(kind: kind)
+            visit.sort = sort
+            return ListPage(index: pool, listener: listener, visit: visit, date: date).sections.map {
+                $0.lines.map(\.name)
+            }
+        }
+        #expect(order(.az) == [names])
+        #expect(order(.best) == [[names[1], names[0], names[2]]])
+        #expect(order(.heard) == [[names[2], names[0], names[1]]])
+    }
+
+    @Test func performerTodayKeepsTheRowOrderCountsOnceAndLeavesNoDuplicateBelow() {
+        var visit = ListPageVisit(kind: .performers)
+        visit.today = ["Bert Test", "Bert Test", "Gone", "Anna Probe"]
+        let page = ListPage(index: performerIndex, listener: .init(), visit: visit, date: date)
+        // Today holds everyone, so the one group needs no heading.
+        #expect(page.sections.map(\.title) == [nil])
+        #expect(page.sections.map(\.id) == [.today])
+        #expect(page.sections.first?.lines.map(\.name) == ["Bert Test", "Anna Probe"])
+        #expect(page.count == 2)
+        visit.today = ["Bert Test"]
+        let split = ListPage(index: performerIndex, listener: .init(), visit: visit, date: date)
+        #expect(split.sections.map(\.title) == ["Today", "All others"])
+        #expect(split.sections.map { $0.lines.map(\.name) } == [["Bert Test"], ["Anna Probe"]])
+        #expect(split.sentence == "2\u{00A0}Performers; sorted by name")
     }
 
     private func song(_ id: String, composer: String, work: String) -> Song {

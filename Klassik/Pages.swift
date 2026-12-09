@@ -5,6 +5,7 @@ import SwiftUI
 enum Page: Hashable {
     case settings
     case composers(ListPageStart = .init())
+    case performers(ListPageStart = .init())
     case favourites
     case composer(String)
     case work(String)
@@ -65,6 +66,7 @@ extension Page {
         switch self {
         case .settings: return L("Settings")
         case .composers: return L("Composers")
+        case .performers: return L("Performers")
         case .favourites: return L("Favourites")
         case .composer(let name): return name
         case .work(let id): return index.work(id)?.title ?? L("Work")
@@ -222,7 +224,9 @@ struct PageView: View {
         case .settings:
             SettingsView()
         case .composers(let start):
-            ComposersView(start: start)
+            PeopleListView(kind: .composers, start: start)
+        case .performers(let start):
+            PeopleListView(kind: .performers, start: start)
         case .favourites:
             FavouritesView()
         case .composer(let name):

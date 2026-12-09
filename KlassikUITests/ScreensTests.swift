@@ -88,6 +88,63 @@ final class PlacesScreens: ScreensTestCase {
         }
     }
 
+    /// A Performers row title opens Performers with the row's people first. Lines read tagged roles and recording
+    /// counts in every form; a line opens the performer page and Back returns to the list.
+    @MainActor
+    func testPerformerListPage() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["edit-done"], timeout: 10))
+        app.buttons["edit-add"].tap()
+        XCTAssertTrue(app.buttons["edit-kind-performers"].waitUntilExists(timeout: 5))
+        app.buttons["edit-kind-performers"].tap()
+        XCTAssertTrue(app.buttons["edit-back"].waitUntilExists(timeout: 5))
+        app.buttons["edit-back"].tap()
+        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
+        app.buttons["edit-done"].tap()
+        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+
+        reveal(app.buttons["library-performers"], in: app).tap()
+        let summary = app.staticTexts["list-summary"]
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(summary.label.contains("Performers; sorted by name"), summary.label)
+        let lines = app.buttons.matching(identifier: "performer")
+        XCTAssertGreaterThan(lines.count, 1, "The page lists no two performers")
+        let anna = lines.matching(NSPredicate(format: "label BEGINSWITH %@", "Anna Probe")).firstMatch
+        XCTAssertTrue(anna.waitUntilExists(timeout: 10))
+        let facts = anna.value as? String ?? ""
+        XCTAssertTrue(facts.contains("Conductor") && facts.contains("recordings"), facts)
+        snap(app, "02zc-performers-from-row")
+
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-sort"].tap()
+        app.buttons["Best known"].tap()
+        XCTAssertTrue(app.staticTexts["list-filter-count"].label.hasSuffix("performers"))
+        app.buttons["list-filter-done"].tap()
+        XCTAssertTrue(summary.label.contains("sorted by best known"), summary.label)
+        snap(app, "02zd-performers-best-known")
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        app.buttons["Compact list"].tap()
+        app.buttons["list-filter-done"].tap()
+        snap(app, "02ze-performers-compact")
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        app.buttons["Grid"].tap()
+        app.buttons["list-filter-done"].tap()
+        XCTAssertGreaterThanOrEqual(lines.count, 3)
+        XCTAssertEqual(lines.element(boundBy: 0).frame.minY, lines.element(boundBy: 2).frame.minY, accuracy: 1)
+        snap(app, "02zf-performers-grid")
+
+        anna.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["performer-tabs"].firstMatch.waitUntilExists(timeout: 10))
+        back(app)
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(summary.label.contains("sorted by best known"), "Back lost the visit: \(summary.label)")
+    }
+
     /// From AX1 a Library strip shows the face columns of the list grid, then part of the next card.
     @MainActor
     func testLibraryStripsAtAccessibilitySizes() throws {

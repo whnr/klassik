@@ -145,6 +145,63 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(summary.label.contains("sorted by best known"), "Back lost the visit: \(summary.label)")
     }
 
+    /// The Albums tile opens Albums as covers, newest added first. Every sort stays one flat list; a cover opens the
+    /// album page and Back keeps the visit. The Recently added title opens Albums in its standard settings.
+    @MainActor
+    func testAlbumListPage() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let tile = app.buttons["library-link-albums"]
+        XCTAssertTrue(tile.waitUntilExists(timeout: 10))
+        reveal(tile, in: app).tap()
+        let summary = app.staticTexts["list-summary"]
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(summary.label.contains("Albums; sorted by date added"), summary.label)
+        let covers = app.buttons.matching(identifier: "album")
+        XCTAssertTrue(covers.firstMatch.waitUntilExists(timeout: 10))
+        XCTAssertGreaterThanOrEqual(covers.count, 2)
+        let first = covers.element(boundBy: 0).frame
+        let second = covers.element(boundBy: 1).frame
+        XCTAssertEqual(first.minY, second.minY, accuracy: 1, "Two covers do not stand across")
+        XCTAssertLessThan(first.maxX, second.minX)
+        snap(app, "02zg-albums-grid")
+
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-sort"].tap()
+        app.buttons["A to Z"].tap()
+        XCTAssertTrue(app.staticTexts["list-filter-count"].label.hasSuffix("Albums"))
+        app.buttons["list-filter-done"].tap()
+        XCTAssertTrue(summary.label.contains("sorted by title"), summary.label)
+        let titles = covers.allElementsBoundByIndex.map(\.label)
+        XCTAssertEqual(titles, titles.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        app.buttons["Rich list"].tap()
+        app.buttons["list-filter-done"].tap()
+        XCTAssertGreaterThan(covers.element(boundBy: 1).frame.minY, covers.element(boundBy: 0).frame.minY)
+        snap(app, "02zh-albums-rich")
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-sort"].tap()
+        app.buttons["Year"].tap()
+        app.buttons["list-filter-done"].tap()
+        XCTAssertTrue(summary.label.contains("sorted by year"), summary.label)
+        snap(app, "02zi-albums-year")
+
+        covers.firstMatch.tap()
+        XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
+        back(app)
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(summary.label.contains("sorted by year"), "Back lost the visit: \(summary.label)")
+        back(app)
+        let added = app.buttons["library-added"]
+        XCTAssertTrue(added.waitUntilExists(timeout: 10))
+        reveal(added, in: app).tap()
+        let newest = expectation(
+            for: NSPredicate(format: "label CONTAINS 'sorted by date added'"), evaluatedWith: summary)
+        XCTAssertEqual(XCTWaiter.wait(for: [newest], timeout: 10), .completed, summary.label)
+        XCTAssertTrue(covers.firstMatch.waitUntilExists(timeout: 10))
+        snap(app, "02zj-albums-recently-added")
+    }
+
     /// From AX1 a Library strip shows the face columns of the list grid, then part of the next card.
     @MainActor
     func testLibraryStripsAtAccessibilitySizes() throws {

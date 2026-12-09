@@ -61,6 +61,76 @@
         }
       }
     },
+    "%@; sorted by date added": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@; sortiert nach Hinzufügedatum"
+          }
+        }
+      }
+    },
+    "%@; sorted by title": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@; sortiert nach Titel"
+          }
+        }
+      }
+    },
+    "%@; sorted by year": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@; sortiert nach Jahr"
+          }
+        }
+      }
+    },
+    "%lld Albums": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Album"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Albums"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Album"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Alben"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld of %@ match": {
       "localizations": {
         "de": {
@@ -157,6 +227,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Komponistenseite führt ein Werk ohne vollständige Aufnahme unter „Teilwerke“."
+          }
+        }
+      }
+    },
+    "Albums in your library appear here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alben aus deiner Bibliothek erscheinen hier."
+          }
+        }
+      }
+    },
+    "Change the title or filters.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ändere den Titel oder die Filter."
           }
         }
       }
@@ -447,6 +537,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Barock"
+          }
+        }
+      }
+    },
+    "Find by title": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach Titel suchen"
+          }
+        }
+      }
+    },
+    "Newest added": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt hinzugefügt"
+          }
+        }
+      }
+    },
+    "No albums yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Alben"
+          }
+        }
+      }
+    },
+    "Year": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jahr"
           }
         }
       }
@@ -5146,7 +5276,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@; nach Bekanntheit sortiert"
+            "value": "%@; sortiert nach Bekanntheit"
           }
         }
       }
@@ -5156,7 +5286,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@; nach zuletzt gehört sortiert"
+            "value": "%@; sortiert nach zuletzt gehört"
           }
         }
       }
@@ -5166,7 +5296,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@; nach Namen sortiert"
+            "value": "%@; sortiert nach Namen"
           }
         }
       }
@@ -5356,7 +5486,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausführliche Liste"
+            "value": "Liste mit Details"
           }
         }
       }

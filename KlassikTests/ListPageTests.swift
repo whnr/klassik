@@ -183,6 +183,7 @@ struct ListPageTests {
         let albumLine = PageLine.album(album, isFavourite: true)
         #expect(albumLine.name == "Album one")
         #expect(albumLine.facts == ["Person"])
+        #expect(albumLine.count == nil)
         #expect(albumLine.isFavourite)
         #expect(albumLine.destination == .album("one"))
         let work = try #require(index.composer(named: "Composer")?.works.first { $0.title == "Suite" })
@@ -389,6 +390,128 @@ struct ListPageTests {
         #expect(split.sections.map(\.title) == ["Today", "All others"])
         #expect(split.sections.map { $0.lines.map(\.name) } == [["Bert Test"], ["Anna Probe"]])
         #expect(split.sentence == "2\u{00A0}Performers; sorted by name")
+    }
+
+    /// Four classical albums and one pop album that the standard classical rules keep out. Symphonies was added last and
+    /// has no year; Ballades has no added date; only the Cello Suites were heard.
+    private var albumIndex: WorkIndex {
+        func track(
+            _ album: String, composer: String, lead: String, year: Int?, added: String?, played: String? = nil,
+            genre: String = "Classical"
+        ) -> Song {
+            Song(
+                id: album, title: "Track of \(album)", album: album, albumId: "album-\(album)",
+                displayAlbumArtist: "Label", track: 1, discNumber: 1, year: year, genre: genre,
+                displayComposer: composer,
+                contributors: [
+                    .init(role: "composer", artist: .init(id: composer, name: composer)),
+                    .init(role: "conductor", artist: .init(id: lead, name: lead)),
+                ], playCount: played == nil ? nil : 1, created: added, played: played)
+        }
+        let songs = [
+            track(
+                "Cello Suites", composer: "Johann Sebastian Bach", lead: "Pieter Wispelwey", year: 1990,
+                added: "2026-09-01T10:00:00Z", played: "2026-10-05T08:00:00Z"),
+            track(
+                "Nocturnes", composer: "Frédéric Chopin", lead: "Maria João Pires", year: 2010,
+                added: "2026-09-03T10:00:00Z"),
+            track(
+                "Symphonies", composer: "Johannes Brahms", lead: "Claudio Abbado", year: nil,
+                added: "2026-09-05T10:00:00Z"),
+            track("Ballades", composer: "Frédéric Chopin", lead: "Krystian Zimerman", year: 2005, added: nil),
+            track(
+                "Pop Hits", composer: "Pop Writer", lead: "Pop Band", year: 2020, added: "2026-09-09T10:00:00Z",
+                genre: "Pop"),
+        ]
+        return WorkIndex(songs: ClassicalFilter().classical(songs))
+    }
+
+    private func albums(_ visit: ListPageVisit, listener: ListPage.Listener = .init()) -> [String] {
+        ListPage(index: albumIndex, listener: listener, visit: visit, date: date).sections.flatMap(\.lines).map(\.name)
+    }
+
+    @Test func albumsListClassicalAlbumsNewestAddedFirstAsCoversWithLeadAndYear() throws {
+        let cello = try #require(albumIndex.albums.first { $0.title == "Cello Suites" })
+        let visit = ListPageVisit(kind: .albums)
+        #expect(visit.sort == .newest)
+        #expect(visit.form == .grid)
+        let page = ListPage(
+            index: albumIndex, listener: .init(albums: [cello.id]), visit: visit, date: date)
+        #expect(page.title == L("Albums"))
+        #expect(page.forms == [.grid, .rich])
+        #expect(page.sorts == [.newest, .az, .year, .heard])
+        #expect(page.sections.count == 1)
+        #expect(page.sections.first?.title == nil)
+        let lines = try #require(page.sections.first?.lines)
+        #expect(lines.map(\.name) == ["Symphonies", "Nocturnes", "Cello Suites", "Ballades"])
+        #expect(lines[0].facts == ["Claudio Abbado"])
+        #expect(lines[2].facts == ["Pieter Wispelwey", "1990"])
+        #expect(lines[2].count == nil)
+        #expect(lines[2].isFavourite)
+        #expect(!lines[0].isFavourite)
+        #expect(lines[2].destination == .album(cello.id))
+        #expect(lines[2].picture == .cover(cello.tracks.first))
+        #expect(page.sentence == "4\u{00A0}Albums; sorted by date added")
+        #expect(page.resultsCount == "4\u{00A0}Albums")
+    }
+
+    @Test func everyAlbumSortIsFlatAndPutsItemsWithoutTheirDateLastInTitleOrder() {
+        func order(_ sort: ListPageSort) -> [String] {
+            var visit = ListPageVisit(kind: .albums)
+            visit.sort = sort
+            let page = ListPage(index: albumIndex, listener: .init(), visit: visit, date: date)
+            #expect(page.sections.count == 1)
+            #expect(page.sections.first?.title == nil)
+            return albums(visit)
+        }
+        #expect(order(.newest) == ["Symphonies", "Nocturnes", "Cello Suites", "Ballades"])
+        #expect(order(.az) == ["Ballades", "Cello Suites", "Nocturnes", "Symphonies"])
+        #expect(order(.year) == ["Nocturnes", "Ballades", "Cello Suites", "Symphonies"])
+        #expect(order(.heard) == ["Cello Suites", "Ballades", "Nocturnes", "Symphonies"])
+        let sentences = [ListPageSort.az, .year, .heard].map { sort -> String in
+            var visit = ListPageVisit(kind: .albums)
+            visit.sort = sort
+            return ListPage(index: albumIndex, listener: .init(), visit: visit, date: date).sentence
+        }
+        #expect(
+            sentences == [
+                "4\u{00A0}Albums; sorted by title", "4\u{00A0}Albums; sorted by year",
+                "4\u{00A0}Albums; sorted by last heard",
+            ])
+    }
+
+    @Test func albumFindMatchesTitlesAndConditionsNarrowTheAlbums() {
+        #expect(albums(.init(kind: .albums, findText: "noct")) == ["Nocturnes"])
+        #expect(albums(.init(kind: .albums, findText: "Pires")).isEmpty)
+        let one = ListPage(
+            index: albumIndex, listener: .init(), visit: .init(kind: .albums, findText: "noct"), date: date)
+        #expect(one.sentence == "1\u{00A0}Album; sorted by date added")
+        #expect(one.resultsCount == "1\u{00A0}Album")
+        let chopin = ListPageVisit(
+            kind: .albums, conditions: [.init(terms: [.init(scope: .composers, name: "Frédéric Chopin")])])
+        #expect(albums(chopin) == ["Nocturnes", "Ballades"])
+        let filtered = ListPage(index: albumIndex, listener: .init(), visit: chopin, date: date)
+        #expect(filtered.sentence == "2\u{00A0}Albums; sorted by date added; filtered by Composer is Frédéric Chopin")
+        var today = ListPageVisit(kind: .albums)
+        today.today = ["Nocturnes"]
+        #expect(ListPage(index: albumIndex, listener: .init(), visit: today, date: date).sections.map(\.title) == [nil])
+    }
+
+    @Test func albumEmptyStatesTellAnEmptyLibraryFromNoMatches() {
+        let none = ListPage(
+            index: albumIndex, listener: .init(), visit: .init(kind: .albums, findText: "zzzz"), date: date)
+        #expect(none.empty == .matches)
+        #expect(none.sections.isEmpty)
+        let bare = ListPage(index: WorkIndex(), listener: .init(), visit: .init(kind: .albums), date: date)
+        #expect(bare.empty == .library)
+    }
+
+    @Test func aRowStartKeepsTheAlbumSortWhereThePageOffersIt() {
+        #expect(ListPageVisit(kind: .albums, start: .init()).sort == .newest)
+        #expect(ListPageVisit(kind: .albums, start: .init(sort: .az)).sort == .az)
+        #expect(ListPageVisit(kind: .albums, start: .init(sort: .best)).sort == .newest)
+        #expect(ListPageVisit(kind: .composers, start: .init()).sort == .az)
+        #expect(ListPageVisit(kind: .albums, start: .init()).form == .grid)
     }
 
     private func song(_ id: String, composer: String, work: String) -> Song {

@@ -383,8 +383,7 @@ struct LibraryPage {
             card: Card(
                 id: "album|\(album.id)", name: album.title, fact: lead(of: album.recording),
                 picture: .cover(album.tracks.first), page: .album(album.id)),
-            recordings: Array(Set(album.tracks.map { "\(WorkIndex.workKey($0))|\($0.albumKey)" })),
-            added: added(of: album.recording), isHeard: heard.isHeard, lastHeard: heard.last)
+            recordings: album.recordingIDs, added: album.added, isHeard: heard.isHeard, lastHeard: heard.last)
     }
 
     /// Recently heard shows what the player shows: the album when the listener heard the album, else the recording.
@@ -457,13 +456,16 @@ struct LibraryPage {
     /// The pages that exist behind a row title. A page with a filter opens with the row's conditions and sort, and a
     /// random row hands it the people that it shows today, as the row link of library.js does.
     private static func titlePage(of row: LibraryRowSetup, today: [String]) -> Page? {
+        let people = row.kind == .composers || row.kind == .performers
         let start = ListPageStart(
-            conditions: row.searchConditions, sort: ListPageSort(row.sort), today: row.sort == .random ? today : [])
+            conditions: row.searchConditions, sort: ListPageSort(row.sort),
+            today: people && row.sort == .random ? today : [])
         return switch row.kind {
         case .composers: .composers(start)
         case .performers: .performers(start)
         case .favourites: .favourites
-        case .albums, .added: .albums(classical: true)
+        // A Newest added row hands no sort, so Albums opens in its standard sort: newest added first.
+        case .albums, .added: .albums(start)
         default: nil
         }
     }
@@ -480,7 +482,7 @@ struct LibraryPage {
             "composers": Link(id: "composers", title: L("Composers"), count: index.composers.count, page: .composers()),
             "favourites": Link(id: "favourites", title: L("Favourites"), count: favouriteCount, page: .favourites),
             "albums": Link(
-                id: "albums", title: L("Albums"), count: index.albums.count, page: .albums(classical: true)),
+                id: "albums", title: L("Albums"), count: index.albums.count, page: .albums()),
             "performers": Link(id: "performers", title: L("Performers"), count: index.performers.count, page: nil),
             "works": Link(
                 id: "works", title: L("Works"), count: index.composers.reduce(0) { $0 + $1.works.count }, page: nil),

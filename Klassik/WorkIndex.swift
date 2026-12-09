@@ -214,6 +214,11 @@ struct WorkIndex: Sendable {
         }
         var tracks: [Song] { recording.songs }
         var item: QueueItem { QueueItem(work: work, recording: recording) }
+        /// The IDs of the index recordings that its tracks belong to, which search conditions match.
+        var recordingIDs: [String] { Array(Set(tracks.map { "\(WorkIndex.workKey($0))|\($0.albumKey)" })) }
+        /// The newest `created` of its tracks, or nil when the server gave none. The server writes one ISO 8601 form,
+        /// so the text compares as the date does.
+        var added: String? { tracks.compactMap(\.created).max() }
 
         /// The tracks the page lists, in disc order. With work headings, a block holds the tracks of one work.
         var blocks: [Block] {
@@ -543,6 +548,8 @@ extension WorkIndex.Recording {
         case "work": L("\(number) works")
         case "composer": L("\(number) composers")
         case "performer": L("\(number) performers")
+        // A cover page names its items as its title does, as list.js resultsCount does.
+        case "Album": L("\(number) Albums")
         case "recording": L("\(number) recordings")
         case "track": L("\(number) tracks")
         case "movement": L("\(number) movements")

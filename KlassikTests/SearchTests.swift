@@ -257,7 +257,7 @@ struct SearchTests {
         #expect(lines("dvorak").composers == [composer])
         #expect(lines("dvorak").albums.filter { $0.id == "album|\(album.id)" } == [try listed(.albums, album.title)])
         let performer = try listed(.performers, "Clara Cellotest")
-        #expect(performer.facts == ["born 1970", "cello"])
+        #expect(performer.facts == ["born\u{00A0}1970", "cello"])
         #expect(lines("clara").performers == [performer])
         #expect(lines("clara").composers.isEmpty)
     }

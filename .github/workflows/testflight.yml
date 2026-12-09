@@ -9,6 +9,10 @@ on:
         description: "Upload only if the newest build is 85+ days old (what the schedule does)"
         type: boolean
         default: false
+      notes_build:
+        description: "Set What to Test for this existing build number only: no due check, upload or release"
+        type: string
+        default: ""
   schedule:
     - cron: "17 9 * * *"
 
@@ -19,6 +23,7 @@ concurrency:
 jobs:
   # Cheap Linux job that decides whether the macOS upload runs.
   due:
+    if: inputs.notes_build == ''
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -136,8 +141,10 @@ jobs:
           git tag "v$version" && git push origin "v$version"
 
   # Linux job: it only waits for App Store Connect to finish processing the build.
+  # A notes_build run skips due and upload, so the condition lets notes run after their skip.
   notes:
     needs: upload
+    if: ${{ !cancelled() && (inputs.notes_build != '' || needs.upload.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -151,7 +158,13 @@ jobs:
           fetch-tags: true
       - run: pip install --quiet 'pyjwt[crypto]'
       - name: Set What to Test
-        run: python3 scripts/testflight_notes.py "${{ github.run_number }}"
+        env:
+          NOTES_BUILD: ${{ inputs.notes_build || github.run_number }}
+        run: |
+          case "$NOTES_BUILD" in
+            ''|*[!0-9]*) echo "notes_build must be digits only" >&2; exit 1 ;;
+          esac
+          python3 scripts/testflight_notes.py "$NOTES_BUILD"
 
   # Linux job: it creates the GitHub release on the tag. Its failure fails the run, so a missing release is visible.
   # A release that exists stays unchanged, so the 85-day refresh and a rerun do no harm.

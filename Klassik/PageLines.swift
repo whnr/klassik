@@ -167,7 +167,7 @@ struct PageLines: View {
                 page: page, disclosure: false,
                 accessibility: .init(
                     label: line.name, value: line.spokenValue(in: form),
-                    identifier: line.destination.isComposer ? "composer" : "page-line"),
+                    identifier: line.destination.identifier),
                 menu: menu ? line.destination.person : nil
             ) {
                 label().foregroundStyle(Palette.textPrimary)
@@ -248,8 +248,12 @@ extension PageLine.Destination {
         }
     }
 
-    var isComposer: Bool {
-        if case .composer = self { return true }
-        return false
+    /// The walk finds people lines by their kind.
+    var identifier: String {
+        switch self {
+        case .composer: "composer"
+        case .performer: "performer"
+        default: "page-line"
+        }
     }
 }

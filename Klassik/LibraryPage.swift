@@ -457,12 +457,11 @@ struct LibraryPage {
     /// The pages that exist behind a row title. A page with a filter opens with the row's conditions and sort, and a
     /// random row hands it the people that it shows today, as the row link of library.js does.
     private static func titlePage(of row: LibraryRowSetup, today: [String]) -> Page? {
-        switch row.kind {
-        case .composers:
-            .composers(
-                ListPageStart(
-                    conditions: row.searchConditions, sort: ListPageSort(row.sort),
-                    today: row.sort == .random ? today : []))
+        let start = ListPageStart(
+            conditions: row.searchConditions, sort: ListPageSort(row.sort), today: row.sort == .random ? today : [])
+        return switch row.kind {
+        case .composers: .composers(start)
+        case .performers: .performers(start)
         case .favourites: .favourites
         case .albums, .added: .albums(classical: true)
         default: nil

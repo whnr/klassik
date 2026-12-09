@@ -444,27 +444,31 @@ struct FaceImage: View {
     }
 }
 
-/// Every composer of the library. The visit starts from what the link hands over; reset filters keeps sort and Today.
-struct ComposersView: View {
+/// Every composer or performer of the library. The visit starts from what the link hands over; reset filters keeps
+/// sort and Today.
+struct PeopleListView: View {
     @Environment(AppModel.self) private var model
     @State private var visit: ListPageVisit
 
-    init(start: ListPageStart = .init()) {
-        _visit = State(initialValue: ListPageVisit(kind: .composers, start: start))
+    init(kind: ListPageKind, start: ListPageStart = .init()) {
+        _visit = State(initialValue: ListPageVisit(kind: kind, start: start))
     }
 
     var body: some View {
+        let performers = visit.kind == .performers
+        // Best known divides by the median of the page's own kind of person, so each page reads only its own facts.
         let listener = ListPage.Listener(
             people: Dictionary(
-                uniqueKeysWithValues: model.library.index.composers.map {
-                    let facts = model.people.facts(ofComposer: $0.name)
+                ListPage.people(of: visit.kind, in: model.library.index).map {
+                    let facts =
+                        performers ? model.people.facts(ofPerformer: $0.name) : model.people.facts(ofComposer: $0.name)
                     return (
                         $0.name,
-                        .init(
+                        ListPage.Listener.Person(
                             years: facts?.years, isFavourite: model.recordingOrder.isFavourite(person: $0.name),
                             measures: .init(sitelinks: facts?.sitelinkCount, pageViews: facts?.pageViews))
                     )
-                }))
+                }, uniquingKeysWith: { first, _ in first }))
         ListPageFrame(
             page: ListPage(
                 index: model.library.index, listener: listener, visit: visit, date: .now,

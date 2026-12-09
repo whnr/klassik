@@ -154,8 +154,14 @@ struct WorkIndex: Sendable {
             var recording: Recording
             var id: String { recording.id }
         }
+        /// A role from the tags, most recordings first. `isAppWord` marks a role that the app words itself.
+        struct Role: Equatable, Sendable {
+            var label: String
+            var isAppWord: Bool
+        }
         var name: String
         var entries: [Entry]
+        var roles: [Role] = []
         var id: String { name }
     }
 
@@ -353,8 +359,49 @@ struct WorkIndex: Sendable {
                 }
             }
         }
-        performers = entries.map { Performer(name: $0.key, entries: $0.value) }
+        let roles = Self.taggedRoles(in: composers)
+        performers = entries.map { Performer(name: $0.key, entries: $0.value, roles: roles[$0.key] ?? []) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// The tagged roles of every person in one pass, so a people page never walks the library per person. Counts
+    /// recordings, so repeated movement tags cannot give one role extra weight.
+    static func taggedRoles(in composers: [Composer]) -> [String: [Performer.Role]] {
+        // Person, then role key, then each spelling of that role with the recordings that carry it.
+        var tagged: [String: [String: [String: Set<String>]]] = [:]
+        var appWords: [String: Set<String>] = [:]
+        for recording in composers.flatMap(\.works).flatMap(\.recordings) {
+            for contributor in recording.songs.flatMap({ $0.contributors ?? [] }) {
+                let name = contributor.artist.name
+                let role = contributor.role.lowercased()
+                let label = role == "performer" ? contributor.subRole ?? "" : role
+                guard !label.isEmpty else { continue }
+                if role != "performer" { appWords[name, default: []].insert(label.lowercased()) }
+                tagged[name, default: [:]][label.lowercased(), default: [:]][label, default: []].insert(recording.id)
+            }
+        }
+        return Dictionary(
+            uniqueKeysWithValues: tagged.map { name, roles in
+                let counted = roles.map { key, spellings in
+                    let label =
+                        spellings.keys.sorted {
+                            let a = spellings[$0]?.count ?? 0
+                            let b = spellings[$1]?.count ?? 0
+                            return a == b ? $0 < $1 : a > b
+                        }.first ?? key
+                    return (key: key, label: label, count: Set(spellings.values.flatMap { $0 }).count)
+                }
+                let ordered = counted.sorted { $0.count == $1.count ? $0.key < $1.key : $0.count > $1.count }
+                let words = appWords[name] ?? []
+                return (
+                    name,
+                    ordered.map {
+                        words.contains($0.key)
+                            ? Performer.Role(label: $0.key, isAppWord: true)
+                            : Performer.Role(label: $0.label, isAppWord: false)
+                    }
+                )
+            })
     }
 
     /// The oldest first, then by names. The names text is built once for each recording, not once for each comparison.
@@ -495,6 +542,7 @@ extension WorkIndex.Recording {
         switch noun {
         case "work": L("\(number) works")
         case "composer": L("\(number) composers")
+        case "performer": L("\(number) performers")
         case "recording": L("\(number) recordings")
         case "track": L("\(number) tracks")
         case "movement": L("\(number) movements")

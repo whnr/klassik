@@ -188,6 +188,34 @@ struct LibraryPageTests {
         #expect(try #require(tiles.sections.first?.links.first).page == .composers())
     }
 
+    @Test(arguments: [LibraryRowKind.composers, .performers])
+    func aRandomPeopleRowHandsTodaysPeopleForTheDayAndNewOnesLater(kind: LibraryRowKind) throws {
+        func today(day: Int) throws -> [String] {
+            let section = try #require(Self.page(rows: [row(kind)], day: day).sections.first)
+            let start: ListPageStart
+            switch section.titlePage {
+            case .composers(let given)?: start = given
+            case .performers(let given)?: start = given
+            default:
+                Issue.record("The row title opens no people page")
+                return []
+            }
+            #expect(start.today == section.cards.map(\.name))
+            #expect(start.today.count == 9)
+            return start.today
+        }
+        let first = try today(day: 10)
+        #expect(try today(day: 10) == first)
+        #expect(try (11...14).map { try today(day: $0) }.contains { $0 != first })
+    }
+
+    @Test func aPerformersRowTitleOpensPerformersWhileTheTileStaysFlagged() throws {
+        let az = try #require(Self.page(rows: [row(.performers) { $0.sort = .az }]).sections.first)
+        #expect(az.titlePage == .performers(ListPageStart(sort: .az)))
+        let tiles = Self.page(rows: [row(.links) { $0.links = ["performers", "composers"] }])
+        #expect(try #require(tiles.sections.first?.links).map(\.id) == ["composers"])
+    }
+
     @Test func recentlyAddedListsAlbumsNewestFirstAndSkipsUndated() throws {
         var songs = Self.songs
         songs.append(Self.song("undated", composer: "Composer 99"))

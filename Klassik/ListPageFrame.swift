@@ -3,6 +3,7 @@ import SwiftUI
 /// The title, find row, sentence and results share one scroll, as list.html draws them.
 struct ListPageFrame: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorSchemeContrast) private var contrast
     let page: ListPage
     @Binding var visit: ListPageVisit
     @State private var showsFilters = false
@@ -75,17 +76,8 @@ struct ListPageFrame: View {
     }
 
     private var summary: AttributedString {
-        var text = AttributedString(page.sentence)
-        if !visit.conditions.isEmpty {
-            text += AttributedString("; ")
-            var reset = AttributedString(L("reset filters"))
-            reset.link = URL(string: "klassik-list:reset")
-            reset.foregroundColor = Palette.tint.color
-            reset.underlineStyle = .single
-            text += reset
-        }
-        text += AttributedString(".")
-        return text
+        ListPageSummary.text(
+            page.sentence, canReset: !visit.conditions.isEmpty, style: LinkStyle(contrast: contrast))
     }
 
     /// Picker counts follow find text but leave the current conditions for the picker to apply. Each composer is one
@@ -94,6 +86,20 @@ struct ListPageFrame: View {
         let tokens = Search.words(of: visit.findText)
         let composers = model.library.index.composers.filter { Search.matches(tokens, Search.words(of: $0.name)) }
         return model.library.searchFilters.pool(rows: composers.map { $0.works.flatMap(\.recordings).map(\.id) })
+    }
+}
+
+/// The sentence under the find row. With conditions it ends with the link "reset filters".
+enum ListPageSummary {
+    static let reset = URL(string: "klassik-list:reset")
+
+    static func text(_ sentence: String, canReset: Bool, style: LinkStyle) -> AttributedString {
+        var text = AttributedString(sentence)
+        if canReset {
+            text += AttributedString("; ") + style.link(AttributedString(L("reset filters")), to: reset)
+        }
+        text += AttributedString(".")
+        return text
     }
 }
 

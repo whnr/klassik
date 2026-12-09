@@ -237,7 +237,7 @@ struct LinkedNamesTests {
     @Test func onlyNamesWithAPageAreLinks() {
         let text = LinkedNames.text(
             "Kurt Masur and Gewandhausorchester", names: ["Kurt Masur", "Gewandhausorchester"],
-            link: { $0 == "Kurt Masur" ? .performer($0) : nil }, tint: .red, underline: false)
+            link: { $0 == "Kurt Masur" ? .performer($0) : nil }, style: .init(tint: .red, contrast: .standard))
         #expect(String(text.characters) == "Kurt Masur and Gewandhausorchester")
         #expect(Self.links(text) == ["Kurt Masur": PageLink.url(.performer("Kurt Masur"))!])
     }
@@ -245,8 +245,8 @@ struct LinkedNamesTests {
     /// A name inside an earlier name links the later occurrence, so each name links once in its place.
     @Test func eachNameLinksInItsPlace() {
         let text = LinkedNames.text(
-            "Anna Berg and Berg", names: ["Anna Berg", "Berg"], link: { .performer($0) }, tint: .red,
-            underline: true)
+            "Anna Berg and Berg", names: ["Anna Berg", "Berg"], link: { .performer($0) },
+            style: .init(tint: .red, contrast: .increased))
         #expect(Self.links(text).count == 2)
         #expect(Self.links(text)["Berg"] == PageLink.url(.performer("Berg")))
     }
@@ -256,7 +256,7 @@ struct LinkedNamesTests {
         let font = UIFont.systemFont(ofSize: 34)
         let width: CGFloat = 150
         let text = LinkedNames.text(
-            person, names: [person], link: { .performer($0) }, tint: .red, underline: true,
+            person, names: [person], link: { .performer($0) }, style: .init(tint: .red, contrast: .increased),
             soften: { Hyphenation.soften($0, locale: Locale(identifier: "en"), width: width, font: font) })
         let shown = String(text.characters)
         #expect(shown.contains("\u{00AD}"))
@@ -265,7 +265,7 @@ struct LinkedNamesTests {
         #expect(text.runs.allSatisfy { $0.underlineStyle == .single })
         let list = LinkedNames.text(
             "\(person), Kurt Masur", names: [person, "Kurt Masur"],
-            link: { $0 == person ? .performer($0) : nil }, tint: .red, underline: false,
+            link: { $0 == person ? .performer($0) : nil }, style: .init(tint: .red, contrast: .standard),
             soften: { Hyphenation.soften($0, locale: Locale(identifier: "en"), width: width, font: font) })
         #expect(String(list.characters) == "\(shown), Kurt Masur")
         #expect(Self.links(list) == [shown: PageLink.url(.performer(person))!])

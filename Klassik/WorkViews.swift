@@ -485,7 +485,7 @@ private struct WorkHeader: View {
                     Text(work.composer)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Palette.tint)
+                .linkStyle()
                 .accessibilityIdentifier("work-composer")
                 if work.isTagged {
                     composed
@@ -1344,7 +1344,7 @@ private struct NoteRow: View {
             HStack(alignment: .firstTextBaseline, spacing: gap) {
                 Button(ListeningNotes.time(of: note)) { jump(true) }
                     .monospacedDigit()
-                    .foregroundStyle(Palette.tint)
+                    .linkStyle()
                     .accessibilityLabel("Play from \(ListeningNotes.time(of: note))")
                     .accessibilityIdentifier("note-time")
                 Button {
@@ -1449,7 +1449,7 @@ private struct NoteEditor: View {
         } else {
             Button("Add a note here") { draft = NoteDraft(row: row, at: elapsed()) }
                 .typeStyle(Layout.noteText)
-                .foregroundStyle(Palette.tint)
+                .linkStyle()
                 .buttonStyle(.borderless)
                 // One note is open at a time, in any row: Save or Cancel it first.
                 .disabled(draft != nil)
@@ -1505,7 +1505,7 @@ private struct NoteDraftForm: View {
                 }
                 .typeStyle(Layout.noteText)
                 .buttonStyle(.borderless)
-                .foregroundStyle(Palette.tint)
+                .linkStyle()
                 if let error = model.notes.error {
                     Text(error)
                         .typeStyle(.footnote)

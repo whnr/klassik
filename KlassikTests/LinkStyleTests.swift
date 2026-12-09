@@ -1,0 +1,47 @@
+import SwiftUI
+import Testing
+import UIKit
+
+@testable import Klassik
+
+struct LinkStyleTests {
+    static let url = URL(string: "klassik-list:reset")!
+
+    @Test func aLinkCarriesTheTintAndNoUnderline() {
+        let text = LinkStyle(tint: .red, contrast: .standard).link(AttributedString("reset filters"), to: Self.url)
+        #expect(text.runs.count == 1)
+        #expect(text.runs.allSatisfy { $0.link == Self.url && $0.foregroundColor == .red })
+        #expect(text.runs.allSatisfy { $0.underlineStyle == nil })
+    }
+
+    @Test func increaseContrastUnderlinesALink() {
+        let text = LinkStyle(tint: .red, contrast: .increased).link(AttributedString("reset filters"), to: Self.url)
+        #expect(text.runs.allSatisfy { $0.underlineStyle == .single && $0.foregroundColor == .red })
+    }
+
+    /// A link inside a SwiftUI `Link` takes its tap from that view, so the text carries no URL of its own.
+    @Test func aLinkWithoutURLKeepsTheLook() {
+        let text = LinkStyle(tint: .red, contrast: .increased).link(AttributedString("Article"), to: nil)
+        #expect(text.runs.allSatisfy { $0.link == nil && $0.underlineStyle == .single })
+    }
+
+    @Test func uiKitTextGetsTheSameStyle() {
+        let plain = LinkStyle.attributes(tint: .red, contrast: .standard)
+        #expect(plain[.foregroundColor] as? UIColor == .red)
+        #expect(plain[.underlineStyle] == nil)
+        let strong = LinkStyle.attributes(tint: .red, contrast: .increased)
+        #expect(strong[.underlineStyle] as? Int == NSUnderlineStyle.single.rawValue)
+    }
+
+    @Test func resetFiltersFollowsTheLinkStyle() {
+        let style = LinkStyle(tint: .red, contrast: .standard)
+        let summary = ListPageSummary.text("3 composers", canReset: true, style: style)
+        #expect(String(summary.characters) == "3 composers; reset filters.")
+        let reset = summary.runs.filter { $0.link != nil }
+        #expect(reset.count == 1)
+        #expect(reset.allSatisfy { $0.link == ListPageSummary.reset && $0.underlineStyle == nil })
+        let strong = ListPageSummary.text("3 composers", canReset: true, style: .init(tint: .red, contrast: .increased))
+        #expect(strong.runs.filter { $0.link != nil }.allSatisfy { $0.underlineStyle == .single })
+        #expect(String(ListPageSummary.text("3 composers", canReset: false, style: style).characters) == "3 composers.")
+    }
+}

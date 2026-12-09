@@ -54,8 +54,6 @@
 }
 .list-page .conditions button {
   display: inline;
-  color: var(--color-tint);
-  text-decoration: underline;
 }
 /* Value lines of Genres and Roles: a subRole stands under Performers, indented, and its hairline starts at its
    text. The first subRole follows Performers without a hairline, so the group reads as one. */
@@ -115,7 +113,8 @@
 }
 
 /* Columns follow the text size category, not the width. Faces: three across up to xxxLarge, two at AX1 and AX2,
-   one from AX3. Covers: two across up to AX2, one from AX3. A word wider than its column may hyphenate. */
+   one from AX3. Covers: two across up to AX2, one from AX3. A word wider than its column may hyphenate.
+   From AX1 the strips and tiles of the Library take the face counts. */
 .list-page .grid {
   display: grid;
   gap: var(--space-l) var(--space-m);

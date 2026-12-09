@@ -181,6 +181,46 @@ struct HyphenationTests {
         }
     }
 
+    /// The walk runs the app in the device locale, such as en_US, and its dictionary can differ from that of "en".
+    @Test(arguments: ["app", "en", "en_US", "en_GB", "de_DE"])
+    func aPickNameBreaksMendelssohnOnlyAtASyllable(identifier: String) {
+        let locale = identifier == "app" ? Localization.shared.locale : Locale(identifier: identifier)
+        let shown = PickTextView.shown(.name("Felix Mendelssohn", .composer("c")), locale: locale)
+        let parts = shown.components(separatedBy: " ").last!.components(separatedBy: Self.soft)
+        let offsets = parts.dropLast().reduce(into: [Int]()) { $0.append(($0.last ?? 0) + $1.count) }
+        let raw = Hyphenation.soften("Mendelssohn", locale: locale, isName: false) { _ in false }
+        #expect(
+            !offsets.contains(6),
+            "\(locale.identifier): \(parts), own dictionary \(raw.components(separatedBy: Self.soft))")
+    }
+
+    /// The sentence of the walk fixture at every line width of a phone: a line inside the name ends only at a soft
+    /// hyphen, and never after "Mendel".
+    @MainActor @Test func theWalkPickSentenceBreaksMendelssohnOnlyAtASyllable() {
+        let pieces: [LibraryPage.Piece] = [
+            .text("Today from your library:\u{00A0}"), .name("Violin Concerto in E minor, Op. 64", .album("a")),
+            .text(" by "), .name("Felix Mendelssohn", .composer("c")), .text(", with "),
+            .name("Anna Probe", .performer("p")), .text("."),
+        ]
+        let view = PickTextView()
+        view.apply(pieces, cover: .zero, typeSize: .large)
+        let text = view.textStorage.string as NSString
+        let name = text.range(of: "Mendel")
+        let manager = view.layoutManager
+        for line in stride(from: CGFloat(80), through: 400, by: 2) {
+            _ = view.height(fitting: line)
+            manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: view.textContainer)) {
+                _, _, _, glyphs, _ in
+                let end = NSMaxRange(manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
+                guard end > name.location, end < name.location + 13 else { return }
+                let last = text.substring(with: NSRange(location: end - 1, length: 1))
+                let head = text.substring(with: NSRange(location: name.location, length: end - name.location))
+                #expect(last == Self.soft, "\(line) pt: \(head) | \(Localization.shared.locale.identifier)")
+                #expect(Self.plain(head) != "Mendel", "\(line) pt | \(Localization.shared.locale.identifier)")
+            }
+        }
+    }
+
     private static func nameFont(_ size: UIContentSizeCategory, weight: UIFont.Weight = .regular) -> UIFont {
         let traits = UITraitCollection(preferredContentSizeCategory: size)
         let points = UIFontMetrics(forTextStyle: .subheadline)

@@ -1,7 +1,7 @@
 {
-  "sha": "e83d3ce421239f30fdd07d1a89713acbcd4b5d48",
+  "sha": "3e21e1f726bed5ca4fb05fdfb6d8a82131456280",
   "branch": "claude2-sz-ps5f.25",
   "path": "claude2-sz-ps5f.25",
-  "subject": "Find the visible text of a list page line",
-  "ts": 1796807586
+  "subject": "Find only the text that the list form shows",
+  "ts": 1796811166
 }

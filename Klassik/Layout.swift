@@ -37,6 +37,11 @@ enum Layout {
     static let listFaceLargestColumns = 1
     /// css: list.css .list-page .grid.covers | grid-template-columns | 2
     static let listCoverColumns = 2
+    /// css: list.css .list-page .cell .cover | border-top-left-radius
+    static let listCoverCorner = Radius.m
+    /// The gap from a grid cover to its title. The facts follow the title with no gap.
+    /// css: list.css .list-page .cell .title | margin-top
+    static let listCoverTitleGap = Space.xs.points
     /// css: list.css [data-type-size="AX3"] .list-page .grid | grid-template-columns | 1
     static let listCoverLargestColumns = 1
     /// css: list.css .list-page .favorite-group + .favorite-group | margin-top

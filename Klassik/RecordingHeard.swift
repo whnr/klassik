@@ -19,3 +19,14 @@ extension WorkIndex.Recording {
     /// The newest `played` of the tracks.
     var lastHeard: Date? { songs.compactMap(\.lastPlayed).max() }
 }
+
+extension WorkIndex.Album {
+    /// The newest play of its heard recordings. Its own tracks give the recordings, so no page looks an album up in
+    /// the index.
+    var lastHeard: Date? {
+        Dictionary(grouping: tracks, by: WorkIndex.workKey).values
+            .filter { songs in songs.filter { ($0.playCount ?? 0) > 0 }.count * 2 > songs.count }
+            .compactMap { $0.compactMap(\.lastPlayed).max() }
+            .max()
+    }
+}

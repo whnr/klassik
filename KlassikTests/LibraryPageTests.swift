@@ -226,6 +226,32 @@ struct LibraryPageTests {
         #expect(!cards.contains { $0.name == "Album undated" })
     }
 
+    @Test func recentlyAddedOpensAlbumsNewestAddedFirst() throws {
+        var songs = Self.songs
+        songs.append(Self.song("undated", composer: "Composer 99"))
+        let index = WorkIndex(songs: songs)
+        let section = try #require(Self.page(rows: [row(.added)], index: index).sections.first)
+        #expect(section.titlePage == .albums())
+        guard case .albums(let start)? = section.titlePage else { return }
+        let page = ListPage(
+            index: index, listener: .init(), visit: ListPageVisit(kind: .albums, start: start), date: .now)
+        #expect(page.title == L("Albums"))
+        let names = page.sections.flatMap(\.lines).map(\.name)
+        #expect(Array(names.prefix(3)) == ["Album s11", "Album s10", "Album s9"])
+        #expect(names.last == "Album undated")
+        #expect(names.count == 12)
+        #expect(page.sentence.hasSuffix("; sorted by date added"))
+    }
+
+    @Test func anAlbumsRowTitleHandsItsSortWhereTheAlbumsPageOffersIt() throws {
+        let az = try #require(Self.page(rows: [row(.albums) { $0.sort = .az }]).sections.first)
+        #expect(az.titlePage == .albums(ListPageStart(sort: .az)))
+        let newest = try #require(Self.page(rows: [row(.albums)]).sections.first)
+        #expect(newest.titlePage == .albums())
+        let random = try #require(Self.page(rows: [row(.albums) { $0.sort = .random }]).sections.first)
+        #expect(random.titlePage == .albums())
+    }
+
     /// Recording `n` of the heard fixtures was played on 2026-10-`n`; the others have no play.
     private static func heardIndex(_ days: [Int], unheard: Int = 2) -> WorkIndex {
         let heard = days.map {
@@ -342,7 +368,7 @@ struct LibraryPageTests {
         let links = try #require(page.sections.first?.links)
         #expect(links.map(\.title) == [L("Albums")])
         #expect(links.first?.count == Self.index.albums.count)
-        #expect(links.first?.page == .albums(classical: true))
+        #expect(links.first?.page == .albums())
         let flagged = Self.page(rows: [row(.links)], unbuiltLinks: true)
         #expect(try #require(flagged.sections.first?.links).count == LibraryRowSetup.defaultLinks.count)
     }

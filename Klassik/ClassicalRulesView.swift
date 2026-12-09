@@ -76,7 +76,7 @@ private struct ResultSection: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
             } else {
-                NavigationLink(value: Page.albums(classical: true)) {
+                NavigationLink(value: Page.ruleAlbums(classical: true)) {
                     LabeledContent("Albums", value: albums)
                         .ink()
                 }
@@ -84,7 +84,7 @@ private struct ResultSection: View {
                 LabeledContent("Tracks", value: tracks)
                     .ink()
                     .accessibilityIdentifier("classical-tracks")
-                NavigationLink(value: Page.albums(classical: false)) {
+                NavigationLink(value: Page.ruleAlbums(classical: false)) {
                     LabeledContent(
                         "Other Albums", value: (library.albumCount - library.classicalAlbumCount).localized()
                     )

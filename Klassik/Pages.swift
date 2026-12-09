@@ -13,7 +13,9 @@ enum Page: Hashable {
     case rawTags(work: String, recording: String)
     case sources(work: String)
     case performer(String)
-    case albums(classical: Bool)
+    case albums(ListPageStart = .init())
+    /// The albums that the classical rules let in or keep out, to check the rules.
+    case ruleAlbums(classical: Bool)
     case album(String)
     case dataEnrichment
     case worksToConfirm
@@ -75,7 +77,8 @@ extension Page {
         case .rawTags: return L("Tags")
         case .sources: return L("Dates and Sources")
         case .performer(let name): return name
-        case .albums(let classical): return classical ? L("Classical Albums") : L("Other Albums")
+        case .albums: return L("Albums")
+        case .ruleAlbums(let classical): return classical ? L("Classical Albums") : L("Other Albums")
         case .album(let key): return library.album(key)?.title ?? L("Album")
         case .dataEnrichment: return L("Data Enrichment")
         case .worksToConfirm: return L("To Confirm")
@@ -224,9 +227,11 @@ struct PageView: View {
         case .settings:
             SettingsView()
         case .composers(let start):
-            PeopleListView(kind: .composers, start: start)
+            ListPageView(kind: .composers, start: start)
         case .performers(let start):
-            PeopleListView(kind: .performers, start: start)
+            ListPageView(kind: .performers, start: start)
+        case .albums(let start):
+            ListPageView(kind: .albums, start: start)
         case .favourites:
             FavouritesView()
         case .composer(let name):
@@ -249,7 +254,7 @@ struct PageView: View {
             if let work = index.work(id) { WorkSourcesView(work: work) } else { Gone() }
         case .performer(let name):
             if let performer = index.performer(named: name) { PerformerPage(performer: performer) } else { Gone() }
-        case .albums(let classical):
+        case .ruleAlbums(let classical):
             AlbumsView(classical: classical)
         case .album(let key):
             if let album = library.album(key) {

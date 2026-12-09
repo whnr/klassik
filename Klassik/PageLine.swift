@@ -75,11 +75,12 @@ struct PageLine: Identifiable, Equatable {
             isFavourite: person?.isFavourite == true, destination: .performer(performer.name))
     }
 
+    /// An album reads its lead performer, then its year.
     static func album(_ album: WorkIndex.Album, isFavourite: Bool = false) -> PageLine {
         PageLine(
             id: "album|\(album.id)", picture: .cover(album.tracks.first), name: album.title,
-            facts: [lead(of: album.recording)].compactMap { $0 }, isFavourite: isFavourite,
-            destination: .album(album.id))
+            facts: [lead(of: album.recording)] + [album.year.map { String($0) }].compactMap { $0 },
+            isFavourite: isFavourite, destination: .album(album.id))
     }
 
     static func recording(
@@ -87,7 +88,7 @@ struct PageLine: Identifiable, Equatable {
     ) -> PageLine {
         PageLine(
             id: "recording|\(recording.id)", picture: .cover(recording.songs.first), name: work.title,
-            facts: [work.composer, lead(of: recording)].compactMap { $0 }.filter { !$0.isEmpty },
+            facts: [work.composer, lead(of: recording)].filter { !$0.isEmpty },
             isFavourite: isFavourite, destination: .recording(work: work.id, recording: recording.id))
     }
 
@@ -100,8 +101,10 @@ struct PageLine: Identifiable, Equatable {
         return PageLine(id: "\(kind)|\(name)", picture: .none, name: name, count: count, destination: destination)
     }
 
-    private static func lead(of recording: WorkIndex.Recording) -> String? {
+    /// The first conductor or soloist, else the album artist, as library.js lead gives it.
+    private static func lead(of recording: WorkIndex.Recording) -> String {
         recording.performerNames.first ?? recording.songs.first?.displayAlbumArtist ?? recording.songs.first?.artist
+            ?? L("Various artists")
     }
 
     /// The app's own role words read as names in a facts line, "Composer, Conductor", while tagged roles keep their

@@ -13,7 +13,9 @@ struct ListPageFrame: View {
     var body: some View {
         PageList {
             HStack(spacing: Layout.searchRowGap) {
-                SearchField(text: $visit.findText, focused: $focused, prompt: "Find by name", identifier: "list-find")
+                SearchField(
+                    text: $visit.findText, focused: $focused,
+                    prompt: page.kind == .albums ? "Find by title" : "Find by name", identifier: "list-find")
                 FiltersButton(conditions: showsFilters ? 0 : visit.conditions.count, isOpen: showsFilters) {
                     focused = false
                     showsFilters.toggle()
@@ -84,25 +86,28 @@ struct ListPageFrame: View {
         switch (empty, page.kind) {
         case (.matches, _): "No matches"
         case (.library, .performers): "No performers yet"
+        case (.library, .albums): "No albums yet"
         case (.library, _): "No composers yet"
         }
     }
 
     private func emptyMessage(_ empty: ListPage.Empty) -> LocalizedStringKey {
         switch (empty, page.kind) {
+        case (.matches, .albums): "Change the title or filters."
         case (.matches, _): "Change the name or filters."
         case (.library, .performers): "Performers in your library appear here."
+        case (.library, .albums): "Albums in your library appear here."
         case (.library, _): "Composers in your library appear here."
         }
     }
 
-    /// Picker counts follow find text but leave the current conditions for the picker to apply. Each person is one
+    /// Picker counts follow find text but leave the current conditions for the picker to apply. Each item is one
     /// row, as the page counts them.
     private var pool: Search.Pool {
         let tokens = Search.words(of: visit.findText)
-        let people = ListPage.people(of: page.kind, in: model.library.index)
+        let items = ListPage.items(of: page.kind, in: model.library.index)
             .filter { Search.matches(tokens, Search.words(of: $0.name)) }
-        return model.library.searchFilters.pool(rows: people.map { $0.recordings.map(\.id) })
+        return model.library.searchFilters.pool(rows: items.map(\.recordings))
     }
 }
 
@@ -150,7 +155,7 @@ private struct ListPageFilters: View {
                             setting("Form", value: visit.form.title, level: .form)
                         }
                     case .sort:
-                        ForEach(Array(ListPageSort.allCases.enumerated()), id: \.offset) { position, sort in
+                        ForEach(Array(page.sorts.enumerated()), id: \.offset) { position, sort in
                             choice(sort.title, selected: visit.sort == sort) {
                                 visit.sort = sort
                                 level = .settings

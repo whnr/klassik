@@ -14,8 +14,8 @@ struct PageLines: View {
 
     private var columns: [GridItem] {
         let count = Self.columnCount(covers: covers, textSize: textSize)
-        let gap = covers ? Layout.albumColumnGap : Layout.listGridColumnGap
-        return Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .top), count: count)
+        return Array(
+            repeating: GridItem(.flexible(), spacing: Layout.listGridColumnGap, alignment: .top), count: count)
     }
 
     /// The text size category sets the columns, not the width.
@@ -32,13 +32,11 @@ struct PageLines: View {
 
     var body: some View {
         if form == .grid {
-            LazyVGrid(
-                columns: columns, spacing: covers ? Layout.albumRowGap : Layout.listGridRowGap
-            ) {
+            LazyVGrid(columns: columns, spacing: Layout.listGridRowGap) {
                 ForEach(lines) { line in
                     link(line, menu: true) {
                         GridCell(line: line, isCover: covers) { width in
-                            picture(line, width: width)
+                            picture(line, width: width, coverCorner: Layout.listCoverCorner)
                         }
                     }
                 }
@@ -144,7 +142,10 @@ struct PageLines: View {
         }
     }
 
-    @ViewBuilder private func picture(_ line: PageLine, width: CGFloat) -> some View {
+    /// A grid cover rounds more than the small cover of a line.
+    @ViewBuilder private func picture(
+        _ line: PageLine, width: CGFloat, coverCorner: CGFloat = Layout.coverCorner
+    ) -> some View {
         switch line.picture {
         case .person(let name, let performer):
             FaceImage(name: name, isPerformer: performer, initialsSize: width / Layout.listInitialsDivisor)
@@ -152,7 +153,7 @@ struct PageLines: View {
         case .cover(let song):
             CoverImage(song: song, points: width)
                 .frame(width: width, height: width)
-                .clipShape(RoundedRectangle(cornerRadius: Layout.coverCorner))
+                .clipShape(RoundedRectangle(cornerRadius: coverCorner))
                 .accessibilityHidden(true)
         case .none: EmptyView()
         }
@@ -199,16 +200,17 @@ private struct GridCell<Picture: View>: View {
     @Environment(\.legibilityWeight) private var legibilityWeight
 
     var body: some View {
-        VStack(alignment: isCover ? .leading : .center, spacing: Layout.listCellGap) {
+        VStack(alignment: isCover ? .leading : .center, spacing: isCover ? 0 : Layout.listCellGap) {
             GeometryReader { proxy in
                 picture(proxy.size.width)
             }
             .aspectRatio(1, contentMode: .fit)
             MarkedTitle(title: softened(line.name), isFavourite: line.isFavourite, style: .subheadline)
                 .typeStyle(.subheadline)
+                .padding(.top, isCover ? Layout.listCoverTitleGap : 0)
             if isCover && !line.factsText.isEmpty {
-                Text(verbatim: softened(line.factsText))
-                    .typeStyle(.subheadline)
+                Text(verbatim: line.factsText)
+                    .typeStyle(.footnote)
                     .foregroundStyle(Palette.textSecondary)
             }
         }
@@ -248,11 +250,12 @@ extension PageLine.Destination {
         }
     }
 
-    /// The walk finds people lines by their kind.
+    /// The walk finds people and album lines by their kind.
     var identifier: String {
         switch self {
         case .composer: "composer"
         case .performer: "performer"
+        case .album: "album"
         default: "page-line"
         }
     }

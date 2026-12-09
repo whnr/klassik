@@ -172,6 +172,8 @@ K.start(async () => {
   let level = "settings";
   let handle = null;
   const folds = new Set();
+  // The sections of the people page as the sentence names them, set by each render.
+  let sectionCounts = [];
   const fx = Filters.make({
     conds: K.params.has("conds")
       ? JSON.parse(K.params.get("conds"))
@@ -374,11 +376,19 @@ K.start(async () => {
     // Every sort is one flat list. Only Today splits the page, so the rest follow under All others.
     const rest = shown.filter((p) => !todays.includes(p));
     if (rest.length) groups.set(todays.length ? text("All others") : pageTitle, rest);
-    results.replaceChildren(
-      ...(groups.size === 1
+    const sections =
+      groups.size === 1
         ? [el("div", { class: "section" }, el("div", { class: "list" }, ...lines([...groups.values()][0])))]
-        : [...groups].map(([title, members]) => section(title, members))),
-    );
+        : [...groups].map(([title, members]) => section(title, members));
+    results.replaceChildren(...sections);
+    // A page with two sections or more names them in its sentence.
+    sectionCounts =
+      groups.size > 1
+        ? [...groups].map(([title, members], i) => ({
+            label: `${number(members.length)} ${title}`,
+            section: sections[i],
+          }))
+        : [];
     if (!shown.length)
       results.append(
         el(
@@ -464,6 +474,7 @@ K.start(async () => {
     }
     results.replaceChildren(...sections);
     summary.replaceChildren(`${number(shown.length)} favorites shown`);
+    // Works and Recordings stand inside the composer groups, so their counts link nowhere.
     const counts = [
       ["composer", "Composers", "favorites-composers"],
       ["work", "Works"],
@@ -471,34 +482,13 @@ K.start(async () => {
       ["album", "Albums", "favorites-albums"],
       ["performer", "Performers", "favorites-performers"],
     ]
-      .map(([type, title, target]) => ({ n: shown.filter((x) => x.type === type).length, title, target }))
-      .filter(({ n }) => n);
-    counts.forEach(({ n, title, target }, i) => {
-      summary.append(i ? "; " : ": ");
-      const label = `${number(n)} ${title}`;
-      summary.append(
-        target && document.getElementById(target)
-          ? el(
-              "a",
-              {
-                href: "#" + target,
-                class: "link",
-                onclick: (event) => {
-                  event.preventDefault();
-                  const section = document.getElementById(target);
-                  const head = section.querySelector(".fold");
-                  if (head.getAttribute("aria-expanded") === "false") head.click();
-                  scroll.scrollTop +=
-                    section.getBoundingClientRect().top -
-                    scroll.getBoundingClientRect().top -
-                    parseFloat(getComputedStyle(scroll).paddingTop);
-                },
-              },
-              label,
-            )
-          : label,
-      );
-    });
+      .map(([type, title, target]) => [shown.filter((x) => x.type === type).length, title, target])
+      .filter(([n]) => n)
+      .map(([n, title, target]) => ({
+        label: `${number(n)} ${n === 1 ? title.slice(0, -1) : title}`,
+        section: target ? document.getElementById(target) : null,
+      }));
+    summary.append(...K.sectionLinks(counts, scroll));
     summary.append(
       `; sorted by ${{ az: "name", best: "best known", heard: "last heard" }[sort]}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
     );
@@ -576,7 +566,9 @@ K.start(async () => {
       const order = { az: "name", best: "best known", heard: "last heard" }[sort];
       const noun = n === 1 && peopleKinds.includes(pageKind) ? pageTitle.slice(0, -1) : pageTitle;
       summary.replaceChildren(
-        `${number(n)}\u00a0${noun}; sorted by ${order}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
+        `${number(n)}\u00a0${noun}`,
+        ...K.sectionLinks(sectionCounts, scroll),
+        `; sorted by ${order}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
       );
     }
     if (fx.conds.length)

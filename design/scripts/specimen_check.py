@@ -18,6 +18,8 @@ It checks the Genres and Roles lists in English and German: A to Z, merged case 
 the empty states, a line that opens its page with its count, the Results page on the Library stack, Back, and the
 empty Roles scope.
 It checks the Favourites list: a sentence that names no empty result type, and hairlines that span only the works.
+It checks the sentence of Search, the Results page and the Today people pages: the count of each section after the
+total, and a count that unfolds its section and scrolls it to the top.
 It checks the Composers and Performers lists: one flat list for each sort, Today from a random Library row, facts
 without a gap for a missing one, Composer among the roles of a performer, the three forms, the grid columns of each text
 size category, names and initials that fit at the largest text size, and the person page behind a line.
@@ -686,7 +688,7 @@ def check_favourites(context, base, failures):
                 page.get_by_placeholder("Find by name").fill(find)
             sentence = page.locator(".conditions").text_content()
             total, _, counts = sentence.partition(";")[0].partition(" favorites shown")
-            named = [int(n) for n in re.findall(r"(\d+) (?:Composers|Works|Recordings|Albums|Performers)", sentence)]
+            named = [int(n) for n in re.findall(r"(\d+)\xa0(?:Composer|Work|Recording|Album|Performer)s?", sentence)]
             if 0 in named or sum(named) != int(total) or bool(named) != counts.startswith(": "):
                 failures.append(f"{where}: the sentence reads '{sentence}'")
             if find and named:
@@ -708,6 +710,84 @@ def check_favourites(context, base, failures):
                     failures.append(f"{where}: a hairline must separate two works only: {line}")
                 elif line["drawn"] and (abs(line["start"]) > 0.1 or abs(line["end"]) > 0.1):
                     failures.append(f"{where}: a hairline does not span only the works: {line}")
+            page.close()
+
+
+SECTIONS = """() => {
+    const scroll = document.querySelector('.scroll'), sentence = document.querySelector('.conditions');
+    return {
+        hidden: sentence.hidden,
+        sentence: sentence.textContent,
+        links: [...sentence.querySelectorAll('a.link')].map(a => a.textContent),
+        sections: [...scroll.querySelectorAll('section.section:not(.recent)')].map(s => ({
+            title: s.querySelector('.section-head > span').textContent,
+            n: s.querySelectorAll('.list > .row').length,
+        })),
+        wide: sentence.scrollWidth > sentence.clientWidth + 1
+            || sentence.getBoundingClientRect().right > innerWidth + 1,
+    };
+}"""
+LANDED = """() => {
+    const scroll = document.querySelector('.scroll');
+    const section = [...scroll.querySelectorAll('section.section:not(.recent)')].at(-1);
+    const top = scroll.getBoundingClientRect().top + parseFloat(getComputedStyle(scroll).paddingTop);
+    return {
+        open: section.querySelector('.fold').getAttribute('aria-expanded') === 'true',
+        offset: section.getBoundingClientRect().top - top,
+        end: scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 1,
+    };
+}"""
+
+
+def check_section_links(context, base, failures):
+    """A sectioned page counts each section after its total, and each count opens its section."""
+    views = (
+        ("search.html", "piano"),
+        ("search.html?lang=de", "piano"),
+        ("search.html", "bach"),
+        ("search.html?lang=de", "bach"),
+        ("search.html?term=genre:Piano&back=Genres", None),
+        ("search.html?term=genre:Piano&lang=de&back=Genres", None),
+        ("list.html?kind=composers&state=today", None),
+        ("list.html?kind=performers&state=today", None),
+    )
+    for view, find in views:
+        for size in ("large", "AX5"):
+            where = f"section links {view} {size}"
+            page = context.new_page()
+            page.goto(f"{base}{view}{'&' if '?' in view else '?'}size={size}", wait_until="load")
+            page.wait_for_selector(".conditions", state="attached")
+            if find:
+                if not page.evaluate(SECTIONS)["hidden"]:
+                    failures.append(f"{where}: Search without a text shows no sentence")
+                page.locator(".fieldrow input").fill(find)
+            shown = page.evaluate(SECTIONS)
+            sections, links = shown["sections"], shown["links"]
+            # A section of one result reads in the singular, so only its number is fixed.
+            labels = [f"{s['n']}\xa0{s['title']}" for s in sections]
+            total, _, rest = shown["sentence"].partition(": ")
+            if len(sections) < 2:
+                failures.append(f"{where}: two sections or more expected, so no link is checked: {sections}")
+            elif (
+                len(links) != len(labels)
+                or any(
+                    link != label if s["n"] != 1 else not link.startswith("1\xa0") or link == label
+                    for link, label, s in zip(links, labels, sections, strict=False)
+                )
+                or not rest.startswith(", ".join(links))
+                or rest[len(", ".join(links)) :][:1] not in (".", ";")
+                or int(re.match(r"\d+", total)[0]) != sum(s["n"] for s in sections)
+            ):
+                failures.append(f"{where}: the sentence must count {labels}: '{shown['sentence']}'")
+            if shown["wide"]:
+                failures.append(f"{where}: the sentence leaves its box")
+            if len(sections) > 1:
+                page.locator(".scroll section.section:not(.recent) .fold").last.click()
+                page.locator(".conditions a.link").last.click()
+                page.wait_for_timeout(100)
+                landed = page.evaluate(LANDED)
+                if not landed["open"] or landed["offset"] < -1 or (landed["offset"] > 1 and not landed["end"]):
+                    failures.append(f"{where}: a count must unfold its section and scroll it to the top: {landed}")
             page.close()
 
 
@@ -761,7 +841,12 @@ def check_people(context, base, failures):
                 everyone = everyone or set(names)
                 if len(names) != len(set(names)) or set(names) != everyone:
                     failures.append(f"{where}: the sections must hold each person once")
-                if not shown["sentence"].startswith(f"{len(names)}\xa0{kind.title()}; sorted by "):
+                counts = (
+                    f": {len(shown['sections'][0])}\xa0Today, {len(shown['sections'][1])}\xa0All others"
+                    if today
+                    else ""
+                )
+                if not shown["sentence"].startswith(f"{len(names)}\xa0{kind.title()}{counts}; sorted by "):
                     failures.append(f"{where}: the sentence reads '{shown['sentence']}'")
                 bad = [row for row in rows if not facts.fullmatch(row["facts"])]
                 if bad:
@@ -1171,6 +1256,9 @@ def main(argv):
             check_people(context, base, failures)
             print("albums and recordings", flush=True)
             check_media(context, base, failures)
+        if names & {"search.html", "list.html"}:
+            print("section links", flush=True)
+            check_section_links(context, base, failures)
         if "notes.html" in names:
             print("notes", flush=True)
             check_notes(context, base, failures)

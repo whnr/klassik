@@ -230,6 +230,60 @@ struct SearchTests {
         #expect(names == ["Berliner Philharmoniker", "Johann Sebastian Bach"])
     }
 
+    /// A result is the line of its list page: a person and an album read on Search as on Composers, Performers and
+    /// Albums.
+    @Test func resultsDrawTheLinesOfTheListPages() throws {
+        let index = WorkIndex(songs: Self.songs)
+        let album = try #require(index.albums.first { $0.title == "Dvořák Symphonies" })
+        let listener = ListPage.Listener(
+            people: [
+                Self.dvorak: .init(years: "1841–1904", isFavourite: true),
+                "Clara Cellotest": .init(years: "born 1970"),
+            ],
+            albums: [album.id])
+        func listed(_ kind: ListPageKind, _ name: String) throws -> PageLine {
+            try #require(
+                ListPage(index: index, listener: listener, visit: .init(kind: kind), date: .now)
+                    .sections.flatMap(\.lines).first { $0.name == name })
+        }
+        func lines(_ text: String) -> Search.Lines {
+            Search.Filtered(results: Self.search.results(for: text)).lines(in: index, listener: listener)
+        }
+        let composer = try listed(.composers, Self.dvorak)
+        #expect(composer.facts == ["1841–1904"])
+        #expect(lines("dvorak").composers == [composer])
+        #expect(lines("dvorak").albums.filter { $0.id == "album|\(album.id)" } == [try listed(.albums, album.title)])
+        let performer = try listed(.performers, "Clara Cellotest")
+        #expect(performer.facts == ["born 1970", "cello"])
+        #expect(lines("clara").performers == [performer])
+        #expect(lines("clara").composers.isEmpty)
+    }
+
+    /// A work line reads its composer and recordings, or with conditions the recordings that match, and then the
+    /// track title or nickname that found it.
+    @Test func aWorkLineReadsComposerRecordingsAndWhatFoundIt() throws {
+        let index = WorkIndex(songs: Self.songs)
+        let found = Self.search.results(for: "symphony 9")
+        let nine = try #require(found.works.first)
+        var filtered = Search.Filtered(results: found)
+        let line = try #require(filtered.lines(in: index, listener: .init()) { $0.id == nine.id }.works.first)
+        #expect(line.name == nine.title)
+        #expect(line.facts == [Self.dvorak])
+        #expect(line.count == .recordings(2))
+        #expect(line.picture == .none)
+        #expect(line.destination == .work(nine.id))
+        #expect(line.isFavourite)
+        #expect(line.note == nil)
+        filtered.matching = [nine.id: 1]
+        let narrowed = try #require(filtered.lines(in: index, listener: .init()).works.first)
+        #expect(narrowed.count == .matching(1, of: 2))
+        #expect(!narrowed.isFavourite)
+        let track = Search.Filtered(results: Self.search.results(for: "humoresque")).lines(in: index, listener: .init())
+        #expect(track.albums.map(\.note) == [L("Track: Humoresque")])
+        let byTrack = Search.Filtered(results: Self.search.results(for: "track 2")).lines(in: index, listener: .init())
+        #expect(byTrack.works.map(\.note) == [L("Track: Track 2")])
+    }
+
     /// A work without a composer tag is found by its title, never by the stand-in name.
     @Test func unknownComposerIsNoPerson() {
         let index = WorkIndex(songs: [Self.song("u", album: "Mystery", composer: "", work: "Lost Piece")])

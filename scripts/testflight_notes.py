@@ -30,6 +30,51 @@ NUMBERED_CHECK = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)
 # The text is a feature summary: about 100 words. The cap leaves room and still stops a checklist.
 MAX_WORDS = 150
 MAX_BULLET_WORDS = 25
+# Apple needs about 32 minutes to process a build, so a 30 minute window ended just before it was ready.
+POLLS = 120
+POLL_SECONDS = 30
+# A build in one of these states never becomes VALID; waiting longer cannot help.
+FAILED_STATES = {"INVALID", "FAILED"}
+# Apple answers a valid token with 401 now and then; the same token works on the next call.
+TRANSIENT_CODES = {401, 429, 500, 502, 503, 504}
+RETRIES = 5
+
+
+class AscError(Exception):
+    def __init__(self, code, text):
+        super().__init__(f"App Store Connect answered HTTP {code}: {text}")
+        self.code = code
+
+
+def retrying(call, sleep=time.sleep):
+    """Wraps call so that a transient API error is tried again after a pause, and any other error is raised."""
+
+    def wrapped(*args, **params):
+        for attempt in range(RETRIES + 1):
+            try:
+                return call(*args, **params)
+            except AscError as error:
+                if error.code not in TRANSIENT_CODES or attempt == RETRIES:
+                    raise
+                print(f"{error}; retry {attempt + 1} of {RETRIES}", flush=True)
+                sleep(POLL_SECONDS)
+
+    return wrapped
+
+
+def wait_for_build(call, app, build_number, sleep=time.sleep):
+    """Returns the id of the VALID build. A build is in the API a few minutes after altool finishes."""
+    state = "not listed"
+    for _ in range(POLLS):
+        found = call("GET", "/v1/builds", **{"filter[app]": app, "filter[version]": build_number, "limit": 1})["data"]
+        state = found[0]["attributes"]["processingState"] if found else "not listed"
+        print(f"Build {build_number}: {state}", flush=True)
+        if state == "VALID":
+            return found[0]["id"]
+        if state in FAILED_STATES:
+            raise ValueError(f"Build {build_number} has processing state {state}; it will not become usable.")
+        sleep(POLL_SECONDS)
+    raise ValueError(f"Build {build_number} was not ready after {POLLS * POLL_SECONDS // 60} minutes: {state}.")
 
 
 def validate(notes, version, previous=None):
@@ -133,20 +178,15 @@ def main():
             with urllib.request.urlopen(request) as response:
                 return json.load(response)
         except urllib.error.HTTPError as error:
-            sys.exit(f"App Store Connect answered HTTP {error.code} for {method} {path}: {error.read().decode()[:400]}")
+            raise AscError(error.code, f"{method} {path}: {error.read().decode()[:400]}") from None
 
     build_number = sys.argv[1]
-    app = call("GET", "/v1/apps", **{"filter[bundleId]": "de.whnr.klassik"})["data"][0]["id"]
-    # A build shows up in the API a few minutes after altool finishes, and is usable once processing ends.
-    build = None
-    for _ in range(60):
-        found = call("GET", "/v1/builds", **{"filter[app]": app, "filter[version]": build_number, "limit": 1})["data"]
-        if found and found[0]["attributes"]["processingState"] == "VALID":
-            build = found[0]["id"]
-            break
-        time.sleep(30)
-    if not build:
-        sys.exit(f"Build {build_number} was not ready after 30 minutes.")
+    call = retrying(call)
+    try:
+        app = call("GET", "/v1/apps", **{"filter[bundleId]": "de.whnr.klassik"})["data"][0]["id"]
+        build = wait_for_build(call, app, build_number)
+    except (AscError, ValueError) as error:
+        sys.exit(str(error))
 
     existing = call("GET", f"/v1/builds/{build}/betaBuildLocalizations")["data"]
     current = next((item for item in existing if item["attributes"]["locale"] == "en-US"), None)

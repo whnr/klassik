@@ -7,7 +7,8 @@ import sys
 import tempfile
 import unittest
 
-from testflight_notes import previous_notes, validate
+import testflight_notes
+from testflight_notes import AscError, previous_notes, retrying, validate, wait_for_build
 
 
 class NotesTests(unittest.TestCase):
@@ -152,6 +153,67 @@ class NotesTests(unittest.TestCase):
 
     def test_previous_notes_tagged_version_skips(self):
         self.assertIsNone(previous_notes(self.make_repo("v0.10.4"), "0.10.4"))
+
+
+def build(state):
+    return {"data": [{"id": "b1", "attributes": {"processingState": state}}]}
+
+
+class BuildLookupTests(unittest.TestCase):
+    def test_waits_past_the_old_30_minute_window(self):
+        states = ["PROCESSING"] * 62 + ["VALID"]
+        sleeps = []
+
+        def call(method, path, **params):
+            return build(states.pop(0))
+
+        self.assertEqual(wait_for_build(call, "app", "96", sleeps.append), "b1")
+        self.assertGreater(sum(sleeps), 30 * 60)
+
+    def test_failed_state_stops_at_once_and_names_the_state(self):
+        def call(method, path, **params):
+            return build("INVALID")
+
+        with self.assertRaisesRegex(ValueError, "INVALID"):
+            wait_for_build(call, "app", "96", lambda seconds: self.fail("must not wait"))
+
+    def test_timeout_names_the_last_state(self):
+        def call(method, path, **params):
+            return {"data": []}
+
+        with self.assertRaisesRegex(ValueError, "not listed"):
+            wait_for_build(call, "app", "96", lambda seconds: None)
+
+    def test_transient_401_is_retried(self):
+        answers = [AscError(401, "NOT_AUTHORIZED"), build("VALID")]
+
+        def call(method, path, **params):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        self.assertEqual(wait_for_build(retrying(call, lambda seconds: None), "app", "96", lambda s: None), "b1")
+
+    def test_persistent_error_is_raised_and_other_codes_are_not_retried(self):
+        calls = []
+
+        def forbidden(method, path, **params):
+            calls.append(1)
+            raise AscError(403, "FORBIDDEN")
+
+        with self.assertRaises(AscError):
+            retrying(forbidden, lambda seconds: None)("GET", "/v1/apps")
+        self.assertEqual(len(calls), 1)
+
+        def always_401(method, path, **params):
+            calls.append(1)
+            raise AscError(401, "NOT_AUTHORIZED")
+
+        calls.clear()
+        with self.assertRaises(AscError):
+            retrying(always_401, lambda seconds: None)("GET", "/v1/apps")
+        self.assertEqual(len(calls), testflight_notes.RETRIES + 1)
 
 
 if __name__ == "__main__":

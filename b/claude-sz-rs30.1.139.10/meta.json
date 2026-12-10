@@ -1,7 +1,7 @@
 {
-  "sha": "9d898f39295866adb2c08e5cc35a47ecf5a6320d",
+  "sha": "eaa0f921684a96c15011f2d494b5c1c363756655",
   "branch": "claude-sz-rs30.1.139.10",
   "path": "claude-sz-rs30.1.139.10",
-  "subject": "Request the Places walk again",
-  "ts": 1796913787
+  "subject": "Merge pull request #406 from whnr/claude-sz-ps5f.25",
+  "ts": 1796912948
 }

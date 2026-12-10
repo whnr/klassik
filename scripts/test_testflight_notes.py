@@ -1,5 +1,7 @@
 """Check the narrow boundary between tester notes and development instructions."""
 
+import contextlib
+import io
 import pathlib
 import shutil
 import subprocess
@@ -8,7 +10,7 @@ import tempfile
 import unittest
 
 import testflight_notes
-from testflight_notes import AscError, previous_notes, retrying, validate, wait_for_build
+from testflight_notes import AscError, describe, previous_notes, retrying, validate, wait_for_build
 
 
 class NotesTests(unittest.TestCase):
@@ -214,6 +216,143 @@ class BuildLookupTests(unittest.TestCase):
         with self.assertRaises(AscError):
             retrying(always_401, lambda seconds: None)("GET", "/v1/apps")
         self.assertEqual(len(calls), testflight_notes.RETRIES + 1)
+
+
+def listing(*rows):
+    """The shape of GET /v1/builds?sort=-uploadedDate&include=preReleaseVersion: rows of (id, build, version, state)."""
+    return {
+        "data": [
+            {
+                "type": "builds",
+                "id": f"b{build}",
+                "attributes": {
+                    "version": build,
+                    "uploadedDate": "2026-12-09T01:30:00-08:00",
+                    "processingState": state,
+                    "expired": expired,
+                },
+                "relationships": {"preReleaseVersion": {"data": {"type": "preReleaseVersions", "id": f"p{version}"}}},
+            }
+            for build, version, state, expired in rows
+        ],
+        "included": [
+            {"type": "preReleaseVersions", "id": f"p{version}", "attributes": {"version": version}}
+            for version in {row[1] for row in rows}
+        ],
+    }
+
+
+def api(filtered, newest):
+    """A fake call: the filtered lookup answers `filtered`, the sorted list answers `newest`."""
+
+    def call(method, path, **params):
+        return newest if "sort" in params else filtered
+
+    return call
+
+
+EMPTY = {"data": []}
+SECRET_LINE = "BEGIN PRIVATE KEY"
+
+
+class DiagnosisTests(unittest.TestCase):
+    def wait(self, call, sleep=lambda seconds: None):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            try:
+                return wait_for_build(call, "app", "96", sleep), out.getvalue()
+            except ValueError as error:
+                return error, out.getvalue()
+
+    def test_listed_build_is_returned_without_a_list_call(self):
+        def call(method, path, **params):
+            self.assertNotIn("sort", params)
+            return build("VALID")
+
+        result, out = self.wait(call)
+        self.assertEqual(result, "b1")
+        self.assertEqual(out, "Build 96: VALID\n")
+
+    def test_not_listed_prints_the_newest_builds_and_ends_early_beside_a_later_build(self):
+        newest = listing(("97", "0.28.0", "VALID", False), ("95", "0.27.0", "VALID", False))
+        sleeps = []
+        result, out = self.wait(api(EMPTY, newest), sleeps.append)
+        self.assertIsInstance(result, ValueError)
+        self.assertIn("not listed, but Apple lists a later build", str(result))
+        self.assertIn("build 97  version 0.28.0  VALID", str(result))
+        self.assertEqual(len(sleeps), testflight_notes.GRACE_POLLS - 1)
+
+    def test_not_listed_with_no_later_build_waits_then_names_the_list(self):
+        newest = listing(("95", "0.27.0", "VALID", False))
+        sleeps = []
+        result, out = self.wait(api(EMPTY, newest), sleeps.append)
+        self.assertRegex(str(result), "not ready after 60 minutes: not listed")
+        self.assertIn("build 95  version 0.27.0  VALID  uploaded 2026-12-09T01:30:00-08:00  expired False", str(result))
+        self.assertEqual(len(sleeps), testflight_notes.POLLS)
+        self.assertIn("Newest 1 builds", out)
+
+    def test_build_listed_under_another_filter_is_used(self):
+        newest = listing(("96", "0.27.1", "VALID", False), ("95", "0.27.0", "VALID", False))
+        result, out = self.wait(api(EMPTY, newest))
+        self.assertEqual(result, "b96")
+        self.assertIn("filter[version] did not return it", out)
+
+    def test_build_listed_under_another_filter_still_processing_keeps_waiting(self):
+        answers = [listing(("96", "0.27.1", "PROCESSING", False))] * 2 + [listing(("96", "0.27.1", "VALID", False))]
+
+        def call(method, path, **params):
+            return answers.pop(0) if "sort" in params else EMPTY
+
+        result, out = self.wait(call)
+        self.assertEqual(result, "b96")
+        self.assertIn("Build 96: PROCESSING", out)
+
+    def test_processing_build_waits_through_the_filtered_lookup(self):
+        states = ["PROCESSING", "PROCESSING", "VALID"]
+
+        def call(method, path, **params):
+            self.assertNotIn("sort", params)
+            return build(states.pop(0))
+
+        result, out = self.wait(call)
+        self.assertEqual(result, "b1")
+        self.assertEqual(out.count("PROCESSING"), 2)
+
+    def test_expired_build_ends_the_wait(self):
+        newest = listing(("96", "0.27.1", "PROCESSING", True))
+        result, out = self.wait(api(EMPTY, newest), lambda seconds: self.fail("must not wait"))
+        self.assertRegex(str(result), "expired")
+
+    def test_refused_list_does_not_hide_the_lookup(self):
+        def call(method, path, **params):
+            if "sort" in params:
+                raise AscError(400, "PARAMETER_ERROR")
+            return EMPTY
+
+        result, out = self.wait(call)
+        self.assertRegex(str(result), "not ready after 60 minutes: not listed")
+        self.assertIn("Cannot list the newest builds", out)
+
+    def test_persistent_401_names_the_code_and_prints_no_credential(self):
+        recorded = (
+            '{"errors": [{"status": "401", "code": "NOT_AUTHORIZED", '
+            '"title": "Authentication credentials are missing or invalid."}]}'
+        )
+
+        def call(method, path, **params):
+            raise AscError(401, f"GET {path}: {recorded}")
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            with self.assertRaisesRegex(AscError, "HTTP 401.*NOT_AUTHORIZED"):
+                wait_for_build(retrying(call, lambda seconds: None), "app", "96", lambda s: None)
+        self.assertNotIn(SECRET_LINE, out.getvalue())
+
+    def test_description_has_build_facts_only(self):
+        text = describe(testflight_notes.newest_builds(api(EMPTY, listing(("96", "0.27.1", "VALID", False))), "app"))
+        self.assertNotIn("b96", text)
+        self.assertIn("build 96  version 0.27.1  VALID", text)
+        self.assertEqual(describe([]), "Apple lists no build for this app.")
 
 
 if __name__ == "__main__":

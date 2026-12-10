@@ -331,6 +331,13 @@ final class PlacesScreens: ScreensTestCase {
         ] {
             let app = try launchAndConnect(
                 openComposers: false, arguments: ["-UIPreferredContentSizeCategoryName", size])
+            // The lazy list removes the Daily pick after scrolling to the cards at larger sizes.
+            let pick = app.descendants(matching: .any)["library-pick-text"]
+            XCTAssertTrue(pick.waitUntilExists(timeout: 10), "The Library has no Daily pick sentence")
+            let sentence = (pick.value as? String) ?? pick.label
+            XCTAssertFalse(
+                sentence.contains("l\u{00AD}ssohn"),
+                "\(size): \(sentence.unicodeScalars.map { $0.isASCII ? String($0) : "<\($0.value)>" }.joined())")
             let first = app.descendants(matching: .any).matching(identifier: "library-card").firstMatch
             XCTAssertTrue(first.waitUntilExists(timeout: 10))
             let top = reveal(first, in: app).frame.minY
@@ -353,12 +360,6 @@ final class PlacesScreens: ScreensTestCase {
             XCTAssertGreaterThan(next.maxX, screen.maxX, "\(size): the next card shows whole")
             XCTAssertGreaterThanOrEqual(
                 screen.maxX - next.minX, next.width * 0.6 - 1, "\(size): the next card shows less than 0.6")
-            // The Today sentence marks no break after "Mendel": that is no syllable of the name.
-            let pick = app.descendants(matching: .any)["library-pick-text"]
-            let sentence = (pick.value as? String) ?? pick.label
-            XCTAssertFalse(
-                sentence.contains("l\u{00AD}ssohn"),
-                "\(size): \(sentence.unicodeScalars.map { $0.isASCII ? String($0) : "<\($0.value)>" }.joined())")
             if across == 2 { snap(app, "02u-library-strips-ax1") } else { snap(app, "02v-library-strips-ax3") }
             app.terminate()
         }
@@ -786,7 +787,12 @@ final class PlacesScreens: ScreensTestCase {
         }
         XCTAssertTrue(popped, "Three edge swipes did not leave the Chopin page")
         let swipe = backSlideNumber(app)
-        swipeBack(app, to: "Felix Mendelssohn")
+        // A slow drag gives the probe multiple finger positions before the settling animation begins.
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        edge.press(
+            forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)),
+            withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
         XCTAssertTrue(tab(app, "Library").isSelected)
         expectSlide(app, after: swipe, following: true)
         snap(app, "02zd-swipe-through-the-stack")
@@ -2160,14 +2166,28 @@ final class PlaybackScreens: ScreensTestCase {
         openPlayer(app)
         let overlay = app.descendants(matching: .any)["player-overlay"].firstMatch
         let position = overlay.sliders["position"].firstMatch
-        XCTAssertTrue(eventually(timeout: 12) { position.exists && position.isHittable })
-        // Screen reads avoid accessibility queries that can wait beyond the whole quiet spell.
         let appWidth = app.frame.width
+        let appHeight = app.frame.height
+        // Opening the overlay shows its hero for eight seconds. A downward drag there only bounces at the top.
+        XCTAssertTrue(
+            eventually(timeout: 20) {
+                position.exists && position.frame.maxY < appHeight * 0.6
+            }, "The player did not first follow the playing row")
+        XCTAssertTrue(waitUntilStill(position), "The initial follow did not settle")
+        // Screen reads avoid accessibility queries that can wait beyond the whole quiet spell.
         let bar = position.frame
-        let reference = try XCTUnwrap(ScreenPixels(XCUIScreen.main.screenshot(), width: appWidth))
+        let sample = { (name: String) -> ScreenPixels? in
+            let screenshot = XCUIScreen.main.screenshot()
+            let attachment = XCTAttachment(screenshot: screenshot)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            self.add(attachment)
+            return ScreenPixels(screenshot, width: appWidth)
+        }
+        let reference = try XCTUnwrap(sample("follow-reference"))
         let band = CGRect(x: bar.minX + bar.width * 0.1, y: bar.midY - 12, width: bar.width * 0.8, height: 24)
         let rowY = { () -> CGFloat? in
-            ScreenPixels(XCUIScreen.main.screenshot(), width: appWidth)?.matchingY(of: band, in: reference)
+            sample("follow-sample")?.matchingY(of: band, in: reference)
         }
         // Short slow drags below the hero touch the page without the pull that closes the player, as a system
         // sheet closes. A drag that starts in the hero moves the player instead.

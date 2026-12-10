@@ -19,8 +19,7 @@ const VALUES_DE = {
   conductor: "Dirigenten",
   lyricist: "Textdichter",
   performer: "Interpreten",
-  "Find by genre": "Nach Genre suchen",
-  "Find by role": "Nach Rolle suchen",
+  Find: "Suchen",
   "sorted by name": "sortiert nach Name",
   "filtered by": "gefiltert nach",
   "reset filters": "Filter zurücksetzen",
@@ -48,7 +47,7 @@ const VALUES_DE = {
   "No recording tags the role of a performer.": "Keine Aufnahme nennt die Rolle eines Interpreten.",
   "Filter type": "Filterart",
   "No matches": "Keine Treffer",
-  "Change the name or filters.": "Ändere den Namen oder die Filter.",
+  "Change the find text or filters.": "Ändere den Suchtext oder die Filter.",
   "No genres yet": "Noch keine Genres",
   "Genres in your library appear here.": "Genres aus deiner Bibliothek erscheinen hier.",
   "No roles yet": "Noch keine Rollen",
@@ -184,7 +183,7 @@ K.start(async () => {
 
   const { input, clear, badge, filtersBtn, fieldrow } = FindRow.make({
     query,
-    placeholder: text(pageKind === "roles" ? "Find by role" : "Find by genre"),
+    placeholder: text("Find"),
     onClear: () => {
       query = "";
       update();
@@ -258,7 +257,7 @@ K.start(async () => {
           el(
             "p",
             { class: "t-body secondary" },
-            text(none ? `${pageTitle} in your library appear here.` : "Change the name or filters."),
+            text(none ? `${pageTitle} in your library appear here.` : "Change the find text or filters."),
           ),
         ),
       );

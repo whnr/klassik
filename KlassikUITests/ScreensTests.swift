@@ -2161,8 +2161,14 @@ final class PlaybackScreens: ScreensTestCase {
         let overlay = app.descendants(matching: .any)["player-overlay"].firstMatch
         let position = overlay.sliders["position"].firstMatch
         XCTAssertTrue(eventually(timeout: 12) { position.exists && position.isHittable })
-        // The fixture page is short, so its end is the follow target. The top puts the hero above the playing row.
-        let rowY = { position.exists ? position.frame.midY : CGFloat.infinity }
+        // Screen reads avoid accessibility queries that can wait beyond the whole quiet spell.
+        let appWidth = app.frame.width
+        let bar = position.frame
+        let reference = try XCTUnwrap(ScreenPixels(XCUIScreen.main.screenshot(), width: appWidth))
+        let band = CGRect(x: bar.minX + bar.width * 0.1, y: bar.midY - 12, width: bar.width * 0.8, height: 24)
+        let rowY = { () -> CGFloat? in
+            ScreenPixels(XCUIScreen.main.screenshot(), width: appWidth)?.matchingY(of: band, in: reference)
+        }
         // Short slow drags below the hero touch the page without the pull that closes the player, as a system
         // sheet closes. A drag that starts in the hero moves the player instead.
         let row = overlay.descendants(matching: .any)["movement"].firstMatch
@@ -2171,14 +2177,23 @@ final class PlaybackScreens: ScreensTestCase {
         let to = from.withOffset(CGVector(dx: 0, dy: 0.1 * app.frame.height))
         for _ in 0..<2 { from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2) }
         let still = Date()
-        XCTAssertFalse(
-            app.buttons["player-handle"].waitUntilGone(timeout: 1), "A short drag at the top closed the player")
-        let low = rowY()
-        XCTAssertTrue(
-            eventually(timeout: 15) { rowY() < low - 40 },
-            "The player did not return after eight quiet seconds: row at \(rowY()), was \(low)")
-        XCTAssertGreaterThan(
-            Date().timeIntervalSince(still), 7, "The player followed before eight quiet seconds")
+        let low = try XCTUnwrap(rowY(), "Cannot locate the position bar after scrolling")
+        XCTAssertGreaterThan(low - band.minY, 40, "The drag did not scroll the page away from the playing row")
+        var returnedAt: TimeInterval?
+        let deadline = still.addingTimeInterval(15)
+        while Date() < deadline {
+            let sampledAt = Date().timeIntervalSince(still)
+            if let y = rowY(), y < low - 40 {
+                returnedAt = sampledAt
+                break
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertNotNil(returnedAt, "The player never returned after its quiet spell")
+        if let returnedAt {
+            XCTAssertGreaterThan(returnedAt, 7, "The player followed before eight quiet seconds")
+        }
+        XCTAssertTrue(app.buttons["player-handle"].exists, "A short drag at the top closed the player")
         snap(app, "05d-player-follow")
     }
 
@@ -2715,6 +2730,12 @@ final class PlaybackScreens: ScreensTestCase {
     func testListeningNote() throws {
         let app = try launchAndConnect()
         openRecording(app)
+        let credits = app.descendants(matching: .any)["hero-roles"].firstMatch
+        XCTAssertTrue(credits.waitUntilExists(timeout: 10), "No credit lines to measure")
+        let creditRows = credits.staticTexts.allElementsBoundByIndex.map(\.frame).sorted { $0.minY < $1.minY }
+        XCTAssertGreaterThanOrEqual(creditRows.count, 2, "Two credit lines are needed to measure their pitch")
+        guard creditRows.count >= 2 else { return }
+        let creditPitch = creditRows[1].minY - creditRows[0].minY
         playPaused(app)
         openPlayer(app)
         let add = reveal(app.buttons["add-note"], in: app)
@@ -2801,12 +2822,14 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(
             eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count >= 2 },
             "The page shows \(app.buttons.matching(identifier: "note-text").count) of 3 notes")
-        // Two notes stand one note gap apart, the pitch of the credit lines under the title of the work.
+        // The short notes have the measured pitch of the credit lines, independent of the note layout constant.
         let texts = app.buttons.matching(identifier: "note-text").allElementsBoundByIndex.map(\.frame)
             .sorted { $0.minY < $1.minY }
         for (upper, lower) in zip(texts, texts.dropFirst()) {
+            XCTAssertLessThan(upper.height, creditPitch, "The pitch check needs a single-line note")
             XCTAssertEqual(
-                lower.minY - upper.maxY, Layout.noteGap, accuracy: 1, "Two notes are not one note gap apart")
+                lower.minY - upper.minY, creditPitch, accuracy: 1,
+                "Single-line notes do not have the measured credit-line pitch")
         }
         // Each lane above the first adds the pitch of one lane (Layout.noteDotTop).
         let pitch: CGFloat = 9
@@ -4910,10 +4933,15 @@ class ScreensTestCase: XCTestCase {
 
         @MainActor
         init?(_ app: XCUIApplication) {
-            guard let image = app.screenshot().image.cgImage, app.frame.width > 0 else { return nil }
+            self.init(app.screenshot(), width: app.frame.width)
+        }
+
+        @MainActor
+        init?(_ screenshot: XCUIScreenshot, width appWidth: CGFloat) {
+            guard let image = screenshot.image.cgImage, appWidth > 0 else { return nil }
             width = image.width
             height = image.height
-            scale = CGFloat(width) / app.frame.width
+            scale = CGFloat(width) / appWidth
             bytes = [UInt8](repeating: 0, count: width * height * 4)
             let (pixelWidth, pixelHeight) = (image.width, image.height)
             let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
@@ -4927,6 +4955,33 @@ class ScreensTestCase: XCTestCase {
                 return true
             }
             guard drawn else { return nil }
+        }
+
+        /// Find a paused bar's horizontal band after vertical scrolling, without querying the accessibility tree.
+        func matchingY(of band: CGRect, in reference: ScreenPixels) -> CGFloat? {
+            guard width == reference.width, height == reference.height else { return nil }
+            let xs = pixels(band.minX...band.maxX).clamped(to: 0..<width)
+            let offsets = pixels(0...band.height)
+            let referenceY = Int((band.minY * scale).rounded())
+            guard !xs.isEmpty, referenceY >= 0, referenceY + offsets.count < height else { return nil }
+            var best = (y: 0, error: Double.infinity)
+            for y in stride(from: Int(100 * scale), to: height - offsets.count, by: max(1, Int(scale))) {
+                var error = 0
+                var count = 0
+                for dy in stride(from: 0, to: offsets.count, by: max(1, Int(3 * scale))) {
+                    for x in stride(from: xs.lowerBound, to: xs.upperBound, by: max(1, Int(8 * scale))) {
+                        let here = ((y + dy) * width + x) * 4
+                        let there = ((referenceY + dy) * width + x) * 4
+                        for channel in 0..<3 {
+                            error += abs(Int(bytes[here + channel]) - Int(reference.bytes[there + channel]))
+                            count += 1
+                        }
+                    }
+                }
+                let mean = Double(error) / Double(count)
+                if mean < best.error { best = (y, mean) }
+            }
+            return best.error < 12 ? CGFloat(best.y) / scale : nil
         }
 
         /// True when the pixel differs from the pixel of the same row in the ground column.

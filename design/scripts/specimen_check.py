@@ -598,6 +598,15 @@ def check_notes(context, base, failures):
     page.wait_for_timeout(1200)
     frame = page.frame_locator(".player-overlay iframe")
     frame.locator(".mv-bar .draft").wait_for()
+    pitches = frame.locator(".page-body").evaluate("""body => {
+        const credits = [...body.querySelectorAll('.hero .role')].slice(0, 2);
+        const notes = [...body.querySelectorAll('.note')].slice(0, 2);
+        notes.forEach((note, i) => { note.querySelector('.text').textContent = ['Horns', 'Oboe'][i]; });
+        const pitch = rows => rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top;
+        return { credits: pitch(credits), notes: pitch(notes) };
+    }""")
+    if abs(pitches["notes"] - pitches["credits"]) > 0.1:
+        failures.append(f"notes: note pitch differs from measured credit pitch: {pitches}")
     boxes = [m.bounding_box() for m in frame.locator(".mv-bar .note-dot, .mv-bar .note-span").all()]
     for i, one in enumerate(boxes):
         for two in boxes[i + 1 :]:

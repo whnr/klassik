@@ -458,7 +458,7 @@ enum Layout {
     static let noteDraftLine: CGFloat = 1
     /// The gap between two notes, as between the credit lines under a work title, and from the last note to the open note or to Add a note here.
     /// css: notes.css .notes | row-gap
-    static let noteGap = Space.s.points
+    static let noteGap = Space.inGroup.points
     /// The inset above and below a note row: two rows make one `noteGap`.
     static var noteRowPadding: CGFloat { noteGap / 2 }
     /// The text of a note, its time, its open field and the buttons of the open note.

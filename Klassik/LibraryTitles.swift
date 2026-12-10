@@ -10,10 +10,10 @@ enum LibraryTitles {
         return Localization.shared.string("\(parts.head), \(qualifier)", in: language)
     }
 
-    /// The main part of the title, without its qualifier. A sheet heading has room for one short line; the
-    /// settings below it name the filter and the sort.
+    /// The name of the row kind. A sheet heading takes one short line at every text size; the settings below it
+    /// name the filter and the sort.
     static func heading(of row: LibraryRowSetup, in language: AppLanguage? = nil) -> String {
-        plan(of: row, in: language).head
+        kindTitle(row.kind, reader(language))
     }
 
     /// Whether the title already says the sort, so that the subtitle does not repeat it.

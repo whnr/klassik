@@ -44,4 +44,24 @@ struct LinkStyleTests {
         #expect(strong.runs.filter { $0.link != nil }.allSatisfy { $0.underlineStyle == .single })
         #expect(String(ListPageSummary.text("3 composers", canReset: false, style: style).characters) == "3 composers.")
     }
+
+    @Test func sectionCountsLinkEachSectionInOrder() throws {
+        let style = LinkStyle(tint: .red, contrast: .standard)
+        let counts = [SectionCount(label: "9 Today", key: "today"), SectionCount(label: "18 All others", key: "all")]
+        let sentence = "27 Composers" + SectionSentence.list(counts) + "; sorted by name"
+        #expect(sentence == "27 Composers: 9 Today, 18 All others; sorted by name")
+        let summary = ListPageSummary.text(sentence, counts: counts, canReset: false, style: style)
+        #expect(String(summary.characters) == sentence + ".")
+        let links = summary.runs.compactMap { run in run.link.map { (String(summary[run.range].characters), $0) } }
+        #expect(links.map(\.0) == ["9 Today", "18 All others"])
+        #expect(links.compactMap { SectionSentence.key(of: $0.1) } == ["today", "all"])
+        #expect(SectionSentence.key(of: try #require(ListPageSummary.reset)) == nil)
+    }
+
+    @Test func aPageOfOneSectionNamesAndLinksNone() {
+        let one = [SectionCount(label: "3 Works", key: "Works")]
+        #expect(SectionSentence.list(one).isEmpty)
+        let summary = SectionSentence.linked("3 results.", counts: one, style: .init(tint: .red, contrast: .standard))
+        #expect(summary.runs.allSatisfy { $0.link == nil })
+    }
 }

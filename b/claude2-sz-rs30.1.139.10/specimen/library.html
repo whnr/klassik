@@ -5,20 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Klassik specimen: Library</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=d8affe73954259fcf8abd7898c7c9eb3113d702e" />
-    <link rel="stylesheet" href="specimen.css?v=d8affe73954259fcf8abd7898c7c9eb3113d702e" />
-    <link rel="stylesheet" href="sheet.css?v=d8affe73954259fcf8abd7898c7c9eb3113d702e" />
-    <link rel="stylesheet" href="filters.css?v=d8affe73954259fcf8abd7898c7c9eb3113d702e" />
-    <link rel="stylesheet" href="library.css?v=d8affe73954259fcf8abd7898c7c9eb3113d702e" />
-    <link rel="stylesheet" href="library-edit.css?v=d8affe73954259fcf8abd7898c7c9eb3113d702e" />
-    <script src="specimen.js?v=d8affe73954259fcf8abd7898c7c9eb3113d702e"></script>
-    <script src="sheet.js?v=d8affe73954259fcf8abd7898c7c9eb3113d702e"></script>
-    <script src="filters.js?v=d8affe73954259fcf8abd7898c7c9eb3113d702e"></script>
-    <link rel="stylesheet" href="sheet-settings.css?v=d8affe73954259fcf8abd7898c7c9eb3113d702e" />
-    <script src="sheet-settings.js?v=d8affe73954259fcf8abd7898c7c9eb3113d702e"></script>
-    <script src="library.js?v=d8affe73954259fcf8abd7898c7c9eb3113d702e"></script>
-    <script src="library-edit.js?v=d8affe73954259fcf8abd7898c7c9eb3113d702e"></script>
-    <script src="library-sync.js?v=d8affe73954259fcf8abd7898c7c9eb3113d702e"></script>
+    <link rel="stylesheet" href="../tokens.css?v=d585fde4d87dee5174721d396c85c55267f6c0a3" />
+    <link rel="stylesheet" href="specimen.css?v=d585fde4d87dee5174721d396c85c55267f6c0a3" />
+    <link rel="stylesheet" href="sheet.css?v=d585fde4d87dee5174721d396c85c55267f6c0a3" />
+    <link rel="stylesheet" href="filters.css?v=d585fde4d87dee5174721d396c85c55267f6c0a3" />
+    <link rel="stylesheet" href="library.css?v=d585fde4d87dee5174721d396c85c55267f6c0a3" />
+    <link rel="stylesheet" href="library-edit.css?v=d585fde4d87dee5174721d396c85c55267f6c0a3" />
+    <script src="specimen.js?v=d585fde4d87dee5174721d396c85c55267f6c0a3"></script>
+    <script src="sheet.js?v=d585fde4d87dee5174721d396c85c55267f6c0a3"></script>
+    <script src="filters.js?v=d585fde4d87dee5174721d396c85c55267f6c0a3"></script>
+    <link rel="stylesheet" href="sheet-settings.css?v=d585fde4d87dee5174721d396c85c55267f6c0a3" />
+    <script src="sheet-settings.js?v=d585fde4d87dee5174721d396c85c55267f6c0a3"></script>
+    <script src="library.js?v=d585fde4d87dee5174721d396c85c55267f6c0a3"></script>
+    <script src="library-edit.js?v=d585fde4d87dee5174721d396c85c55267f6c0a3"></script>
+    <script src="library-sync.js?v=d585fde4d87dee5174721d396c85c55267f6c0a3"></script>
   </head>
   <body>
     <!--
@@ -36,14 +36,15 @@
   - The rows stay for the browser session, except with ?rows=. The Reset rows control of the specimen bar clears them.
   The pull to refresh:
   - A pull from the top of the tab starts the full sync. The system refresh control turns above the large title; the look and the threshold are those of iOS.
-  - One footnote line under the large title, above the first row, names the step that runs: Syncing… with the tracks read so far, Applying the classical rules…, Saving the library on this iPhone…
+  - One footnote line, centered under the control and above the large title, names the step that runs: Syncing… with the tracks read so far, Applying the classical rules…, Saving the library on this iPhone…
   - The server tells no total, so the count only counts up. The line shows no bar and no percentage.
-  - The pull ends when the library is saved. The line then says Synced just now. and, on a second line, which passes go on in the background: covers, people from Wikidata, works from MusicBrainz. It names only the passes that have work to do, joined in the list format of the app language. The line stays 5 seconds, then closes.
+  - The pull ends when the library is saved. The control closes. The line stays and says Synced just now. with a second line for the background sync: In the background: loading covers…, then looking up people on Wikidata…, then looking up works on MusicBrainz… It names the pass that runs. The line closes when the last pass ends. A pass with no work is skipped.
+  - The specimen shows no live counts. The line names the pass and gives no number. Live counts stay with the live sync status (sz-rs30.1.118).
   - A failed sync shows Sync failed: and the system's text of the error, then that the library on this iPhone stays as it was. That line stays until the next sync. Server trouble stays one quiet line here, never an alert.
-  - Only a pull shows the line. A sync that starts on its own (at launch, on return to the app) stays quiet. A pull during such a sync shows its steps and starts no second one.
-  - The live status of the background passes (covers, people, works, with their counts) is not part of this line.
+  - Only a pull shows the line. A sync that starts on its own (at launch, on return to the app) stays quiet. A pull during such a sync shows its steps and starts no second one. A pull during the background passes starts a new sync.
+  - The line is text that wraps. At the AX sizes it takes as many lines as it needs, centered, and the large title moves down.
   - VoiceOver reads the finished and the failed line. A three-finger swipe down starts the sync, as in every iOS list.
-  - ?sync=pull, tracks, rules, saving, done or failed opens a review state; ?lang=de shows the German line. The specimen bar has Pull, Pull with a failure, the state and the language.
+  - ?sync=pull, tracks, rules, saving, covers, people, works or failed opens a review state; ?lang=de shows the German line; ?size=AX5 shows it at the largest size. The specimen bar has Pull, Pull with a failure, the state and the language.
 -->
     <script>
       K.start(async () => {
@@ -67,9 +68,8 @@
         );
         const all = K.params.get("rows") === "all";
         const host = el("div");
-        const head = el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Library"));
         scroll.append(
-          head,
+          el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Library")),
           host,
           el(
             "p",
@@ -116,7 +116,7 @@
           });
         }
         if (startEdit) openEdit(startEdit === "row" ? "row" : null);
-        LibrarySync.mount(scroll, head);
+        LibrarySync.mount(scroll);
         // Specimen only: a reset for the rows.
         document.querySelector(".specimen-bar")?.append(
           el(

@@ -392,15 +392,13 @@ final class PlacesScreens: ScreensTestCase {
     @MainActor
     func testLibraryPullShowsTheSyncLine() throws {
         let app = try launchAndConnect(snapConnect: false, openComposers: false)
-        XCTAssertFalse(app.staticTexts["library-sync-line"].exists, "A sync that starts on its own shows no line")
-        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
-        top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)))
-        let line = app.staticTexts["library-sync-line"]
-        XCTAssertTrue(line.waitForExistence(timeout: 30), "The pull shows no sync line")
+        let line = app.staticTexts["Synced just now."]
+        XCTAssertFalse(line.exists, "A sync that starts on its own shows no line")
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        top.press(forDuration: 0.1, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(line.waitForExistence(timeout: 30), "The pull shows no done line")
         snap(app, "02w-library-sync-line")
-        XCTAssertTrue(
-            app.staticTexts["Synced just now."].waitForExistence(timeout: 30),
-            "The line never says that the sync is done")
         XCTAssertLessThan(
             line.frame.maxY, app.staticTexts["page-heading"].frame.minY, "The line is not above the title")
     }

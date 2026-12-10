@@ -123,7 +123,6 @@ struct PullSyncLine: View {
             .listRowInsets(Layout.edges(side: .standard, timeline: false))
             // VoiceOver reads the done and the failed line, not each count.
             .accessibilityHidden(phase == .syncing)
-            .accessibilityIdentifier("library-sync-line")
             .transition(.opacity)
         }
     }

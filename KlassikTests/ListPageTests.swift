@@ -312,6 +312,34 @@ struct ListPageTests {
         #expect(one.resultsCount == "1\u{00A0}performer")
     }
 
+    @Test func peopleFindReadsTheFactsOfARichLineAndTheNameOfACompactLineOrFace() {
+        let listener = ListPage.Listener(people: ["Bert Test": .init(years: "born 1970")])
+        func names(_ text: String, _ form: ListPageForm) -> [String] {
+            ListPage(
+                index: performerIndex, listener: listener, visit: .init(kind: .performers, findText: text, form: form),
+                date: date
+            ).sections.flatMap(\.lines).map(\.name)
+        }
+        #expect(names("piano", .rich) == ["Anna Probe"])
+        #expect(names("1970", .rich) == ["Bert Test"])
+        #expect(names("piano", .compact).isEmpty)
+        #expect(names("piano", .grid).isEmpty)
+        #expect(names("bert", .compact) == ["Bert Test"])
+        #expect(names("bert", .grid) == ["Bert Test"])
+        // The count of a line never matches.
+        #expect(names("recordings", .rich).isEmpty)
+    }
+
+    @Test func theFilterSheetCountsTheRowsThatFindKeeps() {
+        let rich = ListPage(
+            index: performerIndex, listener: .init(), visit: .init(kind: .performers, findText: "piano"), date: date)
+        #expect(rich.findRows.count == 1)
+        let compact = ListPage(
+            index: performerIndex, listener: .init(),
+            visit: .init(kind: .performers, findText: "piano", form: .compact), date: date)
+        #expect(compact.findRows.isEmpty)
+    }
+
     @Test func theIndexRoleMapGivesTheRolesOfEachPerformerLine() throws {
         let map = WorkIndex.taggedRoles(in: performerIndex.composers)
         #expect(
@@ -480,9 +508,14 @@ struct ListPageTests {
             ])
     }
 
-    @Test func albumFindMatchesTitlesAndConditionsNarrowTheAlbums() {
+    @Test func albumFindMatchesTitleAndFactsAndConditionsNarrowTheAlbums() {
         #expect(albums(.init(kind: .albums, findText: "noct")) == ["Nocturnes"])
-        #expect(albums(.init(kind: .albums, findText: "Pires")).isEmpty)
+        // A cover cell and a rich line both show the lead performer and the year.
+        for form in ListPageKind.albums.forms {
+            #expect(albums(.init(kind: .albums, findText: "Pires", form: form)) == ["Nocturnes"])
+            #expect(albums(.init(kind: .albums, findText: "1990", form: form)) == ["Cello Suites"])
+        }
+        #expect(albums(.init(kind: .albums, findText: "Label")).isEmpty)
         let one = ListPage(
             index: albumIndex, listener: .init(), visit: .init(kind: .albums, findText: "noct"), date: date)
         #expect(one.sentence == "1\u{00A0}Album; sorted by date added")
@@ -616,9 +649,14 @@ struct ListPageTests {
         #expect(page.sentence == "6\u{00A0}Recordings; sorted by work")
     }
 
-    @Test func recordingFindMatchesTitlesAndConditionsNarrowTheRecordings() {
+    @Test func recordingFindMatchesTitleAndFactsAndConditionsNarrowTheRecordings() {
         #expect(recordings(.init(kind: .recordings, findText: "noct")) == ["Nocturnes"])
-        #expect(recordings(.init(kind: .recordings, findText: "Pires")).isEmpty)
+        for form in ListPageKind.recordings.forms {
+            #expect(recordings(.init(kind: .recordings, findText: "Pires", form: form)) == ["Nocturnes"])
+            #expect(
+                recordings(.init(kind: .recordings, findText: "chopin", form: form)) == ["Ballade No. 1", "Nocturnes"])
+        }
+        #expect(recordings(.init(kind: .recordings, findText: "Track")).isEmpty)
         let one = ListPage(
             index: recordingIndex, listener: .init(), visit: .init(kind: .recordings, findText: "noct"), date: date)
         #expect(one.sentence == "1\u{00A0}Recording; sorted by last heard")

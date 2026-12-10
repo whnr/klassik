@@ -15,7 +15,7 @@ struct ListPageFrame: View {
             HStack(spacing: Layout.searchRowGap) {
                 SearchField(
                     text: $visit.findText, focused: $focused,
-                    prompt: [.albums, .recordings].contains(page.kind) ? "Find by title" : "Find by name",
+                    prompt: "Find",
                     identifier: "list-find")
                 FiltersButton(conditions: showsFilters ? 0 : visit.conditions.count, isOpen: showsFilters) {
                     focused = false
@@ -95,8 +95,7 @@ struct ListPageFrame: View {
 
     private func emptyMessage(_ empty: ListPage.Empty) -> LocalizedStringKey {
         switch (empty, page.kind) {
-        case (.matches, .albums), (.matches, .recordings): "Change the title or filters."
-        case (.matches, _): "Change the name or filters."
+        case (.matches, _): "Change the find text or filters."
         case (.library, .performers): "Performers in your library appear here."
         case (.library, .albums): "Albums in your library appear here."
         case (.library, .recordings): "Recordings in your library appear here."
@@ -106,12 +105,7 @@ struct ListPageFrame: View {
 
     /// Picker counts follow find text but leave the current conditions for the picker to apply. Each item is one
     /// row, as the page counts them.
-    private var pool: Search.Pool {
-        let tokens = Search.words(of: visit.findText)
-        let items = ListPage.items(of: page.kind, in: model.library.index)
-            .filter { Search.matches(tokens, Search.words(of: $0.name)) }
-        return model.library.searchFilters.pool(rows: items.map(\.recordings))
-    }
+    private var pool: Search.Pool { model.library.searchFilters.pool(rows: page.findRows) }
 }
 
 /// The sentence under the find row. With conditions it ends with the link "reset filters".

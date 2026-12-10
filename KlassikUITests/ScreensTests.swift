@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 // Each area is one class, and each test starts from a reset app and keeps a few screenshots. So a UI change can
@@ -330,6 +331,13 @@ final class PlacesScreens: ScreensTestCase {
         ] {
             let app = try launchAndConnect(
                 openComposers: false, arguments: ["-UIPreferredContentSizeCategoryName", size])
+            // The lazy list removes the Daily pick after scrolling to the cards at larger sizes.
+            let pick = app.descendants(matching: .any)["library-pick-text"]
+            XCTAssertTrue(pick.waitUntilExists(timeout: 10), "The Library has no Daily pick sentence")
+            let sentence = (pick.value as? String) ?? pick.label
+            XCTAssertFalse(
+                sentence.contains("l\u{00AD}ssohn"),
+                "\(size): \(sentence.unicodeScalars.map { $0.isASCII ? String($0) : "<\($0.value)>" }.joined())")
             let first = app.descendants(matching: .any).matching(identifier: "library-card").firstMatch
             XCTAssertTrue(first.waitUntilExists(timeout: 10))
             let top = reveal(first, in: app).frame.minY
@@ -352,12 +360,6 @@ final class PlacesScreens: ScreensTestCase {
             XCTAssertGreaterThan(next.maxX, screen.maxX, "\(size): the next card shows whole")
             XCTAssertGreaterThanOrEqual(
                 screen.maxX - next.minX, next.width * 0.6 - 1, "\(size): the next card shows less than 0.6")
-            // The Today sentence marks no break after "Mendel": that is no syllable of the name.
-            let pick = app.descendants(matching: .any)["library-pick-text"]
-            let sentence = (pick.value as? String) ?? pick.label
-            XCTAssertFalse(
-                sentence.contains("l\u{00AD}ssohn"),
-                "\(size): \(sentence.unicodeScalars.map { $0.isASCII ? String($0) : "<\($0.value)>" }.joined())")
             if across == 2 { snap(app, "02u-library-strips-ax1") } else { snap(app, "02v-library-strips-ax3") }
             app.terminate()
         }
@@ -438,6 +440,12 @@ final class PlacesScreens: ScreensTestCase {
         let sheet = app.otherElements["edit-sheet"]
         XCTAssertTrue(sheet.staticTexts["Composers"].exists, "The row settings head is not the main part")
         XCTAssertFalse(sheet.staticTexts["Composers, Johann Sebastian Bach"].exists, "The head names the filter")
+        // The head is one line: less than two lines of its type style.
+        let head = app.staticTexts["edit-heading"]
+        XCTAssertEqual(head.label, "Composers")
+        XCTAssertLessThan(
+            head.frame.height, UIFont.preferredFont(forTextStyle: .headline).lineHeight * 1.5,
+            "The row settings head wraps")
         snap(app, "02x-library-row-filtered-head")
         app.buttons["edit-field-filter"].tap()
         let used = app.buttons.matching(identifier: "filter-term")
@@ -779,7 +787,12 @@ final class PlacesScreens: ScreensTestCase {
         }
         XCTAssertTrue(popped, "Three edge swipes did not leave the Chopin page")
         let swipe = backSlideNumber(app)
-        swipeBack(app, to: "Felix Mendelssohn")
+        // A slow drag gives the probe multiple finger positions before the settling animation begins.
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        edge.press(
+            forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)),
+            withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
         XCTAssertTrue(tab(app, "Library").isSelected)
         expectSlide(app, after: swipe, following: true)
         snap(app, "02zd-swipe-through-the-stack")
@@ -2153,9 +2166,29 @@ final class PlaybackScreens: ScreensTestCase {
         openPlayer(app)
         let overlay = app.descendants(matching: .any)["player-overlay"].firstMatch
         let position = overlay.sliders["position"].firstMatch
-        XCTAssertTrue(eventually(timeout: 12) { position.exists && position.isHittable })
-        // The fixture page is short, so its end is the follow target. The top puts the hero above the playing row.
-        let rowY = { position.exists ? position.frame.midY : CGFloat.infinity }
+        let appWidth = app.frame.width
+        let appHeight = app.frame.height
+        // Opening the overlay shows its hero for eight seconds. A downward drag there only bounces at the top.
+        XCTAssertTrue(
+            eventually(timeout: 20) {
+                position.exists && position.frame.maxY < appHeight * 0.6
+            }, "The player did not first follow the playing row")
+        XCTAssertTrue(waitUntilStill(position), "The initial follow did not settle")
+        // Screen reads avoid accessibility queries that can wait beyond the whole quiet spell.
+        let bar = position.frame
+        let sample = { (name: String) -> ScreenPixels? in
+            let screenshot = XCUIScreen.main.screenshot()
+            let attachment = XCTAttachment(screenshot: screenshot)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            self.add(attachment)
+            return ScreenPixels(screenshot, width: appWidth)
+        }
+        let reference = try XCTUnwrap(sample("follow-reference"))
+        let band = CGRect(x: bar.minX + bar.width * 0.1, y: bar.midY - 12, width: bar.width * 0.8, height: 24)
+        let rowY = { () -> CGFloat? in
+            sample("follow-sample")?.matchingY(of: band, in: reference)
+        }
         // Short slow drags below the hero touch the page without the pull that closes the player, as a system
         // sheet closes. A drag that starts in the hero moves the player instead.
         let row = overlay.descendants(matching: .any)["movement"].firstMatch
@@ -2164,14 +2197,23 @@ final class PlaybackScreens: ScreensTestCase {
         let to = from.withOffset(CGVector(dx: 0, dy: 0.1 * app.frame.height))
         for _ in 0..<2 { from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2) }
         let still = Date()
-        XCTAssertFalse(
-            app.buttons["player-handle"].waitUntilGone(timeout: 1), "A short drag at the top closed the player")
-        let low = rowY()
-        XCTAssertTrue(
-            eventually(timeout: 15) { rowY() < low - 40 },
-            "The player did not return after eight quiet seconds: row at \(rowY()), was \(low)")
-        XCTAssertGreaterThan(
-            Date().timeIntervalSince(still), 7, "The player followed before eight quiet seconds")
+        let low = try XCTUnwrap(rowY(), "Cannot locate the position bar after scrolling")
+        XCTAssertGreaterThan(low - band.minY, 40, "The drag did not scroll the page away from the playing row")
+        var returnedAt: TimeInterval?
+        let deadline = still.addingTimeInterval(15)
+        while Date() < deadline {
+            let sampledAt = Date().timeIntervalSince(still)
+            if let y = rowY(), y < low - 40 {
+                returnedAt = sampledAt
+                break
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertNotNil(returnedAt, "The player never returned after its quiet spell")
+        if let returnedAt {
+            XCTAssertGreaterThan(returnedAt, 7, "The player followed before eight quiet seconds")
+        }
+        XCTAssertTrue(app.buttons["player-handle"].exists, "A short drag at the top closed the player")
         snap(app, "05d-player-follow")
     }
 
@@ -2708,6 +2750,12 @@ final class PlaybackScreens: ScreensTestCase {
     func testListeningNote() throws {
         let app = try launchAndConnect()
         openRecording(app)
+        let credits = app.descendants(matching: .any)["hero-roles"].firstMatch
+        XCTAssertTrue(credits.waitUntilExists(timeout: 10), "No credit lines to measure")
+        let creditRows = credits.staticTexts.allElementsBoundByIndex.map(\.frame).sorted { $0.minY < $1.minY }
+        XCTAssertGreaterThanOrEqual(creditRows.count, 2, "Two credit lines are needed to measure their pitch")
+        guard creditRows.count >= 2 else { return }
+        let creditPitch = creditRows[1].minY - creditRows[0].minY
         playPaused(app)
         openPlayer(app)
         let add = reveal(app.buttons["add-note"], in: app)
@@ -2731,10 +2779,19 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertGreaterThan(field.frame.minY, position.frame.maxY, "The note field is not in the playing row")
         XCTAssertTrue(app.keyboards.firstMatch.waitUntilExists(timeout: 10), "Add a note here opened no keyboard")
         expectButtonsAboveKeyboard(app)
+        // The empty note has the layout of a note with text: the first character moves nothing.
+        let drafted = app.staticTexts["note-draft-time"]
+        let save = app.buttons["save-note"]
+        let emptyGap = save.frame.minY - drafted.frame.minY
         // The field takes focus by itself; the tap makes the walk independent of keyboard timing.
         field.tap()
         dismissKeyboardTip(app)
-        field.typeText("Theme in the violins")
+        field.typeText("T")
+        XCTAssertTrue(waitUntilStill(save), "The note kept moving: \(save.frame)")
+        XCTAssertEqual(
+            save.frame.minY - drafted.frame.minY, emptyGap, accuracy: 1, "The first character moved the note")
+        XCTAssertEqual(field.frame.minY, drafted.frame.minY, accuracy: 2, "The time is not in the line of the field")
+        field.typeText("heme in the violins")
         snap(app, "41-note-writing")
 
         // The note stays open while the listener scrubs to find the end.
@@ -2780,16 +2837,19 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(waitUntilStill(position), "The position bar kept moving: \(position.frame)")
         // The quiet-spell return must be over before any lane tap.
         guard awaitQuietSpellReturn(app, bar: position) else { return }
-        // The notes are list rows: the ones under the keyboard are not on the screen until it closes.
+        // The notes are list rows: the ones under the keyboard or below the screen are not drawn. The scroll stays
+        // put, because the lane taps below use the place of the bar. Two notes show the gap.
         XCTAssertTrue(
-            eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 3 },
+            eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count >= 2 },
             "The page shows \(app.buttons.matching(identifier: "note-text").count) of 3 notes")
-        // Two notes stand one note gap apart, the gap under the title of the work.
+        // The short notes have the measured pitch of the credit lines, independent of the note layout constant.
         let texts = app.buttons.matching(identifier: "note-text").allElementsBoundByIndex.map(\.frame)
             .sorted { $0.minY < $1.minY }
         for (upper, lower) in zip(texts, texts.dropFirst()) {
+            XCTAssertLessThan(upper.height, creditPitch, "The pitch check needs a single-line note")
             XCTAssertEqual(
-                lower.minY - upper.maxY, Layout.noteGap, accuracy: 1, "Two notes are not one note gap apart")
+                lower.minY - upper.minY, creditPitch, accuracy: 1,
+                "Single-line notes do not have the measured credit-line pitch")
         }
         // Each lane above the first adds the pitch of one lane (Layout.noteDotTop).
         let pitch: CGFloat = 9
@@ -4893,10 +4953,15 @@ class ScreensTestCase: XCTestCase {
 
         @MainActor
         init?(_ app: XCUIApplication) {
-            guard let image = app.screenshot().image.cgImage, app.frame.width > 0 else { return nil }
+            self.init(app.screenshot(), width: app.frame.width)
+        }
+
+        @MainActor
+        init?(_ screenshot: XCUIScreenshot, width appWidth: CGFloat) {
+            guard let image = screenshot.image.cgImage, appWidth > 0 else { return nil }
             width = image.width
             height = image.height
-            scale = CGFloat(width) / app.frame.width
+            scale = CGFloat(width) / appWidth
             bytes = [UInt8](repeating: 0, count: width * height * 4)
             let (pixelWidth, pixelHeight) = (image.width, image.height)
             let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
@@ -4910,6 +4975,33 @@ class ScreensTestCase: XCTestCase {
                 return true
             }
             guard drawn else { return nil }
+        }
+
+        /// Find a paused bar's horizontal band after vertical scrolling, without querying the accessibility tree.
+        func matchingY(of band: CGRect, in reference: ScreenPixels) -> CGFloat? {
+            guard width == reference.width, height == reference.height else { return nil }
+            let xs = pixels(band.minX...band.maxX).clamped(to: 0..<width)
+            let offsets = pixels(0...band.height)
+            let referenceY = Int((band.minY * scale).rounded())
+            guard !xs.isEmpty, referenceY >= 0, referenceY + offsets.count < height else { return nil }
+            var best = (y: 0, error: Double.infinity)
+            for y in stride(from: Int(100 * scale), to: height - offsets.count, by: max(1, Int(scale))) {
+                var error = 0
+                var count = 0
+                for dy in stride(from: 0, to: offsets.count, by: max(1, Int(3 * scale))) {
+                    for x in stride(from: xs.lowerBound, to: xs.upperBound, by: max(1, Int(8 * scale))) {
+                        let here = ((y + dy) * width + x) * 4
+                        let there = ((referenceY + dy) * width + x) * 4
+                        for channel in 0..<3 {
+                            error += abs(Int(bytes[here + channel]) - Int(reference.bytes[there + channel]))
+                            count += 1
+                        }
+                    }
+                }
+                let mean = Double(error) / Double(count)
+                if mean < best.error { best = (y, mean) }
+            }
+            return best.error < 12 ? CGFloat(best.y) / scale : nil
         }
 
         /// True when the pixel differs from the pixel of the same row in the ground column.

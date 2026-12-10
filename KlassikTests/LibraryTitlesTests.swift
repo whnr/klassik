@@ -71,17 +71,17 @@ struct LibraryTitlesTests {
         #expect(title(row(.saved), .german) == "Gespeicherte Suche")
     }
 
-    /// The settings sheet of a row names only the main part of its title. The rows of the sheet name the filter.
-    @Test func theSettingsHeadingLeavesOutTheQualifier() {
+    /// The settings sheet of a row names only its kind. The rows of the sheet name the filter and the sort.
+    @Test func theSettingsHeadingIsTheNameOfTheKind() {
         func heading(_ row: LibraryRowSetup, _ language: AppLanguage) -> String {
             LibraryTitles.heading(of: row, in: language)
         }
-        #expect(heading(row(.composers, sort: .best, [[chopin]]), .english) == "Best known composers")
-        #expect(heading(row(.composers, sort: .best, [[chopin]]), .german) == "Bekannteste Komponisten")
+        #expect(heading(row(.composers, sort: .best, [[chopin]]), .english) == "Composers")
+        #expect(heading(row(.composers, sort: .best, [[chopin]]), .german) == "Komponisten")
         #expect(heading(row(.composers, [[chopin, strauss], [song]]), .english) == "Composers")
         #expect(heading(row(.added, sort: .az), .english) == "Recently added")
         #expect(heading(row(.saved, [[chopin, strauss], [song]]), .english) == "Saved search")
-        #expect(heading(row(.recordings, sort: .newest), .english) == "Newest recordings")
+        #expect(heading(row(.recordings, sort: .newest), .english) == "Recordings")
     }
 
     @Test func titlesCarryNoCountAndNoUnresolvedFormat() {

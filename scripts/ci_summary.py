@@ -376,6 +376,16 @@ def collect(client, run_id):
         try:
             if job["conclusion"] is None:
                 raise RuntimeError(f"Job {job['name']} is not complete")
+            if job["conclusion"] == "cancelled" and job.get("steps") == [] and job.get("check_run_url"):
+                check = job["check_run_url"].rsplit("/", 1)[1]
+                annotations = client.pages(f"check-runs/{check}/annotations?per_page=100", None)
+                if any(
+                    "The job was not acquired by Runner of type hosted even after multiple attempts"
+                    in annotation["message"]
+                    for annotation in annotations
+                ):
+                    # GitHub creates no log when the hosted runner never acquires the job.
+                    raise RuntimeError("no Mac runner, GitHub cancelled the job")
             log = "" if job["conclusion"] == "skipped" else client.log(job["id"])
             if job["conclusion"] != "skipped" and not log.strip():
                 # An empty log would otherwise count as zero warnings.

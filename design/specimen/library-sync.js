@@ -1,8 +1,9 @@
-// The pull to refresh of the Library tab. The system refresh control turns above the large title, and one status line
-// under the title names each step of the full sync while it runs. The pull ends when the library is saved; the line
-// then says what runs on in the background.
-// LibrarySync.mount(scroll, head) adds both parts to the page. `?sync=` opens a review state: pull, tracks, rules,
-// saving, done or failed. `?lang=de` shows the German texts of the line.
+// The pull to refresh of the Library tab. The system refresh control turns above the large title, and one status line,
+// centered under the control and above the title, names each step of the full sync while it runs. The pull ends when
+// the library is saved; the line then goes on with the background passes that run, one at a time, and closes when
+// the last one ends.
+// LibrarySync.mount(scroll) adds both parts to the top of the page. `?sync=` opens a review state: pull, tracks,
+// rules, saving, covers, people, works or failed. `?lang=de` shows the German texts of the line.
 
 (() => {
   const { el } = K;
@@ -14,10 +15,10 @@
       rules: "Applying the classical rules…",
       saving: "Saving the library on this iPhone…",
       done: "Synced just now.",
-      // The app joins the names of the passes with its list format, so English adds the serial comma.
-      later: (names) => `In the background: ${names}.`,
-      // Specimen only: all three passes have work to do.
-      passes: ["covers", "people from Wikidata", "works from MusicBrainz"],
+      // The passes of the background sync, in the order they run. The line names the running pass and shows no count.
+      covers: "In the background: loading covers…",
+      people: "In the background: looking up people on Wikidata…",
+      works: "In the background: looking up works on MusicBrainz…",
       failed: (error) => `Sync failed: ${error}`,
       kept: "The library on this iPhone stays as it was.",
     },
@@ -26,8 +27,9 @@
       rules: "Wende die Klassik-Regeln an …",
       saving: "Speichere die Bibliothek auf diesem iPhone …",
       done: "Gerade synchronisiert.",
-      later: (names) => `Im Hintergrund: ${names}.`,
-      passes: ["Cover", "Personen aus Wikidata", "Werke aus MusicBrainz"],
+      covers: "Im Hintergrund: lade Cover …",
+      people: "Im Hintergrund: suche Personen bei Wikidata …",
+      works: "Im Hintergrund: suche Werke bei MusicBrainz …",
       failed: (error) => `Synchronisierung fehlgeschlagen: ${error}`,
       kept: "Die Bibliothek auf diesem iPhone bleibt, wie sie war.",
     },
@@ -48,8 +50,11 @@
   const THRESHOLD = 80;
   // The height of the control while the sync runs. iOS sets it.
   const HOLD = 56;
-  // The finished line stays this long, then closes.
-  const DONE_FOR = 5000;
+  // Specimen only: each background pass takes this long. The app shows a pass as long as it runs, and the last
+  // pass closes the line when it ends. The specimen has no live counts, so the line names the pass only.
+  const PASS_FOR = 1800;
+  const PASSES = ["covers", "people", "works"];
+  const SYNC = ["tracks", "rules", "saving"];
 
   function spinner() {
     const ns = "http://www.w3.org/2000/svg";
@@ -68,17 +73,17 @@
     return svg;
   }
 
-  function mount(scroll, head) {
+  function mount(scroll) {
     const lang = K.params.get("lang") === "de" ? "de" : "en";
     const t = TEXT[lang];
     const number = (n) => n.toLocaleString(lang);
-    const list = (names) => new Intl.ListFormat(lang, { type: "conjunction" }).format(names);
 
-    const control = el("div", { class: "lib-refresh" }, spinner());
-    // VoiceOver reads the finished and the failed line when they come; it does not read each count.
-    const line = el("p", { class: "lib-sync t-footnote", role: "status" });
+    // The control opens as far as the page is pulled. The line stands under it, centered, above the large title.
+    const spin = el("div", { class: "lib-spin" }, spinner());
+    // VoiceOver reads the first line of each step, the finished line and the failed line; it does not read each count.
+    const line = el("p", { class: "lib-sync t-footnote", role: "status", lang });
+    const control = el("div", { class: "lib-refresh" }, spin, line);
     scroll.prepend(control);
-    head.after(line);
 
     let step = "idle";
     let timer = 0;
@@ -88,9 +93,9 @@
 
     // Shows the pull as a share of the threshold: the bars come one by one.
     function pull(distance) {
-      control.style.setProperty("--pull", `${distance}px`);
+      spin.style.setProperty("--pull", `${distance}px`);
       const shown = Math.min(BARS, Math.floor((distance / THRESHOLD) * BARS));
-      control.querySelectorAll("rect").forEach((bar, i) => {
+      spin.querySelectorAll("rect").forEach((bar, i) => {
         bar.classList.toggle("on", i < shown);
       });
     }
@@ -98,9 +103,8 @@
     function show(next, value) {
       step = next;
       clearTimeout(closing);
-      control.classList.toggle("turning", ["tracks", "rules", "saving"].includes(next));
-      control.classList.toggle("held", ["tracks", "rules", "saving"].includes(next));
-      if (control.classList.contains("held")) pull(HOLD);
+      spin.classList.toggle("turning", SYNC.includes(next));
+      if (SYNC.includes(next)) pull(HOLD);
       else if (next !== "pull") pull(0);
       const lines = {
         idle: [],
@@ -108,7 +112,9 @@
         tracks: [t.tracks(number(value ?? 0))],
         rules: [t.rules],
         saving: [t.saving],
-        done: [t.done, t.later(list(t.passes))],
+        covers: [t.done, t.covers],
+        people: [t.done, t.people],
+        works: [t.done, t.works],
         failed: [t.failed(ERROR[lang]), t.kept],
       }[next];
       line.replaceChildren(...lines.map((text) => el("span", {}, text)));
@@ -117,7 +123,7 @@
 
     // A pull runs the whole sync. Specimen only: the steps take made-up times.
     function run({ fails = false } = {}) {
-      if (["tracks", "rules", "saving"].includes(step)) return;
+      if (busy()) return;
       clearTimeout(timer);
       let received = 0;
       show("tracks", received);
@@ -131,16 +137,20 @@
         show("rules");
         timer = setTimeout(() => {
           show("saving");
-          timer = setTimeout(() => {
-            show("done");
-            closing = setTimeout(close, DONE_FOR);
-          }, 600);
+          timer = setTimeout(() => background(0), 600);
         }, 700);
       };
       timer = setTimeout(count, 90);
     }
 
-    // The finished line closes on its own, with the in-place fade. A failed line stays until the next sync.
+    // The pull has ended. The line goes on with each background pass, then closes. A new pull ends it at once.
+    function background(i) {
+      if (i === PASSES.length) return close();
+      show(PASSES[i]);
+      closing = setTimeout(() => background(i + 1), PASS_FOR);
+    }
+
+    // The line closes on its own, with the in-place fade, when the last pass ends. A failed line stays until the next sync.
     function close() {
       line.classList.add("closing");
       setTimeout(() => {
@@ -155,12 +165,13 @@
     let start = null;
     let distance = 0;
     let vertical = false;
+    const busy = () => SYNC.includes(step);
     const begin = (x, y) => {
-      if (scroll.scrollTop > 0 || ["tracks", "rules", "saving"].includes(step)) return;
+      if (scroll.scrollTop > 0 || busy()) return;
       start = { x, y };
       distance = 0;
       vertical = false;
-      control.classList.add("dragging");
+      spin.classList.add("dragging");
     };
     const move = (x, y, event) => {
       if (start === null) return;
@@ -170,7 +181,7 @@
         if (dx === 0 && dy === 0) return;
         if (Math.abs(dx) >= Math.abs(dy)) {
           start = null;
-          control.classList.remove("dragging");
+          spin.classList.remove("dragging");
           return;
         }
         vertical = true;
@@ -186,7 +197,7 @@
     const end = () => {
       if (start === null) return;
       start = null;
-      control.classList.remove("dragging");
+      spin.classList.remove("dragging");
       // A pull opens no card that it started on.
       if (distance > 4) scroll.addEventListener("click", (e) => e.preventDefault(), { capture: true, once: true });
       if (distance >= THRESHOLD) run({ fails: failNext });
@@ -206,7 +217,7 @@
     const state = K.params.get("sync");
     if (state === "pull") pull(THRESHOLD * 0.6);
     else if (state === "tracks") show("tracks", 6500);
-    else if (["rules", "saving", "done", "failed"].includes(state)) show(state);
+    else if (["rules", "saving", "covers", "people", "works", "failed"].includes(state)) show(state);
     else show("idle");
 
     const bar = document.querySelector(".specimen-bar");
@@ -242,7 +253,7 @@
               rows: K.params.get("rows"),
             })),
         },
-        ...["idle", "pull", "tracks", "rules", "saving", "done", "failed"].map((value) =>
+        ...["idle", "pull", "tracks", "rules", "saving", "covers", "people", "works", "failed"].map((value) =>
           el("option", { value, selected: (state || "idle") === value }, value),
         ),
       ),
@@ -262,7 +273,13 @@
       ),
     );
 
-    const api = { run, step: () => step, text: () => line.textContent, height: () => control.offsetHeight };
+    const api = {
+      run,
+      step: () => step,
+      text: () => line.textContent,
+      height: () => spin.offsetHeight,
+      top: () => control.getBoundingClientRect().top,
+    };
     window.LibrarySync.live = api;
     return api;
   }

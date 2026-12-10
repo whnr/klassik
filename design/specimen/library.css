@@ -183,31 +183,34 @@ div.lib-face {
 /* The system refresh control over the large title: it opens as far as the page is pulled, holds while the sync runs
    and closes when the library is saved. Its size, bars and turn are iOS chrome. */
 .lib-refresh {
+  text-align: center;
+}
+.lib-spin {
   display: grid;
   height: var(--pull, 0px);
   overflow: hidden;
   place-items: center;
   transition: height var(--motion-transition-glide-duration) var(--motion-transition-glide-easing);
 }
-.lib-refresh.dragging {
+.lib-spin.dragging {
   transition: none;
 }
-.lib-refresh svg {
+.lib-spin svg {
   color: var(--color-text-secondary);
   height: 26px;
   width: 26px;
 }
-.lib-refresh rect {
+.lib-spin rect {
   fill: currentColor;
   opacity: 0;
 }
-.lib-refresh rect.on {
+.lib-spin rect.on {
   opacity: 0.55;
 }
-.lib-refresh.turning rect {
+.lib-spin.turning rect {
   opacity: var(--trail);
 }
-.lib-refresh.turning svg {
+.lib-spin.turning svg {
   animation: lib-turn 0.8s steps(8) infinite;
 }
 @keyframes lib-turn {
@@ -216,10 +219,13 @@ div.lib-face {
   }
 }
 
-/* The sync line under the large title: one step at a time, quiet, above the first row. It never truncates. */
+/* The sync line under the control, centered above the large title: one step at a time, quiet. It never truncates and
+   wraps at the largest text sizes. */
 .lib-sync {
   color: var(--color-text-secondary);
+  hyphens: auto;
   margin: 0;
+  overflow-wrap: anywhere;
   padding: 0 var(--pad-right) 0 var(--pad-left);
   transition: opacity var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
 }

@@ -43,7 +43,10 @@ def apps(claims):
 
 
 try:
-    print(f"ok   team key authenticates; apps with bundle ID de.whnr.klassik: {len(apps({'iss': issuer.strip()}))}")
+    print(
+        "ok   team key authenticates; apps returned by bundle ID filter de.whnr.klassik: "
+        f"{len(apps({'iss': issuer.strip()}))}"
+    )
 except urllib.error.HTTPError as error:
     print(f"FAIL App Store Connect answered HTTP {error.code} for a team key token: {error.read().decode()[:300]}")
     # An individual key signs without an issuer; Xcode export needs a team key.

@@ -38,6 +38,10 @@ FAILED_STATES = {"INVALID", "FAILED"}
 # Apple answers a valid token with 401 now and then; the same token works on the next call.
 TRANSIENT_CODES = {401, 429, 500, 502, 503, 504}
 RETRIES = 5
+NEWEST = 10
+# A build is in the API a few minutes after altool; 30 polls without it, beside a later listed build, end the wait.
+GRACE_POLLS = 30
+REPORT_POLLS = 20
 
 
 class AscError(Exception):
@@ -62,19 +66,108 @@ def retrying(call, sleep=time.sleep):
     return wrapped
 
 
+def newest_builds(call, app):
+    """The newest builds of the app as Apple lists them, with the version string of each.
+
+    It sorts by upload date and uses no version filter, so it shows what the filtered lookup cannot.
+    """
+    answer = call(
+        "GET",
+        "/v1/builds",
+        **{
+            "filter[app]": app,
+            "sort": "-uploadedDate",
+            "limit": NEWEST,
+            "include": "preReleaseVersion",
+            "fields[builds]": "version,uploadedDate,processingState,expired,preReleaseVersion",
+            "fields[preReleaseVersions]": "version",
+        },
+    )
+    versions = {
+        item["id"]: item["attributes"].get("version")
+        for item in answer.get("included", [])
+        if item["type"] == "preReleaseVersions"
+    }
+    builds = []
+    for item in answer["data"]:
+        attributes = item["attributes"]
+        pre = ((item.get("relationships") or {}).get("preReleaseVersion") or {}).get("data") or {}
+        builds.append(
+            {
+                "id": item["id"],
+                "build": attributes.get("version"),
+                "version": versions.get(pre.get("id")),
+                "state": attributes.get("processingState"),
+                "uploaded": attributes.get("uploadedDate"),
+                "expired": attributes.get("expired"),
+            }
+        )
+    return builds
+
+
+def describe(builds):
+    """One line for each build. It holds build facts only: no id, key or tester data."""
+    if not builds:
+        return "Apple lists no build for this app."
+    lines = [
+        f"  build {b['build']}  version {b['version']}  {b['state']}  uploaded {b['uploaded']}  expired {b['expired']}"
+        for b in builds
+    ]
+    return f"Newest {len(builds)} builds that Apple lists for this app:\n" + "\n".join(lines)
+
+
+def number(value):
+    return int(value) if str(value).isdigit() else None
+
+
 def wait_for_build(call, app, build_number, sleep=time.sleep):
     """Returns the id of the VALID build. A build is in the API a few minutes after altool finishes."""
     state = "not listed"
-    for _ in range(POLLS):
+    for poll in range(1, POLLS + 1):
         found = call("GET", "/v1/builds", **{"filter[app]": app, "filter[version]": build_number, "limit": 1})["data"]
-        state = found[0]["attributes"]["processingState"] if found else "not listed"
+        newest = None
+        if found:
+            build = found[0]["id"]
+            state = found[0]["attributes"]["processingState"]
+        else:
+            state = "not listed"
+            build = None
+            newest = diagnose(call, app)
+            match = next((b for b in newest or [] if b["build"] == build_number), None)
+            if match:
+                print(f"Build {build_number} is in the newest-builds list but filter[version] did not return it.")
+                build, state = match["id"], match["state"]
         print(f"Build {build_number}: {state}", flush=True)
         if state == "VALID":
-            return found[0]["id"]
+            return build
         if state in FAILED_STATES:
             raise ValueError(f"Build {build_number} has processing state {state}; it will not become usable.")
+        if build and next((b["expired"] for b in newest or [] if b["id"] == build), False):
+            raise ValueError(f"Build {build_number} is expired; it will not become VALID.\n{describe(newest)}")
+        if not build and poll >= GRACE_POLLS and newest and listed_later(newest, build_number):
+            raise ValueError(
+                f"Build {build_number} is not listed, but Apple lists a later build. "
+                f"Its upload did not become a build of this app.\n{describe(newest)}"
+            )
+        if poll % REPORT_POLLS == 0 and not build:
+            print(describe(newest), flush=True)
         sleep(POLL_SECONDS)
-    raise ValueError(f"Build {build_number} was not ready after {POLLS * POLL_SECONDS // 60} minutes: {state}.")
+    detail = f"\n{describe(diagnose(call, app))}" if state == "not listed" else ""
+    raise ValueError(f"Build {build_number} was not ready after {POLLS * POLL_SECONDS // 60} minutes: {state}.{detail}")
+
+
+def diagnose(call, app):
+    """The newest builds, or None when Apple refuses the list. The refusal never hides the lookup result."""
+    try:
+        return newest_builds(call, app)
+    except AscError as error:
+        print(f"Cannot list the newest builds: {error}", flush=True)
+        return None
+
+
+def listed_later(builds, build_number):
+    ours = number(build_number)
+    return ours is not None and any((number(b["build"]) or 0) > ours for b in builds)
 
 
 def validate(notes, version, previous=None):

@@ -271,16 +271,6 @@
         }
       }
     },
-    "Change the title or filters.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ändere den Titel oder die Filter."
-          }
-        }
-      }
-    },
     "Favourite works, listening notes, recent searches and the changes that wait stay on this iPhone, for this server and user. Sign-out keeps them.": {
       "localizations": {
         "de": {
@@ -567,16 +557,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Barock"
-          }
-        }
-      }
-    },
-    "Find by title": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nach Titel suchen"
           }
         }
       }
@@ -5401,16 +5381,6 @@
         }
       }
     },
-    "Change the name or filters.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ändere den Namen oder die Filter."
-          }
-        }
-      }
-    },
     "Compact list": {
       "localizations": {
         "de": {
@@ -5447,16 +5417,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dirigent ist %@"
-          }
-        }
-      }
-    },
-    "Find by name": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nach Namen suchen"
           }
         }
       }
@@ -6227,6 +6187,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Interpreten in deiner Mediathek erscheinen hier."
+          }
+        }
+      }
+    },
+    "Find": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suchen"
+          }
+        }
+      }
+    },
+    "Change the find text or filters.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ändere den Suchtext oder die Filter."
           }
         }
       }

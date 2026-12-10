@@ -151,6 +151,9 @@ struct ListPage {
     var defaultForm: ListPageForm
     var sorts: [ListPageSort]
     var sections: [Section]
+    /// The recording IDs of each item that find keeps, before conditions. The filter sheet counts these rows, so its
+    /// counts equal the page's.
+    var findRows: [[String]] = []
     var count: Int { sections.reduce(0) { $0 + $1.lines.count } }
     /// The sheet names what the page lists, as list.js resultsCount does.
     var noun: String {
@@ -186,16 +189,6 @@ struct ListPage {
         index.composers.flatMap(\.works).flatMap { work in work.recordings.map { (work, $0) } }
     }
 
-    /// The name that find reads and the recording IDs that conditions read, for each item of a page before find and
-    /// conditions. The filter sheet counts these rows, so its counts equal the page's.
-    static func items(of kind: ListPageKind, in index: WorkIndex) -> [(name: String, recordings: [String])] {
-        switch kind {
-        case .albums: index.albums.map { ($0.title, $0.recordingIDs) }
-        case .recordings: recordings(in: index).map { ($0.work.title, [$0.recording.id]) }
-        default: people(of: kind, in: index).map { ($0.name, $0.recordings.map(\.id)) }
-        }
-    }
-
     init(
         index: WorkIndex, listener: Listener, visit: ListPageVisit, date: Date,
         searchFilters: SearchFilters? = nil, isSyncing: Bool = false
@@ -213,34 +206,57 @@ struct ListPage {
         sorts = kind.sorts
         let sort = sorts.contains(visit.sort) ? visit.sort : sorts.first ?? .az
         let tokens = Search.words(of: visit.findText)
+        // Find reads the text that the form shows, as list.js does: a rich line and a cover cell show the name and the
+        // facts; a compact line and a face show the name. The count of a line never matches.
+        let namesOnly = visit.form == .compact || (visit.form == .grid && [.composers, .performers].contains(kind))
         let passing =
             visit.conditions.isEmpty
             ? nil : (searchFilters ?? SearchFilters(index: index)).recordings(matching: visit.conditions)
-        let keeps = { (name: String, recordings: [String]) in
-            Search.matches(tokens, Search.words(of: name))
-                && (passing.map { ids in recordings.contains { ids.contains($0) } } ?? true)
+        var findRows: [[String]] = []
+        /// Whether find and conditions keep an item. The line is built only when find reads its facts.
+        func kept(name: String, recordings: [String], line: () -> PageLine) -> Bool {
+            let facts = tokens.isEmpty || namesOnly ? [] : line().facts
+            guard Search.matches(tokens, Search.words(of: ([name] + facts).joined(separator: " "))) else {
+                return false
+            }
+            findRows.append(recordings)
+            return passing.map { ids in recordings.contains { ids.contains($0) } } ?? true
         }
         let lines: [PageLine]
         let isLibraryEmpty: Bool
         switch kind {
         case .albums:
-            lines = Self.albums(index.albums.filter { keeps($0.title, $0.recordingIDs) }, by: sort).map {
+            let albums = index.albums.filter { album in
+                kept(name: album.title, recordings: album.recordingIDs) {
+                    PageLine.album(album)
+                }
+            }
+            lines = Self.albums(albums, by: sort).map {
                 PageLine.album($0, isFavourite: listener.albums.contains($0.id))
             }
             isLibraryEmpty = index.albums.isEmpty
         case .recordings:
             let all = Self.recordings(in: index)
-            lines = Self.recordings(all.filter { keeps($0.work.title, [$0.recording.id]) }, by: sort).map {
+            let recordings = all.filter { item in
+                kept(name: item.work.title, recordings: [item.recording.id]) {
+                    // Facts do not depend on the favourite state, which the page asks once for each shown line.
+                    PageLine.recording(item.recording, work: item.work)
+                }
+            }
+            lines = Self.recordings(recordings, by: sort).map {
                 PageLine.recording(
                     $0.recording, work: $0.work, isFavourite: listener.isFavouriteRecording($0.recording))
             }
             isLibraryEmpty = all.isEmpty
         default:
             let everyone = Self.people(of: kind, in: index)
-            let people = everyone.filter { keeps($0.name, $0.recordings.map(\.id)) }
+            let people = everyone.filter { person in
+                kept(name: person.name, recordings: person.recordings.map(\.id)) { person.line(listener) }
+            }
             lines = Self.people(people, by: sort, in: index, listener: listener).map { $0.line(listener) }
             isLibraryEmpty = everyone.isEmpty
         }
+        self.findRows = findRows
         // Only a random people row hands its people to a page.
         let todayNames = [.composers, .performers].contains(kind) ? visit.today : []
         var seen = Set<String>()

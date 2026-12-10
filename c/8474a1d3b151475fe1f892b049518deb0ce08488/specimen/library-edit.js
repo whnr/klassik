@@ -5,6 +5,8 @@
 window.LibraryEdit = (() => {
   const { el, ICON } = K;
 
+  // The reorder handle of a system List in edit mode (SF Symbol line.3.horizontal). It is always visible, so a line
+  // shows that it moves without a touch and hold.
   const HANDLE =
     '<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><path d="M1 1h16M1 6h16M1 11h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   // The previews of Add row. They draw the shape of a row, never real content.
@@ -75,9 +77,8 @@ window.LibraryEdit = (() => {
         "Add row",
       );
       const list = el("div", { class: "list" }, ...rows.map(line));
-      sortable(
+      reorder(
         list,
-        ".le-line",
         (ids) => {
           rows.splice(0, rows.length, ...ids.map(byId));
           changed();
@@ -94,109 +95,43 @@ window.LibraryEdit = (() => {
       ];
     }
 
-    // A line: title, subtitle, drag handle. A swipe to the left shows Delete.
+    // A line: title, subtitle and the reorder handle. The app uses a system List in edit mode with onMove.
+    // Delete is the system List delete; the specimen does not draw it.
     function line(row) {
-      const W = 88;
       const empty = Library.empty(row);
-      const front = el("div", { class: "le-front" + (sel === row.id ? " cur" : "") });
-      const del = el(
-        "button",
-        { class: "le-del t-body", type: "button", tabindex: "-1", onclick: () => remove(row) },
-        "Delete",
-      );
-      const node = el("div", { class: "le-line", "data-id": row.id }, del, front);
-      front.append(
+      const front = el(
+        "div",
+        {
+          class: "le-front" + (sel === row.id ? " cur" : ""),
+          onclick: (e) => {
+            if (!e.target.closest(".le-handle")) select(row.id);
+          },
+        },
         el(
           "div",
           { class: "le-main" },
           el("div", { class: "le-title t-body" }, Library.title(row)),
           el("div", { class: "le-sub t-footnote secondary" }, empty ? "Nothing to show yet" : Library.facts(row)),
         ),
-        el("span", { class: "le-handle", "aria-label": "Reorder", role: "img", html: HANDLE }),
+        grip(),
       );
-      let startX = null;
-      let startY = 0;
-      let base = 0;
-      let offset = 0;
-      let mode = null;
-      let moved = false;
-      let shown = false;
-      const set = (v, animate) => {
-        front.classList.toggle("drag", !animate);
-        front.style.transform = `translateX(${v}px)`;
-        node.classList.toggle("swiped", v < 0);
-        // A hidden Delete takes no focus.
-        del.tabIndex = v < 0 ? 0 : -1;
-        offset = v;
-      };
-      front.addEventListener("pointerdown", (e) => {
-        if (e.target.closest(".le-handle")) return;
-        for (const other of node.parentElement.querySelectorAll(".le-line")) if (other !== node) other._close?.();
-        startX = e.clientX;
-        startY = e.clientY;
-        base = shown ? -W : 0;
-        mode = null;
-        moved = false;
-      });
-      front.addEventListener("pointermove", (e) => {
-        if (startX == null) return;
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        if (!mode && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
-          mode = "h";
-          moved = true;
-          front.setPointerCapture(e.pointerId);
-        }
-        if (mode === "h") set(Math.max(-W, Math.min(0, base + dx)), false);
-      });
-      const end = () => {
-        if (startX == null) return;
-        startX = null;
-        if (mode === "h") {
-          shown = offset < -W / 2;
-          set(shown ? -W : 0, true);
-        }
-        mode = null;
-      };
-      front.addEventListener("pointerup", end);
-      front.addEventListener("pointercancel", end);
-      node._close = () => {
-        shown = false;
-        set(0, true);
-      };
-      front.addEventListener("click", (e) => {
-        if (e.target.closest(".le-handle")) return;
-        if (moved) {
-          moved = false;
-          return;
-        }
-        if (shown) return node._close();
-        select(row.id);
-      });
-      return node;
+      return el("div", { class: "le-line", "data-id": row.id }, front);
     }
-    function remove(row) {
-      rows.splice(rows.indexOf(row), 1);
-      if (sel === row.id) {
-        sel = null;
-        tab.select(null);
-      }
-      changed();
-      show();
-    }
+    const grip = () => el("span", { class: "le-handle", "aria-label": "Reorder", role: "img", html: HANDLE });
 
-    // Drag a handle: the list and the tab both follow the finger.
-    function sortable(container, item, onSwap, onDrop = null) {
+    // MOCK of the system List reorder. iOS draws the real one: a drag on the handle lifts the line with a shadow,
+    // and the other lines make room. This mock only swaps a line with its neighbour at half its height.
+    function reorder(container, onSwap, onDrop = null) {
       container.addEventListener("pointerdown", (e) => {
-        const handle = e.target.closest(".le-handle");
-        if (!handle) return;
-        const node = handle.closest(item);
+        const hold = e.target.closest(".le-handle");
+        if (!hold) return;
+        const node = hold.closest(".le-line");
         e.preventDefault();
-        handle.setPointerCapture(e.pointerId);
+        hold.setPointerCapture(e.pointerId);
         let startY = e.clientY;
         let dragged = false;
         node.classList.add("moving");
-        const ids = () => [...container.querySelectorAll(item)].map((n) => n.dataset.id);
+        const ids = () => [...container.querySelectorAll(".le-line")].map((n) => n.dataset.id);
         const move = (ev) => {
           let dy = ev.clientY - startY;
           const prev = node.previousElementSibling;
@@ -221,12 +156,12 @@ window.LibraryEdit = (() => {
         const release = () => {
           node.style.transform = "";
           node.classList.remove("moving");
-          handle.removeEventListener("pointermove", move);
+          hold.removeEventListener("pointermove", move);
           if (dragged) onDrop?.(node.dataset.id);
         };
-        handle.addEventListener("pointermove", move);
-        handle.addEventListener("pointerup", release, { once: true });
-        handle.addEventListener("pointercancel", release, { once: true });
+        hold.addEventListener("pointermove", move);
+        hold.addEventListener("pointerup", release, { once: true });
+        hold.addEventListener("pointercancel", release, { once: true });
       });
     }
 
@@ -309,7 +244,7 @@ window.LibraryEdit = (() => {
       });
     }
 
-    // The links of a link list: check to show, drag to reorder.
+    // The links of a link list: check to show, drag the handle to reorder.
     function linksBody(row) {
       const list = el("div", { class: "list" });
       const sync = () => {
@@ -335,7 +270,7 @@ window.LibraryEdit = (() => {
               },
               Library.LINKS[key],
             ),
-            el("span", { class: "le-handle", "aria-label": "Reorder", role: "img", html: HANDLE }),
+            grip(),
           ),
         );
       list.append(...row.order.map(entry));
@@ -349,7 +284,7 @@ window.LibraryEdit = (() => {
         node.querySelector("[role=checkbox]").setAttribute("aria-checked", String(on));
         sync();
       });
-      sortable(list, ".le-line", (ids) => {
+      reorder(list, (ids) => {
         row.order = ids;
         sync();
       });

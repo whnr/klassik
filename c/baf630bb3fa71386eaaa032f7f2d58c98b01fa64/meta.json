@@ -1,7 +1,0 @@
-{
-  "sha": "baf630bb3fa71386eaaa032f7f2d58c98b01fa64",
-  "branch": "claude-sz-rs30.1.144.5",
-  "path": "claude-sz-rs30.1.144.5",
-  "subject": "Pass notes_build to the shell through env",
-  "ts": 1796821976
-}

@@ -394,10 +394,17 @@ final class PlacesScreens: ScreensTestCase {
         let app = try launchAndConnect(snapConnect: false, openComposers: false)
         let line = app.staticTexts["Synced just now."]
         XCTAssertFalse(line.exists, "A sync that starts on its own shows no line")
-        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        // The pull starts on the large title, which no strip covers.
+        let heading = app.staticTexts["page-heading"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 30))
         let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
-        top.press(forDuration: 0.1, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0.2)
-        XCTAssertTrue(line.waitForExistence(timeout: 30), "The pull shows no done line")
+        for _ in 0..<3 where !line.exists {
+            heading.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.1, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0.2)
+            _ = line.waitForExistence(timeout: 10)
+        }
+        if !line.exists { snap(app, "02w-library-pull-failed") }
+        XCTAssertTrue(line.exists, "The pull shows no done line")
         snap(app, "02w-library-sync-line")
         XCTAssertLessThan(
             line.frame.maxY, app.staticTexts["page-heading"].frame.minY, "The line is not above the title")

@@ -389,7 +389,11 @@ struct ListPageTests {
         let split = ListPage(index: performerIndex, listener: .init(), visit: visit, date: date)
         #expect(split.sections.map(\.title) == ["Today", "All others"])
         #expect(split.sections.map { $0.lines.map(\.name) } == [["Bert Test"], ["Anna Probe"]])
-        #expect(split.sentence == "2\u{00A0}Performers; sorted by name")
+        #expect(split.sentence == "2\u{00A0}Performers: 1 Today, 1 All others; sorted by name")
+        #expect(
+            split.sectionCounts == [.init(label: "1 Today", key: "today"), .init(label: "1 All others", key: "all")])
+        #expect(page.sectionCounts.isEmpty)
+        #expect(page.sentence == "2\u{00A0}Performers; sorted by name")
     }
 
     /// Four classical albums and one pop album that the standard classical rules keep out. Symphonies was added last and

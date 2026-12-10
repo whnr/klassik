@@ -119,10 +119,15 @@ struct ListPage {
     }
 
     struct Section: Identifiable {
-        enum ID: Hashable { case today, all }
+        enum ID: String, Hashable { case today, all }
         var id: ID
         var title: String?
         var lines: [PageLine]
+
+        /// "9 Today": the count the sentence links to the section.
+        var countLabel: String {
+            "\(lines.count.localized()) \(id == .today ? L("Today") : L("All others"))"
+        }
     }
 
     /// Why a page has no lines: the library holds none, or find and filters leave none.
@@ -140,6 +145,8 @@ struct ListPage {
     var title: String
     var empty: Empty?
     var sentence: String
+    /// The sections as the sentence names them; empty for a page of one section.
+    var sectionCounts: [SectionCount]
     var forms: [ListPageForm]
     var defaultForm: ListPageForm
     var sorts: [ListPageSort]
@@ -245,6 +252,8 @@ struct ListPage {
         if !today.isEmpty { sections.append(Section(id: .today, title: "Today", lines: today)) }
         if !rest.isEmpty { sections.append(Section(id: .all, title: "All others", lines: rest)) }
         if sections.count == 1 { sections[0].title = nil }
+        sectionCounts =
+            sections.count > 1 ? sections.map { SectionCount(label: $0.countLabel, key: $0.id.rawValue) } : []
         // An empty library says nothing while its first sync can still fill it.
         if lines.isEmpty { empty = !isLibraryEmpty ? .matches : isSyncing ? nil : .library }
         let count =
@@ -254,7 +263,8 @@ struct ListPage {
             case .recordings: L("\(lines.count) Recordings")
             default: L("\(lines.count) Composers")
             }
-        sentence = Self.sentence(count: count.replacing(" ", with: "\u{00A0}"), kind: kind, sort: sort)
+        sentence = Self.sentence(
+            count: count.replacing(" ", with: "\u{00A0}") + SectionSentence.list(sectionCounts), kind: kind, sort: sort)
         if !visit.conditions.isEmpty {
             // list.js conditionsLine: a kind names itself again only where it changes within a condition.
             let conditions = visit.conditions.map { condition in

@@ -1,7 +1,7 @@
 {
-  "sha": "d2b0405fc88b6959aa2160b6b4dc8fbc1b5189b9",
+  "sha": "6060ac64253f356d648a91486657ae32eac23e21",
   "branch": "main",
   "path": "main",
-  "subject": "Link each section from the result sentence (#401)",
-  "ts": 1796854833
+  "subject": "Show the sync steps on a Library pull (specimen) (#392)",
+  "ts": 1796885722
 }

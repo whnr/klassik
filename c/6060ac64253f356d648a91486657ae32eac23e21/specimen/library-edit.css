@@ -1,0 +1,89 @@
+/* The Library edit sheet. It sits on the shared frame and keeps the lists of a grouped form.
+   The tab behind it stays visible: the tab tints the selected row. */
+
+.hsheet.le-sheet .le-add {
+  color: var(--color-tint);
+  justify-content: flex-start;
+}
+/* A level slides in from the right. */
+.hsheet.le-sheet .hs-scroll > * {
+  animation: le-in var(--motion-transition-open-duration) ease-out;
+}
+@keyframes le-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+
+/* A line of the list: title, subtitle and the reorder handle of a system List in edit mode. */
+.le-line {
+  position: relative;
+}
+.le-line + .le-line::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  left: var(--space-l);
+  height: 0.5px;
+  background: var(--color-separator);
+}
+.le-front {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+  min-height: 58px;
+  padding: var(--space-s) var(--space-s) var(--space-s) var(--space-l);
+  background: var(--color-background-row);
+}
+.le-front.cur {
+  background: color-mix(in srgb, var(--color-tint) 10%, var(--color-background-row));
+}
+.le-main {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.le-main > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The handle is always visible, in the tertiary colour of the system handle. */
+.le-handle {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  width: var(--size-hitTarget);
+  color: var(--color-text-tertiary);
+  cursor: grab;
+  touch-action: none;
+}
+/* MOCK of the lifted line of the system reorder. iOS draws the real lift and shadow. */
+.le-line.moving {
+  z-index: 5;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.22);
+}
+/* A row kind of Add row: a small preview and two lines. */
+.le-kind {
+  gap: var(--space-m);
+  text-align: left;
+}
+.le-kind.off {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.le-preview {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 60px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--color-fill-quiet);
+  color: var(--color-text-secondary);
+}

@@ -5,19 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Klassik specimen: Library</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=832b66923be09fbe344259a841b85b6771402baa" />
-    <link rel="stylesheet" href="specimen.css?v=832b66923be09fbe344259a841b85b6771402baa" />
-    <link rel="stylesheet" href="sheet.css?v=832b66923be09fbe344259a841b85b6771402baa" />
-    <link rel="stylesheet" href="filters.css?v=832b66923be09fbe344259a841b85b6771402baa" />
-    <link rel="stylesheet" href="library.css?v=832b66923be09fbe344259a841b85b6771402baa" />
-    <link rel="stylesheet" href="library-edit.css?v=832b66923be09fbe344259a841b85b6771402baa" />
-    <script src="specimen.js?v=832b66923be09fbe344259a841b85b6771402baa"></script>
-    <script src="sheet.js?v=832b66923be09fbe344259a841b85b6771402baa"></script>
-    <script src="filters.js?v=832b66923be09fbe344259a841b85b6771402baa"></script>
-    <link rel="stylesheet" href="sheet-settings.css?v=832b66923be09fbe344259a841b85b6771402baa" />
-    <script src="sheet-settings.js?v=832b66923be09fbe344259a841b85b6771402baa"></script>
-    <script src="library.js?v=832b66923be09fbe344259a841b85b6771402baa"></script>
-    <script src="library-edit.js?v=832b66923be09fbe344259a841b85b6771402baa"></script>
+    <link rel="stylesheet" href="../tokens.css?v=2ea4cde4be3103096dc4d71c41164153936b2607" />
+    <link rel="stylesheet" href="specimen.css?v=2ea4cde4be3103096dc4d71c41164153936b2607" />
+    <link rel="stylesheet" href="sheet.css?v=2ea4cde4be3103096dc4d71c41164153936b2607" />
+    <link rel="stylesheet" href="filters.css?v=2ea4cde4be3103096dc4d71c41164153936b2607" />
+    <link rel="stylesheet" href="library.css?v=2ea4cde4be3103096dc4d71c41164153936b2607" />
+    <link rel="stylesheet" href="library-edit.css?v=2ea4cde4be3103096dc4d71c41164153936b2607" />
+    <script src="specimen.js?v=2ea4cde4be3103096dc4d71c41164153936b2607"></script>
+    <script src="sheet.js?v=2ea4cde4be3103096dc4d71c41164153936b2607"></script>
+    <script src="filters.js?v=2ea4cde4be3103096dc4d71c41164153936b2607"></script>
+    <link rel="stylesheet" href="sheet-settings.css?v=2ea4cde4be3103096dc4d71c41164153936b2607" />
+    <script src="sheet-settings.js?v=2ea4cde4be3103096dc4d71c41164153936b2607"></script>
+    <script src="library.js?v=2ea4cde4be3103096dc4d71c41164153936b2607"></script>
+    <script src="library-edit.js?v=2ea4cde4be3103096dc4d71c41164153936b2607"></script>
+    <script src="library-sync.js?v=2ea4cde4be3103096dc4d71c41164153936b2607"></script>
   </head>
   <body>
     <!--
@@ -33,6 +34,17 @@
   - The settings of a row take the main part of the row title as their heading, without the filter.
   - ?edit=1 opens the sheet on load; ?edit=row opens the settings of the Composers row; ?edit=empty adds a row with nothing to show.
   - The rows stay for the browser session, except with ?rows=. The Reset rows control of the specimen bar clears them.
+  The pull to refresh:
+  - A pull from the top of the tab starts the full sync. The system refresh control turns above the large title; the look and the threshold are those of iOS.
+  - One footnote line, centered under the control and above the large title, names the step that runs: Syncing… with the tracks read so far, Applying the classical rules…, Saving the library on this iPhone…
+  - The server tells no total, so the count only counts up. The line shows no bar and no percentage.
+  - The pull ends when the library is saved. The control closes. The line stays and says Synced just now. with a second line for the background sync: In the background: loading covers…, then looking up people on Wikidata…, then looking up works on MusicBrainz… It names the pass that runs. The line closes when the last pass ends. A pass with no work is skipped.
+  - The specimen shows no live counts. The line names the pass and gives no number. Live counts stay with the live sync status (sz-rs30.1.118).
+  - A failed sync shows Sync failed: and the system's text of the error, then that the library on this iPhone stays as it was. That line stays until the next sync. Server trouble stays one quiet line here, never an alert.
+  - Only a pull shows the line. A sync that starts on its own (at launch, on return to the app) stays quiet. A pull during such a sync shows its steps and starts no second one. A pull during the background passes starts a new sync.
+  - The line is text that wraps. At the AX sizes it takes as many lines as it needs, centered, and the large title moves down.
+  - VoiceOver reads the finished and the failed line. A three-finger swipe down starts the sync, as in every iOS list.
+  - ?sync=pull, tracks, rules, saving, covers, people, works or failed opens a review state; ?lang=de shows the German line; ?size=AX5 shows it at the largest size. The specimen bar has Pull, Pull with a failure, the state and the language.
 -->
     <script>
       K.start(async () => {
@@ -104,6 +116,7 @@
           });
         }
         if (startEdit) openEdit(startEdit === "row" ? "row" : null);
+        LibrarySync.mount(scroll);
         // Specimen only: a reset for the rows.
         document.querySelector(".specimen-bar")?.append(
           el(

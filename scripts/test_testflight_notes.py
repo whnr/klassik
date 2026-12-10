@@ -2,12 +2,17 @@
 
 import contextlib
 import io
+import json
+import os
 import pathlib
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
+from unittest.mock import patch
 
 import testflight_notes
 from testflight_notes import AscError, describe, previous_notes, retrying, validate, wait_for_build
@@ -157,6 +162,51 @@ class NotesTests(unittest.TestCase):
         self.assertIsNone(previous_notes(self.make_repo("v0.10.4"), "0.10.4"))
 
 
+class AppSelectionTests(unittest.TestCase):
+    def run_script(self, script, apps):
+        def urlopen(request):
+            if "/v1/apps?" in request.full_url:
+                answer = {"data": apps}
+            elif "betaBuildLocalizations" in request.full_url:
+                answer = {"data": []}
+            else:
+                self.assertIn("filter%5Bapp%5D=klassik", request.full_url)
+                answer = {
+                    "data": [
+                        {
+                            "id": "build",
+                            "attributes": {"processingState": "VALID", "uploadedDate": "2026-12-09T00:00:00Z"},
+                        }
+                    ]
+                }
+            return contextlib.closing(io.StringIO(json.dumps(answer)))
+
+        with (
+            patch.dict(os.environ, ASC_KEY_ID="test", ASC_ISSUER_ID="test", ASC_KEY_P8="test"),
+            patch.dict(sys.modules, jwt=types.SimpleNamespace(encode=lambda *args, **kwargs: "test")),
+            patch("urllib.request.urlopen", side_effect=urlopen),
+            patch.object(sys, "argv", [script, "100"]),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            runpy.run_path(str(pathlib.Path(__file__).with_name(script)), run_name="__main__")
+
+    def test_selects_klassik_in_either_order(self):
+        klassik = {"id": "klassik", "attributes": {"bundleId": "de.whnr.klassik"}}
+        lab = {"id": "lab", "attributes": {"bundleId": "de.whnr.klassik.lab"}}
+        for script in ("testflight_notes.py", "testflight_build_age.py"):
+            for apps in ([lab, klassik], [klassik, lab]):
+                with self.subTest(script=script, apps=apps):
+                    self.run_script(script, apps)
+
+    def test_missing_klassik_fails_clearly(self):
+        lab = {"id": "lab", "attributes": {"bundleId": "de.whnr.klassik.lab"}}
+        for script in ("testflight_notes.py", "testflight_build_age.py"):
+            for apps in ([lab], []):
+                with self.subTest(script=script, apps=apps):
+                    with self.assertRaisesRegex(SystemExit, "No app.*de\\.whnr\\.klassik"):
+                        self.run_script(script, apps)
+
+
 def build(state):
     return {"data": [{"id": "b1", "attributes": {"processingState": state}}]}
 
@@ -169,7 +219,7 @@ class BuildLookupTests(unittest.TestCase):
         def call(method, path, **params):
             return build(states.pop(0))
 
-        self.assertEqual(wait_for_build(call, "app", "96", sleeps.append), "b1")
+        self.assertEqual(wait_for_build(call, "app", "96", "0.27.1", sleeps.append), "b1")
         self.assertGreater(sum(sleeps), 30 * 60)
 
     def test_failed_state_stops_at_once_and_names_the_state(self):
@@ -177,14 +227,14 @@ class BuildLookupTests(unittest.TestCase):
             return build("INVALID")
 
         with self.assertRaisesRegex(ValueError, "INVALID"):
-            wait_for_build(call, "app", "96", lambda seconds: self.fail("must not wait"))
+            wait_for_build(call, "app", "96", "0.27.1", lambda seconds: self.fail("must not wait"))
 
     def test_timeout_names_the_last_state(self):
         def call(method, path, **params):
             return {"data": []}
 
         with self.assertRaisesRegex(ValueError, "not listed"):
-            wait_for_build(call, "app", "96", lambda seconds: None)
+            wait_for_build(call, "app", "96", "0.27.1", lambda seconds: None)
 
     def test_transient_401_is_retried(self):
         answers = [AscError(401, "NOT_AUTHORIZED"), build("VALID")]
@@ -195,7 +245,9 @@ class BuildLookupTests(unittest.TestCase):
                 raise answer
             return answer
 
-        self.assertEqual(wait_for_build(retrying(call, lambda seconds: None), "app", "96", lambda s: None), "b1")
+        self.assertEqual(
+            wait_for_build(retrying(call, lambda seconds: None), "app", "96", "0.27.1", lambda s: None), "b1"
+        )
 
     def test_persistent_error_is_raised_and_other_codes_are_not_retried(self):
         calls = []
@@ -260,7 +312,7 @@ class DiagnosisTests(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             try:
-                return wait_for_build(call, "app", "96", sleep), out.getvalue()
+                return wait_for_build(call, "app", "96", "0.27.1", sleep), out.getvalue()
             except ValueError as error:
                 return error, out.getvalue()
 
@@ -296,6 +348,12 @@ class DiagnosisTests(unittest.TestCase):
         result, out = self.wait(api(EMPTY, newest))
         self.assertEqual(result, "b96")
         self.assertIn("filter[version] did not return it", out)
+
+    def test_fallback_rejects_the_same_build_number_of_another_version(self):
+        newest = listing(("96", "0.28.0", "VALID", False))
+        result, out = self.wait(api(EMPTY, newest))
+        self.assertRegex(str(result), "not ready after 60 minutes: not listed")
+        self.assertNotIn("filter[version] did not return it", out)
 
     def test_build_listed_under_another_filter_still_processing_keeps_waiting(self):
         answers = [listing(("96", "0.27.1", "PROCESSING", False))] * 2 + [listing(("96", "0.27.1", "VALID", False))]
@@ -333,6 +391,21 @@ class DiagnosisTests(unittest.TestCase):
         self.assertRegex(str(result), "not ready after 60 minutes: not listed")
         self.assertIn("Cannot list the newest builds", out)
 
+    def test_failed_newest_request_does_not_repeat_retries_on_each_poll(self):
+        retries = []
+        polls = []
+
+        def call(method, path, **params):
+            if "sort" in params:
+                raise AscError(503, "UNAVAILABLE")
+            return EMPTY
+
+        result, out = self.wait(retrying(call, retries.append), polls.append)
+        self.assertRegex(str(result), "not ready after 60 minutes: not listed")
+        self.assertEqual(len(retries), testflight_notes.RETRIES)
+        self.assertEqual(len(polls), testflight_notes.POLLS)
+        self.assertEqual(out.count("Cannot list the newest builds"), 1)
+
     def test_persistent_401_names_the_code_and_prints_no_credential(self):
         recorded = (
             '{"errors": [{"status": "401", "code": "NOT_AUTHORIZED", '
@@ -345,7 +418,7 @@ class DiagnosisTests(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             with self.assertRaisesRegex(AscError, "HTTP 401.*NOT_AUTHORIZED"):
-                wait_for_build(retrying(call, lambda seconds: None), "app", "96", lambda s: None)
+                wait_for_build(retrying(call, lambda seconds: None), "app", "96", "0.27.1", lambda s: None)
         self.assertNotIn(SECRET_LINE, out.getvalue())
 
     def test_description_has_build_facts_only(self):

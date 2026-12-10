@@ -120,9 +120,10 @@ def number(value):
     return int(value) if str(value).isdigit() else None
 
 
-def wait_for_build(call, app, build_number, sleep=time.sleep):
+def wait_for_build(call, app, build_number, version, sleep=time.sleep):
     """Returns the id of the VALID build. A build is in the API a few minutes after altool finishes."""
     state = "not listed"
+    diagnosis_available = True
     for poll in range(1, POLLS + 1):
         found = call("GET", "/v1/builds", **{"filter[app]": app, "filter[version]": build_number, "limit": 1})["data"]
         newest = None
@@ -132,8 +133,10 @@ def wait_for_build(call, app, build_number, sleep=time.sleep):
         else:
             state = "not listed"
             build = None
-            newest = diagnose(call, app)
-            match = next((b for b in newest or [] if b["build"] == build_number), None)
+            if diagnosis_available:
+                newest = diagnose(call, app)
+                diagnosis_available = newest is not None
+            match = next((b for b in newest or [] if b["build"] == build_number and b["version"] == version), None)
             if match:
                 print(f"Build {build_number} is in the newest-builds list but filter[version] did not return it.")
                 build, state = match["id"], match["state"]
@@ -149,10 +152,13 @@ def wait_for_build(call, app, build_number, sleep=time.sleep):
                 f"Build {build_number} is not listed, but Apple lists a later build. "
                 f"Its upload did not become a build of this app.\n{describe(newest)}"
             )
-        if poll % REPORT_POLLS == 0 and not build:
+        if poll % REPORT_POLLS == 0 and not build and newest is not None:
             print(describe(newest), flush=True)
         sleep(POLL_SECONDS)
-    detail = f"\n{describe(diagnose(call, app))}" if state == "not listed" else ""
+    detail = ""
+    if state == "not listed":
+        newest = diagnose(call, app) if diagnosis_available else None
+        detail = f"\n{describe(newest)}" if newest is not None else "\nNewest-builds list unavailable."
     raise ValueError(f"Build {build_number} was not ready after {POLLS * POLL_SECONDS // 60} minutes: {state}.{detail}")
 
 
@@ -276,8 +282,11 @@ def main():
     build_number = sys.argv[1]
     call = retrying(call)
     try:
-        app = call("GET", "/v1/apps", **{"filter[bundleId]": "de.whnr.klassik"})["data"][0]["id"]
-        build = wait_for_build(call, app, build_number)
+        apps = call("GET", "/v1/apps", **{"filter[bundleId]": "de.whnr.klassik"})["data"]
+        app = next((a["id"] for a in apps if a["attributes"]["bundleId"] == "de.whnr.klassik"), None)
+        if app is None:
+            raise ValueError("No app with bundle ID de.whnr.klassik in App Store Connect.")
+        build = wait_for_build(call, app, build_number, version)
     except (AscError, ValueError) as error:
         sys.exit(str(error))
 

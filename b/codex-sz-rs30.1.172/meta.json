@@ -1,7 +1,7 @@
 {
-  "sha": "a2ab27f3f61de549beabfd2d3eb33fe69f83d4c2",
+  "sha": "ae5275b57b57604968f6dcb60624c4023ce47ddc",
   "branch": "codex-sz-rs30.1.172",
   "path": "codex-sz-rs30.1.172",
-  "subject": "[sz-rs30.1.172] Stabilize the walk setup",
-  "ts": 1796901534
+  "subject": "[sz-rs30.1.172] Keep follow capture in its shard",
+  "ts": 1796901860
 }

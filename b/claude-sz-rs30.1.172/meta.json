@@ -1,7 +1,7 @@
 {
-  "sha": "cbc6ed307f8c1612eada085a00671cc7626a4c1e",
+  "sha": "c21c434da1188fcc3e7c94523ff23687ffb304c2",
   "branch": "claude-sz-rs30.1.172",
   "path": "claude-sz-rs30.1.172",
-  "subject": "[sz-rs30.1.172] Preserve native credit-line height",
-  "ts": 1796895995
+  "subject": "[sz-rs30.1.172] Stabilize the red UI walks (#411)",
+  "ts": 1796908898
 }

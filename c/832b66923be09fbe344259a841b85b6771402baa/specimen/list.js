@@ -20,7 +20,7 @@ const LIST_DE = {
   terms: "Begriffe",
   Favourite: "Favorit",
   "Not a favourite": "Kein Favorit",
-  "Find by title": "Nach Titel suchen",
+  Find: "Suchen",
   "Newest added": "Zuletzt hinzugefügt",
   "A to Z": "A bis Z",
   Year: "Jahr",
@@ -62,7 +62,7 @@ const LIST_DE = {
   "No term of this kind is left.": "Kein Begriff dieser Art ist übrig.",
   "Filter type": "Filterart",
   "No matches": "Keine Treffer",
-  "Change the title or filters.": "Ändere den Titel oder die Filter.",
+  "Change the find text or filters.": "Ändere den Suchtext oder die Filter.",
   "No albums yet": "Noch keine Alben",
   "Albums in your library appear here.": "Alben aus deiner Bibliothek erscheinen hier.",
   "No recordings yet": "Noch keine Aufnahmen",
@@ -80,6 +80,8 @@ K.start(async () => {
   const locale = mediaKinds.includes(pageKind) && K.params.get("lang") === "de" ? "de" : "en";
   const text = (value) => (locale === "de" && LIST_DE[value]) || value;
   const number = (value) => value.toLocaleString(locale);
+  // The page's words for the shared page lines.
+  const words = { text, locale, plural: (n, word) => K.count(n, word) };
   // Albums offer Grid first, Recordings Rich list first. Each sort is one flat list.
   const MEDIA = {
     albums: {
@@ -150,6 +152,10 @@ K.start(async () => {
         ? K.href("player.html", { [x.type]: x.id, back: text(pageTitle) })
         : x.href,
     ...(media ? mediaFacts(x) : {}),
+    // Find matches the text that a form shows. A cover cell shows the facts of a rich line; a compact line and a face
+    // show the name and no facts.
+    found: Filters.words(PageLines.findText(x, words)),
+    foundName: Filters.words(x.name),
   }));
   // The people of a random Library row. The review state takes those that the Library draws today.
   const todayNames = !peopleKinds.includes(pageKind)
@@ -172,6 +178,8 @@ K.start(async () => {
   let level = "settings";
   let handle = null;
   const folds = new Set();
+  // The sections of the people page as the sentence names them, set by each render.
+  let sectionCounts = [];
   const fx = Filters.make({
     conds: K.params.has("conds")
       ? JSON.parse(K.params.get("conds"))
@@ -187,9 +195,10 @@ K.start(async () => {
     onChange: update,
   });
   function filtered(conds = fx.conds) {
+    const namesOnly = form === "compact" || (form === "grid" && !media);
     return pool.filter(
       (p) =>
-        Filters.matches(Filters.queryTokens(query), Filters.words(p.name)) &&
+        Filters.matches(Filters.queryTokens(query), namesOnly ? p.foundName : p.found) &&
         (p.type === "performer" ? Filters.personHit(p.name, p.recordings, conds) : Filters.hit(p.recordings, conds)),
     );
   }
@@ -215,7 +224,7 @@ K.start(async () => {
     fieldrow,
   } = FindRow.make({
     query,
-    placeholder: media ? text("Find by title") : "Find by name",
+    placeholder: text("Find"),
     onClear: () => {
       query = "";
       update();
@@ -237,57 +246,7 @@ K.start(async () => {
     results,
   );
 
-  function lifeYears({ born, died }) {
-    return born ? (died ? `${born}–${died}` : `born${K.NB}${born}`) : null;
-  }
-  // The roles that the tags give this name, the role of most recordings first. Composer is a role too.
-  // Every recording that tags the name counts: a person may compose on recordings they do not perform on.
-  // A performer role reads as tagged; the app words the other roles, such as Composer and Conductor.
-  function taggedRoles(p) {
-    const roles = new Map();
-    for (const r of M.recordings.values())
-      for (const song of r.songs)
-        for (const c of song.contributors || []) {
-          if (c.artist.name !== p.name) continue;
-          const label = c.role === "performer" ? c.subRole : c.role[0].toLocaleUpperCase(locale) + c.role.slice(1);
-          if (!label) continue;
-          const key = label.toLocaleLowerCase(locale);
-          if (!roles.has(key)) roles.set(key, { label, on: new Set() });
-          roles.get(key).on.add(r);
-        }
-    return [...roles.values()].sort((a, b) => b.on.size - a.on.size).map((role) => role.label);
-  }
-  function row(p) {
-    const favourite = p.fav;
-    const facts = [lifeYears(p.facts), ...(p.type === "performer" ? taggedRoles(p) : []), p.fact]
-      .filter(Boolean)
-      .join(", ");
-    const picture = p.facts.picture?.url;
-    return el(
-      "a",
-      {
-        class: "row",
-        href: p.href,
-        "aria-label": `${p.name}, ${text(favourite ? "Favourite" : "Not a favourite")}, ${facts}`,
-      },
-      el(
-        "span",
-        { "aria-hidden": "true" },
-        p.album
-          ? K.coverImage(p.album, "face", 250)
-          : picture
-            ? el("img", { class: "face", src: Library.sized(picture, 250), alt: "", loading: "lazy" })
-            : el("span", { class: "face t-footnote" }, Library.initials(p.name)),
-      ),
-      el(
-        "div",
-        { class: "main", "aria-hidden": "true" },
-        el("div", { class: "t-body" }, favourite ? K.titled(p.name, K.fermata(true, true)) : p.name),
-        el("div", { class: "t-subheadline secondary" }, facts),
-      ),
-      el("span", { html: ICON.chevron, "aria-hidden": "true" }),
-    );
-  }
+  const row = (p) => PageLines.rich(p, words);
   // A compact line holds the name and the count only.
   function compactRow(p) {
     const favourite = p.fav;
@@ -346,8 +305,7 @@ K.start(async () => {
     });
   }
 
-  // An album reads its lead performer and its year. A recording reads its composer and lead performer. A missing
-  // fact leaves no gap.
+  // The dates that a cover page sorts by. The shared page lines give the facts.
   function mediaFacts(x) {
     const album = x.type === "album" ? x.album : x.rec.album;
     const undated = state === "missing" && album.id === MISSING.added;
@@ -356,29 +314,11 @@ K.start(async () => {
       year: x.type === "album" ? album.year || null : null,
       added: undated ? 0 : x.added,
       heard: undated ? 0 : x.heard,
-      line: x.type === "album" ? [x.fact, album.year] : [x.rec.composer, x.rec.composer === x.fact ? null : x.fact],
     };
   }
-  const factsOf = (p) => p.line.filter(Boolean).join(", ");
+  const factsOf = (p) => PageLines.facts(p, words).filter(Boolean).join(", ");
   const coverLabel = (p, facts) => `${p.name}, ${text(p.fav ? "Favourite" : "Not a favourite")}, ${facts}`;
-  // A rich line: the cover, the title and one line of facts. The whole line is one VoiceOver element.
-  function mediaRow(p) {
-    const facts = factsOf(p);
-    return el(
-      "a",
-      { class: "row", href: p.href, "aria-label": coverLabel(p, facts) },
-      el("span", { "aria-hidden": "true" }, K.coverImage(p.album, "cover", 250)),
-      el(
-        "div",
-        { class: "main", "aria-hidden": "true" },
-        el("div", { class: "t-body" }, marked(p)),
-        el("div", { class: "t-subheadline secondary" }, facts),
-      ),
-      el("span", { html: ICON.chevron, "aria-hidden": "true" }),
-    );
-  }
-  // A word joiner glues the favourite mark to the last word, yet a title word wider than its column still breaks.
-  const marked = (p) => (p.fav ? [p.name + "\u2060", K.fermata(true, true)] : p.name);
+  const marked = PageLines.marked;
   // A grid cell: the cover and, under it, the whole title and the facts line.
   function mediaCell(p) {
     const facts = factsOf(p);
@@ -406,7 +346,7 @@ K.start(async () => {
         { class: "section" },
         form === "grid"
           ? el("div", { class: "grid covers" }, ...shown.map(mediaCell))
-          : el("div", { class: "list" }, ...shown.map(mediaRow)),
+          : el("div", { class: "list" }, ...shown.map(row)),
       ),
     );
     const plural = pageTitle.toLocaleLowerCase("en");
@@ -419,7 +359,7 @@ K.start(async () => {
           el(
             "p",
             { class: "t-body secondary" },
-            text(pool.length ? "Change the title or filters." : `${pageTitle} in your library appear here.`),
+            text(pool.length ? "Change the find text or filters." : `${pageTitle} in your library appear here.`),
           ),
         ),
       );
@@ -441,11 +381,19 @@ K.start(async () => {
     // Every sort is one flat list. Only Today splits the page, so the rest follow under All others.
     const rest = shown.filter((p) => !todays.includes(p));
     if (rest.length) groups.set(todays.length ? text("All others") : pageTitle, rest);
-    results.replaceChildren(
-      ...(groups.size === 1
+    const sections =
+      groups.size === 1
         ? [el("div", { class: "section" }, el("div", { class: "list" }, ...lines([...groups.values()][0])))]
-        : [...groups].map(([title, members]) => section(title, members))),
-    );
+        : [...groups].map(([title, members]) => section(title, members));
+    results.replaceChildren(...sections);
+    // A page with two sections or more names them in its sentence.
+    sectionCounts =
+      groups.size > 1
+        ? [...groups].map(([title, members], i) => ({
+            label: `${number(members.length)} ${title}`,
+            section: sections[i],
+          }))
+        : [];
     if (!shown.length)
       results.append(
         el(
@@ -455,7 +403,7 @@ K.start(async () => {
           el(
             "p",
             { class: "t-body secondary" },
-            text(pool.length ? "Change the name or filters." : `${pageTitle} in your library appear here.`),
+            text(pool.length ? "Change the find text or filters." : `${pageTitle} in your library appear here.`),
           ),
         ),
       );
@@ -531,6 +479,7 @@ K.start(async () => {
     }
     results.replaceChildren(...sections);
     summary.replaceChildren(`${number(shown.length)} favorites shown`);
+    // Works and Recordings stand inside the composer groups, so their counts link nowhere.
     const counts = [
       ["composer", "Composers", "favorites-composers"],
       ["work", "Works"],
@@ -538,34 +487,13 @@ K.start(async () => {
       ["album", "Albums", "favorites-albums"],
       ["performer", "Performers", "favorites-performers"],
     ]
-      .map(([type, title, target]) => ({ n: shown.filter((x) => x.type === type).length, title, target }))
-      .filter(({ n }) => n);
-    counts.forEach(({ n, title, target }, i) => {
-      summary.append(i ? "; " : ": ");
-      const label = `${number(n)} ${title}`;
-      summary.append(
-        target && document.getElementById(target)
-          ? el(
-              "a",
-              {
-                href: "#" + target,
-                class: "link",
-                onclick: (event) => {
-                  event.preventDefault();
-                  const section = document.getElementById(target);
-                  const head = section.querySelector(".fold");
-                  if (head.getAttribute("aria-expanded") === "false") head.click();
-                  scroll.scrollTop +=
-                    section.getBoundingClientRect().top -
-                    scroll.getBoundingClientRect().top -
-                    parseFloat(getComputedStyle(scroll).paddingTop);
-                },
-              },
-              label,
-            )
-          : label,
-      );
-    });
+      .map(([type, title, target]) => [shown.filter((x) => x.type === type).length, title, target])
+      .filter(([n]) => n)
+      .map(([n, title, target]) => ({
+        label: `${number(n)} ${n === 1 ? title.slice(0, -1) : title}`,
+        section: target ? document.getElementById(target) : null,
+      }));
+    summary.append(...K.sectionLinks(counts, scroll));
     summary.append(
       `; sorted by ${{ az: "name", best: "best known", heard: "last heard" }[sort]}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
     );
@@ -643,7 +571,9 @@ K.start(async () => {
       const order = { az: "name", best: "best known", heard: "last heard" }[sort];
       const noun = n === 1 && peopleKinds.includes(pageKind) ? pageTitle.slice(0, -1) : pageTitle;
       summary.replaceChildren(
-        `${number(n)}\u00a0${noun}; sorted by ${order}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
+        `${number(n)}\u00a0${noun}`,
+        ...K.sectionLinks(sectionCounts, scroll),
+        `; sorted by ${order}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
       );
     }
     if (fx.conds.length)

@@ -5,26 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Search</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=019c1e88e4b85b3a96d04cc9188e430402a75b3f" />
-    <link rel="stylesheet" href="specimen.css?v=019c1e88e4b85b3a96d04cc9188e430402a75b3f" />
-    <link rel="stylesheet" href="sheet.css?v=019c1e88e4b85b3a96d04cc9188e430402a75b3f" />
-    <link rel="stylesheet" href="filters.css?v=019c1e88e4b85b3a96d04cc9188e430402a75b3f" />
-    <link rel="stylesheet" href="list.css?v=019c1e88e4b85b3a96d04cc9188e430402a75b3f" />
-    <script src="specimen.js?v=019c1e88e4b85b3a96d04cc9188e430402a75b3f"></script>
-    <link rel="stylesheet" href="find-row.css?v=019c1e88e4b85b3a96d04cc9188e430402a75b3f" />
-    <script src="find-row.js?v=019c1e88e4b85b3a96d04cc9188e430402a75b3f"></script>
-    <script src="sheet.js?v=019c1e88e4b85b3a96d04cc9188e430402a75b3f"></script>
-    <script src="filters.js?v=019c1e88e4b85b3a96d04cc9188e430402a75b3f"></script>
+    <link rel="stylesheet" href="../tokens.css?v=832b66923be09fbe344259a841b85b6771402baa" />
+    <link rel="stylesheet" href="specimen.css?v=832b66923be09fbe344259a841b85b6771402baa" />
+    <link rel="stylesheet" href="sheet.css?v=832b66923be09fbe344259a841b85b6771402baa" />
+    <link rel="stylesheet" href="filters.css?v=832b66923be09fbe344259a841b85b6771402baa" />
+    <link rel="stylesheet" href="list.css?v=832b66923be09fbe344259a841b85b6771402baa" />
+    <script src="specimen.js?v=832b66923be09fbe344259a841b85b6771402baa"></script>
+    <link rel="stylesheet" href="find-row.css?v=832b66923be09fbe344259a841b85b6771402baa" />
+    <script src="find-row.js?v=832b66923be09fbe344259a841b85b6771402baa"></script>
+    <script src="sheet.js?v=832b66923be09fbe344259a841b85b6771402baa"></script>
+    <script src="filters.js?v=832b66923be09fbe344259a841b85b6771402baa"></script>
+    <script src="library.js?v=832b66923be09fbe344259a841b85b6771402baa"></script>
+    <script src="page-lines.js?v=832b66923be09fbe344259a841b85b6771402baa"></script>
   </head>
   <body>
     <!--
   - Composers, works, albums, then performers. A recording shows only inside its work.
+  - Each result is the Rich list line of its list page, so it reads as there: a composer as on Composers, a
+    performer as on Performers, an album as on Albums. A work line reads composer and recordings; with conditions,
+    "3 of 12 recordings match". A result that a track title or a nickname found adds that line under its facts.
+  - The order and the sections are Search's own. The conditions decide which lines show; a line keeps its count.
+  - Under the find field one sentence counts the results, then each section with a link: "24 results: 3 Composers,
+    12 Works, 5 Albums, 4 Performers." A tap unfolds the section and scrolls its heading under the find field.
+    A section of one result reads in the singular: "1 Composer". One section names none. Recent and the hint show
+    no sentence.
   - A work row and an album row have the swipes and the long-press menu of their list rows.
   - Matching folds case and diacritics. No catalogue prefixes, no aliases, no suggestions.
   - Recent searches stay on the device.
   - The Results page is Search for one term, pushed on the Library stack by a genre line. Its title is the term and
     stays when the conditions change. It starts with the term as its condition, shows no Recent and saves nothing.
-    It has the list page head: title, find field with Filters, and one sentence with count and conditions.
+    It has the list page head: title, find field with Filters, and one sentence with count, sections and conditions.
     Back returns to the page that opened it. ?term=genre:Piano opens it; ?conds= adds the conditions of that page.
   - ?lang=de shows Search and the Results page in German. ?filters=roles opens the sheet on the Roles scope.
 -->
@@ -43,6 +53,14 @@
       .hint {
         padding: var(--space-xl) var(--pad-right) 0 var(--space-xl);
         color: var(--color-text-secondary);
+      }
+      /* The sentence and the first section form one group, as under a list page head. */
+      .search-page .conditions {
+        padding: var(--space-s) var(--pad-right) 0 var(--pad-left);
+        overflow-wrap: anywhere;
+      }
+      .search-page .conditions + div > .section:first-child {
+        margin-top: var(--space-betweenGroups);
       }
       .nomatch {
         padding: var(--space-l) var(--space-l) 0;
@@ -86,10 +104,14 @@
         "Type a work, a catalogue number such as Op. 67 or K. 626, or a name.":
           "Gib ein Werk, eine Katalognummer wie Op. 67 oder KV 626 oder einen Namen ein.",
         Works: "Werke",
+        Work: "Werk",
         Composers: "Komponisten",
         Albums: "Alben",
         Performers: "Interpreten",
         "Nickname:": "Beiname:",
+        Favourite: "Favorit",
+        "Not a favourite": "Kein Favorit",
+        born: "geboren",
         "Track:": "Titel:",
         "No work, name or album matches.": "Kein Werk, Name oder Album passt.",
         "filtered by": "gefiltert nach",
@@ -120,7 +142,8 @@
         "No recording tags the role of a performer.": "Keine Aufnahme nennt die Rolle eines Interpreten.",
         "Filter type": "Filterart",
       };
-      K.start(() => {
+      K.start(async () => {
+        await Library.load();
         const { el, href, ICON, M } = K;
         // The matching, the term index and the filter sheet parts are in filters.js, shared with the Library edit sheet.
         const { ONE, label, kindOf, words, queryTokens, matches, passes, line: filterLine } = Filters;
@@ -441,41 +464,46 @@
             el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, title), fieldrow, summary),
           );
         clear.setAttribute("aria-label", text("Clear"));
+        // On Search the sentence opens the results, under the pinned find row.
+        if (!resultsPage) scroll.append(summary);
         scroll.append(resultsBox);
 
-        const section = (heading, n, rows, inset) => K.resultSection(text(heading), number(n), rows, inset);
+        // The sentence names a section of one result in the singular: "1 Composer".
+        const ONE_OF = { Composers: "Composer", Works: "Work", Albums: "Album", Performers: "Performer" };
+        const section = (heading, n, rows) =>
+          Object.assign(K.resultSection(text(heading), number(n), rows), {
+            counted: (k) => `${number(k)} ${text(k === 1 ? ONE_OF[heading] : heading)}`,
+          });
         const WORDS_DE = {
           recording: ["Aufnahme", "Aufnahmen"],
           work: ["Werk", "Werke", "Werken"],
           result: ["Ergebnis", "Ergebnisse"],
         };
-        // German takes the dative after "von": "Komponist von 3 Werken".
+        // German takes the dative after "von": "3 von 12 Aufnahmen passen".
         const plural = (n, word, dative = false) =>
           de
             ? `${number(n)}\u00a0${n === 1 ? WORDS_DE[word][0] : WORDS_DE[word][dative ? 2 : 1] || WORDS_DE[word][1]}`
             : K.count(n, word);
-        const ROLE_DE = { conductor: "Dirigent", performer: "Interpret" };
-        const joined = (parts) => new Intl.ListFormat(locale, { type: "conjunction" }).format(parts);
-        // Each role has its own count: a composer has works, a conductor or performer has recordings.
-        // The biggest comes first: "Conductor on 212 recordings, composer of 30 works and performer on 3 recordings".
-        function roleCounts(p) {
-          const parts = [...p.byRole]
-            .map(([k, set]) => {
-              const mine = [...set].filter((r) => ok.has(r));
-              if (k === "composer") {
-                const n = new Set(mine.map((r) => (r.workRef ? r.workRef.id : r.work))).size;
-                return {
-                  n,
-                  text: de ? `Komponist von ${plural(n, "work", true)}` : `composer of ${plural(n, "work")}`,
-                };
-              }
-              const on = plural(mine.length, "recording");
-              return { n: mine.length, text: de ? `${ROLE_DE[k]} bei ${on}` : `${ONE[k].toLowerCase()} on ${on}` };
-            })
-            .filter((x) => x.n > 0)
-            .sort((a, b) => b.n - a.n);
-          return joined(parts.map((x) => x.text)).replace(/^./, (c) => c.toUpperCase());
-        }
+        // A result draws the shared page line of its item, in the words of this page.
+        const lineWords = { text, locale, plural };
+        const itemsOf = (kind, key) => new Map(Library.frameItems(kind).map((x) => [x[key], x]));
+        const items = {
+          composer: itemsOf("composers", "name"),
+          performer: itemsOf("performers", "name"),
+          work: itemsOf("works", "id"),
+          album: itemsOf("albums", "id"),
+        };
+        // A composer whose recordings name no work still has a line: it counts the works that its recordings name.
+        const personItem = (p, type) =>
+          items[type].get(p.name) || {
+            type,
+            name: p.name,
+            fav: false,
+            n: type === "composer" ? new Set([...p.recs].map((r) => r.work)).size : p.recs.size,
+            unit: type === "composer" ? "work" : "recording",
+          };
+        const noteOf = (track, nickname) =>
+          nickname ? `${text("Nickname:")} ${nickname}` : track ? `${text("Track:")} ${track}` : null;
         let ok = new Set();
         function results() {
           const tokens = queryTokens(query);
@@ -556,12 +584,6 @@
                   : matches(tokens, words(x.w.name))
                     ? 1
                     : 2;
-          const trackLine = (track, nickname) =>
-            nickname
-              ? el("div", { class: "t-subheadline secondary" }, `${text("Nickname:")} ${nickname}`)
-              : track
-                ? el("div", { class: "t-subheadline secondary" }, `${text("Track:")} ${track}`)
-                : null;
           const wl = works
             .map((x) => ({ ...x, track: tokens.length ? why(x, tokens) : "" }))
             .filter((x) => x.track !== null)
@@ -580,28 +602,16 @@
                 "Works",
                 shown.length,
                 shown.map(({ w, n, track, nickname }) =>
-                  el(
-                    "a",
-                    { class: "row", href: href("work.html", { work: w.id, back: title }) },
-                    el(
-                      "div",
-                      { class: "main" },
-                      el("div", { class: "t-body" }, w.name),
-                      el(
-                        "div",
-                        { class: "t-subheadline secondary" },
-                        `${w.composer}, ${
-                          fx.conds.length
-                            ? de
-                              ? `${number(n)} von ${plural(w.recordings.length, "recording", true)} passen`
-                              : `${n} of ${plural(w.recordings.length, "recording")} match`
-                            : plural(n, "recording")
-                        }`,
-                      ),
-                      trackLine(track, nickname),
-                    ),
-                    el("span", { html: ICON.chevron }),
-                  ),
+                  PageLines.rich(items.work.get(w.id), {
+                    ...lineWords,
+                    href: href("work.html", { work: w.id, back: title }),
+                    count: fx.conds.length
+                      ? de
+                        ? `${number(n)} von ${plural(w.recordings.length, "recording", true)} passen`
+                        : `${n} of ${plural(w.recordings.length, "recording")} match`
+                      : null,
+                    note: noteOf(track, nickname),
+                  }),
                 ),
               ),
             );
@@ -618,33 +628,28 @@
               }))
               .filter((x) => x.n > 0)
               .sort((a, b) => b.n - a.n || a.p.name.localeCompare(b.p.name));
-            const peopleSection = (heading, rows) =>
+            const peopleSection = (heading, type, rows) =>
               rows.length
                 ? section(
                     heading,
                     rows.length,
                     rows.map(({ p }) =>
-                      el(
-                        "a",
-                        { class: "row", href: K.personHref(p.name, { back: title }) },
-                        el(
-                          "div",
-                          { class: "main" },
-                          el("div", { class: "t-body" }, p.name),
-                          el("div", { class: "t-subheadline secondary" }, roleCounts(p)),
-                        ),
-                        el("span", { html: ICON.chevron }),
-                      ),
+                      PageLines.rich(personItem(p, type), {
+                        ...lineWords,
+                        href: K.personHref(p.name, { back: title }),
+                      }),
                     ),
                   )
                 : null;
             const composers = peopleSection(
               "Composers",
+              "composer",
               pl.filter(({ p }) => p.roles.has("composer")),
             );
             if (composers) out.unshift(composers);
             performers = peopleSection(
               "Performers",
+              "performer",
               pl.filter(({ p }) => !p.roles.has("composer")),
             );
           }
@@ -660,28 +665,13 @@
               section(
                 "Albums",
                 al.length,
-                [
-                  ...al.map(({ a, track }) =>
-                    el(
-                      "a",
-                      { class: "row", href: href("player.html", { album: a.id, back: title }) },
-                      K.coverImage(a),
-                      el(
-                        "div",
-                        { class: "main" },
-                        el("div", { class: "t-body" }, a.name),
-                        el(
-                          "div",
-                          { class: "t-subheadline secondary" },
-                          [a.displayArtist || a.artist, a.year].filter(Boolean).join(", "),
-                        ),
-                        trackLine(track),
-                      ),
-                      el("span", { html: ICON.chevron }),
-                    ),
-                  ),
-                ],
-                "calc(var(--space-l) + var(--size-coverRow) + var(--space-m))",
+                al.map(({ a, track }) =>
+                  PageLines.rich(items.album.get(a.id), {
+                    ...lineWords,
+                    href: href("player.html", { album: a.id, back: title }),
+                    note: noteOf(track),
+                  }),
+                ),
               ),
             );
           if (performers) out.push(performers);
@@ -745,9 +735,21 @@
           badge.style.display = fx.conds.length && !open ? "" : "none";
           filtersBtn.classList.toggle("on", open);
           resultsBox.replaceChildren(...results());
-          // One sentence: count and conditions. The title stays the term, whatever the conditions become.
+          // One sentence: the count, the count of each section, and the conditions on the Results page.
+          const sections = [...resultsBox.querySelectorAll("section.section:not(.recent)")];
+          const rows = (s) => s.querySelectorAll(".list > .row").length;
+          const n = sections.reduce((sum, s) => sum + rows(s), 0);
+          const links =
+            sections.length > 1
+              ? K.sectionLinks(
+                  sections.map((s) => ({ label: s.counted(rows(s)), section: s })),
+                  scroll,
+                )
+              : [];
+          summary.hidden = !resultsPage && !sections.length;
+          if (!resultsPage) summary.replaceChildren(plural(n, "result"), ...links, ".");
+          // The title stays the term, whatever the conditions become.
           if (resultsPage) {
-            const n = resultsBox.querySelectorAll("section .list > .row").length;
             const line = fx.conds
               .map((c) =>
                 c
@@ -759,7 +761,9 @@
               )
               .join(text(", and "));
             summary.replaceChildren(
-              `${plural(n, "result")}${fx.conds.length ? `; ${text("filtered by")} ${line}` : ""}`,
+              plural(n, "result"),
+              ...links,
+              fx.conds.length ? `; ${text("filtered by")} ${line}` : "",
             );
             if (fx.conds.length)
               summary.append(

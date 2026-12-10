@@ -1,7 +1,7 @@
 import Observation
 import SwiftUI
 
-/// The line that a pull on the Library tab shows (design/specimen/library-sync.js). It names each step of the full
+/// The line that a pull on the Library tab shows. It names each step of the full
 /// sync while it runs, then says that the sync is done and names the background pass that runs, then closes.
 /// Only a pull starts it: a sync that starts on its own stays quiet.
 @MainActor @Observable

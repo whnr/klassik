@@ -10,7 +10,7 @@ import Testing
 /// The line of the pull to refresh: its texts, its failed state and the order of the background passes.
 @MainActor
 struct PullSyncTests {
-    private final class Gate {
+    @MainActor private final class Gate {
         var isOpen = false
         func wait() async { while !isOpen { await Task.yield() } }
     }

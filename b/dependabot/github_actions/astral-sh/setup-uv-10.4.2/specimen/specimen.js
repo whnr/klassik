@@ -682,6 +682,23 @@ const K = (() => {
     );
     return el("section", { class: "section" }, head, list);
   }
+  // The counts of a sectioned page, in section order, after its total: "24 results: 3 Composers, 12 Works".
+  // Each count with its own section is a link that opens the section and scrolls its heading under the find field.
+  function sectionLinks(entries, scroll) {
+    const open = (section) => (event) => {
+      event.preventDefault();
+      const head = section.querySelector(".fold");
+      if (head?.getAttribute("aria-expanded") === "false") head.click();
+      scroll.scrollTop +=
+        section.getBoundingClientRect().top -
+        scroll.getBoundingClientRect().top -
+        parseFloat(getComputedStyle(scroll).paddingTop);
+    };
+    return entries.flatMap(({ label, section }, i) => [
+      i ? ", " : ": ",
+      section ? el("a", { href: "#", class: "link", onclick: open(section) }, label) : label,
+    ]);
+  }
 
   // ---------- Names ----------
   // A surname comes from the artist's sort name; without a sort name, the full name shows.
@@ -1579,6 +1596,7 @@ const K = (() => {
     coverColour,
     surname,
     resultSection,
+    sectionLinks,
     M,
     P,
     current,

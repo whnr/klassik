@@ -335,18 +335,24 @@ struct ListPageTests {
         visit.today = ["Bert Test"]
         let all = ListPage(index: performerIndex, listener: .init(), visit: visit, date: date)
         #expect(all.sectionCounts.map(\.label) == ["1 Today", "1 All others"])
-        // Find empties "All others" (Anna plays piano), so the sentence names one section and links none.
+        // Find empties "All others", so the sentence names one section and links none.
         visit.findText = "bert"
         let found = ListPage(index: performerIndex, listener: .init(), visit: visit, date: date)
         #expect(found.sections.map(\.id) == [.today])
         #expect(found.sectionCounts.isEmpty)
         #expect(found.sentence == "1\u{00A0}Performer; sorted by name")
         // Both sections keep a found line: the counts and their keys follow the found lines.
-        visit.findText = "e"
-        let both = ListPage(index: performerIndex, listener: .init(), visit: visit, date: date)
-        #expect(both.sectionCounts.map(\.key) == both.sections.map(\.id.rawValue))
-        #expect(both.sectionCounts.map(\.label) == both.sections.map(\.countLabel))
-        #expect(both.sentence.contains(both.sectionCounts.map(\.label).joined(separator: ", ")))
+        var piano = song("p", composer: "Carl Composer", work: "Suite")
+        piano.contributors = [
+            .init(role: "composer", artist: .init(id: "c", name: "Carl Composer")),
+            .init(role: "performer", subRole: "Piano", artist: .init(id: "a", name: "Anna Probe")),
+            .init(role: "performer", subRole: "Piano", artist: .init(id: "b", name: "Bert Test")),
+        ]
+        visit.findText = "piano"
+        let both = ListPage(index: WorkIndex(songs: [piano]), listener: .init(), visit: visit, date: date)
+        #expect(both.sectionCounts.map(\.key) == ["today", "all"])
+        #expect(both.sectionCounts.map(\.label) == ["1 Today", "1 All others"])
+        #expect(both.sentence == "2\u{00A0}Performers: 1 Today, 1 All others; sorted by name")
     }
 
     @Test func theFilterSheetCountsTheRowsThatFindKeeps() {

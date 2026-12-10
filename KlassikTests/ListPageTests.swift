@@ -667,9 +667,8 @@ struct ListPageTests {
         let filtered = ListPage(index: recordingIndex, listener: .init(), visit: chopin, date: date)
         #expect(
             filtered.sentence == "2\u{00A0}Recordings; sorted by last heard; filtered by Composer is Frédéric Chopin")
-        let items = ListPage.items(of: .recordings, in: recordingIndex)
-        #expect(items.count == 6)
-        #expect(items.allSatisfy { $0.recordings.count == 1 })
+        #expect(filtered.findRows.count == 6)
+        #expect(filtered.findRows.allSatisfy { $0.count == 1 })
     }
 
     /// The page reads favourite state in its own pass: one question for each line, and no list of favourites.

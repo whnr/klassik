@@ -221,7 +221,7 @@ struct ListPage {
         case .albums:
             let albums = index.albums.filter { album in
                 kept(name: album.title, recordings: album.recordingIDs) {
-                    PageLine.album(album, isFavourite: listener.albums.contains(album.id))
+                    PageLine.album(album)
                 }
             }
             lines = Self.albums(albums, by: sort).map {
@@ -232,8 +232,8 @@ struct ListPage {
             let all = Self.recordings(in: index)
             let recordings = all.filter { item in
                 kept(name: item.work.title, recordings: [item.recording.id]) {
-                    PageLine.recording(
-                        item.recording, work: item.work, isFavourite: listener.isFavouriteRecording(item.recording))
+                    // Facts do not depend on the favourite state, which the page asks once for each shown line.
+                    PageLine.recording(item.recording, work: item.work)
                 }
             }
             lines = Self.recordings(recordings, by: sort).map {

@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 // Each area is one class, and each test starts from a reset app and keeps a few screenshots. So a UI change can
@@ -438,11 +439,12 @@ final class PlacesScreens: ScreensTestCase {
         let sheet = app.otherElements["edit-sheet"]
         XCTAssertTrue(sheet.staticTexts["Composers"].exists, "The row settings head is not the main part")
         XCTAssertFalse(sheet.staticTexts["Composers, Johann Sebastian Bach"].exists, "The head names the filter")
-        // The head is one line: it has the height of Done, which has the same type style.
+        // The head is one line: less than two lines of its type style.
         let head = app.staticTexts["edit-heading"]
-        let doneLabel = app.buttons["edit-done"].staticTexts.firstMatch
         XCTAssertEqual(head.label, "Composers")
-        XCTAssertLessThanOrEqual(head.frame.height, doneLabel.frame.height + 1, "The row settings head wraps")
+        XCTAssertLessThan(
+            head.frame.height, UIFont.preferredFont(forTextStyle: .headline).lineHeight * 1.5,
+            "The row settings head wraps")
         snap(app, "02x-library-row-filtered-head")
         app.buttons["edit-field-filter"].tap()
         let used = app.buttons.matching(identifier: "filter-term")
@@ -2794,9 +2796,10 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(waitUntilStill(position), "The position bar kept moving: \(position.frame)")
         // The quiet-spell return must be over before any lane tap.
         guard awaitQuietSpellReturn(app, bar: position) else { return }
-        // The notes are list rows: the ones under the keyboard are not on the screen until it closes.
+        // The notes are list rows: the ones under the keyboard or below the screen are not drawn. The scroll stays
+        // put, because the lane taps below use the place of the bar. Two notes show the gap.
         XCTAssertTrue(
-            eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 3 },
+            eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count >= 2 },
             "The page shows \(app.buttons.matching(identifier: "note-text").count) of 3 notes")
         // Two notes stand one note gap apart, the pitch of the credit lines under the title of the work.
         let texts = app.buttons.matching(identifier: "note-text").allElementsBoundByIndex.map(\.frame)

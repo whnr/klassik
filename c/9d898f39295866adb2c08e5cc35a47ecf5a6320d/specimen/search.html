@@ -5,18 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Search</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=f80b62fbcf0b95e6fd8a4c1ab0b4b1930178184b" />
-    <link rel="stylesheet" href="specimen.css?v=f80b62fbcf0b95e6fd8a4c1ab0b4b1930178184b" />
-    <link rel="stylesheet" href="sheet.css?v=f80b62fbcf0b95e6fd8a4c1ab0b4b1930178184b" />
-    <link rel="stylesheet" href="filters.css?v=f80b62fbcf0b95e6fd8a4c1ab0b4b1930178184b" />
-    <link rel="stylesheet" href="list.css?v=f80b62fbcf0b95e6fd8a4c1ab0b4b1930178184b" />
-    <script src="specimen.js?v=f80b62fbcf0b95e6fd8a4c1ab0b4b1930178184b"></script>
-    <link rel="stylesheet" href="find-row.css?v=f80b62fbcf0b95e6fd8a4c1ab0b4b1930178184b" />
-    <script src="find-row.js?v=f80b62fbcf0b95e6fd8a4c1ab0b4b1930178184b"></script>
-    <script src="sheet.js?v=f80b62fbcf0b95e6fd8a4c1ab0b4b1930178184b"></script>
-    <script src="filters.js?v=f80b62fbcf0b95e6fd8a4c1ab0b4b1930178184b"></script>
-    <script src="library.js?v=f80b62fbcf0b95e6fd8a4c1ab0b4b1930178184b"></script>
-    <script src="page-lines.js?v=f80b62fbcf0b95e6fd8a4c1ab0b4b1930178184b"></script>
+    <link rel="stylesheet" href="../tokens.css?v=9d898f39295866adb2c08e5cc35a47ecf5a6320d" />
+    <link rel="stylesheet" href="specimen.css?v=9d898f39295866adb2c08e5cc35a47ecf5a6320d" />
+    <link rel="stylesheet" href="sheet.css?v=9d898f39295866adb2c08e5cc35a47ecf5a6320d" />
+    <link rel="stylesheet" href="filters.css?v=9d898f39295866adb2c08e5cc35a47ecf5a6320d" />
+    <link rel="stylesheet" href="list.css?v=9d898f39295866adb2c08e5cc35a47ecf5a6320d" />
+    <script src="specimen.js?v=9d898f39295866adb2c08e5cc35a47ecf5a6320d"></script>
+    <link rel="stylesheet" href="find-row.css?v=9d898f39295866adb2c08e5cc35a47ecf5a6320d" />
+    <script src="find-row.js?v=9d898f39295866adb2c08e5cc35a47ecf5a6320d"></script>
+    <script src="sheet.js?v=9d898f39295866adb2c08e5cc35a47ecf5a6320d"></script>
+    <script src="filters.js?v=9d898f39295866adb2c08e5cc35a47ecf5a6320d"></script>
+    <script src="library.js?v=9d898f39295866adb2c08e5cc35a47ecf5a6320d"></script>
+    <script src="page-lines.js?v=9d898f39295866adb2c08e5cc35a47ecf5a6320d"></script>
   </head>
   <body>
     <!--
@@ -25,12 +25,16 @@
     performer as on Performers, an album as on Albums. A work line reads composer and recordings; with conditions,
     "3 of 12 recordings match". A result that a track title or a nickname found adds that line under its facts.
   - The order and the sections are Search's own. The conditions decide which lines show; a line keeps its count.
+  - Under the find field one sentence counts the results, then each section with a link: "24 results: 3 Composers,
+    12 Works, 5 Albums, 4 Performers." A tap unfolds the section and scrolls its heading under the find field.
+    A section of one result reads in the singular: "1 Composer". One section names none. Recent and the hint show
+    no sentence.
   - A work row and an album row have the swipes and the long-press menu of their list rows.
   - Matching folds case and diacritics. No catalogue prefixes, no aliases, no suggestions.
   - Recent searches stay on the device.
   - The Results page is Search for one term, pushed on the Library stack by a genre line. Its title is the term and
     stays when the conditions change. It starts with the term as its condition, shows no Recent and saves nothing.
-    It has the list page head: title, find field with Filters, and one sentence with count and conditions.
+    It has the list page head: title, find field with Filters, and one sentence with count, sections and conditions.
     Back returns to the page that opened it. ?term=genre:Piano opens it; ?conds= adds the conditions of that page.
   - ?lang=de shows Search and the Results page in German. ?filters=roles opens the sheet on the Roles scope.
 -->
@@ -49,6 +53,14 @@
       .hint {
         padding: var(--space-xl) var(--pad-right) 0 var(--space-xl);
         color: var(--color-text-secondary);
+      }
+      /* The sentence and the first section form one group, as under a list page head. */
+      .search-page .conditions {
+        padding: var(--space-s) var(--pad-right) 0 var(--pad-left);
+        overflow-wrap: anywhere;
+      }
+      .search-page .conditions + div > .section:first-child {
+        margin-top: var(--space-betweenGroups);
       }
       .nomatch {
         padding: var(--space-l) var(--space-l) 0;
@@ -92,6 +104,7 @@
         "Type a work, a catalogue number such as Op. 67 or K. 626, or a name.":
           "Gib ein Werk, eine Katalognummer wie Op. 67 oder KV 626 oder einen Namen ein.",
         Works: "Werke",
+        Work: "Werk",
         Composers: "Komponisten",
         Albums: "Alben",
         Performers: "Interpreten",
@@ -451,9 +464,16 @@
             el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, title), fieldrow, summary),
           );
         clear.setAttribute("aria-label", text("Clear"));
+        // On Search the sentence opens the results, under the pinned find row.
+        if (!resultsPage) scroll.append(summary);
         scroll.append(resultsBox);
 
-        const section = (heading, n, rows) => K.resultSection(text(heading), number(n), rows);
+        // The sentence names a section of one result in the singular: "1 Composer".
+        const ONE_OF = { Composers: "Composer", Works: "Work", Albums: "Album", Performers: "Performer" };
+        const section = (heading, n, rows) =>
+          Object.assign(K.resultSection(text(heading), number(n), rows), {
+            counted: (k) => `${number(k)} ${text(k === 1 ? ONE_OF[heading] : heading)}`,
+          });
         const WORDS_DE = {
           recording: ["Aufnahme", "Aufnahmen"],
           work: ["Werk", "Werke", "Werken"],
@@ -715,9 +735,21 @@
           badge.style.display = fx.conds.length && !open ? "" : "none";
           filtersBtn.classList.toggle("on", open);
           resultsBox.replaceChildren(...results());
-          // One sentence: count and conditions. The title stays the term, whatever the conditions become.
+          // One sentence: the count, the count of each section, and the conditions on the Results page.
+          const sections = [...resultsBox.querySelectorAll("section.section:not(.recent)")];
+          const rows = (s) => s.querySelectorAll(".list > .row").length;
+          const n = sections.reduce((sum, s) => sum + rows(s), 0);
+          const links =
+            sections.length > 1
+              ? K.sectionLinks(
+                  sections.map((s) => ({ label: s.counted(rows(s)), section: s })),
+                  scroll,
+                )
+              : [];
+          summary.hidden = !resultsPage && !sections.length;
+          if (!resultsPage) summary.replaceChildren(plural(n, "result"), ...links, ".");
+          // The title stays the term, whatever the conditions become.
           if (resultsPage) {
-            const n = resultsBox.querySelectorAll("section .list > .row").length;
             const line = fx.conds
               .map((c) =>
                 c
@@ -729,7 +761,9 @@
               )
               .join(text(", and "));
             summary.replaceChildren(
-              `${plural(n, "result")}${fx.conds.length ? `; ${text("filtered by")} ${line}` : ""}`,
+              plural(n, "result"),
+              ...links,
+              fx.conds.length ? `; ${text("filtered by")} ${line}` : "",
             );
             if (fx.conds.length)
               summary.append(

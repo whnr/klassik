@@ -1,7 +1,7 @@
 {
-  "sha": "dd180067504d8f07d37b3a5fda6acdbaacf4a049",
+  "sha": "b11ab1efd1085a6916ea4e24749c54f0dca23c80",
   "branch": "claude-sz-rs30.1.139.10",
   "path": "claude-sz-rs30.1.139.10",
-  "subject": "Show the sync steps on a pull of the Library",
-  "ts": 1796897130
+  "subject": "Fix sendability of the pull sync tests and a comment",
+  "ts": 1796900097
 }

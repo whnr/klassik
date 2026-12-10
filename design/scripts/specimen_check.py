@@ -29,6 +29,9 @@ text size category, the empty states, the Library ways in, the album or recordin
 reached from a sorted cover page.
 It checks the Library strips and tiles in English and German: card widths up to xxxLarge, cards across and the peek
 from AX1, and names that stay in their card.
+It checks the Library pull to refresh in English and German: each sync step in order, centered above the large title,
+the control closed after the sync, the background passes one after the other, the line closed after the last pass, a
+failed line that stays, and the line at AX5.
 It checks Chronology: playing tint during scrubbing, picked dots at focus size, layers, and rows without swipe actions.
 It cannot judge looks or Safari.
 """
@@ -52,6 +55,11 @@ PAGES = (
     "library.html?edit=1",
     "library.html?edit=row",
     "library.html?edit=empty",
+    "library.html?sync=pull",
+    "library.html?sync=tracks",
+    "library.html?sync=covers&lang=de",
+    "library.html?sync=works&size=AX5",
+    "library.html?sync=failed",
     "work.html",
     "player.html",
     "player.html?album=3Is4qK0IBSlUYtEHMhh8YH",
@@ -689,6 +697,123 @@ def check_library(context, base, failures):
     page.close()
 
 
+SYNC_STEPS = {
+    "en": (
+        "Syncing…",
+        "Applying the classical rules…",
+        "Saving the library",
+        "Synced just now.In the background: loading covers",
+        "Synced just now.In the background: looking up people on Wikidata",
+        "Synced just now.In the background: looking up works on MusicBrainz",
+    ),
+    "de": (
+        "Synchronisiere …",
+        "Wende die Klassik-Regeln an …",
+        "Speichere die Bibliothek",
+        "Gerade synchronisiert.Im Hintergrund: lade Cover",
+        "Gerade synchronisiert.Im Hintergrund: suche Personen bei Wikidata",
+        "Gerade synchronisiert.Im Hintergrund: suche Werke bei MusicBrainz",
+    ),
+}
+
+# Where the line stands, measured against the large title and the first row.
+SYNC_PLACE = """() => {
+    const r = (s) => document.querySelector(s).getBoundingClientRect();
+    const line = r('.lib-sync'), title = r('.page-head h1'), page = r('.lib-refresh');
+    const middle = (line.left + line.right) / 2, around = (page.left + page.right) / 2;
+    return {
+        above: line.bottom <= title.top + 1,
+        centered: Math.abs(middle - around) < 1.5,
+        inside: line.left >= page.left - 0.5 && line.right <= page.right + 0.5,
+        align: getComputedStyle(document.querySelector('.lib-sync')).textAlign,
+    };
+}"""
+
+
+def check_library_sync(context, base, failures):
+    """A pull names each sync step in order, centered above the large title, and the refresh control closes when the
+    library is saved. The line then names each background pass in turn and closes after the last. A failed pull keeps
+    its line."""
+    page = context.new_page()
+    for lang, steps in SYNC_STEPS.items():
+        where = f"library sync {lang}"
+        page.goto(f"{base}library.html?lang={lang}", wait_until="load")
+        page.wait_for_selector(".lib-card")
+        seen = page.evaluate("""() => new Promise((done) => {
+            const texts = [];
+            const line = document.querySelector('.lib-sync');
+            const note = () => { if (texts.at(-1) !== line.textContent) texts.push(line.textContent); };
+            new MutationObserver(note).observe(line, { childList: true, subtree: true });
+            LibrarySync.live.run();
+            const wait = () => LibrarySync.live.step() === 'works' ? done(texts) : setTimeout(wait, 50);
+            wait();
+        })""")
+        order = [next((i for i, text in enumerate(seen) if text.startswith(step)), -1) for step in steps]
+        if -1 in order or order != sorted(order):
+            failures.append(f"{where}: steps out of order or missing: {seen[:2]} … {seen[-3:]}")
+        place = page.evaluate(SYNC_PLACE)
+        if not (place["above"] and place["centered"] and place["align"] == "center"):
+            failures.append(f"{where}: the line is not centered above the large title: {place}")
+        if page.evaluate("() => LibrarySync.live.height()") != 0:
+            page.wait_for_timeout(500)
+        if page.evaluate("() => LibrarySync.live.height()") != 0:
+            failures.append(f"{where}: the refresh control stays open during the background passes")
+        page.wait_for_function("() => LibrarySync.live.step() === 'idle'", timeout=5000)
+        if page.locator(".lib-sync").is_visible():
+            failures.append(f"{where}: the line stays after the last pass")
+        page.evaluate("() => LibrarySync.live.run({ fails: true })")
+        page.wait_for_function("() => LibrarySync.live.step() === 'failed'", timeout=10000)
+        page.wait_for_timeout(5500)
+        if not page.locator(".lib-sync").is_visible():
+            failures.append(f"{where}: the failed line closes on its own")
+    for size in ("AX1", "AX5"):
+        for state in ("tracks", "covers", "failed"):
+            page.goto(f"{base}library.html?sync={state}&lang=de&size={size}", wait_until="load")
+            page.wait_for_selector(".lib-card")
+            place = page.evaluate(SYNC_PLACE)
+            where = f"library sync {state} de {size}"
+            if not (place["above"] and place["inside"] and place["align"] == "center"):
+                failures.append(f"{where}: the line leaves the page or the title: {place}")
+            if page.evaluate(
+                "() => { const l = document.querySelector('.lib-sync'); return l.scrollWidth > l.clientWidth + 1; }"
+            ):
+                failures.append(f"{where}: the line does not wrap")
+    check_library_swipe(context, base, failures)
+    page.close()
+
+
+# The pull distance that the refresh control shows.
+PULL = "() => parseFloat(getComputedStyle(document.querySelector('.lib-refresh')).getPropertyValue('--pull')) || 0"
+
+
+def check_library_swipe(context, base, failures):
+    """As on iOS, the refresh control takes only a vertical pan. A sideways swipe on a strip with a small downward
+    drift scrolls the strip and does not pull."""
+    page = context.new_page()
+    page.goto(f"{base}library.html", wait_until="load")
+    page.wait_for_selector(".lib-card")
+    box = page.locator(".lib-strip").first.bounding_box()
+    cdp = context.new_cdp_session(page)
+    x, y = box["x"] + box["width"] * 0.8, box["y"] + box["height"] / 2
+
+    def touch(kind, points):
+        cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+
+    touch("touchStart", [{"x": x, "y": y}])
+    pulled = 0
+    for i in range(1, 16):
+        touch("touchMove", [{"x": x - i * 15, "y": y + i * 1.5}])
+        pulled = max(pulled, page.evaluate(PULL))
+        page.wait_for_timeout(16)
+    touch("touchEnd", [])
+    page.wait_for_timeout(600)
+    if page.evaluate("() => document.querySelector('.lib-strip').scrollLeft") == 0:
+        failures.append("library sync: a sideways swipe with a downward drift does not scroll the strip")
+    if pulled or page.evaluate("() => LibrarySync.live.step()") != "idle":
+        failures.append("library sync: a sideways swipe on a strip pulls to refresh")
+    page.close()
+
+
 def check_favourites(context, base, failures):
     """The sentence counts only types with results. A hairline separates works, from their text to their right edge."""
     views = (
@@ -1295,6 +1420,8 @@ def main(argv):
         if "library.html" in names:
             print("library strips", flush=True)
             check_library(context, base, failures)
+            print("library sync", flush=True)
+            check_library_sync(context, base, failures)
         if "chronology.html" in names:
             print("chronology", flush=True)
             check_chronology(context, base, failures)

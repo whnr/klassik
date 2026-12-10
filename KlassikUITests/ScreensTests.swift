@@ -2176,12 +2176,12 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(waitUntilStill(position), "The initial follow did not settle")
         // Screen reads avoid accessibility queries that can wait beyond the whole quiet spell.
         let bar = position.frame
-        func sample(_ name: String) -> ScreenPixels? {
+        let sample = { (name: String) -> ScreenPixels? in
             let screenshot = XCUIScreen.main.screenshot()
             let attachment = XCTAttachment(screenshot: screenshot)
             attachment.name = name
             attachment.lifetime = .keepAlways
-            add(attachment)
+            self.add(attachment)
             return ScreenPixels(screenshot, width: appWidth)
         }
         let reference = try XCTUnwrap(sample("follow-reference"))

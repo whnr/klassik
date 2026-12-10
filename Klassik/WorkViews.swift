@@ -1361,6 +1361,7 @@ private struct NoteRow: View {
             }
             .buttonStyle(.borderless)
             .typeStyle(Layout.noteText)
+            .frame(minHeight: Layout.noteLineHeight, alignment: .top)
             // A horizontal swipe is no scroll, so the scroll phase misses it. A SwiftUI drag on the row would compete
             // with the swipe, so the touch is watched from UIKit.
             .background(RowTouch(changed: touching))
@@ -1449,6 +1450,7 @@ private struct NoteEditor: View {
         } else {
             Button("Add a note here") { draft = NoteDraft(row: row, at: elapsed()) }
                 .typeStyle(Layout.noteText)
+                .frame(minHeight: Layout.noteLineHeight, alignment: .top)
                 .linkStyle()
                 .buttonStyle(.borderless)
                 // One note is open at a time, in any row: Save or Cancel it first.
@@ -1500,6 +1502,7 @@ private struct NoteDraftForm: View {
                         }
                         .accessibilityIdentifier("note-field")
                 }
+                .frame(minHeight: Layout.noteLineHeight, alignment: .top)
                 // One row for new and edited notes: the marks lead, Cancel and Save trail. All four share one size
                 // and one baseline. The labels never wrap.
                 HStack(alignment: .firstTextBaseline, spacing: gap) {

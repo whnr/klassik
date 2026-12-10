@@ -459,6 +459,9 @@ enum Layout {
     /// The gap between two notes, as between the credit lines under a work title, and from the last note to the open note or to Add a note here.
     /// css: notes.css .notes | row-gap
     static let noteGap = Space.inGroup.points
+    /// Native credit lines include an inherited body-font strut beside their subheadline labels and names.
+    /// Notes reserve that height so equal gaps produce equal pitches.
+    static var noteLineHeight: CGFloat { UIFont.preferredFont(forTextStyle: .body).lineHeight }
     /// The inset above and below a note row: two rows make one `noteGap`.
     static var noteRowPadding: CGFloat { noteGap / 2 }
     /// The text of a note, its time, its open field and the buttons of the open note.

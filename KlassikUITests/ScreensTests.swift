@@ -5372,10 +5372,16 @@ class ScreensTestCase: XCTestCase {
                 // A tap on a row under the tab row would open a place or the player.
                 let floor = row.exists ? row.frame.minY : app.frame.maxY
                 // isHittable fails the test when the element has no activation point, as a row that the list
-                // has moved off screen. Only an element whose frame lies on screen is asked.
+                // has moved off screen, or that a lookup moves while it settles. Only an element whose frame lies
+                // on screen and has stopped moving is asked.
                 let frame = element.frame
-                if frame.minY >= app.frame.minY, frame.maxY <= floor, !frame.isEmpty, element.isHittable {
-                    return element
+                if frame.minY >= app.frame.minY, frame.maxY <= floor, !frame.isEmpty,
+                    waitUntilStill(element, timeout: 3)
+                {
+                    let still = element.frame
+                    if still.minY >= app.frame.minY, still.maxY <= floor, !still.isEmpty, element.isHittable {
+                        return element
+                    }
                 }
             }
             // A drag that starts on the playback bar scrubs and does not scroll, so it starts below the bar.

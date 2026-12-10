@@ -330,6 +330,25 @@ struct ListPageTests {
         #expect(names("recordings", .rich).isEmpty)
     }
 
+    @Test func sectionCountsNameTheLinesThatFindKeeps() {
+        var visit = ListPageVisit(kind: .performers)
+        visit.today = ["Bert Test"]
+        let all = ListPage(index: performerIndex, listener: .init(), visit: visit, date: date)
+        #expect(all.sectionCounts.map(\.label) == ["1 Today", "1 All others"])
+        // Find empties "All others" (Anna plays piano), so the sentence names one section and links none.
+        visit.findText = "bert"
+        let found = ListPage(index: performerIndex, listener: .init(), visit: visit, date: date)
+        #expect(found.sections.map(\.id) == [.today])
+        #expect(found.sectionCounts.isEmpty)
+        #expect(found.sentence == "1\u{00A0}Performer; sorted by name")
+        // Both sections keep a found line: the counts and their keys follow the found lines.
+        visit.findText = "e"
+        let both = ListPage(index: performerIndex, listener: .init(), visit: visit, date: date)
+        #expect(both.sectionCounts.map(\.key) == both.sections.map(\.id.rawValue))
+        #expect(both.sectionCounts.map(\.label) == both.sections.map(\.countLabel))
+        #expect(both.sentence.contains(both.sectionCounts.map(\.label).joined(separator: ", ")))
+    }
+
     @Test func theFilterSheetCountsTheRowsThatFindKeeps() {
         let rich = ListPage(
             index: performerIndex, listener: .init(), visit: .init(kind: .performers, findText: "piano"), date: date)

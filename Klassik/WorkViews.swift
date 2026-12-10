@@ -1474,7 +1474,9 @@ private struct NoteDraftForm: View {
     var body: some View {
         if let current = draft {
             VStack(alignment: .leading, spacing: lineGap) {
-                HStack(alignment: .firstTextBaseline, spacing: gap) {
+                // Top alignment: an empty field reports a first baseline a line off, so a baseline alignment would
+                // move the time when the first character comes. Both have the same font, so the tops share a baseline.
+                HStack(alignment: .top, spacing: gap) {
                     Text(ListeningNotes.time(at: current.at, end: current.end))
                         .typeStyle(Layout.noteText)
                         .monospacedDigit()

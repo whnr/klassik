@@ -456,9 +456,9 @@ enum Layout {
     /// The outline of a note that is being written, drawn inside the size of a saved mark.
     /// css: player.html .mv-bar .draft | box-shadow | 1px
     static let noteDraftLine: CGFloat = 1
-    /// The gap between two notes, and from the last note to the open note or to Add a note here.
+    /// The gap between two notes, as between the credit lines under a work title, and from the last note to the open note or to Add a note here.
     /// css: notes.css .notes | row-gap
-    static let noteGap = Space.xs.points
+    static let noteGap = Space.s.points
     /// The inset above and below a note row: two rows make one `noteGap`.
     static var noteRowPadding: CGFloat { noteGap / 2 }
     /// The text of a note, its time, its open field and the buttons of the open note.

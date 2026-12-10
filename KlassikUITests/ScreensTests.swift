@@ -438,6 +438,11 @@ final class PlacesScreens: ScreensTestCase {
         let sheet = app.otherElements["edit-sheet"]
         XCTAssertTrue(sheet.staticTexts["Composers"].exists, "The row settings head is not the main part")
         XCTAssertFalse(sheet.staticTexts["Composers, Johann Sebastian Bach"].exists, "The head names the filter")
+        // The head is one line: it has the height of Done, which has the same type style.
+        let head = app.staticTexts["edit-heading"]
+        let doneLabel = app.buttons["edit-done"].staticTexts.firstMatch
+        XCTAssertEqual(head.label, "Composers")
+        XCTAssertLessThanOrEqual(head.frame.height, doneLabel.frame.height + 1, "The row settings head wraps")
         snap(app, "02x-library-row-filtered-head")
         app.buttons["edit-field-filter"].tap()
         let used = app.buttons.matching(identifier: "filter-term")
@@ -2731,10 +2736,19 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertGreaterThan(field.frame.minY, position.frame.maxY, "The note field is not in the playing row")
         XCTAssertTrue(app.keyboards.firstMatch.waitUntilExists(timeout: 10), "Add a note here opened no keyboard")
         expectButtonsAboveKeyboard(app)
+        // The empty note has the layout of a note with text: the first character moves nothing.
+        let drafted = app.staticTexts["note-draft-time"]
+        let save = app.buttons["save-note"]
+        let emptyGap = save.frame.minY - drafted.frame.minY
         // The field takes focus by itself; the tap makes the walk independent of keyboard timing.
         field.tap()
         dismissKeyboardTip(app)
-        field.typeText("Theme in the violins")
+        field.typeText("T")
+        XCTAssertTrue(waitUntilStill(save), "The note kept moving: \(save.frame)")
+        XCTAssertEqual(
+            save.frame.minY - drafted.frame.minY, emptyGap, accuracy: 1, "The first character moved the note")
+        XCTAssertEqual(field.frame.minY, drafted.frame.minY, accuracy: 2, "The time is not in the line of the field")
+        field.typeText("heme in the violins")
         snap(app, "41-note-writing")
 
         // The note stays open while the listener scrubs to find the end.
@@ -2784,7 +2798,7 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(
             eventually(timeout: 10) { app.buttons.matching(identifier: "note-text").count == 3 },
             "The page shows \(app.buttons.matching(identifier: "note-text").count) of 3 notes")
-        // Two notes stand one note gap apart, the gap under the title of the work.
+        // Two notes stand one note gap apart, the pitch of the credit lines under the title of the work.
         let texts = app.buttons.matching(identifier: "note-text").allElementsBoundByIndex.map(\.frame)
             .sorted { $0.minY < $1.minY }
         for (upper, lower) in zip(texts, texts.dropFirst()) {

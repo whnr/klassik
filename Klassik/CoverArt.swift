@@ -440,6 +440,9 @@ final class AlbumCovers {
         return nil
     }
 
+    /// True while the cover worker has covers to fetch.
+    var isFetching: Bool { worker != nil }
+
     /// Returns when the queue is empty, the embedded art is read and the links are saved.
     func idle() async {
         while let worker {

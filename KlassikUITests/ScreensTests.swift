@@ -388,6 +388,23 @@ final class PlacesScreens: ScreensTestCase {
         expectHairline(between: rows.element(boundBy: 0), and: rows.element(boundBy: 1), in: app, "Composer hairline")
     }
 
+    /// A pull on the tab shows the sync line above the large title. The line says the sync is done and closes.
+    @MainActor
+    func testLibraryPullShowsTheSyncLine() throws {
+        let app = try launchAndConnect(snapConnect: false, openComposers: false)
+        XCTAssertFalse(app.staticTexts["library-sync-line"].exists, "A sync that starts on its own shows no line")
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)))
+        let line = app.staticTexts["library-sync-line"]
+        XCTAssertTrue(line.waitForExistence(timeout: 30), "The pull shows no sync line")
+        snap(app, "02w-library-sync-line")
+        XCTAssertTrue(
+            app.staticTexts["Synced just now."].waitForExistence(timeout: 30),
+            "The line never says that the sync is done")
+        XCTAssertLessThan(
+            line.frame.maxY, app.staticTexts["page-heading"].frame.minY, "The line is not above the title")
+    }
+
     /// Edit raises the half-height sheet over the live tab. Add, select, set, move and delete change the tab at once,
     /// and a tap on the tab selects a row and opens nothing.
     @MainActor

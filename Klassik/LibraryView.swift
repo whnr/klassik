@@ -29,6 +29,8 @@ struct LibraryView: View {
         }
         ScrollViewReader { proxy in
             PageList {
+                PullSyncLine(status: model.pullSync, library: library)
+            } content: {
                 ForEach(page.sections) { section in
                     LibrarySectionView(
                         section: section, isSelected: editor?.selected == section.id,
@@ -75,11 +77,8 @@ struct LibraryView: View {
         ) {
             if let editor { LibraryEditSheet(editor: editor, rows: rows, page: page) }
         }
-        .refreshable {
-            await model.fullSync()
-            // The lookup can take minutes; the pull to refresh ends with the sync.
-            Task { await model.enrichment.enrich(library.index) }
-        }
+        // The pull ends when the library is saved. The line goes on with the passes in the background.
+        .refreshable { await model.pullToRefresh() }
     }
 }
 

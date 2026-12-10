@@ -653,6 +653,9 @@ enum Layout {
     /// The one fact line of a card: the same kind for the whole row.
     /// css: library.js "lib-fact t-footnote secondary" | class
     static let libraryFact = TypeStyle.footnote
+    /// The sync line above the large title, centered under the refresh control.
+    /// css: library-sync.js "lib-sync t-footnote" | class
+    static let pullSyncLine = TypeStyle.footnote
     /// The gap above the link list.
     /// css: library.css .lib-links | margin-top
     static let libraryLinksTop = Space.xxl.points

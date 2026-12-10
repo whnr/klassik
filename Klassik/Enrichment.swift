@@ -90,6 +90,14 @@ final class Enrichment {
     /// Lookups that run now: the pass over the library, and single works the listener asked for.
     private(set) var running = 0
     var isRunning: Bool { running > 0 }
+
+    /// True while a pass over the library or a single lookup runs.
+    var isBusy: Bool { isPassRunning || running > 0 }
+
+    /// Returns when no lookup runs. A pass that waits behind another one is part of the wait.
+    func idle() async {
+        while isBusy { try? await Task.sleep(for: .milliseconds(200)) }
+    }
     private(set) var progress: Progress?
     private(set) var lastError: String?
     /// Requests sent since the app started, to show how much the lookup costs.

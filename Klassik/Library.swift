@@ -42,6 +42,9 @@ final class Library {
     @ObservationIgnored private(set) var isChecking = false
     /// Tracks received so far in the running sync.
     private(set) var received = 0
+    /// The step of the running sync, for the line that a pull shows.
+    private(set) var syncStep: SyncStep?
+    enum SyncStep: Equatable, Sendable { case reading, applyingRules, saving }
     private(set) var syncError: String?
     /// What the server reported at the last sync. If it is the same at the next start, nothing changed.
     private var marker: String?
@@ -179,7 +182,11 @@ final class Library {
         guard !isSyncing else { return }
         isSyncing = true
         received = 0
-        defer { isSyncing = false }
+        syncStep = .reading
+        defer {
+            isSyncing = false
+            syncStep = nil
+        }
         do {
             // Read before the pages, so that a change during the sync shows at the next start.
             let marker = try? await client.changeMarker()
@@ -191,12 +198,16 @@ final class Library {
             self.marker = marker
             owner = (client.credentials.url, client.credentials.username)
             let syncedAt = Date.now
+            // The rebuild of the index holds the main actor, so the line must draw its step first.
+            syncStep = .applyingRules
+            await Task.yield()
             show(songs, syncedAt: syncedAt)
             checkedAt = syncedAt
             let cache = LibraryCache(
                 server: client.credentials.url, username: client.credentials.username, syncedAt: syncedAt,
                 songs: self.songs, marker: marker)
             syncError = nil
+            syncStep = .saving
             await enqueueCache(cache).value
         } catch {
             syncError = error.localizedDescription

@@ -26,6 +26,13 @@ struct SearchView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            page(proxy)
+        }
+    }
+
+    @ViewBuilder
+    private func page(_ proxy: ScrollViewProxy) -> some View {
         let typed = !text.trimmingCharacters(in: .whitespaces).isEmpty
         let found = typed ? live.results : nil
         let filtered =
@@ -65,7 +72,7 @@ struct SearchView: View {
                     .pageEdges(top: Layout.searchNoMatchTop)
                     .accessibilityIdentifier("search-no-match")
             } else if !filtered.results.isEmpty {
-                SearchResults(results: filtered.results, matching: filtered.matching)
+                SearchResults(results: filtered.results, matching: filtered.matching, proxy: proxy)
             }
         }
         .navigationTitle(Place.search.title)
@@ -329,6 +336,8 @@ private struct SearchResults: View {
     let results: Search.Results
     /// The recordings of each work that pass the conditions. Empty without conditions.
     let matching: [String: Int]
+    let proxy: ScrollViewProxy
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var folds = SectionFolds()
 
@@ -364,17 +373,62 @@ private struct SearchResults: View {
             in: model.library.index, listener: listener, isFavourite: { order.isFavourite($0) })
         let works = Dictionary(results.works.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let albums = Dictionary(results.albums.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let named = [
+            SectionCount(label: Self.label(lines.composers.count, "Composer", "Composers"), key: "Composers"),
+            SectionCount(label: Self.label(lines.works.count, "Work", "Works"), key: "Works"),
+            SectionCount(label: Self.label(lines.albums.count, "Album", "Albums"), key: "Albums"),
+            SectionCount(label: Self.label(lines.performers.count, "Performer", "Performers"), key: "Performers"),
+        ]
+        let present = zip(named, [lines.composers, lines.works, lines.albums, lines.performers])
+            .filter { !$1.isEmpty }.map(\.0)
+        sentence(
+            present, total: [lines.composers, lines.works, lines.albums, lines.performers].reduce(0) { $0 + $1.count })
         section("Composers", lines.composers) { _ in SearchRow() }
         section("Works", lines.works) { SearchRow(work: $0.destination.work.flatMap { works[$0] }) }
         section("Albums", lines.albums) { SearchRow(album: $0.destination.album.flatMap { albums[$0] }) }
         section("Performers", lines.performers) { _ in SearchRow() }
     }
 
+    /// "13 results: 9 Works, 4 Albums." opens the results, under the pinned find row; a section of one reads singular.
+    private func sentence(_ counts: [SectionCount], total: Int) -> some View {
+        Text(
+            SectionSentence.linked(
+                L("%lld results", count: total) + SectionSentence.list(counts) + ".", counts: counts,
+                style: LinkStyle(contrast: contrast))
+        )
+        .typeStyle(.body)
+        .foregroundStyle(Palette.textPrimary)
+        .environment(
+            \.openURL,
+            OpenURLAction { url in
+                if let key = SectionSentence.key(of: url) { open(key) }
+                return .handled
+            }
+        )
+        .pageEdges(bottom: Layout.listFirstGap)
+        .listRowSeparator(.hidden)
+        .accessibilityIdentifier("search-summary")
+    }
+
+    private static func label(_ count: Int, _ one: String.LocalizationValue, _ many: String.LocalizationValue) -> String
+    {
+        "\(count.localized()) \(count == 1 ? L(one) : L(many))"
+    }
+
+    /// A tap on a count unfolds its section and scrolls its heading to the top.
+    private func open(_ key: String) {
+        if folds.isFolded(key) { folds.toggle(key) }
+        Task {
+            await Task.yield()
+            proxy.scrollTo(key, anchor: .top)
+        }
+    }
+
     @ViewBuilder
     private func section(_ title: String, _ lines: [PageLine], row: @escaping (PageLine) -> SearchRow) -> some View {
         if !lines.isEmpty {
             Section {
-                heading(title, count: lines.count)
+                heading(title, count: lines.count).id(title)
                 if !folds.isFolded(title) {
                     PageLines(lines: lines, form: .rich, identifier: Self.identifier, row: row)
                 }

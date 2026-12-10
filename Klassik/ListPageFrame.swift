@@ -11,6 +11,12 @@ struct ListPageFrame: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        ScrollViewReader { proxy in
+            list(proxy)
+        }
+    }
+
+    private func list(_ proxy: ScrollViewProxy) -> some View {
         PageList {
             HStack(spacing: Layout.searchRowGap) {
                 SearchField(
@@ -29,8 +35,12 @@ struct ListPageFrame: View {
                 .foregroundStyle(Palette.textPrimary)
                 .environment(
                     \.openURL,
-                    OpenURLAction { _ in
-                        visit.showAll()
+                    OpenURLAction { url in
+                        if let key = SectionSentence.key(of: url), let id = ListPage.Section.ID(rawValue: key) {
+                            open(id, proxy)
+                        } else {
+                            visit.showAll()
+                        }
                         return .handled
                     }
                 )
@@ -50,7 +60,9 @@ struct ListPageFrame: View {
                                     folded.insert(section.id)
                                 }
                             }
-                        ))
+                        )
+                    )
+                    .id(section.id)
                 }
                 if !folded.contains(section.id) {
                     PageLines(lines: section.lines, form: visit.form)
@@ -80,7 +92,17 @@ struct ListPageFrame: View {
 
     private var summary: AttributedString {
         ListPageSummary.text(
-            page.sentence, canReset: !visit.conditions.isEmpty, style: LinkStyle(contrast: contrast))
+            page.sentence, counts: page.sectionCounts, canReset: !visit.conditions.isEmpty,
+            style: LinkStyle(contrast: contrast))
+    }
+
+    /// A tap on a count unfolds its section and scrolls its heading to the top.
+    private func open(_ id: ListPage.Section.ID, _ proxy: ScrollViewProxy) {
+        folded.remove(id)
+        Task {
+            await Task.yield()
+            proxy.scrollTo(id, anchor: .top)
+        }
     }
 
     private func emptyTitle(_ empty: ListPage.Empty) -> LocalizedStringKey {
@@ -112,8 +134,10 @@ struct ListPageFrame: View {
 enum ListPageSummary {
     static let reset = URL(string: "klassik-list:reset")
 
-    static func text(_ sentence: String, canReset: Bool, style: LinkStyle) -> AttributedString {
-        var text = AttributedString(sentence)
+    static func text(
+        _ sentence: String, counts: [SectionCount] = [], canReset: Bool, style: LinkStyle
+    ) -> AttributedString {
+        var text = SectionSentence.linked(sentence, counts: counts, style: style)
         if canReset {
             text += AttributedString("; ") + style.link(AttributedString(L("reset filters")), to: reset)
         }

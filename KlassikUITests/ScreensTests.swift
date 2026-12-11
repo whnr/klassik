@@ -403,7 +403,6 @@ final class PlacesScreens: ScreensTestCase {
         heading.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0.2)
         let shown = line.waitUntilExists(timeout: 10)
-        if !shown { snap(app, "02w-library-pull-failed") }
         XCTAssertTrue(shown, "The pull shows no done line")
         XCTAssertTrue(
             app.staticTexts["In the background: looking up works on MusicBrainz…"].waitUntilExists(timeout: 30))

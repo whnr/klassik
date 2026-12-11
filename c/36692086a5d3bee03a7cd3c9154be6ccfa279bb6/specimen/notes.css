@@ -7,10 +7,10 @@
   display: grid;
   padding: 0 var(--space-l) var(--space-m);
 }
-/* Two notes stand one `space-s` apart: the pitch of the credit lines under the work title. */
+/* Notes and credit lines share subheadline type and the in-group gap, so their single-line pitches match. */
 .notes {
   display: grid;
-  gap: var(--space-s);
+  gap: var(--space-inGroup);
 }
 .note {
   display: flex;

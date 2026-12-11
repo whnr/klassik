@@ -1,7 +1,7 @@
 {
-  "sha": "acc3ac3434d0169e914b057832e99d057314d5a7",
+  "sha": "36692086a5d3bee03a7cd3c9154be6ccfa279bb6",
   "branch": "codex-sz-rs30.1.139.10",
   "path": "codex-sz-rs30.1.139.10",
-  "subject": "[sz-rs30.1.139.10] Drop failure-only capture",
-  "ts": 1796973858
+  "subject": "[sz-rs30.1.139.10] End cancelled sync waits",
+  "ts": 1796977307
 }

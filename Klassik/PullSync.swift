@@ -36,6 +36,7 @@ final class PullSync {
         AccessibilityNotification.Announcement(text).post()
     }
     @ObservationIgnored private var closing: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
 
     /// The texts of the line, one for each row. The catalog holds each whole text, so a language can order it.
     static func lines(_ phase: Phase, step: Library.SyncStep?, received: Int) -> [String] {
@@ -58,10 +59,26 @@ final class PullSync {
     /// background passes go on in a task that a new pull ends.
     func pull(library: Library, sync: @MainActor () async -> Void, passes: @MainActor () -> [Source]) async {
         closing?.cancel()
+        generation += 1
+        let current = generation
+        defer {
+            if Task.isCancelled, generation == current {
+                closing?.cancel()
+                phase = .idle
+            }
+        }
+        library.syncStarted = { [weak self] in
+            guard let self, case .failed = self.phase else { return }
+            self.phase = .idle
+        }
         phase = .syncing
         await sync()
+        guard !Task.isCancelled, generation == current else { return }
         // A sync that started on its own runs already. The pull shows its steps and starts no second one.
-        while library.isSyncing { try? await Task.sleep(for: .milliseconds(100)) }
+        while library.isSyncing {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            guard !Task.isCancelled, generation == current else { return }
+        }
         if let error = library.syncFailure {
             phase = .failed(error)
             announce(Self.lines(phase, step: nil, received: 0).joined(separator: " "))
@@ -82,6 +99,7 @@ final class PullSync {
             guard !Task.isCancelled else { return }
             phase = .done(pass.kind)
             await pass.finish()
+            guard !Task.isCancelled else { return }
         }
         let rest = hold - (clock.now - saved)
         if rest > .zero { try? await Task.sleep(for: rest) }

@@ -96,7 +96,9 @@ final class Enrichment {
 
     /// Returns when no lookup runs. A pass that waits behind another one is part of the wait.
     func idle() async {
-        while isBusy { try? await Task.sleep(for: .milliseconds(200)) }
+        while isBusy {
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+        }
     }
     private(set) var progress: Progress?
     private(set) var lastError: String?

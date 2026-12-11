@@ -65,6 +65,42 @@ struct PullSyncTests {
         #expect(library.syncStep == nil)
     }
 
+    @Test func anAutomaticSyncClearsTheFailedPullLineAtItsStart() async throws {
+        let library = try makeLibrary()
+        let pull = PullSync()
+        var announced: [String] = []
+        pull.announce = { announced.append($0) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [RefusingProtocol.self]
+        let offline = SubsonicClient(
+            credentials: ServerCredentials(url: URL(string: "https://down.test")!, username: "joe", password: "x"),
+            session: URLSession(configuration: configuration))
+        await pull.pull(library: library, sync: { await library.sync(with: offline) }, passes: { [] })
+        guard case .failed = pull.phase else {
+            Issue.record("Expected the offline pull to fail")
+            return
+        }
+        announced.removeAll()
+        let host = "waiting-\(UUID().uuidString).test"
+        let client = server(host)
+
+        let automatic = Task { await library.sync(with: client) }
+        await settle { library.isSyncing }
+        #expect(library.isSyncing)
+        #expect(pull.phase == .idle)
+        #expect(announced.isEmpty)
+
+        PullServerProtocol.resume(host)
+        await automatic.value
+        #expect(library.songs.map(\.id) == ["a-1"])
+        #expect(pull.phase == .idle)
+        #expect(announced.isEmpty)
+
+        await library.sync(with: offline)
+        #expect(pull.phase == .idle)
+        #expect(announced.isEmpty)
+    }
+
     @Test func aCacheWriteFailureAfterTheLibraryIsShownKeepsTheDoneLine() async throws {
         let parent = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try Data().write(to: parent)
@@ -120,6 +156,124 @@ struct PullSyncTests {
         #expect(announced == ["Synced just now."])
     }
 
+    @Test func cancellingAPullStopsWaitingForAnAutomaticSync() async throws {
+        let library = try makeLibrary()
+        let pull = PullSync()
+        var announced: [String] = []
+        pull.announce = { announced.append($0) }
+        let host = "waiting-\(UUID().uuidString).test"
+        let client = server(host)
+        let automatic = Task { await library.sync(with: client) }
+        await settle { library.isSyncing }
+        #expect(library.isSyncing)
+        var returned = false
+        let waiting = Task {
+            await pull.pull(library: library, sync: {}, passes: { [] })
+            returned = true
+        }
+        await settle { pull.phase == .syncing }
+
+        waiting.cancel()
+        await settle { returned }
+        #expect(returned)
+        #expect(library.isSyncing)
+        #expect(pull.phase == .idle)
+        #expect(announced.isEmpty)
+
+        PullServerProtocol.resume(host)
+        await automatic.value
+        await waiting.value
+    }
+
+    @Test func aCancelledPullCannotCloseANewerPull() async throws {
+        let library = try makeLibrary()
+        let pull = PullSync()
+        pull.announce = { _ in }
+        pull.hold = .seconds(30)
+        let host = "waiting-\(UUID().uuidString).test"
+        let client = server(host)
+        let automatic = Task { await library.sync(with: client) }
+        await settle { library.isSyncing }
+        var returned = false
+        let waiting = Task {
+            await pull.pull(library: library, sync: {}, passes: { [] })
+            returned = true
+        }
+        await settle { pull.phase == .syncing }
+        var newerStarted = false
+        let newer = Task {
+            await pull.pull(library: library, sync: { newerStarted = true }, passes: { [] })
+        }
+        await settle { newerStarted }
+        #expect(newerStarted)
+
+        waiting.cancel()
+        await settle { returned }
+        #expect(returned)
+        #expect(pull.phase == .syncing)
+
+        PullServerProtocol.resume(host)
+        await automatic.value
+        await newer.value
+        await waiting.value
+        #expect(pull.phase == .done(nil))
+    }
+
+    @Test func aNewPullEndsTheEnrichmentWaitAndKeepsItsOwnLine() async throws {
+        let library = try makeLibrary()
+        let pull = PullSync()
+        pull.announce = { _ in }
+        let gate = Gate()
+        let enrichment = Enrichment(
+            musicBrainz: MusicBrainz(
+                fetch: { _ in
+                    await gate.wait()
+                    return (Data(), 404)
+                }, pacer: Pacer(interval: 0)),
+            cacheURL: FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json"))
+        let index = WorkIndex(songs: [
+            Song(id: "1", title: "Work", album: "Album", albumId: "a", displayComposer: "Composer")
+        ])
+        let running = Task { await enrichment.enrich(index) }
+        await settle { enrichment.isBusy }
+        #expect(enrichment.isBusy)
+        // A queued pass returns before the earlier pass ends, as it does during a repeated pull.
+        await enrichment.enrich(index)
+        var returned = false
+        await pull.pull(
+            library: library, sync: {},
+            passes: {
+                [
+                    PullSync.Source(
+                        kind: .works, isRunning: { enrichment.isBusy },
+                        finish: {
+                            await enrichment.idle()
+                            returned = true
+                        })
+                ]
+            })
+        await settle { pull.phase == .done(.works) }
+        #expect(pull.phase == .done(.works))
+
+        pull.hold = .seconds(30)
+        await pull.pull(library: library, sync: {}, passes: { [] })
+        await settle { returned }
+        #expect(returned)
+        #expect(enrichment.isBusy)
+        #expect(pull.phase == .done(nil))
+
+        gate.isOpen = true
+        await running.value
+    }
+
+    private func server(_ host: String) -> SubsonicClient {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [PullServerProtocol.self]
+        return SubsonicClient(
+            credentials: ServerCredentials(url: URL(string: "https://\(host)")!, username: "joe", password: "x"),
+            session: URLSession(configuration: configuration))
+    }
+
     @Test func aNewPullEndsTheOldLine() async throws {
         let library = try makeLibrary()
         let pull = PullSync()
@@ -150,9 +304,34 @@ private final class RefusingProtocol: URLProtocol {
 }
 
 private final class PullServerProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var waiting: [String: PullServerProtocol] = [:]
+    private nonisolated(unsafe) static var released: Set<String> = []
+
+    static func resume(_ host: String) {
+        let pending = lock.withLock {
+            released.insert(host)
+            return waiting.removeValue(forKey: host)
+        }
+        pending?.respond()
+    }
+
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
+        let host = request.url?.host ?? ""
+        if host.hasPrefix("waiting-"),
+            Self.lock.withLock({
+                guard !Self.released.contains(host) else { return false }
+                Self.waiting[host] = self
+                return true
+            })
+        {
+            return
+        }
+        respond()
+    }
+    private func respond() {
         let body: String
         switch request.url?.lastPathComponent {
         case "getIndexes": body = #""indexes":{"lastModified":1}"#

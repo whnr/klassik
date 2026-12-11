@@ -39,6 +39,8 @@ final class Library {
     /// The last successful check of the server's change marker, or the last sync.
     private(set) var checkedAt: Date?
     private(set) var isSyncing = false
+    /// A failed pull line ends at the next actual sync, including one that starts on its own.
+    @ObservationIgnored var syncStarted: (@MainActor () -> Void)?
     @ObservationIgnored private(set) var isChecking = false
     /// Tracks received so far in the running sync.
     private(set) var received = 0
@@ -183,6 +185,7 @@ final class Library {
     func sync(with client: SubsonicClient) async {
         guard !isSyncing else { return }
         isSyncing = true
+        syncStarted?()
         received = 0
         syncFailure = nil
         syncStep = .reading

@@ -61,6 +61,9 @@ struct PlacesView: View {
         }
         .ignoresSafeArea(.keyboard)
         .environment(navigator)
+        .onChange(of: model.playback.failureRevision) { _, _ in
+            if model.playback.dataMode == .offline { navigator.openPlayer() }
+        }
     }
 }
 

@@ -52,7 +52,7 @@ final class TrackStore {
         var errorDescription: String? { L("This iPhone has no network for music now.") }
     }
     @ObservationIgnored private var downloadTracks: [String: Set<String>] = [:]
-    /// Downloads asked for again while their cancelled task still ends. Each starts when its old task ended.
+    /// Downloads requested during task cleanup. Each starts after that task releases its files.
     @ObservationIgnored private var restarts: [String: @MainActor () -> Void] = [:]
     private var generation = 0
 
@@ -135,11 +135,17 @@ final class TrackStore {
         for item in pending where !isDownloaded(item.recording) { progress[item.recording.id] = 0 }
     }
 
-    /// Starts the downloads that an earlier run left unfinished.
+    /// Starts pending downloads after a relaunch or network recovery.
     func resumeDownloads(client: any ServerPort) {
-        for item in pending where tasks[item.recording.id] == nil {
+        guard networkAllowed else { return }
+        for item in pending {
             if isDownloaded(item.recording) {
                 forget(item.recording.id)
+            } else if tasks[item.recording.id] != nil {
+                // The path can recover before a failed task releases its files.
+                restarts[item.recording.id] = { [weak self] in
+                    self?.download(item.recording, title: item.title, client: client)
+                }
             } else {
                 download(item.recording, title: item.title, client: client)
             }
@@ -369,6 +375,7 @@ final class TrackStore {
                 }
             }
             defer { meter.cancel() }
+            var waitsForNetwork = false
             do {
                 var bytes: Int64 = 0
                 for (index, song) in recording.songs.enumerated() {
@@ -454,13 +461,14 @@ final class TrackStore {
                 let cancelled =
                     Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
                 if !cancelled {
+                    waitsForNetwork = ServerTrouble(playback: error) == .unreachable
                     DownloadFailure.record(error, song: recording.id)
                     failures[recording.id] = DownloadFailure.text(for: error)
                 }
             }
             guard generation == self.generation else { return }
-            forget(recording.id)
-            progress[recording.id] = nil
+            if !waitsForNetwork { forget(recording.id) }
+            progress[recording.id] = waitsForNetwork ? 0 : nil
             tasks[recording.id] = nil
             downloadTracks[recording.id] = nil
             // A promoted transfer that playback still needs stays outside the limit until it ends.

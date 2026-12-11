@@ -55,7 +55,9 @@ struct PlaybackSessionEngineTests {
         return QueueItem(work: work, recording: recording)
     }
 
-    private func makePlayer(_ completions: Completions, gate: DownloadGate? = nil) async throws -> PlaybackSession {
+    private func makePlayer(
+        _ completions: Completions, gate: DownloadGate? = nil, offline: Bool = false, downloaded: Bool = false
+    ) async throws -> PlaybackSession {
         let env = ProcessInfo.processInfo.environment
         let server = try #require(env["KLASSIK_SERVER_URL"].flatMap(ServerCredentials.normalizedURL))
         let fixtureClient = SubsonicClient(
@@ -79,9 +81,18 @@ struct PlaybackSessionEngineTests {
                 try Task.checkCancellation()
                 return try clip(source, seconds: song.id == "first-0" ? 0.2 : 2)
             })
+        if offline {
+            let folder = root.appending(path: downloaded ? "downloads" : "cache")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = try clip(source, seconds: 2)
+            try FileManager.default.moveItem(at: file, to: folder.appending(path: "first-0.wav"))
+            store.rescan()
+        }
         let session = PlaybackSession(
-            engine: GaplessEngine(deliverCompletion: { completions.hold($0) }), store: store, defaults: defaults)
+            engine: GaplessEngine(deliverCompletion: { completions.hold($0) }, failureMapper: AppFailureMapper()),
+            store: store, defaults: defaults)
         session.server = client
+        if offline { session.dataMode = .offline }
         return session
     }
 
@@ -103,6 +114,25 @@ struct PlaybackSessionEngineTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         try #require(condition(), "Session did not reach the expected state")
+    }
+
+    @Test(arguments: [false, true])
+    func offlineLocalMovementPlaysBeforeAnUnavailableSuccessor(downloaded: Bool) async throws {
+        let completions = Completions()
+        let player = try await makePlayer(completions, offline: true, downloaded: downloaded)
+        defer {
+            player.stop()
+            try? FileManager.default.removeItem(at: root)
+        }
+        player.play(item("first", movements: 2))
+        try await wait { completions.count == 1 || player.isPaused }
+        #expect(!player.isPaused)
+        #expect(player.error == nil)
+        #expect(completions.count == 1)
+        completions.deliver()
+        try await wait { player.isPaused }
+        #expect(player.movement == 1)
+        #expect(player.error == L("This iPhone has no network for music now."))
     }
 
     @Test(arguments: [false, true], [false, true])

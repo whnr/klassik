@@ -35,6 +35,38 @@ struct PageMenuTests {
         #expect(!navigator.isPlayerOpen)
     }
 
+    @Test func recoveredNetworkEnablesDownloadsDespiteOldPlaybackTrouble() throws {
+        let download = try downloadAfterUnreachableServer(failedIn: .offline, then: .normal)
+        #expect(!download.isDisabled)
+        #expect(download.subtitle != L("Needs the server"))
+    }
+
+    @Test func unreachableServerDimsDownloadWithTheNetworkUp() throws {
+        let download = try downloadAfterUnreachableServer(failedIn: .normal, then: .normal)
+        #expect(download.isDisabled)
+        #expect(download.subtitle == L("Needs the server"))
+    }
+
+    /// The Download item after playback found the server out of reach in one data mode, then moved to another.
+    private func downloadAfterUnreachableServer(failedIn mode: DataMode, then next: DataMode) throws -> PageMenu.Item {
+        let defaults = try #require(UserDefaults(suiteName: "PageMenuTests.\(UUID().uuidString)"))
+        let store = CredentialStore(defaults: defaults)
+        try store.save(
+            ServerCredentials(
+                url: URL(string: "https://music.example.org")!, username: UUID().uuidString, password: "fixture"))
+        defer { store.clear() }
+        let model = AppModel(store: store, library: Library(), listener: ListenerData(), defaults: defaults)
+        model.playback.dataMode = mode
+        model.playback.engine.onEvent?(.serverFailed(.unreachable))
+        #expect(model.serverTrouble == .unreachable)
+        model.playback.dataMode = next
+        let recording = recording(sizes: [10])
+        let work = WorkIndex.Work(
+            id: "w1", title: "Work", composer: "Fixture", isTagged: false, recordings: [recording])
+        let target = PageMenuTarget(kind: .recording, item: QueueItem(work: work, recording: recording), album: nil)
+        return try item(target.menu(model), .download)
+    }
+
     @Test func recordingAndAlbumKeepTheOneOrder() {
         for kind in [PageMenu.Kind.recording, .album] {
             let menu = PageMenu(kind: kind, download: .notDownloaded(bytes: nil), needsServer: false)

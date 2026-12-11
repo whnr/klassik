@@ -121,8 +121,14 @@ final class AppModel {
         updateServer()
         dataModes = DataModeMonitor { [weak self] mode, pathChanged in
             guard let self else { return }
-            if pathChanged { self.tracks.networkPathChanged() }
+            #if DEBUG
+                let mode: DataMode = ProcessInfo.processInfo.arguments.contains("-offlineMusic") ? .offline : mode
+            #endif
             self.playback.dataMode = mode
+            if pathChanged {
+                self.tracks.networkPathChanged()
+                if mode != .offline, let client = self.client { self.tracks.resumeDownloads(client: client) }
+            }
         }
         tracks.loaded = { [weak self] song, file, playing in
             guard let self else { return }

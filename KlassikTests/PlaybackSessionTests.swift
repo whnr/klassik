@@ -73,6 +73,15 @@ struct PlaybackSessionTests {
 
     // MARK: Play
 
+    @Test func offlinePlaybackFailureExplainsWhyPlaybackStopped() throws {
+        let (session, engine) = try makeSession()
+        session.dataMode = .offline
+        session.play(item("missing"))
+        engine.report(.serverFailed(.unreachable))
+        #expect(session.isPaused)
+        #expect(session.error == L("This iPhone has no network for music now."))
+    }
+
     @Test func playStartsTheFirstMovement() throws {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 3))

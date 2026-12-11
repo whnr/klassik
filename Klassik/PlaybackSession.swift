@@ -79,11 +79,15 @@ final class PlaybackSession {
     var dataMode = DataMode.normal {
         didSet {
             store.networkAllowed = dataMode != .offline
+            // A failure without a network says nothing about the server once the network returns.
+            if oldValue == .offline, dataMode != .offline { playbackTrouble = nil }
             if dataMode != oldValue { prepareAhead() }
         }
     }
     private(set) var queueEnded = false
     private(set) var error: String?
+    /// A repeated failed tap must show its cause even when the text stays the same.
+    private(set) var failureRevision = 0
     /// The kept cover of a song, or nil. AppModel reads it from the cover store, so the system players never
     /// wait for the network (ADR 0059).
     @ObservationIgnored var coverImage: (@MainActor (Song) async -> UIImage?)?
@@ -542,7 +546,9 @@ final class PlaybackSession {
         case .configurationChanged: handle(.configurationChanged)
         case .problem(let text): error = text
         case .failed(let text): playbackFailed(text)
-        case .serverFailed(let failure): playbackFailed(nil, trouble: ServerTrouble(engine: failure))
+        case .serverFailed(let failure):
+            let text = dataMode == .offline ? L("This iPhone has no network for music now.") : nil
+            playbackFailed(text, trouble: ServerTrouble(engine: failure))
         }
     }
 
@@ -681,6 +687,7 @@ final class PlaybackSession {
         _ = playback.handle(.pause)
         discardEngine()
         error = text.map(Localization.shared.translated)
+        if text != nil { failureRevision += 1 }
         if let trouble { playbackTrouble = trouble }
         updateNowPlaying()
         persistQueue()

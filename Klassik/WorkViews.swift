@@ -659,6 +659,7 @@ struct RecordingView: View {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(Palette.textPrimary)
                             .listRowSeparator(.hidden)
+                            .accessibilityIdentifier("playback-error")
                     }
                 }
 

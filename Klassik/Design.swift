@@ -121,14 +121,22 @@ extension ScaledMetric where Value == CGFloat {
 
 /// The plain list of a content page: rows and hairlines on the paper ground, no cards.
 /// Every row takes the specimen row insets. A row that sets its own insets keeps them.
-struct PageList<Content: View>: View {
+struct PageList<Above: View, Content: View>: View {
     @Environment(\.pageHeading) private var heading
     @Environment(\.playerWash) private var wash
     @Environment(\.washOwner) private var washOwner
-    @ViewBuilder let content: Content
+    /// A row above the large title, as the sync line of the Library tab.
+    let above: Above
+    let content: Content
+
+    init(@ViewBuilder above: () -> Above, @ViewBuilder content: () -> Content) {
+        self.above = above()
+        self.content = content()
+    }
 
     var body: some View {
         List {
+            above
             PageHeading(title: heading, plain: true)
             BackTipRow()
                 .listRowBackground(Color.clear)
@@ -153,6 +161,12 @@ struct PageList<Content: View>: View {
         .pageContentPosition()
         // The player draws its wash behind the list, so the list keeps a clear ground and reports its scroll.
         .background(wash == nil ? AnyShapeStyle(Palette.backgroundPage) : AnyShapeStyle(.clear))
+    }
+}
+
+extension PageList where Above == EmptyView {
+    init(@ViewBuilder content: () -> Content) {
+        self.init(above: { EmptyView() }, content: content)
     }
 }
 

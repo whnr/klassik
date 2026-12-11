@@ -6210,6 +6210,86 @@
           }
         }
       }
+    },
+    "Applying the classical rules…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wende die Klassik-Regeln an …"
+          }
+        }
+      }
+    },
+    "Saving the library on this iPhone…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichere die Bibliothek auf diesem iPhone …"
+          }
+        }
+      }
+    },
+    "Synced just now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerade synchronisiert."
+          }
+        }
+      }
+    },
+    "In the background: loading covers…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Hintergrund: lade Cover …"
+          }
+        }
+      }
+    },
+    "In the background: looking up people on Wikidata…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Hintergrund: suche Personen bei Wikidata …"
+          }
+        }
+      }
+    },
+    "In the background: looking up works on MusicBrainz…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Hintergrund: suche Werke bei MusicBrainz …"
+          }
+        }
+      }
+    },
+    "Sync failed: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierung fehlgeschlagen: %@"
+          }
+        }
+      }
+    },
+    "The library on this iPhone stays as it was.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Bibliothek auf diesem iPhone bleibt, wie sie war."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

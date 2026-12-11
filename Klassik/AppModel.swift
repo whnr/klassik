@@ -39,6 +39,9 @@ final class AppModel {
     /// The work of the audible track, also inside an album of several composers.
     var playingWork: WorkIndex.Work? { library.index.work(playing: playback.item, song: playback.coverSong) }
     let enrichment: Enrichment
+    let pullSync = PullSync()
+    /// The restart of the person pass after a full sync. It waits for the pass that runs.
+    private var sweepRestart: Task<Void, Never>?
     let people: PersonFactsStore
     let sweep: PersonSweep
     let swipes = SwipeSettings()
@@ -353,10 +356,41 @@ final class AppModel {
         guard let client else { return }
         await library.sync(with: client)
         keepAlbumArt(full: true)
-        Task {
+        sweepRestart = Task {
             await sweep.finish()
             sweepPeople()
+            sweepRestart = nil
         }
+    }
+
+    /// The pull on the Library tab: the full sync, with the line that names its steps and then the passes that go on
+    /// in the background.
+    func pullToRefresh() async {
+        await pullSync.pull(library: library, sync: { await self.fullSync() }, passes: { self.backgroundPasses() })
+    }
+
+    /// The passes in the order the line names them. The lookup of works starts here; the other two started in
+    /// `fullSync`.
+    private func backgroundPasses() -> [PullSync.Source] {
+        let index = library.index
+        let enrichment = enrichment
+        let works = Task { await enrichment.enrich(index) }
+        return [
+            .init(
+                kind: .covers, isRunning: { self.albumCovers.isFetching }, finish: { await self.albumCovers.idle() }),
+            .init(
+                kind: .people, isRunning: { self.sweepRestart != nil || self.sweep.isRunning },
+                finish: {
+                    await self.sweepRestart?.value
+                    await self.sweep.finish()
+                }),
+            .init(
+                kind: .works, isRunning: { enrichment.isBusy },
+                finish: {
+                    await works.value
+                    await enrichment.idle()
+                }),
+        ]
     }
 
     func check() async {

@@ -15,6 +15,7 @@ struct SheetFrame<Content: View>: View {
     /// False when the content is a `List`, which scrolls by itself and cannot sit in another scroll view.
     let scrolls: Bool
     let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var hitTarget = Layout.frameHeadHeight
 
     init(
@@ -64,39 +65,66 @@ struct SheetFrame<Content: View>: View {
         .accessibilityIdentifier("\(identifier)-sheet")
     }
 
-    /// Back, title and Done on one line. The outer columns share the width, so the title stays centred.
-    private var header: some View {
-        HStack(spacing: 0) {
-            // The spacer keeps the column at its share of the width when there is no Back.
-            HStack(spacing: 0) {
-                if let back {
-                    Button(action: back) {
-                        Image(systemName: "chevron.left")
-                            .fontWeight(.semibold)
-                            .frame(width: hitTarget, height: hitTarget)
-                            .contentShape(Rectangle())
-                    }
-                    .padding(.leading, Layout.frameBackMargin)
-                    .accessibilityLabel("Back")
-                    .accessibilityIdentifier("\(identifier)-back")
+    /// Back, title and Done on one line. The outer columns share what the title leaves, so the title stays centred and
+    /// takes the width that it needs. From the accessibility sizes the title has the first line to itself, and Back and
+    /// Done share the second.
+    @ViewBuilder private var header: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(spacing: 0) {
+                titleText
+                HStack(spacing: 0) {
+                    backColumn
+                    doneButton
                 }
-                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(title)
-                .typeStyle(.headline)
-                .foregroundStyle(Palette.textPrimary)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-            Button("Done", action: done)
-                .typeStyle(.headline)
-                .frame(minHeight: hitTarget)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .accessibilityIdentifier("\(identifier)-done")
+            .padding(.top, Layout.frameHeadTop)
+            .padding(.horizontal, Layout.frameHeadInset)
+        } else {
+            HStack(spacing: 0) {
+                backColumn.frame(minWidth: hitTarget, maxWidth: .infinity, alignment: .leading)
+                // The title is measured first, so the columns beside it share only what is left.
+                titleText.layoutPriority(1)
+                doneButton.frame(minWidth: hitTarget, maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(.top, Layout.frameHeadTop)
+            .padding(.horizontal, Layout.frameHeadInset)
+            .frame(minHeight: hitTarget)
         }
-        .padding(.top, Layout.frameHeadTop)
-        .padding(.horizontal, Layout.frameHeadInset)
-        .frame(minHeight: hitTarget)
+    }
+
+    private var titleText: some View {
+        Text(title)
+            .typeStyle(.headline)
+            .foregroundStyle(Palette.textPrimary)
+            .multilineTextAlignment(.center)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("\(identifier)-heading")
+    }
+
+    /// The spacer keeps the column at its width when there is no Back.
+    private var backColumn: some View {
+        HStack(spacing: 0) {
+            if let back {
+                Button(action: back) {
+                    Image(systemName: "chevron.left")
+                        .fontWeight(.semibold)
+                        .frame(width: hitTarget, height: hitTarget)
+                        .contentShape(Rectangle())
+                }
+                .padding(.leading, Layout.frameBackMargin)
+                .accessibilityLabel("Back")
+                .accessibilityIdentifier("\(identifier)-back")
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var doneButton: some View {
+        Button("Done", action: done)
+            .typeStyle(.headline)
+            .frame(minHeight: hitTarget)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .accessibilityIdentifier("\(identifier)-done")
     }
 }
 

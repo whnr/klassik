@@ -6,6 +6,7 @@ Env: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8. Used by the TestFlight workflow's da
 import datetime
 import json
 import os
+import sys
 import time
 import urllib.parse
 import urllib.request
@@ -30,7 +31,10 @@ def get(path, **params):
         return json.load(r)
 
 
-app = get("/v1/apps", **{"filter[bundleId]": "de.whnr.klassik"})["data"][0]["id"]
+apps = get("/v1/apps", **{"filter[bundleId]": "de.whnr.klassik"})["data"]
+app = next((a["id"] for a in apps if a["attributes"]["bundleId"] == "de.whnr.klassik"), None)
+if app is None:
+    sys.exit("No app with bundle ID de.whnr.klassik in App Store Connect.")
 builds = get("/v1/builds", **{"filter[app]": app, "sort": "-uploadedDate", "limit": 1})["data"]
 if not builds:
     print(9999)

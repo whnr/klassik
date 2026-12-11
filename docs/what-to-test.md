@@ -1,10 +1,17 @@
-Klassik 0.27.1
+Klassik 0.28.0
 
-- Music no longer pauses by itself; the lock screen shows the right play state.
-- The note editor opens the keyboard and grows with the text.
-- Chronology keeps the playing composer highlighted, also while scrubbing.
-- Library edit uses standard swipe to delete and drag to reorder.
-- A Library row opens its page with the row's filter.
-- Long titles show in full; grids follow the text size.
-- Recently heard shows albums as the player does.
-- Export opens the share sheet; importing notes keeps changed text.
+- Browse Composers and Performers as detailed lists, compact lists or face grids.
+- Albums and Recently added offer cover grids, detailed lists, sorting and filters.
+- Recently heard and Recordings rows open recordings with list and grid views.
+- Search results show the same pictures and facts as list pages.
+- Tap section counts to unfold and reach those sections.
+- Find in lists matches visible names and facts.
+- New notes stay aligned when typing; spacing matches the credits.
+- Library row settings have short headings at every text size.
+- Chronology shows more individual works and fewer neighbouring composers.
+- Increase Contrast underlines text links.
+- Daily pick names break at syllables.
+- Cancelled timeline gestures leave the next touch ready.
+- Downloads share track loads with playback.
+- More MP3 gapless tags are recognised.
+- Server Connection shows its heading above the fields.

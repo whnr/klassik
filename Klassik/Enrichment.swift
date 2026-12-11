@@ -427,9 +427,11 @@ extension Enrichment {
                     guard let url = request.url, let body = bodies[stubKey(url)] else { return (Data(), 404) }
                     return (Data(body.utf8), 200)
                 }
+                // Real request pacing keeps background work observable while XCTest waits for the refresh control to settle.
+                let paced = ProcessInfo.processInfo.arguments.contains("-paceLookups")
                 return Enrichment(
-                    musicBrainz: MusicBrainz(fetch: fetch, pacer: Pacer(interval: 0)),
-                    wikidata: Wikidata(fetch: fetch, pacer: Pacer(interval: 0)))
+                    musicBrainz: MusicBrainz(fetch: fetch, pacer: paced ? .musicBrainz : Pacer(interval: 0)),
+                    wikidata: Wikidata(fetch: fetch, pacer: paced ? .wikidata : Pacer(interval: 0)))
             }
         #endif
         return Enrichment()

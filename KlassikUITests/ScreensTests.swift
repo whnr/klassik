@@ -393,23 +393,24 @@ final class PlacesScreens: ScreensTestCase {
     /// A pull on the tab shows the sync line above the large title. The line says the sync is done and closes.
     @MainActor
     func testLibraryPullShowsTheSyncLine() throws {
-        let app = try launchAndConnect(snapConnect: false, openComposers: false)
+        let app = try launchAndConnect(snapConnect: false, openComposers: false, arguments: ["-paceLookups"])
         let line = app.staticTexts["Synced just now."]
         XCTAssertFalse(line.exists, "A sync that starts on its own shows no line")
         // The pull starts on the large title, which no strip covers.
         let heading = app.staticTexts["page-heading"]
         XCTAssertTrue(heading.waitForExistence(timeout: 30))
         let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
-        for _ in 0..<3 where !line.exists {
-            heading.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                .press(forDuration: 0.1, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0.2)
-            _ = line.waitForExistence(timeout: 10)
-        }
-        if !line.exists { snap(app, "02w-library-pull-failed") }
-        XCTAssertTrue(line.exists, "The pull shows no done line")
+        heading.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0.2)
+        let shown = line.waitUntilExists(timeout: 10)
+        if !shown { snap(app, "02w-library-pull-failed") }
+        XCTAssertTrue(shown, "The pull shows no done line")
+        XCTAssertTrue(
+            app.staticTexts["In the background: looking up works on MusicBrainz…"].waitUntilExists(timeout: 30))
         snap(app, "02w-library-sync-line")
         XCTAssertLessThan(
             line.frame.maxY, app.staticTexts["page-heading"].frame.minY, "The line is not above the title")
+        XCTAssertTrue(line.waitUntilGone(timeout: 90), "The line stays after the background passes finish")
     }
 
     /// Edit raises the half-height sheet over the live tab. Add, select, set, move and delete change the tab at once,

@@ -46,6 +46,8 @@ final class Library {
     private(set) var syncStep: SyncStep?
     enum SyncStep: Equatable, Sendable { case reading, applyingRules, saving }
     private(set) var syncError: String?
+    /// The pull's failed line promises unchanged data. A cache error after showing new data cannot make that promise.
+    private(set) var syncFailure: String?
     /// What the server reported at the last sync. If it is the same at the next start, nothing changed.
     private var marker: String?
 
@@ -182,6 +184,7 @@ final class Library {
         guard !isSyncing else { return }
         isSyncing = true
         received = 0
+        syncFailure = nil
         syncStep = .reading
         defer {
             isSyncing = false
@@ -210,6 +213,7 @@ final class Library {
             syncStep = .saving
             await enqueueCache(cache).value
         } catch {
+            syncFailure = error.localizedDescription
             syncError = error.localizedDescription
         }
     }
@@ -283,6 +287,7 @@ final class Library {
         syncedAt = nil
         checkedAt = nil
         syncError = nil
+        syncFailure = nil
     }
 
     /// Requests pages until a page comes back short.

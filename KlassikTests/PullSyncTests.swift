@@ -65,6 +65,30 @@ struct PullSyncTests {
         #expect(library.syncStep == nil)
     }
 
+    @Test func aCacheWriteFailureAfterTheLibraryIsShownKeepsTheDoneLine() async throws {
+        let parent = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try Data().write(to: parent)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let library = Library(cacheURL: parent.appending(path: "library.json"), defaults: defaults)
+        let pull = PullSync()
+        var announced: [String] = []
+        pull.announce = { announced.append($0) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [PullServerProtocol.self]
+        let client = SubsonicClient(
+            credentials: ServerCredentials(url: URL(string: "https://up.test")!, username: "joe", password: "x"),
+            session: URLSession(configuration: configuration))
+
+        await pull.pull(library: library, sync: { await library.sync(with: client) }, passes: { [] })
+
+        #expect(library.songs.map(\.id) == ["a-1"])
+        #expect(library.syncedAt != nil)
+        #expect(library.syncError != nil, "The cache path must reject the write")
+        #expect(pull.phase == .done(nil))
+        #expect(announced == ["Synced just now."])
+    }
+
     @Test func thePassesAreNamedOneByOneAndAPassWithNoWorkIsSkipped() async throws {
         let library = try makeLibrary()
         let pull = PullSync()
@@ -125,6 +149,26 @@ private final class RefusingProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
+private final class PullServerProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let body: String
+        switch request.url?.lastPathComponent {
+        case "getIndexes": body = #""indexes":{"lastModified":1}"#
+        case "getScanStatus": body = #""scanStatus":{"scanning":false,"lastScan":"2026-10-18T01:29:20Z"}"#
+        default: body = #""searchResult3":{"song":[{"id":"a-1","title":"Movement 1","album":"a","albumId":"a"}]}"#
+        }
+        let json = #"{"subsonic-response":{"status":"ok","version":"1.16.1",\#(body)}}"#
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(json.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
 #if !canImport(FoundationNetworking)
     extension RefusingProtocol: @unchecked Sendable {}
+    extension PullServerProtocol: @unchecked Sendable {}
 #endif

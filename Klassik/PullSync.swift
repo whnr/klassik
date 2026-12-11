@@ -62,7 +62,7 @@ final class PullSync {
         await sync()
         // A sync that started on its own runs already. The pull shows its steps and starts no second one.
         while library.isSyncing { try? await Task.sleep(for: .milliseconds(100)) }
-        if let error = library.syncError {
+        if let error = library.syncFailure {
             phase = .failed(error)
             announce(Self.lines(phase, step: nil, received: 0).joined(separator: " "))
             return

@@ -497,51 +497,79 @@ class FreshBaselineTests(unittest.TestCase):
 
 class CollectionTests(unittest.TestCase):
     def test_unacquired_mac_job_names_the_cause_and_keeps_the_gate_red(self):
-        client = Mock()
-        client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
-        responses = {
-            "actions/runs/42/jobs?per_page=100": [
-                {
-                    "id": 1,
-                    "name": "build",
-                    "conclusion": "cancelled",
-                    "steps": [],
-                    "check_run_url": "https://api.github.com/repos/whnr/klassik/check-runs/1",
+        message = "The job was not acquired by Runner of type hosted even after multiple attempts"
+        for annotation in (message, f" \n{message}\t "):
+            with self.subTest(annotation=annotation):
+                client = Mock()
+                client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
+                responses = {
+                    "actions/runs/42/jobs?per_page=100": [
+                        {
+                            "id": 1,
+                            "name": "build",
+                            "conclusion": "cancelled",
+                            "steps": [],
+                            "check_run_url": "https://api.github.com/repos/whnr/klassik/check-runs/1",
+                        }
+                    ],
+                    "check-runs/1/annotations?per_page=100": [
+                        {
+                            "annotation_level": "failure",
+                            "message": annotation,
+                        }
+                    ],
+                    "actions/runs/42/artifacts?per_page=100": [],
                 }
-            ],
-            "check-runs/1/annotations?per_page=100": [
-                {
-                    "annotation_level": "failure",
-                    "message": "The job was not acquired by Runner of type hosted even after multiple attempts",
+                client.pages.side_effect = lambda path, key, responses=responses: responses[path]
+                client.log.side_effect = RuntimeError("gh: HTTP 404")
+                with tempfile.TemporaryDirectory() as directory:
+                    path = pathlib.Path(directory) / "ci-summary.json"
+                    summary = pathlib.Path(directory) / "summary.md"
+                    with (
+                        patch.dict(
+                            os.environ,
+                            GITHUB_REPOSITORY="whnr/klassik",
+                            GITHUB_RUN_ID="42",
+                            GITHUB_EVENT_NAME="push",
+                            GITHUB_STEP_SUMMARY=str(summary),
+                        ),
+                        patch.object(ci, "GitHub", return_value=client),
+                        patch("builtins.print") as output,
+                    ):
+                        self.assertEqual(ci.main(path), 1)
+                    report = json.loads(path.read_text())
+                    self.assertEqual(report["jobs"][0]["result"], "cancelled")
+                    self.assertEqual(report["new_warnings"]["result"], "failure")
+                    error = "Cannot read job build: no Mac runner, GitHub cancelled the job"
+                    self.assertEqual(report["errors"], [error])
+                    self.assertIn(error, summary.read_text())
+                    output.assert_any_call(f"::error::{error}")
+                    self.assertNotIn("HTTP 404", path.read_text())
+
+    def test_near_match_runner_annotations_keep_the_missing_log_error(self):
+        message = "The job was not acquired by Runner of type hosted even after multiple attempts"
+        for annotation in (f"Earlier: {message}", f"{message}; another failure", f"Not true: {message}", f"{message}."):
+            with self.subTest(annotation=annotation):
+                client = Mock()
+                client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
+                responses = {
+                    "actions/runs/42/jobs?per_page=100": [
+                        {
+                            "id": 1,
+                            "name": "build",
+                            "conclusion": "cancelled",
+                            "steps": [],
+                            "check_run_url": "https://api.github.com/repos/whnr/klassik/check-runs/1",
+                        }
+                    ],
+                    "check-runs/1/annotations?per_page=100": [{"annotation_level": "failure", "message": annotation}],
+                    "actions/runs/42/artifacts?per_page=100": [],
                 }
-            ],
-            "actions/runs/42/artifacts?per_page=100": [],
-        }
-        client.pages.side_effect = lambda path, key, responses=responses: responses[path]
-        client.log.side_effect = RuntimeError("gh: HTTP 404")
-        with tempfile.TemporaryDirectory() as directory:
-            path = pathlib.Path(directory) / "ci-summary.json"
-            summary = pathlib.Path(directory) / "summary.md"
-            with (
-                patch.dict(
-                    os.environ,
-                    GITHUB_REPOSITORY="whnr/klassik",
-                    GITHUB_RUN_ID="42",
-                    GITHUB_EVENT_NAME="push",
-                    GITHUB_STEP_SUMMARY=str(summary),
-                ),
-                patch.object(ci, "GitHub", return_value=client),
-                patch("builtins.print") as output,
-            ):
-                self.assertEqual(ci.main(path), 1)
-            report = json.loads(path.read_text())
-            self.assertEqual(report["jobs"][0]["result"], "cancelled")
-            self.assertEqual(report["new_warnings"]["result"], "failure")
-            error = "Cannot read job build: no Mac runner, GitHub cancelled the job"
-            self.assertEqual(report["errors"], [error])
-            self.assertIn(error, summary.read_text())
-            output.assert_any_call(f"::error::{error}")
-            self.assertNotIn("HTTP 404", path.read_text())
+                client.pages.side_effect = lambda path, key, responses=responses: responses[path]
+                client.log.side_effect = RuntimeError("gh: HTTP 404")
+                _, report = ci.collect(client, 42)
+                self.assertEqual(report["jobs"][0]["result"], "cancelled")
+                self.assertEqual(report["errors"], ["Cannot read job build: gh: HTTP 404"])
 
     def test_job_cancelled_for_another_reason_keeps_the_missing_log_error(self):
         client = Mock()

@@ -380,8 +380,8 @@ def collect(client, run_id):
                 check = job["check_run_url"].rsplit("/", 1)[1]
                 annotations = client.pages(f"check-runs/{check}/annotations?per_page=100", None)
                 if any(
-                    "The job was not acquired by Runner of type hosted even after multiple attempts"
-                    in annotation["message"]
+                    annotation["message"].strip()
+                    == "The job was not acquired by Runner of type hosted even after multiple attempts"
                     for annotation in annotations
                 ):
                     # GitHub creates no log when the hosted runner never acquires the job.

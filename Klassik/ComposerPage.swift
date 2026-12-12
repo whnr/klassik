@@ -305,10 +305,12 @@ struct ResolutionNotice: View {
 
     /// The note under the pick list. Nil: the list needs no note.
     static func pickNote(tag: String, matches: [PersonMatch]) -> String? {
-        // Each branch reads the catalog itself, because a ternary of literals draws as verbatim text.
-        PersonFactsStore.isSurnameOnly(tag)
-            ? L("Your tag gives only \"\(tag)\" and your works do not say which composer it is.")
-            : L("Several composers have the name \"\(tag)\" and your works do not say which one it is.")
+        if PersonFactsStore.isSurnameOnly(tag) {
+            return L("Your tag gives only \"\(tag)\" and your works do not say which composer it is.")
+        }
+        // Choose Composer Again lists a single hit too. One row shows no namesakes.
+        guard matches.count > 1 else { return nil }
+        return L("Several composers have the name \"\(tag)\" and your works do not say which one it is.")
     }
 }
 

@@ -192,8 +192,6 @@ enum Layout {
     /// The frame that the edit sheet and the filter sheet share: half the screen height, no detents.
     /// css: sheet.css .hsheet | height | 50%
     static let frameHeightRatio: CGFloat = 0.5
-    /// css: sheet.css .hsheet | border-top-left-radius
-    static let frameCorner: CGFloat = 28
     /// css: sheet.css .hsheet .hs-grab | width
     static let frameGrabberWidth: CGFloat = 36
     /// css: sheet.css .hsheet .hs-grab | height

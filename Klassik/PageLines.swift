@@ -91,17 +91,12 @@ struct PageLines<Row: ViewModifier>: View {
         HStack(spacing: Layout.rowGap) {
             if !compact && line.picture != .none { picture(line, width: Layout.listFace) }
             if compact {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: Layout.rowGap) {
-                        name(line)
-                        Spacer(minLength: 0)
-                        count(line)
-                    }
-                    VStack(alignment: .leading, spacing: Layout.rowLineGap) {
-                        name(line)
-                        count(line).frame(maxWidth: .infinity, alignment: .trailing)
-                    }
+                LabeledContent {
+                    count(line)
+                } label: {
+                    name(line)
                 }
+                .labeledContentStyle(CompactValue())
             } else {
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
                     name(line)
@@ -182,6 +177,23 @@ struct PageLines<Row: ViewModifier>: View {
             .accessibilityLabel(line.name)
             .accessibilityValue(line.spokenValue(in: form))
             .accessibilityIdentifier(identifier?(line) ?? "page-line")
+        }
+    }
+}
+
+/// A compact line: the name, then the count at the trailing edge.
+struct CompactValue: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.rowGap) {
+                configuration.label
+                Spacer(minLength: 0)
+                configuration.content
+            }
+            VStack(alignment: .leading, spacing: Layout.rowLineGap) {
+                configuration.label
+                configuration.content.frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
     }
 }

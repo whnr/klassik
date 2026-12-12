@@ -260,6 +260,7 @@ struct Chronology: Sendable {
     }
 
     /// The line of a composer at the composer level: dim before the work period start, bright from it.
+    /// The dim segment runs on to the end under the bright one, so that their round ends leave no gap.
     /// Without a work period start the line has no shading.
     struct Segment: Equatable, Sendable {
         var from: Int
@@ -272,7 +273,7 @@ struct Chronology: Sendable {
         guard let active = composer.activeFrom, active > composer.born, active < end else {
             return [Segment(from: composer.born, to: end, dim: false)]
         }
-        return [Segment(from: composer.born, to: active, dim: true), Segment(from: active, to: end, dim: false)]
+        return [Segment(from: composer.born, to: end, dim: true), Segment(from: active, to: end, dim: false)]
     }
 
     /// The lane under a point of a sideways scrub: the chart width maps onto the lines in order.

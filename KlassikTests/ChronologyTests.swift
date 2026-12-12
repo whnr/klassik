@@ -202,9 +202,11 @@ struct ChronologyTests {
 
     @Test func lineIsDimBeforeTheWorkPeriodStartAndBrightFromIt() {
         let chronology = Self.chronology
+        // The dim line runs on under the bright one, which comes later and so lies on top: their round ends
+        // never meet with a gap at the work period start.
         #expect(
             chronology.segments(of: Self.composer("Frédéric Chopin")) == [
-                .init(from: 1810, to: 1817, dim: true), .init(from: 1817, to: 1849, dim: false),
+                .init(from: 1810, to: 1849, dim: true), .init(from: 1817, to: 1849, dim: false),
             ])
         // Without P2031 the line has no shading.
         #expect(

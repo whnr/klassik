@@ -4,7 +4,7 @@ import Testing
 @testable import Klassik
 
 /// The conditions of a search: term effects, counts and the narrowed results. Without a text the result rows are the
-/// six tagged works and the six albums; each recording lies in one work and one album.
+/// six tagged works, the people and the six albums; each recording lies in one work and one album.
 struct SearchFiltersTests {
     typealias Term = Search.Term
     typealias Condition = Search.Condition
@@ -199,12 +199,30 @@ struct SearchFiltersTests {
         #expect(dvorak.recordings == 1)
     }
 
-    /// Without a text the conditions find tagged works and albums, and no people.
-    @Test func conditionsWithoutTextFindWorksAndAlbums() {
+    /// Without a text the conditions find tagged works, albums and the people of the recordings that pass.
+    @Test func conditionsWithoutTextFindWorksPeopleAndAlbums() {
         let filtered = Self.filters.narrow(nil, by: [Condition(terms: [Self.genre("Piano")])])
         #expect(filtered.results.works.map(\.title) == ["Ballade No. 1", "Nocturne No. 1"])
-        #expect(filtered.results.people.isEmpty)
+        #expect(filtered.results.composers.map(\.name) == [Self.chopin])
+        #expect(filtered.results.performers.map(\.name) == ["Pia Nissimo"])
         #expect(filtered.results.albums.map(\.title) == ["Ballades", "Nocturnes"])
+    }
+
+    /// Each person that the sheet lists as a term is a result of that term alone, with the counts of the person's
+    /// recordings that pass.
+    @Test func everyPersonTermFindsItsPersonWithoutText() throws {
+        for scope in [Search.Scope.composers, .conductors, .performers] {
+            for choice in Self.filters.choices(in: scope, conditions: [], pool: Self.everything) {
+                let filtered = Self.filters.narrow(nil, by: [Condition(terms: [choice.term])])
+                #expect(filtered.results.people.contains { $0.name == choice.term.name }, "\(choice.term.name)")
+            }
+        }
+        let dvorak = try #require(
+            Self.filters.narrow(nil, by: [Condition(terms: [Self.composer(Self.dvorak)])]).results.people.first {
+                $0.name == Self.dvorak
+            })
+        #expect(dvorak.roles == [.init(label: "composer", count: 2, countsWorks: true)])
+        #expect(dvorak.recordings == 3)
     }
 
     @Test func noConditionsLeaveTheResults() {
@@ -225,12 +243,12 @@ struct SearchFiltersTests {
         #expect(Self.filters.narrow(nil, by: []).results.rowCount == 0)
     }
 
-    /// Without a text the conditions find works and albums only, and the count follows them.
+    /// Without a text the count follows the works, people and albums that the conditions find.
     @Test func theCountOfConditionsWithoutTextCountsRowsNotRecordings() {
         let piano = [Condition(terms: [Self.genre("Piano")])]
         let filtered = Self.filters.narrow(nil, by: piano)
-        #expect(Self.filters.count(piano, in: Self.everything) == 4)
-        #expect(filtered.results.rowCount == 4)
+        #expect(Self.filters.count(piano, in: Self.everything) == 6)
+        #expect(filtered.results.rowCount == 6)
     }
 
     /// A term counts the result rows that a tap on it leaves, not its recordings. Kubelík conducts two recordings;

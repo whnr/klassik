@@ -480,7 +480,21 @@ struct StreamingPlaybackTests {
     @MainActor
     @Test(arguments: [("Mendelssohn", "Mendelssohn: Violin Concerto", "mp3"), ("Glide", "Glide in FLAC", "flac")])
     func renderedJoinsSpanRecordings(search: String, name: String, suffix: String) async throws {
+        try await renderJoins(search: search, name: name, suffix: suffix, lateBy: nil)
+    }
+
+    /// A decoder that waits on the runner must not change an offline render. The second movement arrives after the
+    /// pump has drained the first, which is the wait that a slow runner causes.
+    @MainActor
+    @Test(arguments: [("Mendelssohn", "Mendelssohn: Violin Concerto", "mp3"), ("Glide", "Glide in FLAC", "flac")])
+    func renderedJoinsSpanRecordingsWhenTheDecoderWaits(search: String, name: String, suffix: String) async throws {
+        try await renderJoins(search: search, name: name, suffix: suffix, lateBy: .milliseconds(1_500))
+    }
+
+    @MainActor
+    private func renderJoins(search: String, name: String, suffix: String, lateBy: Duration?) async throws {
         let (client, songs) = try await Self.album(search, named: name)
+        let late = lateBy.map { (id: songs[1].id, delay: $0) }
         var resources: [String: Data] = [:]
         for song in songs { resources[song.id] = try await Self.bytes(of: song, from: client) }
         let data = resources
@@ -491,13 +505,26 @@ struct StreamingPlaybackTests {
             transport: { song, _, transfer in
                 let bytes = data[song.id]!
                 transfer.begin(length: Int64(bytes.count), validator: nil)
-                _ = Self.feed(bytes, into: transfer)
+                if let late, late.id == song.id {
+                    Task.detached {
+                        try? await Task.sleep(for: late.delay)
+                        _ = Self.feed(bytes, into: transfer)
+                    }
+                } else {
+                    _ = Self.feed(bytes, into: transfer)
+                }
             })
         let output = RenderedAudio()
         let engine = GaplessEngine(rendered: { output.record($0) }, manualRendering: true, fadeSeconds: 0)
         let player = PlaybackSession(engine: engine, store: store, defaults: defaults)
         player.server = InMemoryServer()
         player.leveling = .off
+        var stalls = 0
+        let forward = engine.onEvent
+        engine.onEvent = { event in
+            if case .waiting(let wait?) = event, wait.kind == .resume { stalls += 1 }
+            forward?(event)
+        }
         let recordings = [Array(songs.prefix(2)), Array(songs.suffix(1))].enumerated().map { index, tracks in
             let recording = WorkIndex.Recording(id: "recording-\(index)", album: "Fixture", songs: tracks)
             let work = WorkIndex.Work(
@@ -529,6 +556,7 @@ struct StreamingPlaybackTests {
         #expect(
             shifts == [0, 0],
             "shifts=\(shifts) start=\(start) frames=\(rendered.count) joins=\(GaplessTests.movementSamples)")
+        #expect(stalls == 0, "An offline render paused the node \(stalls) times")
     }
 
     // MARK: Sample-exact output

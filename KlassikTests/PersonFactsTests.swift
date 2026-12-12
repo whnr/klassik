@@ -607,6 +607,19 @@ struct PersonFactsStoreTests {
         #expect(PersonFactsStore.settle("Beethoven", found: hits) == .pick(hits))
     }
 
+    /// Choose Composer Again lists every hit, also a single one. One row is no group of namesakes.
+    @Test func theNamesakeNoteNeedsMoreThanOneMatch() {
+        let hits = PersonStub.beethovenHits
+        let (full, surname) = ("Ludwig van Beethoven", "Beethoven")
+        #expect(ResolutionNotice.pickNote(tag: full, matches: Array(hits.prefix(1))) == nil)
+        #expect(
+            ResolutionNotice.pickNote(tag: full, matches: Array(hits.prefix(2)))
+                == L("Several composers have the name \"\(full)\" and your works do not say which one it is."))
+        #expect(
+            ResolutionNotice.pickNote(tag: surname, matches: Array(hits.prefix(1)))
+                == L("Your tag gives only \"\(surname)\" and your works do not say which composer it is."))
+    }
+
     @Test func aSavedPickThatTheNameSettlesTakesTheComposer() throws {
         var cache = PersonFactsStore.Cache()
         cache.composers["Ludwig van Beethoven"] = .pick(PersonStub.beethovenHits)

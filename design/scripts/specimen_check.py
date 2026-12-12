@@ -27,6 +27,7 @@ It checks the Albums and Recordings lists in English and German: one flat list f
 each sort with missing dates last, facts without a gap, lead performer and year of each album, the grid columns of each
 text size category, the empty states, the Library ways in, the album or recording page behind a line, and Favourites
 reached from a sorted cover page.
+It checks that the Library row that opens a list page sets its form, through the Page line of its settings.
 It checks the Library strips and tiles in English and German: card widths up to xxxLarge, cards across and the peek
 from AX1, and names that stay in their card.
 It checks the Library pull to refresh in English and German: each sync step in order, centered above the large title,
@@ -661,6 +662,52 @@ STRIPS = """() => [...document.querySelectorAll('.lib-strip, .lib-tiles')].map(s
             .map(e => e.textContent),
     };
 })"""
+
+
+def check_row_page_form(context, base, failures):
+    """The row that opens a list page sets its form. Two Composers rows keep two forms, the Page line of the row
+    settings changes it, and a link tile opens the page in its standard form."""
+    page = context.new_page()
+    shown_form = """() => document.querySelector('.scroll .grid') ? 'grid'
+        : document.querySelector('.scroll .row.compact') ? 'compact' : 'rich'"""
+
+    def opened(head):
+        page.locator(".lib-head", has_text=head).first.tap()
+        page.wait_for_url("**/list.html?**")
+        page.wait_for_selector(".conditions")
+        return page.evaluate(shown_form)
+
+    page.goto(f"{base}library.html", wait_until="load")
+    page.evaluate("""() => Library.keep([
+        Library.make('composers', { id: 'g', sort: 'az', page: 'grid' }),
+        Library.make('composers', { id: 'c', sort: 'best', page: 'compact' }),
+        Library.make('albums', { id: 'a', sort: 'az', page: 'rich' }),
+    ])""")
+    for head, form in (("Composers A to Z", "grid"), ("Best known composers", "compact"), ("Albums A to Z", "rich")):
+        page.goto(f"{base}library.html", wait_until="load")
+        if (got := opened(head)) != form:
+            failures.append(f"row page form: {head} must open its page as {form}, not {got}")
+    # The Page line of the row settings changes the form, and the page opens in it.
+    page.goto(f"{base}library.html?edit=row", wait_until="load")
+    page.wait_for_selector(".le-sheet .row")
+    line = page.locator(".le-sheet .row", has_text="Page")
+    if not line.count():
+        failures.append("row page form: the settings of a Composers row must have a Page line")
+    else:
+        line.first.tap()
+        page.locator(".le-sheet .row", has_text="Compact list").first.tap()
+        page.goto(f"{base}library.html", wait_until="load")
+        if (got := opened("Composers")) != "compact":
+            failures.append(f"row page form: the Page line set Compact list, the page opened as {got}")
+    # A link tile opens Performers in its standard form.
+    page.goto(f"{base}library.html?rows=links", wait_until="load")
+    page.locator(".lib-links a", has_text="Performers").tap()
+    page.wait_for_url("**/list.html?**")
+    page.wait_for_selector(".conditions")
+    if (got := page.evaluate(shown_form)) != "rich":
+        failures.append(f"row page form: a link tile must open Performers as rich, not {got}")
+    page.evaluate("() => Library.keep(null)")
+    page.close()
 
 
 def check_library(context, base, failures):
@@ -1431,6 +1478,8 @@ def main(argv):
             check_library(context, base, failures)
             print("library sync", flush=True)
             check_library_sync(context, base, failures)
+            print("row page form", flush=True)
+            check_row_page_form(context, base, failures)
         if "chronology.html" in names:
             print("chronology", flush=True)
             check_chronology(context, base, failures)

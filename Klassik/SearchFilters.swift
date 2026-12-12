@@ -109,10 +109,11 @@ struct SearchFilters: Sendable {
     private var personRoles: [String: [String: [Int]]] = [:]
     /// For each composer, the recordings of each of their works.
     private var composerWorks: [String: [[Int]]] = [:]
-    /// The tagged works by title, for conditions without a text.
+    /// The tagged works by title, every person and every album, for conditions without a text.
     private var works: [WorkIndex.Work] = []
+    private var people: [Search.Person] = []
     private var albums: [WorkIndex.Album] = []
-    /// The rows of a search without a text: every tagged work and every album.
+    /// The rows of a search without a text: every tagged work, every person and every album.
     private var everyRow = Search.Pool()
 
     init(index: WorkIndex) {
@@ -168,9 +169,11 @@ struct SearchFilters: Sendable {
         recordingPositions = positions
         works = index.composers.flatMap(\.works).filter(\.isTagged)
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        people = Search.people(in: index)
         albums = index.albums
         everyRow = Search.Pool(
-            rows: works.map { workRecordings[$0.id] ?? [] } + albums.map { albumRecordings[$0.id] ?? [] },
+            rows: works.map { workRecordings[$0.id] ?? [] } + people.map { recordings(of: $0) }
+                + albums.map { albumRecordings[$0.id] ?? [] },
             every: true)
     }
 
@@ -246,12 +249,12 @@ struct SearchFilters: Sendable {
         }
     }
 
-    /// The results that pass the conditions. Nil results stand for no text: every tagged work and every album then
-    /// counts as found, and people show only for a text. A row stays when one of its recordings passes.
+    /// The results that pass the conditions. Nil results stand for no text: every tagged work, every person and every
+    /// album then counts as found, as the filter sheet lists them. A row stays when one of its recordings passes.
     func narrow(_ results: Search.Results?, by conditions: [Search.Condition]) -> Search.Filtered {
         guard !conditions.isEmpty else { return Search.Filtered(results: results ?? Search.Results()) }
         let passing = remaining(conditions, in: Search.Pool())
-        let found = results ?? Search.Results(works: works, albums: albums)
+        let found = results ?? Search.Results(works: works, people: people, albums: albums)
         var filtered = Search.Filtered()
         filtered.results.workTracks = found.workTracks
         filtered.results.albumTracks = found.albumTracks

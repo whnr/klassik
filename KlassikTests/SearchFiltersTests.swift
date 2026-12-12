@@ -4,7 +4,7 @@ import Testing
 @testable import Klassik
 
 /// The conditions of a search: term effects, counts and the narrowed results. Without a text the result rows are the
-/// six tagged works and the six albums; each recording lies in one work and one album.
+/// six tagged works, the people and the six albums; each recording lies in one work and one album.
 struct SearchFiltersTests {
     typealias Term = Search.Term
     typealias Condition = Search.Condition
@@ -79,19 +79,19 @@ struct SearchFiltersTests {
     /// does not keep it.
     @Test func hidesAGenreThatEveryRecordingWithAGenreCarries() {
         let choices = Self.filters.choices(in: .genres, conditions: [], pool: Self.everything)
-        #expect(Self.summary(choices) == ["Piano 4", "Symphony 4", "Chamber 2"])
+        #expect(Self.summary(choices) == ["Symphony 8", "Piano 6", "Chamber 4"])
     }
 
     @Test func termsOfAConditionJoinWithOrAndConditionsWithAnd() {
         let filters = Self.filters
         let all = Self.everything
-        #expect(filters.count([], in: all) == 12)
-        #expect(filters.count([Condition(terms: [Self.composer(Self.dvorak)])], in: all) == 4)
+        #expect(filters.count([], in: all) == 21)
+        #expect(filters.count([Condition(terms: [Self.composer(Self.dvorak)])], in: all) == 8)
         let either = Condition(terms: [Self.composer(Self.dvorak), Self.composer(Self.chopin)])
-        #expect(filters.count([either], in: all) == 8)
-        #expect(filters.count([either, Condition(terms: [Self.genre("Piano")])], in: all) == 4)
+        #expect(filters.count([either], in: all) == 14)
+        #expect(filters.count([either, Condition(terms: [Self.genre("Piano")])], in: all) == 6)
         let kubelik = Condition(terms: [Self.conductor("Rafael Kubelík")])
-        #expect(filters.count([Condition(terms: [Self.composer(Self.dvorak)]), kubelik], in: all) == 3)
+        #expect(filters.count([Condition(terms: [Self.composer(Self.dvorak)]), kubelik], in: all) == 6)
         #expect(filters.count([kubelik, Condition(terms: [Self.genre("Piano")])], in: all) == 0)
     }
 
@@ -99,17 +99,17 @@ struct SearchFiltersTests {
     @Test func aTermStartsAConditionWithAnd() {
         let conditions = [Condition(terms: [Self.composer(Self.dvorak)])]
         let conductors = Self.filters.choices(in: .conductors, conditions: conditions, pool: Self.everything)
-        #expect(Self.summary(conductors) == ["Rafael Kubelík and 3", "Václav Talich and 2"])
+        #expect(Self.summary(conductors) == ["Rafael Kubelík and 6", "Václav Talich and 4"])
     }
 
     /// A term in use shows a check, first in its list, wherever it is used. A second tap removes it.
     @Test func aTermInUseShowsACheckWhetherOrNotAConditionIsOpen() {
         let conditions = [Condition(terms: [Self.composer(Self.dvorak)])]
         let closed = Self.filters.choices(in: .composers, conditions: conditions, pool: Self.everything)
-        #expect(Self.summary(closed) == ["Antonín Dvořák check 4"])
+        #expect(Self.summary(closed) == ["Antonín Dvořák check 8"])
         let others = [Condition(terms: [Self.genre("Piano")]), Condition(terms: [Self.composer(Self.chopin)])]
         let open = Self.filters.choices(in: .genres, conditions: others, joining: 1, pool: Self.everything)
-        #expect(Self.summary(open) == ["Piano check 4"])
+        #expect(Self.summary(open) == ["Piano check 6"])
     }
 
     /// With an open condition a term joins it with "or", and a term that it holds shows a check.
@@ -119,7 +119,7 @@ struct SearchFiltersTests {
             in: .composers, conditions: conditions, joining: 0, pool: Self.everything)
         #expect(
             Self.summary(composers) == [
-                "Antonín Dvořák check 4", "Frédéric Chopin or 8", "Johann Sebastian Bach or 8",
+                "Antonín Dvořák check 8", "Johann Sebastian Bach or 15", "Frédéric Chopin or 14",
             ])
     }
 
@@ -132,7 +132,7 @@ struct SearchFiltersTests {
         #expect(Self.filters.count(conditions, in: Self.everything) == 0)
         let composers = Self.filters.choices(
             in: .composers, conditions: conditions, joining: 1, pool: Self.everything)
-        #expect(Self.summary(composers) == ["Antonín Dvořák check 0", "Frédéric Chopin or 4"])
+        #expect(Self.summary(composers) == ["Antonín Dvořák check 0", "Frédéric Chopin or 6"])
     }
 
     /// The counts use only the rows that the text found: the nocturne and the Nocturnes album.
@@ -162,7 +162,7 @@ struct SearchFiltersTests {
             Condition(terms: [Self.composer(Self.chopin)]), Condition(terms: [Self.genre("Piano")]),
         ]
         let genres = Self.filters.choices(in: .genres, conditions: conditions, joining: 1, pool: Self.everything)
-        #expect(Self.summary(genres) == ["Piano check 4"])
+        #expect(Self.summary(genres) == ["Piano check 6"])
     }
 
     /// A person in the results is one row, however many of their recordings pass.
@@ -199,12 +199,30 @@ struct SearchFiltersTests {
         #expect(dvorak.recordings == 1)
     }
 
-    /// Without a text the conditions find tagged works and albums, and no people.
-    @Test func conditionsWithoutTextFindWorksAndAlbums() {
+    /// Without a text the conditions find tagged works, albums and the people of the recordings that pass.
+    @Test func conditionsWithoutTextFindWorksPeopleAndAlbums() {
         let filtered = Self.filters.narrow(nil, by: [Condition(terms: [Self.genre("Piano")])])
         #expect(filtered.results.works.map(\.title) == ["Ballade No. 1", "Nocturne No. 1"])
-        #expect(filtered.results.people.isEmpty)
+        #expect(filtered.results.composers.map(\.name) == [Self.chopin])
+        #expect(filtered.results.performers.map(\.name) == ["Pia Nissimo"])
         #expect(filtered.results.albums.map(\.title) == ["Ballades", "Nocturnes"])
+    }
+
+    /// Each person that the sheet lists as a term is a result of that term alone, with the counts of the person's
+    /// recordings that pass.
+    @Test func everyPersonTermFindsItsPersonWithoutText() throws {
+        for scope in [Search.Scope.composers, .conductors, .performers] {
+            for choice in Self.filters.choices(in: scope, conditions: [], pool: Self.everything) {
+                let filtered = Self.filters.narrow(nil, by: [Condition(terms: [choice.term])])
+                #expect(filtered.results.people.contains { $0.name == choice.term.name }, "\(choice.term.name)")
+            }
+        }
+        let dvorak = try #require(
+            Self.filters.narrow(nil, by: [Condition(terms: [Self.composer(Self.dvorak)])]).results.people.first {
+                $0.name == Self.dvorak
+            })
+        #expect(dvorak.roles == [.init(label: "composer", count: 2, countsWorks: true)])
+        #expect(dvorak.recordings == 3)
     }
 
     @Test func noConditionsLeaveTheResults() {
@@ -225,12 +243,12 @@ struct SearchFiltersTests {
         #expect(Self.filters.narrow(nil, by: []).results.rowCount == 0)
     }
 
-    /// Without a text the conditions find works and albums only, and the count follows them.
+    /// Without a text the count follows the works, people and albums that the conditions find.
     @Test func theCountOfConditionsWithoutTextCountsRowsNotRecordings() {
         let piano = [Condition(terms: [Self.genre("Piano")])]
         let filtered = Self.filters.narrow(nil, by: piano)
-        #expect(Self.filters.count(piano, in: Self.everything) == 4)
-        #expect(filtered.results.rowCount == 4)
+        #expect(Self.filters.count(piano, in: Self.everything) == 6)
+        #expect(filtered.results.rowCount == 6)
     }
 
     /// A term counts the result rows that a tap on it leaves, not its recordings. Kubelík conducts two recordings;

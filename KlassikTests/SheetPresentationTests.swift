@@ -10,7 +10,7 @@ import UIKit
 struct SheetPresentationTests {
     @Test func theSheetFrameKeepsTheSystemCornerOfTheWorksSheet() async throws {
         let frame = try await presentation { Color.clear.sheetFrame() }
-        let works = try await presentation { Color.clear.systemSheet([.medium, .large], background: .clear) }
+        let works = try await presentation { Color.clear.systemSheet([.medium, .large], background: .backgroundPage) }
 
         #expect(frame.preferredCornerRadius == nil)
         #expect(frame.preferredCornerRadius == works.preferredCornerRadius)

@@ -130,7 +130,7 @@ struct SheetFrame<Content: View>: View {
 
 extension View {
     /// The one presentation of every sheet: the system grabber over an opaque background.
-    func systemSheet(_ detents: Set<PresentationDetent>, background: Color) -> some View {
+    func systemSheet(_ detents: Set<PresentationDetent>, background: Palette) -> some View {
         presentationDetents(detents)
             .presentationDragIndicator(.visible)
             .presentationBackground(background)

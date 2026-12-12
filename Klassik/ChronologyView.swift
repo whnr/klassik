@@ -204,15 +204,12 @@ private struct ChronologyChart: View {
     let list: (Chronology.Row) -> Void
 
     @Environment(AppNavigator.self) private var navigator
-    @State private var scrub: Scrub?
-    @State private var scrubEnded = Date.distantPast
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var scrub = ChronologyScrub()
+    /// True while a scrubbing finger is down. It turns false on a cancel too, which ends the touch without `onEnded`.
+    @GestureState private var isScrubbing = false
     /// The footnote line of a row of works, scaled with Dynamic Type.
     @ScaledMetric(relativeTo: .footnote) private var rowLine = TypeStyle.footnote.size * TypeStyle.footnote.lineHeight
-
-    struct Scrub: Equatable {
-        var location: CGPoint
-        var lane: Int?
-    }
 
     struct Lane: Identifiable {
         var composer: Chronology.Composer
@@ -240,7 +237,7 @@ private struct ChronologyChart: View {
 
     var body: some View {
         let lanes = self.lanes
-        let picked = scrub?.lane.flatMap { lanes.indices.contains($0) ? lanes[$0].composer.name : nil }
+        let picked = scrub.pick?.lane.flatMap { lanes.indices.contains($0) ? lanes[$0].composer.name : nil }
         let scale = focus.map { chronology.scale(of: $0, height: size.height, rowHeight: rowHeight) }
         ZStack(alignment: .topLeading) {
             ForEach(marks(lanes: lanes, picked: picked, scale: scale)) { mark in
@@ -262,7 +259,7 @@ private struct ChronologyChart: View {
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .clipped()
         .overlay(alignment: .topLeading) {
-            if let scrub, let picked {
+            if let pick = scrub.pick, let picked {
                 Text(picked)
                     .typeStyle(Layout.workRow)
                     .foregroundStyle(Palette.textPrimary)
@@ -275,8 +272,8 @@ private struct ChronologyChart: View {
                     )
                     .fixedSize()
                     .position(
-                        x: min(max(scrub.location.x, Chart.pickInset), size.width - Chart.pickInset),
-                        y: scrub.location.y - Layout.pickLabelAbove
+                        x: min(max(pick.location.x, Chart.pickInset), size.width - Chart.pickInset),
+                        y: pick.location.y - Layout.pickLabelAbove
                     )
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -285,6 +282,12 @@ private struct ChronologyChart: View {
         .contentShape(.rect)
         .onTapGesture(coordinateSpace: .local) { point in tap(at: point, lanes: lanes, scale: scale) }
         .simultaneousGesture(scrubGesture(lanes: lanes))
+        .onChange(of: isScrubbing) { _, scrubbing in
+            if !scrubbing { scrub.cancel() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { scrub.cancel() }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("chronology-chart")
     }
@@ -442,9 +445,7 @@ private struct ChronologyChart: View {
 
     // MARK: Gestures
 
-    private var tapIsLive: Bool {
-        scrub == nil && Date.now.timeIntervalSince(scrubEnded) > Chart.tapAfterScrub
-    }
+    private var tapIsLive: Bool { scrub.tapIsLive() }
 
     /// A row of one work opens its work page; a row of several lists them.
     private func open(_ row: Chronology.Row) {
@@ -477,19 +478,17 @@ private struct ChronologyChart: View {
     /// stays until the finger lifts, then glides to the composer under it. It never zooms.
     private func scrubGesture(lanes: [Lane]) -> some Gesture {
         DragGesture(minimumDistance: Chart.scrubStart, coordinateSpace: .local)
+            .updating($isScrubbing) { _, state, _ in state = true }
             .onChanged { drag in
                 // A drag from the leading screen edge is the system back swipe, not a scrub.
-                if scrub == nil, drag.startLocation.x < Layout.edge { return }
-                if scrub == nil, abs(drag.translation.width) <= abs(drag.translation.height) { return }
-                scrub = Scrub(
-                    location: drag.location,
+                if scrub.pick == nil, drag.startLocation.x < Layout.edge { return }
+                if scrub.pick == nil, abs(drag.translation.width) <= abs(drag.translation.height) { return }
+                scrub.drag(
+                    to: drag.location,
                     lane: Chronology.lane(at: drag.location.x, width: size.width, count: lanes.count))
             }
             .onEnded { _ in
-                guard let ended = scrub else { return }
-                scrub = nil
-                scrubEnded = .now
-                guard let index = ended.lane, lanes.indices.contains(index) else { return }
+                guard let index = scrub.lift(), lanes.indices.contains(index) else { return }
                 move(Chronology.Position(level: .composer, composer: lanes[index].composer.name))
             }
     }

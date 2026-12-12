@@ -66,6 +66,14 @@
     saved: ["random", "az", "newest", "heard"],
   };
   const COUNTS = { strip: [6, 9, 12], tiles: [3, 6, 9] };
+  // The list page that the title of a row opens, and the forms of that page, its default first.
+  const pageOf = (kind) => ({ added: "albums", heard: "recordings", saved: "recordings" })[kind] || kind;
+  const PAGE_FORMS = {
+    composers: { rich: "Rich list", compact: "Compact list", grid: "Grid" },
+    performers: { rich: "Rich list", compact: "Compact list", grid: "Grid" },
+    albums: { grid: "Grid", rich: "Rich list" },
+    recordings: { rich: "Rich list", grid: "Grid" },
+  };
   const FILTERS = { favourites: "favourites" };
   const LINKS = {
     composers: "Composers",
@@ -93,19 +101,20 @@
     sample = await fetch("data/library.json").then((r) => r.json());
   };
 
-  const make = (kind, extra = {}) => ({
-    id: `${kind}-${Math.random().toString(36).slice(2, 7)}`,
-    kind,
-    source: "library",
-    filter: "all",
-    sort: "random",
-    form: "strip",
-    count: 9,
-    conds: [],
-    ...(kind === "links" ? { links: [...DEFAULT_LINKS], order: linkOrder(DEFAULT_LINKS) } : {}),
-    ...START[kind],
-    ...extra,
-  });
+  const make = (kind, extra = {}) =>
+    fit({
+      id: `${kind}-${Math.random().toString(36).slice(2, 7)}`,
+      kind,
+      source: "library",
+      filter: "all",
+      sort: "random",
+      form: "strip",
+      count: 9,
+      conds: [],
+      ...(kind === "links" ? { links: [...DEFAULT_LINKS], order: linkOrder(DEFAULT_LINKS) } : {}),
+      ...START[kind],
+      ...extra,
+    });
   const defaults = () =>
     ["pick", "composers", "favourites", "links", "added", "heard"].map((kind) => make(kind, { id: `d-${kind}` }));
 
@@ -344,15 +353,21 @@
     if (row.kind === "favourites") return { strip: "Strip of faces and covers" };
     return { strip: "Strip of covers", tiles: "Tiles of covers" };
   }
+  // The forms of the page that the title opens. Favourites has one form, so its row has no Page line.
+  const pageOptions = (row) => PAGE_FORMS[pageOf(row.kind)] || {};
   const countOptions = (row) => Object.fromEntries(COUNTS[row.form].map((n) => [n, String(n)]));
-  // Keeps sort, form and count valid for the kind after any change.
+  // Keeps sort, form, count and page form valid for the kind after any change.
   function fit(row) {
     if (SORT_KINDS[row.kind] && !SORT_KINDS[row.kind].includes(row.sort)) row.sort = START[row.kind].sort;
     if (!formOptions(row)[row.form]) row.form = "strip";
     if (!COUNTS[row.form].includes(row.count)) row.count = 9;
+    if (!pageOptions(row)[row.page]) row.page = Object.keys(pageOptions(row))[0] ?? null;
+    return row;
   }
   function apply(row, field, value) {
     if (field === "source") {
+      // Another page opens in its own default form.
+      row.page = null;
       if (UNIT_KINDS.includes(row.kind)) row.kind = value;
       else row.source = value;
     } else if (field === "count") row.count = Number(value);
@@ -387,7 +402,7 @@
   const STORE = "library.rows";
   const stored = () => {
     const rows = K.store(STORE);
-    return Array.isArray(rows) ? rows.filter((row) => KINDS[row.kind]) : null;
+    return Array.isArray(rows) ? rows.filter((row) => KINDS[row.kind]).map(fit) : null;
   };
   const keep = (rows) => K.store(STORE, rows);
 
@@ -439,8 +454,9 @@
       ),
     );
   }
+  // A row opens its page in the sort, conditions and page form of the row. A link tile opens the standard page.
   function destination(kind, row = null) {
-    const page = { added: "albums", heard: "recordings", saved: "recordings" }[kind] || kind;
+    const page = pageOf(kind);
     // Genres and Roles are plain value lists with their own page.
     if (page === "genres" || page === "roles") return K.href("values.html", { kind: page });
     if (!["composers", "performers", "albums", "recordings", "favourites"].includes(page)) return null;
@@ -450,6 +466,7 @@
       kind: page,
       conds: row?.conds.length ? JSON.stringify(row.conds) : null,
       sort: row && ["az", "best", "heard"].includes(row.sort) ? row.sort : null,
+      form: row?.page ?? null,
       today: today ? JSON.stringify(items(row).map((x) => x.name)) : null,
     });
   }
@@ -686,6 +703,7 @@
     sourceValue,
     sortOptions,
     formOptions,
+    pageOptions,
     countOptions,
     apply,
     facts,

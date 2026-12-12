@@ -23,6 +23,9 @@ enum Layout {
     static let listFace = Measure.coverRow
     /// css: list.css .list-page span.face | font-size | 3
     static let listInitialsDivisor: CGFloat = 3
+    /// The least share of a compact line that the name keeps before the count wraps under it.
+    /// css: list.css .list-page .row.compact .name | flex | 60%
+    static let listCompactNameShare: CGFloat = 0.6
     /// css: list.css .list-page .grid | row-gap
     static let listGridRowGap = Space.l.points
     /// css: list.css .list-page .grid | column-gap

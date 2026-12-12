@@ -247,7 +247,7 @@ struct CreditRow: View {
 }
 
 /// What the lookup says about the tag: a pick list, a notice about a mixed surname tag, or a failure.
-private struct ResolutionNotice: View {
+struct ResolutionNotice: View {
     @Environment(AppModel.self) private var model
     let tag: String
 
@@ -278,11 +278,7 @@ private struct ResolutionNotice: View {
                 }
                 Button("None of These") { Task { await people.choose(nil, forComposer: tag) } }
             } footer: {
-                // A ternary of literals draws as verbatim text, so each branch reads the catalog itself.
-                Text(
-                    PersonFactsStore.isSurnameOnly(tag)
-                        ? L("Your tag gives only \"\(tag)\" and your works do not say which composer it is.")
-                        : L("Several composers have the name \"\(tag)\" and your works do not say which one it is."))
+                if let note = Self.pickNote(tag: tag, matches: matches) { Text(note) }
             }
         case .mixed(let names):
             Section {
@@ -305,6 +301,14 @@ private struct ResolutionNotice: View {
         case .unknown, nil:
             EmptyView()
         }
+    }
+
+    /// The note under the pick list. Nil: the list needs no note.
+    static func pickNote(tag: String, matches: [PersonMatch]) -> String? {
+        // Each branch reads the catalog itself, because a ternary of literals draws as verbatim text.
+        PersonFactsStore.isSurnameOnly(tag)
+            ? L("Your tag gives only \"\(tag)\" and your works do not say which composer it is.")
+            : L("Several composers have the name \"\(tag)\" and your works do not say which one it is.")
     }
 }
 

@@ -1187,6 +1187,11 @@ final class BrowseScreens: ScreensTestCase {
         app.buttons["search-clear"].tap()
         XCTAssertTrue(eventually(timeout: 5) { works.count == 2 }, "The x in the field cleared the conditions")
         XCTAssertEqual(filters.value as? String, "2\u{00A0}conditions")
+        // Conditions without a text find people as a text does.
+        XCTAssertTrue(
+            people.matching(NSPredicate(format: "label CONTAINS %@", "Chopin")).firstMatch.waitUntilExists(timeout: 5),
+            "A search of conditions only does not show the composer")
+        snap(app, "19f-search-conditions-only")
 
         // The x pill clears the text and every condition, and keeps the search of conditions as a recent search.
         app.buttons["search-reset"].tap()

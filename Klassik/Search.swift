@@ -111,8 +111,6 @@ struct Search: Sendable {
     private let albums: [Tracked<WorkIndex.Album>]
 
     init(index: WorkIndex) {
-        // A work without a composer tag is found by its title. The stand-in name finds nothing.
-        let composers = index.composers.filter { $0.name != Song.unknownComposer }
         // An untagged work stands for an album. The Albums section holds it.
         works = index.composers.flatMap(\.works).filter(\.isTagged).map { work in
             let composer = work.composer == Song.unknownComposer ? "" : work.composer
@@ -129,6 +127,21 @@ struct Search: Sendable {
                 nicknames: work.nicknames.map { ($0, Self.words(of: $0)) })
         }
 
+        people = Self.people(in: index).map { Entry(item: $0, words: Self.words(of: $0.name)) }
+
+        // A tagged track belongs to its work, so only a track without a WORK tag finds its album.
+        albums = index.albums.map { album in
+            Tracked(
+                item: album, words: Self.words(of: [album.title, Self.artist(of: album) ?? ""].joined(separator: " ")),
+                titles: album.tracks.filter { $0.works?.first == nil }.map(\.title))
+        }
+    }
+
+    /// Every composer and performer of the index, people who are in more of the library first. Conditions without a
+    /// text start from all of them.
+    static func people(in index: WorkIndex) -> [Person] {
+        // A work without a composer tag is found by its title. The stand-in name finds nothing.
+        let composers = index.composers.filter { $0.name != Song.unknownComposer }
         // The composer role sorts before every role kind when two counts are equal.
         var roles: [String: [String: (count: Int, order: Int)]] = [:]
         var recordings: [String: Set<String>] = [:]
@@ -146,29 +159,21 @@ struct Search: Sendable {
                 }
             }
         }
-        people = roles.map { name, roles in
+        return roles.map { name, roles in
             let ordered = roles.sorted {
                 ($1.value.count, $0.value.order, $0.key) < ($0.value.count, $1.value.order, $1.key)
             }
-            let person = Person(
+            return Person(
                 name: name,
                 roles: ordered.map {
                     Person.Role(label: $0.key, count: $0.value.count, countsWorks: $0.value.order < 0)
                 },
                 recordings: recordings[name]?.count ?? 0)
-            return Entry(item: person, words: Self.words(of: name))
         }
         .sorted {
-            $0.item.recordings != $1.item.recordings
-                ? $0.item.recordings > $1.item.recordings
-                : $0.item.name.localizedStandardCompare($1.item.name) == .orderedAscending
-        }
-
-        // A tagged track belongs to its work, so only a track without a WORK tag finds its album.
-        albums = index.albums.map { album in
-            Tracked(
-                item: album, words: Self.words(of: [album.title, Self.artist(of: album) ?? ""].joined(separator: " ")),
-                titles: album.tracks.filter { $0.works?.first == nil }.map(\.title))
+            $0.recordings != $1.recordings
+                ? $0.recordings > $1.recordings
+                : $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
     }
 

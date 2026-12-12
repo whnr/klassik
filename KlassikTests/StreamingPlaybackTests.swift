@@ -515,7 +515,8 @@ struct StreamingPlaybackTests {
                 }
             })
         let output = RenderedAudio()
-        let engine = GaplessEngine(rendered: { output.record($0) }, manualRendering: true, fadeSeconds: 0)
+        let engine = GaplessEngine(
+            rendered: { output.record($0) }, manualRendering: true, fadeSeconds: 0, watchesStarvation: false)
         let player = PlaybackSession(engine: engine, store: store, defaults: defaults)
         player.server = InMemoryServer()
         player.leveling = .off

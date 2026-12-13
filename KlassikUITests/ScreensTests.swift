@@ -79,12 +79,24 @@ final class PlacesScreens: ScreensTestCase {
             app.buttons["Grid"].tap()
             app.buttons["list-filter-done"].tap()
             let faces = app.buttons.matching(identifier: "composer")
-            XCTAssertGreaterThan(faces.count, columns)
+            XCTAssertTrue(waitUntilStill(faces.firstMatch, timeout: 10))
             if columns == 2 {
                 XCTAssertEqual(faces.element(boundBy: 0).frame.minY, faces.element(boundBy: 1).frame.minY, accuracy: 1)
             }
-            XCTAssertGreaterThan(faces.element(boundBy: columns).frame.minY, faces.element(boundBy: 0).frame.minY)
             if columns == 2 { snap(app, "02s-composers-grid-ax1") } else { snap(app, "02t-composers-grid-ax3") }
+            // The list builds a grid row only near the screen, so the second row can need a scroll first.
+            let firstName = faces.element(boundBy: 0).label
+            for _ in 0..<4 where faces.count <= columns {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                    .press(
+                        forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
+            }
+            let labels = faces.allElementsBoundByIndex.map(\.label)
+            guard let top = labels.firstIndex(of: firstName), top + columns < labels.count else {
+                return XCTFail("No second grid row after \(firstName): \(labels)")
+            }
+            XCTAssertGreaterThan(
+                faces.element(boundBy: top + columns).frame.minY, faces.element(boundBy: top).frame.minY)
             app.terminate()
         }
     }
@@ -1426,12 +1438,13 @@ final class BrowseScreens: ScreensTestCase {
         app.buttons["list-setting-form"].tap()
         app.buttons["Grid"].tap()
         app.buttons["list-filter-done"].tap()
-        // The last face, never the first: all faces share one list row, and a row menu would act on the first.
+        // The last face of the first grid row, never the first: the faces of a row share one list row, and a row
+        // menu would act on the first. The list builds only the rows near the screen.
         let faces = app.buttons.matching(identifier: "composer")
         XCTAssertTrue(waitUntilStill(faces.firstMatch, timeout: 10))
         XCTAssertGreaterThan(faces.count, 1)
         let first = composer(app, faces.element(boundBy: 0).label)
-        let name = faces.element(boundBy: faces.count - 1).label
+        let name = faces.element(boundBy: min(Layout.listFaceColumns, faces.count) - 1).label
         let face = composer(app, name)
         face.press(forDuration: 1.2)
         XCTAssertTrue(menuFavourite(app).waitUntilExists(timeout: 5))

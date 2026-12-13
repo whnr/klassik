@@ -7,9 +7,10 @@
   display: grid;
   padding: 0 var(--space-l) var(--space-m);
 }
+/* Notes and credit lines share subheadline type and the in-group gap, so their single-line pitches match. */
 .notes {
   display: grid;
-  gap: var(--space-xs);
+  gap: var(--space-inGroup);
 }
 .note {
   display: flex;
@@ -72,8 +73,8 @@
 .note-swipe .delete-action {
   display: none;
   position: absolute;
-  top: calc(var(--space-xs) / -2);
-  bottom: calc(var(--space-xs) / -2);
+  top: calc(var(--space-s) / -2);
+  bottom: calc(var(--space-s) / -2);
   right: calc(-1 * var(--space-l));
   width: var(--swipe);
   align-items: center;

@@ -184,9 +184,7 @@ private struct ListedWorksSheet: View {
                     .background(Palette.backgroundPage)
             }
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Palette.backgroundPage)
+        .systemSheet([.medium, .large], background: Palette.backgroundPage)
     }
 }
 

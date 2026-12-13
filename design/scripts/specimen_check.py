@@ -33,12 +33,15 @@ It checks the Library pull to refresh in English and German: each sync step in o
 the control closed after the sync, the background passes one after the other, the line closed after the last pass, a
 failed line that stays, and the line at AX5.
 It checks Chronology: playing tint during scrubbing, picked dots at focus size, layers, and rows without swipe actions.
+It measures -apple-system text in Liberation Sans (fonts.conf) on Linux, and fails when that font is missing.
 It cannot judge looks or Safari.
 """
 
+import datetime
 import functools
 import http.server
 import json
+import os
 import re
 import sys
 import threading
@@ -46,6 +49,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 DESIGN = Path(__file__).resolve().parents[1]
+FONTS = Path(__file__).with_name("fonts.conf")
+PHONE = {"viewport": {"width": 393, "height": 852}, "device_scale_factor": 3, "is_mobile": True, "has_touch": True}
 PAGES = (
     "index.html",
     "library.html",
@@ -175,6 +180,17 @@ def serve():
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, format, *args):  # noqa: A002 - the base class names it format
         del format, args
+
+
+def check_font(context, failures):
+    """Without Liberation Sans, fontconfig falls back to a wider font and the width checks measure the wrong text."""
+    page = context.new_page()
+    fonts = ("-apple-system, system-ui, sans-serif", "Liberation Sans")
+    page.set_content("".join(f'<span style="font: 20px {font}">Beethoven</span>' for font in fonts))
+    widths = page.evaluate("() => [...document.querySelectorAll('span')].map(e => e.getBoundingClientRect().width)")
+    if widths[0] != widths[1]:
+        failures.append(f"fonts: -apple-system is not Liberation Sans {widths}: install it (playwright install-deps)")
+    page.close()
 
 
 def check_overlay(page, where, failures):
@@ -663,10 +679,16 @@ STRIPS = """() => [...document.querySelectorAll('.lib-strip, .lib-tiles')].map(s
 })"""
 
 
+# The random strips draw with the date as the seed. A fixed day gives every run the same cards. On this day the
+# strips hold Ludwig van Beethoven, the widest name at AX1.
+LIBRARY_DAY = datetime.datetime(2026, 12, 13, 12, tzinfo=datetime.UTC)
+
+
 def check_library(context, base, failures):
     """The Library strips keep one card width, 100 pt, up to xxxLarge. From AX1 strips and tiles take the face columns
     of the list grid, and a strip adds a peek of the next card."""
     page = context.new_page()
+    context.clock.set_fixed_time(LIBRARY_DAY)
     # Card width up to xxxLarge; from AX1 the cards across, for strips and tiles.
     widths = {"faces": 100, "covers": 100, "mixed": 100}
     across = {"large": None, "xxxLarge": None, "AX1": 2, "AX2": 2, "AX3": 1, "AX5": 1}
@@ -1420,15 +1442,18 @@ def main(argv):
     base = f"http://127.0.0.1:{server.server_address[1]}/specimen/"
     failures, runs = [], 0
     with sync_playwright() as p:
-        browser = p.chromium.launch()
-        context = browser.new_context(
-            viewport={"width": 393, "height": 852}, device_scale_factor=3, is_mobile=True, has_touch=True
-        )
+        browser = p.chromium.launch(env={**os.environ, "FONTCONFIG_FILE": str(FONTS)})
+        context = browser.new_context(**PHONE)
+        if sys.platform == "linux":
+            check_font(context, failures)
         # Each extra check belongs to the page it opens.
         names = {page.split("?")[0] for page in pages}
         if "library.html" in names:
             print("library strips", flush=True)
-            check_library(context, base, failures)
+            # The fixed day holds for every page of a context, so the strip check gets its own.
+            fixed_day = browser.new_context(**PHONE)
+            check_library(fixed_day, base, failures)
+            fixed_day.close()
             print("library sync", flush=True)
             check_library_sync(context, base, failures)
         if "chronology.html" in names:

@@ -36,6 +36,7 @@ It checks Chronology: playing tint during scrubbing, picked dots at focus size, 
 It cannot judge looks or Safari.
 """
 
+import datetime
 import functools
 import http.server
 import json
@@ -663,10 +664,16 @@ STRIPS = """() => [...document.querySelectorAll('.lib-strip, .lib-tiles')].map(s
 })"""
 
 
+# The random strips draw with the date as the seed. A fixed day gives every run the same cards. On this day the
+# strips hold Ludwig van Beethoven, the widest name at AX1.
+LIBRARY_DAY = datetime.datetime(2026, 12, 13, 12, tzinfo=datetime.UTC)
+
+
 def check_library(context, base, failures):
     """The Library strips keep one card width, 100 pt, up to xxxLarge. From AX1 strips and tiles take the face columns
     of the list grid, and a strip adds a peek of the next card."""
     page = context.new_page()
+    page.clock.set_fixed_time(LIBRARY_DAY)
     # Card width up to xxxLarge; from AX1 the cards across, for strips and tiles.
     widths = {"faces": 100, "covers": 100, "mixed": 100}
     across = {"large": None, "xxxLarge": None, "AX1": 2, "AX2": 2, "AX3": 1, "AX5": 1}

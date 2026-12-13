@@ -91,17 +91,12 @@ struct PageLines<Row: ViewModifier>: View {
         HStack(spacing: Layout.rowGap) {
             if !compact && line.picture != .none { picture(line, width: Layout.listFace) }
             if compact {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: Layout.rowGap) {
-                        name(line)
-                        Spacer(minLength: 0)
-                        count(line)
-                    }
-                    VStack(alignment: .leading, spacing: Layout.rowLineGap) {
-                        name(line)
-                        count(line).frame(maxWidth: .infinity, alignment: .trailing)
-                    }
+                LabeledContent {
+                    count(line)
+                } label: {
+                    name(line)
                 }
+                .labeledContentStyle(TrailingValue())
             } else {
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
                     name(line)

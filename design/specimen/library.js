@@ -366,8 +366,8 @@
   }
   function apply(row, field, value) {
     if (field === "source") {
-      // Another page opens in its own default form.
-      row.page = null;
+      // Another page opens in its own default form. The same source keeps the chosen form.
+      if (value !== sourceValue(row)) row.page = null;
       if (UNIT_KINDS.includes(row.kind)) row.kind = value;
       else row.source = value;
     } else if (field === "count") row.count = Number(value);

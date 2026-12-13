@@ -699,6 +699,17 @@ def check_row_page_form(context, base, failures):
         page.goto(f"{base}library.html", wait_until="load")
         if (got := opened("Composers")) != "compact":
             failures.append(f"row page form: the Page line set Compact list, the page opened as {got}")
+        # The checked source, chosen again, keeps the form of the row.
+        page.goto(f"{base}library.html?edit=row", wait_until="load")
+        page.wait_for_selector(".le-sheet .row")
+        page.locator(".le-sheet .row", has_text="Source").first.tap()
+        page.locator(".le-sheet .row", has_text=re.compile(r"^\s*Composers\s*$")).first.tap()
+        page.wait_for_selector(".le-sheet .row:has-text('Page')")
+        if (kept := page.evaluate("() => Library.stored().find((r) => r.kind === 'composers').page")) != "compact":
+            failures.append(f"row page form: the same source again must keep Compact list, the row keeps {kept}")
+        page.goto(f"{base}library.html", wait_until="load")
+        if (got := opened("Composers")) != "compact":
+            failures.append(f"row page form: after the same source again, the page opened as {got}, not compact")
     # A link tile opens Performers in its standard form.
     page.goto(f"{base}library.html?rows=links", wait_until="load")
     page.locator(".lib-links a", has_text="Performers").tap()

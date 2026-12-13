@@ -5,7 +5,7 @@ import UIKit
 @testable import Klassik
 
 @MainActor
-struct CompactValueTests {
+struct TrailingValueTests {
     @MainActor private final class Frames {
         var name = CGRect.null
         var count = CGRect.null
@@ -26,7 +26,7 @@ struct CompactValueTests {
                 frames.name = $0
             }
         }
-        .labeledContentStyle(CompactValue())
+        .labeledContentStyle(TrailingValue())
         .frame(width: width)
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)

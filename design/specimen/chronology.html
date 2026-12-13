@@ -335,11 +335,12 @@
               born = c.facts.born,
               died = c.facts.died || 2025;
             const mark = c.name === playingName ? " playing" : isFocus ? " focus" : "";
+            // The dim line runs on under the active line, which lies on top: the two never meet end to end.
             if (isFocus && c.facts.activeFrom) {
               out.push({
                 key: "line:" + c.name,
                 cls: "line dim" + mark,
-                s: { left: x, top: Y(born), height: Y(c.facts.activeFrom) - Y(born) },
+                s: { left: x, top: Y(born), height: Y(died) - Y(born) },
               });
               out.push({
                 key: "linea:" + c.name,

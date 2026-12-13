@@ -129,12 +129,17 @@ struct SheetFrame<Content: View>: View {
 }
 
 extension View {
-    /// Presents the content in the fixed half-height frame: no other height, the system grabber, and the corner of
-    /// the specimen.
-    func sheetFrame() -> some View {
-        presentationDetents([.fraction(Layout.frameHeightRatio)])
+    /// The one presentation of every sheet: the system grabber and corner over an opaque background. A half sheet
+    /// floats in its own system shape. A custom corner clips only the background inside it, and the page shows
+    /// through at the corners.
+    func systemSheet(_ detents: Set<PresentationDetent>, background: Palette) -> some View {
+        presentationDetents(detents)
             .presentationDragIndicator(.visible)
-            .presentationCornerRadius(Layout.frameCorner)
-            .presentationBackground(Palette.backgroundGrouped)
+            .presentationBackground(background)
+    }
+
+    /// Presents the content in the fixed half-height frame: no other height.
+    func sheetFrame() -> some View {
+        systemSheet([.fraction(Layout.frameHeightRatio)], background: Palette.backgroundGrouped)
     }
 }

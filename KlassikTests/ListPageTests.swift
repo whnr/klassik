@@ -268,6 +268,30 @@ struct ListPageTests {
         #expect(covers == [2, 2, 2, 2, 1, 1])
     }
 
+    private struct Item: Identifiable, Equatable { var id: String }
+
+    @Test func gridRowsHoldOneLineOfCellsEach() {
+        let items = ["a", "b", "c", "d", "e", "f", "g"].map(Item.init)
+        let rows = PageGrid.rows(of: items, columns: 3)
+        #expect(rows.map { $0.items.map(\.id) } == [["a", "b", "c"], ["d", "e", "f"], ["g"]])
+        #expect(rows.map(\.isFirst) == [true, false, false])
+        #expect(PageGrid.rows(of: items, columns: 1).count == items.count)
+        #expect(PageGrid.rows(of: [Item](), columns: 3).isEmpty)
+    }
+
+    /// A row takes the ID of its first cell, so a cell that the page keeps also keeps its row.
+    @Test func gridRowIdentityFollowsItsFirstCell() {
+        let items = ["a", "b", "c", "d"].map(Item.init)
+        #expect(PageGrid.rows(of: items, columns: 2).map(\.id) == ["a", "c"])
+        #expect(PageGrid.rows(of: Array(items.dropFirst(2)), columns: 2).map(\.id) == ["c"])
+    }
+
+    @Test func gridCellWidthSharesTheRowAfterTheGaps() {
+        #expect(PageGrid.cellWidth(row: 352, columns: 3, gap: 8) == 112)
+        #expect(PageGrid.cellWidth(row: 352, columns: 1, gap: 8) == 352)
+        #expect(PageGrid.cellWidth(row: 4, columns: 3, gap: 8) == 0)
+    }
+
     /// Anna plays the piano on two recordings and conducts one; Bert plays the violin on one; Carl only composes.
     private var performerIndex: WorkIndex {
         var suite = song("s", composer: "Carl Composer", work: "Suite")

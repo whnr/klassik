@@ -10,6 +10,8 @@ struct PageLines<Row: ViewModifier>: View {
     var identifier: ((PageLine) -> String)?
     let row: (PageLine) -> Row
     @Environment(\.dynamicTypeSize) private var textSize
+    /// The width of a grid row. Every row shares it, so a row that scrolls in draws its words at once.
+    @State private var gridWidth: CGFloat?
 
     private var covers: Bool {
         if let picture = lines.first?.picture, case .cover = picture { return true }
@@ -24,17 +26,30 @@ struct PageLines<Row: ViewModifier>: View {
 
     var body: some View {
         if form == .grid {
-            LazyVGrid(columns: columns, spacing: Layout.listGridRowGap) {
-                ForEach(lines) { line in
-                    link(line, menu: true) {
-                        GridCell(line: line, isCover: covers) { width in
-                            picture(line, width: width, coverCorner: Layout.listCoverCorner)
+            // Each grid row is a list row, so the list builds and reuses only the rows near the screen. In one list
+            // row, the grid would build every cell and measure them all again for each picture that arrives.
+            let columns = columns
+            let cellWidth = gridWidth.map {
+                PageGrid.cellWidth(row: $0, columns: columns.count, gap: Layout.listGridColumnGap)
+            }
+            ForEach(PageGrid.rows(of: lines, columns: columns.count)) { gridRow in
+                LazyVGrid(columns: columns, spacing: 0) {
+                    ForEach(gridRow.items) { line in
+                        link(line, menu: true) {
+                            GridCell(line: line, isCover: covers, width: cellWidth) { width in
+                                picture(line, width: width, coverCorner: Layout.listCoverCorner)
+                            }
                         }
                     }
                 }
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.width
+                } action: {
+                    gridWidth = $0
+                }
+                .pageEdges(top: gridRow.isFirst ? 0 : Layout.listGridRowGap)
+                .listRowSeparator(.hidden)
             }
-            .pageEdges()
-            .listRowSeparator(.hidden)
         } else {
             ForEach(lines) { line in
                 link(line) { label(line, compact: form == .compact) }
@@ -193,6 +208,27 @@ enum PageGrid {
             covers ? Layout.listCoverColumns : Layout.listFaceColumns
         }
     }
+
+    /// The cells of one grid row. The row takes the ID of its first cell.
+    struct Row<Item: Identifiable>: Identifiable where Item.ID == String {
+        var items: [Item]
+        var isFirst: Bool
+        var id: String { items[0].id }
+    }
+
+    nonisolated static func rows<Item: Identifiable>(of items: [Item], columns: Int) -> [Row<Item>]
+    where Item.ID == String {
+        let columns = max(1, columns)
+        return stride(from: 0, to: items.count, by: columns).map { start in
+            Row(items: Array(items[start..<min(start + columns, items.count)]), isFirst: start == 0)
+        }
+    }
+
+    /// The width of one of the equal flexible columns of a row.
+    nonisolated static func cellWidth(row: CGFloat, columns: Int, gap: CGFloat) -> CGFloat {
+        let columns = max(1, columns)
+        return max(0, (row - gap * CGFloat(columns - 1)) / CGFloat(columns))
+    }
 }
 
 extension PageLines where Row == EmptyModifier {
@@ -208,9 +244,9 @@ extension PageLines where Row == EmptyModifier {
 private struct GridCell<Picture: View>: View {
     let line: PageLine
     let isCover: Bool
+    /// The width that the column gives the cell. Nil until the grid has measured its first row.
+    let width: CGFloat?
     @ViewBuilder let picture: (CGFloat) -> Picture
-    /// The width that the column gives the cell.
-    @State private var width: CGFloat?
     /// The point size of the text, scaled as `typeStyle` scales it.
     @ScaledMetric(relativeTo: TypeStyle.subheadline.textStyle) private var textSize = TypeStyle.subheadline.size
     @Environment(\.legibilityWeight) private var legibilityWeight
@@ -232,11 +268,6 @@ private struct GridCell<Picture: View>: View {
         }
         .multilineTextAlignment(isCover ? .leading : .center)
         .frame(maxWidth: .infinity, alignment: isCover ? .leading : .center)
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.width
-        } action: {
-            width = $0
-        }
     }
 
     /// The text with break points only in the words that are wider than the cell.

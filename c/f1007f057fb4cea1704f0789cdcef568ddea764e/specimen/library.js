@@ -149,8 +149,9 @@
     const { head, qualifier } = titleParts(row);
     return qualifier ? `${head}, ${qualifier}` : head;
   }
-  // The main part of the title, for a sheet heading. The settings under the heading name the filter and the sort.
-  const heading = (row) => titleParts(row).head;
+  // The name of the kind, for a sheet heading: one short line at every text size. The settings under the heading
+  // name the filter and the sort.
+  const heading = (row) => KINDS[row.kind].label;
 
   // ---------- The sample library as items ----------
   const today = () => new Date().toISOString().slice(0, 10);

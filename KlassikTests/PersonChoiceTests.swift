@@ -61,7 +61,7 @@ struct PersonChoiceTests {
         await gate.waitUntilEntered()
         store.choosePerson(nil, tag: tag, composer: composer)
         await gate.release()
-        await lookup.value
+        _ = await lookup.value
         if composer {
             #expect(store.resolution(ofComposer: tag) == .unknown)
         } else {

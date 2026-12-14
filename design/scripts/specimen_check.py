@@ -34,8 +34,9 @@ It checks the Library pull to refresh in English and German: each sync step in o
 the control closed after the sync, the background passes one after the other, the line closed after the last pass, a
 failed line that stays, and the line at AX5.
 It checks Chronology: playing tint during scrubbing, picked dots at focus size, layers, and rows without swipe actions.
-It checks Chronology favourites: the accent and the top place in their year, on focus and contemporary lines,
-while scrubbing, after cancel and release, under the playing mark, in English and German and at AX5.
+It checks Chronology favourites: the default favourite works, the accent and the top place in their year, on focus
+and contemporary lines, while scrubbing, after cancel and release, under the playing mark, in English and German and at
+AX5, the favourite dots of the overview, and a favourite set on a work page that shows after Back and from a frame.
 It measures -apple-system text in Liberation Sans (fonts.conf) on Linux, and fails when that font is missing.
 It cannot judge looks or Safari.
 """
@@ -1417,10 +1418,11 @@ def check_chronology(context, base, failures):
     page = context.new_page()
     focus, playing, picked = "Felix Mendelssohn", "Ludwig van Beethoven", "Frédéric Chopin"
 
+    # Favourite dots keep their accent and layer; check_chronology_favourites checks them.
     def marks(name):
         return page.locator(".chart .line, .chart .dot").evaluate_all(
-            """(nodes, name) => nodes.filter(n => n.dataset.key === 'line:' + name ||
-                n.dataset.key === 'linea:' + name || n.dataset.key.startsWith('dot:' + name + '|')).map(n => {
+            """(nodes, name) => nodes.filter(n => !n.matches('.favourite') && (n.dataset.key === 'line:' + name ||
+                n.dataset.key === 'linea:' + name || n.dataset.key.startsWith('dot:' + name + '|'))).map(n => {
                     const s = getComputedStyle(n);
                     return {dot: n.matches('.dot'), marked: n.matches('.marked'), width: s.width,
                         colour: s.backgroundColor, ring: s.boxShadow, opacity: s.opacity, layer: +s.zIndex};
@@ -1502,12 +1504,28 @@ def check_chronology(context, base, failures):
     page.close()
 
 
+# Whether the dot of a key shows in the favourite accent.
+OVERVIEW_DOT = """key => {
+    const n = document.querySelector(`.chart .dot[data-key="${CSS.escape(key)}"]`);
+    if (!n || n.style.opacity === '0') return false;
+    const probe = document.createElement('div');
+    probe.style.background = 'var(--color-favourite)';
+    document.body.append(probe);
+    const favourite = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return getComputedStyle(n).backgroundColor === favourite;
+}"""
+
+
 def check_chronology_favourites(context, base, failures):
     """A favourite dot keeps its accent and lies over the dots of its year, unless a playing mark covers it."""
     chopin, beethoven, mendelssohn = "Frédéric Chopin", "Ludwig van Beethoven", "Felix Mendelssohn"
     # The first of seven works of 1841 in library order: without the stacking rule, six dots would cover it.
     mazurka = f"{chopin}|Mazurka in A minor, KK IIb/4"
     ninth, fifth = f"{beethoven}|Symphony No. 9 in D minor, Op. 125", f"{beethoven}|Symphony No. 5 in C minor, Op. 67"
+    vivaldi = 'Antonio Vivaldi|Violin Concerto in E major, Op. 8 No. 1, RV 269 "Spring"'
+    # Not a default favourite: the shared-state check favourites it on its work page.
+    creation = "Joseph Haydn|Die Schöpfung, Hob. XXI:2"
 
     def dot(page, work):
         """The dot's colour and whether it is the topmost dot at its centre, with the colours of the dots under it."""
@@ -1541,12 +1559,9 @@ def check_chronology_favourites(context, base, failures):
         if not d["others"] or d["favourite"] in d["others"]:
             failures.append(f"{where}: the other works of 1841 must lie under the favourite in their own ink")
 
-    def open_chart(page, composer, favourite, settings):
-        page.goto(
-            f"{base}chronology.html?composer={quote(composer)}&favourite={quote(favourite)}&{settings}",
-            wait_until="load",
-        )
-        page.wait_for_selector(".chart .dot")
+    def open_chart(page, composer, settings, level="composer"):
+        page.goto(f"{base}chronology.html?composer={quote(composer)}&level={level}&{settings}", wait_until="load")
+        page.wait_for_selector(".chart .line")
         page.wait_for_timeout(600)
 
     for theme, contrast, accent_name, player, _, side in MODES:
@@ -1559,7 +1574,7 @@ def check_chronology_favourites(context, base, failures):
             # Each page starts with the default favourites: they live in the page's session storage.
             page = context.new_page()
 
-            open_chart(page, chopin, mazurka, settings)
+            open_chart(page, chopin, settings)
             where = f"chronology favourite focus {mode}"
             accent(page, where, mazurka)
             chronology_scrub(page, chopin, failures)
@@ -1567,7 +1582,7 @@ def check_chronology_favourites(context, base, failures):
             chronology_cancel(page)
             accent(page, f"{where} after cancel", mazurka)
 
-            open_chart(page, mendelssohn, mazurka, settings)
+            open_chart(page, mendelssohn, settings)
             where = f"chronology favourite contemporary {mode}"
             accent(page, where, mazurka)
             chronology_scrub(page, chopin, failures)
@@ -1580,7 +1595,7 @@ def check_chronology_favourites(context, base, failures):
             accent(page, f"{where} after release", mazurka)
 
             # Beethoven plays: the favourite accent covers his tint, and only the playing work's mark covers the accent.
-            open_chart(page, beethoven, ninth, settings)
+            open_chart(page, beethoven, settings)
             for phase in ("", " scrubbing"):
                 where = f"chronology favourite playing{phase} {mode}"
                 if phase:
@@ -1592,7 +1607,47 @@ def check_chronology_favourites(context, base, failures):
                 if d is None or d["colour"] == d["favourite"]:
                     failures.append(f"{where}: the playing work's mark must cover its favourite accent")
             chronology_cancel(page)
+
+            # The overview draws the favourite dots only, in the accent, on their composer's line at their year.
+            open_chart(page, chopin, settings, "overview")
+            where = f"chronology favourite overview {mode}"
+            for work in (mazurka, ninth, vivaldi):
+                if not page.evaluate(OVERVIEW_DOT, "dot:" + work):
+                    failures.append(f"{where}: the favourite dot of {work} is missing or not in the accent")
+            if page.locator(".chart .dot:not(.favourite)").count():
+                failures.append(f"{where}: the overview draws only favourite dots")
             page.close()
+
+    # A favourite set on a work page shows on Chronology at once: after Back, and from a frame over the chart.
+    page = context.new_page()
+    open_chart(page, "Joseph Haydn", "lang=en")
+    page.locator(".chart .wrow", has_text="Die Schöpfung").click()
+    page.wait_for_url("**/work.html**")
+    page.click("button[aria-label='Favourite work']")
+    page.click("button.back")
+    page.wait_for_url("**/chronology.html**")
+    page.wait_for_timeout(600)
+    if not page.evaluate(OVERVIEW_DOT, "dot:" + creation):
+        failures.append("chronology favourite shared: a work favourited on its work page has no accent dot after Back")
+    # The timeline of the frame lies over the nav bar of a headless page.
+    page.evaluate("() => document.querySelector('.nav .actions button').click()")
+    page.wait_for_timeout(600)
+    if not page.evaluate(OVERVIEW_DOT, "dot:" + creation):
+        failures.append("chronology favourite shared: a work favourited on its work page has no accent dot in All")
+    page.evaluate(
+        """work => {
+            const frame = document.createElement('iframe');
+            frame.id = 'favourite-frame';
+            frame.src = 'work.html?work=' + encodeURIComponent(work);
+            document.body.append(frame);
+        }""",
+        creation,
+    )
+    page.frame_locator("#favourite-frame").locator("button[aria-label='Favourite work']").dispatch_event("click")
+    page.wait_for_timeout(600)
+    if page.evaluate(OVERVIEW_DOT, "dot:" + creation):
+        failures.append("chronology favourite shared: a favourite removed in a frame still shows its accent dot")
+    page.close()
 
 
 def main(argv):

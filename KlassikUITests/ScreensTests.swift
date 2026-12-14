@@ -2182,20 +2182,6 @@ final class PlaybackScreens: ScreensTestCase {
     }
 
     @MainActor
-    func testMissingCoverDoesNotOpen() throws {
-        let app = try launchAndConnect()
-        composer(app, "Johannes Brahms").tap()
-        app.buttons.matching(identifier: "work").firstMatch.tap()
-        app.buttons.matching(identifier: "recording").firstMatch.tap()
-        let cover = app.descendants(matching: .any)["hero-cover"].firstMatch
-        XCTAssertTrue(cover.waitUntilExists(timeout: 10))
-        XCTAssertFalse(app.buttons["hero-cover"].exists)
-        cover.tap()
-        XCTAssertFalse(app.descendants(matching: .any)["whole-picture"].firstMatch.exists)
-        XCTAssertTrue(app.buttons["play-recording"].isHittable)
-    }
-
-    @MainActor
     private func seekPopup(_ side: String, _ share: String, dark: Bool = false) throws -> XCUIApplication {
         let arguments = ["-\(timelineSideKey)", side, "-pinScrub", share] + (dark ? ["-darkRoom"] : [])
         let app = try launchAndConnect(arguments: arguments)

@@ -34,6 +34,8 @@ It checks the Library pull to refresh in English and German: each sync step in o
 the control closed after the sync, the background passes one after the other, the line closed after the last pass, a
 failed line that stays, and the line at AX5.
 It checks Chronology: playing tint during scrubbing, picked dots at focus size, layers, and rows without swipe actions.
+It checks Chronology favourites: the accent and the top place in their year, on focus and contemporary lines,
+while scrubbing, after cancel and release, under the playing mark, in English and German and at AX5.
 It measures -apple-system text in Liberation Sans (fonts.conf) on Linux, and fails when that font is missing.
 It cannot judge looks or Safari.
 """
@@ -1387,6 +1389,29 @@ def check_media(context, base, failures):
     page.close()
 
 
+def chronology_scrub(page, name, failures, start=None):
+    """Drags sideways across the chart until the pick label names `name`, and holds the finger down."""
+    names = page.locator('.chart .line[data-key^="line:"]').evaluate_all(
+        "nodes => nodes.map(n => n.dataset.key.slice(5))"
+    )
+    box = page.locator(".chart").bounding_box()
+    x = box["x"] + box["width"] * (names.index(name) + 0.5) / len(names)
+    y = start[1] if start else box["y"] + box["height"] / 2
+    origin = box["x"] + box["width"] * (0.75 if x < box["x"] + box["width"] / 2 else 0.25)
+    page.mouse.move(*(start or (origin, y)))
+    page.mouse.down()
+    page.mouse.move(x, y, steps=8)
+    page.wait_for_timeout(200)
+    if page.locator(".pick-label.on").text_content() != name:
+        failures.append(f"chronology: scrub did not pick {name}")
+
+
+def chronology_cancel(page):
+    page.locator(".chart").dispatch_event("pointercancel")
+    page.mouse.up()
+    page.wait_for_timeout(600)
+
+
 def check_chronology(context, base, failures):
     """A scrub keeps playing tint, enlarges picked dots, and preserves the chart's layer order."""
     page = context.new_page()
@@ -1404,24 +1429,10 @@ def check_chronology(context, base, failures):
         )
 
     def scrub(name, start=None):
-        names = page.locator('.chart .line[data-key^="line:"]').evaluate_all(
-            "nodes => nodes.map(n => n.dataset.key.slice(5))"
-        )
-        box = page.locator(".chart").bounding_box()
-        x = box["x"] + box["width"] * (names.index(name) + 0.5) / len(names)
-        y = start[1] if start else box["y"] + box["height"] / 2
-        origin = box["x"] + box["width"] * (0.75 if x < box["x"] + box["width"] / 2 else 0.25)
-        page.mouse.move(*(start or (origin, y)))
-        page.mouse.down()
-        page.mouse.move(x, y, steps=8)
-        page.wait_for_timeout(200)
-        if page.locator(".pick-label.on").text_content() != name:
-            failures.append(f"chronology: scrub did not pick {name}")
+        chronology_scrub(page, name, failures, start)
 
     def cancel():
-        page.locator(".chart").dispatch_event("pointercancel")
-        page.mouse.up()
-        page.wait_for_timeout(600)
+        chronology_cancel(page)
 
     for theme, contrast, accent, player, _, side in MODES:
         settings = f"theme={theme}&contrast={contrast}&accent={accent}&player={player}&side={side}"
@@ -1491,6 +1502,99 @@ def check_chronology(context, base, failures):
     page.close()
 
 
+def check_chronology_favourites(context, base, failures):
+    """A favourite dot keeps its accent and lies over the dots of its year, unless a playing mark covers it."""
+    chopin, beethoven, mendelssohn = "Frédéric Chopin", "Ludwig van Beethoven", "Felix Mendelssohn"
+    # The first of seven works of 1841 in library order: without the stacking rule, six dots would cover it.
+    mazurka = f"{chopin}|Mazurka in A minor, KK IIb/4"
+    ninth, fifth = f"{beethoven}|Symphony No. 9 in D minor, Op. 125", f"{beethoven}|Symphony No. 5 in C minor, Op. 67"
+
+    def dot(page, work):
+        """The dot's colour and whether it is the topmost dot at its centre, with the colours of the dots under it."""
+        return page.evaluate(
+            """key => {
+                const n = document.querySelector(`.chart .dot[data-key="${CSS.escape(key)}"]`);
+                if (!n) return null;
+                const r = n.getBoundingClientRect();
+                const under = document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+                    .filter(e => e.matches('.chart .dot'));
+                const probe = document.createElement('div');
+                probe.style.background = 'var(--color-favourite)';
+                document.body.append(probe);
+                const favourite = getComputedStyle(probe).backgroundColor;
+                probe.remove();
+                return {colour: getComputedStyle(n).backgroundColor, favourite, top: under[0] === n,
+                    others: under.slice(1).map(e => getComputedStyle(e).backgroundColor)};
+            }""",
+            "dot:" + work,
+        )
+
+    def accent(page, where, work):
+        d = dot(page, work)
+        if d is None:
+            failures.append(f"{where}: the favourite dot of {work} is missing")
+            return
+        if d["colour"] != d["favourite"]:
+            failures.append(f"{where}: a favourite dot must use the favourite accent, not {d['colour']}")
+        if not d["top"]:
+            failures.append(f"{where}: a favourite dot must lie over the other dots of its year")
+        if not d["others"] or d["favourite"] in d["others"]:
+            failures.append(f"{where}: the other works of 1841 must lie under the favourite in their own ink")
+
+    def open_chart(page, composer, favourite, settings):
+        page.goto(
+            f"{base}chronology.html?composer={quote(composer)}&favourite={quote(favourite)}&{settings}",
+            wait_until="load",
+        )
+        page.wait_for_selector(".chart .dot")
+        page.wait_for_timeout(600)
+
+    for theme, contrast, accent_name, player, _, side in MODES:
+        for lang, size in (("en", "large"), ("de", "AX5")):
+            settings = (
+                f"theme={theme}&contrast={contrast}&accent={accent_name}&player={player}&side={side}"
+                f"&lang={lang}&size={size}&playing=recording"
+            )
+            mode = f"{theme}/{contrast}/{accent_name}/{side}/{lang}/{size}"
+            # Each page starts with the default favourites: they live in the page's session storage.
+            page = context.new_page()
+
+            open_chart(page, chopin, mazurka, settings)
+            where = f"chronology favourite focus {mode}"
+            accent(page, where, mazurka)
+            chronology_scrub(page, chopin, failures)
+            accent(page, f"{where} scrubbing", mazurka)
+            chronology_cancel(page)
+            accent(page, f"{where} after cancel", mazurka)
+
+            open_chart(page, mendelssohn, mazurka, settings)
+            where = f"chronology favourite contemporary {mode}"
+            accent(page, where, mazurka)
+            chronology_scrub(page, chopin, failures)
+            accent(page, f"{where} scrubbing", mazurka)
+            chronology_cancel(page)
+            accent(page, f"{where} after cancel", mazurka)
+            chronology_scrub(page, chopin, failures)
+            page.mouse.up()
+            page.wait_for_timeout(600)
+            accent(page, f"{where} after release", mazurka)
+
+            # Beethoven plays: the favourite accent covers his tint, and only the playing work's mark covers the accent.
+            open_chart(page, beethoven, ninth, settings)
+            for phase in ("", " scrubbing"):
+                where = f"chronology favourite playing{phase} {mode}"
+                if phase:
+                    chronology_scrub(page, beethoven, failures)
+                d = dot(page, ninth)
+                if d is None or d["colour"] != d["favourite"]:
+                    failures.append(f"{where}: a favourite dot on the playing line must use the favourite accent")
+                d = dot(page, fifth)
+                if d is None or d["colour"] == d["favourite"]:
+                    failures.append(f"{where}: the playing work's mark must cover its favourite accent")
+            chronology_cancel(page)
+            page.close()
+
+
 def main(argv):
     # Imported here so the page selection runs without Playwright installed.
     from playwright.sync_api import sync_playwright
@@ -1519,6 +1623,8 @@ def main(argv):
         if "chronology.html" in names:
             print("chronology", flush=True)
             check_chronology(context, base, failures)
+            print("chronology favourites", flush=True)
+            check_chronology_favourites(context, base, failures)
         if "work.html" in names:
             print("work capsules", flush=True)
             check_work_capsules(context, base, failures)

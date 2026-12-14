@@ -114,7 +114,14 @@ struct CoverImage: View {
     let points: CGFloat
     /// The cover of what plays loads in Low Data Mode too.
     var playback = false
+    var opensWhole = false
     @State private var shown: Shown?
+    @State private var whole: Whole?
+
+    private struct Whole: Identifiable {
+        let id = UUID()
+        let image: UIImage
+    }
 
     private struct Shown {
         var slot: String
@@ -129,7 +136,8 @@ struct CoverImage: View {
     }
 
     var body: some View {
-        let pixels = Int((points * scale).rounded(.up))
+        // An openable cover keeps the stored detail ready, so a tap needs no file or network load.
+        let pixels = opensWhole ? CoverArt.storedPixels : Int((points * scale).rounded(.up))
         let covers = model.albumCovers
         let load = song.map {
             Load(
@@ -137,7 +145,33 @@ struct CoverImage: View {
         }
         let cached = load?.candidates.first.flatMap { model.covers.image(hash: $0, pixels: pixels) }
         let visible = cached ?? ((playback || shown?.slot == song?.id) ? shown?.image : nil)
-        // The slot is square wherever the cover shows. The image sits in an overlay, so it never sizes the slot.
+        Group {
+            if opensWhole, let visible {
+                Button {
+                    whole = Whole(image: visible)
+                } label: {
+                    picture(visible)
+                }
+                .buttonStyle(.plain)
+            } else {
+                picture(visible)
+            }
+        }
+        .task(id: load) { await show(load) }
+        .fullScreenCover(item: $whole) { picture in
+            WholePicture(
+                image: picture.image, credit: nil,
+                isPresented: Binding(get: { whole != nil }, set: { if !$0 { whole = nil } }),
+                label: "Cover"
+            )
+            // The player tint must not change the person-picture viewer's ground or controls.
+            .environment(\.paletteOverrides, [:])
+            .tint(Palette.tint.color)
+        }
+    }
+
+    // The slot is square wherever the cover shows. The image never sizes the slot.
+    private func picture(_ visible: UIImage?) -> some View {
         Rectangle()
             .fill(Palette.fillQuiet)
             .overlay {
@@ -152,7 +186,6 @@ struct CoverImage: View {
             }
             .aspectRatio(1, contentMode: .fit)
             .clipped()
-            .task(id: load) { await show(load) }
     }
 
     /// The best kept file shows. Without one, the cover goes to the front of the queue, and its arrival starts

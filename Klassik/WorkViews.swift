@@ -882,7 +882,7 @@ struct RecordingView: View {
     @ViewBuilder private func heading() -> some View {
         CoverImage(
             song: isPlayingThis ? model.playback.coverSong : recording.songs.first,
-            points: Layout.bigCover, playback: isPlayingThis
+            points: Layout.bigCover, playback: isPlayingThis, opensWhole: true
         )
         .frame(width: Layout.bigCover, height: Layout.bigCover)
         .clipShape(.rect(cornerRadius: Layout.bigCoverCorner))

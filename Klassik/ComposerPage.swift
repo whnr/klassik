@@ -642,13 +642,14 @@ private struct PictureCredit: View {
 
 /// The whole picture with its credit, full screen. A swipe down or the system close button closes it, as for any
 /// full-screen overlay. Flo chose this over the specimen's sheet with Done.
-private struct WholePicture: View {
+struct WholePicture: View {
     /// A drag down this far, or a flick that would carry this far, closes the picture.
     static let closeDistance = 120.0
 
     let image: UIImage
     let credit: PersonCredit?
     @Binding var isPresented: Bool
+    var label = "Whole picture"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drag = CGFloat.zero
 
@@ -659,7 +660,7 @@ private struct WholePicture: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityLabel("Whole picture")
+                    .accessibilityLabel(Text(LocalizedStringKey(label)))
                 if let credit {
                     PictureCredit(credit: credit)
                         .padding(.horizontal, Space.l.points)

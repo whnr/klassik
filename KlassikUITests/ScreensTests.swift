@@ -2131,6 +2131,71 @@ final class BrowseScreens: ScreensTestCase {
 /// A recording, the player, the queue and the downloads.
 final class PlaybackScreens: ScreensTestCase {
     @MainActor
+    func testWholeCoverOnRecordingAndPlayer() throws {
+        let app = try launchAndConnect()
+        openRecording(app)
+        let cover = app.buttons["hero-cover"].firstMatch
+        XCTAssertTrue(cover.waitUntilExists(timeout: 15))
+        cover.tap()
+        let whole = app.descendants(matching: .any)["whole-picture"].firstMatch
+        XCTAssertTrue(whole.waitUntilExists(timeout: 5))
+        let image = app.images["Cover"].firstMatch
+        XCTAssertTrue(image.exists)
+        XCTAssertEqual(image.frame.width, app.frame.width, accuracy: 1)
+        snap(app, "05u-recording-whole-cover")
+        app.buttons["whole-picture-close"].tap()
+        XCTAssertTrue(whole.waitUntilGone(timeout: 5))
+        XCTAssertTrue(cover.isHittable)
+
+        playPaused(app)
+        openPlayer(app)
+        let player = app.descendants(matching: .any)["player-overlay"].firstMatch
+        app.buttons["mini-player-pause"].tap()
+        XCTAssertEqual(app.buttons["mini-player-pause"].label, "Pause")
+        player.buttons["hero-cover"].firstMatch.tap()
+        XCTAssertTrue(whole.waitUntilExists(timeout: 5))
+        snap(app, "05v-player-whole-cover")
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        XCTAssertTrue(whole.waitUntilGone(timeout: 5))
+        XCTAssertTrue(app.buttons["player-handle"].isHittable)
+        XCTAssertEqual(app.buttons["mini-player-pause"].label, "Pause")
+    }
+
+    @MainActor
+    func testWholeCoverOnAlbum() throws {
+        let app = try launchAndConnect()
+        openClassicalAlbums(app)
+        let album = app.buttons.matching(identifier: "album")
+            .matching(NSPredicate(format: "label CONTAINS %@", "Mendelssohn: Violin Concerto")).firstMatch
+        XCTAssertTrue(reveal(album, in: app).isHittable)
+        album.tap()
+        let cover = app.buttons["hero-cover"].firstMatch
+        XCTAssertTrue(cover.waitUntilExists(timeout: 15))
+        cover.tap()
+        let whole = app.descendants(matching: .any)["whole-picture"].firstMatch
+        XCTAssertTrue(whole.waitUntilExists(timeout: 5))
+        snap(app, "05w-album-whole-cover")
+        app.buttons["whole-picture-close"].tap()
+        XCTAssertTrue(whole.waitUntilGone(timeout: 5))
+        XCTAssertTrue(app.buttons["play-recording"].isHittable)
+    }
+
+    @MainActor
+    func testMissingCoverDoesNotOpen() throws {
+        let app = try launchAndConnect()
+        composer(app, "Johannes Brahms").tap()
+        app.buttons.matching(identifier: "work").firstMatch.tap()
+        app.buttons.matching(identifier: "recording").firstMatch.tap()
+        let cover = app.descendants(matching: .any)["hero-cover"].firstMatch
+        XCTAssertTrue(cover.waitUntilExists(timeout: 10))
+        XCTAssertFalse(app.buttons["hero-cover"].exists)
+        cover.tap()
+        XCTAssertFalse(app.descendants(matching: .any)["whole-picture"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["play-recording"].isHittable)
+    }
+
+    @MainActor
     private func seekPopup(_ side: String, _ share: String, dark: Bool = false) throws -> XCUIApplication {
         let arguments = ["-\(timelineSideKey)", side, "-pinScrub", share] + (dark ? ["-darkRoom"] : [])
         let app = try launchAndConnect(arguments: arguments)

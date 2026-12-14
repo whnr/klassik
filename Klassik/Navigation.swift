@@ -33,6 +33,8 @@ final class Navigator<Page: Hashable> {
     /// Counts the arrivals that open Search empty: a tab or a link to its root. Back from a result is none, so the
     /// search stays.
     private(set) var searchStarts = 0
+    /// Counts the second taps on the Chronology tab, which return the chart to the current composer.
+    private(set) var chronologyReturns = 0
 
     func pages(in place: Place) -> [Page] {
         stacks[place] ?? []
@@ -81,6 +83,7 @@ final class Navigator<Page: Hashable> {
         } else if place == selection {
             stacks[place] = []
             if place == .search { searchStarts += 1 }
+            if place == .chronology { chronologyReturns += 1 }
         } else {
             select(place)
         }

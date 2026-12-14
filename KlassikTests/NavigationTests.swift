@@ -61,6 +61,23 @@ struct NavigatorTests {
         #expect(navigator.searchStarts == 1)
     }
 
+    /// Only a second tap on the Chronology tab asks the chart to return to the current composer.
+    @Test func aSecondChronologyTabTapReturnsToTheCurrentComposer() {
+        let navigator = Navigator<String>()
+        navigator.selectTab(.chronology)
+        #expect(navigator.chronologyReturns == 0)
+        navigator.open("work", in: .chronology)
+        navigator.selectTab(.chronology)
+        #expect(navigator.pages(in: .chronology).isEmpty)
+        #expect(navigator.chronologyReturns == 1)
+        navigator.selectTab(.chronology)
+        #expect(navigator.chronologyReturns == 2)
+        navigator.selectTab(.library)
+        navigator.selectTab(.chronology)
+        navigator.showChronology()
+        #expect(navigator.chronologyReturns == 2)
+    }
+
     @Test func composerLinkReturnsToTheChronologyRoot() {
         let navigator = Navigator<String>()
         navigator.open("library composer", in: .library)

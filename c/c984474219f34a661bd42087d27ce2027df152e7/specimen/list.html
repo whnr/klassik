@@ -5,21 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>List page</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=1a2045712b8432adf79f031c002c663e4ac3b994" />
-    <link rel="stylesheet" href="specimen.css?v=1a2045712b8432adf79f031c002c663e4ac3b994" />
-    <link rel="stylesheet" href="sheet.css?v=1a2045712b8432adf79f031c002c663e4ac3b994" />
-    <link rel="stylesheet" href="filters.css?v=1a2045712b8432adf79f031c002c663e4ac3b994" />
-    <link rel="stylesheet" href="list.css?v=1a2045712b8432adf79f031c002c663e4ac3b994" />
-    <script src="specimen.js?v=1a2045712b8432adf79f031c002c663e4ac3b994"></script>
-    <link rel="stylesheet" href="find-row.css?v=1a2045712b8432adf79f031c002c663e4ac3b994" />
-    <link rel="stylesheet" href="sheet-settings.css?v=1a2045712b8432adf79f031c002c663e4ac3b994" />
-    <script src="find-row.js?v=1a2045712b8432adf79f031c002c663e4ac3b994"></script>
-    <script src="sheet-settings.js?v=1a2045712b8432adf79f031c002c663e4ac3b994"></script>
-    <script src="library.js?v=1a2045712b8432adf79f031c002c663e4ac3b994"></script>
-    <script src="page-lines.js?v=1a2045712b8432adf79f031c002c663e4ac3b994"></script>
-    <script src="sheet.js?v=1a2045712b8432adf79f031c002c663e4ac3b994"></script>
-    <script src="filters.js?v=1a2045712b8432adf79f031c002c663e4ac3b994"></script>
-    <script src="list.js?v=1a2045712b8432adf79f031c002c663e4ac3b994"></script>
+    <link rel="stylesheet" href="../tokens.css?v=c984474219f34a661bd42087d27ce2027df152e7" />
+    <link rel="stylesheet" href="specimen.css?v=c984474219f34a661bd42087d27ce2027df152e7" />
+    <link rel="stylesheet" href="sheet.css?v=c984474219f34a661bd42087d27ce2027df152e7" />
+    <link rel="stylesheet" href="filters.css?v=c984474219f34a661bd42087d27ce2027df152e7" />
+    <link rel="stylesheet" href="list.css?v=c984474219f34a661bd42087d27ce2027df152e7" />
+    <script src="specimen.js?v=c984474219f34a661bd42087d27ce2027df152e7"></script>
+    <link rel="stylesheet" href="find-row.css?v=c984474219f34a661bd42087d27ce2027df152e7" />
+    <link rel="stylesheet" href="sheet-settings.css?v=c984474219f34a661bd42087d27ce2027df152e7" />
+    <script src="find-row.js?v=c984474219f34a661bd42087d27ce2027df152e7"></script>
+    <script src="sheet-settings.js?v=c984474219f34a661bd42087d27ce2027df152e7"></script>
+    <script src="library.js?v=c984474219f34a661bd42087d27ce2027df152e7"></script>
+    <script src="page-lines.js?v=c984474219f34a661bd42087d27ce2027df152e7"></script>
+    <script src="sheet.js?v=c984474219f34a661bd42087d27ce2027df152e7"></script>
+    <script src="filters.js?v=c984474219f34a661bd42087d27ce2027df152e7"></script>
+    <script src="list.js?v=c984474219f34a661bd42087d27ce2027df152e7"></script>
   </head>
   <body>
     <!--
@@ -33,7 +33,10 @@
       Each form shows other text, so a change of form can change the results.
       Search keeps its wider match: it also finds track titles and nicknames.
       Search finds a work from any part of the library, so it reaches text that no line shows.
-      No page waits for the network or saves settings to a Library row.
+      No page waits for the network.
+      The Library row that opens a page sets its form: the Page line of the row settings. Two Composers rows may open
+      two forms. The page opens in the form, sort and filter of that row. A link tile opens the page in its standard form.
+      A change in Filters lasts for this visit and changes no row.
       Section headings scroll with results. Each heading folds its whole section, as in Search; its count stays visible.
       A person line shows the picture or the initials, the full name and one line of facts. Initials never grow with text.
       A composer reads life years and number of works. A performer reads life years, roles and number of recordings.

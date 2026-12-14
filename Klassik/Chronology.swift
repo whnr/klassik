@@ -315,6 +315,16 @@ final class ChronologyPlace {
         return position
     }
 
+    /// A second tap on the tab: the composer of what plays, also after the listener moved on, else the composer
+    /// last shown, also from the overview.
+    func returnToCurrent(_ chronology: Chronology, playing: WorkIndex.Work?) -> Chronology.Position {
+        if let name = playing?.composer, chronology.composer(named: name) != nil { openedOn = playing?.id }
+        let shown = left.map { Chronology.Position(level: .composer, composer: $0.composer) }
+        let position = chronology.opening(playing: playing, left: shown ?? left)
+        keep(position)
+        return position
+    }
+
     /// The listener moves to a composer or to the overview.
     func keep(_ position: Chronology.Position) {
         left = position

@@ -70,6 +70,10 @@ struct ChronologyView: View {
             guard place == .chronology else { return }
             position = model.chronology.open(chronology, playing: model.playingWork)
         }
+        .onChange(of: navigator.chronologyReturns) {
+            let next = model.chronology.returnToCurrent(chronology, playing: model.playingWork)
+            withAnimation(Motion.glide.animation(reduceMotion: reduceMotion)) { position = next }
+        }
         .onChange(of: chronology.composers.map(\.name)) {
             if navigator.selection == .chronology {
                 position = model.chronology.open(chronology, playing: model.playingWork)

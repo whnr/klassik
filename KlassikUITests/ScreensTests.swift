@@ -1674,6 +1674,14 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
         snap(app, "02h-chronology-last-opened")
 
+        // A second tap on the tab returns to the current composer. Nothing plays, so that is Brahms, shown last.
+        tab(app, "Chronology").tap()
+        XCTAssertTrue(name.waitUntilExists(timeout: 10), "A second tab tap stays on the overview")
+        XCTAssertEqual(name.label, "Johannes Brahms")
+        snap(app, "02k-chronology-tab-again")
+        app.buttons["chronology-level"].tap()
+        XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
+
         // Mendelssohn has one dated work, so this check cannot select a grouped row.
         lines.matching(NSPredicate(format: "label == 'Felix Mendelssohn'")).firstMatch.tap()
         XCTAssertTrue(eventually(timeout: 10) { name.label == "Felix Mendelssohn" })

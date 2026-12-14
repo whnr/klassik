@@ -71,6 +71,8 @@ PAGES = (
     "player.html?album=3Is4qK0IBSlUYtEHMhh8YH",
     "player.html?playing=recording&overlay=open&note=create",
     "player.html?playing=recording&overlay=open&note=edit",
+    "player.html?cover=open",
+    "player.html?playing=recording&overlay=open&cover=open",
     "notes.html",
     "notes.html?lang=de",
     "notes.html?state=toast",
@@ -1571,6 +1573,15 @@ def main(argv):
                         failures.append(f"{where}: the tab bar or the play button is hidden by the overlay")
                 elif page_path in ("index.html", "work.html") and page.locator(".edge-pill .cover-link").count():
                     check_overlay(page, where, failures)
+                # The full cover stands on the top page, also from the player, and Done closes it.
+                if "cover=open" in page_path:
+                    if page.locator(".cover-full.on").count() != 1:
+                        failures.append(f"{where}: the full cover is not open on the top page")
+                    else:
+                        page.locator(".cover-full-done").click()
+                        page.wait_for_timeout(800)
+                        if page.locator(".cover-full").count():
+                            failures.append(f"{where}: Done did not close the full cover")
                 # A movement row that holds something opens in place on a tap.
                 rows = page.locator(".row-block.track button.row")
                 if rows.count() and "overlay=" not in page_path:

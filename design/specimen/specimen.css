@@ -712,6 +712,70 @@ input::placeholder {
   overflow-y: auto;
   padding-bottom: var(--space-xl);
 }
+
+/* The cover, full screen: a system full-screen cover above the tabs and the player, under the specimen pill.
+   The cover is square, as everywhere, and as wide as the screen allows. It stands centred on the page ground. */
+.cover-full {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.cover-full:focus {
+  outline: none;
+}
+.cover-full-ground {
+  position: absolute;
+  inset: 0;
+  background: var(--color-background-page);
+  opacity: 0;
+  transition: opacity var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+}
+.cover-full.on .cover-full-ground {
+  opacity: var(--cover-full-ground, 1);
+}
+.cover-full-image {
+  position: relative;
+  width: min(100vw, 100vh);
+  aspect-ratio: 1;
+  object-fit: cover;
+  transform-origin: 0 0;
+  transition:
+    transform var(--motion-transition-open-duration) var(--motion-transition-open-easing),
+    border-radius var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+}
+/* Done sits where a system full-screen cover puts its toolbar button, in the accent, as the sheets' Done. */
+.cover-full-done {
+  position: absolute;
+  top: calc(max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px));
+  right: var(--space-l);
+  min-height: var(--size-hitTarget);
+  font-weight: 600;
+  color: var(--color-tint);
+  opacity: 0;
+  transition: opacity var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+}
+.cover-full.on .cover-full-done {
+  opacity: 1;
+}
+/* The finger moves the cover without delay, and the zoom starts from the page cover's box without a slide. */
+.cover-full.placing .cover-full-image,
+.cover-full.dragging .cover-full-image,
+.cover-full.dragging .cover-full-ground {
+  transition: none;
+}
+/* Reduce Motion: the full cover fades in and out in place. */
+@media (prefers-reduced-motion: reduce) {
+  .cover-full-image {
+    opacity: 0;
+    transition: opacity var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+  }
+  .cover-full.on .cover-full-image {
+    opacity: 1;
+  }
+}
 .sheet .section {
   margin-right: var(--space-l);
   margin-left: var(--space-l);

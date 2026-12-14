@@ -886,7 +886,6 @@ struct RecordingView: View {
         )
         .frame(width: Layout.bigCover, height: Layout.bigCover)
         .clipShape(.rect(cornerRadius: Layout.bigCoverCorner))
-        .accessibilityElement()
         .accessibilityLabel("Cover")
         .accessibilityIdentifier("hero-cover")
         .padding(.bottom, Layout.bigCoverBottom)

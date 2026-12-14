@@ -153,6 +153,9 @@ struct CoverImage: View {
                     picture(visible)
                 }
                 .buttonStyle(.plain)
+            } else if opensWhole {
+                picture(nil)
+                    .accessibilityElement()
             } else {
                 picture(visible)
             }

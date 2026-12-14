@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Chronology</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=faac465dbb90354cf378e99c75b40bbd9c757772" />
-    <link rel="stylesheet" href="specimen.css?v=faac465dbb90354cf378e99c75b40bbd9c757772" />
-    <script src="specimen.js?v=faac465dbb90354cf378e99c75b40bbd9c757772"></script>
+    <link rel="stylesheet" href="../tokens.css?v=068b9949d429cb805991a1ea6b2e80ba7ebbac36" />
+    <link rel="stylesheet" href="specimen.css?v=068b9949d429cb805991a1ea6b2e80ba7ebbac36" />
+    <script src="specimen.js?v=068b9949d429cb805991a1ea6b2e80ba7ebbac36"></script>
   </head>
   <body>
     <!--
@@ -18,6 +18,8 @@
   - A single work row has no swipe actions: sideways drags scrub. Its native long-press menu stays.
   - A favourite work's dot is always the favourite accent, on every line, also while scrubbing. Only the mark of the playing work covers it.
   - Where several dots of one line share a year, a favourite dot lies on top. The rows keep their order.
+  - The overview (All) draws only the favourite dots, on their composer's line at their year.
+  - A favourite set on any page shows at once, without a reload. The sample library starts with some favourite works.
 -->
     <style>
       .scroll {
@@ -147,7 +149,9 @@
       .dot.playing {
         background: var(--color-tint);
       }
+      /* A favourite dot lies with the playing marks, so the wide playing line of the overview never hides it. */
       .dot.favourite {
+        z-index: 3;
         background: var(--color-favourite);
       }
       .dot.marked {
@@ -220,9 +224,6 @@
           .sort((a, b) => a.facts.born - b.facts.born || a.name.localeCompare(b.name));
         const byName = new Map(composers.map((c) => [c.name, c]));
         const NEIGHBOURS = 10;
-        // ?favourite=<composer>|<work> marks a work a favourite on this device, as its work page does.
-        const asked = K.params.get("favourite");
-        if (asked && !K.isFavourite("work:" + asked)) K.toggleFavourite("work:" + asked);
         const fav = (w) => (K.isFavourite("work:" + w.id) ? 1 : 0);
         const playingWork = () => {
           const r = K.current()?.recording;
@@ -314,6 +315,9 @@
                 cls: "line" + (c.name === playing ? " playing" : c.name === last ? " last" : ""),
                 s: { left: x(i), top: Y(c.facts.born), height: Y(c.facts.died || 2025) - Y(c.facts.born) },
               });
+              for (const w of c.works)
+                if (w.year && fav(w))
+                  out.push({ key: "dot:" + w.id, cls: "dot favourite", s: { left: x(i), top: Y(w.year) } });
             });
             state.hit = composers.map((c, i) => ({ c, x: x(i) }));
             state.lanes = state.hit;
@@ -608,6 +612,7 @@
         }
 
         addEventListener("resize", draw);
+        K.onFavourites(draw);
         K.onPlay(() => {
           const w = playingWork();
           if (w !== draw.last) {

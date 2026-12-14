@@ -348,16 +348,41 @@ const K = (() => {
   }
 
   // ---------- Favourites: specimen state on this device (ADR 0013 stores some on the server). ----------
+  // Some works start as favourites, so Chronology shows accent dots on its first visit, also in a crowded year.
   const DEFAULT_FAVOURITES = [
     "work:Ludwig van Beethoven|Symphony No. 5 in C minor, Op. 67",
+    "work:Ludwig van Beethoven|Symphony No. 9 in D minor, Op. 125",
+    "work:Frédéric Chopin|Mazurka in A minor, KK IIb/4",
+    "work:Frédéric Chopin|Piano Concerto No. 2 in F minor, Op. 21",
+    "work:Wolfgang Amadeus Mozart|Clarinet Concerto in A major, K. 622",
+    'work:Antonio Vivaldi|Violin Concerto in E major, Op. 8 No. 1, RV 269 "Spring"',
+    "work:Antonín Dvořák|Symphony No. 9 in E minor, Op. 95",
     "composer:Frédéric Chopin",
   ];
-  const favourites = new Set(store("favourites") || DEFAULT_FAVOURITES);
+  const favourites = new Set();
+  const favouriteWatchers = [];
+  function loadFavourites() {
+    favourites.clear();
+    for (const key of store("favourites") || DEFAULT_FAVOURITES) favourites.add(key);
+  }
+  loadFavourites();
   const isFavourite = (key) => favourites.has(key);
   function toggleFavourite(key) {
     favourites.has(key) ? favourites.delete(key) : favourites.add(key);
     store("favourites", [...favourites]);
+    for (const f of favouriteWatchers) f();
   }
+  // The session holds the favourites of all pages. A page shown again by Back, or under a frame that favourites,
+  // reads them again, so a favourite set on another page shows at once.
+  function onFavourites(f) {
+    favouriteWatchers.push(f);
+  }
+  function reloadFavourites() {
+    loadFavourites();
+    for (const f of favouriteWatchers) f();
+  }
+  addEventListener("pageshow", (e) => e.persisted && reloadFavourites());
+  addEventListener("storage", (e) => e.key === "specimen.favourites" && reloadFavourites());
 
   // A recording is partial when its tags prove a movement missing: they give a movement total, and a number from
   // 1 to the total is absent (CONTEXT.md, Partial). Without a total the recording is not partial.
@@ -1609,6 +1634,7 @@ const K = (() => {
     movementTitle,
     isFavourite,
     toggleFavourite,
+    onFavourites,
     orderedRecordings,
     recordingLists,
     recordingReason,

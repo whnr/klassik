@@ -78,6 +78,12 @@ struct Chronology: Sendable {
         }
 
         var dated: [Work] { works.filter { $0.year != nil } }
+
+        /// The dated works in drawing order: favourites last, so that they lie over the other dots of their year.
+        func dots(favourite: (WorkIndex.Work) -> Bool) -> [Work] {
+            let dated = self.dated
+            return dated.filter { !favourite($0.work) } + dated.filter { favourite($0.work) }
+        }
         var undated: [Work] { works.filter { $0.year == nil } }
     }
 

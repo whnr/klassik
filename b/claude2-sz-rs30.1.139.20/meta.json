@@ -1,7 +1,7 @@
 {
-  "sha": "7ab7ad821b7f1603ab4db89a1ad2d4e6364246bc",
+  "sha": "faac465dbb90354cf378e99c75b40bbd9c757772",
   "branch": "claude2-sz-rs30.1.139.20",
   "path": "claude2-sz-rs30.1.139.20",
-  "subject": "Draw favourite works as accent dots in Chronology",
-  "ts": 1797247913
+  "subject": "Check favourite dots in the Chronology specimen",
+  "ts": 1797254497
 }

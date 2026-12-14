@@ -2518,21 +2518,36 @@ final class PlaybackScreens: ScreensTestCase {
 
     /// Moves the rows away from the follow position, so that the quiet-spell return is observable, and waits until
     /// that return brings the playing row back and stands still. A tap after it cannot meet the return mid-move.
+    /// The rows move up first. A drag down that starts at the top of the page closes the player by design, and the
+    /// follow position can leave the page at its top. Only a page at its end, where rows cannot move up, gets one
+    /// drag down; that page is not at its top.
     @MainActor
     func awaitQuietSpellReturn(
         _ app: XCUIApplication, bar position: XCUIElement, file: StaticString = #filePath, line: UInt = #line
     ) -> Bool {
         let movement = app.descendants(matching: .any)["player-overlay"].firstMatch
             .descendants(matching: .any)["movement"].firstMatch
-        let from = rowTopInset(of: movement)
-        let to = from.withOffset(CGVector(dx: 0, dy: 0.1 * app.frame.height))
-        for _ in 0..<2 { from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2) }
+        let followY = position.frame.midY
+        let step = 0.1 * app.frame.height
+        func drag(_ dy: CGFloat) {
+            let from = rowTopInset(of: movement)
+            from.press(
+                forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow,
+                thenHoldForDuration: 0.2)
+        }
+        // A drag that the recognizer misses at its start is lost, so a lost drag repeats once.
+        for _ in 0..<2 where abs(position.frame.midY - followY) < 40 { drag(-step) }
+        if abs(position.frame.midY - followY) < 40 { drag(step) }
         guard waitUntilStill(position) else {
             XCTFail("The position bar did not settle after scrolling away: \(position.frame)", file: file, line: line)
             return false
         }
         let displacedY = position.frame.midY
-        guard eventually(timeout: 15, { position.exists && position.frame.midY < displacedY - 40 }) else {
+        // The return moves the bar back toward the follow position, up or down.
+        let back: CGFloat = followY < displacedY ? -1 : 1
+        guard
+            eventually(timeout: 15, { position.exists && (position.frame.midY - displacedY) * back > 40 })
+        else {
             XCTFail(
                 "The player did not return after its quiet spell: bar at \(position.frame), was \(displacedY)",
                 file: file, line: line)

@@ -27,6 +27,7 @@ struct ComposerPage: View {
         }
         .navigationTitle(composer.name)
         .navigationBarTitleDisplayMode(.inline)
+        .personMatchMenu(tag: composer.name, composer: true)
         // A person page puts all its covers in front of the cover queue (ADR 0059).
         .onAppear { model.albumCovers.prefer(composer.works.flatMap { $0.recordings.compactMap(\.songs.first) }) }
         .task(id: artistIDs + [Localization.shared.textLanguages.key]) {
@@ -164,21 +165,13 @@ struct ComposerPage: View {
     }
 
     private func aboutTab(_ facts: PersonFacts?) -> some View {
-        let people = model.people
-        let choosesAgain =
-            people.resolution(ofComposer: composer.name) != nil && !people.loading.contains(composer.name)
         return PersonAbout(facts: facts, kind: "composer") {
             LabeledContent("Name in your tags", value: composer.name)
                 .ink()
                 .itemSeparator(first: true, last: false)
             LabeledContent("Works", value: composer.works.count.localized())
                 .ink()
-                .itemSeparator(first: false, last: !choosesAgain)
-            if choosesAgain {
-                Button("Choose Composer Again") { Task { await people.chooseAgain(composer: composer.name) } }
-                    .accessibilityIdentifier("composer-choose-again")
-                    .itemSeparator(first: false, last: true)
-            }
+                .itemSeparator(first: false, last: true)
         }
     }
 }

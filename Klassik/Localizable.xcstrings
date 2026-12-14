@@ -6290,6 +6290,46 @@
           }
         }
       }
+    },
+    "Choose Another Person": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Person auswählen"
+          }
+        }
+      }
+    },
+    "Choose Person": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Person auswählen"
+          }
+        }
+      }
+    },
+    "The page shows the tags only.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Seite zeigt nur die Tags."
+          }
+        }
+      }
+    },
+    "Wikidata results for “%@”. Your choice stays for this tag. The background pass never changes it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wikidata-Ergebnisse für „%@“. Deine Auswahl bleibt für diesen Tag bestehen. Die Hintergrundabfrage ändert sie nie."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

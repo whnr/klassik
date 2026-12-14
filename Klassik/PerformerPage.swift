@@ -65,6 +65,7 @@ struct PerformerPage: View {
         }
         .navigationTitle(performer.name)
         .navigationBarTitleDisplayMode(.inline)
+        .personMatchMenu(tag: performer.name, composer: false)
         .task(id: Localization.shared.textLanguages.key) { await people.resolve(performer: performer.name) }
         // A person page puts all its covers in front of the cover queue (ADR 0059).
         .onAppear { model.albumCovers.prefer(albums.compactMap(\.tracks.first)) }

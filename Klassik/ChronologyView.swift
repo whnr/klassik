@@ -205,6 +205,7 @@ private struct ChronologyChart: View {
     let move: (Chronology.Position) -> Void
     let list: (Chronology.Row) -> Void
 
+    @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
     @Environment(\.scenePhase) private var scenePhase
     @State private var scrub = ChronologyScrub()
@@ -296,6 +297,9 @@ private struct ChronologyChart: View {
 
     private var rowHeight: CGFloat { rowLine + Chart.rowPadding }
 
+    /// Read while the body draws, so that a favourite set on any page redraws the chart at once.
+    private func isFavourite(_ work: WorkIndex.Work) -> Bool { model.recordingOrder.isFavourite(work) }
+
     // MARK: Lanes
 
     private var lanes: [Lane] {
@@ -360,6 +364,14 @@ private struct ChronologyChart: View {
                 line(
                     "line:", lane, from: y(lane.composer.born), to: y(lane.composer.end(now: chronology.now)),
                     dim: false, picked: picked)
+                // The overview draws only the favourite dots, on their composer's line.
+                for work in lane.composer.dated where isFavourite(work.work) {
+                    marks.append(
+                        Mark(
+                            id: "dot:" + work.id, kind: .dot(.favourite, ring: nil, ringWidth: 0),
+                            center: CGPoint(x: lane.x, y: y(work.year ?? lane.composer.born)),
+                            size: CGSize(width: Layout.dot, height: Layout.dot), layer: ChronologyInk.top))
+                }
             }
             return marks
         }
@@ -377,21 +389,24 @@ private struct ChronologyChart: View {
                     dim: segment.dim, picked: picked)
             }
             let ink = ink(lane.composer, picked: picked)
-            for work in lane.composer.dated {
+            for work in lane.composer.dots(favourite: isFavourite) {
+                let favourite = isFavourite(work.work)
                 let kind: Mark.Kind
                 let width: CGFloat
                 if work.id == playing?.id {
+                    // The mark of the playing work covers its favourite accent.
                     kind = .dot(.backgroundGrouped, ring: .tint, ringWidth: Layout.dotMarkedRing)
                     width = Layout.dotMarked
                 } else {
-                    kind = .dot(ink.dot.colour, ring: nil, ringWidth: ink.dot.ring)
-                    width = ink.dot.width
+                    let dot = ink.dot(favourite: favourite)
+                    kind = .dot(dot.colour, ring: nil, ringWidth: dot.ring)
+                    width = dot.width
                 }
                 marks.append(
                     Mark(
                         id: "dot:" + work.id, kind: kind,
                         center: CGPoint(x: lane.x, y: scale.y(work.year ?? focus.born)),
-                        size: CGSize(width: width, height: width), layer: ink.layer))
+                        size: CGSize(width: width, height: width), layer: ink.dotLayer(favourite: favourite)))
             }
         }
         return marks
@@ -572,4 +587,14 @@ struct ChronologyInk {
         guard picked || selected else { return (Layout.dot, plays ? .tint : .textTertiary, 0) }
         return (Layout.dotFocus, plays ? .tint : .textPrimary, Layout.dotFocusRing)
     }
+
+    /// A favourite work's dot keeps its size and ring but takes the favourite accent, also while scrubbing.
+    func dot(favourite: Bool) -> (width: CGFloat, colour: Palette, ring: CGFloat) {
+        var dot = self.dot
+        if favourite { dot.colour = .favourite }
+        return dot
+    }
+
+    /// A favourite dot lies with the playing marks, so that no wider line hides it.
+    func dotLayer(favourite: Bool) -> Double { favourite ? Self.top : layer }
 }

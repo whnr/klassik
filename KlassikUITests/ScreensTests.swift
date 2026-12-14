@@ -1693,6 +1693,31 @@ final class BrowseScreens: ScreensTestCase {
         single.swipeLeft()
         XCTAssertFalse(
             app.buttons["Play Next"].firstMatch.waitUntilExists(timeout: 2), "A single work shows swipe actions")
+
+        // A favourite set on the work page shows as an accent dot at once, on the composer and on All.
+        let level = app.buttons["chronology-level"]
+        if level.label == "All" { level.tap() }
+        XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
+        lines.matching(NSPredicate(format: "label == 'Felix Mendelssohn'")).firstMatch.tap()
+        XCTAssertTrue(eventually(timeout: 10) { name.label == "Felix Mendelssohn" })
+        single.tap()
+        let workMark = app.buttons["favourite-work"]
+        XCTAssertTrue(workMark.waitUntilExists(timeout: 10), "The Violin Concerto row opens no work page")
+        if workMark.value as? String != "Favourite" { workMark.tap() }
+        XCTAssertTrue(eventually(timeout: 10) { workMark.value as? String == "Favourite" })
+        back(app)
+        XCTAssertTrue(name.waitUntilExists(timeout: 10))
+        snap(app, "02l-chronology-favourite")
+        level.tap()
+        XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
+        snap(app, "02m-chronology-overview-favourite")
+        // Work favourites stay on the device: clear this one for the other walks.
+        lines.matching(NSPredicate(format: "label == 'Felix Mendelssohn'")).firstMatch.tap()
+        XCTAssertTrue(eventually(timeout: 10) { name.label == "Felix Mendelssohn" })
+        single.tap()
+        XCTAssertTrue(workMark.waitUntilExists(timeout: 10))
+        workMark.tap()
+        XCTAssertTrue(eventually(timeout: 10) { workMark.value as? String == "Not a favourite" })
     }
 
     @MainActor

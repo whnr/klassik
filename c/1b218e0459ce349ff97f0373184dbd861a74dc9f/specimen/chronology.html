@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Chronology</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=09371d74f546901967a7cdff2ce70c9932fc4247" />
-    <link rel="stylesheet" href="specimen.css?v=09371d74f546901967a7cdff2ce70c9932fc4247" />
-    <script src="specimen.js?v=09371d74f546901967a7cdff2ce70c9932fc4247"></script>
+    <link rel="stylesheet" href="../tokens.css?v=1b218e0459ce349ff97f0373184dbd861a74dc9f" />
+    <link rel="stylesheet" href="specimen.css?v=1b218e0459ce349ff97f0373184dbd861a74dc9f" />
+    <script src="specimen.js?v=1b218e0459ce349ff97f0373184dbd861a74dc9f"></script>
   </head>
   <body>
     <!--
@@ -335,11 +335,12 @@
               born = c.facts.born,
               died = c.facts.died || 2025;
             const mark = c.name === playingName ? " playing" : isFocus ? " focus" : "";
+            // The dim line runs on under the active line, which lies on top: the two never meet end to end.
             if (isFocus && c.facts.activeFrom) {
               out.push({
                 key: "line:" + c.name,
                 cls: "line dim" + mark,
-                s: { left: x, top: Y(born), height: Y(c.facts.activeFrom) - Y(born) },
+                s: { left: x, top: Y(born), height: Y(died) - Y(born) },
               });
               out.push({
                 key: "linea:" + c.name,

@@ -1,5 +1,5 @@
 // The page menu: one ⋯ button at the top right of a page. It holds the actions of the
-// one thing that the page shows: a recording, an album or a work. A page without such a thing has no button.
+// one thing that the page shows: a recording, an album, a work or a person. A page without such a thing has no button.
 (() => {
   // menu.html loads this file itself; ?variant=page-menu there must not load it twice.
   if (K.pageMenu) return;
@@ -16,6 +16,8 @@
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 6h11M10 12h11M10 18h11"/><path d="M3 4.5v6l4.5-3z" fill="currentColor" stroke="none"/></svg>',
     addToQueue:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 6h11M10 12h11M10 18h11"/><path d="M3 13.5v6l4.5-3z" fill="currentColor" stroke="none"/></svg>',
+    person:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M6.2 18.6c1.3-2.3 3.4-3.5 5.8-3.5s4.5 1.2 5.8 3.5"/></svg>',
     tags: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1 1 0 0 1 0 1.4l-7.1 7.1a1 1 0 0 1-1.4 0z"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/></svg>',
   };
   // A fake download takes this long, so the Downloading state can be seen.
@@ -137,6 +139,10 @@
     if (kind === "player") return [downloadSection(item), tagsSection(item)];
     // The work page queues its top recording; the items carry no line that names it.
     if (kind === "work") return [queueSection(item)];
+    // A person has nothing to queue or download. The one item fixes which person the tag names.
+    // The line below it names the current match, so a wrong match shows before the sheet opens.
+    if (kind === "person")
+      return [{ items: [{ label: "Choose Another Person", icon: "person", sub: item.match, run: item.choose }] }];
     return [];
   }
 

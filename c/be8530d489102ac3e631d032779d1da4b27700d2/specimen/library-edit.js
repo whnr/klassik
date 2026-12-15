@@ -202,6 +202,7 @@ window.LibraryEdit = (() => {
       sort: { label: "Sort", options: Library.sortOptions, value: (r) => r.sort },
       form: { label: "Form", options: Library.formOptions, value: (r) => r.form },
       count: { label: "Count", options: Library.countOptions, value: (r) => String(r.count) },
+      page: { label: "Page", options: Library.pageOptions, value: (r) => r.page },
     };
     function settingLine(row, field) {
       const f = FIELDS[field];
@@ -222,7 +223,7 @@ window.LibraryEdit = (() => {
           [settingLine(row, "source")],
           "One complete recording or album a day. The title and the cover open its page. Nothing starts playback.",
         );
-      return K.form.group(
+      const lines = K.form.group(
         null,
         [
           settingLine(row, "source"),
@@ -233,6 +234,15 @@ window.LibraryEdit = (() => {
         ],
         `The title follows these settings: ${Library.title(row)}.`,
       );
+      if (!Object.keys(Library.pageOptions(row)).length) return lines;
+      return [
+        lines,
+        K.form.group(
+          null,
+          [settingLine(row, "page")],
+          "The title opens its page in this form, with the sort and filter of the row.",
+        ),
+      ];
     }
     // Level 3: one choice, checked, then back to the row.
     function choiceBody(row, field) {

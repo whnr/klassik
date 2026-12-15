@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Work page</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=a9cc28c5311d7025421f7865e3ef18e1d1229b22" />
-    <link rel="stylesheet" href="specimen.css?v=a9cc28c5311d7025421f7865e3ef18e1d1229b22" />
-    <script src="specimen.js?v=a9cc28c5311d7025421f7865e3ef18e1d1229b22"></script>
+    <link rel="stylesheet" href="../tokens.css?v=be8530d489102ac3e631d032779d1da4b27700d2" />
+    <link rel="stylesheet" href="specimen.css?v=be8530d489102ac3e631d032779d1da4b27700d2" />
+    <script src="specimen.js?v=be8530d489102ac3e631d032779d1da4b27700d2"></script>
   </head>
   <body>
     <!--
@@ -37,6 +37,7 @@
           },
           K.fermata(K.isFavourite(workFav)),
         );
+        K.onFavourites(() => mark.replaceChildren(K.fermata(K.isFavourite(workFav))));
         const title = el("h1", { class: "t-title1" }, K.titled(work.name, mark));
         head.append(
           title,

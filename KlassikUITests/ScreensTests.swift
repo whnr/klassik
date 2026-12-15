@@ -3539,10 +3539,15 @@ final class PlaybackScreens: ScreensTestCase {
         openPlayer(app)
         let next = app.buttons["Next"].firstMatch
         XCTAssertTrue(next.waitUntilExists(timeout: 30), "No Next button")
+        // Opening the player and each Next tap start a quiet spell. Its return glides the rows, and a tap that meets
+        // the glide misses Next.
+        let position = app.descendants(matching: .any)["player-overlay"].firstMatch.sliders["position"].firstMatch
+        guard awaitQuietSpellReturn(app, bar: position) else { return }
         tapVisible(next, in: app)
         XCTAssertTrue(
             app.staticTexts["Now playing, Andante"].waitUntilExists(timeout: 5),
             "Next did not reach the second movement")
+        guard awaitQuietSpellReturn(app, bar: position) else { return }
         tapVisible(next, in: app)
         XCTAssertTrue(
             app.staticTexts["Now playing, Allegretto non troppo – Allegro molto vivace"].waitUntilExists(timeout: 5),

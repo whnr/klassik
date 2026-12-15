@@ -15,7 +15,12 @@
     if (sheet) return;
     frame = el("iframe", {
       title: "Player",
-      src: K.href("player.html", { embed: "player", note: params.get("note"), lang: params.get("lang") }),
+      src: K.href("player.html", {
+        embed: "player",
+        note: params.get("note"),
+        cover: params.get("cover"),
+        lang: params.get("lang"),
+      }),
     });
     const grab = el("div", { class: "grab", role: "button", "aria-label": "Close the player" });
     sheet = el("div", { class: "player-overlay", role: "dialog", "aria-label": "Player" }, frame, grab);

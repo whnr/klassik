@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Chronology</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=f75b461067a0c2688be6f16741fb3efc9e08e0c9" />
-    <link rel="stylesheet" href="specimen.css?v=f75b461067a0c2688be6f16741fb3efc9e08e0c9" />
-    <script src="specimen.js?v=f75b461067a0c2688be6f16741fb3efc9e08e0c9"></script>
+    <link rel="stylesheet" href="../tokens.css?v=44c8759c1dde8312d364d48511a25ea642b11caa" />
+    <link rel="stylesheet" href="specimen.css?v=44c8759c1dde8312d364d48511a25ea642b11caa" />
+    <script src="specimen.js?v=44c8759c1dde8312d364d48511a25ea642b11caa"></script>
   </head>
   <body>
     <!--
@@ -16,6 +16,10 @@
   - A composer shows at most ten contemporaries on each side, the nearest in overview order. The sample library never has more.
   - Each work has its own row while the rows fit. Rows merge only when they would run past the end of the life.
   - A single work row has no swipe actions: sideways drags scrub. Its native long-press menu stays.
+  - A favourite work's dot is always the favourite accent, on every line, also while scrubbing. Only the mark of the playing work covers it.
+  - Where several dots of one line share a year, a favourite dot lies on top. The rows keep their order.
+  - The overview (All) draws only the favourite dots, on their composer's line at their year.
+  - A favourite set on any page shows at once, without a reload. The sample library starts with some favourite works.
 -->
     <style>
       .scroll {
@@ -145,6 +149,11 @@
       .dot.playing {
         background: var(--color-tint);
       }
+      /* A favourite dot lies with the playing marks, so the wide playing line of the overview never hides it. */
+      .dot.favourite {
+        z-index: 3;
+        background: var(--color-favourite);
+      }
       .dot.marked {
         width: 15px;
         height: 15px;
@@ -215,6 +224,7 @@
           .sort((a, b) => a.facts.born - b.facts.born || a.name.localeCompare(b.name));
         const byName = new Map(composers.map((c) => [c.name, c]));
         const NEIGHBOURS = 10;
+        const fav = (w) => (K.isFavourite("work:" + w.id) ? 1 : 0);
         const playingWork = () => {
           const r = K.current()?.recording;
           const s = K.song();
@@ -305,6 +315,9 @@
                 cls: "line" + (c.name === playing ? " playing" : c.name === last ? " last" : ""),
                 s: { left: x(i), top: Y(c.facts.born), height: Y(c.facts.died || 2025) - Y(c.facts.born) },
               });
+              for (const w of c.works)
+                if (w.year && fav(w))
+                  out.push({ key: "dot:" + w.id, cls: "dot favourite", s: { left: x(i), top: Y(w.year) } });
             });
             state.hit = composers.map((c, i) => ({ c, x: x(i) }));
             state.lanes = state.hit;
@@ -353,7 +366,8 @@
                 cls: "line" + mark,
                 s: { left: x, top: Y(born), height: Y(died) - Y(born) },
               });
-            for (const w of c.works)
+            // Favourite dots come last, so they lie over the other dots of their year.
+            for (const w of [...c.works].sort((a, b) => fav(a) - fav(b)))
               if (w.year)
                 out.push({
                   key: "dot:" + w.id,
@@ -361,6 +375,7 @@
                     "dot" +
                     (isFocus ? " focus" : "") +
                     (c.name === playingName ? " playing" : "") +
+                    (fav(w) ? " favourite" : "") +
                     (playingWork() === w ? " marked" : ""),
                   s: { left: x, top: Y(w.year) },
                   work: isFocus ? w : null,
@@ -597,6 +612,7 @@
         }
 
         addEventListener("resize", draw);
+        K.onFavourites(draw);
         K.onPlay(() => {
           const w = playingWork();
           if (w !== draw.last) {

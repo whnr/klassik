@@ -627,51 +627,29 @@ const K = (() => {
   }
 
   // ---------- The cover, full screen ----------
-  // A full-screen cover over every tab, the tab bar, the mini player and the timeline: a system full-screen cover
-  // with the system zoom transition. The cover grows from its place on the page and shrinks back into it.
-  // Done or a swipe down closes it; a swipe follows the finger, as the system dismissal does. Playback goes on.
-  // source: { rect() gives the page cover's box now, hide(on) hides it while the full cover stands in for it }.
-  function viewCover(album, source) {
+  // The person-picture viewer of the app: a system full-screen cover over every tab, the tab bar, the mini player
+  // and the timeline. It rises from the bottom edge and goes down again, as any full-screen cover; there is no zoom.
+  // The system close button or a swipe down closes it; a swipe moves the cover with the finger. Playback goes on.
+  function viewCover(album) {
     // In the player overlay the full cover also covers the chrome outside the overlay, so the top page draws it.
     // The page's K is a script constant, so the top page reaches this function through window.viewCover.
-    if (embedded && window.parent !== window && window.parent.viewCover) {
-      const frame = window.frameElement;
-      return window.parent.viewCover(album, {
-        rect: () => {
-          const r = source.rect();
-          const f = frame.getBoundingClientRect();
-          return new DOMRect(r.left + f.left, r.top + f.top, r.width, r.height);
-        },
-        hide: source.hide,
-      });
-    }
+    if (embedded && window.parent !== window && window.parent.viewCover) return window.parent.viewCover(album);
     const c = cover(album, 1280);
     if (!c) return null;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const img = el("img", {
       class: "cover-full-image",
       src: c.url,
-      alt: "",
+      alt: "Cover",
       crossorigin: "anonymous",
       draggable: "false",
     });
-    const done = el("button", { class: "cover-full-done t-body", onclick: () => close() }, "Done");
-    const ground = el("div", { class: "cover-full-ground" });
-    const box = el(
-      "div",
-      { class: "cover-full", role: "dialog", "aria-label": "Cover", tabindex: "-1" },
-      ground,
-      img,
-      done,
-    );
-    // The cover at the page cover's box, with its corners: the start of the zoom and its end.
-    // The offsets ignore the transform, and the full-screen box starts at the screen's corner.
-    const atSource = () => {
-      const from = source.rect();
-      const scale = from.width / img.offsetWidth;
-      img.style.transform = `translate(${from.left - img.offsetLeft}px, ${from.top - img.offsetTop}px) scale(${scale})`;
-      img.style.borderRadius = `calc(var(--radius-l) / ${scale})`;
-    };
+    const shut = el("button", {
+      class: "glass cover-full-close",
+      "aria-label": "Close",
+      html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>',
+      onclick: () => close(),
+    });
+    const box = el("div", { class: "cover-full", role: "dialog", "aria-label": "Cover", tabindex: "-1" }, img, shut);
     const onKey = (event) => {
       if (event.key === "Escape") close();
     };
@@ -681,21 +659,16 @@ const K = (() => {
       closing = true;
       document.removeEventListener("keydown", onKey);
       box.classList.remove("dragging", "on");
-      box.style.removeProperty("--cover-full-ground");
-      if (!still) atSource();
       const motion =
         parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--motion-transition-open-duration")) ||
-        350;
-      setTimeout(() => {
-        box.remove();
-        source.hide(false);
-      }, motion + 30);
+        250;
+      setTimeout(() => box.remove(), motion + 30);
     }
-    // A swipe down moves the cover with the finger and lets the page show through. A pull of 120 points or a fast
-    // flick closes it; less returns it.
+    // A swipe down moves the cover with the finger; the ground and the close button stay. A pull of 120 points or a
+    // flick closes it; less springs it back.
     let drag = null;
     box.addEventListener("pointerdown", (e) => {
-      if (e.target === done) return;
+      if (shut.contains(e.target)) return;
       e.preventDefault();
       box.setPointerCapture(e.pointerId);
       drag = { y: e.clientY, at: e.timeStamp, dy: 0 };
@@ -704,10 +677,7 @@ const K = (() => {
     box.addEventListener("pointermove", (e) => {
       if (!drag) return;
       drag.dy = Math.max(0, e.clientY - drag.y);
-      // The cover shrinks about its centre line as it follows the finger.
-      const scale = 1 - Math.min(drag.dy / 1600, 0.25);
-      img.style.transform = `translate(${((1 - scale) * img.offsetWidth) / 2}px, ${drag.dy}px) scale(${scale})`;
-      box.style.setProperty("--cover-full-ground", String(1 - Math.min(drag.dy / 400, 0.6)));
+      img.style.transform = `translateY(${drag.dy}px)`;
     });
     const end = (e) => {
       if (!drag) return;
@@ -716,25 +686,14 @@ const K = (() => {
       box.classList.remove("dragging");
       if (dy > 120 || (dy > 40 && dy / Math.max(1, e.timeStamp - at) > 0.6)) return close();
       img.style.transform = "none";
-      box.style.removeProperty("--cover-full-ground");
     };
     box.addEventListener("pointerup", end);
     box.addEventListener("pointercancel", end);
     document.addEventListener("keydown", onKey);
-    box.classList.add("placing");
     document.body.append(box);
-    if (!still) atSource();
-    source.hide(true);
     box.focus({ preventScroll: true });
-    // One frame at the page cover's box, then the zoom.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        box.classList.remove("placing");
-        box.classList.add("on");
-        img.style.transform = "none";
-        img.style.borderRadius = "0";
-      }),
-    );
+    // One frame below the screen, then the rise.
+    requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("on")));
     return { close };
   }
   window.viewCover = viewCover;

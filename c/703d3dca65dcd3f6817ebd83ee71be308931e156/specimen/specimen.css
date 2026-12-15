@@ -712,6 +712,53 @@ input::placeholder {
   overflow-y: auto;
   padding-bottom: var(--space-xl);
 }
+
+/* The cover, full screen: the person-picture viewer of the app, a system full-screen cover above the tabs and the
+   player, under the specimen pill. It rises from the bottom edge as a full-screen cover does, on the page ground.
+   The cover is square, as everywhere, and as wide as the screen allows, centred. */
+.cover-full {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  background: var(--color-background-page);
+  transform: translateY(100%);
+  transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+}
+.cover-full.on {
+  transform: none;
+}
+.cover-full:focus {
+  outline: none;
+}
+.cover-full-image {
+  width: min(100vw, 100vh);
+  aspect-ratio: 1;
+  object-fit: cover;
+  transition: transform var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
+}
+/* The system close button sits where a full-screen cover puts its toolbar button, at the leading edge. */
+.cover-full-close {
+  position: absolute;
+  top: calc(max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px));
+  left: var(--space-l);
+  width: var(--size-hitTarget);
+  height: var(--size-hitTarget);
+  border-radius: var(--radius-full);
+  display: grid;
+  place-items: center;
+  color: var(--color-text-primary);
+}
+.cover-full-close svg {
+  width: 20px;
+  height: 20px;
+}
+/* The finger moves the cover without delay. */
+.cover-full.dragging .cover-full-image {
+  transition: none;
+}
 .sheet .section {
   margin-right: var(--space-l);
   margin-left: var(--space-l);

@@ -626,6 +626,78 @@ const K = (() => {
     return el("img", { class: cls, src: c.url, alt: "", loading: "lazy", crossorigin: "anonymous" });
   }
 
+  // ---------- The cover, full screen ----------
+  // The person-picture viewer of the app: a system full-screen cover over every tab, the tab bar, the mini player
+  // and the timeline. It rises from the bottom edge and goes down again, as any full-screen cover; there is no zoom.
+  // The system close button or a swipe down closes it; a swipe moves the cover with the finger. Playback goes on.
+  function viewCover(album) {
+    // In the player overlay the full cover also covers the chrome outside the overlay, so the top page draws it.
+    // The page's K is a script constant, so the top page reaches this function through window.viewCover.
+    if (embedded && window.parent !== window && window.parent.viewCover) return window.parent.viewCover(album);
+    const c = cover(album, 1280);
+    if (!c) return null;
+    const img = el("img", {
+      class: "cover-full-image",
+      src: c.url,
+      alt: "Cover",
+      crossorigin: "anonymous",
+      draggable: "false",
+    });
+    const shut = el("button", {
+      class: "glass cover-full-close",
+      "aria-label": "Close",
+      html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>',
+      onclick: () => close(),
+    });
+    const box = el("div", { class: "cover-full", role: "dialog", "aria-label": "Cover", tabindex: "-1" }, img, shut);
+    const onKey = (event) => {
+      if (event.key === "Escape") close();
+    };
+    let closing = false;
+    function close() {
+      if (closing) return;
+      closing = true;
+      document.removeEventListener("keydown", onKey);
+      box.classList.remove("dragging", "on");
+      const motion =
+        parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--motion-transition-open-duration")) ||
+        250;
+      setTimeout(() => box.remove(), motion + 30);
+    }
+    // A swipe down moves the cover with the finger; the ground and the close button stay. A pull of 120 points or a
+    // flick closes it; less springs it back.
+    let drag = null;
+    box.addEventListener("pointerdown", (e) => {
+      if (shut.contains(e.target)) return;
+      e.preventDefault();
+      box.setPointerCapture(e.pointerId);
+      drag = { y: e.clientY, at: e.timeStamp, dy: 0 };
+      box.classList.add("dragging");
+    });
+    box.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      drag.dy = Math.max(0, e.clientY - drag.y);
+      img.style.transform = `translateY(${drag.dy}px)`;
+    });
+    const end = (e) => {
+      if (!drag) return;
+      const { dy, at } = drag;
+      drag = null;
+      box.classList.remove("dragging");
+      if (dy > 120 || (dy > 40 && dy / Math.max(1, e.timeStamp - at) > 0.6)) return close();
+      img.style.transform = "none";
+    };
+    box.addEventListener("pointerup", end);
+    box.addEventListener("pointercancel", end);
+    document.addEventListener("keydown", onKey);
+    document.body.append(box);
+    box.focus({ preventScroll: true });
+    // One frame below the screen, then the rise.
+    requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("on")));
+    return { close };
+  }
+  window.viewCover = viewCover;
+
   // The average colour of a cover, or null when the image cannot be read.
   function coverColour(album) {
     const c = cover(album, 250);
@@ -1594,6 +1666,7 @@ const K = (() => {
     cover,
     coverImage,
     coverColour,
+    viewCover,
     surname,
     resultSection,
     sectionLinks,

@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Player</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=fec1c3b6c12901079f67dbf6549e732a539cfc32" />
-    <link rel="stylesheet" href="specimen.css?v=fec1c3b6c12901079f67dbf6549e732a539cfc32" />
-    <link rel="stylesheet" href="notes.css?v=fec1c3b6c12901079f67dbf6549e732a539cfc32" />
-    <script src="specimen.js?v=fec1c3b6c12901079f67dbf6549e732a539cfc32"></script>
-    <script src="notes.js?v=fec1c3b6c12901079f67dbf6549e732a539cfc32"></script>
+    <link rel="stylesheet" href="../tokens.css?v=703d3dca65dcd3f6817ebd83ee71be308931e156" />
+    <link rel="stylesheet" href="specimen.css?v=703d3dca65dcd3f6817ebd83ee71be308931e156" />
+    <link rel="stylesheet" href="notes.css?v=703d3dca65dcd3f6817ebd83ee71be308931e156" />
+    <script src="specimen.js?v=703d3dca65dcd3f6817ebd83ee71be308931e156"></script>
+    <script src="notes.js?v=703d3dca65dcd3f6817ebd83ee71be308931e156"></script>
   </head>
   <body>
     <!--
@@ -27,6 +27,12 @@
   - Notes that overlap stack in lanes above the bar, as the app stacks them: each mark takes the lowest free lane,
     9 px above the one below, and the bar's row makes room for the lanes.
   - For approval: ?note=create or ?note=edit opens a draft.
+  - A tap on the cover opens the cover full screen, on the recording page, the album page and the player.
+    It is the person-picture viewer: a full-screen cover that rises from the bottom edge, with no zoom.
+    The system close button or a swipe down closes it.
+    The full cover stays square, as wide as the screen, on the page ground, above the tab bar and the timeline.
+    No pinch zoom. A page with the No cover picture opens nothing. Playback goes on.
+  - For approval: ?cover=open opens the full cover on load, also with ?overlay=open.
 -->
     <style>
       .wash {
@@ -332,7 +338,21 @@
         function hero() {
           const box = el("div", { class: "hero" });
           const img = K.coverImage(item.album, "big", 960);
-          if (img.tagName === "IMG") img.classList.remove("cover");
+          if (img.tagName === "IMG") {
+            img.classList.remove("cover");
+            // A tap on the cover opens it full screen. The No cover picture opens nothing.
+            const view = () => K.viewCover(item.album);
+            img.setAttribute("role", "button");
+            img.setAttribute("tabindex", "0");
+            img.setAttribute("aria-label", "Cover");
+            img.addEventListener("click", view);
+            img.addEventListener("keydown", (e) => e.key === "Enter" && view());
+            // The review state opens once; a hero built again later opens nothing. With the overlay open, the player opens it.
+            if (K.params.get("cover") === "open" && (K.embedded || K.params.get("overlay") !== "open")) {
+              K.params.delete("cover");
+              img.addEventListener("load", view, { once: true });
+            }
+          }
           const fav = (item.recording ? "rec:" : "album:") + (item.recording ? item.recording.id : item.album.id);
           const mark = el(
             "button",

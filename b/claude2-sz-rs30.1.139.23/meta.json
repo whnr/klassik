@@ -1,7 +1,7 @@
 {
-  "sha": "3b2bf3ed4f2018f7fc018a53d828d27aa7919909",
+  "sha": "703d3dca65dcd3f6817ebd83ee71be308931e156",
   "branch": "claude2-sz-rs30.1.139.23",
   "path": "claude2-sz-rs30.1.139.23",
-  "subject": "Draw the cover full screen in the specimen",
-  "ts": 1797241024
+  "subject": "Draw the full cover as the app's picture viewer",
+  "ts": 1797305776
 }

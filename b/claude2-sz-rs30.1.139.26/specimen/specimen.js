@@ -1482,6 +1482,7 @@ const K = (() => {
     build(data, chronology);
     M.people = people.people;
     M.about = works.works;
+    M.matches = library.matches || {};
     startPlayback();
     if (embedded) document.head.append(el("base", { target: "_top" }));
     else controls(variants);

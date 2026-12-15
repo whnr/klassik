@@ -5,16 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Page menu</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=074f45526ff2b32d46bba793dd3819aa6e5cba48" />
-    <link rel="stylesheet" href="specimen.css?v=074f45526ff2b32d46bba793dd3819aa6e5cba48" />
-    <link rel="stylesheet" href="variants/page-menu.css?v=074f45526ff2b32d46bba793dd3819aa6e5cba48" />
-    <script src="specimen.js?v=074f45526ff2b32d46bba793dd3819aa6e5cba48"></script>
-    <script src="variants/page-menu.js?v=074f45526ff2b32d46bba793dd3819aa6e5cba48"></script>
+    <link rel="stylesheet" href="../tokens.css?v=e61a052850a03613e6b06112d67cd7fbe39d6fbf" />
+    <link rel="stylesheet" href="specimen.css?v=e61a052850a03613e6b06112d67cd7fbe39d6fbf" />
+    <link rel="stylesheet" href="variants/page-menu.css?v=e61a052850a03613e6b06112d67cd7fbe39d6fbf" />
+    <script src="specimen.js?v=e61a052850a03613e6b06112d67cd7fbe39d6fbf"></script>
+    <script src="variants/page-menu.js?v=e61a052850a03613e6b06112d67cd7fbe39d6fbf"></script>
   </head>
   <body>
     <script>
       // The page menu, one page for each variant, drawn open. This page is the record of the menu.
-      // ?for= recording, album, work or player. ?state= none, downloading, downloaded or offline.
+      // ?for= recording, album, work, player or person. ?state= none, downloading, downloaded or offline.
       // Without ?for= the page lists the variants and the rules. ?variant=page-menu shows the menu live on work.html and player.html.
       K.start(() => {
         const { el, href, ICON, M } = K;
@@ -78,6 +78,7 @@
               menu("Album page", "Play Next, Add to Queue, Download, Tags and Grouping", { for: "album" }),
               menu("Work page", "Play Next, Add to Queue of the top recording; no Download", { for: "work" }),
               menu("Player", "Download and Tags and Grouping of what plays", { for: "player" }),
+              menu("Person page", "Choose Another Person", { for: "person" }),
             ),
             section(
               "Live on the pages",
@@ -93,6 +94,10 @@
                 album: "3Is4qK0IBSlUYtEHMhh8YH",
                 back: "Page menu",
               }),
+              row("Person page", "Kurt Bauer, matched to a zoologist", "person.html", {
+                name: "Kurt Bauer",
+                back: "Page menu",
+              }),
             ),
             section(
               "Order",
@@ -101,6 +106,7 @@
               row("2. Add to Playlist", "When playlists come"),
               row("3. Download", "Not on the work page: a work has several recordings"),
               row("4. Tags and Grouping", "Not on the work page"),
+              row("Choose Another Person", "The one item of a composer or performer page"),
             ),
             section(
               "Download states",
@@ -129,11 +135,30 @@
               "These pages show no one thing to download or queue. Their bars keep what they hold today. Playlist pages get a menu when playlists come.",
               row("Library", "Keeps Edit and the cog for now; it changes later"),
               row("Chronology and Search", "The roots of the tabs"),
-              row("Composer and performer pages", "A person has no download; the fermata favourites them"),
               row("Composers, Performers, Albums, Favourites", "Each row has its swipes and its long-press menu"),
               row("Settings and its pages", "Tags, Local Storage, Data Enrichment, Swipe Actions"),
             ),
           );
+          return;
+        }
+
+        if (kind === "person") {
+          const { nav, scroll } = K.page({
+            tab: "library",
+            title: "Person page",
+            back: { label: "Page menu", href: href("menu.html") },
+          });
+          scroll.append(
+            el(
+              "div",
+              { class: "page-head" },
+              el("h1", { class: "t-title1" }, "Kurt Bauer"),
+              el("p", { class: "t-subheadline secondary meta" }, "Zoologist"),
+            ),
+          );
+          // The person page opens Choose Person from the item; this drawing shows the menu only.
+          const menu = K.pageMenu.attach(nav, "person", { choose: () => {} });
+          requestAnimationFrame(() => requestAnimationFrame(menu.open));
           return;
         }
 

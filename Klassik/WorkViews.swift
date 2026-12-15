@@ -5,26 +5,110 @@ enum FavouriteAction {
     static func title(isSet: Bool) -> String { isSet ? L("Unfavourite") : L("Favourite") }
 }
 
-/// The actions of a row that stands for one recording or one album. Trailing swipe: the queue. Leading swipe:
-/// download and favourites. The long-press menu holds Play, then the page menu of the row's item, then the favourite.
-private struct ItemActions: ViewModifier {
-    @Environment(AppModel.self) private var model
-    @Environment(AppNavigator.self) private var navigator
+/// What a long press on one recording, album or work offers: Play, then the page menu of the item, then the
+/// favourite.
+struct ItemMenu {
     let item: QueueItem
     /// Only recordings and albums download, never a whole work.
-    let downloads: Bool
-    let favourite: Bool
-    let favouriteWork: Bool
-    let favouriteAlbum: Bool
+    var downloads = false
+    var favourite = false
+    var favouriteWork = false
+    var favouriteAlbum = false
+
+    var hasFavourite: Bool { favourite || favouriteWork || favouriteAlbum }
+    var albumID: String? { favouriteAlbum ? item.recording.songs.first?.albumId : nil }
+
+    /// Only recordings and albums download and show tags; a work row queues its top recording.
+    var kind: PageMenu.Kind {
+        guard downloads else { return .work }
+        return item.recording.isAlbum ? .album : .recording
+    }
+
+    /// The menu of a work. Its queue actions take the reference recording.
+    @MainActor static func work(_ work: WorkIndex.Work?, order: RecordingOrder) -> ItemMenu? {
+        work.flatMap { work in
+            order.reference(of: work).map { ItemMenu(item: QueueItem(work: work, recording: $0), favouriteWork: true) }
+        }
+    }
+}
+
+/// The items of an item's long-press menu.
+struct ItemMenuItems: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppNavigator.self) private var navigator
+    let menu: ItemMenu
+
+    var body: some View {
+        let target = PageMenuTarget(kind: menu.kind, item: menu.item, album: album)
+        let player = model.playback
+        let isPlaying = player.recording?.id == menu.item.recording.id
+        let play = PageMenu.play(isPlaying: isPlaying, isPaused: player.isPaused)
+        PageMenuItems(menu: target.menu(model, play: play)) {
+            target.run($0, model: model, navigator: navigator)
+        }
+        // Rows have no fermata of their own to tap, so the favourite stays in their menu.
+        if menu.hasFavourite { Section { ItemFavouriteButton(menu: menu) } }
+    }
+
+    /// The album of an album row: its menu says how many recordings of it are downloaded.
+    private var album: WorkIndex.Album? {
+        guard menu.kind == .album else { return nil }
+        return menu.item.recording.albumKey.flatMap { model.library.album($0) }
+    }
+}
+
+/// Favourite or Unfavourite for the item of a menu, in a swipe or a menu.
+private struct ItemFavouriteButton: View {
+    @Environment(AppModel.self) private var model
+    let menu: ItemMenu
+
+    var body: some View {
+        let order = model.recordingOrder
+        let item = menu.item
+        let isSet: Bool
+        if let albumID = menu.albumID {
+            isSet = order.isFavourite(album: albumID)
+        } else if menu.favouriteWork {
+            isSet = order.isFavourite(item.work)
+        } else {
+            isSet = order.isFavourite(item.recording, of: item.work)
+        }
+        return Button {
+            if let albumID = menu.albumID {
+                order.toggleAtOnce(album: albumID)
+            } else if menu.favouriteWork {
+                order.toggleAtOnce(item.work)
+            } else {
+                order.toggleAtOnce(item.recording, of: item.work)
+            }
+        } label: {
+            Label {
+                Text(FavouriteAction.title(isSet: isSet))
+            } icon: {
+                Image(uiImage: FermataShape.icon)
+            }
+        }
+        .accessibilityIdentifier("favourite-action")
+        .accessibilityValue(isSet ? "Favourite" : "Not a favourite")
+        .disabled(order.isSaving)
+    }
+}
+
+/// The actions of a row that stands for one recording or one album. Trailing swipe: the queue. Leading swipe:
+/// download and favourites. The long-press menu is `ItemMenuItems`.
+private struct ItemActions: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let menu: ItemMenu
     /// False where a sideways drag means something else: the row keeps only the long-press menu.
     let swipes: Bool
+    /// False where the line carries its own menu, because a list row runs only the first context menu in it.
+    let contextMenu: Bool
 
-    private var hasFavourite: Bool { favourite || favouriteWork || favouriteAlbum }
-    private var albumID: String? { favouriteAlbum ? item.recording.songs.first?.albumId : nil }
+    private var item: QueueItem { menu.item }
 
     @ViewBuilder func body(content: Content) -> some View {
         if swipes {
-            menu(
+            withMenu(
                 content
                     .swipeActions(edge: .trailing) {
                         ForEach(SwipeSettings.actions(model.swipes.trailing)) { button(for: $0) }
@@ -33,35 +117,16 @@ private struct ItemActions: ViewModifier {
                         ForEach(SwipeSettings.actions(model.swipes.leading)) { button(for: $0) }
                     })
         } else {
-            menu(content)
+            withMenu(content)
         }
     }
 
-    private func menu(_ content: some View) -> some View {
-        content
-            .contextMenu {
-                let target = PageMenuTarget(kind: kind, item: item, album: album)
-                let player = model.playback
-                let isPlaying = player.recording?.id == item.recording.id
-                let play = PageMenu.play(isPlaying: isPlaying, isPaused: player.isPaused)
-                PageMenuItems(menu: target.menu(model, play: play)) {
-                    target.run($0, model: model, navigator: navigator)
-                }
-                // Rows have no fermata of their own to tap, so the favourite stays in their menu.
-                if hasFavourite { Section { favouriteButton } }
-            }
-    }
-
-    /// The album of an album row: its menu says how many recordings of it are downloaded.
-    private var album: WorkIndex.Album? {
-        guard kind == .album else { return nil }
-        return item.recording.albumKey.flatMap { model.library.album($0) }
-    }
-
-    /// Only recordings and albums download and show tags; a work row queues its top recording.
-    private var kind: PageMenu.Kind {
-        guard downloads else { return .work }
-        return item.recording.isAlbum ? .album : .recording
+    @ViewBuilder private func withMenu(_ content: some View) -> some View {
+        if contextMenu {
+            content.contextMenu { ItemMenuItems(menu: menu) }
+        } else {
+            content
+        }
     }
 
     /// A row that cannot do an action leaves it out: works never download.
@@ -74,9 +139,9 @@ private struct ItemActions: ViewModifier {
             Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { addToQueue() }
                 .tint(Palette.swipeAddToQueue.color)
         case .download:
-            if downloads { downloadButton.tint(Palette.swipeDownload.color) }
+            if menu.downloads { downloadButton.tint(Palette.swipeDownload.color) }
         case .favourite:
-            if hasFavourite { favouriteButton.tint(Palette.swipeFavourite.color) }
+            if menu.hasFavourite { ItemFavouriteButton(menu: menu).tint(Palette.swipeFavourite.color) }
         }
     }
 
@@ -97,36 +162,6 @@ private struct ItemActions: ViewModifier {
         }
     }
 
-    private var favouriteButton: some View {
-        let order = model.recordingOrder
-        let isSet: Bool
-        if let albumID {
-            isSet = order.isFavourite(album: albumID)
-        } else if favouriteWork {
-            isSet = order.isFavourite(item.work)
-        } else {
-            isSet = order.isFavourite(item.recording, of: item.work)
-        }
-        return Button {
-            if let albumID {
-                order.toggleAtOnce(album: albumID)
-            } else if favouriteWork {
-                order.toggleAtOnce(item.work)
-            } else {
-                order.toggleAtOnce(item.recording, of: item.work)
-            }
-        } label: {
-            Label {
-                Text(FavouriteAction.title(isSet: isSet))
-            } icon: {
-                Image(uiImage: FermataShape.icon)
-            }
-        }
-        .accessibilityIdentifier("favourite-action")
-        .accessibilityValue(isSet ? "Favourite" : "Not a favourite")
-        .disabled(model.recordingOrder.isSaving)
-    }
-
     private func playNext() {
         model.playback.playNext(item)
     }
@@ -141,11 +176,18 @@ extension View {
         _ item: QueueItem?, downloads: Bool = false, favourite: Bool = false, favouriteWork: Bool = false,
         favouriteAlbum: Bool = false, swipes: Bool = true
     ) -> some View {
-        if let item {
-            modifier(
-                ItemActions(
-                    item: item, downloads: downloads, favourite: favourite, favouriteWork: favouriteWork,
-                    favouriteAlbum: favouriteAlbum, swipes: swipes))
+        itemActions(
+            item.map {
+                ItemMenu(
+                    item: $0, downloads: downloads, favourite: favourite, favouriteWork: favouriteWork,
+                    favouriteAlbum: favouriteAlbum)
+            }, swipes: swipes)
+    }
+
+    /// With `contextMenu` false the row keeps only the swipes.
+    @ViewBuilder func itemActions(_ menu: ItemMenu?, swipes: Bool = true, contextMenu: Bool = true) -> some View {
+        if let menu {
+            modifier(ItemActions(menu: menu, swipes: swipes, contextMenu: contextMenu))
         } else {
             self
         }
@@ -153,9 +195,7 @@ extension View {
 
     /// The actions of a row that stands for one work. The queue actions take its reference recording.
     func workActions(_ work: WorkIndex.Work?, order: RecordingOrder, swipes: Bool = true) -> some View {
-        itemActions(
-            work.flatMap { work in order.reference(of: work).map { QueueItem(work: work, recording: $0) } },
-            favourite: true, favouriteWork: true, swipes: swipes)
+        itemActions(ItemMenu.work(work, order: order), swipes: swipes)
     }
 }
 

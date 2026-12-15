@@ -9,6 +9,9 @@ struct PageLines<Row: ViewModifier>: View {
     var openValue: ((PageLine.Destination) -> Void)?
     /// The walk's name for a line, when a page names its lines itself.
     var identifier: ((PageLine) -> String)?
+    /// The long-press menu of a group member and of each line under it. They share one list row, so each line is a
+    /// menu of its own.
+    var menu: (@MainActor (PageLine) -> LinkMenu?)?
     let row: (PageLine) -> Row
     @Environment(\.dynamicTypeSize) private var textSize
     /// The width of a grid row. Every row shares it, so a row that scrolls in draws its words at once.
@@ -36,7 +39,7 @@ struct PageLines<Row: ViewModifier>: View {
             ForEach(PageGrid.rows(of: lines, columns: columns.count)) { gridRow in
                 LazyVGrid(columns: columns, spacing: 0) {
                     ForEach(gridRow.items) { line in
-                        link(line, menu: true) {
+                        link(line, menu: line.destination.person.map(LinkMenu.person)) {
                             GridCell(line: line, isCover: covers, width: cellWidth) { width in
                                 picture(line, width: width, coverCorner: Layout.listCoverCorner)
                             }
@@ -74,7 +77,7 @@ struct PageLines<Row: ViewModifier>: View {
     /// A group member sits at the text column of its head; its own children are the secondary lines under it.
     private func member(_ child: PageLine) -> some View {
         VStack(alignment: .leading, spacing: Layout.rowLineGap) {
-            link(child) {
+            link(child, menu: menu?(child)) {
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
                     name(child)
                     facts(child)
@@ -84,7 +87,7 @@ struct PageLines<Row: ViewModifier>: View {
             }
             .modifier(row(child))
             ForEach(child.children) { line in
-                link(line) {
+                link(line, menu: menu?(line)) {
                     MarkedTitle(title: line.name, isFavourite: line.isFavourite, style: .subheadline)
                         .typeStyle(.subheadline)
                         .foregroundStyle(Palette.textSecondary)
@@ -170,9 +173,9 @@ struct PageLines<Row: ViewModifier>: View {
         }
     }
 
-    /// With `menu`, a person line carries its own long-press menu, as a grid cell needs.
+    /// With `menu`, a line carries its own long-press menu, as a grid cell needs.
     @ViewBuilder private func link<Label: View>(
-        _ line: PageLine, menu: Bool = false, @ViewBuilder label: () -> Label
+        _ line: PageLine, menu: LinkMenu? = nil, @ViewBuilder label: () -> Label
     ) -> some View {
         if let page = line.destination.page {
             PersonPageLink(
@@ -180,7 +183,7 @@ struct PageLines<Row: ViewModifier>: View {
                 accessibility: .init(
                     label: line.name, value: line.spokenValue(in: form),
                     identifier: identifier?(line) ?? line.destination.identifier),
-                menu: menu ? line.destination.person : nil
+                menu: menu
             ) {
                 label().foregroundStyle(Palette.textPrimary)
             }
@@ -239,7 +242,9 @@ extension PageLines where Row == EmptyModifier {
         lines: [PageLine], form: ListPageForm, openValue: ((PageLine.Destination) -> Void)? = nil,
         identifier: ((PageLine) -> String)? = nil
     ) {
-        self.init(lines: lines, form: form, openValue: openValue, identifier: identifier) { _ in EmptyModifier() }
+        self.init(lines: lines, form: form, openValue: openValue, identifier: identifier, menu: nil) { _ in
+            EmptyModifier()
+        }
     }
 }
 

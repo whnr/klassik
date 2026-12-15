@@ -95,6 +95,12 @@ extension Page {
     }
 }
 
+/// The long-press menu of a link: the actions of a person or of one recording, album or work.
+enum LinkMenu {
+    case person(String)
+    case item(ItemMenu)
+}
+
 /// A person page needs decoded local pixels before the system starts its push transition. Only the tap decodes
 /// them: a row that decodes the page picture ahead holds tens of megabytes for each person.
 struct PersonPageLink<Label: View>: View {
@@ -110,9 +116,9 @@ struct PersonPageLink<Label: View>: View {
     var disclosure = true
     /// Metadata belongs to the actionable button, so a line exposes no separate accessibility container.
     var accessibility: Accessibility?
-    /// The person whose actions a long press shows. A list row takes a context menu on the row instead. A grid shares
-    /// one row among its cells, and a row menu would act on the first cell, so each cell is a menu of its own.
-    var menu: String?
+    /// What a long press shows. A list row takes a context menu on the row instead. A grid row or a Favourites work
+    /// row holds several links, and a row menu would act on the first one, so each link is a menu of its own.
+    var menu: LinkMenu?
     @ViewBuilder let label: Label
     @State private var opening = false
 
@@ -128,22 +134,37 @@ struct PersonPageLink<Label: View>: View {
     }
 
     @ViewBuilder private var control: some View {
-        let actions = menu.map { PersonActions(name: $0, order: model.recordingOrder) }
-        if let actions, !actions.actions.isEmpty {
-            Menu {
-                PersonActionButtons(actions: actions)
-            } label: {
-                content
-            } primaryAction: {
-                open()
+        switch menu {
+        case .person(let name):
+            let actions = PersonActions(name: name, order: model.recordingOrder)
+            if actions.actions.isEmpty {
+                button
+            } else {
+                menuControl { PersonActionButtons(actions: actions) }
             }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .buttonStyle(.plain)
-        } else {
-            Button(action: open) { content }
-                .buttonStyle(.plain)
+        case .item(let item):
+            menuControl { ItemMenuItems(menu: item) }
+        case nil:
+            button
         }
+    }
+
+    private var button: some View {
+        Button(action: open) { content }
+            .buttonStyle(.plain)
+    }
+
+    private func menuControl(@ViewBuilder items: () -> some View) -> some View {
+        Menu {
+            items()
+        } label: {
+            content
+        } primaryAction: {
+            open()
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
     }
 
     private var content: some View {

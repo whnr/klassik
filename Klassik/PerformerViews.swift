@@ -16,7 +16,7 @@ struct PageTabsStyle {
         boldSelection: true)
 }
 
-/// The tabs of a person page, drawn flat as person.html .segmented draws them. The thumb slides to the chosen tab
+/// The tabs of a person page, drawn flat as specimen.css .segmented draws them. The thumb slides to the chosen tab
 /// and the content under it changes at once. The system segmented control draws glass that morphs between the
 /// states, which this page does not want.
 struct PageTabs<Tab: Hashable>: View {

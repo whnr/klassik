@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Person</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=dbd3579c4523e98f449caafb04719fa90faa26bb" />
-    <link rel="stylesheet" href="specimen.css?v=dbd3579c4523e98f449caafb04719fa90faa26bb" />
-    <link rel="stylesheet" href="sheet.css?v=dbd3579c4523e98f449caafb04719fa90faa26bb" />
-    <link rel="stylesheet" href="sheet-settings.css?v=dbd3579c4523e98f449caafb04719fa90faa26bb" />
-    <link rel="stylesheet" href="variants/page-menu.css?v=dbd3579c4523e98f449caafb04719fa90faa26bb" />
-    <script src="specimen.js?v=dbd3579c4523e98f449caafb04719fa90faa26bb"></script>
-    <script src="sheet.js?v=dbd3579c4523e98f449caafb04719fa90faa26bb"></script>
-    <script src="variants/page-menu.js?v=dbd3579c4523e98f449caafb04719fa90faa26bb"></script>
+    <link rel="stylesheet" href="../tokens.css?v=fc0e0343302318f4a67fc6e6a0c896dd4edcfa72" />
+    <link rel="stylesheet" href="specimen.css?v=fc0e0343302318f4a67fc6e6a0c896dd4edcfa72" />
+    <link rel="stylesheet" href="sheet.css?v=fc0e0343302318f4a67fc6e6a0c896dd4edcfa72" />
+    <link rel="stylesheet" href="sheet-settings.css?v=fc0e0343302318f4a67fc6e6a0c896dd4edcfa72" />
+    <link rel="stylesheet" href="variants/page-menu.css?v=fc0e0343302318f4a67fc6e6a0c896dd4edcfa72" />
+    <script src="specimen.js?v=fc0e0343302318f4a67fc6e6a0c896dd4edcfa72"></script>
+    <script src="sheet.js?v=fc0e0343302318f4a67fc6e6a0c896dd4edcfa72"></script>
+    <script src="variants/page-menu.js?v=fc0e0343302318f4a67fc6e6a0c896dd4edcfa72"></script>
   </head>
   <body>
     <!--
@@ -107,22 +107,6 @@
           0 2px 10px rgb(0 0 0 / 0.18);
       }
 
-      .segmented {
-        display: flex;
-        margin: var(--space-l) var(--pad-right) 0 var(--pad-left);
-        padding: 2px;
-        border-radius: var(--radius-m);
-        background: var(--color-fill-quiet);
-      }
-      .segmented button {
-        flex: 1;
-        min-height: 32px;
-        border-radius: calc(var(--radius-m) - 2px);
-      }
-      .segmented button.on {
-        background: var(--color-background-row);
-        box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
-      }
       .chips {
         display: flex;
         gap: var(--space-xs);
@@ -141,12 +125,6 @@
         aspect-ratio: 1;
         height: auto;
         border-radius: var(--radius-m);
-      }
-      .bio {
-        padding: var(--space-m) var(--space-l);
-        white-space: pre-line;
-        user-select: text;
-        -webkit-user-select: text;
       }
       .full img {
         width: 100%;
@@ -322,23 +300,14 @@
             );
 
           const tabs = kind === "composer" ? ["Works", "About"] : ["Albums", "About"];
-          if (!tabs.includes(tab)) tab = tabs[0];
-          const seg = el(
-            "div",
-            { class: "segmented t-subheadline", role: "tablist" },
-            ...tabs.map((t) =>
-              el(
-                "button",
-                {
-                  role: "tab",
-                  onclick: () => {
-                    tab = t;
-                    render();
-                  },
-                },
-                t,
-              ),
-            ),
+          if (!tabs.includes(tab)) tab = K.tabParam(tabs);
+          const seg = K.segmented(
+            tabs,
+            () => tab,
+            (t) => {
+              tab = t;
+              render();
+            },
           );
           const body = el("div");
           scroll.append(seg, body);
@@ -589,9 +558,7 @@
           }
 
           function render() {
-            seg.querySelectorAll("button").forEach((b) => {
-              b.classList.toggle("on", b.textContent === tab);
-            });
+            seg.update();
             body.replaceChildren(
               ...(tab === "About" ? aboutTab() : tab === "Works" ? worksTab() : albumsTab()).filter(Boolean),
             );

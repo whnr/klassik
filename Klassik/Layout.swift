@@ -338,23 +338,23 @@ enum Layout {
     /// css: person.html .chips | padding-top
     static let chipsTop = Space.m.points
     /// The gap above the Works and About control.
-    /// css: person.html .segmented | margin-top
+    /// css: specimen.css .segmented | margin-top
     static let segmentedTop = Space.l.points
 
     /// The inset of the thumb in the Works and About control.
-    /// css: person.html .segmented | padding-top
+    /// css: specimen.css .segmented | padding-top
     static let segmentedPadding: CGFloat = 2
-    /// css: person.html .segmented | border-top-left-radius
+    /// css: specimen.css .segmented | border-top-left-radius
     static let segmentedCorner = Radius.m
-    /// css: person.html .segmented button | min-height
+    /// css: specimen.css .segmented button | min-height
     static let segmentedHeight: CGFloat = 32
     /// The soft shadow under the thumb.
-    /// css: person.html .segmented button.on | box-shadow | 3px
+    /// css: specimen.css .segmented button.on | box-shadow | 3px
     static let segmentedShadow: CGFloat = 3
-    /// css: person.html .segmented button.on | box-shadow | 1px
+    /// css: specimen.css .segmented button.on | box-shadow | 1px
     static let segmentedShadowY: CGFloat = 1
     /// The label of a tab in the Works and About control.
-    /// css: person.html "segmented t-subheadline" | class
+    /// css: specimen.js "segmented t-subheadline" | class
     static let segmentedLabel = TypeStyle.subheadline
 
     // MARK: Person page

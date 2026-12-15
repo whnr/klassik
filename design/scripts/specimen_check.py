@@ -73,6 +73,7 @@ PAGES = (
     "player.html?playing=recording&overlay=open&note=edit",
     "player.html?cover=open",
     "player.html?playing=recording&overlay=open&cover=open",
+    "person.html?name=Ludwig%20van%20Beethoven&picture=open",
     "notes.html",
     "notes.html?lang=de",
     "notes.html?state=toast",
@@ -1573,15 +1574,15 @@ def main(argv):
                         failures.append(f"{where}: the tab bar or the play button is hidden by the overlay")
                 elif page_path in ("index.html", "work.html") and page.locator(".edge-pill .cover-link").count():
                     check_overlay(page, where, failures)
-                # The full cover stands on the top page, also from the player, and its close button closes it.
-                if "cover=open" in page_path:
-                    if page.locator(".cover-full.on").count() != 1:
-                        failures.append(f"{where}: the full cover is not open on the top page")
+                # The picture viewer stands on the top page, also from the player, and its close button closes it.
+                if "cover=open" in page_path or "picture=open" in page_path:
+                    if page.locator(".picture-full.on").count() != 1:
+                        failures.append(f"{where}: the full picture is not open on the top page")
                     else:
-                        page.locator(".cover-full-close").click()
+                        page.locator(".picture-full-close").click()
                         page.wait_for_timeout(800)
-                        if page.locator(".cover-full").count():
-                            failures.append(f"{where}: the close button did not close the full cover")
+                        if page.locator(".picture-full").count():
+                            failures.append(f"{where}: the close button did not close the full picture")
                 # A movement row that holds something opens in place on a tap.
                 rows = page.locator(".row-block.track button.row")
                 if rows.count() and "overlay=" not in page_path:

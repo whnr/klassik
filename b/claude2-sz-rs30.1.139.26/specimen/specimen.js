@@ -688,6 +688,24 @@ const K = (() => {
     });
   }
 
+  // The tabs of a person page and a work page. ?tab=<label> opens a tab; update() marks the chosen one.
+  function tabParam(tabs) {
+    return tabs.find((t) => t.toLowerCase() === (params.get("tab") || "").toLowerCase()) || tabs[0];
+  }
+  function segmented(tabs, chosen, pick) {
+    const seg = el(
+      "div",
+      { class: "segmented t-subheadline", role: "tablist" },
+      ...tabs.map((t) => el("button", { role: "tab", onclick: () => pick(t) }, t)),
+    );
+    seg.update = () =>
+      seg.querySelectorAll("button").forEach((b) => {
+        b.classList.toggle("on", b.textContent === chosen());
+        b.setAttribute("aria-selected", String(b.textContent === chosen()));
+      });
+    seg.update();
+    return seg;
+  }
   // Search and list pages use the same counted, collapsible result section.
   function resultSection(title, n, rows, inset = null, { folded = false, onFold = () => {} } = {}) {
     const list = el("div", { class: "list", hidden: folded, style: inset ? "--sep-inset: " + inset : null }, ...rows);
@@ -1624,6 +1642,8 @@ const K = (() => {
     coverColour,
     surname,
     resultSection,
+    segmented,
+    tabParam,
     sectionLinks,
     M,
     P,

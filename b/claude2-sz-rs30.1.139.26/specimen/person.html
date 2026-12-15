@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Person</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=a19a790c106e284947cb4a4102f3a5bfbe006059" />
-    <link rel="stylesheet" href="specimen.css?v=a19a790c106e284947cb4a4102f3a5bfbe006059" />
-    <script src="specimen.js?v=a19a790c106e284947cb4a4102f3a5bfbe006059"></script>
+    <link rel="stylesheet" href="../tokens.css?v=1886f97060d50874884cad56c21b2a544bb38855" />
+    <link rel="stylesheet" href="specimen.css?v=1886f97060d50874884cad56c21b2a544bb38855" />
+    <script src="specimen.js?v=1886f97060d50874884cad56c21b2a544bb38855"></script>
   </head>
   <body>
     <!--
@@ -90,22 +90,6 @@
           0 2px 10px rgb(0 0 0 / 0.18);
       }
 
-      .segmented {
-        display: flex;
-        margin: var(--space-l) var(--pad-right) 0 var(--pad-left);
-        padding: 2px;
-        border-radius: var(--radius-m);
-        background: var(--color-fill-quiet);
-      }
-      .segmented button {
-        flex: 1;
-        min-height: 32px;
-        border-radius: calc(var(--radius-m) - 2px);
-      }
-      .segmented button.on {
-        background: var(--color-background-row);
-        box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
-      }
       .chips {
         display: flex;
         gap: var(--space-xs);
@@ -238,23 +222,14 @@
           );
 
         const tabs = kind === "composer" ? ["Works", "About"] : ["Albums", "About"];
-        let tab = tabs[0];
-        const seg = el(
-          "div",
-          { class: "segmented t-subheadline", role: "tablist" },
-          ...tabs.map((t) =>
-            el(
-              "button",
-              {
-                role: "tab",
-                onclick: () => {
-                  tab = t;
-                  render();
-                },
-              },
-              t,
-            ),
-          ),
+        let tab = K.tabParam(tabs);
+        const seg = K.segmented(
+          tabs,
+          () => tab,
+          (t) => {
+            tab = t;
+            render();
+          },
         );
         const body = el("div");
         scroll.append(seg, body);
@@ -501,9 +476,7 @@
         }
 
         function render() {
-          seg.querySelectorAll("button").forEach((b) => {
-            b.classList.toggle("on", b.textContent === tab);
-          });
+          seg.update();
           body.replaceChildren(
             ...(tab === "About" ? aboutTab() : tab === "Works" ? worksTab() : albumsTab()).filter(Boolean),
           );

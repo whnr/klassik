@@ -348,16 +348,41 @@ const K = (() => {
   }
 
   // ---------- Favourites: specimen state on this device (ADR 0013 stores some on the server). ----------
+  // Some works start as favourites, so Chronology shows accent dots on its first visit, also in a crowded year.
   const DEFAULT_FAVOURITES = [
     "work:Ludwig van Beethoven|Symphony No. 5 in C minor, Op. 67",
+    "work:Ludwig van Beethoven|Symphony No. 9 in D minor, Op. 125",
+    "work:Frédéric Chopin|Mazurka in A minor, KK IIb/4",
+    "work:Frédéric Chopin|Piano Concerto No. 2 in F minor, Op. 21",
+    "work:Wolfgang Amadeus Mozart|Clarinet Concerto in A major, K. 622",
+    'work:Antonio Vivaldi|Violin Concerto in E major, Op. 8 No. 1, RV 269 "Spring"',
+    "work:Antonín Dvořák|Symphony No. 9 in E minor, Op. 95",
     "composer:Frédéric Chopin",
   ];
-  const favourites = new Set(store("favourites") || DEFAULT_FAVOURITES);
+  const favourites = new Set();
+  const favouriteWatchers = [];
+  function loadFavourites() {
+    favourites.clear();
+    for (const key of store("favourites") || DEFAULT_FAVOURITES) favourites.add(key);
+  }
+  loadFavourites();
   const isFavourite = (key) => favourites.has(key);
   function toggleFavourite(key) {
     favourites.has(key) ? favourites.delete(key) : favourites.add(key);
     store("favourites", [...favourites]);
+    for (const f of favouriteWatchers) f();
   }
+  // The session holds the favourites of all pages. A page shown again by Back, or under a frame that favourites,
+  // reads them again, so a favourite set on another page shows at once.
+  function onFavourites(f) {
+    favouriteWatchers.push(f);
+  }
+  function reloadFavourites() {
+    loadFavourites();
+    for (const f of favouriteWatchers) f();
+  }
+  addEventListener("pageshow", (e) => e.persisted && reloadFavourites());
+  addEventListener("storage", (e) => e.key === "specimen.favourites" && reloadFavourites());
 
   // A recording is partial when its tags prove a movement missing: they give a movement total, and a number from
   // 1 to the total is absent (CONTEXT.md, Partial). Without a total the recording is not partial.
@@ -663,6 +688,24 @@ const K = (() => {
     });
   }
 
+  // The tabs of a person page and a work page. ?tab=<label> opens a tab; update() marks the chosen one.
+  function tabParam(tabs) {
+    return tabs.find((t) => t.toLowerCase() === (params.get("tab") || "").toLowerCase()) || tabs[0];
+  }
+  function segmented(tabs, chosen, pick) {
+    const seg = el(
+      "div",
+      { class: "segmented t-subheadline", role: "tablist" },
+      ...tabs.map((t) => el("button", { role: "tab", onclick: () => pick(t) }, t)),
+    );
+    seg.update = () =>
+      seg.querySelectorAll("button").forEach((b) => {
+        b.classList.toggle("on", b.textContent === chosen());
+        b.setAttribute("aria-selected", String(b.textContent === chosen()));
+      });
+    seg.update();
+    return seg;
+  }
   // Search and list pages use the same counted, collapsible result section.
   function resultSection(title, n, rows, inset = null, { folded = false, onFold = () => {} } = {}) {
     const list = el("div", { class: "list", hidden: folded, style: inset ? "--sep-inset: " + inset : null }, ...rows);
@@ -1430,12 +1473,15 @@ const K = (() => {
   async function start(render) {
     applyLook();
     const variants = await loadVariant();
-    const [data, chronology, people, library] = await Promise.all(
-      ["specimen", "chronology", "people", "library"].map((n) => fetch(`data/${n}.json`).then((r) => r.json())),
+    const [data, chronology, people, library, works] = await Promise.all(
+      ["specimen", "chronology", "people", "library", "works"].map((n) =>
+        fetch(`data/${n}.json`).then((r) => r.json()),
+      ),
     );
     addContributors(data, library.contributors);
     build(data, chronology);
     M.people = people.people;
+    M.about = works.works;
     startPlayback();
     if (embedded) document.head.append(el("base", { target: "_top" }));
     else controls(variants);
@@ -1596,6 +1642,8 @@ const K = (() => {
     coverColour,
     surname,
     resultSection,
+    segmented,
+    tabParam,
     sectionLinks,
     M,
     P,
@@ -1609,6 +1657,7 @@ const K = (() => {
     movementTitle,
     isFavourite,
     toggleFavourite,
+    onFavourites,
     orderedRecordings,
     recordingLists,
     recordingReason,

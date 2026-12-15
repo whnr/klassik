@@ -328,6 +328,23 @@ input {
   padding: var(--space-xs) var(--space-l) 0;
   color: var(--color-text-secondary);
 }
+/* The tabs of a person page and a work page. */
+.segmented {
+  display: flex;
+  margin: var(--space-l) var(--pad-right) 0 var(--pad-left);
+  padding: 2px;
+  border-radius: var(--radius-m);
+  background: var(--color-fill-quiet);
+}
+.segmented button {
+  flex: 1;
+  min-height: 32px;
+  border-radius: calc(var(--radius-m) - 2px);
+}
+.segmented button.on {
+  background: var(--color-background-row);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
 /* A Wikipedia lead in a list card: its paragraphs stay, and the reader can select it. */
 .bio {
   padding: var(--space-m) var(--space-l);

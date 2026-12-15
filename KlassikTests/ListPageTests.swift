@@ -851,7 +851,8 @@ struct ListPageTests {
         #expect(page.sections.map(\.headingCount) == [0, 1])
         #expect(page.count == 2)
         #expect(page.sentence == "2\u{00A0}favourites shown: 1\u{00A0}Recording, 1\u{00A0}Performer; sorted by name")
-        #expect(page.sectionCounts.map(\.key) == ["composers", "performers"])
+        // No composer is a favourite here, so the sentence names no Composers count to link.
+        #expect(page.sectionCounts.map(\.key) == ["performers"])
         let none = ListPage(
             index: recordingIndex, listener: listener, visit: .init(kind: .favourites, findText: "zzzz"), date: date)
         #expect(none.sections.isEmpty)

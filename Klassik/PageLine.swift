@@ -112,6 +112,20 @@ struct PageLine: Identifiable, Equatable {
             destination: .work(work.id), note: note)
     }
 
+    /// A work in a Favourites group shows only its title. Each favourite recording under it reads its lead performer.
+    static func member(
+        _ work: WorkIndex.Work, isFavourite: Bool, recordings: [WorkIndex.Recording]
+    ) -> PageLine {
+        PageLine(
+            id: "work|\(work.id)", picture: .none, name: work.title, isFavourite: isFavourite,
+            destination: .work(work.id),
+            children: recordings.map { recording in
+                PageLine(
+                    id: "recording|\(recording.id)", picture: .none, name: lead(of: recording), isFavourite: true,
+                    destination: .recording(work: work.id, recording: recording.id))
+            })
+    }
+
     static func value(_ name: String, count: Count, destination: Destination) -> PageLine {
         let kind: String
         switch destination {

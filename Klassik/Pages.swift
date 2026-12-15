@@ -281,7 +281,7 @@ struct PageView: View {
         case .recordings(let start):
             ListPageView(kind: .recordings, start: start)
         case .favourites:
-            FavouritesView()
+            ListPageView(kind: .favourites)
         case .composer(let name):
             if let composer = index.composer(named: name) { ComposerPage(composer: composer) } else { Gone() }
         case .work(let id):

@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Each page form draws the same lines; a caller supplies destinations for value lines.
-/// `row` adds what a page puts on a list row beyond the line, such as Search's swipes on a work.
+/// `row` adds what a page puts on a list row beyond the line, such as Search's swipes on a work. A group member and
+/// each line under it take their own.
 struct PageLines<Row: ViewModifier>: View {
     let lines: [PageLine]
     let form: ListPageForm
@@ -81,6 +82,7 @@ struct PageLines<Row: ViewModifier>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
             }
+            .modifier(row(child))
             ForEach(child.children) { line in
                 link(line) {
                     MarkedTitle(title: line.name, isFavourite: line.isFavourite, style: .subheadline)
@@ -90,6 +92,7 @@ struct PageLines<Row: ViewModifier>: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(.rect)
                 }
+                .modifier(row(line))
             }
         }
     }

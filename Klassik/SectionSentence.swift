@@ -22,8 +22,13 @@ enum SectionSentence {
 
     /// `sentence` with each count of a page of two sections or more as a link, in order.
     static func linked(_ sentence: String, counts: [SectionCount], style: LinkStyle) -> AttributedString {
+        link(sentence, counts: counts.count > 1 ? counts : [], style: style)
+    }
+
+    /// `sentence` with each of `counts` as a link, in order. A list page names the counts it links: Favourites links
+    /// a section count also when it is the only one.
+    static func link(_ sentence: String, counts: [SectionCount], style: LinkStyle) -> AttributedString {
         var text = AttributedString(sentence)
-        guard counts.count > 1 else { return text }
         var cursor = sentence.startIndex
         for count in counts {
             guard let found = sentence.range(of: count.label, range: cursor..<sentence.endIndex) else { break }

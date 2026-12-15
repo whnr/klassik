@@ -5,18 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Person</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=68c6e0fcf3eeb316e3bd189e8a597086bc8c1193" />
-    <link rel="stylesheet" href="specimen.css?v=68c6e0fcf3eeb316e3bd189e8a597086bc8c1193" />
-    <link rel="stylesheet" href="sheet.css?v=68c6e0fcf3eeb316e3bd189e8a597086bc8c1193" />
-    <link rel="stylesheet" href="sheet-settings.css?v=68c6e0fcf3eeb316e3bd189e8a597086bc8c1193" />
-    <link rel="stylesheet" href="variants/page-menu.css?v=68c6e0fcf3eeb316e3bd189e8a597086bc8c1193" />
-    <script src="specimen.js?v=68c6e0fcf3eeb316e3bd189e8a597086bc8c1193"></script>
-    <script src="sheet.js?v=68c6e0fcf3eeb316e3bd189e8a597086bc8c1193"></script>
-    <script src="variants/page-menu.js?v=68c6e0fcf3eeb316e3bd189e8a597086bc8c1193"></script>
+    <link rel="stylesheet" href="../tokens.css?v=6a9d6b97a1ec0ce4d0250e1888895ac05b9eb8d2" />
+    <link rel="stylesheet" href="specimen.css?v=6a9d6b97a1ec0ce4d0250e1888895ac05b9eb8d2" />
+    <link rel="stylesheet" href="sheet.css?v=6a9d6b97a1ec0ce4d0250e1888895ac05b9eb8d2" />
+    <link rel="stylesheet" href="sheet-settings.css?v=6a9d6b97a1ec0ce4d0250e1888895ac05b9eb8d2" />
+    <link rel="stylesheet" href="variants/page-menu.css?v=6a9d6b97a1ec0ce4d0250e1888895ac05b9eb8d2" />
+    <script src="specimen.js?v=6a9d6b97a1ec0ce4d0250e1888895ac05b9eb8d2"></script>
+    <script src="sheet.js?v=6a9d6b97a1ec0ce4d0250e1888895ac05b9eb8d2"></script>
+    <script src="variants/page-menu.js?v=6a9d6b97a1ec0ce4d0250e1888895ac05b9eb8d2"></script>
   </head>
   <body>
     <!--
   - The picture is a view, not a crop. Every person shows their Wikidata picture, whatever it shows.
+  - A tap on the picture opens it whole, with its credit, in the picture viewer that also shows a cover full screen:
+    one overlay, one animation and one ground for every picture. ?picture=open opens it on load.
   - Each fact shows once. About holds every credit.
   - When the tags do not decide which person a name is, the page asks the listener. Klassik never splits a tag.
   - The page menu holds Choose Another Person, on composer and performer pages alike.
@@ -126,12 +128,6 @@
         height: auto;
         border-radius: var(--radius-m);
       }
-      .full img {
-        width: 100%;
-        max-height: 50vh;
-        object-fit: contain;
-        display: block;
-      }
     </style>
     <script>
       K.start(() => {
@@ -213,27 +209,27 @@
               {
                 class: "pic",
                 "aria-label": "Show the whole picture",
+                // The picture viewer of the cover: one full-screen overlay for every picture in the app.
                 onclick: () =>
-                  K.sheet(
-                    name,
-                    el(
-                      "div",
-                      { class: "full" },
-                      el("img", { src: pic.url, alt: "" }),
-                      el(
-                        "p",
-                        { class: "section-foot t-footnote" },
-                        `${pic.author}. ${pic.licence}. `,
-                        el("a", { class: "link", href: pic.page }, "File page"),
-                      ),
-                    ),
-                  ),
+                  K.viewPicture({
+                    src: pic.url,
+                    label: "Whole picture",
+                    credit: [
+                      `${pic.author}. ${pic.licence}. `,
+                      el("a", { class: "link", href: pic.page }, "File page"),
+                    ],
+                  }),
               },
               el("img", { src: pic.url, alt: "", crossorigin: "anonymous" }),
               el("div", { class: "blur" }),
             );
             hero.append(box);
             app.classList.add("has-pic");
+            // The review state opens once; a hero drawn again for another match opens nothing.
+            if (K.params.get("picture") === "open") {
+              K.params.delete("picture");
+              box.click();
+            }
           } else app.classList.add("no-pic");
 
           // The Wikidata description without years, then the years; tag roles only without a description.

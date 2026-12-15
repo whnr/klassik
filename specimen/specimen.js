@@ -651,6 +651,90 @@ const K = (() => {
     return el("img", { class: cls, src: c.url, alt: "", loading: "lazy", crossorigin: "anonymous" });
   }
 
+  // ---------- A picture, full screen ----------
+  // The one picture viewer of the app, for album art and person pictures alike: a system full-screen cover over every
+  // tab, the tab bar, the mini player and the timeline, on the page ground. It rises from the bottom edge and goes down
+  // again, as any full-screen cover; there is no zoom. The credit is a list of texts and nodes under the picture. The system close button or a swipe down closes it; a swipe moves
+  // the picture and its credit with the finger. Playback goes on.
+  function viewPicture({ src, label, credit }) {
+    // In the player overlay the picture also covers the chrome outside the overlay, so the top page draws it.
+    // The page's K is a script constant, so the top page reaches this function through window.viewPicture.
+    if (embedded && window.parent !== window && window.parent.viewPicture)
+      return window.parent.viewPicture({ src, label, credit });
+    const img = el("img", {
+      class: "picture-full-image",
+      src,
+      alt: label,
+      crossorigin: "anonymous",
+      draggable: "false",
+    });
+    const body = el(
+      "div",
+      { class: "picture-full-body" },
+      img,
+      credit ? el("p", { class: "t-footnote" }, ...credit) : null,
+    );
+    const shut = el("button", {
+      class: "glass picture-full-close",
+      "aria-label": "Close",
+      html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>',
+      onclick: () => close(),
+    });
+    const box = el("div", { class: "picture-full", role: "dialog", "aria-label": label, tabindex: "-1" }, body, shut);
+    const onKey = (event) => {
+      if (event.key === "Escape") close();
+    };
+    let closing = false;
+    function close() {
+      if (closing) return;
+      closing = true;
+      document.removeEventListener("keydown", onKey);
+      box.classList.remove("dragging", "on");
+      const motion =
+        parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--motion-transition-open-duration")) ||
+        250;
+      setTimeout(() => box.remove(), motion + 30);
+    }
+    // A swipe down moves the picture with the finger; the ground and the close button stay. A pull of 120 points or a
+    // flick closes it; less springs it back. A link in the credit keeps its tap.
+    let drag = null;
+    box.addEventListener("pointerdown", (e) => {
+      if (shut.contains(e.target) || e.target.closest("a")) return;
+      e.preventDefault();
+      box.setPointerCapture(e.pointerId);
+      drag = { y: e.clientY, at: e.timeStamp, dy: 0 };
+      box.classList.add("dragging");
+    });
+    box.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      drag.dy = Math.max(0, e.clientY - drag.y);
+      body.style.transform = `translateY(${drag.dy}px)`;
+    });
+    const end = (e) => {
+      if (!drag) return;
+      const { dy, at } = drag;
+      drag = null;
+      box.classList.remove("dragging");
+      if (dy > 120 || (dy > 40 && dy / Math.max(1, e.timeStamp - at) > 0.6)) return close();
+      body.style.transform = "none";
+    };
+    box.addEventListener("pointerup", end);
+    box.addEventListener("pointercancel", end);
+    document.addEventListener("keydown", onKey);
+    document.body.append(box);
+    box.focus({ preventScroll: true });
+    // One frame below the screen, then the rise.
+    requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("on")));
+    return { close };
+  }
+  window.viewPicture = viewPicture;
+
+  // The cover of an album, full screen, in the picture viewer.
+  function viewCover(album) {
+    const c = cover(album, 1280);
+    return c ? viewPicture({ src: c.url, label: "Cover" }) : null;
+  }
+
   // The average colour of a cover, or null when the image cannot be read.
   function coverColour(album) {
     const c = cover(album, 250);
@@ -1641,6 +1725,8 @@ const K = (() => {
     cover,
     coverImage,
     coverColour,
+    viewCover,
+    viewPicture,
     surname,
     resultSection,
     segmented,

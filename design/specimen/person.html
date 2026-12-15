@@ -19,8 +19,8 @@
   - The picture is a view, not a crop. Every person shows their Wikidata picture, whatever it shows.
   - Each fact shows once. About holds every credit.
   - When the tags do not decide which person a name is, the page asks the listener. Klassik never splits a tag.
-  - The page menu holds Choose Another Person, on composer and performer pages alike. The line below the item
-    names the current match. The item opens Choose Person on the shared sheet frame: the Wikidata name search
+  - The page menu holds Choose Another Person, on composer and performer pages alike.
+    The item opens Choose Person on the shared sheet frame: the Wikidata name search
     for the tag, the current match checked, then None of These. A tap applies at once and the page changes
     behind the sheet. Done closes it. The choice stays for the tag, and the background pass never changes it.
     The About tab has no button for it. ?name=Kurt Bauer shows a wrong match; ?match=open opens the sheet.
@@ -216,12 +216,7 @@
           paint();
           Frame.open(frame);
         }
-        K.pageMenu.attach(nav, "person", {
-          get match() {
-            return factsOf(chosen()).description || "No match";
-          },
-          choose: chooser,
-        });
+        K.pageMenu.attach(nav, "person", { choose: chooser });
 
         // A new match keeps the open tab.
         let tab = null;

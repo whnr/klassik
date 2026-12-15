@@ -39,6 +39,8 @@ final class PersonFactsStore {
         var inputs: [String: [String]] = [:]
         /// The Wikidata item of each performer tag. An empty text means that Wikidata has none.
         var performers: [String: String] = [:]
+        /// Manual performer choices, including no match, must survive the background pass.
+        var chosenPerformers: Set<String> = []
         /// When the background pass last settled each person: "composer:<tag>" or "performer:<tag>" (ADR 0042).
         var checked: [String: Date] = [:]
         /// When each check of the background pass falls due, with its random spread (ADR 0042).
@@ -62,6 +64,7 @@ final class PersonFactsStore {
             inputs = try container.decode([String: [String]].self, forKey: .inputs)
             // Performer mappings are optional for caches that hold composers only.
             performers = try container.decodeIfPresent([String: String].self, forKey: .performers) ?? [:]
+            chosenPerformers = try container.decodeIfPresent(Set<String>.self, forKey: .chosenPerformers) ?? []
             checked = try container.decodeIfPresent([String: Date].self, forKey: .checked) ?? [:]
             due = try container.decodeIfPresent([String: Date].self, forKey: .due) ?? [:]
             picturePending = try container.decodeIfPresent([String: PictureWork].self, forKey: .picturePending) ?? [:]
@@ -182,8 +185,11 @@ final class PersonFactsStore {
         do {
             if let qid = try await service.performer(named: tag)?.qid {
                 // The item is saved only with its facts, as for a composer.
-                cache.performers[tag] = try await load(qid) ? qid : ""
+                let loaded = try await load(qid)
+                guard !cache.chosenPerformers.contains(tag) else { return true }
+                cache.performers[tag] = loaded ? qid : ""
             } else {
+                guard !cache.chosenPerformers.contains(tag) else { return true }
                 cache.performers[tag] = ""
             }
             lastError = nil
@@ -215,6 +221,7 @@ final class PersonFactsStore {
                 var resolution = try await decide(tag, artistIDs: inputs)
                 // The resolution is saved only with its facts: a failed load leaves the tag open for the next visit.
                 if case .person(let qid) = resolution, try await load(qid) == false { resolution = .unknown }
+                guard !cache.chosen.contains(tag) else { return true }
                 cache.composers[tag] = resolution
                 cache.reopenedPickers.remove(tag)
                 cache.inputs[tag] = inputs
@@ -308,6 +315,7 @@ final class PersonFactsStore {
     }
 
     func reopen(performer tag: String) {
+        guard !cache.chosenPerformers.contains(tag) else { return }
         cache.performers[tag] = nil
     }
 
@@ -363,6 +371,38 @@ final class PersonFactsStore {
         cache.pictureWait[key] = date
         cache.pictureFailures[key] = failures
         save()
+    }
+
+    /// Opening the sheet keeps the page's match while the search runs.
+    func personMatches(named tag: String) async -> [PersonMatch] {
+        do {
+            let found = try await service.people(named: tag)
+            lastError = nil
+            return found
+        } catch {
+            lastError = error.localizedDescription
+            return []
+        }
+    }
+
+    /// The name and description apply before the facts request. A failed request keeps the manual choice.
+    func choosePerson(_ match: PersonMatch?, tag: String, composer: Bool) {
+        if composer {
+            cache.chosen.insert(tag)
+            cache.composers[tag] = match.map { .person($0.qid) } ?? .unknown
+            cache.reopenedPickers.remove(tag)
+        } else {
+            cache.chosenPerformers.insert(tag)
+            cache.performers[tag] = match?.qid ?? ""
+        }
+        if let match, cache.people[match.qid] == nil {
+            cache.people[match.qid] = PersonFacts(
+                qid: match.qid, name: match.name, description: match.description, textKey: "")
+        }
+        save()
+        if let match {
+            Task { _ = await refresh(match.qid) }
+        }
     }
 
     /// The listener's choice from a pick list. Nil is "None of these".

@@ -713,8 +713,9 @@ input::placeholder {
   padding-bottom: var(--space-xl);
 }
 
-/* The cover, full screen: a system full-screen cover above the tabs and the player, under the specimen pill.
-   The cover is square, as everywhere, and as wide as the screen allows. It stands centred on the page ground. */
+/* The cover, full screen: the person-picture viewer of the app, a system full-screen cover above the tabs and the
+   player, under the specimen pill. It rises from the bottom edge as a full-screen cover does, on the page ground.
+   The cover is square, as everywhere, and as wide as the screen allows, centred. */
 .cover-full {
   position: fixed;
   inset: 0;
@@ -722,59 +723,41 @@ input::placeholder {
   display: grid;
   place-items: center;
   touch-action: none;
+  background: var(--color-background-page);
+  transform: translateY(100%);
+  transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+}
+.cover-full.on {
+  transform: none;
 }
 .cover-full:focus {
   outline: none;
 }
-.cover-full-ground {
-  position: absolute;
-  inset: 0;
-  background: var(--color-background-page);
-  opacity: 0;
-  transition: opacity var(--motion-transition-open-duration) var(--motion-transition-open-easing);
-}
-.cover-full.on .cover-full-ground {
-  opacity: var(--cover-full-ground, 1);
-}
 .cover-full-image {
-  position: relative;
   width: min(100vw, 100vh);
   aspect-ratio: 1;
   object-fit: cover;
-  transform-origin: 0 0;
-  transition:
-    transform var(--motion-transition-open-duration) var(--motion-transition-open-easing),
-    border-radius var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+  transition: transform var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
 }
-/* Done sits where a system full-screen cover puts its toolbar button, in the accent, as the sheets' Done. */
-.cover-full-done {
+/* The system close button sits where a full-screen cover puts its toolbar button, at the leading edge. */
+.cover-full-close {
   position: absolute;
   top: calc(max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px));
-  right: var(--space-l);
-  min-height: var(--size-hitTarget);
-  font-weight: 600;
-  color: var(--color-tint);
-  opacity: 0;
-  transition: opacity var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+  left: var(--space-l);
+  width: var(--size-hitTarget);
+  height: var(--size-hitTarget);
+  border-radius: var(--radius-full);
+  display: grid;
+  place-items: center;
+  color: var(--color-text-primary);
 }
-.cover-full.on .cover-full-done {
-  opacity: 1;
+.cover-full-close svg {
+  width: 20px;
+  height: 20px;
 }
-/* The finger moves the cover without delay, and the zoom starts from the page cover's box without a slide. */
-.cover-full.placing .cover-full-image,
-.cover-full.dragging .cover-full-image,
-.cover-full.dragging .cover-full-ground {
+/* The finger moves the cover without delay. */
+.cover-full.dragging .cover-full-image {
   transition: none;
-}
-/* Reduce Motion: the full cover fades in and out in place. */
-@media (prefers-reduced-motion: reduce) {
-  .cover-full-image {
-    opacity: 0;
-    transition: opacity var(--motion-transition-open-duration) var(--motion-transition-open-easing);
-  }
-  .cover-full.on .cover-full-image {
-    opacity: 1;
-  }
 }
 .sheet .section {
   margin-right: var(--space-l);

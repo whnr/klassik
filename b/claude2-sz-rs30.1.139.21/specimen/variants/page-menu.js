@@ -140,9 +140,7 @@
     // The work page queues its top recording; the items carry no line that names it.
     if (kind === "work") return [queueSection(item)];
     // A person has nothing to queue or download. The one item fixes which person the tag names.
-    // The line below it names the current match, so a wrong match shows before the sheet opens.
-    if (kind === "person")
-      return [{ items: [{ label: "Choose Another Person", icon: "person", sub: item.match, run: item.choose }] }];
+    if (kind === "person") return [{ items: [{ label: "Choose Another Person", icon: "person", run: item.choose }] }];
     return [];
   }
 

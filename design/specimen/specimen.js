@@ -1455,12 +1455,15 @@ const K = (() => {
   async function start(render) {
     applyLook();
     const variants = await loadVariant();
-    const [data, chronology, people, library] = await Promise.all(
-      ["specimen", "chronology", "people", "library"].map((n) => fetch(`data/${n}.json`).then((r) => r.json())),
+    const [data, chronology, people, library, works] = await Promise.all(
+      ["specimen", "chronology", "people", "library", "works"].map((n) =>
+        fetch(`data/${n}.json`).then((r) => r.json()),
+      ),
     );
     addContributors(data, library.contributors);
     build(data, chronology);
     M.people = people.people;
+    M.about = works.works;
     startPlayback();
     if (embedded) document.head.append(el("base", { target: "_top" }));
     else controls(variants);

@@ -328,6 +328,13 @@ input {
   padding: var(--space-xs) var(--space-l) 0;
   color: var(--color-text-secondary);
 }
+/* A Wikipedia lead in a list card: its paragraphs stay, and the reader can select it. */
+.bio {
+  padding: var(--space-m) var(--space-l);
+  white-space: pre-line;
+  user-select: text;
+  -webkit-user-select: text;
+}
 .list {
   background: var(--color-background-row);
   border-radius: var(--radius-m);

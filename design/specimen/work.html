@@ -12,6 +12,13 @@
   <body>
     <!--
   A work page has no album art and no Play Album. Play plays the reference recording.
+  - About is the Wikipedia lead of the work, below the recordings. The match is strict: the work's MusicBrainz ID
+    names one Wikidata item, and that item links the article. Klassik never searches by title, so no wrong article shows.
+  - The background pass fetches the text with the other outside data. Until it has looked the work up,
+    About does not show and the page does not wait (?about=pending).
+  - Without a match, About says why in one line. The text shows whole: a long lead makes the page longer.
+  - ?work=Igor Stravinsky|The Rite of Spring shows a long lead; ?work=Ralph Vaughan Williams|Fantasia on Greensleeves
+    has no MusicBrainz ID; the Vivaldi concertos have one that links no article.
 -->
     <script>
       K.start(() => {
@@ -159,6 +166,54 @@
         });
         render();
 
+        // About and its credits, the person page's bio card and Credits rows. Pending draws nothing.
+        const mbid = work.recordings[0].songs[0].works?.[0]?.musicBrainzId;
+        const about = M.about[work.id];
+        const aboutHead = (title) => el("div", { class: "section-head t-footnote" }, title);
+        const credit = (label, link, text) =>
+          el(
+            "div",
+            { class: "row" },
+            el("div", { class: "main t-footnote" }, label, el("a", { class: "link", href: link }, text)),
+          );
+        const aboutSections =
+          K.params.get("about") === "pending"
+            ? []
+            : about
+              ? [
+                  el(
+                    "section",
+                    { class: "section" },
+                    aboutHead("About"),
+                    el("div", { class: "list" }, el("p", { class: "bio t-body" }, about.text)),
+                  ),
+                  el(
+                    "section",
+                    { class: "section" },
+                    aboutHead("Credits"),
+                    el(
+                      "div",
+                      { class: "list" },
+                      credit("Text: Wikipedia, CC BY-SA 4.0. ", about.wikipedia, "Article"),
+                      credit("Match: MusicBrainz, CC0. ", `https://musicbrainz.org/work/${mbid}`, "Work ID"),
+                    ),
+                  ),
+                ]
+              : [
+                  el(
+                    "section",
+                    { class: "section" },
+                    aboutHead("About"),
+                    el(
+                      "p",
+                      { class: "section-foot t-subheadline" },
+                      mbid
+                        ? "Wikipedia has no article for this MusicBrainz work."
+                        : "The tags give this work no MusicBrainz ID, so Klassik finds no article.",
+                    ),
+                  ),
+                ];
+
         scroll.append(
           head,
           buttons,
@@ -169,6 +224,7 @@
             { class: "section-foot t-footnote", style: "margin: var(--space-s) var(--pad-right) 0 var(--pad-left)" },
             "Favourite recordings come first. Then the newest.",
           ),
+          ...aboutSections,
         );
       });
     </script>

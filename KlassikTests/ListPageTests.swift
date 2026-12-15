@@ -757,6 +757,126 @@ struct ListPageTests {
         #expect(ListPageVisit(kind: .recordings, start: .init(sort: .best)).sort == .heard)
     }
 
+    /// Chopin and two performers are favourites, with two works, two recordings and one album. Bach and Brahms carry
+    /// a favourite work or recording without being favourites themselves.
+    private func favouritesListener(measures: [String: BestKnown.Measures] = [:]) throws -> ListPage.Listener {
+        let works = recordingIndex.composers.flatMap(\.works)
+        let suite = try #require(works.first { $0.title == "Cello Suite No. 1" })
+        let ballade = try #require(works.first { $0.title == "Ballade No. 1" })
+        let starred = Set(
+            works.filter { ["Nocturnes", "Symphony No. 4"].contains($0.title) }.flatMap(\.recordings).map(\.id))
+        let album = try #require(recordingIndex.albums.first { $0.title == "Ballades" })
+        var people: [String: ListPage.Listener.Person] = [:]
+        for name in ["Frédéric Chopin", "Johann Sebastian Bach"] {
+            people[name] = .init(isFavourite: name == "Frédéric Chopin", measures: measures[name])
+        }
+        var performers: [String: ListPage.Listener.Person] = [:]
+        for name in ["Maria João Pires", "Claudio Abbado"] {
+            performers[name] = .init(isFavourite: true, measures: measures[name])
+        }
+        return ListPage.Listener(
+            people: people, albums: [album.id], isFavouriteRecording: { starred.contains($0.id) },
+            performers: performers, works: [suite.id, ballade.id])
+    }
+
+    @Test func favouritesGroupWorksAndRecordingsUnderTheirComposerAndListAlbumsAndPerformers() throws {
+        let page = ListPage(
+            index: recordingIndex, listener: try favouritesListener(), visit: .init(kind: .favourites), date: date)
+        #expect(page.title == L("Favourites"))
+        #expect(page.forms == [.grouped])
+        #expect(page.sorts == [.az, .best])
+        #expect(page.sections.map(\.id) == [.composers, .albums, .performers])
+        #expect(page.sections.map(\.title) == ["Composers", "Albums", "Performers"])
+        // The heading counts the favourite composers, not the composers that only carry a favourite.
+        #expect(page.sections.map(\.headingCount) == [1, 1, 2])
+        #expect(page.sections.map(\.form) == [.grouped, .rich, .rich])
+        let heads = page.sections[0].lines
+        #expect(heads.map(\.name) == ["Frédéric Chopin", "Johann Sebastian Bach", "Johannes Brahms"])
+        #expect(heads.map(\.isFavourite) == [true, false, false])
+        #expect(heads[0].count == .works(2))
+        #expect(heads[0].children.map(\.name) == ["Ballade No. 1", "Nocturnes"])
+        #expect(heads[0].children.map(\.isFavourite) == [true, false])
+        #expect(heads[0].children.allSatisfy { $0.facts.isEmpty && $0.count == nil && $0.picture == .none })
+        #expect(heads[0].children[0].children.isEmpty)
+        let nocturnes = try #require(recordingIndex.composers.flatMap(\.works).first { $0.title == "Nocturnes" })
+        let recording = try #require(heads[0].children[1].children.first)
+        #expect(recording.name == "Maria João Pires")
+        #expect(recording.isFavourite)
+        #expect(recording.destination == .recording(work: nocturnes.id, recording: nocturnes.recordings[0].id))
+        #expect(heads[1].children.map(\.name) == ["Cello Suite No. 1"])
+        #expect(heads[2].children.map { $0.children.map(\.name) } == [["Claudio Abbado"]])
+        #expect(page.sections[1].lines.map(\.name) == ["Ballades"])
+        #expect(page.sections[1].lines.allSatisfy { $0.isFavourite })
+        #expect(page.sections[2].lines.map(\.name) == ["Claudio Abbado", "Maria João Pires"])
+        #expect(page.sections[2].lines.allSatisfy { $0.isFavourite })
+        #expect(page.count == 8)
+        #expect(
+            page.sentence
+                == "8\u{00A0}favourites shown: 1\u{00A0}Composer, 2\u{00A0}Works, 2\u{00A0}Recordings, 1\u{00A0}Album, "
+                + "2\u{00A0}Performers; sorted by name")
+        // Works and Recordings stand in the composer groups, so only the other counts link.
+        #expect(page.sectionCounts.map(\.key) == ["composers", "albums", "performers"])
+        #expect(page.empty == nil)
+    }
+
+    @Test func favouritesBestKnownSortsOnlyThePeople() throws {
+        let measures: [String: BestKnown.Measures] = [
+            "Johann Sebastian Bach": .init(sitelinks: 100, pageViews: 100),
+            "Frédéric Chopin": .init(sitelinks: 10, pageViews: 10),
+            "Maria João Pires": .init(sitelinks: 100, pageViews: 100),
+            "Claudio Abbado": .init(sitelinks: 10, pageViews: 10),
+        ]
+        var listener = try favouritesListener(measures: measures)
+        listener.people["Johann Sebastian Bach"]?.isFavourite = true
+        var visit = ListPageVisit(kind: .favourites)
+        visit.sort = .best
+        let page = ListPage(index: recordingIndex, listener: listener, visit: visit, date: date)
+        #expect(
+            page.sections[0].lines.map(\.name) == ["Johann Sebastian Bach", "Frédéric Chopin", "Johannes Brahms"])
+        #expect(page.sections[0].lines[1].children.map(\.name) == ["Ballade No. 1", "Nocturnes"])
+        #expect(page.sections[2].lines.map(\.name) == ["Maria João Pires", "Claudio Abbado"])
+        #expect(page.sentence.hasSuffix("; sorted by best known"))
+    }
+
+    @Test func favouritesFindKeepsEachItemByItsOwnTextAndNamesOnlyTypesWithResults() throws {
+        let listener = try favouritesListener()
+        let page = ListPage(
+            index: recordingIndex, listener: listener, visit: .init(kind: .favourites, findText: "pires"), date: date)
+        // The recording finds its lead; its composer and work only carry it.
+        let heads = try #require(page.sections.first?.lines)
+        #expect(heads.map(\.name) == ["Frédéric Chopin"])
+        #expect(!heads[0].isFavourite)
+        #expect(heads[0].children.map(\.name) == ["Nocturnes"])
+        #expect(page.sections.map(\.id) == [.composers, .performers])
+        #expect(page.sections.map(\.headingCount) == [0, 1])
+        #expect(page.count == 2)
+        #expect(page.sentence == "2\u{00A0}favourites shown: 1\u{00A0}Recording, 1\u{00A0}Performer; sorted by name")
+        // No composer is a favourite here, so the sentence names no Composers count to link.
+        #expect(page.sectionCounts.map(\.key) == ["performers"])
+        let none = ListPage(
+            index: recordingIndex, listener: listener, visit: .init(kind: .favourites, findText: "zzzz"), date: date)
+        #expect(none.sections.isEmpty)
+        #expect(none.sentence == "0\u{00A0}favourites shown; sorted by name")
+        #expect(none.empty == nil)
+        let chopin = ListPageVisit(
+            kind: .favourites, conditions: [.init(terms: [.init(scope: .composers, name: "Frédéric Chopin")])])
+        let filtered = ListPage(index: recordingIndex, listener: listener, visit: chopin, date: date)
+        #expect(filtered.sections.map(\.id) == [.composers, .albums, .performers])
+        #expect(filtered.sections[0].lines.map(\.name) == ["Frédéric Chopin"])
+        #expect(filtered.sections[2].lines.map(\.name) == ["Maria João Pires"])
+        #expect(filtered.count == 5)
+        #expect(filtered.resultsCount == "5\u{00A0}results")
+    }
+
+    @Test func oneSectionCountLinksWhenThePageLinksIt() {
+        let one = [SectionCount(label: "1\u{00A0}Album", key: "albums")]
+        let summary = ListPageSummary.text(
+            "1\u{00A0}favourites shown: 1\u{00A0}Album; sorted by name", counts: one, canReset: false,
+            style: .init(tint: .red, contrast: .standard))
+        let links = summary.runs.compactMap { run in run.link.map { _ in String(summary[run.range].characters) } }
+        #expect(links == ["1\u{00A0}Album"])
+    }
+
     private func song(_ id: String, composer: String, work: String) -> Song {
         Song(
             id: id, title: "Movement", album: "Album \(id)", albumId: id,

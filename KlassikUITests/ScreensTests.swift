@@ -3959,6 +3959,20 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertEqual(app.buttons.matching(identifier: "favourite").count, 2)
         XCTAssertTrue(app.buttons.matching(identifier: "work").firstMatch.exists)
         snap(app, "06d-favourites")
+        // A work and its recordings share one list row, and a row menu would act on the work. The second recording
+        // line must open the menu of its own recording.
+        let lines = app.buttons.matching(identifier: "favourite")
+        let second = lines.element(boundBy: 1)
+        let name = second.label
+        second.press(forDuration: 1.2)
+        XCTAssertEqual(menuFavourite(app).label, "Unfavourite")
+        snap(app, "06d-favourite-recording-menu")
+        menuFavourite(app).tap()
+        XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists }, "The menu stays open")
+        XCTAssertTrue(eventually(timeout: 5) { lines.count == 1 }, "The menu of \(name) acted on another item")
+        XCTAssertNotEqual(lines.firstMatch.label, name)
+        let work = app.buttons.matching(identifier: "work").firstMatch
+        XCTAssertTrue((work.value as? String)?.hasPrefix("Favourite") == true, "The work lost its favourite")
         // The composer page lists the favourite work with the set fermata after its title.
         back(app)
         app.buttons["library-composers"].tap()

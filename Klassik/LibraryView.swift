@@ -443,8 +443,8 @@ struct FaceImage: View {
     }
 }
 
-/// Every composer, performer, classical album or recording of the library. The visit starts from what the link hands
-/// over; reset filters keeps sort and Today.
+/// Every composer, performer, classical album or recording of the library, or every favourite. The visit starts from
+/// what the link hands over; reset filters keeps sort and Today.
 struct ListPageView: View {
     @Environment(AppModel.self) private var model
     @State private var visit: ListPageVisit
@@ -454,27 +454,36 @@ struct ListPageView: View {
     }
 
     private var listener: ListPage.Listener {
+        let order = model.recordingOrder
         switch visit.kind {
-        case .albums: return ListPage.Listener(albums: Set(model.recordingOrder.favouriteAlbums.map(\.id)))
+        case .albums: return ListPage.Listener(albums: Set(order.favouriteAlbums.map(\.id)))
         case .recordings:
             let starred = model.library.starredSongs
             return ListPage.Listener(isFavouriteRecording: { $0.isFavourite(starred: starred) })
-        default: break
+        case .favourites:
+            let starred = model.library.starredSongs
+            return ListPage.Listener(
+                people: people(of: .composers), albums: Set(order.favouriteAlbums.map(\.id)),
+                isFavouriteRecording: { $0.isFavourite(starred: starred) }, performers: people(of: .performers),
+                works: Set(order.favouriteWorks.map(\.id)))
+        default: return ListPage.Listener(people: people(of: visit.kind))
         }
-        let performers = visit.kind == .performers
-        // Best known divides by the median of the page's own kind of person, so each page reads only its own facts.
-        return ListPage.Listener(
-            people: Dictionary(
-                ListPage.people(of: visit.kind, in: model.library.index).map {
-                    let facts =
-                        performers ? model.people.facts(ofPerformer: $0.name) : model.people.facts(ofComposer: $0.name)
-                    return (
-                        $0.name,
-                        ListPage.Listener.Person(
-                            years: facts?.years, isFavourite: model.recordingOrder.isFavourite(person: $0.name),
-                            measures: .init(sitelinks: facts?.sitelinkCount, pageViews: facts?.pageViews))
-                    )
-                }, uniquingKeysWith: { first, _ in first }))
+    }
+
+    /// Best known divides by the median of one kind of person, so each kind reads only its own facts.
+    private func people(of kind: ListPageKind) -> [String: ListPage.Listener.Person] {
+        let performers = kind == .performers
+        return Dictionary(
+            ListPage.people(of: kind, in: model.library.index).map {
+                let facts =
+                    performers ? model.people.facts(ofPerformer: $0.name) : model.people.facts(ofComposer: $0.name)
+                return (
+                    $0.name,
+                    ListPage.Listener.Person(
+                        years: facts?.years, isFavourite: model.recordingOrder.isFavourite(person: $0.name),
+                        measures: .init(sitelinks: facts?.sitelinkCount, pageViews: facts?.pageViews))
+                )
+            }, uniquingKeysWith: { first, _ in first })
     }
 
     var body: some View {
@@ -483,90 +492,6 @@ struct ListPageView: View {
                 index: model.library.index, listener: listener, visit: visit, date: .now,
                 searchFilters: model.library.searchFilters, isSyncing: model.library.isSyncing),
             visit: $visit)
-    }
-}
-
-/// The recordings that the listener marked.
-struct FavouritesView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let works = model.recordingOrder.favouriteWorks
-        let favourites = model.recordingOrder.favouriteRecordings
-        let albums = model.recordingOrder.favouriteAlbums
-        let composers = model.recordingOrder.favouriteComposers
-        let performers = model.recordingOrder.favouritePerformers
-        PageList {
-            ForEach(composers) { composer in
-                PersonPageLink(page: .composer(composer.name)) {
-                    MarkedTitle(title: composer.name, isFavourite: true).ink()
-                }
-                .personActions(composer.name)
-                .accessibilityIdentifier("favourite-composer-row")
-                .itemSeparator(
-                    first: composer.id == composers.first?.id,
-                    last: composer.id == composers.last?.id && performers.isEmpty && albums.isEmpty
-                        && works.isEmpty && favourites.isEmpty)
-            }
-            ForEach(performers) { performer in
-                PersonPageLink(page: .performer(performer.name)) {
-                    MarkedTitle(title: performer.name, isFavourite: true).ink()
-                }
-                .personActions(performer.name)
-                .accessibilityIdentifier("favourite-performer-row")
-                .itemSeparator(
-                    first: composers.isEmpty && performer.id == performers.first?.id,
-                    last: performer.id == performers.last?.id && albums.isEmpty && works.isEmpty && favourites.isEmpty)
-            }
-            ForEach(albums) { album in
-                NavigationLink(value: Page.album(album.id)) {
-                    VStack(alignment: .leading) {
-                        MarkedTitle(title: album.title, isFavourite: true).ink()
-                        Text("Album").typeStyle(.subheadline).foregroundStyle(Palette.textSecondary)
-                    }
-                }
-                .itemActions(album.item, downloads: true, favouriteAlbum: true)
-                .accessibilityIdentifier("favourite-album-row")
-                .itemSeparator(
-                    first: composers.isEmpty && performers.isEmpty && album.id == albums.first?.id,
-                    last: album.id == albums.last?.id && works.isEmpty && favourites.isEmpty)
-            }
-            ForEach(works) { work in
-                WorkRow(work: work)
-                    .itemSeparator(
-                        first: composers.isEmpty && performers.isEmpty && albums.isEmpty && work.id == works.first?.id,
-                        last: favourites.isEmpty && work.id == works.last?.id)
-            }
-            ForEach(favourites) { favourite in
-                NavigationLink(value: Page.recording(work: favourite.work.id, recording: favourite.recording.id)) {
-                    VStack(alignment: .leading) {
-                        MarkedTitle(title: favourite.work.title, isFavourite: true)
-                            .ink()
-                        Text(favourite.work.composer)
-                            .typeStyle(.subheadline)
-                            .foregroundStyle(Palette.textSecondary)
-                        RoleLines(lines: favourite.recording.principalNames, style: .subheadline)
-                            .foregroundStyle(Palette.textSecondary)
-                    }
-                }
-                .itemActions(
-                    QueueItem(work: favourite.work, recording: favourite.recording), downloads: true, favourite: true
-                )
-                .accessibilityIdentifier("favourite")
-                .itemSeparator(
-                    first: composers.isEmpty && performers.isEmpty && albums.isEmpty && works.isEmpty
-                        && favourite.id == favourites.first?.id,
-                    last: favourite.id == favourites.last?.id)
-            }
-        }
-        .overlay {
-            if favourites.isEmpty && works.isEmpty && albums.isEmpty && composers.isEmpty && performers.isEmpty {
-                ContentUnavailableView(
-                    "No Favourites", systemImage: "star",
-                    description: Text("Mark a person, work, recording or album as a favourite to see it here."))
-            }
-        }
-        .pageTitle(L("Favourites"))
     }
 }
 

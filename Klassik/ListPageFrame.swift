@@ -50,7 +50,7 @@ struct ListPageFrame: View {
             ForEach(page.sections) { section in
                 if let title = section.title {
                     CountedHeading(
-                        title, count: section.lines.count,
+                        title, count: section.headingCount,
                         fold: (
                             folded.contains(section.id),
                             {
@@ -65,7 +65,7 @@ struct ListPageFrame: View {
                     .id(section.id)
                 }
                 if !folded.contains(section.id) {
-                    PageLines(lines: section.lines, form: visit.form)
+                    lines(section)
                 }
             }
             if let empty = page.empty {
@@ -88,6 +88,20 @@ struct ListPageFrame: View {
             ListPageFilters(page: page, visit: $visit, pool: pool)
         }
         .onDisappear { showsFilters = false }
+    }
+
+    /// Favourites names its own lines, so the walk tells a favourite composer from one that only carries favourites.
+    @ViewBuilder private func lines(_ section: ListPage.Section) -> some View {
+        let form = section.form ?? visit.form
+        if page.kind == .favourites {
+            let order = model.recordingOrder
+            let index = model.library.index
+            PageLines(
+                lines: section.lines, form: form, identifier: FavouriteLine.identifier,
+                menu: { FavouriteLine.menu($0, index: index, order: order) }, row: { FavouriteLine(line: $0) })
+        } else {
+            PageLines(lines: section.lines, form: form)
+        }
     }
 
     private var summary: AttributedString {
@@ -130,6 +144,50 @@ struct ListPageFrame: View {
     private var pool: Search.Pool { model.library.searchFilters.pool(rows: page.findRows) }
 }
 
+/// The actions of a Favourites line. A work and its recordings share one list row, so each takes its own menu and
+/// the work keeps the swipes.
+private struct FavouriteLine: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let line: PageLine
+
+    static func identifier(_ line: PageLine) -> String {
+        switch line.destination {
+        case .composer: line.isFavourite ? "favourite-composer-row" : "composer"
+        case .performer: "favourite-performer-row"
+        case .album: "favourite-album-row"
+        case .recording: "favourite"
+        default: line.destination.identifier
+        }
+    }
+
+    @MainActor static func menu(_ line: PageLine, index: WorkIndex, order: RecordingOrder) -> LinkMenu? {
+        switch line.destination {
+        case .work(let id):
+            return ItemMenu.work(index.work(id), order: order).map(LinkMenu.item)
+        case .recording(let workID, let recordingID):
+            guard let work = index.work(workID), let recording = work.recordings.first(where: { $0.id == recordingID })
+            else { return nil }
+            return .item(
+                ItemMenu(item: QueueItem(work: work, recording: recording), downloads: true, favourite: true))
+        default:
+            return nil
+        }
+    }
+
+    @ViewBuilder func body(content: Content) -> some View {
+        let index = model.library.index
+        switch line.destination {
+        case .album(let id):
+            content.itemActions(
+                index.albums.first { $0.id == id }?.item, downloads: true, favouriteAlbum: true)
+        case .work(let id):
+            content.itemActions(ItemMenu.work(index.work(id), order: model.recordingOrder), contextMenu: false)
+        default:
+            content
+        }
+    }
+}
+
 /// The sentence under the find row. With conditions it ends with the link "reset filters".
 enum ListPageSummary {
     static let reset = URL(string: "klassik-list:reset")
@@ -137,7 +195,7 @@ enum ListPageSummary {
     static func text(
         _ sentence: String, counts: [SectionCount] = [], canReset: Bool, style: LinkStyle
     ) -> AttributedString {
-        var text = SectionSentence.linked(sentence, counts: counts, style: style)
+        var text = SectionSentence.link(sentence, counts: counts, style: style)
         if canReset {
             text += AttributedString("; ") + style.link(AttributedString(L("reset filters")), to: reset)
         }

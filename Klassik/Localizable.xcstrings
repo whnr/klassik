@@ -161,6 +161,86 @@
         }
       }
     },
+    "%lld Works": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Work"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Works"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Werk"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Werke"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld favourites shown": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld favourite shown"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld favourites shown"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Favorit angezeigt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Favoriten angezeigt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld of %@ match": {
       "localizations": {
         "de": {
@@ -1891,16 +1971,6 @@
         }
       }
     },
-    "Mark a person, work, recording or album as a favourite to see it here.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Markiere eine Person, ein Werk, eine Aufnahme oder ein Album als Favorit, um es hier zu sehen."
-          }
-        }
-      }
-    },
     "Mini player": {
       "localizations": {
         "de": {
@@ -2107,16 +2177,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Komponisten"
-          }
-        }
-      }
-    },
-    "No Favourites": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine Favoriten"
           }
         }
       }

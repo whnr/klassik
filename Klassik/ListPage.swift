@@ -116,13 +116,24 @@ struct ListPage {
         var albums: Set<String> = []
         /// Asked once for each recording line in the page's one pass, so no list of favourites walks the index first.
         var isFavouriteRecording: (WorkIndex.Recording) -> Bool = { _ in false }
+        /// Favourites holds composers and performers apart: one name can be both, and Best known compares each
+        /// kind of person only with its own kind.
+        var performers: [String: Person] = [:]
+        /// The IDs of the favourite works.
+        var works: Set<String> = []
     }
 
     struct Section: Identifiable {
-        enum ID: String, Hashable { case today, all }
+        enum ID: String, Hashable { case today, all, composers, albums, performers }
         var id: ID
         var title: String?
         var lines: [PageLine]
+        /// The form of a section that keeps its own, whatever the page's form is.
+        var form: ListPageForm?
+        /// The count of the heading where it is not the number of lines.
+        var shownCount: Int?
+
+        var headingCount: Int { shownCount ?? lines.count }
 
         /// "9 Today": the count the sentence links to the section.
         var countLabel: String {
@@ -154,13 +165,15 @@ struct ListPage {
     /// The recording IDs of each item that find keeps, before conditions. The filter sheet counts these rows, so its
     /// counts equal the page's.
     var findRows: [[String]] = []
-    var count: Int { sections.reduce(0) { $0 + $1.lines.count } }
+    /// The items that the page shows. A Favourites group counts its works and recordings too.
+    var count = 0
     /// The sheet names what the page lists, as list.js resultsCount does.
     var noun: String {
         switch kind {
         case .performers: "performer"
         case .albums: "Album"
         case .recordings: "Recording"
+        case .favourites: "result"
         default: "composer"
         }
     }
@@ -193,12 +206,13 @@ struct ListPage {
         index: WorkIndex, listener: Listener, visit: ListPageVisit, date: Date,
         searchFilters: SearchFilters? = nil, isSyncing: Bool = false
     ) {
-        kind = [.performers, .albums, .recordings].contains(visit.kind) ? visit.kind : .composers
+        kind = [.performers, .albums, .recordings, .favourites].contains(visit.kind) ? visit.kind : .composers
         title =
             switch kind {
             case .performers: L("Performers")
             case .albums: L("Albums")
             case .recordings: L("Recordings")
+            case .favourites: L("Favourites")
             default: L("Composers")
             }
         forms = kind.forms
@@ -224,7 +238,12 @@ struct ListPage {
         }
         let lines: [PageLine]
         let isLibraryEmpty: Bool
+        var favourites: Favourites?
         switch kind {
+        case .favourites:
+            favourites = Favourites(index: index, listener: listener, sort: sort, kept: kept)
+            lines = []
+            isLibraryEmpty = false
         case .albums:
             let albums = index.albums.filter { album in
                 kept(name: album.title, recordings: album.recordingIDs) {
@@ -257,30 +276,44 @@ struct ListPage {
             isLibraryEmpty = everyone.isEmpty
         }
         self.findRows = findRows
-        // Only a random people row hands its people to a page.
-        let todayNames = [.composers, .performers].contains(kind) ? visit.today : []
-        var seen = Set<String>()
-        let today = todayNames.compactMap { name in
-            seen.insert(name).inserted ? lines.first { $0.name == name } : nil
-        }
-        let rest = lines.filter { !seen.contains($0.name) }
-        sections = []
-        if !today.isEmpty { sections.append(Section(id: .today, title: "Today", lines: today)) }
-        if !rest.isEmpty { sections.append(Section(id: .all, title: "All others", lines: rest)) }
-        if sections.count == 1 { sections[0].title = nil }
-        sectionCounts =
-            sections.count > 1 ? sections.map { SectionCount(label: $0.countLabel, key: $0.id.rawValue) } : []
-        // An empty library says nothing while its first sync can still fill it.
-        if lines.isEmpty { empty = !isLibraryEmpty ? .matches : isSyncing ? nil : .library }
-        let count =
-            switch kind {
-            case .performers: L("\(lines.count) Performers")
-            case .albums: L("\(lines.count) Albums")
-            case .recordings: L("\(lines.count) Recordings")
-            default: L("\(lines.count) Composers")
+        if let favourites {
+            sections = favourites.sections
+            sectionCounts = favourites.counts.compactMap { count in
+                count.section.map { SectionCount(label: count.label, key: $0.rawValue) }
             }
-        sentence = Self.sentence(
-            count: count.replacing(" ", with: "\u{00A0}") + SectionSentence.list(sectionCounts), kind: kind, sort: sort)
+            self.count = favourites.count
+            let shown = L("\(favourites.count) favourites shown").replacing(" ", with: "\u{00A0}", maxReplacements: 1)
+            let named = favourites.counts.map(\.label)
+            sentence = Self.sentence(
+                count: shown + (named.isEmpty ? "" : ": " + named.joined(separator: ", ")), kind: kind, sort: sort)
+        } else {
+            // Only a random people row hands its people to a page.
+            let todayNames = [.composers, .performers].contains(kind) ? visit.today : []
+            var seen = Set<String>()
+            let today = todayNames.compactMap { name in
+                seen.insert(name).inserted ? lines.first { $0.name == name } : nil
+            }
+            let rest = lines.filter { !seen.contains($0.name) }
+            sections = []
+            if !today.isEmpty { sections.append(Section(id: .today, title: "Today", lines: today)) }
+            if !rest.isEmpty { sections.append(Section(id: .all, title: "All others", lines: rest)) }
+            if sections.count == 1 { sections[0].title = nil }
+            sectionCounts =
+                sections.count > 1 ? sections.map { SectionCount(label: $0.countLabel, key: $0.id.rawValue) } : []
+            self.count = lines.count
+            // An empty library says nothing while its first sync can still fill it.
+            if lines.isEmpty { empty = !isLibraryEmpty ? .matches : isSyncing ? nil : .library }
+            let count =
+                switch kind {
+                case .performers: L("\(lines.count) Performers")
+                case .albums: L("\(lines.count) Albums")
+                case .recordings: L("\(lines.count) Recordings")
+                default: L("\(lines.count) Composers")
+                }
+            sentence = Self.sentence(
+                count: count.replacing(" ", with: "\u{00A0}") + SectionSentence.list(sectionCounts), kind: kind,
+                sort: sort)
+        }
         if !visit.conditions.isEmpty {
             // list.js conditionsLine: a kind names itself again only where it changes within a condition.
             let conditions = visit.conditions.map { condition in
@@ -313,7 +346,7 @@ struct ListPage {
     }
 
     /// Every sort is one flat list. Best known and Last heard put people without a value last, by sort name.
-    private static func people(
+    fileprivate static func people(
         _ people: [Person], by sort: ListPageSort, in index: WorkIndex, listener: Listener
     ) -> [Person] {
         let songs = index.composers.flatMap(\.works).flatMap(\.recordings).flatMap(\.songs)
@@ -349,7 +382,7 @@ struct ListPage {
 
     /// Every sort is one flat list. Newest added, Year and Last heard put the newest first; an album without the date
     /// of its sort follows the dated ones, A to Z, as list.js mediaOrder does.
-    private static func albums(_ albums: [WorkIndex.Album], by sort: ListPageSort) -> [WorkIndex.Album] {
+    fileprivate static func albums(_ albums: [WorkIndex.Album], by sort: ListPageSort) -> [WorkIndex.Album] {
         /// The newer of two values decides; nil when neither has one or both are equal.
         func newer<Value: Comparable>(_ a: Value?, _ b: Value?) -> Bool? {
             switch (a, b) {
@@ -389,6 +422,110 @@ struct ListPage {
             let order = $0.item.work.title.localizedStandardCompare($1.item.work.title)
             return order == .orderedSame ? $0.item.recording.id < $1.item.recording.id : order == .orderedAscending
         }.map(\.item)
+    }
+}
+
+extension ListPage {
+    /// The Favourites page as list.js renderFavorites draws it. Each favourite is an item that find and conditions keep
+    /// on its own. A composer group holds the favourite works and the works of favourite recordings, so a composer who
+    /// only carries them heads a group too. Best known sorts the people; works and albums stay A to Z.
+    fileprivate struct Favourites {
+        struct Count {
+            var label: String
+            /// The section that a tap on the count opens. Works and recordings stand in the composer groups.
+            var section: Section.ID?
+        }
+
+        var sections: [Section] = []
+        /// Only the kinds with results, in the page's order.
+        var counts: [Count] = []
+        var count = 0
+
+        init(
+            index: WorkIndex, listener: Listener, sort: ListPageSort,
+            kept: (_ name: String, _ recordings: [String], _ line: () -> PageLine) -> Bool
+        ) {
+            let performerListener = Listener(people: listener.performers)
+            let composers = ListPage.people(of: .composers, in: index).filter { person in
+                listener.people[person.name]?.isFavourite == true
+                    && kept(person.name, person.recordings.map(\.id)) { person.line(listener) }
+            }
+            var works = Set<String>()
+            var recordings: [String: [WorkIndex.Recording]] = [:]
+            for work in index.composers.flatMap(\.works) {
+                if listener.works.contains(work.id),
+                    kept(work.title, work.recordings.map(\.id), { PageLine.work(work) })
+                {
+                    works.insert(work.id)
+                }
+                for recording in work.recordings where listener.isFavouriteRecording(recording) {
+                    if kept(work.title, [recording.id], { PageLine.recording(recording, work: work) }) {
+                        recordings[work.id, default: []].append(recording)
+                    }
+                }
+            }
+            let albums = index.albums.filter { album in
+                listener.albums.contains(album.id) && kept(album.title, album.recordingIDs) { PageLine.album(album) }
+            }
+            let performers = ListPage.people(of: .performers, in: index).filter { person in
+                listener.performers[person.name]?.isFavourite == true
+                    && kept(person.name, person.recordings.map(\.id)) { person.line(performerListener) }
+            }
+
+            let favourite = Set(composers.map(\.name))
+            let carriers = ListPage.people(of: .composers, in: index).filter { person in
+                !favourite.contains(person.name)
+                    && index.composer(named: person.name)?.works.contains {
+                        works.contains($0.id) || recordings[$0.id] != nil
+                    } == true
+            }
+            let heads =
+                ListPage.people(composers, by: sort, in: index, listener: listener)
+                + ListPage.people(carriers, by: sort, in: index, listener: listener)
+            let groups = heads.compactMap { person -> PageLine? in
+                guard let composer = index.composer(named: person.name) else { return nil }
+                var head = PageLine.composer(composer, listener: listener)
+                head.isFavourite = favourite.contains(person.name)
+                head.children = composer.works
+                    .filter { works.contains($0.id) || recordings[$0.id] != nil }
+                    .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+                    .map {
+                        PageLine.member($0, isFavourite: works.contains($0.id), recordings: recordings[$0.id] ?? [])
+                    }
+                return head
+            }
+            if !groups.isEmpty {
+                sections.append(
+                    Section(
+                        id: .composers, title: "Composers", lines: groups, form: .grouped, shownCount: composers.count))
+            }
+            if !albums.isEmpty {
+                sections.append(
+                    Section(
+                        id: .albums, title: "Albums",
+                        lines: ListPage.albums(albums, by: .az).map { PageLine.album($0, isFavourite: true) },
+                        form: .rich))
+            }
+            if !performers.isEmpty {
+                sections.append(
+                    Section(
+                        id: .performers, title: "Performers",
+                        lines: ListPage.people(performers, by: sort, in: index, listener: performerListener)
+                            .map { $0.line(performerListener) }, form: .rich))
+            }
+            let recordingCount = recordings.values.reduce(0) { $0 + $1.count }
+            let named: [(Int, String, Section.ID?)] = [
+                (composers.count, L("\(composers.count) Composers"), .composers),
+                (works.count, L("\(works.count) Works"), nil),
+                (recordingCount, L("\(recordingCount) Recordings"), nil),
+                (albums.count, L("\(albums.count) Albums"), .albums),
+                (performers.count, L("\(performers.count) Performers"), .performers),
+            ]
+            counts = named.filter { $0.0 > 0 }.map {
+                Count(label: $0.1.replacing(" ", with: "\u{00A0}", maxReplacements: 1), section: $0.2)
+            }
+            count = named.reduce(0) { $0 + $1.0 }
+        }
     }
 }
 

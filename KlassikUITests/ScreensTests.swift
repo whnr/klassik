@@ -2516,43 +2516,28 @@ final class PlaybackScreens: ScreensTestCase {
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0)).withOffset(CGVector(dx: 0, dy: -8))
     }
 
-    /// Moves the rows away from the follow position, so that the quiet-spell return is observable, and waits until
-    /// that return brings the playing row back and stands still. A tap after it cannot meet the return mid-move.
-    /// The rows move up first. A drag down that starts at the top of the page closes the player by design, and the
-    /// follow position can leave the page at its top. Only a page at its end, where rows cannot move up, gets one
-    /// drag down; that page is not at its top.
+    /// Touches the rows once and waits until the quiet-spell return that follows is over and the bar stands still.
+    /// A tap after it cannot meet the return mid-move. The touch is a drag up: a drag down that starts at the top of
+    /// the page closes the player by design. The touch fixes when the spell starts, so the wait is the spell
+    /// (QuietSpell.length, 8 s), one follow tick of 1 s, and the glide. testPlayerFollowsAfterQuietSpell proves the
+    /// follow itself.
     @MainActor
     func awaitQuietSpellReturn(
         _ app: XCUIApplication, bar position: XCUIElement, file: StaticString = #filePath, line: UInt = #line
     ) -> Bool {
         let movement = app.descendants(matching: .any)["player-overlay"].firstMatch
             .descendants(matching: .any)["movement"].firstMatch
-        let followY = position.frame.midY
-        let step = 0.1 * app.frame.height
-        func drag(_ dy: CGFloat) {
-            let from = rowTopInset(of: movement)
-            from.press(
-                forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow,
-                thenHoldForDuration: 0.2)
-        }
-        // A drag that the recognizer misses at its start is lost, so a lost drag repeats once.
-        for _ in 0..<2 where abs(position.frame.midY - followY) < 40 { drag(-step) }
-        if abs(position.frame.midY - followY) < 40 { drag(step) }
+        let from = rowTopInset(of: movement)
+        from.press(
+            forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -0.1 * app.frame.height)),
+            withVelocity: .slow, thenHoldForDuration: 0.2)
+        // The spell starts when the rows stand still after the touch.
         guard waitUntilStill(position) else {
-            XCTFail("The position bar did not settle after scrolling away: \(position.frame)", file: file, line: line)
+            XCTFail("The position bar did not settle after the touch: \(position.frame)", file: file, line: line)
             return false
         }
-        let displacedY = position.frame.midY
-        // The return moves the bar back toward the follow position, up or down.
-        let back: CGFloat = followY < displacedY ? -1 : 1
-        guard
-            eventually(timeout: 15, { position.exists && (position.frame.midY - displacedY) * back > 40 })
-        else {
-            XCTFail(
-                "The player did not return after its quiet spell: bar at \(position.frame), was \(displacedY)",
-                file: file, line: line)
-            return false
-        }
+        let returnOver = Date().addingTimeInterval(10.5)
+        _ = eventually(timeout: 12) { Date() >= returnOver }
         guard waitUntilStill(position) else {
             XCTFail(
                 "The position bar did not settle after its quiet-spell return: \(position.frame)", file: file,
@@ -3463,6 +3448,8 @@ final class PlaybackScreens: ScreensTestCase {
         let overlay = app.descendants(matching: .any)["player-overlay"].firstMatch
         let soloist = overlay.links["Daniel Keys"].firstMatch
         XCTAssertTrue(reveal(soloist, in: app).exists, "The soloist in the playing row is no link")
+        // The Next tap starts a quiet spell. A link tap that meets its return scroll is lost.
+        guard awaitQuietSpellReturn(app, bar: overlay.sliders["position"].firstMatch) else { return }
         snap(app, "05l-playing-row-links")
         soloist.tap()
         expectPlayerClosed(app)

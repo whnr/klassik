@@ -1,7 +1,7 @@
 {
-  "sha": "ec45816fb8439e703add1a9364ff2ce0a80223bb",
+  "sha": "0e728a40e86313cf1d2c617ecc12d02c297f9532",
   "branch": "claude-sz-ps5f.10-41b70b4fef1849a48221aebd3365c5f2",
   "path": "claude-sz-ps5f.10-41b70b4fef1849a48221aebd3365c5f2",
-  "subject": "Build Favourites as a grouped list page",
-  "ts": 1797335991
+  "subject": "Read favourite marks through closures in tests",
+  "ts": 1797337290
 }

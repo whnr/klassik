@@ -806,9 +806,9 @@ struct ListPageTests {
         #expect(heads[1].children.map(\.name) == ["Cello Suite No. 1"])
         #expect(heads[2].children.map { $0.children.map(\.name) } == [["Claudio Abbado"]])
         #expect(page.sections[1].lines.map(\.name) == ["Ballades"])
-        #expect(page.sections[1].lines.allSatisfy(\.isFavourite))
+        #expect(page.sections[1].lines.allSatisfy { $0.isFavourite })
         #expect(page.sections[2].lines.map(\.name) == ["Claudio Abbado", "Maria João Pires"])
-        #expect(page.sections[2].lines.allSatisfy(\.isFavourite))
+        #expect(page.sections[2].lines.allSatisfy { $0.isFavourite })
         #expect(page.count == 8)
         #expect(
             page.sentence

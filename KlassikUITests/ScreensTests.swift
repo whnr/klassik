@@ -2156,6 +2156,57 @@ final class BrowseScreens: ScreensTestCase {
 /// A recording, the player, the queue and the downloads.
 final class PlaybackScreens: ScreensTestCase {
     @MainActor
+    func testWholeCoverOnRecordingAndPlayer() throws {
+        let app = try launchAndConnect()
+        openRecording(app)
+        let cover = app.buttons["hero-cover"].firstMatch
+        XCTAssertTrue(cover.waitUntilExists(timeout: 15))
+        cover.tap()
+        let whole = app.descendants(matching: .any)["whole-picture"].firstMatch
+        XCTAssertTrue(whole.waitUntilExists(timeout: 5))
+        let image = app.images["Cover"].firstMatch
+        XCTAssertTrue(image.exists)
+        XCTAssertEqual(image.frame.width, app.frame.width, accuracy: 1)
+        snap(app, "05u-recording-whole-cover")
+        app.buttons["whole-picture-close"].tap()
+        XCTAssertTrue(whole.waitUntilGone(timeout: 5))
+        XCTAssertTrue(cover.isHittable)
+
+        playPaused(app)
+        openPlayer(app)
+        let player = app.descendants(matching: .any)["player-overlay"].firstMatch
+        app.buttons["mini-player-pause"].tap()
+        XCTAssertEqual(app.buttons["mini-player-pause"].label, "Pause")
+        player.buttons["hero-cover"].firstMatch.tap()
+        XCTAssertTrue(whole.waitUntilExists(timeout: 5))
+        snap(app, "05v-player-whole-cover")
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        XCTAssertTrue(whole.waitUntilGone(timeout: 5))
+        XCTAssertTrue(app.buttons["player-handle"].isHittable)
+        XCTAssertEqual(app.buttons["mini-player-pause"].label, "Pause")
+    }
+
+    @MainActor
+    func testWholeCoverOnAlbum() throws {
+        let app = try launchAndConnect()
+        openClassicalAlbums(app)
+        let album = app.buttons.matching(identifier: "album")
+            .matching(NSPredicate(format: "label CONTAINS %@", "Mendelssohn: Violin Concerto")).firstMatch
+        XCTAssertTrue(reveal(album, in: app).isHittable)
+        album.tap()
+        let cover = app.buttons["hero-cover"].firstMatch
+        XCTAssertTrue(cover.waitUntilExists(timeout: 15))
+        cover.tap()
+        let whole = app.descendants(matching: .any)["whole-picture"].firstMatch
+        XCTAssertTrue(whole.waitUntilExists(timeout: 5))
+        snap(app, "05w-album-whole-cover")
+        app.buttons["whole-picture-close"].tap()
+        XCTAssertTrue(whole.waitUntilGone(timeout: 5))
+        XCTAssertTrue(app.buttons["play-recording"].isHittable)
+    }
+
+    @MainActor
     private func seekPopup(_ side: String, _ share: String, dark: Bool = false) throws -> XCUIApplication {
         let arguments = ["-\(timelineSideKey)", side, "-pinScrub", share] + (dark ? ["-darkRoom"] : [])
         let app = try launchAndConnect(arguments: arguments)
@@ -2465,8 +2516,11 @@ final class PlaybackScreens: ScreensTestCase {
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0)).withOffset(CGVector(dx: 0, dy: -8))
     }
 
-    /// Moves the rows away from the follow position, so that the quiet-spell return is observable, and waits until
-    /// that return brings the playing row back and stands still. A tap after it cannot meet the return mid-move.
+    /// Touches the rows once and waits until the quiet-spell return that follows is over and the bar stands still.
+    /// A tap after it cannot meet the return mid-move. The touch is a drag up: a drag down that starts at the top of
+    /// the page closes the player by design. The touch fixes when the spell starts, so the wait is the spell
+    /// (QuietSpell.length, 8 s), one follow tick of 1 s, and the glide. testPlayerFollowsAfterQuietSpell proves the
+    /// follow itself.
     @MainActor
     func awaitQuietSpellReturn(
         _ app: XCUIApplication, bar position: XCUIElement, file: StaticString = #filePath, line: UInt = #line
@@ -2474,19 +2528,16 @@ final class PlaybackScreens: ScreensTestCase {
         let movement = app.descendants(matching: .any)["player-overlay"].firstMatch
             .descendants(matching: .any)["movement"].firstMatch
         let from = rowTopInset(of: movement)
-        let to = from.withOffset(CGVector(dx: 0, dy: 0.1 * app.frame.height))
-        for _ in 0..<2 { from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2) }
+        from.press(
+            forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -0.1 * app.frame.height)),
+            withVelocity: .slow, thenHoldForDuration: 0.2)
+        // The spell starts when the rows stand still after the touch.
         guard waitUntilStill(position) else {
-            XCTFail("The position bar did not settle after scrolling away: \(position.frame)", file: file, line: line)
+            XCTFail("The position bar did not settle after the touch: \(position.frame)", file: file, line: line)
             return false
         }
-        let displacedY = position.frame.midY
-        guard eventually(timeout: 15, { position.exists && position.frame.midY < displacedY - 40 }) else {
-            XCTFail(
-                "The player did not return after its quiet spell: bar at \(position.frame), was \(displacedY)",
-                file: file, line: line)
-            return false
-        }
+        let returnOver = Date().addingTimeInterval(10.5)
+        _ = eventually(timeout: 12) { Date() >= returnOver }
         guard waitUntilStill(position) else {
             XCTFail(
                 "The position bar did not settle after its quiet-spell return: \(position.frame)", file: file,
@@ -3397,6 +3448,8 @@ final class PlaybackScreens: ScreensTestCase {
         let overlay = app.descendants(matching: .any)["player-overlay"].firstMatch
         let soloist = overlay.links["Daniel Keys"].firstMatch
         XCTAssertTrue(reveal(soloist, in: app).exists, "The soloist in the playing row is no link")
+        // The Next tap starts a quiet spell. A link tap that meets its return scroll is lost.
+        guard awaitQuietSpellReturn(app, bar: overlay.sliders["position"].firstMatch) else { return }
         snap(app, "05l-playing-row-links")
         soloist.tap()
         expectPlayerClosed(app)

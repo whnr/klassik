@@ -258,6 +258,24 @@ def main(out, minimum_seconds=0):
     for album, album_artist, genre, recorded, released, tracks in ALBUMS + [JAZZ]:
         folder = out / album_artist.split("; ")[0] / album
         folder.mkdir(parents=True, exist_ok=True)
+        # Generated, rectangular art checks the square crop without copying anyone's library.
+        if album == "Mendelssohn: Violin Concerto":
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=c=0x5D1A2E:s=960x720,drawbox=x=0:y=0:w=320:h=720:color=0xB28F50:t=fill",
+                    "-frames:v",
+                    "1",
+                    str(folder / "cover.jpg"),
+                ],
+                check=True,
+            )
         for number, track in enumerate(tracks, 1):
             path = folder / f"{number:02d} {track[2] or track[1]}.mp3".replace("/", "-")
             seconds = max(track[7] or 0, minimum_seconds)

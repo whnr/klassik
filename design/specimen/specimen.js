@@ -772,6 +772,24 @@ const K = (() => {
     });
   }
 
+  // The tabs of a person page and a work page. ?tab=<label> opens a tab; update() marks the chosen one.
+  function tabParam(tabs) {
+    return tabs.find((t) => t.toLowerCase() === (params.get("tab") || "").toLowerCase()) || tabs[0];
+  }
+  function segmented(tabs, chosen, pick) {
+    const seg = el(
+      "div",
+      { class: "segmented t-subheadline", role: "tablist" },
+      ...tabs.map((t) => el("button", { role: "tab", onclick: () => pick(t) }, t)),
+    );
+    seg.update = () =>
+      seg.querySelectorAll("button").forEach((b) => {
+        b.classList.toggle("on", b.textContent === chosen());
+        b.setAttribute("aria-selected", String(b.textContent === chosen()));
+      });
+    seg.update();
+    return seg;
+  }
   // Search and list pages use the same counted, collapsible result section.
   function resultSection(title, n, rows, inset = null, { folded = false, onFold = () => {} } = {}) {
     const list = el("div", { class: "list", hidden: folded, style: inset ? "--sep-inset: " + inset : null }, ...rows);
@@ -1539,12 +1557,15 @@ const K = (() => {
   async function start(render) {
     applyLook();
     const variants = await loadVariant();
-    const [data, chronology, people, library] = await Promise.all(
-      ["specimen", "chronology", "people", "library"].map((n) => fetch(`data/${n}.json`).then((r) => r.json())),
+    const [data, chronology, people, library, works] = await Promise.all(
+      ["specimen", "chronology", "people", "library", "works"].map((n) =>
+        fetch(`data/${n}.json`).then((r) => r.json()),
+      ),
     );
     addContributors(data, library.contributors);
     build(data, chronology);
     M.people = people.people;
+    M.about = works.works;
     M.matches = library.matches || {};
     startPlayback();
     if (embedded) document.head.append(el("base", { target: "_top" }));
@@ -1708,6 +1729,8 @@ const K = (() => {
     viewPicture,
     surname,
     resultSection,
+    segmented,
+    tabParam,
     sectionLinks,
     M,
     P,

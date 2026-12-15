@@ -317,6 +317,12 @@ struct PersonFactsService: Sendable {
         return try await matches(search: "\"\(phrase)\" haswbstatement:P106=\(Self.composerOccupation)")
     }
 
+    /// Manual choices must include namesakes outside the automatically selected occupation.
+    func people(named name: String) async throws -> [PersonMatch] {
+        guard let phrase = Self.phrase(name) else { return [] }
+        return try await matches(search: "\"\(phrase)\"")
+    }
+
     /// The Wikidata item of a performer. The search runs first for items that hold a MusicBrainz artist ID
     /// (P434), then without that filter. The first search takes its first hit. The second takes a hit
     /// only when its name is the tag's name, because an unfiltered hit can be anything. Nil: no item.

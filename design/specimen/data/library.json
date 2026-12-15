@@ -264,5 +264,14 @@
       "role": "conductor",
       "song": "5ZNkDNxDVcU02FIFtr8Uva"
     }
-  ]
+  ],
+  "matches": {
+    "Kurt Bauer": [
+      { "wikidata": "Q41505931", "description": "zoologist" },
+      { "wikidata": "Q112080330", "description": "conductor, organist" },
+      { "wikidata": "Q100746593", "description": "college basketball player (1986–1987) Connecticut" },
+      { "wikidata": "Q100746596", "description": "college basketball player (1978–1978) Mississippi" },
+      { "wikidata": "Q106870224", "description": "prisoner of a Nazi regime" }
+    ]
+  }
 }

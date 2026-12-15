@@ -103,6 +103,13 @@ struct EarlyPlaybackMeasurementTests {
 
     static func seconds(_ duration: Duration) -> Double { duration / .seconds(1) }
 
+    /// Where the start of the sound can be read, in frames after the first audible sample. The fade-in scales the
+    /// first sound, and a scaled window of the glide matches a later period of it better than its own. So the start
+    /// is read one window after the fade-in ends.
+    @MainActor static func settled(_ engine: GaplessEngine) -> Int {
+        Int((engine.fadeOptions.inSeconds * GaplessTests.sampleRate).rounded()) + 2048
+    }
+
     // MARK: Throughput ratios
 
     /// ADR 0060 runs ratios 4, 2, 1, 0.75 and 0.5 with latency and jitter. Each run reports the chosen target, the
@@ -260,7 +267,8 @@ struct EarlyPlaybackMeasurementTests {
         let rendered = tap.samples
         let first = try #require(rendered.firstIndex { abs($0) > 0.01 })
         let skip = Int(seconds * GaplessTests.sampleRate)
-        let seek = GaplessTests.alignment(rendered, at: first + 2048, referenceAt: skip + 2048)
+        let settled = Self.settled(engine)
+        let seek = GaplessTests.alignment(rendered, at: first + settled, referenceAt: skip + settled)
         let join = GaplessTests.movementSamples[0]
         let shift = GaplessTests.alignment(
             rendered, at: first + seek + (join - skip) + 256, referenceAt: join + 256)
@@ -319,7 +327,8 @@ struct EarlyPlaybackMeasurementTests {
         #expect(player.queueEnded)
         let rendered = tap.samples
         let first = try #require(rendered.firstIndex { abs($0) > 0.01 })
-        let start = first + GaplessTests.alignment(rendered, at: first + 2048, referenceAt: 2048)
+        let settled = Self.settled(engine)
+        let start = first + GaplessTests.alignment(rendered, at: first + settled, referenceAt: settled)
         let join = GaplessTests.movementSamples[0] + GaplessTests.movementSamples[1]
         let shift = GaplessTests.alignment(rendered, at: start + join + 22_050, referenceAt: join + 22_050)
         func level(_ frames: Range<Int>) -> Double {

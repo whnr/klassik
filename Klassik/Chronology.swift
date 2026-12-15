@@ -78,6 +78,12 @@ struct Chronology: Sendable {
         }
 
         var dated: [Work] { works.filter { $0.year != nil } }
+
+        /// The dated works in drawing order: favourites last, so that they lie over the other dots of their year.
+        func dots(favourite: (WorkIndex.Work) -> Bool) -> [Work] {
+            let dated = self.dated
+            return dated.filter { !favourite($0.work) } + dated.filter { favourite($0.work) }
+        }
         var undated: [Work] { works.filter { $0.year == nil } }
     }
 
@@ -312,6 +318,16 @@ final class ChronologyPlace {
         }
         let position = chronology.opening(playing: fresh, left: left)
         if position != left { keep(position) }
+        return position
+    }
+
+    /// A second tap on the tab: the composer of what plays, also after the listener moved on, else the composer
+    /// last shown, also from the overview.
+    func returnToCurrent(_ chronology: Chronology, playing: WorkIndex.Work?) -> Chronology.Position {
+        if let name = playing?.composer, chronology.composer(named: name) != nil { openedOn = playing?.id }
+        let shown = left.map { Chronology.Position(level: .composer, composer: $0.composer) }
+        let position = chronology.opening(playing: playing, left: shown ?? left)
+        keep(position)
         return position
     }
 

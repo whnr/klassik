@@ -254,6 +254,34 @@ struct ChronologyTests {
         #expect(again.open(Self.chronology, playing: fifth).composer == "Felix Mendelssohn")
     }
 
+    /// A second tap on the tab returns to the current composer: the one of what plays, also after the listener
+    /// moved on, else the composer last shown, also from the overview.
+    @Test func placeReturnsToTheCurrentComposer() throws {
+        let suite = "chronology-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let place = ChronologyPlace(defaults: defaults)
+        let fifth = Self.work("Symphony No. 5")
+        let beethoven = Chronology.Position(level: .composer, composer: "Ludwig van Beethoven")
+        #expect(place.open(Self.chronology, playing: fifth) == beethoven)
+        place.keep(.init(level: .composer, composer: "Frédéric Chopin"))
+        #expect(place.returnToCurrent(Self.chronology, playing: fifth) == beethoven)
+        #expect(place.left == beethoven)
+        place.keep(.init(level: .overview, composer: "Frédéric Chopin"))
+        #expect(place.returnToCurrent(Self.chronology, playing: fifth) == beethoven)
+        // Nothing plays, or its composer has no life dates: the composer last shown.
+        let chopin = Chronology.Position(level: .composer, composer: "Frédéric Chopin")
+        place.keep(.init(level: .overview, composer: "Frédéric Chopin"))
+        #expect(place.returnToCurrent(Self.chronology, playing: nil) == chopin)
+        place.keep(.init(level: .overview, composer: "Frédéric Chopin"))
+        #expect(place.returnToCurrent(Self.chronology, playing: Self.work("Kyrie")) == chopin)
+        // No composer shown yet, or one that left the chart: the overview.
+        place.clear()
+        #expect(place.returnToCurrent(Self.chronology, playing: nil).level == .overview)
+        place.keep(.init(level: .composer, composer: "Anonymous Fixture"))
+        #expect(place.returnToCurrent(Self.chronology, playing: nil).level == .overview)
+    }
+
     @Test func playingComposerOpensWhenPendingPersonFactsArrive() throws {
         let suite = "chronology-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -325,6 +353,41 @@ struct ChronologyTests {
         #expect(layer("Brahms", picked: "Brahms") > layer("Bach", picked: "Brahms"))
         #expect(layer("Chopin", picked: "Brahms") > layer("Brahms", picked: "Brahms"))
         #expect(layer("Chopin", picked: "Chopin") > layer("Bach", picked: "Chopin"))
+    }
+
+    @Test func aFavouriteDotTakesTheFavouriteAccentAtEverySize() {
+        let cases = [
+            ChronologyInk(composer: "Brahms", playing: "Chopin", picked: nil, selected: "Bach"),
+            ChronologyInk(composer: "Bach", playing: "Chopin", picked: nil, selected: "Bach"),
+            ChronologyInk(composer: "Brahms", playing: "Chopin", picked: "Brahms", selected: "Bach"),
+            ChronologyInk(composer: "Chopin", playing: "Chopin", picked: nil, selected: "Bach"),
+        ]
+        for ink in cases {
+            let favourite = ink.dot(favourite: true)
+            #expect(favourite.colour == .favourite)
+            #expect(favourite.width == ink.dot.width)
+            #expect(favourite.ring == ink.dot.ring)
+            #expect(ink.dot(favourite: false) == ink.dot)
+        }
+    }
+
+    @Test func aFavouriteDotLiesWithThePlayingMarks() {
+        let quiet = ChronologyInk(composer: "Brahms", playing: "Chopin", picked: nil, selected: "Bach")
+        #expect(quiet.dotLayer(favourite: true) == ChronologyInk.top)
+        #expect(quiet.dotLayer(favourite: false) == quiet.layer)
+        let picked = ChronologyInk(composer: "Brahms", playing: "Chopin", picked: "Brahms", selected: "Bach")
+        #expect(picked.dotLayer(favourite: true) > picked.layer)
+    }
+
+    @Test func favouriteDotsComeLastSoTheyLieOnTopOfTheirYear() {
+        let chopin = Self.composer("Frédéric Chopin")
+        let favourite = "Nocturne, Op. 9 No. 2"
+        let dots = chopin.dots { $0.title == favourite }
+        // Only dated works have dots; the favourite of 1830 follows the étude of its year and every other dot.
+        #expect(dots.count == chopin.dated.count)
+        #expect(dots.last?.work.title == favourite)
+        #expect(dots.dropLast().map(\.id) == chopin.dated.filter { $0.work.title != favourite }.map(\.id))
+        #expect(chopin.dots { _ in false }.map(\.id) == chopin.dated.map(\.id))
     }
 
     @Test func scrubMapsTheChartWidthOntoTheLinesInOrder() {

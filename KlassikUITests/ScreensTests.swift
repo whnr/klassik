@@ -1674,6 +1674,14 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
         snap(app, "02h-chronology-last-opened")
 
+        // A second tap on the tab returns to the current composer. Nothing plays, so that is Brahms, shown last.
+        tab(app, "Chronology").tap()
+        XCTAssertTrue(name.waitUntilExists(timeout: 10), "A second tab tap stays on the overview")
+        XCTAssertEqual(name.label, "Johannes Brahms")
+        snap(app, "02k-chronology-tab-again")
+        app.buttons["chronology-level"].tap()
+        XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
+
         // Mendelssohn has one dated work, so this check cannot select a grouped row.
         lines.matching(NSPredicate(format: "label == 'Felix Mendelssohn'")).firstMatch.tap()
         XCTAssertTrue(eventually(timeout: 10) { name.label == "Felix Mendelssohn" })
@@ -1685,6 +1693,31 @@ final class BrowseScreens: ScreensTestCase {
         single.swipeLeft()
         XCTAssertFalse(
             app.buttons["Play Next"].firstMatch.waitUntilExists(timeout: 2), "A single work shows swipe actions")
+
+        // A favourite set on the work page shows as an accent dot at once, on the composer and on All.
+        let level = app.buttons["chronology-level"]
+        if level.label == "All" { level.tap() }
+        XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
+        lines.matching(NSPredicate(format: "label == 'Felix Mendelssohn'")).firstMatch.tap()
+        XCTAssertTrue(eventually(timeout: 10) { name.label == "Felix Mendelssohn" })
+        single.tap()
+        let workMark = app.buttons["favourite-work"]
+        XCTAssertTrue(workMark.waitUntilExists(timeout: 10), "The Violin Concerto row opens no work page")
+        if workMark.value as? String != "Favourite" { workMark.tap() }
+        XCTAssertTrue(eventually(timeout: 10) { workMark.value as? String == "Favourite" })
+        back(app)
+        XCTAssertTrue(name.waitUntilExists(timeout: 10))
+        snap(app, "02l-chronology-favourite")
+        level.tap()
+        XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
+        snap(app, "02m-chronology-overview-favourite")
+        // Work favourites stay on the device: clear this one for the other walks.
+        lines.matching(NSPredicate(format: "label == 'Felix Mendelssohn'")).firstMatch.tap()
+        XCTAssertTrue(eventually(timeout: 10) { name.label == "Felix Mendelssohn" })
+        single.tap()
+        XCTAssertTrue(workMark.waitUntilExists(timeout: 10))
+        workMark.tap()
+        XCTAssertTrue(eventually(timeout: 10) { workMark.value as? String == "Not a favourite" })
     }
 
     @MainActor
@@ -1930,9 +1963,7 @@ final class BrowseScreens: ScreensTestCase {
         checkRecordingHairline(app)
     }
 
-    /// Wikidata also finds Beethoven's relatives and friends, his grandfather with his full name. The tag gives
-    /// the full name, so the page takes the composer without a pick list (sz-rs30.1.131.2). Choose Composer
-    /// Again lists them all, and a tap on a row's title picks that person.
+    /// The page menu lets the listener replace a namesake while the About tab stays open.
     @MainActor
     func testComposerAmongNamesakes() throws {
         let app = try launchAndConnect()
@@ -1940,22 +1971,70 @@ final class BrowseScreens: ScreensTestCase {
         let tabs = app.descendants(matching: .any)["composer-tabs"].firstMatch
         XCTAssertTrue(tabs.waitUntilExists(timeout: 10))
         tabs.buttons["About"].tap()
-        // The button shows once the lookup has settled the tag.
-        let again = app.buttons["composer-choose-again"]
-        XCTAssertTrue(reveal(again, in: app).waitUntilExists(timeout: 30), "The lookup does not settle")
-        let matches = app.buttons.matching(identifier: "composer-match")
-        XCTAssertFalse(matches.firstMatch.exists, "The full name opens a pick list")
-        again.tap()
-        let first = matches.firstMatch
-        XCTAssertTrue(first.waitUntilExists(timeout: 10), "Choose Composer Again shows no pick list")
-        // The list sits above the tabs, out of sight at the end of the page.
-        for _ in 0..<6 where !first.isHittable { app.swipeDown() }
-        XCTAssertEqual(matches.count, 7)
-        XCTAssertTrue(first.label.hasPrefix("Ludwig van Beethoven"), first.label)
-        snap(app, "03m-composer-pick-list")
-        // The title line, at the leading top of the row.
-        first.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.25)).tap()
-        XCTAssertTrue(first.waitUntilGone(timeout: 10), "A tap on the title does not pick the person")
+        let menu = app.buttons["page-menu"]
+        XCTAssertTrue(menu.waitUntilExists(timeout: 10))
+        menu.tap()
+        let choose = app.buttons["Choose Another Person"]
+        XCTAssertTrue(choose.waitUntilExists(timeout: 5))
+        XCTAssertEqual(choose.label, "Choose Another Person")
+        snap(app, "03m-composer-person-menu")
+        choose.tap()
+        let namesake = app.buttons["person-match-Q12368917"]
+        XCTAssertTrue(namesake.waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.buttons["person-match-Q255"].isSelected)
+        XCTAssertEqual(app.staticTexts["person-match-count"].label, "7 results")
+        snap(app, "03n-composer-person-sheet")
+        namesake.tap()
+        XCTAssertTrue(namesake.isSelected)
+        snap(app, "03o-composer-person-selected")
+        app.buttons["person-match-done"].tap()
+        XCTAssertTrue(namesake.waitUntilGone(timeout: 5))
+        XCTAssertTrue(tabs.buttons["About"].isSelected)
+        XCTAssertFalse(app.buttons["composer-choose-again"].exists)
+        menu.tap()
+        app.buttons["Choose Another Person"].tap()
+        XCTAssertTrue(namesake.waitUntilExists(timeout: 10))
+        XCTAssertTrue(namesake.isSelected)
+        reveal(app.buttons["person-match-none"], in: app).tap()
+        XCTAssertTrue(app.buttons["person-match-none"].isSelected)
+        app.buttons["person-match-done"].tap()
+        XCTAssertTrue(app.staticTexts["Wikidata has no facts for this composer. Klassik shows your tags."].exists)
+    }
+
+    /// A performer can replace a wrong match and clear it without closing the chooser.
+    @MainActor
+    func testPerformerPersonChoice() throws {
+        let app = try launchAndConnect(openComposers: false, people: Self.personChoicePeople)
+        openPlace(app, "Search")
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitUntilExists(timeout: 10))
+        field.tap()
+        field.typeText("Carl Fixture\n")
+        let result = app.buttons.matching(identifier: "search-person").firstMatch
+        XCTAssertTrue(result.waitUntilExists(timeout: 10))
+        result.tap()
+        let tabs = app.descendants(matching: .any)["performer-tabs"].firstMatch
+        XCTAssertTrue(tabs.waitUntilExists(timeout: 10))
+        tabs.buttons["About"].tap()
+        app.buttons["page-menu"].tap()
+        app.buttons["Choose Another Person"].tap()
+        let match = app.buttons["person-match-Q900000002"]
+        XCTAssertTrue(match.waitUntilExists(timeout: 10))
+        snap(app, "06g-performer-person-sheet")
+        match.tap()
+        XCTAssertTrue(match.isSelected)
+        app.buttons["person-match-done"].tap()
+        XCTAssertTrue(match.waitUntilGone(timeout: 5))
+        XCTAssertTrue(tabs.buttons["About"].isSelected)
+        snap(app, "06h-performer-person-changed")
+        app.buttons["page-menu"].tap()
+        app.buttons["Choose Another Person"].tap()
+        XCTAssertTrue(match.waitUntilExists(timeout: 10))
+        XCTAssertTrue(match.isSelected)
+        app.buttons["person-match-none"].tap()
+        XCTAssertTrue(app.buttons["person-match-none"].isSelected)
+        app.buttons["person-match-done"].tap()
+        XCTAssertTrue(app.staticTexts["Wikidata has no facts for this performer. Klassik shows your tags."].exists)
     }
 
     /// The fixture holds only the third movement of Brahms's Fourth, so it shows under "Partial works". With the
@@ -2122,6 +2201,57 @@ final class BrowseScreens: ScreensTestCase {
 
 /// A recording, the player, the queue and the downloads.
 final class PlaybackScreens: ScreensTestCase {
+    @MainActor
+    func testWholeCoverOnRecordingAndPlayer() throws {
+        let app = try launchAndConnect()
+        openRecording(app)
+        let cover = app.buttons["hero-cover"].firstMatch
+        XCTAssertTrue(cover.waitUntilExists(timeout: 15))
+        cover.tap()
+        let whole = app.descendants(matching: .any)["whole-picture"].firstMatch
+        XCTAssertTrue(whole.waitUntilExists(timeout: 5))
+        let image = app.images["Cover"].firstMatch
+        XCTAssertTrue(image.exists)
+        XCTAssertEqual(image.frame.width, app.frame.width, accuracy: 1)
+        snap(app, "05u-recording-whole-cover")
+        app.buttons["whole-picture-close"].tap()
+        XCTAssertTrue(whole.waitUntilGone(timeout: 5))
+        XCTAssertTrue(cover.isHittable)
+
+        playPaused(app)
+        openPlayer(app)
+        let player = app.descendants(matching: .any)["player-overlay"].firstMatch
+        app.buttons["mini-player-pause"].tap()
+        XCTAssertEqual(app.buttons["mini-player-pause"].label, "Pause")
+        player.buttons["hero-cover"].firstMatch.tap()
+        XCTAssertTrue(whole.waitUntilExists(timeout: 5))
+        snap(app, "05v-player-whole-cover")
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        XCTAssertTrue(whole.waitUntilGone(timeout: 5))
+        XCTAssertTrue(app.buttons["player-handle"].isHittable)
+        XCTAssertEqual(app.buttons["mini-player-pause"].label, "Pause")
+    }
+
+    @MainActor
+    func testWholeCoverOnAlbum() throws {
+        let app = try launchAndConnect()
+        openClassicalAlbums(app)
+        let album = app.buttons.matching(identifier: "album")
+            .matching(NSPredicate(format: "label CONTAINS %@", "Mendelssohn: Violin Concerto")).firstMatch
+        XCTAssertTrue(reveal(album, in: app).isHittable)
+        album.tap()
+        let cover = app.buttons["hero-cover"].firstMatch
+        XCTAssertTrue(cover.waitUntilExists(timeout: 15))
+        cover.tap()
+        let whole = app.descendants(matching: .any)["whole-picture"].firstMatch
+        XCTAssertTrue(whole.waitUntilExists(timeout: 5))
+        snap(app, "05w-album-whole-cover")
+        app.buttons["whole-picture-close"].tap()
+        XCTAssertTrue(whole.waitUntilGone(timeout: 5))
+        XCTAssertTrue(app.buttons["play-recording"].isHittable)
+    }
+
     @MainActor
     private func seekPopup(_ side: String, _ share: String, dark: Bool = false) throws -> XCUIApplication {
         let arguments = ["-\(timelineSideKey)", side, "-pinScrub", share] + (dark ? ["-darkRoom"] : [])
@@ -2432,8 +2562,11 @@ final class PlaybackScreens: ScreensTestCase {
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0)).withOffset(CGVector(dx: 0, dy: -8))
     }
 
-    /// Moves the rows away from the follow position, so that the quiet-spell return is observable, and waits until
-    /// that return brings the playing row back and stands still. A tap after it cannot meet the return mid-move.
+    /// Touches the rows once and waits until the quiet-spell return that follows is over and the bar stands still.
+    /// A tap after it cannot meet the return mid-move. The touch is a drag up: a drag down that starts at the top of
+    /// the page closes the player by design. The touch fixes when the spell starts, so the wait is the spell
+    /// (QuietSpell.length, 8 s), one follow tick of 1 s, and the glide. testPlayerFollowsAfterQuietSpell proves the
+    /// follow itself.
     @MainActor
     func awaitQuietSpellReturn(
         _ app: XCUIApplication, bar position: XCUIElement, file: StaticString = #filePath, line: UInt = #line
@@ -2441,19 +2574,16 @@ final class PlaybackScreens: ScreensTestCase {
         let movement = app.descendants(matching: .any)["player-overlay"].firstMatch
             .descendants(matching: .any)["movement"].firstMatch
         let from = rowTopInset(of: movement)
-        let to = from.withOffset(CGVector(dx: 0, dy: 0.1 * app.frame.height))
-        for _ in 0..<2 { from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2) }
+        from.press(
+            forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -0.1 * app.frame.height)),
+            withVelocity: .slow, thenHoldForDuration: 0.2)
+        // The spell starts when the rows stand still after the touch.
         guard waitUntilStill(position) else {
-            XCTFail("The position bar did not settle after scrolling away: \(position.frame)", file: file, line: line)
+            XCTFail("The position bar did not settle after the touch: \(position.frame)", file: file, line: line)
             return false
         }
-        let displacedY = position.frame.midY
-        guard eventually(timeout: 15, { position.exists && position.frame.midY < displacedY - 40 }) else {
-            XCTFail(
-                "The player did not return after its quiet spell: bar at \(position.frame), was \(displacedY)",
-                file: file, line: line)
-            return false
-        }
+        let returnOver = Date().addingTimeInterval(10.5)
+        _ = eventually(timeout: 12) { Date() >= returnOver }
         guard waitUntilStill(position) else {
             XCTFail(
                 "The position bar did not settle after its quiet-spell return: \(position.frame)", file: file,
@@ -3364,6 +3494,8 @@ final class PlaybackScreens: ScreensTestCase {
         let overlay = app.descendants(matching: .any)["player-overlay"].firstMatch
         let soloist = overlay.links["Daniel Keys"].firstMatch
         XCTAssertTrue(reveal(soloist, in: app).exists, "The soloist in the playing row is no link")
+        // The Next tap starts a quiet spell. A link tap that meets its return scroll is lost.
+        guard awaitQuietSpellReturn(app, bar: overlay.sliders["position"].firstMatch) else { return }
         snap(app, "05l-playing-row-links")
         soloist.tap()
         expectPlayerClosed(app)
@@ -4464,7 +4596,7 @@ class ScreensTestCase: XCTestCase {
         }
         let beethoven: [[String]] = [
             [
-                "\"Ludwig van Beethoven\" haswbstatement:P106",
+                "\"Ludwig van Beethoven\"",
                 #"{"query":{"search":["# + beethovenHits.map { #"{"title":"\#($0.0)"}"# }.joined(separator: ",")
                     + "]}}",
             ],
@@ -4502,9 +4634,21 @@ class ScreensTestCase: XCTestCase {
         return String(decoding: try! JSONEncoder().encode(pairs), as: UTF8.self)
     }()
 
+    static let personChoicePeople: String = {
+        let performerEntities =
+            #"{"entities":{"Q900000001":{"labels":{"en":{"value":"Carl Fixture"}},"descriptions":{"en":{"value":"Fixture zoologist"}},"claims":{}},"Q900000002":{"labels":{"en":{"value":"Carl Fixture"}},"descriptions":{"en":{"value":"Fixture conductor"}},"claims":{}}}}"#
+        let performer: [[String]] = [
+            ["\"Carl Fixture\"", #"{"query":{"search":[{"title":"Q900000001"},{"title":"Q900000002"}]}}"#],
+            ["ids=Q900000001", performerEntities],
+            ["ids=Q900000002", performerEntities],
+        ]
+        let base = try! JSONDecoder().decode([[String]].self, from: Data(people.utf8))
+        return String(decoding: try! JSONEncoder().encode(performer + base), as: UTF8.self)
+    }()
+
     @MainActor
     func launchAndConnect(
-        snapConnect: Bool = false, openComposers: Bool = true, arguments: [String] = []
+        snapConnect: Bool = false, openComposers: Bool = true, arguments: [String] = [], people: String? = nil
     ) throws -> XCUIApplication {
         let env = ProcessInfo.processInfo.environment
         guard let server = env["KLASSIK_SERVER_URL"] else { throw XCTSkip("No fixture server configured") }
@@ -4520,7 +4664,7 @@ class ScreensTestCase: XCTestCase {
             "KLASSIK_USERNAME": env["KLASSIK_USERNAME"] ?? "",
             "KLASSIK_PASSWORD": env["KLASSIK_PASSWORD"] ?? "",
             "KLASSIK_MUSICBRAINZ_STUB": Self.musicBrainz,
-            "KLASSIK_PERSON_STUB": Self.people,
+            "KLASSIK_PERSON_STUB": people ?? Self.people,
         ]
         app.launch()
 

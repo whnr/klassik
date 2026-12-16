@@ -7,13 +7,15 @@ struct PageTabsStyle {
     var corner: CGFloat
     /// The filter sheet sets the chosen kind in bold.
     var boldSelection: Bool
+    /// Kinds that do not fit side by side scroll at their own width, as filters.css .hsheet .seg does.
+    var scrolls = false
 
     static let page = PageTabsStyle(
         label: Layout.segmentedLabel, height: Layout.segmentedHeight, corner: Layout.segmentedCorner,
         boldSelection: false)
     static let kinds = PageTabsStyle(
         label: Layout.filterKindsLabel, height: Layout.filterKindsHeight, corner: Layout.filterKindsCorner,
-        boldSelection: true)
+        boldSelection: true, scrolls: true)
 }
 
 /// The tabs of a person page, drawn flat as specimen.css .segmented draws them. The thumb slides to the chosen tab
@@ -29,17 +31,90 @@ struct PageTabs<Tab: Hashable>: View {
     @ScaledMetric(relativeTo: .subheadline) private var scaledHeight = Layout.segmentedHeight
     private var scale: CGFloat { scaledHeight / Layout.segmentedHeight }
 
+    @State private var atEnd = false
+
     var body: some View {
+        if style.scrolls {
+            // Equal tabs while every label fits on one line; else a strip that scrolls, so no label wraps.
+            ViewThatFits(in: .horizontal) {
+                equalTabs
+                scrollingTabs
+            }
+        } else {
+            equalTabs
+        }
+    }
+
+    private func label(_ tab: Tab) -> some View {
+        Text(title(tab))
+            .typeStyle(style.label)
+            .fontWeight(style.boldSelection && tab == selection ? .semibold : nil)
+            .foregroundStyle(Palette.textPrimary)
+    }
+
+    private var scrollingTabs: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(tabs, id: \.self) { tab in
+                        Button {
+                            selection = tab
+                        } label: {
+                            label(tab)
+                                .fixedSize()
+                                .padding(.horizontal, Layout.filterKindsInset)
+                                .frame(minHeight: style.height * scale)
+                                .background {
+                                    if tab == selection {
+                                        RoundedRectangle(cornerRadius: style.corner - Layout.segmentedPadding)
+                                            .fill(Palette.backgroundRow)
+                                            .shadow(
+                                                color: .black.opacity(0.12), radius: Layout.segmentedShadow,
+                                                y: Layout.segmentedShadowY)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(FlatPress())
+                        .accessibilityAddTraits(tab == selection ? .isSelected : [])
+                        .id(tab)
+                    }
+                }
+                .padding(Layout.segmentedPadding)
+            }
+            .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.x + geometry.containerSize.width >= geometry.contentSize.width - 1
+            } action: { _, end in
+                atEnd = end
+            }
+            .onAppear { proxy.scrollTo(selection, anchor: .leading) }
+            .onChange(of: selection) { proxy.scrollTo(selection, anchor: .leading) }
+        }
+        .background(Palette.fillQuiet, in: RoundedRectangle(cornerRadius: style.corner))
+        .clipShape(RoundedRectangle(cornerRadius: style.corner))
+        .overlay(alignment: .trailing) {
+            if !atEnd {
+                LinearGradient(
+                    colors: [Palette.backgroundGrouped.color.opacity(0), Palette.backgroundGrouped.color],
+                    startPoint: .leading, endPoint: .trailing
+                )
+                .frame(width: Layout.filterKindsFade)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var equalTabs: some View {
         let chosen = tabs.firstIndex(of: selection) ?? 0
-        HStack(spacing: 0) {
+        return HStack(spacing: 0) {
             ForEach(tabs, id: \.self) { tab in
                 Button {
                     selection = tab
                 } label: {
-                    Text(title(tab))
-                        .typeStyle(style.label)
-                        .fontWeight(style.boldSelection && tab == selection ? .semibold : nil)
-                        .foregroundStyle(Palette.textPrimary)
+                    label(tab)
                         .frame(maxWidth: .infinity, minHeight: style.height * scale)
                         .contentShape(Rectangle())
                 }

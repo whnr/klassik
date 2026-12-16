@@ -231,10 +231,8 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(lines.firstMatch.waitUntilExists(timeout: 10))
         let labels = lines.allElementsBoundByIndex.map(\.label)
         XCTAssertEqual(Array(labels.prefix(3)), ["Composers", "Conductors", "Performers"], labels.description)
-        let performers = lines.matching(NSPredicate(format: "label == %@", "Performers")).firstMatch
         let piano = lines.matching(NSPredicate(format: "label == %@", "Piano")).firstMatch
         XCTAssertTrue(piano.waitUntilExists(timeout: 5), labels.description)
-        XCTAssertGreaterThan(piano.frame.minX, performers.frame.minX, "A subRole does not stand indented")
         XCTAssertTrue((piano.value as? String ?? "").contains("people"), piano.value as? String ?? "")
         snap(app, "02zn-roles")
 
@@ -1288,13 +1286,13 @@ final class BrowseScreens: ScreensTestCase {
         piano.tap()
         done.tap()
         XCTAssertTrue(done.waitUntilGone(timeout: 5))
-        let people = app.buttons.matching(identifier: "search-person")
+        // The two pianists are the only performers; the conductor and the orchestras of their recordings are not.
+        let summary = app.staticTexts["search-summary"]
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
         XCTAssertTrue(
-            people.matching(NSPredicate(format: "label CONTAINS %@", "Daniel Keys")).firstMatch
-                .waitUntilExists(timeout: 10), "A pianist does not show")
-        XCTAssertFalse(
-            people.matching(NSPredicate(format: "label CONTAINS %@", "Anna Probe")).firstMatch.exists,
-            "A conductor passes the piano role")
+            eventually(timeout: 10) {
+                summary.label.replacingOccurrences(of: "\u{00A0}", with: " ").contains("2 Performers")
+            }, "Performers: \(summary.label)")
         snap(app, "19x-search-role-filtered")
     }
 

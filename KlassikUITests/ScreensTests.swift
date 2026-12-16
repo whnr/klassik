@@ -232,7 +232,7 @@ final class PlacesScreens: ScreensTestCase {
         let names = genres.allElementsBoundByIndex.map(\.label)
         XCTAssertEqual(names, names.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         let romantic = genres.matching(NSPredicate(format: "label == %@", "Romantic")).firstMatch
-        XCTAssertEqual(romantic.value as? String, "2 works")
+        XCTAssertEqual(romantic.value as? String, "2\u{00A0}works")
         snap(app, "02zn-genres")
         app.buttons["search-filters"].tap()
         XCTAssertTrue(app.buttons["filter-done"].waitUntilExists(timeout: 10))

@@ -96,8 +96,8 @@
     };
   }
 
-  // The rows of one track, in this order. The app shows each tag as the server sends it: an empty tag has no row,
-  // but a movement is always three rows (name, number, count), and an absent one of them is an empty row.
+  // The rows of one track, in this order. The app shows each tag as the server sends it. An empty tag has no row.
+  // A movement is always three rows (name, number, count). An absent one of them is an empty row.
   function tagRows(s) {
     const rows = [];
     const add = (k, v, keepEmpty) => {
@@ -125,13 +125,15 @@
       add("Movement count", m.count, true);
     }
     add("Suffix", s.suffix);
+    add("Track gain (dB)", s.replayGain?.trackGain);
+    add("Album gain (dB)", s.replayGain?.albumGain);
     add("Starred", s.starred);
     add("ID", s.id);
     return rows;
   }
 
-  /** The work key that the app derives: an album page is one work; else the first track's MusicBrainz work, else
-   * composer and WORK tag. */
+  /** The work key that the app derives. An album page is one work. Else the key comes from the first track's
+   * MusicBrainz work, then from composer and WORK tag. */
   function workKey(item) {
     if (item.kind === "album")
       return {
@@ -140,17 +142,23 @@
       };
     return trackKey(item.songs[0], item.album.id);
   }
+  // The composer as the app names it: the composer tag, else the composer contributors, else "Unknown Composer".
+  function composerName(s) {
+    if (s.displayComposer) return s.displayComposer;
+    const names = (s.contributors || []).filter((c) => c.role === "composer").map((c) => c.artist.name);
+    return names.length ? names.join(", ") : "Unknown Composer";
+  }
   function trackKey(s, albumId) {
     const w = s.works?.[0];
     if (w?.musicBrainzId)
       return { key: "mbid:" + w.musicBrainzId, why: "Grouped by the MusicBrainz work ID in the tags." };
     if (w)
       return {
-        key: `work:${s.displayComposer}|${w.name}`,
+        key: `work:${composerName(s)}|${w.name}`,
         why: "Grouped by composer and the WORK tag. No MusicBrainz work ID is tagged.",
       };
     return {
-      key: `album:${s.displayComposer}|${albumId}`,
+      key: `album:${composerName(s)}|${albumId}`,
       why: "The tracks have no WORK tag. Klassik shows the album as one work.",
     };
   }

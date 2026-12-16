@@ -204,8 +204,16 @@ K.start(async () => {
         (p.type === "performer" ? Filters.personHit(p.name, p.recordings, conds) : Filters.hit(p.recordings, conds)),
     );
   }
-  function conditionsLine() {
-    return fx.conds
+  // ADR 0061: the On this iPhone term alone reads as its own clause, not after "filtered by".
+  function filterClause() {
+    const alone = (c) => c.length === 1 && c[0] === Filters.IPHONE;
+    const others = fx.conds.filter((c) => !alone(c));
+    const parts = others.length ? [`${text("filtered by")} ${conditionsLine(others)}`] : [];
+    if (fx.conds.some(alone)) parts.push(text("on this iPhone"));
+    return parts.map((p) => `; ${p}`).join("");
+  }
+  function conditionsLine(conds = fx.conds) {
+    return conds
       .map((c) =>
         c
           .map((t, i) =>
@@ -503,9 +511,7 @@ K.start(async () => {
         section: target ? document.getElementById(target) : null,
       }));
     summary.append(...K.sectionLinks(counts, scroll));
-    summary.append(
-      `; sorted by ${{ az: "name", best: "best known", heard: "last heard" }[sort]}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
-    );
+    summary.append(`; sorted by ${{ az: "name", best: "best known", heard: "last heard" }[sort]}${filterClause()}`);
     return shown.length;
   }
   const labels = (options) => Object.fromEntries(Object.entries(options).map(([k, v]) => [k, text(v)]));
@@ -572,17 +578,14 @@ K.start(async () => {
     filters.setAttribute("aria-label", `${text("Filters")}${fx.conds.length ? ` (${number(fx.conds.length)})` : ""}`);
     const n = renderResults();
     if (media)
-      summary.replaceChildren(
-        `${resultsCount(n)}; ${text("sorted by")} ${text(media.order[sort])}` +
-          (fx.conds.length ? `; ${text("filtered by")} ${conditionsLine()}` : ""),
-      );
+      summary.replaceChildren(`${resultsCount(n)}; ${text("sorted by")} ${text(media.order[sort])}` + filterClause());
     else if (pageKind !== "favourites") {
       const order = { az: "name", best: "best known", heard: "last heard" }[sort];
       const noun = n === 1 && peopleKinds.includes(pageKind) ? pageTitle.slice(0, -1) : pageTitle;
       summary.replaceChildren(
         `${number(n)}\u00a0${noun}`,
         ...K.sectionLinks(sectionCounts, scroll),
-        `; sorted by ${order}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
+        `; sorted by ${order}${filterClause()}`,
       );
     }
     if (fx.conds.length)

@@ -207,7 +207,7 @@ _Avoid_: Timeline tag, timeline comment, bookmark
 ### Offline
 
 **Offline**:
-The state in which Klassik cannot reach the server. The app names its cause: this iPhone has no network, or the server does not answer. The library stays whole; only music that is on this iPhone plays.
+The state in which Klassik cannot reach the server. The app names its cause: this iPhone has no network, or the server does not answer. The library stays whole; only recordings and albums on this iPhone play.
 _Avoid_: Offline mode, no connection, disconnected
 
 **On this iPhone**:

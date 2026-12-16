@@ -96,49 +96,108 @@
     };
   }
 
-  /** The key that the app groups the item's tracks under, as WorkIndex.workKey and WorkIndex.album form it. */
+  // The rows of one track, in this order. The app shows each tag as the server sends it. An empty tag has no row.
+  // A movement is always three rows (name, number, count). An absent one of them is an empty row.
+  function tagRows(s) {
+    const rows = [];
+    const add = (k, v, keepEmpty) => {
+      if (v != null && v !== "") rows.push([k, String(v)]);
+      else if (keepEmpty) rows.push([k, ""]);
+    };
+    add("Title", s.title);
+    add("Disc", s.discNumber);
+    add("Track", s.track);
+    add("Album", s.album);
+    add("Artist", s.artist);
+    add("Year", s.year);
+    add("Genre", s.genre);
+    for (const g of s.genres || []) add("Genres", g.name);
+    add("Composer", s.displayComposer);
+    for (const c of s.contributors || []) add([c.role, c.subRole].filter(Boolean).join("/"), c.artist.name);
+    for (const w of s.works || []) {
+      add("Work", w.name);
+      add("MusicBrainz work", w.musicBrainzId);
+    }
+    for (const g of s.groupings || []) add("Grouping", g);
+    for (const m of s.movements || []) {
+      add("Movement name", m.name, true);
+      add("Movement number", m.number, true);
+      add("Movement count", m.count, true);
+    }
+    add("Suffix", s.suffix);
+    add("Track gain (dB)", s.replayGain?.trackGain);
+    add("Album gain (dB)", s.replayGain?.albumGain);
+    add("Starred", s.starred);
+    add("ID", s.id);
+    return rows;
+  }
+
+  /** The work key as WorkIndex.workKey and WorkIndex.album form it. An album page is one work. Else the key comes
+   * from the first track's MusicBrainz work, then from composer and WORK tag. */
   function workKey(item) {
-    if (item.kind === "album") return "album|" + item.album.id;
-    const s = item.songs[0];
-    const composers = (s.contributors || []).filter((c) => c.role === "composer").map((c) => c.artist.name);
-    const composer = s.displayComposer || composers.join(", ") || "Unknown Composer";
-    const work = s.works?.[0];
-    if (!work) return `album:${composer}|${item.album.id}`;
-    return work.musicBrainzId ? "mbid:" + work.musicBrainzId : `work:${composer}|${work.name}`;
+    if (item.kind === "album")
+      return {
+        key: "album|" + item.album.id,
+        why: "A whole album played as one work. Each track below shows its own work key.",
+      };
+    return trackKey(item.songs[0], item.album.id);
+  }
+  // The composer as the app names it: the composer tag, else the composer contributors, else "Unknown Composer".
+  function composerName(s) {
+    if (s.displayComposer) return s.displayComposer;
+    const names = (s.contributors || []).filter((c) => c.role === "composer").map((c) => c.artist.name);
+    return names.length ? names.join(", ") : "Unknown Composer";
+  }
+  function trackKey(s, albumId) {
+    const w = s.works?.[0];
+    if (w?.musicBrainzId)
+      return { key: "mbid:" + w.musicBrainzId, why: "Grouped by the MusicBrainz work ID in the tags." };
+    if (w)
+      return {
+        key: `work:${composerName(s)}|${w.name}`,
+        why: "Grouped by composer and the WORK tag. No MusicBrainz work ID is tagged.",
+      };
+    return {
+      key: `album:${composerName(s)}|${albumId}`,
+      why: "The tracks have no WORK tag. Klassik shows the album as one work.",
+    };
   }
 
   function tagsSection(item) {
-    const s = item.songs[0];
-    const m = s.movements?.[0];
-    const rows = [
-      ["Title", s.title],
-      ["Work", s.works?.[0]?.name],
-      ["Composer", s.displayComposer],
-      ["Artist", s.displayArtist],
-      ["Album", s.album],
-      ["Year", s.year],
-      ["Genre", s.genre],
-      ["Movement name", m?.name ?? "", true],
-      ["Movement number", m?.number ?? "", true],
-      ["Movement count", m?.count ?? "", true],
-      ["Work key (derived)", workKey(item)],
-    ].filter(([, v, keepEmpty]) => v || keepEmpty);
-    // The app shows each tag as the server sends it: a movement is three rows (name, number, count), an absent value
-    // is an empty row, and rows the app derives are marked "(derived)".
-    const body = el(
-      "div",
-      { class: "list" },
-      ...rows.map(([k, v]) =>
+    const row = (k, v) =>
+      el(
+        "div",
+        { class: "row" },
         el(
           "div",
-          { class: "row" },
-          el(
-            "div",
-            { class: "main" },
-            el("div", { class: "t-footnote secondary" }, k),
-            el("div", { class: "t-body" }, v),
-          ),
+          { class: "main" },
+          k ? el("div", { class: "t-footnote secondary" }, k) : null,
+          el("div", { class: "t-body" }, v),
         ),
+      );
+    const section = (head, foot, rows) =>
+      el(
+        "section",
+        { class: "section" },
+        el("div", { class: "section-head t-footnote" }, head),
+        el("div", { class: "list" }, ...rows),
+        foot ? el("p", { class: "section-foot t-footnote" }, foot) : null,
+      );
+    const grouping = workKey(item);
+    // First what Klassik derives, marked "(derived)"; then one section for each track, titled by the track.
+    const body = el(
+      "div",
+      {},
+      section(
+        "Grouping (derived by Klassik)",
+        "A recording holds the tracks of one work on one album, in disc and track order.",
+        [row(null, grouping.why), row("Work key (derived)", grouping.key), row("Album ID", item.album.id)],
+      ),
+      ...item.songs.map((s) =>
+        section(s.title, null, [
+          item.kind === "album" ? row("Own work key (derived)", trackKey(s, item.album.id).key) : null,
+          ...tagRows(s).map(([k, v]) => row(k, v)),
+        ]),
       ),
     );
     return { items: [{ label: "Tags and Grouping", icon: "tags", run: () => K.sheet("Tags", body) }] };

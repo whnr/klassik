@@ -7,6 +7,8 @@ enum Page: Hashable {
     case composers(ListPageStart = .init())
     case performers(ListPageStart = .init())
     case favourites
+    /// The roles of the library under the conditions that the page opens with.
+    case roles(ListPageStart = .init())
     case composer(String)
     case work(String)
     case recording(work: String, recording: String)
@@ -71,6 +73,7 @@ extension Page {
         case .composers: return L("Composers")
         case .performers: return L("Performers")
         case .favourites: return L("Favourites")
+        case .roles: return L("Roles")
         case .composer(let name): return name
         case .work(let id): return index.work(id)?.title ?? L("Work")
         case .recording(let work, let recording):
@@ -303,6 +306,8 @@ struct PageView: View {
             ListPageView(kind: .recordings, start: start)
         case .favourites:
             ListPageView(kind: .favourites)
+        case .roles(let start):
+            ListPageView(kind: .roles, start: start)
         case .composer(let name):
             if let composer = index.composer(named: name) { ComposerPage(composer: composer) } else { Gone() }
         case .work(let id):

@@ -53,6 +53,9 @@ enum Layout {
     static let listGroupIndent = Measure.coverRow + Space.m.points
     /// css: list.css .list-page .empty | padding-top
     static let listEmptyPadding = Space.xl.points
+    /// A subRole stands under Performers; its hairline starts at its text.
+    /// css: list.css .list-page .row.value.sub | padding-left
+    static let listValueIndent = Space.xxl.points
 
     // MARK: Page edges
 

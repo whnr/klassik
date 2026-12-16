@@ -7,7 +7,7 @@ struct RecentSearch: Codable, Equatable, Identifiable, Sendable {
     /// A search term of a condition, kept by its kind and name so that the file does not depend on the filter sheet.
     struct Term: Codable, Hashable, Sendable {
         enum Kind: String, Codable, Sendable {
-            case genre, composer, conductor, performer
+            case genre, composer, conductor, performer, role
 
             /// The name of the kind, as a recent search reads it: "Composer Antonín Dvořák".
             var label: String {
@@ -16,6 +16,7 @@ struct RecentSearch: Codable, Equatable, Identifiable, Sendable {
                 case .composer: L("Composer")
                 case .conductor: L("Conductor")
                 case .performer: L("Performer")
+                case .role: L("Role")
                 }
             }
         }
@@ -50,6 +51,7 @@ extension RecentSearch.Term {
         case .composers: self.init(kind: .composer, name: term.name)
         case .conductors: self.init(kind: .conductor, name: term.name)
         case .performers: self.init(kind: .performer, name: term.name)
+        case .roles: self.init(kind: .role, name: term.name)
         }
     }
 
@@ -60,6 +62,7 @@ extension RecentSearch.Term {
         case .composer: Search.Term(scope: .composers, name: name)
         case .conductor: Search.Term(scope: .conductors, name: name)
         case .performer: Search.Term(scope: .performers, name: name)
+        case .role: Search.Term(scope: .roles, name: name)
         }
     }
 }

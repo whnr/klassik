@@ -55,13 +55,19 @@ struct PageLines<Row: ViewModifier>: View {
                 .listRowSeparator(.hidden)
             }
         } else {
-            ForEach(lines) { line in
+            ForEach(Array(lines.enumerated()), id: \.element.id) { position, line in
+                // The first subRole follows Performers without a hairline, so the group reads as one.
+                let opensGroup =
+                    lines.indices.contains(position + 1) && lines[position + 1].isIndented && !line.isIndented
+                let inGroup = line.isIndented && position > 0 && !lines[position - 1].isIndented
                 link(line) { label(line, compact: form == .compact) }
                     .personActions(line.destination.person)
                     .modifier(row(line))
-                    .padding(.top, form == .grouped && line.id != lines.first?.id ? Layout.listGroupGap : 0)
+                    .padding(.top, form == .grouped && position > 0 ? Layout.listGroupGap : 0)
+                    .padding(.leading, line.isIndented ? Layout.listValueIndent : 0)
                     .itemSeparator(
-                        first: line.id == lines.first?.id, last: line.id == lines.last?.id || form == .grouped)
+                        first: position == 0 || inGroup,
+                        last: position == lines.count - 1 || form == .grouped || opensGroup)
                 if form == .grouped, !line.children.isEmpty {
                     ForEach(line.children) { child in
                         member(child)
@@ -294,7 +300,8 @@ extension PageLine.Destination {
         case .work(let id): .work(id)
         case .album(let id): .album(id)
         case .recording(let work, let recording): .recording(work: work, recording: recording)
-        case .genre, .role: nil
+        case .role(let page): page
+        case .genre: nil
         }
     }
 
@@ -314,6 +321,7 @@ extension PageLine.Destination {
         case .work: "work"
         case .album: "album"
         case .recording: "recording"
+        case .role: "role"
         default: "page-line"
         }
     }

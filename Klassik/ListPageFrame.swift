@@ -125,6 +125,7 @@ struct ListPageFrame: View {
         case (.library, .performers): "No performers yet"
         case (.library, .albums): "No albums yet"
         case (.library, .recordings): "No recordings yet"
+        case (.library, .roles): "No roles yet"
         case (.library, _): "No composers yet"
         }
     }
@@ -135,13 +136,16 @@ struct ListPageFrame: View {
         case (.library, .performers): "Performers in your library appear here."
         case (.library, .albums): "Albums in your library appear here."
         case (.library, .recordings): "Recordings in your library appear here."
+        case (.library, .roles): "Roles in your library appear here."
         case (.library, _): "Composers in your library appear here."
         }
     }
 
     /// Picker counts follow find text but leave the current conditions for the picker to apply. Each item is one
     /// row, as the page counts them.
-    private var pool: Search.Pool { model.library.searchFilters.pool(rows: page.findRows) }
+    private var pool: Search.Pool {
+        model.library.searchFilters.pool(rows: page.findRows, people: page.findPeople)
+    }
 }
 
 /// The actions of a Favourites line. A work and its recordings share one list row, so each takes its own menu and
@@ -213,8 +217,15 @@ private struct ListPageFilters: View {
     @State private var level = Level.settings
     @State private var joining: Int?
 
+    /// A page without Sort and Form, such as Roles, opens the Filter level at once, as values.js does.
+    private var filtersOnly: Bool { page.sorts.count <= 1 && page.forms.count <= 1 }
+
     var body: some View {
-        if level == .filter {
+        if filtersOnly {
+            FilterSheet(
+                conditions: $visit.conditions, joining: $joining, pool: pool, results: page.count,
+                done: {}, noun: page.noun)
+        } else if level == .filter {
             FilterSheet(
                 conditions: $visit.conditions, joining: $joining, pool: pool, results: page.count,
                 done: {}, title: "Filter", back: { level = .settings }, noun: page.noun)
@@ -269,7 +280,7 @@ private struct ListPageFilters: View {
     private var filterLabel: String {
         let terms = visit.conditions.flatMap(\.terms)
         guard let first = terms.first else { return L("None") }
-        return terms.count == 1 ? first.name : L("\(terms.count) terms")
+        return terms.count == 1 ? first.label : L("\(terms.count) terms")
     }
 
     private func setting(_ key: String, value: String, level: Level) -> some View {

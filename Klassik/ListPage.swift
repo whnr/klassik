@@ -165,6 +165,8 @@ struct ListPage {
     /// The recording IDs of each item that find keeps, before conditions. The filter sheet counts these rows, so its
     /// counts equal the page's.
     var findRows: [[String]] = []
+    /// The performer of each row of `findRows` that stands for one, by row.
+    var findPeople: [Int: String] = [:]
     /// The items that the page shows. A Favourites group counts its works and recordings too.
     var count = 0
     /// The sheet names what the page lists, as list.js resultsCount does.
@@ -174,6 +176,7 @@ struct ListPage {
         case .albums: "Album"
         case .recordings: "Recording"
         case .favourites: "result"
+        case .roles: "role"
         default: "composer"
         }
     }
@@ -206,13 +209,14 @@ struct ListPage {
         index: WorkIndex, listener: Listener, visit: ListPageVisit, date: Date,
         searchFilters: SearchFilters? = nil, isSyncing: Bool = false
     ) {
-        kind = [.performers, .albums, .recordings, .favourites].contains(visit.kind) ? visit.kind : .composers
+        kind = [.performers, .albums, .recordings, .favourites, .roles].contains(visit.kind) ? visit.kind : .composers
         title =
             switch kind {
             case .performers: L("Performers")
             case .albums: L("Albums")
             case .recordings: L("Recordings")
             case .favourites: L("Favourites")
+            case .roles: L("Roles")
             default: L("Composers")
             }
         forms = kind.forms
@@ -223,25 +227,33 @@ struct ListPage {
         // Find reads the text that the form shows, as list.js does: a rich line and a cover cell show the name and the
         // facts; a compact line and a face show the name. The count of a line never matches.
         let namesOnly = visit.form == .compact || (visit.form == .grid && [.composers, .performers].contains(kind))
-        let passing =
-            visit.conditions.isEmpty
-            ? nil : (searchFilters ?? SearchFilters(index: index)).recordings(matching: visit.conditions)
+        let filters = visit.conditions.isEmpty ? nil : searchFilters ?? SearchFilters(index: index)
+        let passing = filters?.recordings(matching: visit.conditions)
         var findRows: [[String]] = []
-        /// Whether find and conditions keep an item. The line is built only when find reads its facts.
-        func kept(name: String, recordings: [String], line: () -> PageLine) -> Bool {
+        var findPeople: [Int: String] = [:]
+        /// Whether find and conditions keep an item. The line is built only when find reads its facts. A performer
+        /// passes a role condition only on a recording where they hold the role themselves.
+        func kept(name: String, recordings: [String], performer: Bool = false, line: () -> PageLine) -> Bool {
             let facts = tokens.isEmpty || namesOnly ? [] : line().facts
             guard Search.matches(tokens, Search.words(of: ([name] + facts).joined(separator: " "))) else {
                 return false
             }
+            if performer { findPeople[findRows.count] = name }
             findRows.append(recordings)
+            if performer, let filters {
+                return filters.passes(visit.conditions, person: name, recordings: recordings)
+            }
             return passing.map { ids in recordings.contains { ids.contains($0) } } ?? true
         }
         let lines: [PageLine]
         let isLibraryEmpty: Bool
         var favourites: Favourites?
+        /// The lines that find matches. A head that stays only for its subRoles does not count.
+        var matches: Int?
         switch kind {
         case .favourites:
-            favourites = Favourites(index: index, listener: listener, sort: sort, kept: kept)
+            favourites = Favourites(
+                index: index, listener: listener, sort: sort, kept: { kept(name: $0, recordings: $1, line: $2) })
             lines = []
             isLibraryEmpty = false
         case .albums:
@@ -267,15 +279,25 @@ struct ListPage {
                     $0.recording, work: $0.work, isFavourite: listener.isFavouriteRecording($0.recording))
             }
             isLibraryEmpty = all.isEmpty
+        case .roles:
+            let roles = Self.roles(index: index, conditions: visit.conditions, filters: filters, tokens: tokens)
+            findRows = roles.rows
+            lines = roles.lines
+            matches = roles.matches
+            isLibraryEmpty = visit.conditions.isEmpty && lines.isEmpty && tokens.isEmpty
         default:
             let everyone = Self.people(of: kind, in: index)
+            let performers = kind == .performers
             let people = everyone.filter { person in
-                kept(name: person.name, recordings: person.recordings.map(\.id)) { person.line(listener) }
+                kept(name: person.name, recordings: person.recordings.map(\.id), performer: performers) {
+                    person.line(listener)
+                }
             }
             lines = Self.people(people, by: sort, in: index, listener: listener).map { $0.line(listener) }
             isLibraryEmpty = everyone.isEmpty
         }
         self.findRows = findRows
+        self.findPeople = findPeople
         if let favourites {
             sections = favourites.sections
             sectionCounts = favourites.counts.compactMap { count in
@@ -296,11 +318,14 @@ struct ListPage {
             let rest = lines.filter { !seen.contains($0.name) }
             sections = []
             if !today.isEmpty { sections.append(Section(id: .today, title: "Today", lines: today)) }
-            if !rest.isEmpty { sections.append(Section(id: .all, title: "All others", lines: rest)) }
+            if !rest.isEmpty {
+                sections.append(
+                    Section(id: .all, title: "All others", lines: rest, form: kind == .roles ? .compact : nil))
+            }
             if sections.count == 1 { sections[0].title = nil }
             sectionCounts =
                 sections.count > 1 ? sections.map { SectionCount(label: $0.countLabel, key: $0.id.rawValue) } : []
-            self.count = lines.count
+            self.count = matches ?? lines.count
             // An empty library says nothing while its first sync can still fill it.
             if lines.isEmpty { empty = !isLibraryEmpty ? .matches : isSyncing ? nil : .library }
             let count =
@@ -308,6 +333,7 @@ struct ListPage {
                 case .performers: L("\(lines.count) Performers")
                 case .albums: L("\(lines.count) Albums")
                 case .recordings: L("\(lines.count) Recordings")
+                case .roles: L("\(self.count) Roles")
                 default: L("\(lines.count) Composers")
                 }
             sentence = Self.sentence(
@@ -319,17 +345,34 @@ struct ListPage {
             let conditions = visit.conditions.map { condition in
                 condition.terms.indices.map { i -> String in
                     let term = condition.terms[i]
-                    guard i == 0 || condition.terms[i - 1].scope != term.scope else { return term.name }
+                    guard i == 0 || condition.terms[i - 1].scope != term.scope else { return term.label }
                     return switch term.scope {
                     case .genres: L("Genre is \(term.name)")
                     case .composers: L("Composer is \(term.name)")
                     case .conductors: L("Conductor is \(term.name)")
                     case .performers: L("Performer is \(term.name)")
+                    case .roles: L("Role is \(term.label)")
                     }
                 }.joined { L("\($0) or \($1)") }
             }.joined { L("\($0), and \($1)") }
             sentence = L("\(sentence); filtered by \(conditions)")
         }
+    }
+
+    /// The Roles page under find: a line shows when its name matches, and Performers stays as the head of a matching
+    /// subRole. Only the lines that match count.
+    private static func roles(
+        index: WorkIndex, conditions: [Search.Condition], filters: SearchFilters?, tokens: [String]
+    ) -> (lines: [PageLine], rows: [[String]], matches: Int) {
+        let all = RolesPage.lines(index: index, conditions: conditions, filters: filters)
+        let hit = { (line: RolesPage.Line) in Search.matches(tokens, Search.words(of: line.line.name)) }
+        let shown = all.indices.filter { position in
+            if hit(all[position]) { return true }
+            guard !all[position].line.isIndented else { return false }
+            return all[(position + 1)...].prefix { $0.line.isIndented }.contains(where: hit)
+        }
+        let kept = shown.map { all[$0] }
+        return (kept.map(\.line), kept.filter(hit).map(\.recordings), kept.count(where: hit))
     }
 
     /// People pages name their order by name; cover pages by the title or the date that sorts them.

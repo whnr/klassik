@@ -198,9 +198,12 @@ struct ListPageTests {
         #expect(value.count == .works(4))
         #expect(value.picture == .none)
         #expect(value.destination == .genre("Piano"))
-        let role = PageLine.value("Piano", count: .people(2), destination: .role("Piano"))
+        let piano = ListPageStart(conditions: [.init(terms: [.init(scope: .roles, name: "Piano")])])
+        let role = PageLine.value("Piano", count: .people(2), destination: .role(.performers(piano)))
         #expect(role.count == .people(2))
-        #expect(role.destination == .role("Piano"))
+        #expect(role.count?.text == "2")
+        #expect(role.count?.spoken == L("\(2) people"))
+        #expect(role.destination.page == .performers(piano))
     }
 
     @Test func nameOrderUsesTaggedSortNamesBeforeTheSurnameFallback() {

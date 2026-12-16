@@ -21,7 +21,16 @@ struct PageLine: Identifiable, Equatable {
             case .recordings(let count): WorkIndex.Recording.count(count, "recording")
             case .matching(let count, let total):
                 L("\(count) of \(WorkIndex.Recording.count(total, "recording")) match")
-            case .people(let count): L("\(count) people").replacing(" ", with: "\u{00A0}", maxReplacements: 1)
+            // A value line shows its number alone, as values.js draws it.
+            case .people(let count): count.localized()
+            }
+        }
+
+        /// VoiceOver names what a bare number counts.
+        var spoken: String {
+            switch self {
+            case .people(let count): L("\(count) people")
+            default: text
             }
         }
     }
@@ -33,7 +42,8 @@ struct PageLine: Identifiable, Equatable {
         case album(String)
         case recording(work: String, recording: String)
         case genre(String)
-        case role(String)
+        /// A role line opens the people page that it names, with its conditions.
+        case role(Page)
     }
 
     var id: String
@@ -47,6 +57,8 @@ struct PageLine: Identifiable, Equatable {
     var note: String?
     /// Grouped lists draw children at the text column of their head.
     var children: [PageLine] = []
+    /// A subRole stands indented under Performers.
+    var isIndented = false
 
     var factsText: String { (facts + [count?.text].compactMap { $0 }).joined(separator: ", ") }
 
@@ -57,7 +69,7 @@ struct PageLine: Identifiable, Equatable {
         switch (form, picture) {
         case (.grid, .cover): shown = factsText
         case (.grid, _): shown = ""
-        case (.compact, _): shown = count?.text ?? ""
+        case (.compact, _): shown = count?.spoken ?? ""
         default: shown = [factsText, note ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
         }
         return [state, shown].filter { !$0.isEmpty }.joined(separator: ", ")

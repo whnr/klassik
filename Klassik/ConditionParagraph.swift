@@ -17,7 +17,7 @@ struct ConditionParagraph: Equatable {
         /// A chip and its remove sign are one button for VoiceOver. A line break cannot split it.
         var accessibilityLabel: String {
             switch kind {
-            case .chip(_, let term): L("Remove \(term.name)")
+            case .chip(_, let term): L("Remove \(term.label)")
             case .plus: L("Or")
             case .and: L("and")
             case .or: L("or")
@@ -46,7 +46,7 @@ struct ConditionParagraph: Equatable {
             for (offset, term) in condition.terms.enumerated() {
                 if offset > 0 { pieces.append(Piece(kind: .or, text: L("or"))) }
                 pieces.append(
-                    Piece(kind: .chip(condition: position, term: term), text: term.name + Self.tie + Self.remove))
+                    Piece(kind: .chip(condition: position, term: term), text: term.label + Self.tie + Self.remove))
             }
             pieces.append(Piece(kind: .plus(condition: position, isMarked: joining == position), text: plus))
         }

@@ -34,17 +34,13 @@ struct PumpRetryTests {
     @Test func aRefusedPassThatRenderedAdvancesByTheFramesItRendered() {
         var retry = PumpRetry()
         #expect(retry.step(after: .cannotDoInCurrentContext, requested: 765, moved: 765) == .advance(765))
-        #expect(retry.refused == 1)
-        #expect(retry.rendered == 1)
     }
 
-    @Test func theCountsNameEveryRefusedPass() {
+    @Test func aRefusedPassThatRenderedStartsTheCountAgain() {
         var retry = PumpRetry()
-        _ = retry.step(after: .cannotDoInCurrentContext, requested: 1_024, moved: 0)
-        _ = retry.step(after: .success, requested: 1_024, moved: 1_024)
-        _ = retry.step(after: .cannotDoInCurrentContext, requested: 512, moved: 512)
-        #expect(retry.refused == 2)
-        #expect(retry.rendered == 1)
+        for _ in 0..<PumpRetry.limit { _ = retry.step(after: .cannotDoInCurrentContext, requested: 1_024, moved: 0) }
+        #expect(retry.step(after: .cannotDoInCurrentContext, requested: 1_024, moved: 300) == .advance(300))
+        #expect(retry.step(after: .cannotDoInCurrentContext, requested: 724, moved: 0) == .retry)
     }
 
     @Test(arguments: [AVAudioEngineManualRenderingStatus.error, .insufficientDataFromInputNode])

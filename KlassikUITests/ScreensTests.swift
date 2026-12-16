@@ -232,7 +232,7 @@ final class PlacesScreens: ScreensTestCase {
         let labels = lines.allElementsBoundByIndex.map(\.label)
         XCTAssertEqual(Array(labels.prefix(3)), ["Composers", "Conductors", "Performers"], labels.description)
         let performers = lines.matching(NSPredicate(format: "label == %@", "Performers")).firstMatch
-        let piano = lines.matching(NSPredicate(format: "label == %@", "piano")).firstMatch
+        let piano = lines.matching(NSPredicate(format: "label == %@", "Piano")).firstMatch
         XCTAssertTrue(piano.waitUntilExists(timeout: 5), labels.description)
         XCTAssertGreaterThan(piano.frame.minX, performers.frame.minX, "A subRole does not stand indented")
         XCTAssertTrue((piano.value as? String ?? "").contains("people"), piano.value as? String ?? "")
@@ -240,7 +240,7 @@ final class PlacesScreens: ScreensTestCase {
 
         piano.tap()
         XCTAssertTrue(
-            eventually(timeout: 10) { summary.label.contains("filtered by Role is piano") }, summary.label)
+            eventually(timeout: 10) { summary.label.contains("filtered by Role is Piano") }, summary.label)
         let pianists = app.buttons.matching(identifier: "performer")
         XCTAssertTrue(
             pianists.matching(NSPredicate(format: "label BEGINSWITH %@", "Daniel Keys")).firstMatch
@@ -1279,8 +1279,8 @@ final class BrowseScreens: ScreensTestCase {
         if !roles.isHittable { kinds.swipeLeft() }
         roles.tap()
         let terms = app.buttons.matching(identifier: "filter-term")
-        let piano = terms.matching(NSPredicate(format: "label BEGINSWITH %@", "piano")).firstMatch
-        XCTAssertTrue(piano.waitUntilExists(timeout: 10), "The Roles scope lists no piano")
+        let piano = terms.matching(NSPredicate(format: "label BEGINSWITH %@", "Piano")).firstMatch
+        XCTAssertTrue(piano.waitUntilExists(timeout: 10), "The Roles scope lists no Piano")
         XCTAssertFalse(
             terms.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "conductor")).firstMatch.exists,
             "The Roles scope lists a main role")

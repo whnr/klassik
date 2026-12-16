@@ -203,3 +203,17 @@ _Avoid_: Mark, like, love, rating
 **Listening note**:
 A note that the listener attaches to a position in one recording. The same note does not fit another recording of the work, because tempos differ.
 _Avoid_: Timeline tag, timeline comment, bookmark
+
+### Offline
+
+**Offline**:
+The state in which Klassik cannot reach the server. The app names its cause: this iPhone has no network, or the server does not answer. The library stays whole; only music that is on this iPhone plays.
+_Avoid_: Offline mode, no connection, disconnected
+
+**On this iPhone**:
+A recording or album whose every track is complete on the device, as a download or in the music cache. A partial track never counts. A playlist is on this iPhone with any of its tracks.
+_Avoid_: Available offline, cached, local, downloaded (for the union)
+
+**Download**:
+A recording or album that the listener asked to keep. The music cache never drops it.
+_Avoid_: Saved, pinned, kept

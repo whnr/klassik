@@ -777,7 +777,8 @@ final class PlacesScreens: ScreensTestCase {
             XCTAssertTrue(app.staticTexts["page-heading"].waitUntilExists(timeout: 10))
             XCTAssertFalse(app.buttons["play-work"].exists, "The edge drag opened the work row")
             openPlace(app, "Search")
-            swipeFromLeftEdge(app)
+            // Search focuses its field on arrival, and a drag that starts while the keyboard rises can be lost.
+            swipeBack(app, to: "Composers")
             XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 10))
         }
     }
@@ -1344,9 +1345,8 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [four], timeout: 10), .completed, "\(works.count) works, not four")
 
         let work = reveal(works.firstMatch, in: app)
-        work.press(forDuration: 1.2)
         let queue = menuItem(app, "Play Next")
-        XCTAssertTrue(queue.waitUntilExists(timeout: 5), "A long press on a work result shows no menu")
+        pressForMenu(work, in: app, until: queue, "A long press on a work result shows no menu")
         XCTAssertTrue(menuItem(app, "Play").exists, "The work menu has no Play")
         XCTAssertTrue(menuItem(app, "Add to Queue").exists, "The work menu has no Add to Queue")
         XCTAssertTrue(menuFavourite(app).exists, "The work menu has no favourite")
@@ -1356,9 +1356,8 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(eventually(timeout: 5) { !queue.exists }, "The work menu stays open")
 
         let album = reveal(app.buttons.matching(identifier: "search-album").firstMatch, in: app)
-        album.press(forDuration: 1.2)
         let tags = menuItem(app, "Tags and Grouping")
-        XCTAssertTrue(tags.waitUntilExists(timeout: 5), "A long press on an album result shows no menu")
+        pressForMenu(album, in: app, until: tags, "A long press on an album result shows no menu")
         for title in ["Play", "Play Next", "Add to Queue", "Download"] {
             XCTAssertTrue(menuItem(app, title).exists, "The album menu has no \(title)")
         }
@@ -4852,6 +4851,21 @@ class ScreensTestCase: XCTestCase {
         }
         menuOpenStalled = false
         XCTAssertTrue(closed, message)
+    }
+
+    /// Long-presses a list row until `item` of its menu shows. On a slow runner the hold can arrive as a tap and
+    /// push the row's page. The activity log names that case, and the walk goes back and presses once more. A second
+    /// press that shows no menu fails the check.
+    @MainActor
+    func pressForMenu(_ row: XCUIElement, in app: XCUIApplication, until item: XCUIElement, _ message: String) {
+        row.press(forDuration: 1.2)
+        if !item.waitUntilExists(timeout: 5), !row.exists {
+            XCTContext.runActivity(named: "The hold arrived as a tap: go back and press again") { _ in
+                back(app)
+                reveal(row, in: app).press(forDuration: 1.2)
+            }
+        }
+        XCTAssertTrue(item.waitUntilExists(timeout: 5), message)
     }
 
     /// An item of an open menu. The line below the title can join the title in the label, as "Download, 1 MB".

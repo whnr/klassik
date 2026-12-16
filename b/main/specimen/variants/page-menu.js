@@ -96,6 +96,17 @@
     };
   }
 
+  /** The key that the app groups the item's tracks under, as WorkIndex.workKey and WorkIndex.album form it. */
+  function workKey(item) {
+    if (item.kind === "album") return "album|" + item.album.id;
+    const s = item.songs[0];
+    const composers = (s.contributors || []).filter((c) => c.role === "composer").map((c) => c.artist.name);
+    const composer = s.displayComposer || composers.join(", ") || "Unknown Composer";
+    const work = s.works?.[0];
+    if (!work) return `album:${composer}|${item.album.id}`;
+    return work.musicBrainzId ? "mbid:" + work.musicBrainzId : `work:${composer}|${work.name}`;
+  }
+
   function tagsSection(item) {
     const s = item.songs[0];
     const m = s.movements?.[0];
@@ -110,7 +121,7 @@
       ["Movement name", m?.name ?? "", true],
       ["Movement number", m?.number ?? "", true],
       ["Movement count", m?.count ?? "", true],
-      ["Work key (derived)", item.id],
+      ["Work key (derived)", workKey(item)],
     ].filter(([, v, keepEmpty]) => v || keepEmpty);
     // The app shows each tag as the server sends it: a movement is three rows (name, number, count), an absent value
     // is an empty row, and rows the app derives are marked "(derived)".

@@ -1,7 +1,7 @@
 {
-  "sha": "e919b13e375a5338fc02f3fb1a40143a65dbf09d",
+  "sha": "ec1f5f7e7d84a85003ca363ee9764d39df35f091",
   "branch": "main",
   "path": "main",
-  "subject": "Press again when a row hold arrives as a tap (#437)",
-  "ts": 1797397108
+  "subject": "Show the app's work key in the specimen tags (#438)",
+  "ts": 1797422078
 }

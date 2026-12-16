@@ -237,8 +237,10 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02zn-roles")
 
         piano.tap()
-        XCTAssertTrue(
-            eventually(timeout: 10) { summary.label.contains("filtered by Role is Piano") }, summary.label)
+        // Roles stays on the stack under Performers, so two sentences exist; the filtered one names the role.
+        let filtered = app.staticTexts.matching(
+            NSPredicate(format: "identifier == 'list-summary' AND label CONTAINS 'filtered by Role is Piano'"))
+        XCTAssertTrue(filtered.firstMatch.waitUntilExists(timeout: 10), "Piano does not filter Performers")
         let pianists = app.buttons.matching(identifier: "performer")
         XCTAssertTrue(
             pianists.matching(NSPredicate(format: "label BEGINSWITH %@", "Daniel Keys")).firstMatch

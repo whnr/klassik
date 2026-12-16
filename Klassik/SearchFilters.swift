@@ -103,6 +103,9 @@ struct SearchFilters: Sendable {
     /// The terms of each scope, by name. A genre that every recording with a genre carries is not here.
     private var scopes: [Search.Scope: [Search.Term]] = [:]
     private var workRecordings: [String: [Int]] = [:]
+    /// The ID of each recording, and the work that it counts as on Genres: a tagged work, else the recording itself.
+    private var recordingIDs: [String] = []
+    private var genreWorks: [String] = []
     private var albumRecordings: [String: [Int]] = [:]
     private var personRecordings: [String: [Int]] = [:]
     /// For each person and role label, the recordings that name the person in that role.
@@ -118,6 +121,7 @@ struct SearchFilters: Sendable {
 
     init(index: WorkIndex) {
         var positions: [String: Int] = [:]
+        let spelling = Self.genreSpelling(index)
         var genreCarriers = 0
         var genreCounts: [String: Int] = [:]
         for composer in index.composers {
@@ -129,8 +133,10 @@ struct SearchFilters: Sendable {
                     let position = terms.count
                     positions[recording.id] = position
                     mine.append(position)
+                    recordingIDs.append(recording.id)
+                    genreWorks.append(work.isTagged ? work.id : recording.id)
                     var own = Set<Search.Term>()
-                    let genres = Set(recording.songs.flatMap(\.allGenres))
+                    let genres = Set(recording.songs.flatMap(\.allGenres).map { spelling[$0.lowercased()] ?? $0 })
                     if !genres.isEmpty { genreCarriers += 1 }
                     for genre in genres {
                         own.insert(Search.Term(scope: .genres, name: genre))
@@ -175,6 +181,42 @@ struct SearchFilters: Sendable {
             rows: works.map { workRecordings[$0.id] ?? [] } + people.map { recordings(of: $0) }
                 + albums.map { albumRecordings[$0.id] ?? [] },
             every: true)
+    }
+
+    /// Tags that differ only in letter case are one genre, spelled as most songs spell it. A tie keeps the spelling
+    /// that comes first in the index.
+    private static func genreSpelling(_ index: WorkIndex) -> [String: String] {
+        var counts: [String: [(name: String, count: Int)]] = [:]
+        for song in index.composers.flatMap(\.works).flatMap(\.recordings).flatMap(\.songs) {
+            for genre in song.allGenres {
+                let key = genre.lowercased()
+                if let at = counts[key]?.firstIndex(where: { $0.name == genre }) {
+                    counts[key]?[at].count += 1
+                } else {
+                    counts[key, default: []].append((genre, 1))
+                }
+            }
+        }
+        return counts.compactMapValues { spellings in
+            spellings.enumerated().max { ($0.element.count, $1.offset) < ($1.element.count, $0.offset) }?.element.name
+        }
+    }
+
+    /// Every result row of a search without a text and without conditions: the Results page with no condition left.
+    var everyResult: Search.Results { Search.Results(works: works, people: people, albums: albums) }
+
+    /// The genres of the recordings that pass the conditions, A to Z. A genre counts its works; a recording without
+    /// a work tag counts as one work. `recordings` are the IDs of the recordings that carry the genre, before the
+    /// conditions, so the filter sheet counts genre lines.
+    func genres(matching conditions: [Search.Condition]) -> [(name: String, works: Int, recordings: [String])] {
+        let passing = conditions.isEmpty ? nil : remaining(conditions, in: Search.Pool())
+        return postings.compactMap { term, positions -> (name: String, works: Int, recordings: [String])? in
+            guard term.scope == .genres else { return nil }
+            let works = Set(positions.filter { passing?.contains($0) ?? true }.map { genreWorks[$0] })
+            guard !works.isEmpty else { return nil }
+            return (term.name, works.count, positions.map { recordingIDs[$0] })
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     /// The rows of a search: the works, people and albums that its text found. Nil results stand for no text; the

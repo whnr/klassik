@@ -457,6 +457,8 @@ struct ListPageView: View {
         let order = model.recordingOrder
         switch visit.kind {
         case .albums: return ListPage.Listener(albums: Set(order.favouriteAlbums.map(\.id)))
+        // A value line has no favourite state.
+        case .genres: return ListPage.Listener()
         case .recordings:
             let starred = model.library.starredSongs
             return ListPage.Listener(isFavouriteRecording: { $0.isFavourite(starred: starred) })

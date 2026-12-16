@@ -3,6 +3,7 @@ import SwiftUI
 /// The title, find row, sentence and results share one scroll, as list.html draws them.
 struct ListPageFrame: View {
     @Environment(AppModel.self) private var model
+    @Environment(AppNavigator.self) private var navigator
     @Environment(\.colorSchemeContrast) private var contrast
     let page: ListPage
     @Binding var visit: ListPageVisit
@@ -99,9 +100,19 @@ struct ListPageFrame: View {
             PageLines(
                 lines: section.lines, form: form, identifier: FavouriteLine.identifier,
                 menu: { FavouriteLine.menu($0, index: index, order: order) }, row: { FavouriteLine(line: $0) })
+        } else if page.kind == .genres {
+            // values.html: a genre opens the Results page on this stack and carries the page's conditions.
+            PageLines(lines: section.lines, form: .compact, openValue: openResults)
         } else {
             PageLines(lines: section.lines, form: form)
         }
+    }
+
+    private func openResults(_ destination: PageLine.Destination) {
+        guard case .genre(let name) = destination else { return }
+        focused = false
+        let start = ResultsStart(term: .init(scope: .genres, name: name), conditions: visit.conditions)
+        navigator.open(.results(start), in: navigator.selection)
     }
 
     private var summary: AttributedString {
@@ -125,6 +136,7 @@ struct ListPageFrame: View {
         case (.library, .performers): "No performers yet"
         case (.library, .albums): "No albums yet"
         case (.library, .recordings): "No recordings yet"
+        case (.library, .genres): "No genres yet"
         case (.library, _): "No composers yet"
         }
     }
@@ -135,6 +147,7 @@ struct ListPageFrame: View {
         case (.library, .performers): "Performers in your library appear here."
         case (.library, .albums): "Albums in your library appear here."
         case (.library, .recordings): "Recordings in your library appear here."
+        case (.library, .genres): "Genres in your library appear here."
         case (.library, _): "Composers in your library appear here."
         }
     }
@@ -210,14 +223,26 @@ private struct ListPageFilters: View {
     let page: ListPage
     @Binding var visit: ListPageVisit
     let pool: Search.Pool
-    @State private var level = Level.settings
+    @State private var level: Level
     @State private var joining: Int?
+
+    init(page: ListPage, visit: Binding<ListPageVisit>, pool: Search.Pool) {
+        self.page = page
+        _visit = visit
+        self.pool = pool
+        _level = State(initialValue: Self.hasSettings(page) ? .settings : .filter)
+    }
+
+    /// values.html: a page with no Sort and no Form choice opens the Filter level at once, under the title Filters.
+    private static func hasSettings(_ page: ListPage) -> Bool { page.sorts.count > 1 || page.forms.count > 1 }
 
     var body: some View {
         if level == .filter {
+            let settings = Self.hasSettings(page)
             FilterSheet(
                 conditions: $visit.conditions, joining: $joining, pool: pool, results: page.count,
-                done: {}, title: "Filter", back: { level = .settings }, noun: page.noun)
+                done: {}, title: settings ? "Filter" : "Filters", back: settings ? { level = .settings } : nil,
+                noun: page.noun)
         } else {
             SheetFrame(
                 title: title, count: page.resultsCount,

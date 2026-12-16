@@ -215,6 +215,68 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02zj-albums-recently-added")
     }
 
+    /// The Genres tile opens Genres A to Z with work counts; Filters opens the Filter level at once. A genre opens the
+    /// Results page on the Library stack: the genre is its title and stays when the conditions change. An item opens
+    /// its page and Back keeps the visit. The visit saves no recent search.
+    @MainActor
+    func testGenresOpenUnsavedResults() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let tile = app.buttons["library-link-genres"]
+        XCTAssertTrue(tile.waitUntilExists(timeout: 10))
+        reveal(tile, in: app).tap()
+        let summary = app.staticTexts["list-summary"]
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(summary.label.contains("Genres; sorted by name"), summary.label)
+        let genres = app.buttons.matching(identifier: "genre")
+        XCTAssertTrue(genres.firstMatch.waitUntilExists(timeout: 10))
+        let names = genres.allElementsBoundByIndex.map(\.label)
+        XCTAssertEqual(names, names.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        let romantic = genres.matching(NSPredicate(format: "label == %@", "Romantic")).firstMatch
+        XCTAssertEqual(romantic.value as? String, "2\u{00A0}works")
+        snap(app, "02zn-genres")
+        app.buttons["search-filters"].tap()
+        XCTAssertTrue(app.buttons["filter-done"].waitUntilExists(timeout: 10))
+        XCTAssertFalse(app.buttons["list-setting-sort"].exists, "Genres offers a sort")
+        app.buttons["filter-done"].tap()
+        XCTAssertTrue(app.buttons["filter-done"].waitUntilGone(timeout: 5))
+
+        reveal(romantic, in: app).tap()
+        let heading = app.staticTexts["page-heading"]
+        let opened = expectation(
+            for: NSPredicate(format: "label CONTAINS %@", "filtered by Genre is Romantic"), evaluatedWith: summary)
+        XCTAssertEqual(XCTWaiter.wait(for: [opened], timeout: 10), .completed, summary.label)
+        XCTAssertEqual(heading.label, "Romantic")
+        let works = app.buttons.matching(identifier: "search-work")
+        XCTAssertEqual(works.count, 2)
+        snap(app, "02zo-genres-results")
+
+        app.buttons["search-filters"].tap()
+        let term = app.buttons.matching(identifier: "filter-term").matching(
+            NSPredicate(format: "label CONTAINS %@", "Frédéric Chopin")
+        ).firstMatch
+        XCTAssertTrue(term.waitUntilExists(timeout: 10))
+        term.tap()
+        app.buttons["filter-done"].tap()
+        XCTAssertTrue(app.buttons["filter-done"].waitUntilGone(timeout: 5))
+        XCTAssertTrue(summary.label.contains("Composer is Frédéric Chopin"), summary.label)
+        XCTAssertEqual(heading.label, "Romantic", "The title left the genre")
+        snap(app, "02zp-genres-results-filtered")
+
+        reveal(works.firstMatch, in: app).tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "recording").firstMatch.waitUntilExists(timeout: 10))
+        back(app)
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(summary.label.contains("Composer is Frédéric Chopin"), "Back lost the visit: \(summary.label)")
+        back(app)
+        XCTAssertTrue(genres.firstMatch.waitUntilExists(timeout: 10))
+        back(app)
+        XCTAssertTrue(tile.waitUntilExists(timeout: 10))
+
+        openPlace(app, "Search")
+        XCTAssertTrue(app.staticTexts["search-hint"].waitUntilExists(timeout: 10), "The Results page saved a search")
+        XCTAssertFalse(app.buttons.matching(identifier: "search-recent").firstMatch.exists)
+    }
+
     /// The Recently heard title opens Recordings, last heard first, as one flat list: work title, composer and lead
     /// performer. A recording opens its page and Back keeps the visit. A Recordings row title opens the same page.
     @MainActor

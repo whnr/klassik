@@ -104,8 +104,12 @@ struct LibraryPage {
             let section: Section?
             switch row.kind {
             case .links:
+                // The Genres tile counts the lines of its page, which the search terms give.
+                let genres =
+                    row.links.contains("genres")
+                    ? (searchFilters ?? SearchFilters(index: index)).genres(matching: []).count : 0
                 section = Self.linkList(
-                    row, index: index, favourites: favourites, includesUnbuilt: unbuiltLinks)
+                    row, index: index, favourites: favourites, genres: genres, includesUnbuilt: unbuiltLinks)
             case .composers, .performers, .works, .recordings, .albums, .favourites, .added, .heard:
                 section = Self.strip(
                     row, index: index, favourites: favourites, dayKey: dayKey, filters: filters, people: people)
@@ -475,7 +479,7 @@ struct LibraryPage {
     // MARK: Links
 
     private static func linkList(
-        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, includesUnbuilt: Bool
+        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, genres: Int, includesUnbuilt: Bool
     ) -> Section {
         let favouriteCount =
             favourites.composers.count + favourites.performers.count + favourites.albums.count
@@ -488,7 +492,7 @@ struct LibraryPage {
             "performers": Link(id: "performers", title: L("Performers"), count: index.performers.count, page: nil),
             "works": Link(
                 id: "works", title: L("Works"), count: index.composers.reduce(0) { $0 + $1.works.count }, page: nil),
-            "genres": Link(id: "genres", title: L("Genres"), count: 0, page: nil),
+            "genres": Link(id: "genres", title: L("Genres"), count: genres, page: .genres),
             "roles": Link(id: "roles", title: L("Roles"), count: 0, page: nil),
             "playlists": Link(id: "playlists", title: L("Playlists"), count: 0, page: nil),
         ]

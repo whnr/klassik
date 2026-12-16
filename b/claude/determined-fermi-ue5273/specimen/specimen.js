@@ -485,17 +485,18 @@ const K = (() => {
     else node.append(el("span", { class: "vh" }, "Not on this iPhone"));
     return node;
   }
-  // The quiet line of Library and Search. It names the cause and holds the switch; never an alert.
+  // The quiet line of Library and Search. It names the cause and holds the switch; never an alert. The dimmed
+  // rows show what plays, so the line says nothing more.
   const OFFLINE_LINE = {
-    network: "This iPhone has no network. Music on this iPhone plays.",
-    server: "The server does not answer. Music on this iPhone plays.",
-    stay: "Offline, as you chose. Music on this iPhone plays.",
+    network: "This iPhone has no network.",
+    server: "The server does not answer.",
+    stay: "Offline, as you chose.",
   };
   // The player's line, in the place of the times, when what plays runs out of music on this iPhone.
   const OFFLINE_STOP = {
-    network: "No network. This music is not on this iPhone.",
-    server: "The server does not answer. This music is not on this iPhone.",
-    stay: "Offline, as you chose. This music is not on this iPhone.",
+    network: "No network. The rest of the queue is not on this iPhone.",
+    server: "The server does not answer. The rest of the queue is not on this iPhone.",
+    stay: "Offline, as you chose. The rest of the queue is not on this iPhone.",
   };
   function offlineLine(text = (value) => value) {
     const cause = offline();

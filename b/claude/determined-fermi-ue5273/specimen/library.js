@@ -559,7 +559,7 @@
         "div",
         {},
         head(row),
-        el("p", { class: "lib-hint t-subheadline secondary" }, "Music that you download or play shows here."),
+        el("p", { class: "lib-hint t-subheadline secondary" }, "Recordings that you download or play show here."),
       );
     if (!list.length) return null;
     const look = shape(list);

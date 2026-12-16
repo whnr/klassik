@@ -62,7 +62,9 @@
           {
             label: "Cancel Download",
             icon: "cancel",
-            sub: offline() ? "Downloading, waits for the server" : `Downloading, ${Math.floor(d.share * 100)}${K.NB}%`,
+            sub: offline()
+              ? "Continues when connected to the server"
+              : `Downloading, ${Math.floor(d.share * 100)}${K.NB}%`,
             run: clear,
           },
         ],
@@ -75,7 +77,7 @@
           // ADR 0061: Download stays offline. What is on this iPhone becomes the download at once; the rest waits.
           sub:
             offline() && !(item.recordings || []).every(K.onIPhone)
-              ? "Starts when the server answers"
+              ? "Starts when connected to the server"
               : size(bytesOf(item)),
           run: () => store("menu.download." + item.id, Date.now()),
         },

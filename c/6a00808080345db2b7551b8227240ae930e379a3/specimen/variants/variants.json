@@ -1,0 +1,28 @@
+{
+  "page-menu": {
+    "label": "Page menu",
+    "page": "menu",
+    "css": "page-menu.css",
+    "js": "page-menu.js"
+  },
+  "offline-dim": {
+    "label": "Offline: dim",
+    "css": "offline.css",
+    "js": "offline.js"
+  },
+  "offline-after": {
+    "label": "Offline: glyph after",
+    "css": "offline.css",
+    "js": "offline.js"
+  },
+  "offline-before": {
+    "label": "Offline: glyph before",
+    "css": "offline.css",
+    "js": "offline.js"
+  },
+  "offline-mark": {
+    "label": "Offline: mark what plays",
+    "css": "offline.css",
+    "js": "offline.js"
+  }
+}

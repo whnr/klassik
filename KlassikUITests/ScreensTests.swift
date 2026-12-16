@@ -777,7 +777,8 @@ final class PlacesScreens: ScreensTestCase {
             XCTAssertTrue(app.staticTexts["page-heading"].waitUntilExists(timeout: 10))
             XCTAssertFalse(app.buttons["play-work"].exists, "The edge drag opened the work row")
             openPlace(app, "Search")
-            swipeFromLeftEdge(app)
+            // Search focuses its field on arrival, and a drag that starts while the keyboard rises can be lost.
+            swipeBack(app, to: "Composers")
             XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 10))
         }
     }

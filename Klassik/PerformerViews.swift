@@ -7,7 +7,8 @@ struct PageTabsStyle {
     var corner: CGFloat
     /// The filter sheet sets the chosen kind in bold.
     var boldSelection: Bool
-    /// Kinds that do not fit side by side scroll at their own width, as filters.css .hsheet .seg does.
+    /// Each kind takes its own width in a strip that scrolls, as filters.css .hsheet .seg does. A partial label at the
+    /// edge signals more kinds.
     var scrolls = false
 
     static let page = PageTabsStyle(
@@ -35,11 +36,7 @@ struct PageTabs<Tab: Hashable>: View {
 
     var body: some View {
         if style.scrolls {
-            // Equal tabs while every label fits on one line; else a strip that scrolls, so no label wraps.
-            ViewThatFits(in: .horizontal) {
-                equalTabs
-                scrollingTabs
-            }
+            scrollingTabs
         } else {
             equalTabs
         }
@@ -96,7 +93,8 @@ struct PageTabs<Tab: Hashable>: View {
         .overlay(alignment: .trailing) {
             if !atEnd {
                 LinearGradient(
-                    colors: [Palette.backgroundGrouped.color.opacity(0), Palette.backgroundGrouped.color],
+                    // filters.css .scope-strip::after fades to --color-background-elevated.
+                    colors: [Palette.backgroundElevated.color.opacity(0), Palette.backgroundElevated.color],
                     startPoint: .leading, endPoint: .trailing
                 )
                 .frame(width: Layout.filterKindsFade)

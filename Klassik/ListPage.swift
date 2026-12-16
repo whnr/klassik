@@ -176,7 +176,7 @@ struct ListPage {
         case .albums: "Album"
         case .recordings: "Recording"
         case .favourites: "result"
-        case .roles: "role"
+        case .roles: "Role"
         default: "composer"
         }
     }

@@ -1223,7 +1223,9 @@ final class BrowseScreens: ScreensTestCase {
         app.buttons["filter-or"].tap()
 
         // A pick clears the narrowing field.
-        app.buttons["Performers"].tap()
+        let performers = app.descendants(matching: .any)["filter-scopes"].buttons["Performers"]
+        if !performers.isHittable { app.descendants(matching: .any)["filter-scopes"].swipeLeft() }
+        performers.tap()
         let narrow = app.textFields["filter-narrow"]
         narrow.tap()
         narrow.typeText("pia")
@@ -1276,6 +1278,8 @@ final class BrowseScreens: ScreensTestCase {
         let roles = kinds.buttons["Roles"]
         XCTAssertTrue(roles.waitUntilExists(timeout: 5), "The sheet has no Roles scope")
         XCTAssertGreaterThan(roles.frame.minX, kinds.buttons["Performers"].frame.minX, "Roles is not after Performers")
+        XCTAssertLessThan(
+            roles.frame.width, kinds.buttons["Performers"].frame.width, "The kinds share one width, not their own")
         if !roles.isHittable { kinds.swipeLeft() }
         roles.tap()
         let terms = app.buttons.matching(identifier: "filter-term")

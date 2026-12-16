@@ -87,6 +87,7 @@ struct RolesPageTests {
         #expect(page.sections.allSatisfy { $0.title == nil && $0.form == .compact })
         #expect(page.count == 8)
         #expect(page.sentence == "8\u{00A0}Roles; sorted by name")
+        #expect(page.resultsCount == "8\u{00A0}Roles")
     }
 
     @Test func aRoleCountsThePeopleOfThePageThatItOpens() throws {

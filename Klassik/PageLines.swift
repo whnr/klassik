@@ -64,7 +64,7 @@ struct PageLines<Row: ViewModifier>: View {
                     .personActions(line.destination.person)
                     .modifier(row(line))
                     .padding(.top, form == .grouped && position > 0 ? Layout.listGroupGap : 0)
-                    .padding(.leading, line.isIndented ? Layout.listValueIndent : 0)
+                    .valueIndent(line.isIndented)
                     .itemSeparator(
                         first: position == 0 || inGroup,
                         last: position == lines.count - 1 || form == .grouped || opensGroup)
@@ -240,6 +240,23 @@ enum PageGrid {
     nonisolated static func cellWidth(row: CGFloat, columns: Int, gap: CGFloat) -> CGFloat {
         let columns = max(1, columns)
         return max(0, (row - gap * CGFloat(columns - 1)) / CGFloat(columns))
+    }
+}
+
+extension View {
+    /// A subRole stands indented, and its hairline starts at its text, as list.css .row.value.sub::before does. The
+    /// row inset moves the hairline with the text; padding would leave it at the page edge.
+    @ViewBuilder fileprivate func valueIndent(_ isIndented: Bool) -> some View {
+        if isIndented {
+            let edges = Layout.edges(
+                side: .standard, timeline: false, top: Layout.rowPadding, bottom: Layout.rowPadding)
+            listRowInsets(
+                EdgeInsets(
+                    top: edges.top, leading: edges.leading + Layout.listValueIndent, bottom: edges.bottom,
+                    trailing: edges.trailing))
+        } else {
+            self
+        }
     }
 }
 

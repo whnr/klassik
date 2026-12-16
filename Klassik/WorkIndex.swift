@@ -569,7 +569,7 @@ extension WorkIndex.Recording {
         case "hour": L("\(number) hours")
         case "condition": L("\(number) conditions")
         case "result": L("\(number) results")
-        case "role": L("\(number) roles")
+        case "Role": L("\(number) Roles")
         default: "\(number) \(noun)\(number == 1 ? "" : "s")"
         }
     }

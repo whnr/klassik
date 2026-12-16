@@ -1,7 +1,7 @@
 {
-  "sha": "755cf3c0772dcac1eccfeca7ef739d41cedce12e",
+  "sha": "a236998a2e766f9710223e3ed3f1cc7ec465f390",
   "branch": "claude-sz-ps5f.11-genres",
   "path": "claude-sz-ps5f.11-genres",
-  "subject": "Name value lines by their destination",
-  "ts": 1797443478
+  "subject": "Expect the no-break space in the genre count",
+  "ts": 1797453751
 }

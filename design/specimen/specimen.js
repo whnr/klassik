@@ -28,6 +28,8 @@ const K = (() => {
     "tab",
     "quality",
     "library",
+    "offline",
+    "iphone",
   ];
   const SIZES = [
     "xSmall",
@@ -84,6 +86,8 @@ const K = (() => {
   }
 
   const ICON = {
+    offline:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.3a9.5 9.5 0 0 1 13 0M8.6 15.5a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/><path d="M4 3.5l16 17"/></svg>',
     back: '<svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2 2.5 10.5 11 19"/></svg>',
     chevron:
       '<svg class="chevron" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m1.5 1.5 5 5.5-5 5.5"/></svg>',
@@ -425,7 +429,93 @@ const K = (() => {
   }
   function referenceRecording(work) {
     const lists = recordingLists(work);
+    // ADR 0061: offline, the reference is the first recording on this iPhone.
+    if (offline()) {
+      const local = lists.recordings.find(onIPhone) || lists.partial.find(onIPhone);
+      if (local) return local;
+    }
     return lists.recordings[0] || lists.partial[0];
+  }
+
+  // ---------- Offline (ADR 0061): Klassik cannot reach the server. ----------
+  // ?offline=network or server picks the cause; Stay Offline holds the third cause on the device.
+  const CAUSES = ["network", "server"];
+  function offline() {
+    if (store("offline.stay")) return "stay";
+    return CAUSES.includes(params.get("offline")) ? params.get("offline") : null;
+  }
+  function stayOffline(on) {
+    store("offline.stay", on || null);
+    location.reload();
+  }
+  // Sample state: whole albums that are downloaded or cached, and single cached recordings of two more albums.
+  // ?iphone=empty shows an iPhone with no music.
+  const WHOLE_ALBUMS = [
+    "0GVgnodpdATL1x3AGQIPqI",
+    "1jh6ywbdsyJ6PfOURkSyOW",
+    "5AhAJ4t6Q9HLhP3fjYHHhh",
+    "4PYXmm1vLt0jIG465BRRWP",
+    "5bjzP2Fi7OW10yXq9Kr3I0",
+    "0rKpOKFRzHdNA0AgJ2K5CU",
+    "6MbFGUFnJLoswdnWRoGffX",
+  ];
+  const SOME_OF = { "64HbQV0X1HES4YXv4Z2nCJ": 3, "48AK227YutuHSSq3DlZ7Ad": 2 };
+  let local = null;
+  function localSet() {
+    if (local) return local;
+    local = new Set();
+    if (params.get("iphone") === "empty") return local;
+    for (const id of WHOLE_ALBUMS) for (const r of M.albums.get(id)?.recordings || []) local.add(r.id);
+    for (const [id, n] of Object.entries(SOME_OF))
+      for (const r of (M.albums.get(id)?.recordings || []).slice(0, n)) local.add(r.id);
+    return local;
+  }
+  // A recording is on this iPhone when every track is complete on the device; the sample keeps whole recordings.
+  const onIPhone = (r) => Boolean(r && localSet().has(r.id));
+  // Offline, a row dims at the highest level with nothing on this iPhone inside it.
+  const dims = (recordings) => Boolean(offline()) && !recordings.some(onIPhone);
+  const recordingsOf = (name) =>
+    [...M.recordings.values()].filter((r) => r.composer === name || r.performers.some((p) => p.name === name));
+  // Marks a row that has nothing on this iPhone. It stays tappable; VoiceOver reads why it is dim.
+  function dim(node, recordings) {
+    if (!dims(recordings)) return node;
+    node.classList.add("off");
+    const label = node.getAttribute("aria-label");
+    if (label) node.setAttribute("aria-label", `${label}, Not on this iPhone`);
+    else node.append(el("span", { class: "vh" }, "Not on this iPhone"));
+    return node;
+  }
+  // The quiet line of Library and Search. It names the cause and holds the switch; never an alert.
+  const OFFLINE_LINE = {
+    network: "This iPhone has no network. Music on this iPhone plays.",
+    server: "The server does not answer. Music on this iPhone plays.",
+    stay: "Offline, as you chose. Music on this iPhone plays.",
+  };
+  // The player's line, in the place of the times, when what plays runs out of music on this iPhone.
+  const OFFLINE_STOP = {
+    network: "No network. This music is not on this iPhone.",
+    server: "The server does not answer. This music is not on this iPhone.",
+    stay: "Offline, as you chose. This music is not on this iPhone.",
+  };
+  function offlineLine(text = (value) => value) {
+    const cause = offline();
+    if (!cause) return null;
+    return el(
+      "p",
+      { class: "offline-line t-footnote secondary", "data-id": "offline-line" },
+      el("span", { class: "offline-icon", "aria-hidden": "true", html: ICON.offline }),
+      el(
+        "span",
+        {},
+        text(OFFLINE_LINE[cause]),
+        " ",
+        el(
+          "button",
+          { class: "tint", onclick: () => stayOffline(cause !== "stay") },
+          text(cause === "stay" ? "Go Online" : "Stay Offline"),
+        ),
+      ),
+    );
   }
 
   // ---------- Playback: a pretend queue that ticks, so the timeline and the player move. ----------
@@ -515,6 +605,7 @@ const K = (() => {
     if (!embedded)
       setInterval(() => {
         if (!P.paused && current()) {
+          if (offlineSkip()) return emit();
           if (P.net) slowStep(0.5);
           else P.pos += 0.5;
           normalise();
@@ -551,6 +642,20 @@ const K = (() => {
   }
   const current = () => P.queue[P.item] || null;
   const song = () => (current() ? current().songs[P.index] : null);
+  const songOn = (item, index) => onIPhone(item.recordings.find((r) => r.songs.includes(item.songs[index])));
+  // ADR 0061: offline, the queue skips what is not on this iPhone. With nothing left, it pauses where it stands,
+  // and the player shows the offline line in the place of the times.
+  function offlineSkip() {
+    if (!offline() || songOn(current(), P.index)) return false;
+    for (let item = P.item; item < P.queue.length; item++)
+      for (let index = item === P.item ? P.index : 0; index < P.queue[item].songs.length; index++)
+        if (songOn(P.queue[item], index)) {
+          Object.assign(P, { item, index, pos: 0 });
+          return true;
+        }
+    P.paused = true;
+    return true;
+  }
 
   function normalise() {
     let item = current();
@@ -1066,7 +1171,38 @@ const K = (() => {
         el("option", { value: k, selected: setting("overlay", "closed") === k }, "⌃ " + v),
       ),
     );
-    bar.append(theme, accent, player, contrast, size, playing, overlay);
+    // ADR 0061: the offline cause, and an iPhone with no music. Stay Offline sits in the offline line.
+    const network = el(
+      "select",
+      {
+        "aria-label": "Network",
+        onchange: (e) => {
+          store("offline.stay", null);
+          setParam("offline", e.target.value);
+          location.reload();
+        },
+      },
+      ...[
+        ["", "Online"],
+        ["network", "No network"],
+        ["server", "Server not answering"],
+      ].map(([k, v]) => el("option", { value: k, selected: (params.get("offline") || "") === k }, v)),
+    );
+    const iphone = el(
+      "select",
+      {
+        "aria-label": "Music on this iPhone",
+        onchange: (e) => {
+          setParam("iphone", e.target.value);
+          location.reload();
+        },
+      },
+      ...[
+        ["", "Some music on this iPhone"],
+        ["empty", "No music on this iPhone"],
+      ].map(([k, v]) => el("option", { value: k, selected: (params.get("iphone") || "") === k }, v)),
+    );
+    bar.append(theme, accent, player, contrast, size, playing, overlay, network, iphone);
     // ADR 0060: the player page fakes a play tap on a slow connection; a second tap ends it.
     if (here === "player") {
       const slow = el("button", {
@@ -1749,6 +1885,15 @@ const K = (() => {
     recordingLists,
     recordingReason,
     referenceRecording,
+    offline,
+    stayOffline,
+    onIPhone,
+    dims,
+    dim,
+    recordingsOf,
+    offlineLine,
+    OFFLINE_STOP,
+    songOn,
     completeness,
     partOf,
     layoutChrome,

@@ -132,8 +132,8 @@
     return rows;
   }
 
-  /** The work key that the app derives. An album page is one work. Else the key comes from the first track's
-   * MusicBrainz work, then from composer and WORK tag. */
+  /** The work key as WorkIndex.workKey and WorkIndex.album form it. An album page is one work. Else the key comes
+   * from the first track's MusicBrainz work, then from composer and WORK tag. */
   function workKey(item) {
     if (item.kind === "album")
       return {

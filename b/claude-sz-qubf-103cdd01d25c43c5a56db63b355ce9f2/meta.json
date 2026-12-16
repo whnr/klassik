@@ -1,7 +1,7 @@
 {
-  "sha": "d091e63253e4cad713f751cd996d1bd578716061",
+  "sha": "02d09767b1aa93c16834bac051e776d0eb450c99",
   "branch": "claude-sz-qubf-103cdd01d25c43c5a56db63b355ce9f2",
   "path": "claude-sz-qubf-103cdd01d25c43c5a56db63b355ce9f2",
-  "subject": "Key and order specimen tags as the app does",
-  "ts": 1797397070
+  "subject": "Merge main into the specimen tags order branch",
+  "ts": 1797423319
 }

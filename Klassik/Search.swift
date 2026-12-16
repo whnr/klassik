@@ -258,6 +258,27 @@ extension Search {
         var works: [PageLine] = []
         var albums: [PageLine] = []
         var performers: [PageLine] = []
+
+        /// The rows of the page. The filter sheet counts these.
+        var total: Int { composers.count + works.count + albums.count + performers.count }
+
+        /// The sections with results, in Search's order, as the sentence names them. A section of one reads singular.
+        var sectionCounts: [SectionCount] {
+            func named(
+                _ count: Int, _ one: String.LocalizationValue, _ many: String.LocalizationValue, key: String
+            ) -> SectionCount? {
+                count > 0 ? SectionCount(label: "\(count.localized()) \(count == 1 ? L(one) : L(many))", key: key) : nil
+            }
+            return [
+                named(composers.count, "Composer", "Composers", key: "Composers"),
+                named(works.count, "Work", "Works", key: "Works"),
+                named(albums.count, "Album", "Albums", key: "Albums"),
+                named(performers.count, "Performer", "Performers", key: "Performers"),
+            ].compactMap { $0 }
+        }
+
+        /// "13 results: 9 Works, 4 Albums". One section names none.
+        var sentence: String { L("%lld results", count: total) + SectionSentence.list(sectionCounts) }
     }
 }
 

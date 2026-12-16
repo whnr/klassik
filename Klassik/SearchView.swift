@@ -331,12 +331,24 @@ private struct RecentList: View {
 
 /// Composers, works, albums, then performers, each in its own section. A recording shows only inside its
 /// work, so Albums holds only albums. Each result is the Rich list line of its list page.
-private struct SearchResults: View {
+struct SearchResults: View {
+    /// The sentence of the Results page names its conditions and ends with "reset filters".
+    struct Filtered {
+        /// The sentence of `ResultsPage`, without the reset link.
+        var sentence: String
+        var canReset: Bool
+        var reset: () -> Void
+    }
+
     @Environment(AppModel.self) private var model
     let results: Search.Results
     /// The recordings of each work that pass the conditions. Empty without conditions.
     let matching: [String: Int]
     let proxy: ScrollViewProxy
+    /// Lines that the page built already. Nil builds them here.
+    var lines: Search.Lines?
+    /// Set on the Results page. Search names no conditions in its sentence.
+    var filtered: Filtered?
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var folds = SectionFolds()
@@ -354,7 +366,7 @@ private struct SearchResults: View {
     }
 
     /// The listener facts of the people that the results show, each as their list page reads them.
-    private var listener: ListPage.Listener {
+    @MainActor static func listener(for results: Search.Results, model: AppModel) -> ListPage.Listener {
         let order = model.recordingOrder
         func person(_ name: String, facts: PersonFacts?) -> (String, ListPage.Listener.Person) {
             (name, .init(years: facts?.years, isFavourite: order.isFavourite(person: name)))
@@ -369,20 +381,22 @@ private struct SearchResults: View {
 
     var body: some View {
         let order = model.recordingOrder
-        let lines = Search.Filtered(results: results, matching: matching).lines(
-            in: model.library.index, listener: listener, isFavourite: { order.isFavourite($0) })
+        let lines =
+            self.lines
+            ?? Search.Filtered(results: results, matching: matching).lines(
+                in: model.library.index, listener: Self.listener(for: results, model: model),
+                isFavourite: { order.isFavourite($0) })
         let works = Dictionary(results.works.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let albums = Dictionary(results.albums.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let named = [
-            SectionCount(label: Self.label(lines.composers.count, "Composer", "Composers"), key: "Composers"),
-            SectionCount(label: Self.label(lines.works.count, "Work", "Works"), key: "Works"),
-            SectionCount(label: Self.label(lines.albums.count, "Album", "Albums"), key: "Albums"),
-            SectionCount(label: Self.label(lines.performers.count, "Performer", "Performers"), key: "Performers"),
-        ]
-        let present = zip(named, [lines.composers, lines.works, lines.albums, lines.performers])
-            .filter { !$1.isEmpty }.map(\.0)
-        sentence(
-            present, total: [lines.composers, lines.works, lines.albums, lines.performers].reduce(0) { $0 + $1.count })
+        sentence(lines)
+        if filtered != nil && lines.total == 0 {
+            Text("No work, name or album matches.")
+                .typeStyle(.subheadline)
+                .foregroundStyle(Palette.textSecondary)
+                .listRowSeparator(.hidden)
+                .pageEdges(top: Layout.searchNoMatchTop)
+                .accessibilityIdentifier("search-no-match")
+        }
         section("Composers", lines.composers) { _ in SearchRow() }
         section("Works", lines.works) { SearchRow(work: $0.destination.work.flatMap { works[$0] }) }
         section("Albums", lines.albums) { SearchRow(album: $0.destination.album.flatMap { albums[$0] }) }
@@ -390,29 +404,34 @@ private struct SearchResults: View {
     }
 
     /// "13 results: 9 Works, 4 Albums." opens the results, under the pinned find row; a section of one reads singular.
-    private func sentence(_ counts: [SectionCount], total: Int) -> some View {
-        Text(
-            SectionSentence.linked(
-                L("%lld results", count: total) + SectionSentence.list(counts) + ".", counts: counts,
-                style: LinkStyle(contrast: contrast))
-        )
-        .typeStyle(.body)
-        .foregroundStyle(Palette.textPrimary)
-        .environment(
-            \.openURL,
-            OpenURLAction { url in
-                if let key = SectionSentence.key(of: url) { open(key) }
-                return .handled
-            }
-        )
-        .pageEdges(bottom: Layout.listFirstGap)
-        .listRowSeparator(.hidden)
-        .accessibilityIdentifier("search-summary")
-    }
-
-    private static func label(_ count: Int, _ one: String.LocalizationValue, _ many: String.LocalizationValue) -> String
-    {
-        "\(count.localized()) \(count == 1 ? L(one) : L(many))"
+    /// The Results page adds its conditions and "reset filters", as a list page does.
+    private func sentence(_ lines: Search.Lines) -> some View {
+        let style = LinkStyle(contrast: contrast)
+        let counts = lines.sectionCounts
+        let text: AttributedString
+        if let filtered {
+            text = ListPageSummary.text(
+                filtered.sentence, counts: counts.count > 1 ? counts : [], canReset: filtered.canReset, style: style)
+        } else {
+            text = SectionSentence.linked(lines.sentence + ".", counts: counts, style: style)
+        }
+        return Text(text)
+            .typeStyle(.body)
+            .foregroundStyle(Palette.textPrimary)
+            .environment(
+                \.openURL,
+                OpenURLAction { url in
+                    if let key = SectionSentence.key(of: url) {
+                        open(key)
+                    } else {
+                        filtered?.reset()
+                    }
+                    return .handled
+                }
+            )
+            .pageEdges(bottom: lines.total == 0 ? 0 : Layout.listFirstGap)
+            .listRowSeparator(.hidden)
+            .accessibilityIdentifier(filtered == nil ? "search-summary" : "list-summary")
     }
 
     /// A tap on a count unfolds its section and scrolls its heading to the top.

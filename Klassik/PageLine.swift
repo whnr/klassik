@@ -24,6 +24,12 @@ struct PageLine: Identifiable, Equatable {
             case .people(let count): L("\(count) people").replacing(" ", with: "\u{00A0}", maxReplacements: 1)
             }
         }
+
+        var number: Int {
+            switch self {
+            case .works(let count), .recordings(let count), .people(let count), .matching(let count, _): count
+            }
+        }
     }
 
     enum Destination: Equatable {
@@ -50,8 +56,24 @@ struct PageLine: Identifiable, Equatable {
 
     var factsText: String { (facts + [count?.text].compactMap { $0 }).joined(separator: ", ") }
 
+    /// A genre or role line: a name and a trailing count, with no favourite state.
+    var isValue: Bool {
+        switch destination {
+        case .genre, .role: true
+        default: false
+        }
+    }
+
+    /// A value line shows the bare number, as values.js line does; a compact line names its unit.
+    var shownCount: String? {
+        guard let count else { return nil }
+        return isValue ? count.number.localized() : count.text
+    }
+
     /// VoiceOver reads what the form shows. A grid face shows only the name; a grid cover also shows its facts.
     func spokenValue(in form: ListPageForm) -> String {
+        // values.js reads a value line as its name and the count with its unit.
+        if isValue { return count?.text ?? "" }
         let state = isFavourite ? L("Favourite") : L("Not a favourite")
         let shown: String
         switch (form, picture) {

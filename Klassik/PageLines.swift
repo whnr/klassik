@@ -148,8 +148,8 @@ struct PageLines<Row: ViewModifier>: View {
     }
 
     @ViewBuilder private func count(_ line: PageLine) -> some View {
-        if let count = line.count {
-            Text(verbatim: count.text)
+        if let count = line.shownCount {
+            Text(verbatim: count)
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -314,6 +314,7 @@ extension PageLine.Destination {
         case .work: "work"
         case .album: "album"
         case .recording: "recording"
+        case .genre: "genre"
         default: "page-line"
         }
     }

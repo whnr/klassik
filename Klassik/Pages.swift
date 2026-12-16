@@ -7,6 +7,9 @@ enum Page: Hashable {
     case composers(ListPageStart = .init())
     case performers(ListPageStart = .init())
     case favourites
+    case genres
+    /// Search for one term, pushed by a genre line.
+    case results(ResultsStart)
     case composer(String)
     case work(String)
     case recording(work: String, recording: String)
@@ -71,6 +74,8 @@ extension Page {
         case .composers: return L("Composers")
         case .performers: return L("Performers")
         case .favourites: return L("Favourites")
+        case .genres: return L("Genres")
+        case .results(let start): return start.term.name
         case .composer(let name): return name
         case .work(let id): return index.work(id)?.title ?? L("Work")
         case .recording(let work, let recording):
@@ -303,6 +308,10 @@ struct PageView: View {
             ListPageView(kind: .recordings, start: start)
         case .favourites:
             ListPageView(kind: .favourites)
+        case .genres:
+            ListPageView(kind: .genres)
+        case .results(let start):
+            ResultsPageView(start: start)
         case .composer(let name):
             if let composer = index.composer(named: name) { ComposerPage(composer: composer) } else { Gone() }
         case .work(let id):

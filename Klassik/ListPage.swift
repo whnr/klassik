@@ -174,6 +174,7 @@ struct ListPage {
         case .albums: "Album"
         case .recordings: "Recording"
         case .favourites: "result"
+        case .genres: "Genre"
         default: "composer"
         }
     }
@@ -206,13 +207,14 @@ struct ListPage {
         index: WorkIndex, listener: Listener, visit: ListPageVisit, date: Date,
         searchFilters: SearchFilters? = nil, isSyncing: Bool = false
     ) {
-        kind = [.performers, .albums, .recordings, .favourites].contains(visit.kind) ? visit.kind : .composers
+        kind = [.performers, .albums, .recordings, .favourites, .genres].contains(visit.kind) ? visit.kind : .composers
         title =
             switch kind {
             case .performers: L("Performers")
             case .albums: L("Albums")
             case .recordings: L("Recordings")
             case .favourites: L("Favourites")
+            case .genres: L("Genres")
             default: L("Composers")
             }
         forms = kind.forms
@@ -240,6 +242,20 @@ struct ListPage {
         let isLibraryEmpty: Bool
         var favourites: Favourites?
         switch kind {
+        case .genres:
+            // A genre line shows its name and count, so find reads the name only. Conditions narrow every count, and a
+            // genre left without works hides.
+            let filters = searchFilters ?? SearchFilters(index: index)
+            let every = filters.genres(matching: [])
+            let found = Set(
+                every.filter { Search.matches(tokens, Search.words(of: $0.name)) }.map { genre in
+                    findRows.append(genre.recordings)
+                    return genre.name
+                })
+            lines = (visit.conditions.isEmpty ? every : filters.genres(matching: visit.conditions))
+                .filter { found.contains($0.name) }
+                .map { PageLine.value($0.name, count: .works($0.works), destination: .genre($0.name)) }
+            isLibraryEmpty = every.isEmpty
         case .favourites:
             favourites = Favourites(index: index, listener: listener, sort: sort, kept: kept)
             lines = []
@@ -308,6 +324,7 @@ struct ListPage {
                 case .performers: L("\(lines.count) Performers")
                 case .albums: L("\(lines.count) Albums")
                 case .recordings: L("\(lines.count) Recordings")
+                case .genres: L("\(lines.count) Genres")
                 default: L("\(lines.count) Composers")
                 }
             sentence = Self.sentence(
@@ -315,21 +332,25 @@ struct ListPage {
                 sort: sort)
         }
         if !visit.conditions.isEmpty {
-            // list.js conditionsLine: a kind names itself again only where it changes within a condition.
-            let conditions = visit.conditions.map { condition in
-                condition.terms.indices.map { i -> String in
-                    let term = condition.terms[i]
-                    guard i == 0 || condition.terms[i - 1].scope != term.scope else { return term.name }
-                    return switch term.scope {
-                    case .genres: L("Genre is \(term.name)")
-                    case .composers: L("Composer is \(term.name)")
-                    case .conductors: L("Conductor is \(term.name)")
-                    case .performers: L("Performer is \(term.name)")
-                    }
-                }.joined { L("\($0) or \($1)") }
-            }.joined { L("\($0), and \($1)") }
-            sentence = L("\(sentence); filtered by \(conditions)")
+            sentence = L("\(sentence); filtered by \(Self.conditionsText(visit.conditions))")
         }
+    }
+
+    /// The conditions as one phrase: list.js conditionsLine names a kind again only where it changes within a
+    /// condition.
+    static func conditionsText(_ conditions: [Search.Condition]) -> String {
+        conditions.map { condition in
+            condition.terms.indices.map { i -> String in
+                let term = condition.terms[i]
+                guard i == 0 || condition.terms[i - 1].scope != term.scope else { return term.name }
+                return switch term.scope {
+                case .genres: L("Genre is \(term.name)")
+                case .composers: L("Composer is \(term.name)")
+                case .conductors: L("Conductor is \(term.name)")
+                case .performers: L("Performer is \(term.name)")
+                }
+            }.joined { L("\($0) or \($1)") }
+        }.joined { L("\($0), and \($1)") }
     }
 
     /// People pages name their order by name; cover pages by the title or the date that sorts them.

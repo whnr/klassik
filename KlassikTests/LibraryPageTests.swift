@@ -397,9 +397,10 @@ struct LibraryPageTests {
     @Test func linkListShowsOnlyBuiltPagesUntilFlagged() throws {
         let page = Self.page(rows: [row(.links)])
         let links = try #require(page.sections.first?.links)
-        #expect(links.map(\.title) == [L("Albums")])
+        #expect(links.map(\.title) == [L("Albums"), L("Genres")])
         #expect(links.first?.count == Self.index.albums.count)
         #expect(links.first?.page == .albums())
+        #expect(links.last?.page == .genres)
         let flagged = Self.page(rows: [row(.links)], unbuiltLinks: true)
         #expect(try #require(flagged.sections.first?.links).count == LibraryRowSetup.defaultLinks.count)
     }

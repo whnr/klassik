@@ -38,7 +38,7 @@
     const share = (Date.now() - started) / DOWNLOAD_MS;
     return share >= 1 ? { state: "downloaded" } : { state: "downloading", share };
   }
-  const offline = () => params.get("state") === "offline" || params.get("offline") === "on";
+  const offline = () => params.get("state") === "offline" || Boolean(K.offline());
 
   // Every state shows below its item, never above it as a header.
   function downloadSection(item) {
@@ -72,8 +72,11 @@
         {
           label: "Download",
           icon: "download",
-          sub: offline() ? "Needs the server" : size(bytesOf(item)),
-          disabled: offline(),
+          // ADR 0061: Download stays offline. What is on this iPhone becomes the download at once; the rest waits.
+          sub:
+            offline() && !(item.recordings || []).every(K.onIPhone)
+              ? "Starts when the server answers"
+              : size(bytesOf(item)),
           run: () => store("menu.download." + item.id, Date.now()),
         },
       ],

@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Player</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=6a00808080345db2b7551b8227240ae930e379a3" />
-    <link rel="stylesheet" href="specimen.css?v=6a00808080345db2b7551b8227240ae930e379a3" />
-    <link rel="stylesheet" href="notes.css?v=6a00808080345db2b7551b8227240ae930e379a3" />
-    <script src="specimen.js?v=6a00808080345db2b7551b8227240ae930e379a3"></script>
-    <script src="notes.js?v=6a00808080345db2b7551b8227240ae930e379a3"></script>
+    <link rel="stylesheet" href="../tokens.css?v=66af3a44cbf5fd5d45b62d97c814ad4ab84cf733" />
+    <link rel="stylesheet" href="specimen.css?v=66af3a44cbf5fd5d45b62d97c814ad4ab84cf733" />
+    <link rel="stylesheet" href="notes.css?v=66af3a44cbf5fd5d45b62d97c814ad4ab84cf733" />
+    <script src="specimen.js?v=66af3a44cbf5fd5d45b62d97c814ad4ab84cf733"></script>
+    <script src="notes.js?v=66af3a44cbf5fd5d45b62d97c814ad4ab84cf733"></script>
   </head>
   <body>
     <!--
@@ -33,6 +33,13 @@
     The full cover stays square, as wide as the screen, on the page ground, above the tab bar and the timeline.
     No pinch zoom. A page with the No cover picture opens nothing. Playback goes on.
   - For approval: ?cover=open opens the full cover on load, also with ?overlay=open.
+  Offline (ADR 0061, ?offline=network or server):
+  - Play is disabled when nothing of the page is on this iPhone, with "Not on this iPhone" under it. Play Album is
+    disabled when nothing of the album is there. The movements of a recording that is not there dim, and their
+    Play from here is disabled.
+  - The queue skips what is not on this iPhone. When nothing is left, playback pauses where it stands and the
+    offline line takes the place of the times, as the slow-connection line does. No row and no alert.
+  - The Next row dims when nothing of the next item is on this iPhone.
 -->
     <style>
       .wash {
@@ -423,6 +430,7 @@
             const play = el("button", {
               class: "capsule filled t-headline",
               html: ICON.play.replace("<svg", '<svg width="14" height="14"') + "<span>Play</span>",
+              disabled: K.dims(item.recordings),
             });
             play.addEventListener("click", () => {
               K.playItem(item);
@@ -434,6 +442,7 @@
                 ? el("button", {
                     class: "capsule t-headline",
                     html: ICON.play.replace("<svg", '<svg width="14" height="14"') + "<span>Play Album</span>",
+                    disabled: K.dims(item.album.recordings),
                     onclick: () => {
                       K.playItem(K.resolveItem(["album", item.album.id]));
                       render();
@@ -448,6 +457,12 @@
                 wholeAlbum,
               ),
             );
+            if (play.disabled) {
+              play.setAttribute("aria-describedby", "offline-why");
+              box.append(
+                el("p", { class: "offline-why t-footnote secondary", id: "offline-why" }, "Not on this iPhone"),
+              );
+            }
           } else if (!K.embedded) {
             const show = el("button", {
               class: "capsule filled t-headline",
@@ -470,11 +485,12 @@
           render();
         }
 
-        const faintPlay = (i) =>
+        const faintPlay = (i, off) =>
           el("button", {
             class: "round faint",
             "aria-label": "Play from here",
             html: ICON.play,
+            disabled: off,
             onclick: (e) => {
               e.stopPropagation();
               playFrom(i);
@@ -502,7 +518,10 @@
           // On the recording page the movement that plays is tinted and its button pauses it. Only the overlay is the player.
           const current = playingHere() && !asPlayer() && K.P.index === i;
           const block = el("div", { class: "row-block track" + (current ? " playing" : "") });
-          const trail = el("span", { class: "slot" }, isPlaying ? null : current ? pauseButton() : faintPlay(i));
+          // ADR 0061: offline, a movement of a recording that is not on this iPhone dims and plays nothing.
+          const rec = item.recordings.find((r) => r.songs.includes(s));
+          const off = K.dims([rec]);
+          const trail = el("span", { class: "slot" }, isPlaying ? null : current ? pauseButton() : faintPlay(i, off));
           const tap = () => {
             if (isPlaying || !opens) return;
             open.has(i) ? open.delete(i) : open.add(i);
@@ -524,6 +543,7 @@
             el("div", { class: "trail t-subheadline nums" }, K.time(s.duration), chevron, trail),
           );
           block.append(head);
+          K.dim(block, [rec]);
           if (isPlaying) block.append(openBody(s, i));
           else if (isOpen) block.append(details(s, i));
           return block;
@@ -738,6 +758,9 @@
               { class: "mv-state-size", "aria-hidden": "true" },
               "Slow connection. Playback will continue shortly.",
             ),
+            K.offline()
+              ? el("span", { class: "mv-state-size", "aria-hidden": "true" }, K.OFFLINE_STOP[K.offline()])
+              : null,
             state,
           );
           const quality =
@@ -787,8 +810,13 @@
           t.left.textContent = "−" + K.time(t.s.duration - pos);
           const net = K.P.net && K.P.net.index === t.i ? K.P.net : null;
           t.buffered.style.width = net?.line ? (net.buffered / t.s.duration) * 100 + "%" : "0";
-          t.state.textContent = net?.line || "";
-          t.barBox.classList.toggle("slow", Boolean(net?.line));
+          // ADR 0061: when what plays is not on this iPhone, the offline line stands where the times stand.
+          const stop =
+            K.offline() && playingHere() && K.P.index === t.i && !K.songOn(K.current(), K.P.index)
+              ? K.OFFLINE_STOP[K.offline()]
+              : null;
+          t.state.textContent = stop || net?.line || "";
+          t.barBox.classList.toggle("slow", Boolean(stop || net?.line));
           t.pause.innerHTML = K.P.paused ? ICON.play : ICON.pause;
           t.pause.setAttribute("aria-label", K.P.paused ? "Play" : "Pause");
         }
@@ -874,28 +902,31 @@
                   "div",
                   { class: "list" },
                   nextItem
-                    ? el(
-                        "div",
-                        {
-                          class: "row",
-                          style: "--sep-inset: 0",
-                          role: "button",
-                          // A tap plays the next item.
-                          onclick: () => {
-                            K.P.item++;
-                            K.P.index = 0;
-                            K.P.pos = 0;
-                            K.emit();
-                            itemEnded();
-                          },
-                        },
-                        K.coverImage(nextItem.album),
+                    ? K.dim(
                         el(
                           "div",
-                          { class: "main" },
-                          el("div", { class: "t-body" }, nextItem.title),
-                          el("div", { class: "t-subheadline secondary" }, nextItem.album.name),
+                          {
+                            class: "row",
+                            style: "--sep-inset: 0",
+                            role: "button",
+                            // A tap plays the next item.
+                            onclick: () => {
+                              K.P.item++;
+                              K.P.index = 0;
+                              K.P.pos = 0;
+                              K.emit();
+                              itemEnded();
+                            },
+                          },
+                          K.coverImage(nextItem.album),
+                          el(
+                            "div",
+                            { class: "main" },
+                            el("div", { class: "t-body" }, nextItem.title),
+                            el("div", { class: "t-subheadline secondary" }, nextItem.album.name),
+                          ),
                         ),
+                        nextItem.recordings,
                       )
                     : el("div", { class: "row t-body secondary" }, "The queue ends here."),
                 ),

@@ -1,7 +1,7 @@
 {
-  "sha": "6a00808080345db2b7551b8227240ae930e379a3",
+  "sha": "66af3a44cbf5fd5d45b62d97c814ad4ab84cf733",
   "branch": "claude/determined-fermi-ue5273",
   "path": "claude/determined-fermi-ue5273",
-  "subject": "Add offline prototype variants to the specimen",
-  "ts": 1797459078
+  "subject": "Draw the offline state in the specimen",
+  "ts": 1797460491
 }

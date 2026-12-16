@@ -36,6 +36,8 @@ const LIST_DE = {
   "filtered by": "gefiltert nach",
   "reset filters": "Filter zurücksetzen",
   " is ": " ist ",
+  "on this iPhone": "auf diesem iPhone",
+  "On this iPhone": "Auf diesem iPhone",
   " or ": " oder ",
   ", and ": ", und ",
   Genre: "Genre",
@@ -206,11 +208,12 @@ K.start(async () => {
     return fx.conds
       .map((c) =>
         c
-          .map(
-            (t, i) =>
-              (i === 0 || Filters.kindOf(t) !== Filters.kindOf(c[i - 1])
-                ? text(Filters.ONE[Filters.kindOf(t)]) + text(" is ")
-                : "") + Filters.label(t),
+          .map((t, i) =>
+            t === Filters.IPHONE
+              ? text("on this iPhone")
+              : (i === 0 || Filters.kindOf(t) !== Filters.kindOf(c[i - 1])
+                  ? text(Filters.ONE[Filters.kindOf(t)]) + text(" is ")
+                  : "") + Filters.label(t),
           )
           .join(text(" or ")),
       )
@@ -248,7 +251,9 @@ K.start(async () => {
 
   const row = (p) => PageLines.rich(p, words);
   // A compact line holds the name and the count only.
-  function compactRow(p) {
+  // ADR 0061: offline, a line with nothing on this iPhone dims.
+  const compactRow = (p) => K.dim(compactRowNode(p), p.recs || []);
+  function compactRowNode(p) {
     const favourite = p.fav;
     return el(
       "a",
@@ -267,7 +272,9 @@ K.start(async () => {
     );
   }
   // A grid cell holds the face and the full name under it. The text size category sets the columns.
-  function cell(p) {
+  // ADR 0061: offline, a line with nothing on this iPhone dims.
+  const cell = (p) => K.dim(cellNode(p), p.recs || []);
+  function cellNode(p) {
     const picture = p.facts.picture?.url;
     return el(
       "a",
@@ -320,7 +327,9 @@ K.start(async () => {
   const coverLabel = (p, facts) => `${p.name}, ${text(p.fav ? "Favourite" : "Not a favourite")}, ${facts}`;
   const marked = PageLines.marked;
   // A grid cell: the cover and, under it, the whole title and the facts line.
-  function mediaCell(p) {
+  // ADR 0061: offline, a line with nothing on this iPhone dims.
+  const mediaCell = (p) => K.dim(mediaCellNode(p), p.recs || []);
+  function mediaCellNode(p) {
     const facts = factsOf(p);
     return el(
       "a",

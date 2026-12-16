@@ -197,7 +197,7 @@ struct PageLines<Row: ViewModifier>: View {
             .disabled(openValue == nil)
             .accessibilityLabel(line.name)
             .accessibilityValue(line.spokenValue(in: form))
-            .accessibilityIdentifier(identifier?(line) ?? "page-line")
+            .accessibilityIdentifier(identifier?(line) ?? line.destination.identifier)
         }
     }
 }

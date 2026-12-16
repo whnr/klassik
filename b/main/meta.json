@@ -1,7 +1,7 @@
 {
-  "sha": "ec1f5f7e7d84a85003ca363ee9764d39df35f091",
+  "sha": "ebdf50898015b5eebfcb469f49c318f6d3c7b28b",
   "branch": "main",
   "path": "main",
-  "subject": "Show the app's work key in the specimen tags (#438)",
-  "ts": 1797422078
+  "subject": "Order the specimen Tags sheet as the app does (#439)",
+  "ts": 1797437514
 }

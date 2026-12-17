@@ -667,8 +667,11 @@ final class PlacesScreens: ScreensTestCase {
         let summary = app.staticTexts["list-summary"]
         // The row's sort, then another sort of the page that the visit picks.
         let entries: [(row: String, summary: String, sort: String, sorted: String, snap: String?)] = [
-            // A random people row hands its people to the page, which shows them first, then the others A to Z.
-            ("library-composers", "Today", "Last heard", "sorted by last heard", "02zc-composers-from-random-row"),
+            // The fixture row shows every composer, so its Today is the whole page and the page names no section.
+            (
+                "library-composers", "Composers; sorted by name", "Last heard", "sorted by last heard",
+                "02zc-composers-from-random-row"
+            ),
             ("library-added", "Albums; sorted by date added", "A to Z", "sorted by title", nil),
             ("library-heard", "Recordings; sorted by last heard", "A to Z", "sorted by work", nil),
         ]

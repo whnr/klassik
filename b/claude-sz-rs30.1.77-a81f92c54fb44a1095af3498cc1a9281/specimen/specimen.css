@@ -1201,3 +1201,46 @@ h1[class] {
 :root .page-head {
   padding-top: var(--space-xs);
 }
+
+/* ADR 0061: offline, a row with nothing on this iPhone dims. It keeps its place and stays tappable. */
+.off :is(.t-body, .t-headline, .t-subheadline, .t-footnote, .lib-name, .lib-fact, .secondary, .nums),
+.off.title {
+  color: var(--color-text-tertiary);
+}
+.off :is(img, .cover, .lib-face, .face) {
+  opacity: 0.4;
+}
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* The quiet offline line under the title of Library and Search: footnote text, the cause, then the switch. */
+.offline-line {
+  display: flex;
+  gap: var(--space-s);
+  margin: 0 var(--pad-right) var(--space-m) var(--pad-left);
+}
+.offline-icon {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+}
+.offline-icon svg {
+  width: 100%;
+  height: 100%;
+}
+.offline-line button {
+  font: inherit;
+}
+.capsule:disabled {
+  background: var(--color-fill-quiet);
+  color: var(--color-text-tertiary);
+}
+.offline-why {
+  margin: var(--space-s) 0 0;
+  text-align: center;
+}

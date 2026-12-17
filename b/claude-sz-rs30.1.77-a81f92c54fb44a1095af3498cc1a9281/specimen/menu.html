@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Page menu</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=d03f57ff2a3c9745d5cead1570021679702c7190" />
-    <link rel="stylesheet" href="specimen.css?v=d03f57ff2a3c9745d5cead1570021679702c7190" />
-    <link rel="stylesheet" href="variants/page-menu.css?v=d03f57ff2a3c9745d5cead1570021679702c7190" />
-    <script src="specimen.js?v=d03f57ff2a3c9745d5cead1570021679702c7190"></script>
-    <script src="variants/page-menu.js?v=d03f57ff2a3c9745d5cead1570021679702c7190"></script>
+    <link rel="stylesheet" href="../tokens.css?v=772b30a34dcca3a6d54bc6e9fef368a73496eba2" />
+    <link rel="stylesheet" href="specimen.css?v=772b30a34dcca3a6d54bc6e9fef368a73496eba2" />
+    <link rel="stylesheet" href="variants/page-menu.css?v=772b30a34dcca3a6d54bc6e9fef368a73496eba2" />
+    <script src="specimen.js?v=772b30a34dcca3a6d54bc6e9fef368a73496eba2"></script>
+    <script src="variants/page-menu.js?v=772b30a34dcca3a6d54bc6e9fef368a73496eba2"></script>
   </head>
   <body>
     <script>
@@ -70,7 +70,10 @@
                 for: "recording",
                 state: "downloaded",
               }),
-              menu("Offline", "Download is dimmed and says why below it", { for: "recording", state: "offline" }),
+              menu("Offline", "Download stays; it starts when connected to the server", {
+                for: "recording",
+                state: "offline",
+              }),
             ),
             section(
               "Other pages",
@@ -114,7 +117,9 @@
               row("Not downloaded", "Download, with the size below"),
               row("Downloading", "Cancel Download, with “Downloading, 15 %” below"),
               row("Downloaded", "Remove Download in red, with “Downloaded, 250 MB” below"),
-              row("Server out of reach", "Download dimmed, with “Needs the server” below"),
+              row("Server out of reach", "Download, with “Starts when connected to the server” below (ADR 0061)"),
+              row("Downloading, server out of reach", "Cancel Download, with “Continues when connected to the server”"),
+              row("Offline, on this iPhone", "Download, with the size below; it is done at once"),
               row("Album, partly downloaded", "Download, with “2 of 5 recordings downloaded” below"),
             ),
             section(

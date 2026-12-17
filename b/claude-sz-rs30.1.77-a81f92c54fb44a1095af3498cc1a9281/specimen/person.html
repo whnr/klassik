@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Person</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=d03f57ff2a3c9745d5cead1570021679702c7190" />
-    <link rel="stylesheet" href="specimen.css?v=d03f57ff2a3c9745d5cead1570021679702c7190" />
-    <link rel="stylesheet" href="sheet.css?v=d03f57ff2a3c9745d5cead1570021679702c7190" />
-    <link rel="stylesheet" href="sheet-settings.css?v=d03f57ff2a3c9745d5cead1570021679702c7190" />
-    <link rel="stylesheet" href="variants/page-menu.css?v=d03f57ff2a3c9745d5cead1570021679702c7190" />
-    <script src="specimen.js?v=d03f57ff2a3c9745d5cead1570021679702c7190"></script>
-    <script src="sheet.js?v=d03f57ff2a3c9745d5cead1570021679702c7190"></script>
-    <script src="variants/page-menu.js?v=d03f57ff2a3c9745d5cead1570021679702c7190"></script>
+    <link rel="stylesheet" href="../tokens.css?v=772b30a34dcca3a6d54bc6e9fef368a73496eba2" />
+    <link rel="stylesheet" href="specimen.css?v=772b30a34dcca3a6d54bc6e9fef368a73496eba2" />
+    <link rel="stylesheet" href="sheet.css?v=772b30a34dcca3a6d54bc6e9fef368a73496eba2" />
+    <link rel="stylesheet" href="sheet-settings.css?v=772b30a34dcca3a6d54bc6e9fef368a73496eba2" />
+    <link rel="stylesheet" href="variants/page-menu.css?v=772b30a34dcca3a6d54bc6e9fef368a73496eba2" />
+    <script src="specimen.js?v=772b30a34dcca3a6d54bc6e9fef368a73496eba2"></script>
+    <script src="sheet.js?v=772b30a34dcca3a6d54bc6e9fef368a73496eba2"></script>
+    <script src="variants/page-menu.js?v=772b30a34dcca3a6d54bc6e9fef368a73496eba2"></script>
   </head>
   <body>
     <!--
@@ -20,6 +20,7 @@
   - A tap on the picture opens it whole, with its credit, in the picture viewer that also shows a cover full screen:
     one overlay, one animation and one ground for every picture. ?picture=open opens it on load.
   - Each fact shows once. About holds every credit.
+  - Offline (ADR 0061), a work, a set or an album with nothing on this iPhone dims and stays tappable.
   - When the tags do not decide which person a name is, the page asks the listener. Klassik never splits a tag.
   - The page menu holds Choose Another Person, on composer and performer pages alike.
     The item opens Choose Person on the shared sheet frame: the Wikidata name search
@@ -315,7 +316,9 @@
             .sort();
           const picked = new Set();
           const openSets = new Set();
-          function workRow(w, inset) {
+          // ADR 0061: offline, a work with no recording on this iPhone dims.
+          const workRow = (w, inset) => K.dim(workRowNode(w, inset), w.recordings);
+          function workRowNode(w, inset) {
             return el(
               "a",
               {
@@ -359,26 +362,29 @@
               const members = list.filter((x) => x.grouping === w.grouping);
               const open = openSets.has(w.grouping);
               rows.push(
-                el(
-                  "button",
-                  {
-                    class: "row",
-                    onclick: () => {
-                      open ? openSets.delete(w.grouping) : openSets.add(w.grouping);
-                      render();
-                    },
-                  },
+                K.dim(
                   el(
-                    "div",
-                    { class: "main" },
-                    el("div", { class: "t-body" }, w.grouping),
-                    el("div", { class: "t-footnote secondary" }, `${members.length} works`),
+                    "button",
+                    {
+                      class: "row",
+                      onclick: () => {
+                        open ? openSets.delete(w.grouping) : openSets.add(w.grouping);
+                        render();
+                      },
+                    },
+                    el(
+                      "div",
+                      { class: "main" },
+                      el("div", { class: "t-body" }, w.grouping),
+                      el("div", { class: "t-footnote secondary" }, `${members.length} works`),
+                    ),
+                    el("span", {
+                      class: "chevron-box",
+                      html: K.ICON.chevron,
+                      style: `transform: rotate(${open ? 90 : 0}deg); transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing)`,
+                    }),
                   ),
-                  el("span", {
-                    class: "chevron-box",
-                    html: K.ICON.chevron,
-                    style: `transform: rotate(${open ? 90 : 0}deg); transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing)`,
-                  }),
+                  members.flatMap((m) => m.recordings),
                 ),
               );
               if (open)
@@ -449,16 +455,19 @@
                   "div",
                   { class: "albums" },
                   ...albums.map((a) =>
-                    el(
-                      "a",
-                      { href: href("player.html", { album: a.id, back: name }) },
-                      K.coverImage(a, "cover", 500),
+                    K.dim(
                       el(
-                        "div",
-                        { class: "t-subheadline", style: "margin-top: var(--space-xs)" },
-                        K.isFavourite("album:" + a.id) ? K.titled(a.name, K.fermata(true)) : a.name,
+                        "a",
+                        { href: href("player.html", { album: a.id, back: name }) },
+                        K.coverImage(a, "cover", 500),
+                        el(
+                          "div",
+                          { class: "t-subheadline", style: "margin-top: var(--space-xs)" },
+                          K.isFavourite("album:" + a.id) ? K.titled(a.name, K.fermata(true)) : a.name,
+                        ),
+                        el("div", { class: "t-footnote secondary" }, a.year || ""),
                       ),
-                      el("div", { class: "t-footnote secondary" }, a.year || ""),
+                      a.recordings,
                     ),
                   ),
                 ),

@@ -85,7 +85,7 @@ struct PageLine: Identifiable, Equatable {
     /// VoiceOver reads what the form shows. A grid face shows only the name; a grid cover also shows its facts.
     func spokenValue(in form: ListPageForm) -> String {
         // values.js reads a value line as its name and the count with its unit.
-        if isValue { return count?.text ?? "" }
+        if isValue { return count?.spoken ?? "" }
         let state = isFavourite ? L("Favourite") : L("Not a favourite")
         let shown: String
         switch (form, picture) {

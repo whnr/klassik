@@ -90,6 +90,13 @@ struct RolesPageTests {
         #expect(page.resultsCount == "8\u{00A0}Roles")
     }
 
+    @Test func aRoleLineShowsTheBareCountAndReadsPeople() throws {
+        let piano = try #require(
+            Self.page(.init(kind: .roles)).sections.flatMap(\.lines).first { $0.name == "piano" })
+        #expect(piano.shownCount == 2.localized())
+        #expect(piano.spokenValue(in: .compact) == L("\(2) people"))
+    }
+
     @Test func aRoleCountsThePeopleOfThePageThatItOpens() throws {
         let lines = Self.page(.init(kind: .roles)).sections.flatMap(\.lines)
         for line in lines {

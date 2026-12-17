@@ -1,0 +1,34 @@
+name: Crossfade reproduction
+on:
+  push:
+    branches: [codex-foap]
+jobs:
+  reproduce:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      - run: xcrun simctl delete unavailable
+      - run: scripts/install-xcodegen.sh
+      - run: scripts/start-simulator.sh
+      - run: KLASSIK_PHASE=build scripts/screens.sh "$RUNNER_TEMP/repro"
+      - name: Repeat the two failing tests
+        run: |
+          set -o pipefail
+          udid=$(scripts/simulator.sh)
+          xcrun simctl bootstatus "$udid" -b
+          plans=(build/DerivedData/Build/Products/*.xctestrun)
+          xcodebuild test-without-building -xctestrun "${plans[0]}" \
+            -destination "platform=iOS Simulator,id=$udid,arch=arm64" \
+            -only-testing:KlassikTests/GaplessEngineSkipTests/aSecondLoadDuringTheCrossfadeWaitKeepsTheFirstOldSound \
+            -only-testing:KlassikTests/NativeRateTests/aRateChangeEndsAStreamingLoadAndTheReloadKeepsTheNewRate \
+            -test-iterations 100 -run-tests-until-failure \
+            -resultBundlePath "$RUNNER_TEMP/repro/repeated.xcresult" \
+            | tee "$RUNNER_TEMP/repro/repeated.log"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reproduction
+          path: ${{ runner.temp }}/repro

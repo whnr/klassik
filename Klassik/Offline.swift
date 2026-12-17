@@ -1,0 +1,82 @@
+import Foundation
+
+/// Whether Klassik can reach the server, and the cause when it cannot (ADR 0061). Every view and the player read
+/// this one value.
+enum OfflineState: Equatable, Sendable {
+    case online
+    case offline(Cause)
+
+    enum Cause: Equatable, Sendable {
+        /// This iPhone has no network.
+        case noNetwork
+        /// The network works, but favourites, scrobbles or playback got no answer.
+        case serverDoesNotAnswer
+        /// The listener chose Stay Offline.
+        case chosen
+    }
+
+    /// The choice wins, because it holds until the listener turns it off. Without a network the server cannot
+    /// answer, so the network comes before the server. A refusal is an answer and keeps Klassik online.
+    init(dataMode: DataMode, trouble: ServerTrouble?, staysOffline: Bool) {
+        if staysOffline {
+            self = .offline(.chosen)
+        } else if dataMode == .offline {
+            self = .offline(.noNetwork)
+        } else if trouble == .unreachable {
+            self = .offline(.serverDoesNotAnswer)
+        } else {
+            self = .online
+        }
+    }
+
+    var isOffline: Bool { self != .online }
+}
+
+/// What of the library is on this iPhone: every track complete as a download or in the music cache (ADR 0061).
+/// A recording counts only whole. A person, work or album has something on this iPhone when one of its recordings
+/// is whole.
+struct OnThisIPhone: Equatable, Sendable {
+    /// The IDs of the tracks that are complete on the device. A partial file is not among them.
+    private let tracks: Set<String>
+    /// Composers and performers with a whole recording, by name. Built once, because a people page asks for each
+    /// row and a person holds many recordings.
+    private let people: Set<String>
+
+    static let nothing = OnThisIPhone(index: WorkIndex(), tracks: [])
+
+    init(index: WorkIndex, tracks: Set<String>) {
+        self.tracks = tracks
+        var people = Set<String>()
+        if !tracks.isEmpty {
+            for composer in index.composers {
+                for work in composer.works {
+                    for recording in work.recordings where Self.isWhole(recording.songs, in: tracks) {
+                        people.insert(composer.name)
+                        people.formUnion(recording.performerNames)
+                    }
+                }
+            }
+        }
+        self.people = people
+    }
+
+    private static func isWhole(_ songs: [Song], in tracks: Set<String>) -> Bool {
+        !songs.isEmpty && songs.allSatisfy { tracks.contains($0.id) }
+    }
+
+    /// Also for the recording of a whole album.
+    func isWhole(_ recording: WorkIndex.Recording) -> Bool { Self.isWhole(recording.songs, in: tracks) }
+
+    func isWhole(_ album: WorkIndex.Album) -> Bool { isWhole(album.recording) }
+
+    func hasAny(_ work: WorkIndex.Work) -> Bool { work.recordings.contains(where: isWhole) }
+
+    /// Each track of an album belongs to one index recording, by work and server album, as `recordingIDs` says.
+    func hasAny(_ album: WorkIndex.Album) -> Bool {
+        Dictionary(grouping: album.tracks) { "\(WorkIndex.workKey($0))|\($0.albumKey)" }.values.contains {
+            Self.isWhole($0, in: tracks)
+        }
+    }
+
+    func hasAny(person name: String) -> Bool { people.contains(name) }
+}

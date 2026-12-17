@@ -34,6 +34,15 @@ final class AppModel {
     let albumCovers: AlbumCovers
     let playback: PlaybackSession
     @ObservationIgnored private var dataModes: DataModeMonitor?
+    /// What the network path allows. The offline state reads it.
+    private(set) var dataMode = DataMode.normal
+    /// Stay Offline: Klassik does not try the server until the listener turns it off, also after a restart.
+    var staysOffline: Bool {
+        didSet { defaults.set(staysOffline, forKey: Self.staysOfflineKey) }
+    }
+    static let staysOfflineKey = "offline.stay"
+    /// What of the library plays without the server. It follows the index and the complete tracks on the device.
+    private(set) var onThisIPhone = OnThisIPhone.nothing
     /// The timeline and the mini player show while an item is in playback; the page insets follow them.
     var showsTimeline: Bool { playback.item != nil }
     /// The work of the audible track, also inside an album of several composers.
@@ -69,6 +78,7 @@ final class AppModel {
         self.defaults = defaults
         self.listener = listener
         self.library = library
+        staysOffline = defaults.bool(forKey: Self.staysOfflineKey)
         recordingOrder = RecordingOrder(library: library)
         notes = ListeningNotes(store: nil)
         recentSearches = RecentSearches(store: nil)
@@ -122,8 +132,10 @@ final class AppModel {
         dataModes = DataModeMonitor { [weak self] mode, pathChanged in
             guard let self else { return }
             if pathChanged { self.tracks.networkPathChanged() }
+            self.dataMode = mode
             self.playback.dataMode = mode
         }
+        followOnThisIPhone()
         tracks.loaded = { [weak self] song, file, playing in
             guard let self else { return }
             albumCovers.inspect(song, file: file)
@@ -164,6 +176,15 @@ final class AppModel {
                 self.playback.coverChanged()
                 self.followPlayingCover()
             }
+        }
+    }
+
+    /// The value is built once for each change of the index or of the complete tracks, not once for each row.
+    private func followOnThisIPhone() {
+        onThisIPhone = withObservationTracking {
+            OnThisIPhone(index: library.index, tracks: tracks.offline)
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.followOnThisIPhone() }
         }
     }
 
@@ -276,6 +297,11 @@ final class AppModel {
     /// play queue and playback together.
     var serverTrouble: ServerTrouble? {
         ServerTrouble.worst([recordingOrder.serverTrouble, playback.listeningTrouble, playback.playbackTrouble])
+    }
+
+    /// Offline or not, and why (ADR 0061).
+    var offline: OfflineState {
+        OfflineState(dataMode: dataMode, trouble: serverTrouble, staysOffline: staysOffline)
     }
 
     func start() async {

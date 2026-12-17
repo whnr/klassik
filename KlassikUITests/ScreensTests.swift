@@ -658,6 +658,47 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02zb-composers-reset-from-row")
     }
 
+    /// Each row title of the default tab opens the page of its kind in the row's settings. A change on the page
+    /// lasts for the visit: Back finds the row as it was, and the next entry starts from the row again.
+    @MainActor
+    func testEveryRowTitleOpensItsPageAndBackKeepsTheRow() throws {
+        try scrobble("Nocturne No. 4 in F major, Op. 15 No. 1", minutesAgo: 30)
+        let app = try launchAndConnect(openComposers: false)
+        let summary = app.staticTexts["list-summary"]
+        // The row's sort, then another sort of the page that the visit picks.
+        let entries: [(row: String, summary: String, sort: String, sorted: String, snap: String?)] = [
+            // A random people row hands its people to the page, which shows them first, then the others A to Z.
+            ("library-composers", "Today", "Last heard", "sorted by last heard", "02zc-composers-from-random-row"),
+            ("library-added", "Albums; sorted by date added", "A to Z", "sorted by title", nil),
+            ("library-heard", "Recordings; sorted by last heard", "A to Z", "sorted by work", nil),
+        ]
+        for entry in entries {
+            let row = reveal(app.buttons[entry.row], in: app)
+            XCTAssertTrue(row.waitUntilExists(timeout: 10), "No row \(entry.row): \(visibleTexts(app))")
+            let title = row.label
+            row.tap()
+            XCTAssertTrue(summary.waitUntilExists(timeout: 10), "\(entry.row) opens no list page")
+            XCTAssertTrue(summary.label.contains(entry.summary), "\(entry.row): \(summary.label)")
+            XCTAssertFalse(summary.label.contains(entry.sorted), "\(entry.row): \(summary.label)")
+            if let name = entry.snap { snap(app, name) }
+            app.buttons["search-filters"].tap()
+            app.buttons["list-setting-sort"].tap()
+            app.buttons[entry.sort].tap()
+            app.buttons["list-filter-done"].tap()
+            XCTAssertTrue(summary.label.contains(entry.sorted), "\(entry.row): \(summary.label)")
+            back(app)
+            let again = reveal(app.buttons[entry.row], in: app)
+            XCTAssertTrue(again.waitUntilExists(timeout: 10))
+            XCTAssertEqual(again.label, title, "The visit changed the row title")
+            again.tap()
+            XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+            XCTAssertTrue(summary.label.contains(entry.summary), "\(entry.row): \(summary.label)")
+            XCTAssertFalse(summary.label.contains(entry.sorted), "The next visit kept the sort: \(summary.label)")
+            back(app)
+            XCTAssertTrue(app.buttons["library-edit"].waitUntilExists(timeout: 10))
+        }
+    }
+
     /// With a long tab and a large text size, the tab scrolls its last row above the edit sheet, and the sheet
     /// scrolls its last line above the home indicator, where a tap edits it and a swipe deletes it.
     @MainActor

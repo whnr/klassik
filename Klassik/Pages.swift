@@ -6,7 +6,7 @@ enum Page: Hashable {
     case settings
     case composers(ListPageStart = .init())
     case performers(ListPageStart = .init())
-    case favourites
+    case favourites(ListPageStart = .init())
     case genres
     /// Search for one term, pushed by a genre line.
     case results(ResultsStart)
@@ -306,8 +306,8 @@ struct PageView: View {
             ListPageView(kind: .albums, start: start)
         case .recordings(let start):
             ListPageView(kind: .recordings, start: start)
-        case .favourites:
-            ListPageView(kind: .favourites)
+        case .favourites(let start):
+            ListPageView(kind: .favourites, start: start)
         case .genres:
             ListPageView(kind: .genres)
         case .results(let start):

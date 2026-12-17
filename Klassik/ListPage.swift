@@ -1,6 +1,7 @@
 import Foundation
 
-enum ListPageForm: String, CaseIterable {
+/// The raw value is the stored name of a Library row's page form.
+enum ListPageForm: String, Codable, CaseIterable, Sendable {
     case grid, rich, compact, grouped
 
     var title: String {
@@ -81,7 +82,7 @@ struct ListPageVisit {
         self.kind = kind
         self.conditions = conditions
         self.findText = findText
-        self.form = form ?? kind.defaultForm ?? .rich
+        self.form = form.flatMap { kind.forms.contains($0) ? $0 : nil } ?? kind.defaultForm ?? .rich
         self.today = today
         self.sort = sort.flatMap { kind.sorts.contains($0) ? $0 : nil } ?? kind.sorts.first ?? .az
     }
@@ -90,16 +91,18 @@ struct ListPageVisit {
 }
 
 /// What a Library row title hands to its page, as the row link of library.js does: the row's conditions, its sort where the
-/// page offers it, and the people of a random people row in the row's order. A link tile hands nothing.
+/// page offers it, the people of a random people row in the row's order, and the row's page form. A link tile hands
+/// nothing, so it opens the standard form.
 struct ListPageStart: Hashable {
     var conditions: [Search.Condition] = []
     var sort: ListPageSort?
     var today: [String] = []
+    var form: ListPageForm?
 }
 
 extension ListPageVisit {
     init(kind: ListPageKind, start: ListPageStart) {
-        self.init(kind: kind, conditions: start.conditions, today: start.today, sort: start.sort)
+        self.init(kind: kind, conditions: start.conditions, form: start.form, today: start.today, sort: start.sort)
     }
 }
 

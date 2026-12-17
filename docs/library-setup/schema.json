@@ -48,7 +48,8 @@
         "sort": { "enum": ["random", "best", "newest", "heard", "az"] },
         "form": { "enum": ["faces", "covers", "tiles"] },
         "count": { "enum": [3, 6, 9, 12] },
-        "links": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+        "links": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "page": { "enum": ["grid", "rich", "compact"] }
       }
     },
     "term": {

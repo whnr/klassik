@@ -10,7 +10,8 @@
       "sort": "random",
       "form": "faces",
       "count": 9,
-      "links": []
+      "links": [],
+      "page": "grid"
     },
     {
       "id": "6f4c2d52-7a4e-4c6e-9d1b-0d4a1f6a7b21",

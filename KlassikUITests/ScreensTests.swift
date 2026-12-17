@@ -658,6 +658,48 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02zb-composers-reset-from-row")
     }
 
+    /// The Page line of a row sets the form that its title opens. A form change in Filters lasts for the visit.
+    @MainActor
+    func testLibraryRowSetsTheFormOfItsPage() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["edit-done"], timeout: 10))
+        app.buttons["library-row-composers"].tap()
+        let page = app.buttons["edit-field-page"]
+        XCTAssertTrue(page.waitUntilExists(timeout: 5), "The row settings show no Page line")
+        if !page.isHittable { app.otherElements["edit-sheet"].swipeUp() }
+        XCTAssertTrue(page.label.contains("Rich list"), page.label)
+        page.tap()
+        XCTAssertTrue(app.buttons["edit-choice-grid"].waitUntilExists(timeout: 5))
+        app.buttons["edit-choice-grid"].tap()
+        XCTAssertTrue(page.waitUntilExists(timeout: 5))
+        XCTAssertTrue(page.label.contains("Grid"), page.label)
+        snap(app, "02zm-library-row-page")
+        app.buttons["edit-done"].tap()
+        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+
+        let faces = app.buttons.matching(identifier: "composer")
+        app.buttons["library-composers"].tap()
+        XCTAssertTrue(app.textFields["list-find"].waitUntilExists(timeout: 10))
+        XCTAssertGreaterThanOrEqual(faces.count, 3)
+        XCTAssertEqual(faces.element(boundBy: 0).frame.minY, faces.element(boundBy: 2).frame.minY, accuracy: 1)
+        snap(app, "02zn-composers-grid-from-row")
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        app.buttons["Compact list"].tap()
+        app.buttons["list-filter-done"].tap()
+        back(app)
+        let entry = app.buttons["library-composers"]
+        XCTAssertTrue(entry.waitUntilExists(timeout: 10))
+        entry.tap()
+        XCTAssertTrue(app.textFields["list-find"].waitUntilExists(timeout: 10))
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        XCTAssertTrue(app.buttons["Grid"].isSelected, "The next visit kept the form of the last visit")
+    }
+
     /// Each row title of the default tab opens the page of its kind in the row's settings. A change on the page
     /// lasts for the visit: Back finds the row as it was, and the next entry starts from the row again.
     @MainActor

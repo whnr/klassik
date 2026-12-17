@@ -30,6 +30,8 @@ enum Page: Hashable {
     case swipeActions
     case diagnostics
     case licences
+    /// The full text of one bundled licence, by its file.
+    case licence(String)
 
     @MainActor init?(albumPart part: WorkIndex.Album.Part, in library: Library) {
         guard library.index.work(part.workID) != nil else { return nil }
@@ -96,6 +98,7 @@ extension Page {
         case .swipeActions: return L("Swipe Actions")
         case .diagnostics: return L("Diagnostics")
         case .licences: return L("Licences")
+        case .licence(let file): return BundledLicence.named(file)?.name ?? L("Licence")
         }
     }
 }
@@ -358,6 +361,12 @@ struct PageView: View {
             DiagnosticsView()
         case .licences:
             LicencesView()
+        case .licence(let file):
+            if let licence = BundledLicence.named(file) {
+                LicenceTextView(licence: licence)
+            } else {
+                Gone()
+            }
         }
     }
 }

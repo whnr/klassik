@@ -351,6 +351,16 @@
         }
       }
     },
+    "Code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code"
+          }
+        }
+      }
+    },
     "Favourite works, listening notes, recent searches and the changes that wait stay on this iPhone, for this server and user. Sign-out keeps them.": {
       "localizations": {
         "de": {
@@ -641,6 +651,26 @@
         }
       }
     },
+    "Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften"
+          }
+        }
+      }
+    },
+    "Licence": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lizenz"
+          }
+        }
+      }
+    },
     "Newest added": {
       "localizations": {
         "de": {
@@ -677,6 +707,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufnahmen aus deiner Bibliothek erscheinen hier."
+          }
+        }
+      }
+    },
+    "The licences of texts, data and pictures are shown where they are used.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Lizenzen von Texten, Daten und Bildern stehen dort, wo sie verwendet werden."
           }
         }
       }

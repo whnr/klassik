@@ -1,7 +1,7 @@
 {
-  "sha": "10e7a43aba67980ae03a07aec8fa0ef81ab2cd78",
+  "sha": "f472020b975861d1d4188cb3ae4725cd6d229180",
   "branch": "main",
   "path": "main",
-  "subject": "Draw Stay Offline in Server Connection (#449)",
-  "ts": 1797492952
+  "subject": "List the bundled licences on the Licences page (#447)",
+  "ts": 1797517377
 }

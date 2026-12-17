@@ -23,7 +23,15 @@
   <body>
     <!--
   The Library tab: a page of rows that the listener sets up.
-  - Default rows: Daily pick, Composers, Favourites, the link list, Recently added, Recently heard.
+  - Default rows: Daily pick, Composers, Favourites, the link list, Recently added, Recently heard, On this iPhone.
+  - On this iPhone (ADR 0061) shows the music whose every track is on the device, downloaded or cached: an album of
+    several recordings when all of it is there, else each recording. It is the one row that stays when it is empty,
+    with one hint line. Edit can remove it. Its title opens Recordings with the On this iPhone term.
+  Offline (ADR 0061, ?offline=network or server):
+  - One quiet line under the title names the cause and holds Stay Offline. No alert, no toast. It goes when the
+    server answers. Go Online ends a chosen offline state.
+  - Every row stays. A card dims when nothing inside it is on this iPhone: a composer with no recording there, a work,
+    an album. It stays tappable. The Daily pick stays the pick of the day and can be dimmed.
   - Recently heard shows what the player shows: an album when the listener heard the album, else the recording. The row never breaks an album into its works. An album of several recordings counts as heard when more than half of them were.
   - A row with nothing to show hides. A card holds the full name in up to three lines, then one fact line, the same kind for the whole row.
   - A strip is as tall as its tallest card. Strips hold 6, 9 or 12 cards; tiles hold 3, 6 or 9.
@@ -71,6 +79,7 @@
         const host = el("div");
         scroll.append(
           el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Library")),
+          K.offlineLine() || "",
           host,
           el(
             "p",

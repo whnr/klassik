@@ -3,6 +3,7 @@
 Date: 2026-11-18. Decided by Flo.
 Replaces the complete-file requirement of [0005](0005-gapless-with-avaudioengine-and-mp3-header.md) and the availability marks, the small mark on a work, recording or track that plays without the server.
 Extends the music cache rules of [0051](0051-pictures-and-album-art-in-local-storage.md).
+Offline, its no-mark rule for rows and its pause at an unavailable next track are replaced by [0061](0061-offline-keeps-the-whole-library-and-dims.md).
 Implementation belongs to 0.15. The early-start and gapless claims hold only after the measurements below pass.
 
 ## Context

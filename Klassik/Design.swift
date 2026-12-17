@@ -11,20 +11,7 @@ extension Palette {
 /// The faces that the app bundles.
 enum BundledFonts {
     static let files = ["Wittgenstein-Medium"]
-    /// The licence of each face. The SIL Open Font License asks that its text goes with the font.
-    static let licences = [Licence(name: "Wittgenstein", file: "Wittgenstein-OFL")]
-
-    struct Licence: Identifiable, Sendable {
-        let name: String
-        /// The text file in the bundle, without its extension.
-        let file: String
-        var id: String { file }
-
-        var text: String {
-            guard let url = Bundle.main.url(forResource: file, withExtension: "txt") else { return "" }
-            return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        }
-    }
+    static let licences = BundledLicence.fonts
 
     /// Makes the faces known to the process. The app calls this before it draws the first view,
     /// because the navigation bar takes its title font once.

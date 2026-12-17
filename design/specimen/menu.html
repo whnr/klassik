@@ -70,7 +70,10 @@
                 for: "recording",
                 state: "downloaded",
               }),
-              menu("Offline", "Download is dimmed and says why below it", { for: "recording", state: "offline" }),
+              menu("Offline", "Download stays; it starts when connected to the server", {
+                for: "recording",
+                state: "offline",
+              }),
             ),
             section(
               "Other pages",
@@ -114,7 +117,9 @@
               row("Not downloaded", "Download, with the size below"),
               row("Downloading", "Cancel Download, with “Downloading, 15 %” below"),
               row("Downloaded", "Remove Download in red, with “Downloaded, 250 MB” below"),
-              row("Server out of reach", "Download dimmed, with “Needs the server” below"),
+              row("Server out of reach", "Download, with “Starts when connected to the server” below (ADR 0061)"),
+              row("Downloading, server out of reach", "Cancel Download, with “Continues when connected to the server”"),
+              row("Offline, on this iPhone", "Download, with the size below; it is done at once"),
               row("Album, partly downloaded", "Download, with “2 of 5 recordings downloaded” below"),
             ),
             section(

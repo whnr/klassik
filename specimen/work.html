@@ -5,13 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Work page</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=4fee3aceca727c4ea91df166248cd313e5654205" />
-    <link rel="stylesheet" href="specimen.css?v=4fee3aceca727c4ea91df166248cd313e5654205" />
-    <script src="specimen.js?v=4fee3aceca727c4ea91df166248cd313e5654205"></script>
+    <link rel="stylesheet" href="../tokens.css?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5" />
+    <link rel="stylesheet" href="specimen.css?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5" />
+    <script src="specimen.js?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5"></script>
   </head>
   <body>
     <!--
   A work page has no album art and no Play Album. Play plays the reference recording.
+  Offline (ADR 0061): Play plays the first recording on this iPhone. With none there, Play is disabled and
+  "Not on this iPhone" stands under it. A recording row with nothing on this iPhone dims and stays tappable.
   - Recordings and About are the tabs of the person page, with the same control. ?tab=about opens About.
   - About is the Wikipedia lead of the work. The match is strict: the work's MusicBrainz ID
     names one Wikidata item, and that item links the article. Klassik never searches by title, so no wrong article shows.
@@ -65,6 +67,7 @@
           return Boolean(playing && work.recordings.some((r) => r.id === playing.id));
         };
         const pill = () => {
+          playBtn.disabled = !playsWork() && K.dims(work.recordings);
           const pause = playsWork() && !K.P.paused;
           const label = playsWork() ? (K.P.paused ? "Resume" : "Pause") : "Play top recording";
           playBtn.innerHTML =
@@ -76,6 +79,10 @@
           K.playItem(K.resolveItem(["recording", rec.album.id, rec.work]));
         });
         const buttons = el("div", { class: "button-row" }, playBtn);
+        const why = K.dims(work.recordings)
+          ? el("p", { class: "offline-why t-footnote secondary", id: "offline-why" }, "Not on this iPhone")
+          : null;
+        if (why) playBtn.setAttribute("aria-describedby", "offline-why");
 
         const listBox = el("div", { class: "list" });
         const partialBox = el("div", { class: "list" });
@@ -130,7 +137,7 @@
                   },
                 })
               : el("span", { html: ICON.chevron });
-            return el(
+            const node = el(
               "a",
               {
                 class: "row top" + (isPlaying ? " playing" : ""),
@@ -154,6 +161,7 @@
               ),
               el("div", { class: "trail" }, slot),
             );
+            return K.dim(node, [r]);
           };
           listBox.replaceChildren(...lists.recordings.map(rowOf));
           partialBox.replaceChildren(...lists.partial.map(rowOf));
@@ -232,7 +240,7 @@
         }
         showTab();
 
-        scroll.append(head, buttons, seg, body);
+        scroll.append(head, buttons, why || "", seg, body);
       });
     </script>
   </body>

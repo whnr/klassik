@@ -70,7 +70,7 @@
     const words = { ...ENGLISH, ...given };
     const line = facts(x, words, count).filter(Boolean).join(", ");
     const shown = picture(x);
-    return el(
+    const node = el(
       "a",
       {
         class: "row",
@@ -89,6 +89,8 @@
       ),
       el("span", { html: ICON.chevron, "aria-hidden": "true" }),
     );
+    // ADR 0061: offline, a line with nothing on this iPhone dims; VoiceOver adds why.
+    return K.dim(node, x.recs || []);
   }
 
   window.PageLines = { lifeYears, taggedRoles, facts, findText, marked, rich };

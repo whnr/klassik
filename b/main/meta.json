@@ -1,7 +1,7 @@
 {
-  "sha": "4fee3aceca727c4ea91df166248cd313e5654205",
+  "sha": "8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5",
   "branch": "main",
   "path": "main",
-  "subject": "Let a Library row set the form of its page (#445)",
-  "ts": 1797488705
+  "subject": "Offline: ADR 0061, glossary and specimen (#442)",
+  "ts": 1797492414
 }

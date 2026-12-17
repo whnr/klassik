@@ -5,18 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Search</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=4fee3aceca727c4ea91df166248cd313e5654205" />
-    <link rel="stylesheet" href="specimen.css?v=4fee3aceca727c4ea91df166248cd313e5654205" />
-    <link rel="stylesheet" href="sheet.css?v=4fee3aceca727c4ea91df166248cd313e5654205" />
-    <link rel="stylesheet" href="filters.css?v=4fee3aceca727c4ea91df166248cd313e5654205" />
-    <link rel="stylesheet" href="list.css?v=4fee3aceca727c4ea91df166248cd313e5654205" />
-    <script src="specimen.js?v=4fee3aceca727c4ea91df166248cd313e5654205"></script>
-    <link rel="stylesheet" href="find-row.css?v=4fee3aceca727c4ea91df166248cd313e5654205" />
-    <script src="find-row.js?v=4fee3aceca727c4ea91df166248cd313e5654205"></script>
-    <script src="sheet.js?v=4fee3aceca727c4ea91df166248cd313e5654205"></script>
-    <script src="filters.js?v=4fee3aceca727c4ea91df166248cd313e5654205"></script>
-    <script src="library.js?v=4fee3aceca727c4ea91df166248cd313e5654205"></script>
-    <script src="page-lines.js?v=4fee3aceca727c4ea91df166248cd313e5654205"></script>
+    <link rel="stylesheet" href="../tokens.css?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5" />
+    <link rel="stylesheet" href="specimen.css?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5" />
+    <link rel="stylesheet" href="sheet.css?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5" />
+    <link rel="stylesheet" href="filters.css?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5" />
+    <link rel="stylesheet" href="list.css?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5" />
+    <script src="specimen.js?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5"></script>
+    <link rel="stylesheet" href="find-row.css?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5" />
+    <script src="find-row.js?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5"></script>
+    <script src="sheet.js?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5"></script>
+    <script src="filters.js?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5"></script>
+    <script src="library.js?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5"></script>
+    <script src="page-lines.js?v=8cb9be9ec2e67dfdcc638cf8af8a48585173f5d5"></script>
   </head>
   <body>
     <!--
@@ -36,6 +36,11 @@
     stays when the conditions change. It starts with the term as its condition, shows no Recent and saves nothing.
     It has the list page head: title, find field with Filters, and one sentence with count, sections and conditions.
     Back returns to the page that opened it. ?term=genre:Piano opens it; ?conds= adds the conditions of that page.
+  - Offline (ADR 0061), one quiet line under the find row names the cause and holds Stay Offline. Every result stays;
+    a line with nothing on this iPhone dims and VoiceOver adds "Not on this iPhone".
+  - The Filters sheet ends its scope strip with On this iPhone, after Roles and a hairline. It is a switch, not a
+    scope: a tap adds the term as a chip, joined with "or" to a marked condition, else with "and". The button shows
+    a check while the term is in use; a second tap removes it. The sentence reads "on this iPhone".
   - ?lang=de shows Search and the Results page in German. ?filters=roles opens the sheet on the Roles scope.
 -->
     <style>
@@ -141,6 +146,13 @@
         "No term of this kind is left.": "Kein Begriff dieser Art ist übrig.",
         "No recording tags the role of a performer.": "Keine Aufnahme nennt die Rolle eines Interpreten.",
         "Filter type": "Filterart",
+        "On this iPhone": "Auf diesem iPhone",
+        "on this iPhone": "auf diesem iPhone",
+        "This iPhone has no network.": "Dieses iPhone hat kein Netz.",
+        "The server does not answer.": "Der Server antwortet nicht.",
+        "Offline, as you chose.": "Offline, wie gewählt.",
+        "Stay Offline": "Offline bleiben",
+        "Go Online": "Online gehen",
       };
       K.start(async () => {
         await Library.load();
@@ -465,7 +477,8 @@
           );
         clear.setAttribute("aria-label", text("Clear"));
         // On Search the sentence opens the results, under the pinned find row.
-        if (!resultsPage) scroll.append(summary);
+        // ADR 0061: offline, one quiet line opens Search, above the sentence.
+        if (!resultsPage) scroll.append(K.offlineLine(text) || "", summary);
         scroll.append(resultsBox);
 
         // The sentence names a section of one result in the singular: "1 Composer".
@@ -500,6 +513,7 @@
             name: p.name,
             fav: false,
             n: type === "composer" ? new Set([...p.recs].map((r) => r.work)).size : p.recs.size,
+            recs: [...p.recs],
             unit: type === "composer" ? "work" : "recording",
           };
         const noteOf = (track, nickname) =>
@@ -753,9 +767,11 @@
             const line = fx.conds
               .map((c) =>
                 c
-                  .map(
-                    (t, i) =>
-                      (i === 0 || kindOf(t) !== kindOf(c[i - 1]) ? text(ONE[kindOf(t)]) + text(" is ") : "") + label(t),
+                  .map((t, i) =>
+                    t === Filters.IPHONE
+                      ? text("on this iPhone")
+                      : (i === 0 || kindOf(t) !== kindOf(c[i - 1]) ? text(ONE[kindOf(t)]) + text(" is ") : "") +
+                        label(t),
                   )
                   .join(text(" or ")),
               )

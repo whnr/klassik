@@ -14,6 +14,8 @@ window.Filters = (() => {
     role: "Roles",
   };
   const ONE = { genre: "Genre", composer: "Composer", conductor: "Conductor", performer: "Performer", role: "Role" };
+  // ADR 0061: On this iPhone is one term with no kind word and no picker list. A button after the scopes adds it.
+  const IPHONE = "iphone:On this iPhone";
   // ---------- Matching: diacritics fold away; "Op. 67" meets "op67", "K. 626" meets "KV 626". ----------
   const fold = (s) =>
     (s || "")
@@ -85,6 +87,7 @@ window.Filters = (() => {
           );
         }
       if (r.composer) terms.add("composer:" + r.composer);
+      if (K.onIPhone(r)) terms.add(IPHONE);
       r.performers
         .filter((p) => p.role === "artist")
         .forEach((p) => {
@@ -130,7 +133,10 @@ window.Filters = (() => {
       );
     });
   // The conditions read as they work: terms of one condition joined with "or", conditions with "and".
-  const line = (list) => list.map((c) => c.map((t) => `${ONE[kindOf(t)]} ${label(t)}`).join(" or ")).join(" and ");
+  const line = (list) =>
+    list
+      .map((c) => c.map((t) => (ONE[kindOf(t)] ? `${ONE[kindOf(t)]} ${label(t)}` : label(t))).join(" or "))
+      .join(" and ");
   // The same without the kind words, for a subtitle.
   const short = (list) => list.map((c) => c.map(label).join(" or ")).join(" and ");
 
@@ -164,10 +170,10 @@ window.Filters = (() => {
         "span",
         {
           class: "tchip t-subheadline",
-          "aria-label": `${label(t)}, ${text("remove")}`,
+          "aria-label": `${text(label(t))}, ${text("remove")}`,
           ...press(() => removeTerm(ci, t)),
         },
-        el("span", { class: "in" }, label(t), el("span", { class: "x", "aria-hidden": "true" }, "×")),
+        el("span", { class: "in" }, text(label(t)), el("span", { class: "x", "aria-hidden": "true" }, "×")),
       );
     }
     function removeTerm(ci, t) {
@@ -296,7 +302,26 @@ window.Filters = (() => {
           text(KINDS[k]),
         ),
       );
-      seg.append(...buttons);
+      // The On this iPhone button closes the strip. It adds the term as a chip, which joins the marked condition
+      // with "or", else starts one with "and". While the term is in use the button shows a check; a tap removes it.
+      const at = () => fx.conds.findIndex((c) => c.includes(IPHONE));
+      const iphone = el(
+        "button",
+        {
+          class: "iphone t-footnote",
+          "aria-pressed": String(at() >= 0),
+          onclick: () => {
+            if (at() >= 0) return removeTerm(at(), IPHONE);
+            if (fx.marked != null) fx.conds[fx.marked].push(IPHONE);
+            else fx.conds.push([IPHONE]);
+            onChange();
+          },
+        },
+        el("span", { class: "check-mark", "aria-hidden": "true", html: ICON.check }),
+        text("On this iPhone"),
+      );
+      fx.iphone = () => iphone.setAttribute("aria-pressed", String(at() >= 0));
+      seg.append(...buttons, el("span", { class: "seg-rule", "aria-hidden": "true" }), iphone);
       const strip = el("div", { class: "scope-strip" }, seg);
       const edge = () => strip.classList.toggle("at-end", seg.scrollLeft + seg.clientWidth >= seg.scrollWidth - 1);
       seg.addEventListener("scroll", edge, { passive: true });
@@ -353,6 +378,7 @@ window.Filters = (() => {
       const next = condParagraph();
       fx.condsBox.replaceWith(next);
       fx.condsBox = next;
+      fx.iphone?.();
       fx.redraw();
     };
     return fx;
@@ -361,6 +387,7 @@ window.Filters = (() => {
   return {
     KINDS,
     ONE,
+    IPHONE,
     fold,
     words,
     queryTokens,

@@ -1,7 +1,7 @@
 {
-  "sha": "05775235d45a3daf8c02db11d14dce925eb6e6ac",
+  "sha": "8b80ae688125b049fcbbc633a06fbc08efdb0b7b",
   "branch": "codex-foap",
   "path": "codex-foap",
-  "subject": "[sz-foap] Reproduce the playback test failures",
-  "ts": 1797548672
+  "subject": "[sz-foap] Reuse the unchanged baseline products",
+  "ts": 1797551609
 }

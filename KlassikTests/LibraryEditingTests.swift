@@ -140,7 +140,7 @@ struct LibraryEditingTests {
     @Test func aDailyPickAndALinkListHaveOnlyTheSettingsThatExist() {
         #expect(LibraryRowSetup(kind: .pick).fields == [.source])
         #expect(LibraryRowSetup(kind: .links).fields.isEmpty)
-        #expect(LibraryRowSetup(kind: .albums).fields == [.source, .filter, .sort, .form, .count])
+        #expect(LibraryRowSetup(kind: .albums).fields == [.source, .filter, .sort, .form, .count, .page])
     }
 
     // MARK: Subtitle

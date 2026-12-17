@@ -176,8 +176,8 @@ struct TokensTests {
                 #expect(UIFont(name: face, size: style.size) != nil, "\(face)")
             }
         }
-        #expect(!BundledFonts.licences.isEmpty)
-        for licence in BundledFonts.licences {
+        #expect(!BundledLicence.fonts.isEmpty)
+        for licence in BundledLicence.fonts {
             #expect(licence.text.contains("SIL Open Font License"), "\(licence.name)")
         }
     }

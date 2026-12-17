@@ -11,7 +11,6 @@ extension Palette {
 /// The faces that the app bundles.
 enum BundledFonts {
     static let files = ["Wittgenstein-Medium"]
-    static let licences = BundledLicence.fonts
 
     /// Makes the faces known to the process. The app calls this before it draws the first view,
     /// because the navigation bar takes its title font once.

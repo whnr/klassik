@@ -711,12 +711,12 @@
         }
       }
     },
-    "Texts and data": {
+    "The licences of texts, data and pictures are shown where they are used.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Texte und Daten"
+            "value": "Die Lizenzen von Texten, Daten und Bildern stehen dort, wo sie verwendet werden."
           }
         }
       }

@@ -4477,6 +4477,26 @@ final class SettingsScreens: ScreensTestCase {
         snap(app, "08c-settings-top-dark")
     }
 
+    /// Licences lists the bundled code and font licences and a note on media credits; a code row opens its text.
+    @MainActor
+    func testLicences() throws {
+        let app = try launchAndConnect()
+        openSettings(app)
+        reveal(app.buttons["licences"], in: app).tap()
+        XCTAssertTrue(app.navigationBars["Licences"].waitUntilExists(timeout: 10))
+        let yams = row(app, "licence-Yams")
+        XCTAssertTrue(yams.waitUntilExists(timeout: 10), "No Yams row under Code")
+        XCTAssertTrue(row(app, "licence-Wittgenstein").exists, "No Wittgenstein row under Fonts")
+        XCTAssertLessThan(yams.frame.minY, row(app, "licence-Wittgenstein").frame.minY, "Fonts is above Code")
+        XCTAssertTrue(reveal(app.staticTexts["licences-note"], in: app).exists, "No note on the media credits")
+        snap(app, "08g-licences")
+        yams.tap()
+        let text = app.staticTexts["licence-text"]
+        XCTAssertTrue(text.waitUntilExists(timeout: 10), "The Yams licence did not open")
+        XCTAssertTrue(text.label.contains("MIT"), "The Yams licence is not the MIT text")
+        snap(app, "08h-licence-text")
+    }
+
     /// The slider value is a label ("2.5×"), not a percentage, and XCUITest has no step API, only `adjust`, which drags
     /// from a thumb place it can only estimate. The value never falls as the aim rises, so the aim is bisected on the
     /// value read back until it equals the target. The bound is generous for the 11 stops; the final value is asserted.

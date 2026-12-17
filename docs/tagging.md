@@ -2,7 +2,7 @@
 
 Klassik reads the tags that the server sends and never changes them. Your tags are the truth. MusicBrainz and Wikidata only fill gaps, such as composition dates. Klassik keeps no catalogue of its own. When data is missing, fix it in your files or upstream.
 
-This page names the tags that Klassik expects. It tells how Klassik groups tracks and what a missing tag does. The tag names are those of [Picard](https://picard-docs.musicbrainz.org/en/appendices/tag_mapping.html). Klassik reads only OpenSubsonic standard fields. The facts below are verified on Navidrome 0.64.2.
+This page names the tags that Klassik expects. It tells how Klassik groups tracks and what a missing tag does. The tag names are those of [Picard](https://picard-docs.musicbrainz.org/en/appendices/tag_mapping.html). Klassik reads only OpenSubsonic standard fields. We verified the facts below on Navidrome 0.64.2.
 
 ## Terms
 
@@ -33,7 +33,7 @@ This page names the tags that Klassik expects. It tells how Klassik groups track
 
 Rules for each tag:
 
-- **COMPOSER**: one composer per work, with one spelling across the library. Two composers on one track make a third composer, such as `Brahms, Dvořák`. For an arrangement, COMPOSER is the original composer and ARRANGER the arranger.
+- **COMPOSER**: one composer per work, with one spelling across the library. Two composers on one track make a third composer, named with both names. For an arrangement, COMPOSER is the original composer and ARRANGER the arranger.
 - **WORK**: the same text on every track of the work, on every album. `Symphony No. 4` and `Symphony no. 4` are two works.
 - **MOVEMENTNAME**: the name alone, with no number and no work. An oratorio number can stay in the name: `17a. "Glory to God"`.
 - **MOVEMENT**: the position of the movement in the work, a whole number. Navidrome reads `17a` as 17.
@@ -48,7 +48,7 @@ Pitfalls:
 - MP3: write the movement number as TXXX:MOVEMENT and the total as TXXX:MOVEMENTTOTAL. Navidrome drops the standard MVIN frame.
 - M4A: write the freeform MOVEMENT and MOVEMENTTOTAL atoms. Navidrome ignores ©mvi and ©mvc.
 - MP3 needs ID3v2.4 for several values in one frame. Navidrome splits a v2.4 frame at its null separators.
-- Navidrome does not send COMPOSERSORT. Klassik sorts a composer by the last word of the name, so `Ludwig van Beethoven` sorts under B.
+- Navidrome does not send COMPOSERSORT, and a track names its composer with no sort name. So Klassik sorts a composer by the last word of the name: `Ludwig van Beethoven` sorts under B. A sort name from the server wins over this rule.
 - Navidrome does not send a composition date. Klassik looks it up in MusicBrainz and Wikidata.
 
 ## Grouping
@@ -61,26 +61,26 @@ Klassik builds its index on the phone from the tags of the classical tracks.
 - **Composer**: the composer name that the server sends. Without one, the work goes under `Unknown Composer`.
 - **Set**: the tagged works of one composer that share a GROUPING tag fold into one row. A set of one work shows as a work.
 - **Album**: the tracks of one server album. Navidrome can split one album when its tracks carry different release dates. Klassik joins these parts again when they share ALBUM and ALBUMARTIST and no disc and track number occurs twice.
-- **Performers**: a recording shows its conductor, soloists and ensembles. A performer is an ensemble when the role or the name holds a group word. Examples: orchestra, choir, quartet, consort, Philharmoniker. Arranger and lyricist show below them. A track with no performer tag shows its ARTIST as tagged.
+- **Performers**: a recording shows its conductor, soloists and ensembles. A performer is an ensemble when the role or the name holds a group word. Examples: orchestra, choir, quartet, consort, Philharmoniker. Arranger and lyricist show below them. A track with no performer tag shows its ARTIST as tagged. Klassik adds ARTIST only when it holds no name that a role tag already gives.
 - **Recording year**: the earliest DATE of the tracks. The work page lists recordings newest first, after your favourites.
 
 ## Classical tracks
 
-Klassik shows only classical tracks. A list of classical rules in Settings decides which tracks count. A track counts when one rule matches. A rule matches when all of its checks match. The default rules:
+Klassik shows only classical tracks. A list of classical rules in Settings decides which tracks count. A track matches when one rule matches. A rule matches when all of its checks match. The default rules:
 
 1. Genre contains `Classical`.
 2. Genre contains `Klassik`.
 3. Has a work and has a movement.
 
-The genre text matches anywhere in a value and ignores case, so `Classical > Orchestral` matches. An album counts when more than half of its tracks match. Then all of its tracks count.
+The genre text matches anywhere in a value and ignores case, so `Classical > Orchestral` matches. An album counts when more than half of its tracks match. Then all of its tracks count, and no other track counts. So the album decides, not the single track.
 
 ## Complete and partial recordings
 
 Klassik tells from MOVEMENT and MOVEMENTTOTAL whether a recording holds the whole work. Track numbers decide nothing.
 
 - **Complete**: the recording is one track without movement tags. Or the tags give a total, and every movement number from 1 to the total is there.
-- **Partial**: the tags give a total, and a movement number from 1 to the total is missing. The work page lists partial recordings below the others, and each says `3 of 5 movements`. With the default settings, a composer page lists a work whose recordings are all partial under Partial works.
-- **Neither**: without MOVEMENTTOTAL, Klassik cannot tell. The recording stays in the main list, as if it were complete.
+- **Partial**: the tags give a total, and a movement number from 1 to the total is missing. Each partial recording says `3 of 5 movements`. With the default settings, the work page lists partial recordings below the others. A composer page lists a work whose recordings are all partial under Partial works. A set stays under Works, also when all its recordings are partial.
+- **Neither**: without MOVEMENTTOTAL, Klassik cannot tell. The recording stays in the main list, but it does not count as complete.
 
 So always set MOVEMENT and MOVEMENTTOTAL. Only then does Klassik show which recordings lack movements. The Daily pick takes only complete recordings and albums.
 
@@ -91,12 +91,13 @@ So always set MOVEMENT and MOVEMENTTOTAL. Only then does Klassik show which reco
 | COMPOSER | The work goes under `Unknown Composer`. It is not in the Chronology, and Search finds no composer for it. |
 | WORK | Each album of a composer becomes one work, named after the album. The composer page says so under its works. The work is not in the Chronology and gets no composition date. |
 | MOVEMENTNAME | The movement row shows TITLE. |
-| MOVEMENT or MOVEMENTTOTAL | Klassik cannot tell complete from partial (see above). The default rule "Has a work and has a movement" does not match. |
-| Genre with `Classical` | The track counts only through another rule, such as WORK and MOVEMENT tags. |
+| MOVEMENT or MOVEMENTTOTAL | Klassik cannot tell complete from partial (see above). |
+| MOVEMENTNAME, MOVEMENT and MOVEMENTTOTAL | The track has no movement. The default rule "Has a work and has a movement" does not match. One of the three tags is enough for it. |
+| Genre with `Classical` | The track matches only through another rule, such as WORK and MOVEMENT tags. It also counts when its album counts. |
 | CONDUCTOR, PERFORMER | The recording shows ARTIST as tagged, with no role. Performer pages and roles do not know the names. |
 | DATE | The recording has no year. It sorts after the dated recordings. |
 | GROUPING | Each work of the set shows as a work of its own. |
-| MusicBrainz Work Id | Klassik searches MusicBrainz by the composer's surname and the catalogue number in the title, such as `Op. 98`. A title without a catalogue number gets no composition date. |
+| MusicBrainz Work Id | Klassik looks for the work in MusicBrainz by its WORK tag. For a composer with several such works, it first compares the tag with the composer's listed works. It matches by catalogue number, such as `Op. 98`, else by the words of the title. Without a match there, it searches by the composer's surname and the catalogue number. An unclear match waits in Settings under To Confirm. |
 
 ## Titles
 

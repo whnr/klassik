@@ -456,14 +456,14 @@ struct LibraryPage {
     /// The title of a row; `LibraryTitles` holds the rules.
     static func title(of row: LibraryRowSetup) -> String { LibraryTitles.title(of: row) }
 
-    /// The page behind a row title, with the row's conditions and its sort where the page offers it. A random people
-    /// row hands the people that it shows today, as the row link of library.js does. Only people pages draw Today.
-    /// The Daily pick and the link list have no title.
+    /// The page behind a row title, in the row's page form, with the row's conditions and its sort where the page
+    /// offers it. A random people row hands the people that it shows today, as the row link of library.js does. Only
+    /// people pages draw Today. The Daily pick and the link list have no title.
     private static func titlePage(of row: LibraryRowSetup, today: [String]) -> Page? {
         let people = row.kind == .composers || row.kind == .performers
         let start = ListPageStart(
             conditions: row.searchConditions, sort: ListPageSort(row.sort),
-            today: people && row.sort == .random ? today : [])
+            today: people && row.sort == .random ? today : [], form: row.page)
         return switch row.kind {
         case .composers: .composers(start)
         case .performers: .performers(start)

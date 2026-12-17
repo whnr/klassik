@@ -180,6 +180,26 @@ struct LibraryPageTests {
         #expect(try #require(tiles.sections.first?.links.first).page == .composers())
     }
 
+    @Test func aRowTitleOpensItsPageInTheRowsPageFormWhileATileOpensTheStandardForm() throws {
+        let grid = try #require(Self.page(rows: [row(.composers) { ($0.sort, $0.page) = (.az, .grid) }]).sections.first)
+        #expect(grid.titlePage == .composers(ListPageStart(sort: .az, form: .grid)))
+        guard case .composers(let start)? = grid.titlePage else { return }
+        #expect(ListPageVisit(kind: .composers, start: start).form == .grid)
+        let compact = try #require(
+            Self.page(rows: [row(.composers, id: "other") { ($0.sort, $0.page) = (.az, .compact) }]).sections.first)
+        #expect(compact.titlePage == .composers(ListPageStart(sort: .az, form: .compact)))
+        let added = try #require(Self.page(rows: [row(.added) { $0.page = .rich }]).sections.first)
+        #expect(added.titlePage == .albums(ListPageStart(form: .rich)))
+        let tiles = Self.page(rows: [row(.links) { $0.links = ["composers", "albums"] }])
+        #expect(try #require(tiles.sections.first?.links).map(\.page) == [.composers(), .albums()])
+        #expect(ListPageVisit(kind: .composers, start: ListPageStart()).form == .rich)
+    }
+
+    @Test func aPageFormThatThePageDoesNotOfferOpensTheStandardForm() {
+        #expect(ListPageVisit(kind: .albums, start: ListPageStart(form: .compact)).form == .grid)
+        #expect(ListPageVisit(kind: .favourites, start: ListPageStart(form: .grid)).form == .grouped)
+    }
+
     @Test(arguments: [LibraryRowKind.composers, .performers])
     func aRandomPeopleRowHandsTodaysPeopleForTheDayAndNewOnesLater(kind: LibraryRowKind) throws {
         func today(day: Int) throws -> [String] {
@@ -488,6 +508,7 @@ struct LibraryPageTests {
         visit.findText = "Composer"
         visit.showAll()
         #expect(visit.conditions.isEmpty)
+        #expect(rows[0].page == nil)
         #expect(rows[0].sort == .best)
         #expect(rows[0].conditions == [[term]])
         #expect(try #require(Self.page(rows: rows).sections.first?.titlePage) == before)

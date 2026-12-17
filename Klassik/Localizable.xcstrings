@@ -5241,6 +5241,26 @@
         }
       }
     },
+    "Page": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite"
+          }
+        }
+      }
+    },
+    "The title opens its page in this form, with the sort and filter of the row.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Titel öffnet seine Seite in dieser Form, mit Sortierung und Filter der Reihe."
+          }
+        }
+      }
+    },
     "The title follows these settings: %@.": {
       "localizations": {
         "de": {

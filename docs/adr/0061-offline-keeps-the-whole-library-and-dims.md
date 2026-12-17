@@ -1,6 +1,6 @@
 # 0061. Offline keeps the whole library and dims what cannot play
 
-Date: 2026-12-16. Proposed.
+Date: 2026-12-16. Accepted.
 Replaces, while Klassik is offline, the no-mark rule for rows and the pause at an unavailable next track of [0060](0060-early-playback-and-read-ahead.md).
 
 ## Context

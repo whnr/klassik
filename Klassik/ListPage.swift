@@ -1,6 +1,7 @@
 import Foundation
 
-enum ListPageForm: String, CaseIterable {
+/// The raw value is the stored name of a Library row's page form.
+enum ListPageForm: String, Codable, CaseIterable, Sendable {
     case grid, rich, compact, grouped
 
     var title: String {
@@ -81,7 +82,7 @@ struct ListPageVisit {
         self.kind = kind
         self.conditions = conditions
         self.findText = findText
-        self.form = form ?? kind.defaultForm ?? .rich
+        self.form = form.flatMap { kind.forms.contains($0) ? $0 : nil } ?? kind.defaultForm ?? .rich
         self.today = today
         self.sort = sort.flatMap { kind.sorts.contains($0) ? $0 : nil } ?? kind.sorts.first ?? .az
     }
@@ -90,16 +91,18 @@ struct ListPageVisit {
 }
 
 /// What a Library row title hands to its page, as the row link of library.js does: the row's conditions, its sort where the
-/// page offers it, and the people of a random people row in the row's order. A link tile hands nothing.
+/// page offers it, the people of a random people row in the row's order, and the row's page form. A link tile hands
+/// nothing, so it opens the standard form.
 struct ListPageStart: Hashable {
     var conditions: [Search.Condition] = []
     var sort: ListPageSort?
     var today: [String] = []
+    var form: ListPageForm?
 }
 
 extension ListPageVisit {
     init(kind: ListPageKind, start: ListPageStart) {
-        self.init(kind: kind, conditions: start.conditions, today: start.today, sort: start.sort)
+        self.init(kind: kind, conditions: start.conditions, form: start.form, today: start.today, sort: start.sort)
     }
 }
 
@@ -177,6 +180,7 @@ struct ListPage {
         case .recordings: "Recording"
         case .favourites: "result"
         case .roles: "Role"
+        case .genres: "Genre"
         default: "composer"
         }
     }
@@ -209,7 +213,9 @@ struct ListPage {
         index: WorkIndex, listener: Listener, visit: ListPageVisit, date: Date,
         searchFilters: SearchFilters? = nil, isSyncing: Bool = false
     ) {
-        kind = [.performers, .albums, .recordings, .favourites, .roles].contains(visit.kind) ? visit.kind : .composers
+        kind =
+            [.performers, .albums, .recordings, .favourites, .genres, .roles].contains(visit.kind)
+            ? visit.kind : .composers
         title =
             switch kind {
             case .performers: L("Performers")
@@ -217,6 +223,7 @@ struct ListPage {
             case .recordings: L("Recordings")
             case .favourites: L("Favourites")
             case .roles: L("Roles")
+            case .genres: L("Genres")
             default: L("Composers")
             }
         forms = kind.forms
@@ -251,6 +258,20 @@ struct ListPage {
         /// The lines that find matches. A head that stays only for its subRoles does not count.
         var matches: Int?
         switch kind {
+        case .genres:
+            // A genre line shows its name and count, so find reads the name only. Conditions narrow every count, and a
+            // genre left without works hides.
+            let filters = searchFilters ?? SearchFilters(index: index)
+            let every = filters.genres(matching: [])
+            let found = Set(
+                every.filter { Search.matches(tokens, Search.words(of: $0.name)) }.map { genre in
+                    findRows.append(genre.recordings)
+                    return genre.name
+                })
+            lines = (visit.conditions.isEmpty ? every : filters.genres(matching: visit.conditions))
+                .filter { found.contains($0.name) }
+                .map { PageLine.value($0.name, count: .works($0.works), destination: .genre($0.name)) }
+            isLibraryEmpty = every.isEmpty
         case .favourites:
             favourites = Favourites(
                 index: index, listener: listener, sort: sort, kept: { kept(name: $0, recordings: $1, line: $2) })
@@ -334,6 +355,7 @@ struct ListPage {
                 case .albums: L("\(lines.count) Albums")
                 case .recordings: L("\(lines.count) Recordings")
                 case .roles: L("\(self.count) Roles")
+                case .genres: L("\(lines.count) Genres")
                 default: L("\(lines.count) Composers")
                 }
             sentence = Self.sentence(
@@ -341,22 +363,26 @@ struct ListPage {
                 sort: sort)
         }
         if !visit.conditions.isEmpty {
-            // list.js conditionsLine: a kind names itself again only where it changes within a condition.
-            let conditions = visit.conditions.map { condition in
-                condition.terms.indices.map { i -> String in
-                    let term = condition.terms[i]
-                    guard i == 0 || condition.terms[i - 1].scope != term.scope else { return term.label }
-                    return switch term.scope {
-                    case .genres: L("Genre is \(term.name)")
-                    case .composers: L("Composer is \(term.name)")
-                    case .conductors: L("Conductor is \(term.name)")
-                    case .performers: L("Performer is \(term.name)")
-                    case .roles: L("Role is \(term.label)")
-                    }
-                }.joined { L("\($0) or \($1)") }
-            }.joined { L("\($0), and \($1)") }
-            sentence = L("\(sentence); filtered by \(conditions)")
+            sentence = L("\(sentence); filtered by \(Self.conditionsText(visit.conditions))")
         }
+    }
+
+    /// The conditions as one phrase: list.js conditionsLine names a kind again only where it changes within a
+    /// condition.
+    static func conditionsText(_ conditions: [Search.Condition]) -> String {
+        conditions.map { condition in
+            condition.terms.indices.map { i -> String in
+                let term = condition.terms[i]
+                guard i == 0 || condition.terms[i - 1].scope != term.scope else { return term.label }
+                return switch term.scope {
+                case .genres: L("Genre is \(term.name)")
+                case .composers: L("Composer is \(term.name)")
+                case .conductors: L("Conductor is \(term.name)")
+                case .performers: L("Performer is \(term.name)")
+                case .roles: L("Role is \(term.label)")
+                }
+            }.joined { L("\($0) or \($1)") }
+        }.joined { L("\($0), and \($1)") }
     }
 
     /// The Roles page under find: a line shows when its name matches, and Performers stays as the head of a matching

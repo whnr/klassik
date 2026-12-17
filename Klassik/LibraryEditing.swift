@@ -3,7 +3,7 @@ import Observation
 
 /// A setting that the edit sheet offers for a row, in the order the sheet lists them.
 enum LibraryEditField: String, CaseIterable, Hashable, Sendable {
-    case source, filter, sort, form, count
+    case source, filter, sort, form, count, page
 
     var title: String {
         switch self {
@@ -12,6 +12,7 @@ enum LibraryEditField: String, CaseIterable, Hashable, Sendable {
         case .sort: L("Sort")
         case .form: L("Form")
         case .count: L("Count")
+        case .page: L("Page")
         }
     }
 }
@@ -35,12 +36,24 @@ extension LibraryRowSetup {
     private var isPeople: Bool { kind == .composers || kind == .performers }
 
     /// The settings that exist for the row. A link list sets its links elsewhere, a Daily pick draws from the
-    /// whole library.
+    /// whole library. Page shows only where the title's page offers more than one form.
     var fields: [LibraryEditField] {
         switch kind {
         case .pick: [.source]
         case .links: []
-        default: LibraryEditField.allCases
+        default: LibraryEditField.allCases.filter { $0 != .page || pageForms.count > 1 }
+        }
+    }
+
+    /// The forms of the list page that the title opens, its standard form first.
+    var pageForms: [ListPageForm] {
+        switch kind {
+        case .composers: ListPageKind.composers.forms
+        case .performers: ListPageKind.performers.forms
+        case .albums, .added: ListPageKind.albums.forms
+        case .recordings, .heard, .saved: ListPageKind.recordings.forms
+        case .favourites: ListPageKind.favourites.forms
+        case .pick, .works, .links: []
         }
     }
 
@@ -59,6 +72,8 @@ extension LibraryRowSetup {
             return make(formOptions.map { ($0.rawValue, formLabel($0)) }, current: form.rawValue)
         case .count:
             return make(countOptions.map { (String($0), $0.localized()) }, current: String(count))
+        case .page:
+            return make(pageForms.map { ($0.rawValue, $0.title) }, current: (page ?? pageForms.first)?.rawValue ?? "")
         }
     }
 
@@ -71,6 +86,8 @@ extension LibraryRowSetup {
             return
         case .source:
             guard let chosen = LibraryRowKind(rawValue: id), Self.unitKinds.contains(chosen) else { return }
+            // Another page opens in its own standard form. The same source keeps the chosen form.
+            if chosen != kind { page = nil }
             kind = chosen
             source = LibrarySource(rawValue: id) ?? source
         case .sort:
@@ -79,6 +96,8 @@ extension LibraryRowSetup {
             form = LibraryForm(rawValue: id) ?? form
         case .count:
             count = Int(id) ?? count
+        case .page:
+            page = ListPageForm(rawValue: id) ?? page
         }
         fit()
     }
@@ -120,6 +139,7 @@ extension LibraryRowSetup {
         if !sortOptions.contains(sort) { sort = LibraryRowSetup(kind: kind).sort }
         if !formOptions.contains(form) { form = formOptions[0] }
         if !countOptions.contains(count) { count = 9 }
+        if let page, !pageForms.contains(page) { self.page = nil }
     }
 
     // MARK: Subtitle

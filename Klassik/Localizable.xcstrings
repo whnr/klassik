@@ -5241,6 +5241,26 @@
         }
       }
     },
+    "Page": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite"
+          }
+        }
+      }
+    },
+    "The title opens its page in this form, with the sort and filter of the row.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Titel öffnet seine Seite in dieser Form, mit Sortierung und Filter der Reihe."
+          }
+        }
+      }
+    },
     "The title follows these settings: %@.": {
       "localizations": {
         "de": {
@@ -6507,6 +6527,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rollen aus deiner Bibliothek erscheinen hier."
+          }
+        }
+      }
+    },
+    "%lld Genres": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Genre"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Genres"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Genre"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Genres"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "No genres yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Genres"
+          }
+        }
+      }
+    },
+    "Genres in your library appear here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Genres in deiner Mediathek erscheinen hier."
+          }
+        }
+      }
+    },
+    "Find in results": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Ergebnissen suchen"
           }
         }
       }

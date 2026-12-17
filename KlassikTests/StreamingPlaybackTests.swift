@@ -556,7 +556,10 @@ struct StreamingPlaybackTests {
         print("rendered \(suffix) recording joins: start=\(start), frames=\(rendered.count), shifts=\(shifts)")
         #expect(
             shifts == [0, 0],
-            "shifts=\(shifts) start=\(start) frames=\(rendered.count) joins=\(GaplessTests.movementSamples)")
+            """
+            shifts=\(shifts) start=\(start) frames=\(rendered.count) joins=\(GaplessTests.movementSamples) \
+            refused passes=\(engine.refusedPasses)
+            """)
         #expect(stalls == 0, "An offline render paused the node \(stalls) times")
     }
 

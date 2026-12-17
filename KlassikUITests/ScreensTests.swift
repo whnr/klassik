@@ -234,7 +234,7 @@ final class PlacesScreens: ScreensTestCase {
         let piano = lines.matching(NSPredicate(format: "label == %@", "Piano")).firstMatch
         XCTAssertTrue(piano.waitUntilExists(timeout: 5), labels.description)
         XCTAssertTrue((piano.value as? String ?? "").contains("people"), piano.value as? String ?? "")
-        snap(app, "02zn-roles")
+        snap(app, "02zq-roles")
 
         piano.tap()
         // Roles stays on the stack under Performers, so two sentences exist; the filtered one names the role.
@@ -248,7 +248,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertFalse(
             pianists.matching(NSPredicate(format: "label BEGINSWITH %@", "Anna Probe")).firstMatch.exists,
             "A conductor on a recording with a pianist passes the piano role")
-        snap(app, "02zo-performers-by-role")
+        snap(app, "02zr-performers-by-role")
         back(app)
         XCTAssertTrue(
             eventually(timeout: 10) { summary.label.contains("Roles; sorted by name") }, "Back did not reach Roles")
@@ -257,9 +257,71 @@ final class PlacesScreens: ScreensTestCase {
         let done = app.buttons["filter-done"]
         XCTAssertTrue(waitUntilStill(done, timeout: 10), "Filters does not open the Filter level")
         XCTAssertFalse(app.buttons["filter-back"].exists, "The Filter level of Roles shows Back")
-        snap(app, "02zp-roles-filters")
+        snap(app, "02zs-roles-filters")
         done.tap()
         XCTAssertTrue(done.waitUntilGone(timeout: 5))
+    }
+
+    /// The Genres tile opens Genres A to Z with work counts; Filters opens the Filter level at once. A genre opens the
+    /// Results page on the Library stack: the genre is its title and stays when the conditions change. An item opens
+    /// its page and Back keeps the visit. The visit saves no recent search.
+    @MainActor
+    func testGenresOpenUnsavedResults() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let tile = app.buttons["library-link-genres"]
+        XCTAssertTrue(tile.waitUntilExists(timeout: 10))
+        reveal(tile, in: app).tap()
+        let summary = app.staticTexts["list-summary"]
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(summary.label.contains("Genres; sorted by name"), summary.label)
+        let genres = app.buttons.matching(identifier: "genre")
+        XCTAssertTrue(genres.firstMatch.waitUntilExists(timeout: 10))
+        let names = genres.allElementsBoundByIndex.map(\.label)
+        XCTAssertEqual(names, names.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        let romantic = genres.matching(NSPredicate(format: "label == %@", "Romantic")).firstMatch
+        XCTAssertEqual(romantic.value as? String, "2\u{00A0}works")
+        snap(app, "02zn-genres")
+        app.buttons["search-filters"].tap()
+        XCTAssertTrue(app.buttons["filter-done"].waitUntilExists(timeout: 10))
+        XCTAssertFalse(app.buttons["list-setting-sort"].exists, "Genres offers a sort")
+        app.buttons["filter-done"].tap()
+        XCTAssertTrue(app.buttons["filter-done"].waitUntilGone(timeout: 5))
+
+        reveal(romantic, in: app).tap()
+        let heading = app.staticTexts["page-heading"]
+        let opened = expectation(
+            for: NSPredicate(format: "label CONTAINS %@", "filtered by Genre is Romantic"), evaluatedWith: summary)
+        XCTAssertEqual(XCTWaiter.wait(for: [opened], timeout: 10), .completed, summary.label)
+        XCTAssertEqual(heading.label, "Romantic")
+        let works = app.buttons.matching(identifier: "search-work")
+        XCTAssertEqual(works.count, 2)
+        snap(app, "02zo-genres-results")
+
+        app.buttons["search-filters"].tap()
+        let term = app.buttons.matching(identifier: "filter-term").matching(
+            NSPredicate(format: "label CONTAINS %@", "Frédéric Chopin")
+        ).firstMatch
+        XCTAssertTrue(term.waitUntilExists(timeout: 10))
+        term.tap()
+        app.buttons["filter-done"].tap()
+        XCTAssertTrue(app.buttons["filter-done"].waitUntilGone(timeout: 5))
+        XCTAssertTrue(summary.label.contains("Composer is Frédéric Chopin"), summary.label)
+        XCTAssertEqual(heading.label, "Romantic", "The title left the genre")
+        snap(app, "02zp-genres-results-filtered")
+
+        reveal(works.firstMatch, in: app).tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "recording").firstMatch.waitUntilExists(timeout: 10))
+        back(app)
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(summary.label.contains("Composer is Frédéric Chopin"), "Back lost the visit: \(summary.label)")
+        back(app)
+        XCTAssertTrue(genres.firstMatch.waitUntilExists(timeout: 10))
+        back(app)
+        XCTAssertTrue(tile.waitUntilExists(timeout: 10))
+
+        openPlace(app, "Search")
+        XCTAssertTrue(app.staticTexts["search-hint"].waitUntilExists(timeout: 10), "The Results page saved a search")
+        XCTAssertFalse(app.buttons.matching(identifier: "search-recent").firstMatch.exists)
     }
 
     /// The Recently heard title opens Recordings, last heard first, as one flat list: work title, composer and lead
@@ -641,6 +703,92 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertFalse(summary.label.contains("filtered by"), summary.label)
         XCTAssertGreaterThan(app.buttons.matching(identifier: "composer").count, 1)
         snap(app, "02zb-composers-reset-from-row")
+    }
+
+    /// The Page line of a row sets the form that its title opens. A form change in Filters lasts for the visit.
+    @MainActor
+    func testLibraryRowSetsTheFormOfItsPage() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["edit-done"], timeout: 10))
+        app.buttons["library-row-composers"].tap()
+        let page = app.buttons["edit-field-page"]
+        XCTAssertTrue(page.waitUntilExists(timeout: 5), "The row settings show no Page line")
+        if !page.isHittable { app.otherElements["edit-sheet"].swipeUp() }
+        XCTAssertTrue(page.label.contains("Rich list"), page.label)
+        page.tap()
+        XCTAssertTrue(app.buttons["edit-choice-grid"].waitUntilExists(timeout: 5))
+        app.buttons["edit-choice-grid"].tap()
+        XCTAssertTrue(page.waitUntilExists(timeout: 5))
+        XCTAssertTrue(page.label.contains("Grid"), page.label)
+        snap(app, "02zm-library-row-page")
+        app.buttons["edit-done"].tap()
+        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+
+        let faces = app.buttons.matching(identifier: "composer")
+        app.buttons["library-composers"].tap()
+        XCTAssertTrue(app.textFields["list-find"].waitUntilExists(timeout: 10))
+        XCTAssertGreaterThanOrEqual(faces.count, 3)
+        XCTAssertEqual(faces.element(boundBy: 0).frame.minY, faces.element(boundBy: 2).frame.minY, accuracy: 1)
+        snap(app, "02zn-composers-grid-from-row")
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        app.buttons["Compact list"].tap()
+        app.buttons["list-filter-done"].tap()
+        back(app)
+        let entry = app.buttons["library-composers"]
+        XCTAssertTrue(entry.waitUntilExists(timeout: 10))
+        entry.tap()
+        XCTAssertTrue(app.textFields["list-find"].waitUntilExists(timeout: 10))
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-form"].tap()
+        XCTAssertTrue(app.buttons["Grid"].isSelected, "The next visit kept the form of the last visit")
+    }
+
+    /// Each row title of the default tab opens the page of its kind in the row's settings. A change on the page
+    /// lasts for the visit: Back finds the row as it was, and the next entry starts from the row again.
+    @MainActor
+    func testEveryRowTitleOpensItsPageAndBackKeepsTheRow() throws {
+        try scrobble("Nocturne No. 4 in F major, Op. 15 No. 1", minutesAgo: 30)
+        let app = try launchAndConnect(openComposers: false)
+        let summary = app.staticTexts["list-summary"]
+        // The row's sort, then another sort of the page that the visit picks.
+        let entries: [(row: String, summary: String, sort: String, sorted: String, snap: String?)] = [
+            // The fixture row shows every composer, so its Today is the whole page and the page names no section.
+            (
+                "library-composers", "Composers; sorted by name", "Last heard", "sorted by last heard",
+                "02zc-composers-from-random-row"
+            ),
+            ("library-added", "Albums; sorted by date added", "A to Z", "sorted by title", nil),
+            ("library-heard", "Recordings; sorted by last heard", "A to Z", "sorted by work", nil),
+        ]
+        for entry in entries {
+            let row = reveal(app.buttons[entry.row], in: app)
+            XCTAssertTrue(row.waitUntilExists(timeout: 10), "No row \(entry.row): \(visibleTexts(app))")
+            let title = row.label
+            row.tap()
+            XCTAssertTrue(summary.waitUntilExists(timeout: 10), "\(entry.row) opens no list page")
+            XCTAssertTrue(summary.label.contains(entry.summary), "\(entry.row): \(summary.label)")
+            XCTAssertFalse(summary.label.contains(entry.sorted), "\(entry.row): \(summary.label)")
+            if let name = entry.snap { snap(app, name) }
+            app.buttons["search-filters"].tap()
+            app.buttons["list-setting-sort"].tap()
+            app.buttons[entry.sort].tap()
+            app.buttons["list-filter-done"].tap()
+            XCTAssertTrue(summary.label.contains(entry.sorted), "\(entry.row): \(summary.label)")
+            back(app)
+            let again = reveal(app.buttons[entry.row], in: app)
+            XCTAssertTrue(again.waitUntilExists(timeout: 10))
+            XCTAssertEqual(again.label, title, "The visit changed the row title")
+            again.tap()
+            XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+            XCTAssertTrue(summary.label.contains(entry.summary), "\(entry.row): \(summary.label)")
+            XCTAssertFalse(summary.label.contains(entry.sorted), "The next visit kept the sort: \(summary.label)")
+            back(app)
+            XCTAssertTrue(app.buttons["library-edit"].waitUntilExists(timeout: 10))
+        }
     }
 
     /// With a long tab and a large text size, the tab scrolls its last row above the edit sheet, and the sheet

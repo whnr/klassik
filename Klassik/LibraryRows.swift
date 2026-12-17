@@ -60,6 +60,8 @@ struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
     var count: Int
     /// The checked links of a link list, in the order the tab shows them.
     var links: [String]
+    /// The form of the list page that the title opens. Nil opens the page's standard form.
+    var page: ListPageForm?
 
     init(kind: LibraryRowKind, id: String = UUID().uuidString) {
         self.id = id
@@ -94,7 +96,7 @@ struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, source, searchText, conditions, sort, form, count, links
+        case id, kind, source, searchText, conditions, sort, form, count, links, page
     }
 
     /// A field that the file lacks keeps the start value of its kind. A name that this build does not know fails
@@ -111,6 +113,9 @@ struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
         form = try values.decodeIfPresent(LibraryForm.self, forKey: .form) ?? form
         count = try values.decodeIfPresent(Int.self, forKey: .count) ?? count
         links = try values.decodeIfPresent([String].self, forKey: .links) ?? links
+        // A form that the row's page does not offer opens the standard form.
+        let page = try values.decodeIfPresent(ListPageForm.self, forKey: .page)
+        self.page = page.flatMap { pageForms.contains($0) ? $0 : nil }
     }
 }
 

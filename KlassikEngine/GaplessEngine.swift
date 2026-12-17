@@ -193,6 +193,9 @@ public final class GaplessEngine: PlaybackEngine {
     }
     /// The frames that the pump rendered. An offline node has no valid render time, so this is its position.
     private var pumped: Int64 = 0
+    /// Tests only: the offline passes that the engine refused since it was made, and those of them that still
+    /// moved its render clock. A load does not reset them, so a test reads them after the session stopped.
+    private(set) var refusedPasses = (refused: 0, rendered: 0)
 
     public init(
         deliverCompletion: @escaping CompletionDelivery = { completion in
@@ -743,6 +746,7 @@ public final class GaplessEngine: PlaybackEngine {
                     continue
                 }
                 let frames = AVAudioFrameCount(min(waiting, Int64(buffer.frameCapacity)))
+                let before = engine.manualRenderingSampleTime
                 // A render that is not a success would stop the pump with no sign, and the test would see only a
                 // timeout.
                 let status: AVAudioEngineManualRenderingStatus
@@ -750,8 +754,15 @@ public final class GaplessEngine: PlaybackEngine {
                     self.onEvent?(.failed(error.localizedDescription))
                     return
                 }
-                switch retry.step(after: status) {
-                case .advance: tail.advanced(after: queued)
+                let moved = engine.manualRenderingSampleTime - before
+                if status == .cannotDoInCurrentContext {
+                    self.refusedPasses.refused += 1
+                    if moved > 0 { self.refusedPasses.rendered += 1 }
+                }
+                switch retry.step(after: status, requested: Int64(frames), moved: moved) {
+                case .advance(let rendered):
+                    tail.advanced(after: queued)
+                    self.pumped += rendered
                 case .retry:
                     try? await Task.sleep(for: .milliseconds(1))
                     continue
@@ -759,7 +770,6 @@ public final class GaplessEngine: PlaybackEngine {
                     self.onEvent?(.failed(message))
                     return
                 }
-                self.pumped += Int64(frames)
                 await Task.yield()
             }
         }
@@ -1441,18 +1451,24 @@ struct PumpRetry {
     static let limit = 8
 
     enum Step: Equatable {
-        case advance
+        /// The node played this many frames.
+        case advance(Int64)
         case retry
         case fail(String)
     }
 
     private var refused = 0
 
-    mutating func step(after status: AVAudioEngineManualRenderingStatus) -> Step {
+    /// `moved` is the change of the engine's render clock in the pass. A refused pass that moved it rendered the
+    /// node's audio; a retry of the same frames would render silence after it, and the next buffer would play late.
+    mutating func step(after status: AVAudioEngineManualRenderingStatus, requested: Int64, moved: Int64) -> Step {
         switch status {
         case .success:
             refused = 0
-            return .advance
+            return .advance(requested)
+        case .cannotDoInCurrentContext where moved > 0:
+            refused = 0
+            return .advance(moved)
         case .cannotDoInCurrentContext where refused < Self.limit:
             refused += 1
             return .retry

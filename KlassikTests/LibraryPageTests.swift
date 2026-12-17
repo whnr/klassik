@@ -138,14 +138,6 @@ struct LibraryPageTests {
             return
         }
         #expect(performer.hasPrefix("Conductor "))
-        let works = Self.page(rows: [row(.works)])
-        for card in try #require(works.sections.first?.cards) {
-            guard case .text(let composer) = card.fact else {
-                Issue.record("A work fact must name its composer")
-                continue
-            }
-            #expect(composer.hasPrefix("Composer "))
-        }
     }
 
     @Test func favouritesMixKindsAndNameTheKindInTheFactLine() throws {
@@ -186,6 +178,26 @@ struct LibraryPageTests {
         #expect(best.titlePage == .composers(ListPageStart(sort: .best)))
         let tiles = Self.page(rows: [row(.links) { $0.links = ["composers"] }])
         #expect(try #require(tiles.sections.first?.links.first).page == .composers())
+    }
+
+    @Test func aRowTitleOpensItsPageInTheRowsPageFormWhileATileOpensTheStandardForm() throws {
+        let grid = try #require(Self.page(rows: [row(.composers) { ($0.sort, $0.page) = (.az, .grid) }]).sections.first)
+        #expect(grid.titlePage == .composers(ListPageStart(sort: .az, form: .grid)))
+        guard case .composers(let start)? = grid.titlePage else { return }
+        #expect(ListPageVisit(kind: .composers, start: start).form == .grid)
+        let compact = try #require(
+            Self.page(rows: [row(.composers, id: "other") { ($0.sort, $0.page) = (.az, .compact) }]).sections.first)
+        #expect(compact.titlePage == .composers(ListPageStart(sort: .az, form: .compact)))
+        let added = try #require(Self.page(rows: [row(.added) { $0.page = .rich }]).sections.first)
+        #expect(added.titlePage == .albums(ListPageStart(form: .rich)))
+        let tiles = Self.page(rows: [row(.links) { $0.links = ["composers", "albums"] }])
+        #expect(try #require(tiles.sections.first?.links).map(\.page) == [.composers(), .albums()])
+        #expect(ListPageVisit(kind: .composers, start: ListPageStart()).form == .rich)
+    }
+
+    @Test func aPageFormThatThePageDoesNotOfferOpensTheStandardForm() {
+        #expect(ListPageVisit(kind: .albums, start: ListPageStart(form: .compact)).form == .grid)
+        #expect(ListPageVisit(kind: .favourites, start: ListPageStart(form: .grid)).form == .grouped)
     }
 
     @Test(arguments: [LibraryRowKind.composers, .performers])
@@ -397,9 +409,10 @@ struct LibraryPageTests {
     @Test func linkListShowsOnlyBuiltPagesUntilFlagged() throws {
         let page = Self.page(rows: [row(.links)])
         let links = try #require(page.sections.first?.links)
-        #expect(links.map(\.title) == [L("Albums"), L("Roles")])
+        #expect(links.map(\.title) == [L("Albums"), L("Genres"), L("Roles")])
         #expect(links.first?.count == Self.index.albums.count)
         #expect(links.first?.page == .albums())
+        #expect(links[1].page == .genres)
         // Composers, Conductors and Performers: every conductor is a performer.
         #expect(links.last?.count == 3)
         #expect(links.last?.page == .roles())
@@ -418,5 +431,104 @@ struct LibraryPageTests {
     @Test func kindsWithoutDrawingYetStayHidden() {
         let page = Self.page(rows: [row(.saved)])
         #expect(page.sections.isEmpty)
+    }
+
+    /// Each row kind in its start settings, and the page that its title opens. Today is the row's own cards.
+    @Test func everyRowTitleOpensThePageOfItsKind() throws {
+        let index = Self.heardIndex([3, 7], unheard: 9)
+        let favourites = LibraryPage.Favourites(composers: [index.composers[0]])
+        let added = Self.songs
+        func section(_ kind: LibraryRowKind) throws -> LibraryPage.Section {
+            let source = kind == .added ? WorkIndex(songs: added) : index
+            return try #require(
+                Self.page(rows: [row(kind)], favourites: favourites, index: source).sections.first)
+        }
+        let composers = try section(.composers)
+        let performers = try section(.performers)
+        let table: [(LibraryRowKind, Page?)] = [
+            (.composers, .composers(ListPageStart(today: composers.cards.map(\.name)))),
+            (.performers, .performers(ListPageStart(today: performers.cards.map(\.name)))),
+            (.favourites, .favourites()),
+            (.albums, .albums()),
+            (.added, .albums()),
+            (.recordings, .recordings()),
+            (.heard, .recordings(ListPageStart(sort: .heard))),
+            (.pick, nil),
+            (.links, nil),
+        ]
+        for (kind, page) in table {
+            #expect(try section(kind).titlePage == page, "\(kind)")
+        }
+    }
+
+    @Test func aFavouritesRowTitleHandsItsConditionsAndSortButNoToday() throws {
+        let index = Self.index
+        let favourites = LibraryPage.Favourites(composers: Array(index.composers.prefix(3)))
+        let term = RecentSearch.Term(kind: .composer, name: "Composer 02")
+        let az = try #require(
+            Self.page(rows: [row(.favourites) { ($0.sort, $0.conditions) = (.az, [[term]]) }], favourites: favourites)
+                .sections.first)
+        #expect(az.titlePage == .favourites(ListPageStart(conditions: [.init(terms: [term.searchTerm])], sort: .az)))
+        let random = try #require(Self.page(rows: [row(.favourites)], favourites: favourites).sections.first)
+        #expect(random.titlePage == .favourites())
+    }
+
+    @Test func aRandomPeopleRowOpensItsPageWithTodayThenTheOthersAToZ() throws {
+        let term = RecentSearch.Term(kind: .composer, name: "Composer 03")
+        let section = try #require(Self.page(rows: [row(.composers) { $0.count = 6 }]).sections.first)
+        guard case .composers(let start)? = section.titlePage else {
+            Issue.record("The row title opens no Composers page")
+            return
+        }
+        #expect(start.sort == nil)
+        let page = ListPage(
+            index: Self.index, listener: .init(), visit: ListPageVisit(kind: .composers, start: start), date: .now)
+        #expect(page.sections.map(\.id) == [.today, .all])
+        #expect(page.sections[0].lines.map(\.name) == section.cards.map(\.name))
+        let rest = page.sections[1].lines.map(\.name)
+        #expect(rest.count == 5)
+        #expect(rest == rest.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        // A filtered random row keeps its conditions and hands only the people it shows.
+        let filtered = try #require(
+            Self.page(rows: [row(.composers) { $0.conditions = [[term]] }]).sections.first)
+        #expect(filtered.cards.map(\.name) == ["Composer 03"])
+        #expect(
+            filtered.titlePage
+                == .composers(ListPageStart(conditions: [.init(terms: [term.searchTerm])], today: ["Composer 03"])))
+    }
+
+    @Test func aVisitChangesNothingThatTheRowHandsOver() throws {
+        let term = RecentSearch.Term(kind: .composer, name: "Composer 03")
+        let rows = [row(.composers) { ($0.sort, $0.conditions) = (.best, [[term]]) }]
+        let before = try #require(Self.page(rows: rows).sections.first?.titlePage)
+        guard case .composers(let start) = before else {
+            Issue.record("The row title opens no Composers page")
+            return
+        }
+        var visit = ListPageVisit(kind: .composers, start: start)
+        visit.sort = .heard
+        visit.form = .grid
+        visit.findText = "Composer"
+        visit.showAll()
+        #expect(visit.conditions.isEmpty)
+        #expect(rows[0].page == nil)
+        #expect(rows[0].sort == .best)
+        #expect(rows[0].conditions == [[term]])
+        #expect(try #require(Self.page(rows: rows).sections.first?.titlePage) == before)
+        #expect(ListPageVisit(kind: .composers, start: start).sort == .best)
+    }
+
+    @Test func theDailyPickHasNoTitleLinkAndOpensNoWork() throws {
+        let section = try #require(Self.page(rows: [row(.pick)]).sections.first)
+        #expect(section.title == nil)
+        #expect(section.titlePage == nil)
+        let pick = try #require(section.pick)
+        if case .work = pick.page { Issue.record("The Daily pick opens a work") }
+        #expect(!pick.sentence.contains { if case .name(_, .work) = $0 { true } else { false } })
+    }
+
+    /// A Works row from an older build falls away like a kind that this build does not know.
+    @Test func aWorksRowShowsNothing() {
+        #expect(Self.page(rows: [row(.works)]).sections.isEmpty)
     }
 }

@@ -228,9 +228,16 @@ struct LibraryRowsTests {
         row.conditions = [[RecentSearch.Term(kind: .composer, name: "Johann Sebastian Bach")]]
         row.sort = .az
         row.count = 12
+        row.page = .grid
         let setup = LibrarySetup(rows: [row, LibraryRowSetup(kind: .links)])
         let decoded = try JSONDecoder().decode(LibrarySetup.self, from: JSONEncoder().encode(setup))
         #expect(decoded == setup)
+    }
+
+    @Test func aRowWithoutAPageFormOpensTheStandardForm() throws {
+        let json = #"{"version":1,"rows":[{"id":"a","kind":"albums"},{"id":"b","kind":"composers","page":"grouped"}]}"#
+        let setup = try JSONDecoder().decode(LibrarySetup.self, from: Data(json.utf8))
+        #expect(setup.rows.map(\.page) == [nil, nil])
     }
 
     @Test func unknownKindsFallAway() throws {

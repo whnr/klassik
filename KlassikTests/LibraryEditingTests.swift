@@ -77,6 +77,53 @@ struct LibraryEditingTests {
         #expect(row == LibraryRowSetup(kind: .composers, id: row.id))
     }
 
+    // MARK: Page
+
+    @Test func aRowOffersTheFormsOfThePageThatItsTitleOpens() {
+        func page(_ kind: LibraryRowKind) -> [String] { LibraryRowSetup(kind: kind).choices(for: .page).map(\.id) }
+        #expect(page(.composers) == ["rich", "compact", "grid"])
+        #expect(page(.performers) == ["rich", "compact", "grid"])
+        #expect(page(.albums) == ["grid", "rich"])
+        #expect(page(.added) == ["grid", "rich"])
+        #expect(page(.recordings) == ["rich", "grid"])
+        #expect(page(.heard) == ["rich", "grid"])
+        #expect(LibraryRowSetup(kind: .composers).choices(for: .page).first(where: \.isCurrent)?.title == "Rich list")
+        #expect(LibraryRowSetup(kind: .albums).choices(for: .page).first(where: \.isCurrent)?.title == "Grid")
+    }
+
+    @Test func pageIsTheLastSettingAndOnlyWhereThePageHasAChoice() {
+        #expect(LibraryRowSetup(kind: .composers).fields == [.source, .filter, .sort, .form, .count, .page])
+        #expect(LibraryRowSetup(kind: .heard).fields.last == .page)
+        #expect(!LibraryRowSetup(kind: .favourites).fields.contains(.page))
+        #expect(LibraryRowSetup(kind: .pick).fields == [.source])
+        #expect(LibraryRowSetup(kind: .links).fields.isEmpty)
+    }
+
+    @Test func theChosenPageFormStaysWithTheRow() {
+        var row = LibraryRowSetup(kind: .composers)
+        row.choose("grid", for: .page)
+        #expect(row.page == .grid)
+        row.choose("6", for: .count)
+        row.choose("az", for: .sort)
+        #expect(row.page == .grid)
+        row.choose("grouped", for: .page)
+        #expect(row.page == .grid)
+    }
+
+    @Test func theSameSourceKeepsThePageFormAndAnotherSourceStartsFromItsStandard() {
+        var row = LibraryRowSetup(kind: .composers)
+        row.choose("compact", for: .page)
+        row.choose("composers", for: .source)
+        #expect(row.page == .compact)
+        row.choose("performers", for: .source)
+        #expect(row.page == nil)
+        #expect(row.choices(for: .page).first(where: \.isCurrent)?.id == "rich")
+        row.choose("compact", for: .page)
+        row.choose("albums", for: .source)
+        #expect(row.page == nil)
+        #expect(row.choices(for: .page).first(where: \.isCurrent)?.id == "grid")
+    }
+
     @Test func peopleOfferBestKnownWhileUnbuiltSortsStayHidden() {
         let sorts = LibraryRowSetup(kind: .composers).choices(for: .sort).map(\.id)
         #expect(sorts == ["random", "best", "az"])
@@ -93,7 +140,7 @@ struct LibraryEditingTests {
     @Test func aDailyPickAndALinkListHaveOnlyTheSettingsThatExist() {
         #expect(LibraryRowSetup(kind: .pick).fields == [.source])
         #expect(LibraryRowSetup(kind: .links).fields.isEmpty)
-        #expect(LibraryRowSetup(kind: .albums).fields == [.source, .filter, .sort, .form, .count])
+        #expect(LibraryRowSetup(kind: .albums).fields == [.source, .filter, .sort, .form, .count, .page])
     }
 
     // MARK: Subtitle

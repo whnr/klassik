@@ -333,14 +333,21 @@ private struct RowSettings: View {
             Foot(text: L("Nothing to set up yet."))
         } else {
             EditCard {
-                ForEach(Array(row.fields.enumerated()), id: \.element) { position, field in
+                ForEach(Array(rowFields.enumerated()), id: \.element) { position, field in
                     line(field)
                         .overlay(alignment: .top) { if position > 0 { LineSeparator() } }
                 }
             }
             Foot(text: note)
+            // The page form has its own group, as in library-edit.js: it sets the page, not the row.
+            if row.fields.contains(.page) {
+                EditCard { line(.page) }
+                Foot(text: L("The title opens its page in this form, with the sort and filter of the row."))
+            }
         }
     }
+
+    private var rowFields: [LibraryEditField] { row.fields.filter { $0 != .page } }
 
     private var note: String {
         if row.kind == .pick {

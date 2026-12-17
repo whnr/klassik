@@ -14,6 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 FORMAT = ROOT / "docs" / "library-setup"
 SWIFT = ROOT / "Klassik" / "LibraryRows.swift"
 RECENT = ROOT / "Klassik" / "RecentSearches.swift"
+PAGE = ROOT / "Klassik" / "ListPage.swift"
 
 
 def swift_cases(source, name):
@@ -42,6 +43,10 @@ def main(example):
     for field, (in_schema, in_swift) in expected.items():
         if sorted(in_schema) != sorted(in_swift):
             problems.append(f"{field}: schema {in_schema} differs from Swift {in_swift}")
+    # A row never stores the Grouped list: Favourites is its only form, so its row has no page form.
+    page_forms = [case for case in swift_cases(PAGE.read_text(), "ListPageForm") if case != "grouped"]
+    if sorted(rows["page"]["enum"]) != sorted(page_forms):
+        problems.append(f"page: schema {rows['page']['enum']} differs from Swift {page_forms}")
     version = re.search(r"static let version = (\d+)", code)
     if not version or schema["properties"]["version"]["const"] != int(version.group(1)):
         problems.append("version: schema differs from LibrarySetup.version")

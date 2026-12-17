@@ -104,15 +104,20 @@ struct LibraryPage {
             let section: Section?
             switch row.kind {
             case .links:
+                // The Genres tile counts the lines of its page, which the search terms give.
+                let genres =
+                    row.links.contains("genres")
+                    ? (searchFilters ?? SearchFilters(index: index)).genres(matching: []).count : 0
                 section = Self.linkList(
-                    row, index: index, favourites: favourites, includesUnbuilt: unbuiltLinks)
-            case .composers, .performers, .works, .recordings, .albums, .favourites, .added, .heard:
+                    row, index: index, favourites: favourites, genres: genres, includesUnbuilt: unbuiltLinks)
+            case .composers, .performers, .recordings, .albums, .favourites, .added, .heard:
                 section = Self.strip(
                     row, index: index, favourites: favourites, dayKey: dayKey, filters: filters, people: people)
             case .pick:
                 section = Self.dailyPick(row, index: index, dayKey: dayKey, defaults: pickDefaults)
-            // Other kinds wait for their own work. They keep their place in the setup.
-            case .saved:
+            // Saved searches wait for their own work and keep their place in the setup. Works stay under their
+            // composer, so a Works row from an older build falls away.
+            case .saved, .works:
                 section = nil
             }
             if let section, !(section.cards.isEmpty && section.links.isEmpty && section.pick == nil) {
@@ -248,8 +253,6 @@ struct LibraryPage {
             items = index.composers.map(composerItem)
         case .performers:
             items = index.performers.map(performerItem)
-        case .works:
-            items = index.composers.flatMap(\.works).map(workItem)
         case .recordings:
             items = index.composers.flatMap(\.works).flatMap { work in
                 work.recordings.map { recordingItem(work: work, recording: $0) }
@@ -453,17 +456,18 @@ struct LibraryPage {
     /// The title of a row; `LibraryTitles` holds the rules.
     static func title(of row: LibraryRowSetup) -> String { LibraryTitles.title(of: row) }
 
-    /// The pages that exist behind a row title. A page with a filter opens with the row's conditions and sort, and a
-    /// random row hands it the people that it shows today, as the row link of library.js does.
+    /// The page behind a row title, in the row's page form, with the row's conditions and its sort where the page
+    /// offers it. A random people row hands the people that it shows today, as the row link of library.js does. Only
+    /// people pages draw Today. The Daily pick and the link list have no title.
     private static func titlePage(of row: LibraryRowSetup, today: [String]) -> Page? {
         let people = row.kind == .composers || row.kind == .performers
         let start = ListPageStart(
             conditions: row.searchConditions, sort: ListPageSort(row.sort),
-            today: people && row.sort == .random ? today : [])
+            today: people && row.sort == .random ? today : [], form: row.page)
         return switch row.kind {
         case .composers: .composers(start)
         case .performers: .performers(start)
-        case .favourites: .favourites
+        case .favourites: .favourites(start)
         // A Newest added row hands no sort, so Albums opens in its standard sort: newest added first.
         case .albums, .added: .albums(start)
         // Recordings has no link tile: only these row titles reach it.
@@ -475,20 +479,20 @@ struct LibraryPage {
     // MARK: Links
 
     private static func linkList(
-        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, includesUnbuilt: Bool
+        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, genres: Int, includesUnbuilt: Bool
     ) -> Section {
         let favouriteCount =
             favourites.composers.count + favourites.performers.count + favourites.albums.count
             + favourites.works.count + favourites.recordings.count
         let known: [String: Link] = [
             "composers": Link(id: "composers", title: L("Composers"), count: index.composers.count, page: .composers()),
-            "favourites": Link(id: "favourites", title: L("Favourites"), count: favouriteCount, page: .favourites),
+            "favourites": Link(id: "favourites", title: L("Favourites"), count: favouriteCount, page: .favourites()),
             "albums": Link(
                 id: "albums", title: L("Albums"), count: index.albums.count, page: .albums()),
             "performers": Link(id: "performers", title: L("Performers"), count: index.performers.count, page: nil),
             "works": Link(
                 id: "works", title: L("Works"), count: index.composers.reduce(0) { $0 + $1.works.count }, page: nil),
-            "genres": Link(id: "genres", title: L("Genres"), count: 0, page: nil),
+            "genres": Link(id: "genres", title: L("Genres"), count: genres, page: .genres),
             // A tile counts the lines of its page. Only a list that holds the tile pays for them.
             "roles": Link(
                 id: "roles", title: L("Roles"),

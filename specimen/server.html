@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Server Connection</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=918caa40fed3eaddbee200d2bfe05e39b211c0d9" />
-    <link rel="stylesheet" href="specimen.css?v=918caa40fed3eaddbee200d2bfe05e39b211c0d9" />
-    <script src="specimen.js?v=918caa40fed3eaddbee200d2bfe05e39b211c0d9"></script>
+    <link rel="stylesheet" href="../tokens.css?v=10e7a43aba67980ae03a07aec8fa0ef81ab2cd78" />
+    <link rel="stylesheet" href="specimen.css?v=10e7a43aba67980ae03a07aec8fa0ef81ab2cd78" />
+    <script src="specimen.js?v=10e7a43aba67980ae03a07aec8fa0ef81ab2cd78"></script>
   </head>
   <body>
     <script>
       // The Server Connection page of Settings, under Advanced settings.
       // ?state=signedout shows the signed-out page. ?state=offline shows a server that does not answer.
-      // ?confirm=signout draws the sign-out confirmation open.
+      // ?confirm=signout draws the sign-out confirmation open. The Stay Offline switch shows when signed in.
       // The signed-out page stands in for the sign-in screen of the app: its rows draw the fields, not the typing.
       K.start(() => {
         const { el, href, form } = K;
@@ -24,10 +24,15 @@
           back: { label: "Settings", href: href("settings.html", { tab: "library", back: "Library" }) },
           grouped: true,
         });
-        const { group, value, button } = form;
+        const { group, value, button, toggle } = form;
         const signedOut = state === "signedout";
         const offline = state === "offline";
-        const status = { signedin: "Connected", offline: "Not reachable", signedout: "Signed out" }[state];
+        // Stay Offline is one setting with two places: this switch and the button of the offline line on
+        // Library and Search (ADR 0061). A change in one place shows in the other.
+        const stay = K.offline() === "stay";
+        const status = stay
+          ? "Offline"
+          : { signedin: "Connected", offline: "Not reachable", signedout: "Signed out" }[state];
         // The stats come from the library cache and need no network. Server name and version are the last
         // answer of the server, so an offline page still shows them.
         const stats = group(
@@ -73,10 +78,14 @@
           ),
           group(
             null,
-            [value("Connection", status)],
-            offline
-              ? "Klassik keeps playing from the library on this iPhone. Changes wait until the server answers."
-              : null,
+            signedOut
+              ? [value("Connection", status)]
+              : [value("Connection", status), toggle("Stay Offline", stay, (e) => K.stayOffline(e.target.checked))],
+            stay
+              ? "Klassik does not contact the server. Changes wait on this iPhone."
+              : offline
+                ? "Klassik keeps playing from the library on this iPhone. Changes wait until the server answers."
+                : null,
           ),
           ...(signedOut ? [] : [stats]),
           group(

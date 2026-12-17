@@ -1,7 +1,7 @@
 {
-  "sha": "263ad44ddd72881b9fc4a99506b595cf426acd0a",
+  "sha": "4fee3aceca727c4ea91df166248cd313e5654205",
   "branch": "main",
   "path": "main",
-  "subject": "Open every Library row title in its page (#444)",
-  "ts": 1797473799
+  "subject": "Let a Library row set the form of its page (#445)",
+  "ts": 1797488705
 }

@@ -549,7 +549,9 @@ final class TrackStore {
         // Partial bytes count under Music, but only a complete file plays offline (ADR 0060).
         cacheBytes = cached.reduce(0) { $0 + $1.size }
         downloadBytes = kept.reduce(0) { $0 + $1.size }
-        offline = Set((cached + kept).filter { !$0.isPartial }.map(\.id))
+        let complete = Set((cached + kept).filter { !$0.isPartial }.map(\.id))
+        // Each transfer ends with a scan, and a new set would rebuild what reads it.
+        if complete != offline { offline = complete }
         budget.synchronize(Dictionary(cached.map { ($0.url, $0.size) }, uniquingKeysWith: { $1 }))
     }
 

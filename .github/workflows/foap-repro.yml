@@ -6,22 +6,14 @@ jobs:
   reproduce:
     runs-on: xcode-27
     timeout-minutes: 40
-    permissions:
-      actions: read
-      contents: read
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
       - run: xcrun simctl delete unavailable
+      - run: scripts/install-xcodegen.sh
       - run: scripts/start-simulator.sh
-      - uses: actions/download-artifact@v8
-        with:
-          name: test-products
-          run-id: 50074825046
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}
-      - run: mkdir -p build/DerivedData/Build "$RUNNER_TEMP/repro" && tar xzf "$RUNNER_TEMP/test-products.tgz" -C build/DerivedData/Build
+      - run: KLASSIK_PHASE=build scripts/screens.sh "$RUNNER_TEMP/repro"
       - name: Repeat the two failing tests
         run: |
           set -o pipefail

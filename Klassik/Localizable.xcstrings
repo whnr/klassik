@@ -711,12 +711,12 @@
         }
       }
     },
-    "The licences of texts, data and pictures are shown where they are used.": {
+    "The licences of texts, data and pictures are shown where they are used. Pictures may be shown cropped.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Lizenzen von Texten, Daten und Bildern stehen dort, wo sie verwendet werden."
+            "value": "Die Lizenzen von Texten, Daten und Bildern stehen dort, wo sie verwendet werden. Bilder können zugeschnitten angezeigt werden."
           }
         }
       }

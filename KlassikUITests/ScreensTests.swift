@@ -215,6 +215,53 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02zj-albums-recently-added")
     }
 
+    /// The Roles tile opens Roles: the app's role words A to Z, then the tagged subRoles indented under Performers, each
+    /// with the number of people of the page that it opens. A role opens Performers filtered by it; Back returns to
+    /// Roles. Filters opens the Filter level at once, because Roles has no Sort and no Form.
+    @MainActor
+    func testRoleListPage() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let tile = app.buttons["library-link-roles"]
+        XCTAssertTrue(tile.waitUntilExists(timeout: 10))
+        reveal(tile, in: app).tap()
+        let summary = app.staticTexts["list-summary"]
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(summary.label.contains("Roles; sorted by name"), summary.label)
+        let lines = app.buttons.matching(identifier: "role")
+        XCTAssertTrue(lines.firstMatch.waitUntilExists(timeout: 10))
+        let labels = lines.allElementsBoundByIndex.map(\.label)
+        XCTAssertEqual(Array(labels.prefix(3)), ["Composers", "Conductors", "Performers"], labels.description)
+        let piano = lines.matching(NSPredicate(format: "label == %@", "Piano")).firstMatch
+        XCTAssertTrue(piano.waitUntilExists(timeout: 5), labels.description)
+        XCTAssertTrue((piano.value as? String ?? "").contains("people"), piano.value as? String ?? "")
+        snap(app, "02zq-roles")
+
+        piano.tap()
+        // Roles stays on the stack under Performers, so two sentences exist; the filtered one names the role.
+        let filtered = app.staticTexts.matching(
+            NSPredicate(format: "identifier == 'list-summary' AND label CONTAINS 'filtered by Role is Piano'"))
+        XCTAssertTrue(filtered.firstMatch.waitUntilExists(timeout: 10), "Piano does not filter Performers")
+        let pianists = app.buttons.matching(identifier: "performer")
+        XCTAssertTrue(
+            pianists.matching(NSPredicate(format: "label BEGINSWITH %@", "Daniel Keys")).firstMatch
+                .waitUntilExists(timeout: 10))
+        XCTAssertFalse(
+            pianists.matching(NSPredicate(format: "label BEGINSWITH %@", "Anna Probe")).firstMatch.exists,
+            "A conductor on a recording with a pianist passes the piano role")
+        snap(app, "02zr-performers-by-role")
+        back(app)
+        XCTAssertTrue(
+            eventually(timeout: 10) { summary.label.contains("Roles; sorted by name") }, "Back did not reach Roles")
+
+        app.buttons["search-filters"].tap()
+        let done = app.buttons["filter-done"]
+        XCTAssertTrue(waitUntilStill(done, timeout: 10), "Filters does not open the Filter level")
+        XCTAssertFalse(app.buttons["filter-back"].exists, "The Filter level of Roles shows Back")
+        snap(app, "02zs-roles-filters")
+        done.tap()
+        XCTAssertTrue(done.waitUntilGone(timeout: 5))
+    }
+
     /// The Genres tile opens Genres A to Z with work counts; Filters opens the Filter level at once. A genre opens the
     /// Results page on the Library stack: the genre is its title and stays when the conditions change. An item opens
     /// its page and Back keeps the visit. The visit saves no recent search.
@@ -1324,7 +1371,9 @@ final class BrowseScreens: ScreensTestCase {
         app.buttons["filter-or"].tap()
 
         // A pick clears the narrowing field.
-        app.buttons["Performers"].tap()
+        let performers = app.descendants(matching: .any)["filter-scopes"].buttons["Performers"]
+        if !performers.isHittable { app.descendants(matching: .any)["filter-scopes"].swipeLeft() }
+        performers.tap()
         let narrow = app.textFields["filter-narrow"]
         narrow.tap()
         narrow.typeText("pia")
@@ -1360,6 +1409,45 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(recent.firstMatch.waitUntilExists(timeout: 5), "The empty page does not show")
         XCTAssertNotEqual(filters.value as? String, "2\u{00A0}conditions")
         XCTAssertFalse(app.buttons["search-reset"].isEnabled, "The x pill is on with nothing to clear")
+    }
+
+    /// The Roles scope of the filter sheet comes after Performers and lists the tagged subRoles only. A role keeps the
+    /// recordings on which a performer holds it, and a performer only where they hold it themselves.
+    @MainActor
+    func testSearchRolesScope() throws {
+        let app = try launchAndConnect(openComposers: false)
+        openPlace(app, "Search")
+        let filters = app.buttons["search-filters"]
+        XCTAssertTrue(filters.waitUntilExists(timeout: 10))
+        filters.tap()
+        let done = app.buttons["filter-done"]
+        XCTAssertTrue(waitUntilStill(done, timeout: 10))
+        let kinds = app.descendants(matching: .any)["filter-scopes"]
+        let roles = kinds.buttons["Roles"]
+        XCTAssertTrue(roles.waitUntilExists(timeout: 5), "The sheet has no Roles scope")
+        XCTAssertGreaterThan(roles.frame.minX, kinds.buttons["Performers"].frame.minX, "Roles is not after Performers")
+        XCTAssertLessThan(
+            roles.frame.width, kinds.buttons["Performers"].frame.width, "The kinds share one width, not their own")
+        if !roles.isHittable { kinds.swipeLeft() }
+        roles.tap()
+        let terms = app.buttons.matching(identifier: "filter-term")
+        let piano = terms.matching(NSPredicate(format: "label BEGINSWITH %@", "Piano")).firstMatch
+        XCTAssertTrue(piano.waitUntilExists(timeout: 10), "The Roles scope lists no Piano")
+        XCTAssertFalse(
+            terms.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "conductor")).firstMatch.exists,
+            "The Roles scope lists a main role")
+        snap(app, "19w-search-roles-scope")
+        piano.tap()
+        done.tap()
+        XCTAssertTrue(done.waitUntilGone(timeout: 5))
+        // The two pianists are the only performers; the conductor and the orchestras of their recordings are not.
+        let summary = app.staticTexts["search-summary"]
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(
+            eventually(timeout: 10) {
+                summary.label.replacingOccurrences(of: "\u{00A0}", with: " ").contains("2 Performers")
+            }, "Performers: \(summary.label)")
+        snap(app, "19x-search-role-filtered")
     }
 
     /// At a large text size a name chip breaks across lines. Its broken ends are square and padded like its round

@@ -39,11 +39,16 @@ struct FilterSheet: View {
             }
             Section {
                 if choices.isEmpty && model.library.hasSearchFilters {
-                    Text("No term of this kind is left.")
-                        .typeStyle(.subheadline)
-                        .foregroundStyle(Palette.textSecondary)
-                        .frame(minHeight: Measure.hitTarget)
-                        .accessibilityIdentifier("filter-none")
+                    // The Roles scope stays when the library tags no subRole, and says so; another kind can be empty
+                    // because conditions hide its terms, so it claims nothing about the library.
+                    Text(
+                        scope == .roles && model.library.index.roleTags.spelling.isEmpty
+                            ? "No recording tags the role of a performer." : "No term of this kind is left."
+                    )
+                    .typeStyle(.subheadline)
+                    .foregroundStyle(Palette.textSecondary)
+                    .frame(minHeight: Measure.hitTarget)
+                    .accessibilityIdentifier("filter-none")
                 }
                 ForEach(choices) { choice in
                     TermRow(choice: choice) { pick(choice) }
@@ -51,7 +56,7 @@ struct FilterSheet: View {
                 }
             } header: {
                 VStack(spacing: 0) {
-                    PageTabs(tabs: Search.Scope.allCases, title: \.title, selection: $scope, style: .kinds)
+                    PageTabs(tabs: scopes, title: \.title, selection: $scope, style: .kinds)
                         .accessibilityIdentifier("filter-scopes")
                         .padding(.bottom, Layout.filterKindsBottom)
                     NarrowField(text: $narrowing, scope: scope, focused: $narrowFocused)
@@ -65,6 +70,11 @@ struct FilterSheet: View {
         .onChange(of: scope) { narrowing = "" }
         .sheetFrame()
         .presentationBackgroundInteraction(editsLibrary ? .enabled : .disabled)
+    }
+
+    /// An older build drops a stored Library row whose filter names a role, so Library rows offer no Roles yet.
+    private var scopes: [Search.Scope] {
+        Search.Scope.allCases.filter { !editsLibrary || $0 != .roles }
     }
 
     private var count: String {

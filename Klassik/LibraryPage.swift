@@ -493,7 +493,12 @@ struct LibraryPage {
             "works": Link(
                 id: "works", title: L("Works"), count: index.composers.reduce(0) { $0 + $1.works.count }, page: nil),
             "genres": Link(id: "genres", title: L("Genres"), count: genres, page: .genres),
-            "roles": Link(id: "roles", title: L("Roles"), count: 0, page: nil),
+            // A tile counts the lines of its page. Only a list that holds the tile pays for them.
+            "roles": Link(
+                id: "roles", title: L("Roles"),
+                count: row.links.contains("roles")
+                    ? RolesPage.lines(index: index, conditions: [], filters: nil).count : 0,
+                page: .roles()),
             "playlists": Link(id: "playlists", title: L("Playlists"), count: 0, page: nil),
         ]
         let links = row.links.compactMap { known[$0] }.filter { includesUnbuilt || $0.page != nil }

@@ -57,7 +57,7 @@
       "additionalProperties": false,
       "required": ["kind", "name"],
       "properties": {
-        "kind": { "enum": ["genre", "composer", "conductor", "performer"] },
+        "kind": { "enum": ["genre", "composer", "conductor", "performer", "role"] },
         "name": { "type": "string", "minLength": 1 }
       }
     }

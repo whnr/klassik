@@ -53,6 +53,9 @@ enum Layout {
     static let listGroupIndent = Measure.coverRow + Space.m.points
     /// css: list.css .list-page .empty | padding-top
     static let listEmptyPadding = Space.xl.points
+    /// A subRole stands under Performers; its hairline starts at its text.
+    /// css: list.css .list-page .row.value.sub | padding-left
+    static let listValueIndent = Space.xxl.points
 
     // MARK: Page edges
 
@@ -256,6 +259,12 @@ enum Layout {
     static let filterKindsHeight: CGFloat = 30
     /// css: filters.js "t-footnote" + (k === fx.kind ? " on" : "" | class
     static let filterKindsLabel = TypeStyle.footnote
+    /// When the kinds do not fit at their own width, the strip scrolls and each kind keeps its width.
+    /// css: filters.css .hsheet .seg button | padding-left
+    static let filterKindsInset = Space.m.points
+    /// The fade at the trailing edge of a strip that scrolls on.
+    /// css: filters.css .scope-strip::after | width
+    static let filterKindsFade = Space.l.points
     /// The gap under the field that narrows the terms.
     /// css: filters.css .narrow | margin-bottom
     static let narrowBottom = Space.s.points

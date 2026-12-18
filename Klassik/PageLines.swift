@@ -123,7 +123,8 @@ struct PageLines<Row: ViewModifier>: View {
                 } label: {
                     name(line)
                 }
-                .labeledContentStyle(TrailingValue())
+                .labeledContentStyle(
+                    TrailingValue(alignment: line.destination.person == nil ? .firstTextBaseline : .center))
             } else {
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
                     name(line)

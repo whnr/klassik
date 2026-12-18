@@ -1063,6 +1063,36 @@ FORM = """() => ({
 })"""
 
 
+def check_compact_alignment(context, base, failures):
+    """The count and caret share the row centre beside single-line and wrapped names."""
+    page = context.new_page()
+    for kind in ("composers", "performers"):
+        page.goto(f"{base}list.html?kind={kind}&form=compact", wait_until="load")
+        page.wait_for_selector(".row.compact")
+        for name in ("Robert Wolf", "Berlin Radio Symphony Orchestra and the Fixture Choir"):
+            boxes = page.locator(".row.compact").first.evaluate(
+                """(row, name) => {
+                    row.querySelector('.name').textContent = name;
+                    row.querySelector('.count').textContent = '6\\u00a0recordings';
+                    const box = e => {
+                        const r = e.getBoundingClientRect();
+                        return { mid: r.top + r.height / 2, height: r.height };
+                    };
+                    return {
+                        row: box(row), name: box(row.querySelector('.name')),
+                        count: box(row.querySelector('.count')), caret: box(row.lastElementChild),
+                    };
+                }""",
+                name,
+            )
+            if name.startswith("Berlin") and boxes["name"]["height"] <= boxes["count"]["height"]:
+                failures.append(f"{kind} compact: the long test name does not wrap")
+            for part in ("count", "caret"):
+                if abs(boxes[part]["mid"] - boxes["row"]["mid"]) > 1:
+                    failures.append(f"{kind} compact {name}: {part} is not vertically centred: {boxes}")
+    page.close()
+
+
 def check_people(context, base, failures):
     """Each sort sets its sections, Today holds the row's people once, and a line opens the person page."""
     for kind, noun in (("composers", "works?"), ("performers", "recordings?")):
@@ -1691,6 +1721,8 @@ def main(argv):
             print("work capsules", flush=True)
             check_work_capsules(context, base, failures)
         if "list.html" in names:
+            print("compact alignment", flush=True)
+            check_compact_alignment(context, base, failures)
             print("favourites", flush=True)
             check_favourites(context, base, failures)
             print("people", flush=True)

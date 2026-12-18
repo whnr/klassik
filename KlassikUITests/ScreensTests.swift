@@ -143,6 +143,13 @@ final class PlacesScreens: ScreensTestCase {
         app.buttons["Compact list"].tap()
         app.buttons["list-filter-done"].tap()
         snap(app, "02ze-performers-compact")
+        let find = app.textFields["list-find"]
+        find.tap()
+        find.typeText("Sine Wave\n")
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertEqual(lines.firstMatch.label, "Sine Wave Chamber Orchestra")
+        snap(app, "02ze-performers-compact-wrapped")
+        app.buttons["search-clear"].tap()
         app.buttons["search-filters"].tap()
         app.buttons["list-setting-form"].tap()
         app.buttons["Grid"].tap()

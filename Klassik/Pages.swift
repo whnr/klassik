@@ -221,17 +221,21 @@ struct DisclosureRow<Label: View>: View {
     }
 }
 
-/// The label wraps in its own column and the value keeps the trailing column, at the first text baseline. The value
+/// The label wraps in its own column and the value keeps the trailing column. The value
 /// wraps under the label only when it does not fit beside a label of `Layout.listCompactNameShare` of the width.
 struct TrailingValue: LabeledContentStyle {
+    var alignment: VerticalAlignment = .firstTextBaseline
+
     func makeBody(configuration: Configuration) -> some View {
-        Columns {
+        Columns(alignment: alignment) {
             configuration.label
             configuration.content.foregroundStyle(.secondary)
         }
     }
 
     private struct Columns: SwiftUI.Layout {
+        let alignment: VerticalAlignment
+
         func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
             frames(width: proposal.width, subviews: subviews).size
         }
@@ -244,7 +248,7 @@ struct TrailingValue: LabeledContentStyle {
             }
         }
 
-        /// The frames of the label and the value, at the first text baseline when they share a line.
+        /// Compact people lines centre their count beside the name, as the disclosure caret does.
         private func frames(width: CGFloat?, subviews: Subviews) -> (size: CGSize, frames: [CGRect]) {
             guard let name = subviews.first else { return (.zero, []) }
             guard subviews.count > 1 else {
@@ -258,12 +262,12 @@ struct TrailingValue: LabeledContentStyle {
             if counted.width + gap <= total * (1 - Layout.listCompactNameShare) {
                 let room = ProposedViewSize(width: total - counted.width - gap, height: nil)
                 let named = name.sizeThatFits(room)
-                let nameBaseline = name.dimensions(in: room)[.firstTextBaseline]
-                let countBaseline = count.dimensions(in: .unspecified)[.firstTextBaseline]
-                let baseline = max(nameBaseline, countBaseline)
-                let nameFrame = CGRect(origin: CGPoint(x: 0, y: baseline - nameBaseline), size: named)
+                let nameGuide = name.dimensions(in: room)[alignment]
+                let countGuide = count.dimensions(in: .unspecified)[alignment]
+                let guide = max(nameGuide, countGuide)
+                let nameFrame = CGRect(origin: CGPoint(x: 0, y: guide - nameGuide), size: named)
                 let countFrame = CGRect(
-                    origin: CGPoint(x: total - counted.width, y: baseline - countBaseline), size: counted)
+                    origin: CGPoint(x: total - counted.width, y: guide - countGuide), size: counted)
                 return (CGSize(width: total, height: max(nameFrame.maxY, countFrame.maxY)), [nameFrame, countFrame])
             }
             let named = name.sizeThatFits(ProposedViewSize(width: total, height: nil))

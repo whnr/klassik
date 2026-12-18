@@ -427,9 +427,9 @@ extension View {
     }
 
     /// The row of a section heading on a content page. A grouped list keeps the system insets.
-    @ViewBuilder func pageSectionHeader(_ isPageList: Bool) -> some View {
+    @ViewBuilder func pageSectionHeader(_ isPageList: Bool, top: CGFloat = Layout.sectionTop) -> some View {
         if isPageList {
-            pageEdges(top: Layout.sectionTop, bottom: Layout.sectionHeadBottom)
+            pageEdges(top: top, bottom: Layout.sectionHeadBottom)
                 .accessibilityAddTraits(.isHeader)
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)

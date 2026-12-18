@@ -1,17 +1,12 @@
-Klassik 0.28.0
+Klassik 0.29.0
 
-- Browse Composers and Performers as detailed lists, compact lists or face grids.
-- Albums and Recently added offer cover grids, detailed lists, sorting and filters.
-- Recently heard and Recordings rows open recordings with list and grid views.
-- Search results show the same pictures and facts as list pages.
-- Tap section counts to unfold and reach those sections.
-- Find in lists matches visible names and facts.
-- New notes stay aligned when typing; spacing matches the credits.
-- Library row settings have short headings at every text size.
-- Chronology shows more individual works and fewer neighbouring composers.
-- Increase Contrast underlines text links.
-- Daily pick names break at syllables.
-- Cancelled timeline gestures leave the next touch ready.
-- Downloads share track loads with playback.
-- More MP3 gapless tags are recognised.
-- Server Connection shows its heading above the fields.
+- Browse Genres and Roles for music and people.
+- Search filters find people without search text.
+- Favourites groups works and recordings under composers.
+- Library rows open pages with their filters, sort and form.
+- Tap album art for full-screen pictures.
+- Correct Wikipedia matches with Choose Another Person; single matches show no namesake warning.
+- Chronology highlights favourite works; its tab returns to the current composer.
+- Pull down Library to see sync steps.
+- Smoother grids, wrapping names, clean sheet corners and Chronology lines; interrupted scrubs release their selection.
+- Read bundled code and font licences in Settings.

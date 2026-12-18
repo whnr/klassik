@@ -61,7 +61,9 @@ struct ListPageFrame: View {
                                     folded.insert(section.id)
                                 }
                             }
-                        )
+                        ),
+                        // The summary already supplies the first section's gap, as list.css draws it.
+                        top: page.kind == .favourites && section.id == page.sections.first?.id ? 0 : Layout.sectionTop
                     )
                     .id(section.id)
                 }

@@ -468,11 +468,16 @@ struct CountedHeading: View {
     let title: String
     let count: Int
     let fold: (isFolded: Bool, toggle: () -> Void)?
+    let top: CGFloat
 
-    init(_ title: String, count: Int, fold: (isFolded: Bool, toggle: () -> Void)? = nil) {
+    init(
+        _ title: String, count: Int, fold: (isFolded: Bool, toggle: () -> Void)? = nil,
+        top: CGFloat = Layout.sectionTop
+    ) {
         self.title = title
         self.count = count
         self.fold = fold
+        self.top = top
     }
 
     var body: some View {
@@ -497,7 +502,7 @@ struct CountedHeading: View {
                 heading
             }
         }
-        .pageSectionHeader(isPageList)
+        .pageSectionHeader(isPageList, top: top)
     }
 
     private var heading: some View {

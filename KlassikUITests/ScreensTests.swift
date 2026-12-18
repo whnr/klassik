@@ -3965,6 +3965,7 @@ final class PlaybackScreens: ScreensTestCase {
         reveal(app.buttons["library-favourites"], in: app).tap()
         let heading = app.staticTexts["page-heading"].firstMatch
         XCTAssertTrue(heading.waitUntilExists(timeout: 10))
+        checkFavouritesFirstGap(app)
         let title = drawn(heading, in: app)
         openPerformer(app, "Carl Fixture")
         let cover = app.buttons.matching(identifier: "performer-album").firstMatch
@@ -4113,6 +4114,7 @@ final class PlaybackScreens: ScreensTestCase {
         let row = app.buttons["favourite-album-row"]
         XCTAssertTrue(row.waitUntilExists(timeout: 10))
         XCTAssertTrue(row.label.contains("Romantic Encores"))
+        checkFavouritesFirstGap(app)
         snap(app, "05k-favourite-albums")
         row.tap()
         XCTAssertEqual(mark.value as? String, "Favourite")
@@ -4193,6 +4195,7 @@ final class PlaybackScreens: ScreensTestCase {
         reveal(app.buttons["library-favourites"], in: app).tap()
         XCTAssertEqual(app.buttons.matching(identifier: "favourite").count, 2)
         XCTAssertTrue(app.buttons.matching(identifier: "work").firstMatch.exists)
+        checkFavouritesFirstGap(app)
         snap(app, "06d-favourites")
         // A work and its recordings share one list row, and a row menu would act on the work. The second recording
         // line must open the menu of its own recording.
@@ -5777,6 +5780,17 @@ class ScreensTestCase: XCTestCase {
         XCTAssertLessThanOrEqual(
             measured, most + 1.5, "\(name): gap \(measured) above \(most), \(upper) to \(lower)", file: file,
             line: line)
+    }
+
+    @MainActor
+    func checkFavouritesFirstGap(_ app: XCUIApplication) {
+        let summary = app.staticTexts["list-summary"]
+        let heading = app.buttons["section-fold"].firstMatch
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(heading.waitUntilExists(timeout: 10))
+        expectGap(
+            from: drawn(summary, in: app), to: drawn(heading, in: app), Layout.listFirstGap,
+            "Favourites summary to first section", upperText: .body, lowerText: Layout.sectionHeading)
     }
 
     /// The height of a text in whole line pitches of its style, as the CSS line-height gives them.

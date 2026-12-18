@@ -73,6 +73,28 @@ struct PlaybackSessionTests {
 
     // MARK: Play
 
+    @Test(arguments: ["cache", "downloads"])
+    func offlinePlaybackReadsLocalMusic(folder: String) async throws {
+        let directory = root.appending(path: folder)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let local = directory.appending(path: "a-0.mp3")
+        try Data(count: 10).write(to: local)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let requests = Requests()
+        let (session, engine) = try makeSession(requests)
+        defer { session.stop() }
+        session.dataMode = .offline
+        session.play(item("a"))
+        let source = try #require(engine.file)
+        guard case .file(let url) = try await source(item("a").recording.songs[0].playbackTrack) else {
+            Issue.record("Local music must use its complete file")
+            return
+        }
+        #expect(url == local)
+        #expect(!session.isPaused)
+        #expect(requests.urls.isEmpty)
+    }
+
     @Test func playStartsTheFirstMovement() throws {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 3))

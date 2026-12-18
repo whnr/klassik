@@ -6361,32 +6361,12 @@
         }
       }
     },
-    "In the background: loading covers…": {
+    "Other info syncs in the background…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Hintergrund: lade Cover …"
-          }
-        }
-      }
-    },
-    "In the background: looking up people on Wikidata…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Hintergrund: suche Personen bei Wikidata …"
-          }
-        }
-      }
-    },
-    "In the background: looking up works on MusicBrainz…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Hintergrund: suche Werke bei MusicBrainz …"
+            "value": "Weitere Informationen werden im Hintergrund synchronisiert …"
           }
         }
       }

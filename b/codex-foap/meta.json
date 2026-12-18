@@ -1,7 +1,7 @@
 {
-  "sha": "bbdd0aa98fbdd8b6d95967e37afae601d1687d0c",
+  "sha": "b1585eedd7f6ccc352bc88c1546e5ea442416eeb",
   "branch": "codex-foap",
   "path": "codex-foap",
-  "subject": "[sz-foap] Select the Swift Testing methods",
-  "ts": 1797552402
+  "subject": "[sz-foap] Wait for manually fired fade flags",
+  "ts": 1797553580
 }

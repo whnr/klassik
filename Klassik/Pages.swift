@@ -8,6 +8,8 @@ enum Page: Hashable {
     case performers(ListPageStart = .init())
     case favourites(ListPageStart = .init())
     case genres
+    /// The roles of the library under the conditions that the page opens with.
+    case roles(ListPageStart = .init())
     /// Search for one term, pushed by a genre line.
     case results(ResultsStart)
     case composer(String)
@@ -30,6 +32,8 @@ enum Page: Hashable {
     case swipeActions
     case diagnostics
     case licences
+    /// The full text of one bundled licence, by its file.
+    case licence(String)
 
     @MainActor init?(albumPart part: WorkIndex.Album.Part, in library: Library) {
         guard library.index.work(part.workID) != nil else { return nil }
@@ -75,6 +79,7 @@ extension Page {
         case .performers: return L("Performers")
         case .favourites: return L("Favourites")
         case .genres: return L("Genres")
+        case .roles: return L("Roles")
         case .results(let start): return start.term.name
         case .composer(let name): return name
         case .work(let id): return index.work(id)?.title ?? L("Work")
@@ -96,6 +101,7 @@ extension Page {
         case .swipeActions: return L("Swipe Actions")
         case .diagnostics: return L("Diagnostics")
         case .licences: return L("Licences")
+        case .licence(let file): return BundledLicence.named(file)?.name ?? L("Licence")
         }
     }
 }
@@ -310,6 +316,8 @@ struct PageView: View {
             ListPageView(kind: .favourites, start: start)
         case .genres:
             ListPageView(kind: .genres)
+        case .roles(let start):
+            ListPageView(kind: .roles, start: start)
         case .results(let start):
             ResultsPageView(start: start)
         case .composer(let name):
@@ -358,6 +366,12 @@ struct PageView: View {
             DiagnosticsView()
         case .licences:
             LicencesView()
+        case .licence(let file):
+            if let licence = BundledLicence.named(file) {
+                LicenceTextView(licence: licence)
+            } else {
+                Gone()
+            }
         }
     }
 }

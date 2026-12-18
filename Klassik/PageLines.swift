@@ -55,13 +55,19 @@ struct PageLines<Row: ViewModifier>: View {
                 .listRowSeparator(.hidden)
             }
         } else {
-            ForEach(lines) { line in
+            ForEach(Array(lines.enumerated()), id: \.element.id) { position, line in
+                // The first subRole follows Performers without a hairline, so the group reads as one.
+                let opensGroup =
+                    lines.indices.contains(position + 1) && lines[position + 1].isIndented && !line.isIndented
+                let inGroup = line.isIndented && position > 0 && !lines[position - 1].isIndented
                 link(line) { label(line, compact: form == .compact) }
                     .personActions(line.destination.person)
                     .modifier(row(line))
-                    .padding(.top, form == .grouped && line.id != lines.first?.id ? Layout.listGroupGap : 0)
+                    .padding(.top, form == .grouped && position > 0 ? Layout.listGroupGap : 0)
+                    .valueIndent(line.isIndented)
                     .itemSeparator(
-                        first: line.id == lines.first?.id, last: line.id == lines.last?.id || form == .grouped)
+                        first: position == 0 || inGroup,
+                        last: position == lines.count - 1 || form == .grouped || opensGroup)
                 if form == .grouped, !line.children.isEmpty {
                     ForEach(line.children) { child in
                         member(child)
@@ -237,6 +243,23 @@ enum PageGrid {
     }
 }
 
+extension View {
+    /// A subRole stands indented, and its hairline starts at its text, as list.css .row.value.sub::before does. The
+    /// row inset moves the hairline with the text; padding would leave it at the page edge.
+    @ViewBuilder fileprivate func valueIndent(_ isIndented: Bool) -> some View {
+        if isIndented {
+            let edges = Layout.edges(
+                side: .standard, timeline: false, top: Layout.rowPadding, bottom: Layout.rowPadding)
+            listRowInsets(
+                EdgeInsets(
+                    top: edges.top, leading: edges.leading + Layout.listValueIndent, bottom: edges.bottom,
+                    trailing: edges.trailing))
+        } else {
+            self
+        }
+    }
+}
+
 extension PageLines where Row == EmptyModifier {
     init(
         lines: [PageLine], form: ListPageForm, openValue: ((PageLine.Destination) -> Void)? = nil,
@@ -294,7 +317,8 @@ extension PageLine.Destination {
         case .work(let id): .work(id)
         case .album(let id): .album(id)
         case .recording(let work, let recording): .recording(work: work, recording: recording)
-        case .genre, .role: nil
+        case .role(let page): page
+        case .genre: nil
         }
     }
 
@@ -314,8 +338,8 @@ extension PageLine.Destination {
         case .work: "work"
         case .album: "album"
         case .recording: "recording"
+        case .role: "role"
         case .genre: "genre"
-        default: "page-line"
         }
     }
 }

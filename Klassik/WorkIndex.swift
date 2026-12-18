@@ -107,6 +107,14 @@ struct WorkIndex: Sendable {
         /// The conductor, soloists and ensembles, each once.
         var performerNames: [String] { principalNames.flatMap(\.names) }
 
+        /// The people of the Performers page: every named role but the composer, so a lyricist and an arranger have
+        /// a person page too. Each name once.
+        var listedPerformers: [String] {
+            var seen = Set<String>()
+            return names.filter { $0.kind.isPrincipal || $0.kind == .arranger || $0.kind == .lyricist }
+                .flatMap(\.names).filter { seen.insert($0).inserted }
+        }
+
         /// How many movements the tags name for the work, if the tags say.
         var movementTotal: Int? {
             songs.compactMap { $0.movements?.first?.count }.max().flatMap { $0 > 0 ? $0 : nil }
@@ -272,6 +280,8 @@ struct WorkIndex: Sendable {
 
     var composers: [Composer] = []
     var performers: [Performer] = []
+    /// The tagged roles of every person on every recording.
+    private(set) var roleTags = RoleTags()
     /// Server identities for person favourites. A page reads this without scanning the library in a tap.
     private(set) var artists: [String: Song.Artist] = [:]
     /// By title. Every album of the tracks that built the index.
@@ -359,12 +369,13 @@ struct WorkIndex: Sendable {
         var entries: [String: [Performer.Entry]] = [:]
         for work in composers.flatMap(\.works) {
             for recording in work.recordings {
-                for name in recording.performerNames {
+                for name in recording.listedPerformers {
                     entries[name, default: []].append(Performer.Entry(work: work, recording: recording))
                 }
             }
         }
         let roles = Self.taggedRoles(in: composers)
+        roleTags = RoleTags(composers: composers)
         performers = entries.map { Performer(name: $0.key, entries: $0.value, roles: roles[$0.key] ?? []) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -559,6 +570,7 @@ extension WorkIndex.Recording {
         case "hour": L("\(number) hours")
         case "condition": L("\(number) conditions")
         case "result": L("\(number) results")
+        case "Role": L("\(number) Roles")
         default: "\(number) \(noun)\(number == 1 ? "" : "s")"
         }
     }

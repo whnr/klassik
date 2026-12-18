@@ -133,6 +133,7 @@ SHARDS = {
             "testSearch",
             "testSearchFilterChipBreaksAtLargeText",
             "testSearchFilters",
+            "testSearchRolesScope",
             "testSearchRowActions",
             "testSearchSections",
             "testSearchSheetDimming",

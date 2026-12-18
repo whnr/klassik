@@ -717,6 +717,17 @@ struct PlaybackSessionTests {
         #expect(session.playbackTrouble == nil)
     }
 
+    @Test func networkRecoveryClearsAnOfflinePlaybackFailure() throws {
+        let (session, engine) = try makeSession()
+        session.dataMode = .offline
+        session.play(item("a"))
+        engine.report(.serverFailed(.unreachable))
+        #expect(session.playbackTrouble == .unreachable)
+        session.dataMode = .normal
+        #expect(session.playbackTrouble == nil)
+        #expect(session.error == nil)
+    }
+
     @Test func playbackFailuresMapToTheQuietStatus() {
         #expect(ServerTrouble(playback: URLError(.notConnectedToInternet)) == .unreachable)
         #expect(ServerTrouble(playback: TrackTransfer.Failure.timedOut) == .unreachable)

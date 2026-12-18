@@ -743,6 +743,19 @@ struct TrackStoreTests {
         first.cancelDownload("r1")
     }
 
+    @Test func offlineDownloadKeepsCachedMusicWithoutTheServer() async throws {
+        try write("a", in: "cache", bytes: 40)
+        let requests = Requests()
+        let store = try makeStore(requests)
+        defer { store.clearAll() }
+        store.networkAllowed = false
+        let work = recording("r1", ["a"])
+        store.download(work, title: "Work", client: client)
+        await settle(store)
+        #expect(store.isDownloaded(work))
+        #expect(requests.ids.isEmpty)
+    }
+
     @Test func downloadCopiesCachedTracksInsteadOfFetchingThemAgain() async throws {
         try write("a", in: "cache", bytes: 40)
         let requests = Requests()

@@ -451,7 +451,8 @@ struct GaplessEngineSkipTests {
         #expect(oldCommand.after == trigger)
         try? await Task.sleep(for: .milliseconds(200))
         #expect(old.isRunning)
-        #expect(trigger.fire())
+        // The main-actor test waits for the flag lock; the render caller retries a busy lock on its next frame.
+        trigger.force()
         #expect(await Self.eventually { !old.isRunning })
         player.discard()
     }
@@ -529,7 +530,7 @@ struct GaplessEngineSkipTests {
         #expect(oldCommand.after == trigger)
         try? await Task.sleep(for: .milliseconds(200))
         #expect(old.isRunning)
-        #expect(trigger.fire())
+        trigger.force()
         #expect(await Self.eventually { !old.isRunning })
         player.discard()
     }
@@ -591,7 +592,7 @@ struct GaplessEngineSkipTests {
         player.adopt(third, thirdNode, started: false, fade: thirdFade)
         try player.start(thirdNode)
         #expect(try #require(thirdFade.last).fires == trigger)
-        #expect(trigger.fire())
+        trigger.force()
         #expect(await Self.eventually { !old.isRunning })
         player.discard()
     }
@@ -671,7 +672,7 @@ struct GaplessEngineSkipTests {
         try player.start(secondNode)
         #expect(first.isRunning)
         // The first old graph fades out with the first sound of the second one.
-        #expect(try #require(secondFade.last?.fires).fire())
+        try #require(secondFade.last?.fires).force()
         Self.load(player, old: second, probe: Probe())
 
         #expect(await Self.eventually { !first.isRunning })
@@ -685,7 +686,7 @@ struct GaplessEngineSkipTests {
         try player.start(thirdNode)
         let parked = try #require(secondFade.last)
         #expect(parked.target == 0 && parked.frames == Self.rate / 20 && parked.curve == .raisedCosine)
-        #expect(try #require(thirdFade.last?.fires).fire())
+        try #require(thirdFade.last?.fires).force()
         #expect(await Self.eventually { !second.isRunning })
         player.discard()
     }

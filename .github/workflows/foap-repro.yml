@@ -30,11 +30,13 @@ jobs:
           plans=(build/DerivedData/Build/Products/*.xctestrun)
           xcodebuild test-without-building -xctestrun "${plans[0]}" \
             -destination "platform=iOS Simulator,id=$udid,arch=arm64" \
-            -only-testing:KlassikTests/GaplessEngineSkipTests/aSecondLoadDuringTheCrossfadeWaitKeepsTheFirstOldSound \
-            -only-testing:KlassikTests/NativeRateTests/aRateChangeEndsAStreamingLoadAndTheReloadKeepsTheNewRate \
+            '-only-testing:KlassikTests/GaplessEngineSkipTests/aSecondLoadDuringTheCrossfadeWaitKeepsTheFirstOldSound()' \
+            '-only-testing:KlassikTests/NativeRateTests/aRateChangeEndsAStreamingLoadAndTheReloadKeepsTheNewRate()' \
             -test-iterations 100 -run-tests-until-failure \
             -resultBundlePath "$RUNNER_TEMP/repro/repeated.xcresult" \
             | tee "$RUNNER_TEMP/repro/repeated.log"
+          test "$(grep -c 'Test aSecondLoadDuringTheCrossfadeWaitKeepsTheFirstOldSound() started' "$RUNNER_TEMP/repro/repeated.log")" -eq 100
+          test "$(grep -c 'Test aRateChangeEndsAStreamingLoadAndTheReloadKeepsTheNewRate() started' "$RUNNER_TEMP/repro/repeated.log")" -eq 100
       - uses: actions/upload-artifact@v7
         if: always()
         with:

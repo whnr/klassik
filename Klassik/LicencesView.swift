@@ -15,8 +15,10 @@ struct LicencesView: View {
             } header: {
                 SectionHeading("Fonts")
             } footer: {
-                Text("The licences of texts, data and pictures are shown where they are used.")
-                    .accessibilityIdentifier("licences-note")
+                Text(
+                    "The licences of texts, data and pictures are shown where they are used. Pictures may be shown cropped."
+                )
+                .accessibilityIdentifier("licences-note")
             }
         }
         .pageTitle(L("Licences"))

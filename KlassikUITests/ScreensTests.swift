@@ -4489,6 +4489,10 @@ final class SettingsScreens: ScreensTestCase {
         XCTAssertTrue(row(app, "licence-Wittgenstein").exists, "No Wittgenstein row under Fonts")
         XCTAssertLessThan(yams.frame.minY, row(app, "licence-Wittgenstein").frame.minY, "Fonts is above Code")
         XCTAssertTrue(reveal(app.staticTexts["licences-note"], in: app).exists, "No note on the media credits")
+        XCTAssertEqual(
+            app.staticTexts["licences-note"].label,
+            "The licences of texts, data and pictures are shown where they are used. Pictures may be shown cropped."
+        )
         snap(app, "08g-licences")
         yams.tap()
         let text = app.staticTexts["licence-text"]

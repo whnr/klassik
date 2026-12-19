@@ -9,6 +9,33 @@ import XCTest
 /// The three places, the stack of each place and the back arrow between them.
 final class PlacesScreens: ScreensTestCase {
     @MainActor
+    func testStayOfflineLineOnLibraryAndSearch() throws {
+        let app = try launchAndConnect(openComposers: false)
+        openSettings(app)
+        reveal(app.buttons["server-connection"], in: app).tap()
+        let choice = app.switches["stay-offline"]
+        XCTAssertTrue(choice.waitUntilExists(timeout: 10))
+        choice.tap()
+        openPlace(app, "Library")
+        XCTAssertTrue(app.links["Go Online"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Offline, as you chose.")).firstMatch
+                .exists)
+        snap(app, "01v-library-stay-offline")
+        openPlace(app, "Search")
+        XCTAssertTrue(app.links["Go Online"].waitUntilExists(timeout: 10))
+        snap(app, "02v-search-stay-offline")
+
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        XCTAssertTrue(app.links["Go Online"].waitUntilExists(timeout: 15))
+        snap(app, "01w-library-offline-restart")
+        app.links["Go Online"].tap()
+        XCTAssertTrue(app.links["Go Online"].waitUntilGone(timeout: 15))
+    }
+
+    @MainActor
     func testComposerListPage() throws {
         let app = try launchAndConnect()
         let find = app.textFields["list-find"]
@@ -4375,6 +4402,21 @@ final class TimelineScreens: ScreensTestCase {
 
 /// The settings pages and the diagnostic pages.
 final class SettingsScreens: ScreensTestCase {
+    @MainActor
+    func testStayOfflineSwitch() throws {
+        let app = try launchAndConnect(openComposers: false)
+        openSettings(app)
+        reveal(app.buttons["server-connection"], in: app).tap()
+        let choice = app.switches["stay-offline"]
+        XCTAssertTrue(choice.waitUntilExists(timeout: 10))
+        choice.tap()
+        XCTAssertTrue(app.staticTexts["Offline"].exists)
+        XCTAssertTrue(app.staticTexts["Klassik does not contact the server. Changes wait on this iPhone."].exists)
+        snap(app, "08m-server-stay-offline")
+        choice.tap()
+        XCTAssertTrue(app.staticTexts["Offline"].waitUntilGone(timeout: 10))
+    }
+
     @MainActor
     func testScrobbles() throws {
         let app = try launchAndConnect()

@@ -85,7 +85,7 @@ struct FilterSheet: View {
         return HStack(spacing: 0) {
             Divider()
                 .frame(height: Layout.filterLocalRuleHeight)
-                .padding(.horizontal, Layout.filterLocalGap)
+                .padding(.horizontal, Layout.filterLocalRuleMargin)
                 .accessibilityHidden(true)
             Button {
                 if let at = conditions.firstIndex(where: { $0.terms.contains(.onThisIPhone) }) {

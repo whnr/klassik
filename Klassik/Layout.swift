@@ -262,11 +262,13 @@ enum Layout {
     /// When the kinds do not fit at their own width, the strip scrolls and each kind keeps its width.
     /// css: filters.css .hsheet .seg button | padding-left
     static let filterKindsInset = Space.m.points
-    /// The fade at the trailing edge of a strip that scrolls on.
     /// css: filters.css .seg .seg-rule | height
     static let filterLocalRuleHeight: CGFloat = 18
+    /// css: filters.css .seg .seg-rule | margin-left
+    static let filterLocalRuleMargin = Space.xs.points
     /// css: filters.css .seg button.iphone | gap
     static let filterLocalGap: CGFloat = 4
+    /// The fade at the trailing edge of a strip that scrolls on.
     /// css: filters.css .scope-strip::after | width
     static let filterKindsFade = Space.l.points
     /// The gap under the field that narrows the terms.

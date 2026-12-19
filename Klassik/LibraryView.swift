@@ -21,11 +21,11 @@ struct LibraryView: View {
             for: PageKey(
                 indexVersion: library.indexVersion, filterRevision: library.searchFilters.revision,
                 favourites: favourites.signature, rows: rows,
-                day: Calendar.current.startOfDay(for: .now), people: people)
+                day: Calendar.current.startOfDay(for: .now), people: people, onThisIPhone: model.onThisIPhone)
         ) {
             LibraryPage(
                 index: library.index, favourites: favourites, rows: rows, date: .now, pickDefaults: .standard,
-                searchFilters: library.searchFilters, people: people)
+                searchFilters: library.searchFilters, people: people, onThisIPhone: model.onThisIPhone)
         }
         ScrollViewReader { proxy in
             PageList {
@@ -115,6 +115,7 @@ private struct PageKey: Equatable {
     var rows: [LibraryRowSetup]
     var day: Date
     var people: BestKnown.People
+    var onThisIPhone: OnThisIPhone
 }
 
 /// Holds the last page, so that a body pass without a change does not build it again. It is not observed: a view
@@ -180,6 +181,13 @@ private struct LibrarySectionView: View {
             } else if !section.links.isEmpty {
                 links
                     .padding(.top, Layout.libraryLinksTop)
+            } else if let hint = section.hint {
+                Text(hint)
+                    .typeStyle(.subheadline)
+                    .foregroundStyle(Palette.textSecondary)
+                    .padding(.leading, edges.leading)
+                    .padding(.trailing, edges.trailing)
+                    .accessibilityIdentifier("library-iphone-hint")
             } else if section.isTiles {
                 LazyVGrid(
                     columns: Array(

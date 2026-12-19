@@ -244,7 +244,7 @@ private struct AddRow: View {
         case .performers: L("Faces, with their number of recordings")
         case .works: L("Covers, with their composer")
         case .recordings: L("Covers, with their lead performer")
-        case .albums: L("Covers, newest first")
+        case .albums, .iphone: L("Covers, newest first")
         case .favourites: L("Faces and covers, mixed")
         case .added: L("Covers of what you added last")
         case .heard: L("Covers of what you played last")
@@ -457,9 +457,11 @@ private struct LibraryRowFilterSheet: View {
             conditions: Binding(get: { row.searchConditions }, set: { editor.filter($0, ofRow: row.id) }),
             joining: $joining,
             pool: LibraryPage.filterPool(
-                row, index: model.library.index, favourites: favourites, filters: model.library.searchFilters),
+                row, index: model.library.index, favourites: favourites, filters: model.library.searchFilters,
+                onThisIPhone: model.onThisIPhone),
             results: LibraryPage.matchingCount(
-                row, index: model.library.index, favourites: favourites, filters: model.library.searchFilters),
+                row, index: model.library.index, favourites: favourites, filters: model.library.searchFilters,
+                onThisIPhone: model.onThisIPhone),
             done: {}, title: "Filter", back: { editor.back() }, editsLibrary: true)
     }
 }

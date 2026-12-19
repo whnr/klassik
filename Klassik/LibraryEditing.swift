@@ -27,7 +27,7 @@ struct LibraryChoice: Identifiable, Equatable, Sendable {
 extension LibraryRowSetup {
     /// The kinds that Add row offers, in order. A saved search waits for its own work (Flo 2026-11-27).
     static let addable: [LibraryRowKind] = [
-        .pick, .composers, .performers, .recordings, .albums, .favourites, .added, .heard, .links,
+        .pick, .composers, .performers, .recordings, .albums, .favourites, .added, .heard, .links, .iphone,
     ]
 
     /// These kinds take their kind from Source: the listener turns a Composers row into an Albums row.
@@ -51,7 +51,7 @@ extension LibraryRowSetup {
         case .composers: ListPageKind.composers.forms
         case .performers: ListPageKind.performers.forms
         case .albums, .added: ListPageKind.albums.forms
-        case .recordings, .heard, .saved: ListPageKind.recordings.forms
+        case .recordings, .heard, .saved, .iphone: ListPageKind.recordings.forms
         case .favourites: ListPageKind.favourites.forms
         case .pick, .works, .links: []
         }
@@ -120,7 +120,7 @@ extension LibraryRowSetup {
         case .works, .recordings: [.random, .az, .newest]
         case .albums: [.newest, .random, .az]
         case .favourites: [.random, .az, .newest]
-        case .added: [.newest, .random, .az]
+        case .added, .iphone: [.newest, .random, .az]
         case .heard: [.heard, .random, .az]
         case .pick, .saved, .links: []
         }

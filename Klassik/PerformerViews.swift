@@ -27,6 +27,7 @@ struct PageTabs<Tab: Hashable>: View {
     let title: (Tab) -> String
     @Binding var selection: Tab
     var style = PageTabsStyle.page
+    var trailing: AnyView? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Dynamic Type scales both heights by the factor of the page height.
     @ScaledMetric(relativeTo: .subheadline) private var scaledHeight = Layout.segmentedHeight
@@ -76,6 +77,7 @@ struct PageTabs<Tab: Hashable>: View {
                         .accessibilityAddTraits(tab == selection ? .isSelected : [])
                         .id(tab)
                     }
+                    if let trailing { trailing }
                 }
                 .padding(Layout.segmentedPadding)
             }

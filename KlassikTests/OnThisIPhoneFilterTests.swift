@@ -18,7 +18,8 @@ struct OnThisIPhoneFilterTests {
         }
         #expect(names([local]) == ["Nocturne No. 1", "Symphony No. 9"])
         #expect(names([local, .init(terms: [dvorak])]) == ["Symphony No. 9"])
-        #expect(names([.init(terms: [.onThisIPhone, chopin])]) == ["Ballade No. 1", "Nocturne No. 1", "Symphony No. 9"])
+        #expect(
+            names([.init(terms: [.onThisIPhone, chopin])]) == ["Ballade No. 1", "Nocturne No. 1", "Symphony No. 9"])
         filters.update(onThisIPhone: .nothing)
         #expect(filters.recordings(matching: [local]).isEmpty)
     }

@@ -7,7 +7,7 @@ struct RecentSearch: Codable, Equatable, Identifiable, Sendable {
     /// A search term of a condition, kept by its kind and name so that the file does not depend on the filter sheet.
     struct Term: Codable, Hashable, Sendable {
         enum Kind: String, Codable, Sendable {
-            case genre, composer, conductor, performer, role
+            case genre, composer, conductor, performer, role, iphone
 
             /// The name of the kind, as a recent search reads it: "Composer Antonín Dvořák".
             var label: String {
@@ -17,6 +17,7 @@ struct RecentSearch: Codable, Equatable, Identifiable, Sendable {
                 case .conductor: L("Conductor")
                 case .performer: L("Performer")
                 case .role: L("Role")
+                case .iphone: ""
                 }
             }
         }
@@ -34,8 +35,11 @@ struct RecentSearch: Codable, Equatable, Identifiable, Sendable {
 
     /// The conditions as they work: "Composer Antonín Dvořák or Composer Johannes Brahms and Genre Symphony".
     var conditionLine: String {
-        conditions.map { terms in terms.map { "\($0.kind.label) \($0.name)" }.joined(separator: " \(L("or")) ") }
-            .joined(separator: " \(L("and")) ")
+        conditions.map { terms in
+            terms.map { $0.kind == .iphone ? $0.searchTerm.label : "\($0.kind.label) \($0.name)" }.joined(
+                separator: " \(L("or")) ")
+        }
+        .joined(separator: " \(L("and")) ")
     }
 
     /// Two entries with the same text and conditions are the same search.
@@ -52,6 +56,7 @@ extension RecentSearch.Term {
         case .conductors: self.init(kind: .conductor, name: term.name)
         case .performers: self.init(kind: .performer, name: term.name)
         case .roles: self.init(kind: .role, name: term.name)
+        case nil: self.init(kind: .iphone, name: "On this iPhone")
         }
     }
 
@@ -63,6 +68,7 @@ extension RecentSearch.Term {
         case .conductor: Search.Term(scope: .conductors, name: name)
         case .performer: Search.Term(scope: .performers, name: name)
         case .role: Search.Term(scope: .roles, name: name)
+        case .iphone: .onThisIPhone
         }
     }
 }

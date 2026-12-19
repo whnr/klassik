@@ -30,6 +30,12 @@ final class Library {
     /// The search terms of the index for the filter sheet. They build off the main actor when the index changes, so
     /// the first tap on Filters never waits. Until a build is done, the sheet keeps the terms of the last index.
     private(set) var searchFilters = SearchFilters(index: WorkIndex())
+    @ObservationIgnored private var onThisIPhone = OnThisIPhone.nothing
+
+    func update(onThisIPhone: OnThisIPhone) {
+        self.onThisIPhone = onThisIPhone
+        searchFilters.update(onThisIPhone: onThisIPhone)
+    }
     /// False until the first build of `searchFilters` is done. Before that the terms and counts are empty, and a
     /// sheet that showed them would say "0 recordings" for a library that holds many.
     private(set) var hasSearchFilters = false
@@ -90,7 +96,9 @@ final class Library {
         filtersBuild = Task { [weak self] in
             let built = await Task.detached(priority: .utility) { SearchFilters(index: index) }.value
             guard let self, !Task.isCancelled, self.indexVersion == version else { return }
-            self.searchFilters = built
+            var current = built
+            current.update(onThisIPhone: self.onThisIPhone)
+            self.searchFilters = current
             self.hasSearchFilters = true
         }
     }

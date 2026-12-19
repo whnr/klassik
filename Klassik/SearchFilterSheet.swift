@@ -56,9 +56,12 @@ struct FilterSheet: View {
                 }
             } header: {
                 VStack(spacing: 0) {
-                    PageTabs(tabs: scopes, title: \.title, selection: $scope, style: .kinds)
-                        .accessibilityIdentifier("filter-scopes")
-                        .padding(.bottom, Layout.filterKindsBottom)
+                    PageTabs(
+                        tabs: scopes, title: \.title, selection: $scope, style: .kinds,
+                        trailing: AnyView(localButton)
+                    )
+                    .accessibilityIdentifier("filter-scopes")
+                    .padding(.bottom, Layout.filterKindsBottom)
                     NarrowField(text: $narrowing, scope: scope, focused: $narrowFocused)
                 }
                 .padding(.top, Layout.frameStickTop)
@@ -75,6 +78,38 @@ struct FilterSheet: View {
     /// An older build drops a stored Library row whose filter names a role, so Library rows offer no Roles yet.
     private var scopes: [Search.Scope] {
         Search.Scope.allCases.filter { !editsLibrary || $0 != .roles }
+    }
+
+    private var localButton: some View {
+        let selected = conditions.contains { $0.terms.contains(.onThisIPhone) }
+        return HStack(spacing: 0) {
+            Rectangle().fill(Palette.separator)
+                .frame(width: Layout.filterLocalRuleWidth, height: Layout.filterLocalRuleHeight)
+                .padding(.horizontal, Layout.filterLocalGap)
+                .accessibilityHidden(true)
+            Button {
+                if let at = conditions.firstIndex(where: { $0.terms.contains(.onThisIPhone) }) {
+                    remove(.onThisIPhone, from: at)
+                } else if let joining, conditions.indices.contains(joining) {
+                    conditions[joining].terms.append(.onThisIPhone)
+                } else {
+                    conditions.append(.init(terms: [.onThisIPhone]))
+                }
+            } label: {
+                HStack(spacing: Layout.filterLocalGap) {
+                    if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                    Text("On this iPhone")
+                }
+                .typeStyle(Layout.filterKindsLabel)
+                .fontWeight(selected ? .semibold : nil)
+                .foregroundStyle(Palette.tint)
+                .padding(.horizontal, Layout.filterKindsInset)
+                .frame(minHeight: Layout.filterKindsHeight)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("filter-iphone")
+        }
     }
 
     private var count: String {

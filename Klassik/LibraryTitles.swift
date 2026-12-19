@@ -53,7 +53,8 @@ enum LibraryTitles {
             let language = language ?? Localization.shared.language
             plan.qualifier = row.filterSummary(in: language)
         } else if let first = terms.first {
-            plan.qualifier = terms.count == 1 ? first.name : L("filtered")
+            plan.qualifier =
+                terms.count == 1 ? (first.kind == .iphone ? L("On this iPhone") : first.name) : L("filtered")
         } else if named, natural == nil {
             plan.qualifier = sortWord(row.sort, in: language)
             plan.namesSort = true
@@ -98,6 +99,7 @@ enum LibraryTitles {
         case .favourites: L("Favourites")
         case .added: L("Recently added")
         case .heard: L("Recently heard")
+        case .iphone: L("On this iPhone")
         case .pick: L("Daily pick")
         case .saved: L("Saved search")
         case .links: L("Link list")

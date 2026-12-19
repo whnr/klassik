@@ -32,11 +32,15 @@ extension Search {
     /// A role term names a performer's subRole as tagged, or one of the main roles by its key: the Roles page hands
     /// on "conductor", "lyricist" and "arranger", which the app words.
     struct Term: Hashable, Sendable {
-        var scope: Scope
+        /// The fixed availability term has no picker scope.
+        var scope: Scope?
         var name: String
+
+        static let onThisIPhone = Term(scope: nil, name: "On this iPhone")
 
         /// The name as a chip and a sentence show it.
         var label: String {
+            if self == .onThisIPhone { return L("On this iPhone") }
             guard scope == .roles, RoleTags.mainRoles.contains(name) else { return name }
             let word = Roles.displayLabel(name)
             return word.prefix(1).uppercased(with: Localization.shared.locale) + word.dropFirst()
@@ -111,7 +115,9 @@ extension Search {
 /// matching of its own: the pool of a text comes from the results of `Search`.
 struct SearchFilters: Sendable {
     /// Invalidates cached Library rows when the prepared index changes.
-    let revision = UUID()
+    private(set) var revision = UUID()
+    private var recordings: [WorkIndex.Recording] = []
+    private var localPositions: Set<Int> = []
     /// The terms of each recording, by its position.
     private var recordingPositions: [String: Int] = [:]
     private var terms: [Set<Search.Term>] = []
@@ -139,7 +145,7 @@ struct SearchFilters: Sendable {
     /// The rows of a search without a text: every tagged work, every person and every album.
     private var everyRow = Search.Pool()
 
-    init(index: WorkIndex) {
+    init(index: WorkIndex, onThisIPhone: OnThisIPhone = .nothing) {
         var positions: [String: Int] = [:]
         let spelling = Self.genreSpelling(index)
         var genreCarriers = 0
@@ -154,6 +160,7 @@ struct SearchFilters: Sendable {
                     positions[recording.id] = position
                     mine.append(position)
                     recordingIDs.append(recording.id)
+                    recordings.append(recording)
                     genreWorks.append(work.isTagged ? work.id : recording.id)
                     var own = Set<Search.Term>()
                     // The picker lists subRoles only; the main roles reach a condition from the Roles page.
@@ -192,10 +199,14 @@ struct SearchFilters: Sendable {
         personRecordings = personRecordings.mapValues { Set($0).sorted() }
         // A genre that every recording with a genre carries filters nothing, such as Classical.
         let everywhere = Set(genreCounts.filter { $0.value == genreCarriers }.keys)
-        scopes = Dictionary(grouping: postings.keys.filter { $0.scope != .genres || !everywhere.contains($0.name) }) {
-            $0.scope
-        }
-        .mapValues { $0.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
+        scopes = Dictionary(
+            uniqueKeysWithValues: Search.Scope.allCases.map { scope in
+                (
+                    scope,
+                    postings.keys.filter { $0.scope == scope && (scope != .genres || !everywhere.contains($0.name)) }
+                        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                )
+            })
         for album in index.albums {
             let mine = Set(album.tracks.compactMap { positions["\(WorkIndex.workKey($0))|\($0.albumKey)"] })
             albumRecordings[album.id] = mine.sorted()
@@ -210,6 +221,16 @@ struct SearchFilters: Sendable {
             rows: works.map { workRecordings[$0.id] ?? [] } + people.map { recordings(of: $0) }
                 + albums.map { albumRecordings[$0.id] ?? [] },
             people: Self.performers(people, from: works.count), every: true)
+        update(onThisIPhone: onThisIPhone)
+    }
+
+    /// Downloads and cache eviction change this term without rebuilding the tagged search index.
+    mutating func update(onThisIPhone: OnThisIPhone) {
+        let local = recordings.indices.filter { onThisIPhone.isWhole(recordings[$0]) }
+        guard postings[.onThisIPhone] != local else { return }
+        postings[.onThisIPhone] = local
+        localPositions = Set(local)
+        revision = UUID()
     }
 
     /// Tags that differ only in letter case are one genre, spelled as most songs spell it. A tie keeps the spelling
@@ -441,6 +462,7 @@ struct SearchFilters: Sendable {
     /// Without a person a role term asks whether anybody on the recording holds the role.
     private func passes(_ position: Int, _ condition: Search.Condition, person: String? = nil) -> Bool {
         condition.terms.contains { term in
+            if term == .onThisIPhone { return localPositions.contains(position) }
             guard term.scope == .roles else { return terms[position].contains(term) }
             guard let person else { return rolePositions[term.name.lowercased()]?.contains(position) == true }
             return roleTags.holds(person, term.name, on: recordingIDs[position])

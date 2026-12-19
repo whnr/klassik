@@ -9,6 +9,7 @@ enum LibraryRow: String, CaseIterable, Identifiable, Sendable {
     case links
     case added
     case heard
+    case iphone
 
     var id: Self { self }
 
@@ -20,6 +21,7 @@ enum LibraryRow: String, CaseIterable, Identifiable, Sendable {
         case .links: .links
         case .added: .added
         case .heard: .heard
+        case .iphone: .iphone
         }
     }
 }
@@ -27,7 +29,7 @@ enum LibraryRow: String, CaseIterable, Identifiable, Sendable {
 /// What a row of the Library shows. The raw value is the stored name; a build that does not know a name lets the
 /// row fall away.
 enum LibraryRowKind: String, Codable, CaseIterable, Sendable {
-    case pick, composers, performers, works, recordings, albums, favourites, added, heard, saved, links
+    case pick, composers, performers, works, recordings, albums, favourites, added, heard, saved, links, iphone
 }
 
 /// The kind of item that a row lists, or the whole library for the rows that mix kinds.
@@ -77,7 +79,7 @@ struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
         searchText = ""
         conditions = []
         switch kind {
-        case .albums, .added: sort = .newest
+        case .albums, .added, .iphone: sort = .newest
         case .heard: sort = .heard
         default: sort = .random
         }

@@ -10,7 +10,10 @@ extension LibraryRowSetup {
 
     func filterSummary(in language: AppLanguage) -> String {
         let locale = Localization.shared.locale(for: language)
-        return conditions.map { $0.map(\.name).formatted(.list(type: .or).locale(locale)) }
-            .reduce("") { $0.isEmpty ? $1 : Localization.shared.string("\($0), \($1)", in: language) }
+        return conditions.map { terms in
+            terms.map { $0.kind == .iphone ? Localization.shared.string("On this iPhone", in: language) : $0.name }
+                .formatted(.list(type: .or).locale(locale))
+        }
+        .reduce("") { $0.isEmpty ? $1 : Localization.shared.string("\($0), \($1)", in: language) }
     }
 }

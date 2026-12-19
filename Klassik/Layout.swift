@@ -263,6 +263,10 @@ enum Layout {
     /// css: filters.css .hsheet .seg button | padding-left
     static let filterKindsInset = Space.m.points
     /// The fade at the trailing edge of a strip that scrolls on.
+    /// css: filters.css .seg .seg-rule | height
+    static let filterLocalRuleHeight: CGFloat = 18
+    /// css: filters.css .seg button.iphone | gap
+    static let filterLocalGap: CGFloat = 4
     /// css: filters.css .scope-strip::after | width
     static let filterKindsFade = Space.l.points
     /// The gap under the field that narrows the terms.

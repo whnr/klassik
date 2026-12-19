@@ -40,6 +40,17 @@
       "form": "tiles",
       "count": 9,
       "links": ["performers", "works", "albums", "genres", "roles", "playlists"]
+    },
+    {
+      "id": "default-iphone",
+      "kind": "iphone",
+      "source": "library",
+      "searchText": "",
+      "conditions": [],
+      "sort": "newest",
+      "form": "covers",
+      "count": 9,
+      "links": []
     }
   ]
 }

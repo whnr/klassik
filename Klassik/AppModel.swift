@@ -215,6 +215,7 @@ final class AppModel {
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.followOnThisIPhone() }
         }
+        library.update(onThisIPhone: onThisIPhone)
     }
 
     /// How long a pull to refresh in Diagnostics waits for the server. The calls go on after it.

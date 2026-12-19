@@ -362,8 +362,12 @@ struct ListPage {
                 count: count.replacing(" ", with: "\u{00A0}") + SectionSentence.list(sectionCounts), kind: kind,
                 sort: sort)
         }
-        if !visit.conditions.isEmpty {
-            sentence = L("\(sentence); filtered by \(Self.conditionsText(visit.conditions))")
+        let others = visit.conditions.filter { $0.terms != [.onThisIPhone] }
+        if !others.isEmpty {
+            sentence = L("\(sentence); filtered by \(Self.conditionsText(others))")
+        }
+        if visit.conditions.contains(where: { $0.terms == [.onThisIPhone] }) {
+            sentence = L("\(sentence); on this iPhone")
         }
     }
 
@@ -373,6 +377,7 @@ struct ListPage {
         conditions.map { condition in
             condition.terms.indices.map { i -> String in
                 let term = condition.terms[i]
+                if term == .onThisIPhone { return L("on this iPhone") }
                 guard i == 0 || condition.terms[i - 1].scope != term.scope else { return term.label }
                 return switch term.scope {
                 case .genres: L("Genre is \(term.name)")
@@ -380,6 +385,7 @@ struct ListPage {
                 case .conductors: L("Conductor is \(term.name)")
                 case .performers: L("Performer is \(term.name)")
                 case .roles: L("Role is \(term.label)")
+                case nil: term.label
                 }
             }.joined { L("\($0) or \($1)") }
         }.joined { L("\($0), and \($1)") }

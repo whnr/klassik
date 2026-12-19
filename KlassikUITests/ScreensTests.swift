@@ -1249,6 +1249,31 @@ final class PlacesScreens: ScreensTestCase {
 
 /// The pages that the lookup fills.
 final class BrowseScreens: ScreensTestCase {
+    @MainActor
+    func testOnThisIPhoneFilter() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let row = reveal(app.buttons["library-iphone"], in: app)
+        XCTAssertTrue(app.staticTexts["library-iphone-hint"].exists)
+        snap(app, "19-local-empty-library")
+        row.tap()
+        XCTAssertTrue(app.staticTexts["list-summary"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.staticTexts["list-summary"].label.contains("; on this iPhone"))
+        snap(app, "19-local-recordings")
+        openPlace(app, "Search")
+        app.buttons["search-filters"].tap()
+        let strip = app.descendants(matching: .any)["filter-scopes"].firstMatch
+        let local = app.buttons["filter-iphone"]
+        for _ in 0..<4 where !local.isHittable { strip.swipeLeft() }
+        XCTAssertTrue(local.isHittable)
+        local.tap()
+        XCTAssertTrue(local.isSelected)
+        XCTAssertTrue(app.buttons.matching(identifier: "filter-or").firstMatch.exists)
+        snap(app, "19-local-chip")
+        local.tap()
+        XCTAssertFalse(local.isSelected)
+        XCTAssertFalse(app.buttons.matching(identifier: "filter-or").firstMatch.exists)
+    }
+
     /// The field at the top finds works, people and albums in sections. Back from a result keeps the search; a tab
     /// opens Search empty.
     @MainActor

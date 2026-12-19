@@ -3201,6 +3201,16 @@
         }
       }
     },
+    "Server not reachable. Changes wait on this iPhone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server nicht erreichbar. Änderungen warten auf diesem iPhone."
+          }
+        }
+      }
+    },
     "Settings": {
       "localizations": {
         "de": {
@@ -6607,6 +6617,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "In Ergebnissen suchen"
+          }
+        }
+      }
+    },
+    "On this iPhone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem iPhone"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this iPhone"
+          }
+        }
+      }
+    },
+    "on this iPhone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auf diesem iPhone"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "on this iPhone"
+          }
+        }
+      }
+    },
+    "%@; on this iPhone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@; auf diesem iPhone"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@; on this iPhone"
+          }
+        }
+      }
+    },
+    "Recordings that you download or play show here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufnahmen, die du lädst oder abspielst, erscheinen hier."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings that you download or play show here."
           }
         }
       }

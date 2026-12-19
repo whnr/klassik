@@ -79,6 +79,7 @@ struct LibraryPage {
         var title: String?
         /// The page behind the title, when the app has one.
         var titlePage: Page?
+        var hint: String?
         var look: Look = .covers
         var isTiles = false
         var cards: [Card] = []
@@ -95,11 +96,13 @@ struct LibraryPage {
     init(
         index: WorkIndex, favourites: Favourites, rows: [LibraryRowSetup], date: Date,
         calendar: Calendar = .current, unbuiltLinks: Bool = false, pickDefaults: UserDefaults? = nil,
-        searchFilters: SearchFilters? = nil, people: BestKnown.People = .init()
+        searchFilters: SearchFilters? = nil, people: BestKnown.People = .init(), onThisIPhone: OnThisIPhone = .nothing
     ) {
         let day = calendar.dateComponents([.year, .month, .day], from: date)
         let dayKey = "\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)"
-        let filters = rows.contains { !$0.conditions.isEmpty } ? searchFilters ?? SearchFilters(index: index) : nil
+        let filters =
+            rows.contains { !$0.conditions.isEmpty }
+            ? searchFilters ?? SearchFilters(index: index, onThisIPhone: onThisIPhone) : nil
         for row in rows {
             let section: Section?
             switch row.kind {
@@ -110,9 +113,10 @@ struct LibraryPage {
                     ? (searchFilters ?? SearchFilters(index: index)).genres(matching: []).count : 0
                 section = Self.linkList(
                     row, index: index, favourites: favourites, genres: genres, includesUnbuilt: unbuiltLinks)
-            case .composers, .performers, .recordings, .albums, .favourites, .added, .heard:
+            case .composers, .performers, .recordings, .albums, .favourites, .added, .heard, .iphone:
                 section = Self.strip(
-                    row, index: index, favourites: favourites, dayKey: dayKey, filters: filters, people: people)
+                    row, index: index, favourites: favourites, dayKey: dayKey, filters: filters, people: people,
+                    onThisIPhone: onThisIPhone)
             case .pick:
                 section = Self.dailyPick(row, index: index, dayKey: dayKey, defaults: pickDefaults)
             // Saved searches wait for their own work and keep their place in the setup. Works stay under their
@@ -120,7 +124,9 @@ struct LibraryPage {
             case .saved, .works:
                 section = nil
             }
-            if let section, !(section.cards.isEmpty && section.links.isEmpty && section.pick == nil) {
+            if let section,
+                !(section.cards.isEmpty && section.links.isEmpty && section.pick == nil && section.hint == nil)
+            {
                 sections.append(section)
             }
         }
@@ -226,9 +232,10 @@ struct LibraryPage {
 
     private static func strip(
         _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, dayKey: String, filters: SearchFilters?,
-        people: BestKnown.People
+        people: BestKnown.People, onThisIPhone: OnThisIPhone
     ) -> Section {
-        let items = filteredItems(row, index: index, favourites: favourites, filters: filters)
+        let items = filteredItems(
+            row, index: index, favourites: favourites, filters: filters, onThisIPhone: onThisIPhone)
         let look: Look =
             switch row.kind {
             case .composers, .performers: .faces
@@ -241,12 +248,16 @@ struct LibraryPage {
         let cards = Array(ordered.prefix(Self.limit(of: row))).map(\.card)
         return Section(
             id: row.id, kindName: row.kind.rawValue, title: title(of: row),
-            titlePage: titlePage(of: row, today: cards.map(\.name)), look: look, isTiles: row.form == .tiles,
+            titlePage: titlePage(of: row, today: cards.map(\.name)),
+            hint: row.kind == .iphone && cards.isEmpty ? L("Recordings that you download or play show here.") : nil,
+            look: look, isTiles: row.form == .tiles,
             cards: cards)
     }
 
     /// The source before conditions or the display limit. The filter picker stays inside this source.
-    private static func sourceItems(_ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites) -> [Item] {
+    private static func sourceItems(
+        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, onThisIPhone: OnThisIPhone
+    ) -> [Item] {
         var items: [Item]
         switch row.kind {
         case .composers:
@@ -259,6 +270,15 @@ struct LibraryPage {
             }
         case .heard:
             items = heardItems(index)
+        case .iphone:
+            let whole = index.albums.filter { $0.recordingIDs.count > 1 && onThisIPhone.isWhole($0) }
+            let grouped = Set(whole.flatMap(\.recordingIDs))
+            items =
+                whole.map(albumItem)
+                + index.composers.flatMap(\.works).flatMap { work in
+                    work.recordings.filter { onThisIPhone.isWhole($0) && !grouped.contains($0.id) }
+                        .map { recordingItem(work: work, recording: $0) }
+                }
         case .albums:
             items = index.albums.map(albumItem)
         case .added:
@@ -272,9 +292,10 @@ struct LibraryPage {
     }
 
     private static func filteredItems(
-        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, filters: SearchFilters?
+        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, filters: SearchFilters?,
+        onThisIPhone: OnThisIPhone
     ) -> [Item] {
-        let items = sourceItems(row, index: index, favourites: favourites)
+        let items = sourceItems(row, index: index, favourites: favourites, onThisIPhone: onThisIPhone)
         guard !row.conditions.isEmpty, let filters else { return items }
         let passing = filters.recordings(matching: row.searchConditions)
         return items.filter { $0.recordings.contains { passing.contains($0) } }
@@ -282,17 +303,22 @@ struct LibraryPage {
 
     /// Counts source items, including those beyond the row's display limit.
     static func matchingCount(
-        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, filters: SearchFilters? = nil
+        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, filters: SearchFilters? = nil,
+        onThisIPhone: OnThisIPhone = .nothing
     ) -> Int {
-        filteredItems(row, index: index, favourites: favourites, filters: filters ?? SearchFilters(index: index)).count
+        filteredItems(
+            row, index: index, favourites: favourites,
+            filters: filters ?? SearchFilters(index: index, onThisIPhone: onThisIPhone), onThisIPhone: onThisIPhone
+        ).count
     }
 
     /// The source items as the rows of the filter sheet, so that its terms count items as `matchingCount` does.
     static func filterPool(
-        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, filters: SearchFilters? = nil
+        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, filters: SearchFilters? = nil,
+        onThisIPhone: OnThisIPhone = .nothing
     ) -> Search.Pool {
         (filters ?? SearchFilters(index: index)).pool(
-            rows: sourceItems(row, index: index, favourites: favourites).map(\.recordings))
+            rows: sourceItems(row, index: index, favourites: favourites, onThisIPhone: onThisIPhone).map(\.recordings))
     }
 
     private static func limit(of row: LibraryRowSetup) -> Int {
@@ -462,7 +488,8 @@ struct LibraryPage {
     private static func titlePage(of row: LibraryRowSetup, today: [String]) -> Page? {
         let people = row.kind == .composers || row.kind == .performers
         let start = ListPageStart(
-            conditions: row.searchConditions, sort: ListPageSort(row.sort),
+            conditions: (row.kind == .iphone ? [.init(terms: [.onThisIPhone])] : []) + row.searchConditions,
+            sort: ListPageSort(row.sort),
             today: people && row.sort == .random ? today : [], form: row.page)
         return switch row.kind {
         case .composers: .composers(start)
@@ -471,7 +498,7 @@ struct LibraryPage {
         // A Newest added row hands no sort, so Albums opens in its standard sort: newest added first.
         case .albums, .added: .albums(start)
         // Recordings has no link tile: only these row titles reach it.
-        case .recordings, .heard: .recordings(start)
+        case .recordings, .heard, .iphone: .recordings(start)
         default: nil
         }
     }

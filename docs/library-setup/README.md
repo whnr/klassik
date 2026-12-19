@@ -20,10 +20,10 @@ JSON, so that an export or the iCloud sync can carry it without code from the ap
 | Field        | Meaning                                                                                        |
 |--------------|------------------------------------------------------------------------------------------------|
 | `id`         | A string, unique in the document. The app writes a UUID, and `default-<kind>` for default rows. |
-| `kind`       | `pick` (Daily pick), `composers`, `performers`, `works`, `recordings`, `albums`, `favourites`, `added` (Recently added), `heard` (Recently heard), `saved` (Saved search) or `links` (Link list). |
+| `kind`       | `pick` (Daily pick), `composers`, `performers`, `works`, `recordings`, `albums`, `favourites`, `added` (Recently added), `heard` (Recently heard), `saved` (Saved search) `links` (Link list), or `iphone` (On this iPhone). |
 | `source`     | What the row lists: `library`, `composers`, `performers`, `works`, `recordings` or `albums`. The five kinds that list one thing name it. The other kinds use `library`. |
 | `searchText` | The search text of a saved search row, or of the saved search that a Daily pick draws from.      |
-| `conditions` | The filter. Terms of one condition join with "or"; conditions join with "and". A term is `{"kind": "genre" or "composer" or "conductor" or "performer" or "role", "name": "..."}`. A role term names a subRole as tagged, or `conductor`, `lyricist` or `arranger`. The app writes no role term into a row yet. |
+| `conditions` | The filter. Terms of one condition join with "or"; conditions join with "and". A term is `{"kind": "genre" or "composer" or "conductor" or "performer" or "role" or "iphone", "name": "..."}`. A role term names a subRole as tagged, or `conductor`, `lyricist` or `arranger`. The app writes no role term into a row yet. |
 | `sort`       | `random`, `best` (Best known), `newest`, `heard` or `az`.                                       |
 | `form`       | `faces`, `covers` or `tiles`.                                                                   |
 | `count`      | Items shown: 6, 9 or 12 for a strip, 3, 6 or 9 for tiles.                                        |

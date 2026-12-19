@@ -102,7 +102,10 @@ struct LibraryPageTests {
         let index = Self.index
         let favourites = LibraryPage.Favourites(composers: [index.composers[0]])
         let page = Self.page(favourites: favourites)
-        #expect(page.sections.map(\.title) == [nil, L("Composers"), L("Favourites"), nil, L("Recently added")])
+        #expect(
+            page.sections.map(\.title) == [
+                nil, L("Composers"), L("Favourites"), nil, L("Recently added"), L("On this iPhone"),
+            ])
         #expect(page.sections.first?.pick != nil)
     }
 
@@ -111,9 +114,9 @@ struct LibraryPageTests {
         #expect(!page.sections.contains { $0.title == L("Favourites") })
         let bare = Self.page(index: WorkIndex(songs: [Self.song("x")]))
         // No track has a date, so Recently added has nothing; the link list still has Albums.
-        #expect(bare.sections.map(\.title) == [nil, L("Composers"), nil])
-        // Only the link list stays: it is not empty while it has tiles.
-        #expect(Self.page(index: WorkIndex()).sections.map(\.title) == [nil])
+        #expect(bare.sections.map(\.title) == [nil, L("Composers"), nil, L("On this iPhone")])
+        // The link list has tiles, and the empty local music row supplies its hint.
+        #expect(Self.page(index: WorkIndex()).sections.map(\.title) == [nil, L("On this iPhone")])
     }
 
     @Test func composerCardsShowWorkCountAndTheNineLimit() throws {
@@ -388,13 +391,13 @@ struct LibraryPageTests {
         #expect(!cards.contains { if case .album = $0.page { true } else { false } })
     }
 
-    @Test func recentlyHeardFollowsTheCountAndIsDefaultAndLast() throws {
+    @Test func recentlyHeardFollowsTheCountAndPrecedesLocalMusic() throws {
         let page = Self.page(rows: [row(.heard) { $0.count = 6 }], index: Self.heardIndex(Array(1...9)))
         #expect(try #require(page.sections.first?.cards).count == 6)
-        #expect(LibraryRows.standard.last?.kind == .heard)
+        #expect(LibraryRows.standard.dropLast().last?.kind == .heard)
         let index = Self.heardIndex([2])
         let all = Self.page(rows: LibraryRows.standard, index: index)
-        #expect(all.sections.last?.title == L("Recently heard"))
+        #expect(all.sections.dropLast().last?.title == L("Recently heard"))
     }
 
     @Test func titleIsOneWholeStringPerKindAndSort() {

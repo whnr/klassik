@@ -32,7 +32,8 @@
             "added",
             "heard",
             "saved",
-            "links"
+            "links",
+            "iphone"
           ]
         },
         "source": { "enum": ["library", "composers", "performers", "works", "recordings", "albums"] },
@@ -57,7 +58,7 @@
       "additionalProperties": false,
       "required": ["kind", "name"],
       "properties": {
-        "kind": { "enum": ["genre", "composer", "conductor", "performer", "role"] },
+        "kind": { "enum": ["genre", "composer", "conductor", "performer", "role", "iphone"] },
         "name": { "type": "string", "minLength": 1 }
       }
     }

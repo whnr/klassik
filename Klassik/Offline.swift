@@ -73,9 +73,17 @@ struct OnThisIPhone: Equatable, Sendable {
 
     /// Each track of an album belongs to one index recording, by work and server album, as `recordingIDs` says.
     func hasAny(_ album: WorkIndex.Album) -> Bool {
-        Dictionary(grouping: album.tracks) { "\(WorkIndex.workKey($0))|\($0.albumKey)" }.values.contains {
-            Self.isWhole($0, in: tracks)
-        }
+        Self.recordings(in: album.tracks).contains { Self.isWhole($0, in: tracks) }
+    }
+
+    /// The IDs of the tracks whose recording is not whole. A whole album holds the tracks of several recordings.
+    func missingTracks(of recording: WorkIndex.Recording) -> Set<String> {
+        let parts = recording.isAlbum ? Self.recordings(in: recording.songs) : [recording.songs]
+        return Set(parts.filter { !Self.isWhole($0, in: tracks) }.joined().map(\.id))
+    }
+
+    private static func recordings(in songs: [Song]) -> [[Song]] {
+        Array(Dictionary(grouping: songs) { "\(WorkIndex.workKey($0))|\($0.albumKey)" }.values)
     }
 
     func hasAny(person name: String) -> Bool { people.contains(name) }

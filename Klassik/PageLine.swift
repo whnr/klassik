@@ -83,7 +83,8 @@ struct PageLine: Identifiable, Equatable {
     }
 
     /// VoiceOver reads what the form shows. A grid face shows only the name; a grid cover also shows its facts.
-    func spokenValue(in form: ListPageForm) -> String {
+    /// A dimmed line says last that nothing of it is on this iPhone.
+    func spokenValue(in form: ListPageForm, isDimmed: Bool = false) -> String {
         // values.js reads a value line as its name and the count with its unit.
         if isValue { return count?.spoken ?? "" }
         let state = isFavourite ? L("Favourite") : L("Not a favourite")
@@ -94,7 +95,7 @@ struct PageLine: Identifiable, Equatable {
         case (.compact, _): shown = count?.spoken ?? ""
         default: shown = [factsText, note ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
         }
-        return [state, shown].filter { !$0.isEmpty }.joined(separator: ", ")
+        return [state, shown, isDimmed ? RowDimming.spoken : ""].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     static func composer(_ composer: WorkIndex.Composer, listener: ListPage.Listener = .init()) -> PageLine {

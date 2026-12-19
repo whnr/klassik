@@ -2194,6 +2194,80 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "11b-pending-after-pull")
     }
 
+    /// Offline, with only the Mendelssohn concerto on this iPhone, every other row dims and says why.
+    @MainActor
+    func testOfflineRowsDim() throws {
+        let app = try launchAndConnect()
+        openRecording(app)
+        pageMenuItem(app, "Download").tap()
+        let downloaded = eventually(timeout: 30) {
+            let remove = pageMenuItem(app, "Remove Download")
+            if remove.exists { return true }
+            closeMenu(app)
+            return false
+        }
+        XCTAssertTrue(downloaded, "The download did not finish")
+        closeMenu(app)
+
+        // The defaults read the arguments, so Stay Offline holds for this launch only.
+        app.terminate()
+        app.launchArguments = ["-\(Self.staysOfflineKey)", "YES"]
+        app.launch()
+        let missing = NSPredicate(format: "label CONTAINS %@", "Not on this iPhone")
+        let cards = app.descendants(matching: .any).matching(identifier: "library-card")
+        XCTAssertTrue(cards.matching(missing).firstMatch.waitUntilExists(timeout: 30), "No card says why it is dim")
+        snap(app, "43a-offline-library")
+
+        reveal(app.buttons["library-composers"], in: app).tap()
+        let local = composer(app, "Felix Mendelssohn")
+        XCTAssertTrue(local.waitUntilExists(timeout: 10))
+        XCTAssertTrue(
+            eventually(timeout: 10) { !(local.value as? String ?? "").contains("Not on this iPhone") },
+            "The composer of the download is dim")
+        let beethoven = composer(app, "Ludwig van Beethoven")
+        XCTAssertTrue((beethoven.value as? String ?? "").hasSuffix("Not on this iPhone"))
+        snap(app, "43b-offline-composers")
+
+        composer(app, "Frédéric Chopin").tap()
+        let set = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Nocturnes, Op. 9'")).firstMatch
+        XCTAssertTrue(set.waitUntilExists(timeout: 10))
+        XCTAssertTrue(set.label.hasSuffix("Not on this iPhone"), set.label)
+        snap(app, "43c-offline-set")
+        back(app)
+
+        beethoven.tap()
+        let work = app.buttons.matching(identifier: "work").firstMatch
+        XCTAssertTrue(work.waitUntilExists(timeout: 10))
+        XCTAssertTrue(work.label.hasSuffix("Not on this iPhone"), work.label)
+        // A dimmed row stays tappable.
+        work.tap()
+        let recording = app.buttons.matching(identifier: "recording").firstMatch
+        XCTAssertTrue(recording.waitUntilExists(timeout: 10))
+        XCTAssertTrue(recording.label.hasSuffix("Not on this iPhone"), recording.label)
+        snap(app, "43d-offline-work")
+        recording.tap()
+        let movement = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH 'Andante con moto' AND label ENDSWITH 'Not on this iPhone'")
+        ).firstMatch
+        XCTAssertTrue(reveal(movement, in: app).exists, "The movement does not say why it is dim")
+        snap(app, "43e-offline-movements")
+        back(app, times: 4)
+
+        reveal(app.buttons["library-performers"], in: app).tap()
+        let performer = app.buttons.matching(
+            NSPredicate(format: "identifier == 'performer' AND label BEGINSWITH 'Pia Nissimo'")
+        ).firstMatch
+        XCTAssertTrue(performer.waitUntilExists(timeout: 10))
+        XCTAssertTrue((performer.value as? String ?? "").hasSuffix("Not on this iPhone"))
+        performer.tap()
+        let album = app.buttons.matching(identifier: "performer-album").firstMatch
+        XCTAssertTrue(reveal(album, in: app).label.hasSuffix("Not on this iPhone"), album.label)
+        snap(app, "43f-offline-performer")
+    }
+
+    /// The key of `AppModel.staysOfflineKey`, which the walk cannot import.
+    private static let staysOfflineKey = "offline.stay"
+
     /// The Fifth has two recordings in the fixture, so a hairline lies between their rows.
     @MainActor
     func testRecordingHairline() throws {

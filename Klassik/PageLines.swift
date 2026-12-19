@@ -13,6 +13,7 @@ struct PageLines<Row: ViewModifier>: View {
     /// menu of its own.
     var menu: (@MainActor (PageLine) -> LinkMenu?)?
     let row: (PageLine) -> Row
+    @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var textSize
     /// The width of a grid row. Every row shares it, so a row that scrolls in draws its words at once.
     @State private var gridWidth: CGFloat?
@@ -185,14 +186,15 @@ struct PageLines<Row: ViewModifier>: View {
         _ line: PageLine, menu: LinkMenu? = nil, @ViewBuilder label: () -> Label
     ) -> some View {
         if let page = line.destination.page {
+            let isDimmed = model.rowDimming.dims(page)
             PersonPageLink(
                 page: page, disclosure: false,
                 accessibility: .init(
-                    label: line.name, value: line.spokenValue(in: form),
+                    label: line.name, value: line.spokenValue(in: form, isDimmed: isDimmed),
                     identifier: identifier?(line) ?? line.destination.identifier),
                 menu: menu
             ) {
-                label().foregroundStyle(Palette.textPrimary)
+                label().foregroundStyle(Palette.textPrimary).rowInkDimmed(isDimmed)
             }
         } else {
             Button {

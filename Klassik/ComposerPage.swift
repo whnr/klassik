@@ -147,6 +147,7 @@ struct ComposerPage: View {
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
                     .accessibilityHidden(true)
             }
+            .rowDimmed(model.rowDimming.dims(works))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

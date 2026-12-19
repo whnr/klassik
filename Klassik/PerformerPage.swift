@@ -137,6 +137,7 @@ private struct AlbumCover: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .rowDimmed(model.rowDimming.dims(.album(album.id)))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

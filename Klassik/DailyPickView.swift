@@ -12,9 +12,11 @@ struct DailyPickView: View {
 
     var body: some View {
         let cover = Layout.dailyPickCover
+        let isDimmed = model.rowDimming.dims(pick.page)
         ZStack(alignment: .topTrailing) {
             PickSentence(
-                pieces: pick.sentence, cover: CGSize(width: cover + Layout.dailyPickGap, height: cover), open: open
+                pieces: pick.sentence, cover: CGSize(width: cover + Layout.dailyPickGap, height: cover),
+                dimsTitle: isDimmed, open: open
             )
             .accessibilityIdentifier("library-pick-text")
             Button {
@@ -23,9 +25,11 @@ struct DailyPickView: View {
                 CoverImage(song: pick.cover, points: cover)
                     .clipShape(RoundedRectangle(cornerRadius: Layout.albumCorner))
                     .frame(width: cover, height: cover)
+                    .rowInkDimmed(isDimmed)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(pick.title)
+            .accessibilityValue(isDimmed ? RowDimming.spoken : "")
             .accessibilityIdentifier("library-pick-cover")
         }
         .padding(.top, Layout.dailyPickTop)
@@ -53,6 +57,8 @@ private struct PickSentence: UIViewRepresentable {
     let pieces: [LibraryPage.Piece]
     /// The box that the cover and its gap take.
     let cover: CGSize
+    /// Offline, the picked music is not on this iPhone. The links of the people stay as they are.
+    let dimsTitle: Bool
     let open: (Page) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorSchemeContrast) private var contrast
@@ -70,12 +76,16 @@ private struct PickSentence: UIViewRepresentable {
             if case .name(_, let page) = piece { page } else { nil }
         }
         context.coordinator.open = open
-        view.linkTextAttributes = LinkStyle.attributes(tint: PickTextView.tint, contrast: contrast)
-        view.apply(pieces, cover: cover, typeSize: typeSize)
+        var linkStyle = LinkStyle.attributes(tint: PickTextView.tint, contrast: contrast)
+        // The link style of the view wins over the text, so the text colours the links while one of them is dimmed.
+        if dimsTitle { linkStyle[.foregroundColor] = nil }
+        view.linkTextAttributes = linkStyle
+        view.accessibilityHint = dimsTitle ? RowDimming.spoken : nil
+        view.apply(pieces, cover: cover, typeSize: typeSize, dimsTitle: dimsTitle)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: PickTextView, context: Context) -> CGSize? {
-        view.apply(pieces, cover: cover, typeSize: typeSize)
+        view.apply(pieces, cover: cover, typeSize: typeSize, dimsTitle: dimsTitle)
         let width = proposal.width ?? view.bounds.width
         return CGSize(width: width, height: view.height(fitting: width))
     }
@@ -102,7 +112,7 @@ final class PickTextView: UITextView {
     /// The layout manager holds its delegate weakly.
     private let breaks = SoftHyphenBreaks()
     private var cover = CGSize.zero
-    private var applied: (pieces: [LibraryPage.Piece], typeSize: DynamicTypeSize)?
+    private var applied: (pieces: [LibraryPage.Piece], typeSize: DynamicTypeSize, dimsTitle: Bool)?
 
     init() {
         let storage = NSTextStorage()
@@ -126,11 +136,12 @@ final class PickTextView: UITextView {
 
     static var tint: UIColor { UIColor(named: Palette.tint.rawValue) ?? .tintColor }
 
-    func apply(_ pieces: [LibraryPage.Piece], cover: CGSize, typeSize: DynamicTypeSize) {
+    func apply(_ pieces: [LibraryPage.Piece], cover: CGSize, typeSize: DynamicTypeSize, dimsTitle: Bool = false) {
         self.cover = cover
-        guard applied?.pieces != pieces || applied?.typeSize != typeSize else { return }
-        applied = (pieces, typeSize)
-        attributedText = Self.text(pieces)
+        guard applied?.pieces != pieces || applied?.typeSize != typeSize || applied?.dimsTitle != dimsTitle
+        else { return }
+        applied = (pieces, typeSize, dimsTitle)
+        attributedText = Self.text(pieces, dimsTitle: dimsTitle)
         setNeedsLayout()
     }
 
@@ -151,7 +162,7 @@ final class PickTextView: UITextView {
         box.exclusionPaths = [UIBezierPath(rect: hole)]
     }
 
-    private static func text(_ pieces: [LibraryPage.Piece]) -> NSAttributedString {
+    private static func text(_ pieces: [LibraryPage.Piece], dimsTitle: Bool) -> NSAttributedString {
         let style = Layout.dailyPickText
         let size = UIFontMetrics(forTextStyle: .title2).scaledValue(for: style.size)
         let regular = UIFont.systemFont(ofSize: size)
@@ -175,7 +186,9 @@ final class PickTextView: UITextView {
             ]
             if case .name = piece {
                 if index == title { attributes[.font] = italic ?? regular }
-                // The text view draws every link in its link style.
+                // The text view draws every link in its link style, which leaves the colour to the text while the
+                // title is dimmed.
+                attributes[.foregroundColor] = dimsTitle && index == title ? Palette.textTertiary.uiColor : tint
                 attributes[.link] = URL(string: "klassik-pick://\(position)")
                 position += 1
             }

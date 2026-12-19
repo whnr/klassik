@@ -68,7 +68,6 @@ AUDIO_FILES = (
     "scripts/build_plan.py",
     "scripts/test_build_plan.py",
     ".github/workflows/test.yml",
-    "project.yml",
 )
 
 

@@ -107,7 +107,7 @@ class AudioPlanTests(unittest.TestCase):
     def test_unrelated_app_and_docs_changes_skip_measurements(self):
         from unittest.mock import patch
 
-        for path in ["Klassik/LibraryView.swift", "README.md", "KlassikTests/LibraryTests.swift"]:
+        for path in ["Klassik/LibraryView.swift", "README.md", "KlassikTests/LibraryTests.swift", "project.yml"]:
             with patch.object(build_plan.gate, "git", return_value=path):
                 self.assertEqual(build_plan.audio_plan("base", "head"), "0", path)
 

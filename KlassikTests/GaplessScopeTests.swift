@@ -211,10 +211,12 @@ final class GaplessScopeTests: XCTestCase {
             XCTAssertEqual(measuredJoin, 0, "The fixed join bound is zero missing or extra frames")
             XCTAssertEqual(silence, 0, "The fixed silence bound is zero frames")
         }
-        if ["mp3-bare", "aac", "aac-smpb"].contains(name) {
+        if ["mp3-bare", "aac"].contains(name) {
+            XCTAssertLessThanOrEqual(abs(measuredJoin), name == "aac" ? 1 : 2159)
+            XCTAssertLessThanOrEqual(silence, name == "aac" ? 0 : 1199)
             let options = XCTExpectedFailure.Options()
-            options.isStrict = false
-            XCTExpectFailure("Known gap under measurement; engine fixes require a separate bead", options: options) {
+            options.isStrict = true
+            XCTExpectFailure("Known measured gap; engine fixes require a separate bead", options: options) {
                 checkJoin()
             }
         } else {
@@ -251,7 +253,8 @@ final class GaplessScopeTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["KLASSIK_GAPLESS_SCOPE"] == "1" else {
             throw XCTSkip("The audio path filter enables format measurements")
         }
-        let join = Self.lengths[0]
+        // A nonzero source boundary keeps the injected silence separate from a natural zero crossing.
+        let join = Self.lengths[0] + 31
         for error in [-83, 0, 137] {
             let prefix = Array(Self.reference[..<(join + min(0, error))])
             let padding = Array(repeating: Float(0), count: max(0, error))

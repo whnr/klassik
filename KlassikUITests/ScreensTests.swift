@@ -19,7 +19,7 @@ final class PlacesScreens: ScreensTestCase {
         openPlace(app, "Library")
         XCTAssertTrue(app.links["Go Online"].waitUntilExists(timeout: 10))
         XCTAssertTrue(
-            app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Offline, as you chose.")).firstMatch
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Offline, as you chose.")).firstMatch
                 .exists)
         snap(app, "01v-library-stay-offline")
         openPlace(app, "Search")

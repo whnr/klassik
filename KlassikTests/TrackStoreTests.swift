@@ -39,6 +39,23 @@ struct TrackStoreTests {
 
     func song(_ id: String) -> Song { Song(id: id, title: "Track \(id)", suffix: "mp3") }
 
+    @Test func anOfflineDownloadWaitsWithoutContactingTheServer() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let requests = Requests()
+        let store = try makeStore(requests)
+        let recording = recording("offline", ["a"])
+        store.networkAllowed = false
+        store.download(recording, title: "Offline", client: client)
+        await settle(store)
+        #expect(requests.ids.isEmpty)
+        #expect(!store.isOffline(recording))
+        store.networkAllowed = true
+        store.resumeDownloads(client: client)
+        await settle(store)
+        #expect(requests.ids == ["a"])
+        #expect(store.isOffline(recording))
+    }
+
     func recording(_ id: String, _ songIDs: [String]) -> WorkIndex.Recording {
         WorkIndex.Recording(id: id, album: "Album", songs: songIDs.map(song))
     }

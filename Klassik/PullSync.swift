@@ -47,7 +47,10 @@ final class PullSync {
 
     /// Runs the sync for a pull and returns when the library is saved, as the system control closes then. The
     /// background work continues after the line closes.
-    func pull(library: Library, sync: @MainActor () async -> Void, background: @MainActor () async -> Bool) async {
+    func pull(
+        library: Library, sync: @MainActor () async -> Void, background: @MainActor () async -> Bool,
+        offline: @MainActor () -> Bool = { false }
+    ) async {
         closing?.cancel()
         generation += 1
         let current = generation
@@ -70,6 +73,10 @@ final class PullSync {
             guard !Task.isCancelled, generation == current else { return }
         }
         if let error = library.syncFailure {
+            guard !offline() else {
+                phase = .idle
+                return
+            }
             phase = .failed(error)
             announce(Self.lines(phase, step: nil, received: 0).joined(separator: " "))
             return
@@ -79,6 +86,12 @@ final class PullSync {
         phase = .done(background: isRunning)
         announce(Self.lines(phase, step: nil, received: 0).joined(separator: " "))
         closing = Task { await close() }
+    }
+
+    func reset() {
+        closing?.cancel()
+        generation += 1
+        phase = .idle
     }
 
     private func close() async {

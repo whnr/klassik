@@ -744,6 +744,16 @@ enum Layout {
 
     // MARK: Text
 
+    /// css: specimen.js "offline-line t-footnote secondary" | class
+    static let offlineLine = TypeStyle.footnote
+    /// css: specimen.css .offline-line | gap
+    static let offlineGap = Space.s.points
+    /// css: specimen.css .offline-line | margin-bottom
+    static let offlineBottom = Space.m.points
+    /// The icon follows the footnote size.
+    /// css: specimen.css .offline-icon | width | 1.2em
+    static let offlineIconEm: CGFloat = 1.2
+
     /// The page title and the name on a person page.
     /// css: specimen.css h1[class] | font
     static let pageTitle = TypeStyle.pageTitle

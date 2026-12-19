@@ -1,7 +1,7 @@
 {
-  "sha": "c6d2d9721c788959e112a19b5cfad40ebec66574",
+  "sha": "9c6e3c2a63df664418780621fac10f7ea193af80",
   "branch": "codex-sz-rs30.1.43-scope",
   "path": "codex-sz-rs30.1.43-scope",
-  "subject": "[sz-rs30.1.43] Skip nightly format repetitions",
-  "ts": 1797721041
+  "subject": "[sz-rs30.1.43] Report only measured frame counts",
+  "ts": 1797721249
 }

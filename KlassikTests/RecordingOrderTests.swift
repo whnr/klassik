@@ -419,7 +419,7 @@ struct RecordingOrderTests {
         #expect(order.rows(of: work).map(\.recording.album) == ["b", "a"])
         #expect(order.error == nil)
         #expect(order.serverTrouble == .unreachable)
-        #expect(order.serverTrouble?.status == "Server not reachable. Changes wait on this iPhone.")
+        #expect(order.serverTrouble?.status == nil)
         await order.toggle(album: "a")
         #expect(order.isFavourite(album: "a"))
         await order.refresh()

@@ -4124,9 +4124,12 @@ final class PlaybackScreens: ScreensTestCase {
         wait(for: [notice], timeout: 2)
         openSettings(app)
         reveal(app.buttons["server-connection"], in: app).tap()
-        let status = app.staticTexts["server-status"]
+        let status = app.staticTexts["server-unreachable"]
         XCTAssertTrue(status.waitUntilExists(timeout: 10), "No server status on Server Connection")
-        XCTAssertEqual(status.label, "Server not reachable. Changes wait on this iPhone.")
+        XCTAssertEqual(
+            status.label,
+            "Klassik keeps playing from the library on this iPhone. Changes wait until the server answers.")
+        XCTAssertFalse(app.staticTexts["server-status"].exists, "A second line says that the changes wait")
         snap(app, "05e-offline-server-status")
     }
 

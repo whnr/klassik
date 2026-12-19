@@ -431,6 +431,11 @@ final class AppModel {
                 try await client.probe()
                 serverReached = true
                 lastCheck = .now
+                // The line goes with this answer, so what waited for it goes to the server now.
+                if !staysOffline {
+                    synchronizeAfterReconnect()
+                    tracks.resumeDownloads(client: client)
+                }
             } catch {
                 serverReached = false
                 record(error)

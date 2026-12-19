@@ -33,17 +33,18 @@ struct ServerConnectionView: View {
                 VStack(alignment: .leading) {
                     if model.staysOffline {
                         Text("Klassik does not contact the server. Changes wait on this iPhone.")
-                    } else if model.serverReached == false {
+                    } else if model.serverReached == false || model.serverTrouble == .unreachable {
                         Text(
                             "Klassik keeps playing from the library on this iPhone. Changes wait until the server answers."
                         )
+                        .accessibilityIdentifier("server-unreachable")
                     }
                     if !model.staysOffline, let error = library.syncError {
                         Text(verbatim: error)
                             .accessibilityIdentifier("library-synced")
                     }
-                    if !model.staysOffline, let trouble = model.serverTrouble {
-                        Text(trouble.status)
+                    if !model.staysOffline, let status = model.serverTrouble?.status {
+                        Text(status)
                             .accessibilityIdentifier("server-status")
                     }
                 }

@@ -108,6 +108,7 @@ jobs:
 
       - id: audio
         name: Filter gapless format measurements by audio paths
+        if: github.event_name != 'schedule'
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |

@@ -313,8 +313,3 @@ private final class PullServerProtocol: URLProtocol {
     }
     override func stopLoading() {}
 }
-
-#if !canImport(FoundationNetworking)
-    extension RefusingProtocol: @unchecked Sendable {}
-    extension PullServerProtocol: @unchecked Sendable {}
-#endif

@@ -156,7 +156,7 @@ extension LibraryRowSetup {
             break
         }
         var parts: [String] = []
-        if kind == .added || kind == .heard { parts.append(sourceOptions[0].title) }
+        if [.added, .heard, .iphone].contains(kind) { parts.append(sourceOptions[0].title) }
         if kind != .saved, conditions.flatMap({ $0 }).count > 1 { parts.append(filterSummary) }
         if !LibraryTitles.namesSort(of: self) {
             parts.append(parts.isEmpty ? Self.sortLabel(sort) : LibraryTitles.sortWord(sort))

@@ -65,7 +65,7 @@ struct OnThisIPhone: Equatable, Sendable {
                 for work in composer.works {
                     for recording in work.recordings where Self.isWhole(recording.songs, in: tracks) {
                         people.insert(composer.name)
-                        people.formUnion(recording.performerNames)
+                        people.formUnion(recording.listedPerformers)
                     }
                 }
             }

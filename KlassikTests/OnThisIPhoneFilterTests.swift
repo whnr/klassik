@@ -47,6 +47,7 @@ struct OnThisIPhoneFilterTests {
 
     @Test func libraryGroupsWholeAlbumsAndExcludesPartialRecordings() throws {
         var songs = SearchFiltersTests.songs
+        songs[1].track = 2
         var secondMovement = songs[3]
         secondMovement.id = "c1-second"
         secondMovement.track = 2

@@ -121,6 +121,20 @@ struct OnThisIPhoneTests {
         #expect(!here.hasAny(person: "Johann Sebastian Bach"))
     }
 
+    @Test(arguments: ["lyricist", "arranger"])
+    func aListedPerformerHasSomethingOnlyWithAWholeRecording(role: String) {
+        let index = WorkIndex(songs: [
+            WorkIndexTests.song(
+                "v1", album: "Songs", track: 1, work: "Op. 98", performers: [(role, "A contributor")]),
+            WorkIndexTests.song(
+                "v2", album: "Songs", track: 2, work: "Op. 98", performers: [(role, "A contributor")]),
+        ])
+        let partial = OnThisIPhone(index: index, tracks: ["v1"])
+        #expect(!partial.hasAny(person: "A contributor"))
+        let whole = OnThisIPhone(index: index, tracks: ["v1", "v2"])
+        #expect(whole.hasAny(person: "A contributor"))
+    }
+
     /// An album with one whole work of several has something to play, but is not whole.
     @Test func anAlbumHasSomethingWhenOneOfItsRecordingsIsWhole() throws {
         let some = OnThisIPhone(index: Self.index, tracks: ["k3"])

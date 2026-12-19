@@ -47,6 +47,7 @@ final class AppModel {
             if staysOffline {
                 reconnectSync?.cancel()
             } else if oldValue {
+                synchronizeAfterReconnect()
                 Task { await self.start() }
             }
         }

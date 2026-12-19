@@ -1,7 +1,7 @@
 {
-  "sha": "f627734b87f728cf2b25bb4f89ce5393fc1a6aaa",
+  "sha": "5aee33d375d2223167b0325b4d1e42a58d52dfc7",
   "branch": "codex-sz-rs30.1.171.5",
   "path": "codex-sz-rs30.1.171.5",
-  "subject": "[sz-rs30.1.171.5] Merge the offline cause",
-  "ts": 1797684225
+  "subject": "[sz-rs30.1.171.5] Name the source of the local row",
+  "ts": 1797693875
 }

@@ -103,8 +103,8 @@
   padding-left: max(0px, calc(var(--size-hitTarget) - var(--pad-left)));
 }
 
-/* Compact list: the name and the count, without picture or facts. When both do not fit, the count wraps under the
-   name and stays at the trailing edge. */
+/* Compact list: the count and caret centre vertically beside a wrapped name.
+   A count too wide for its column wraps under the name at the trailing edge. */
 .list-page .row.compact .main {
   align-items: baseline;
   column-gap: var(--space-m);
@@ -116,6 +116,12 @@
 }
 .list-page .row.compact .count {
   margin-left: auto;
+}
+.list-page .row.compact:not(.value) .main {
+  align-items: center;
+}
+.list-page .row.compact:not(.value) .count {
+  margin-top: 0;
 }
 
 /* Columns follow the text size category, not the width. Faces: three across up to xxxLarge, two at AX1 and AX2,

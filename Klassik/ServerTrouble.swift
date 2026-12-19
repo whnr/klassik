@@ -4,8 +4,7 @@ import Foundation
     import FoundationNetworking
 #endif
 
-/// Why changes of the listener wait on the device. Each kind of change keeps its own, and the Library shows one quiet
-/// line for all of them.
+/// Why changes of the listener wait on the device. Each kind of change keeps its own.
 enum ServerTrouble: Equatable, Sendable {
     /// No answer: no connection, or the server is down.
     case unreachable
@@ -32,10 +31,10 @@ enum ServerTrouble: Equatable, Sendable {
         return troubles.contains(.refused) ? .refused : nil
     }
 
-    /// The one quiet status line.
-    var status: String {
+    /// The quiet status of Server Connection. Without an answer it is nil: the offline line names that cause (ADR 0061).
+    var status: String? {
         switch self {
-        case .unreachable: L("Server not reachable. Changes wait on this iPhone.")
+        case .unreachable: nil
         case .refused: L("The server did not take some changes. They wait on this iPhone.")
         }
     }

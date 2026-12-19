@@ -279,6 +279,11 @@ struct CoverQueue: Equatable {
 /// Pages read the links at once and ask for the covers that they miss.
 @MainActor @Observable
 final class AlbumCovers {
+    var networkAllowed = true {
+        didSet {
+            if networkAllowed { keepAll() } else { stop() }
+        }
+    }
     typealias Fetch = @MainActor (URLRequest) async throws -> (Data, URLResponse)
 
     private(set) var links = CoverLinks()
@@ -478,7 +483,7 @@ final class AlbumCovers {
     // MARK: Work
 
     private func run() {
-        guard worker == nil, !queue.isEmpty else { return }
+        guard networkAllowed, worker == nil, !queue.isEmpty else { return }
         let id = UUID()
         workerID = id
         worker = Task { [weak self] in
@@ -528,7 +533,7 @@ final class AlbumCovers {
     }
 
     private func download(_ job: CoverJob, reason: CoverQueue.Reason) async -> Outcome {
-        guard let credentials else { return .stopped }
+        guard networkAllowed, let credentials else { return .stopped }
         let client = SubsonicClient(credentials: credentials)
         var request = URLRequest(url: client.coverArtURL(id: job.source, size: CoverArt.storedPixels))
         request.allowsConstrainedNetworkAccess = reason == .playback

@@ -3201,16 +3201,6 @@
         }
       }
     },
-    "Server not reachable. Changes wait on this iPhone.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server nicht erreichbar. Änderungen warten auf diesem iPhone."
-          }
-        }
-      }
-    },
     "Settings": {
       "localizations": {
         "de": {
@@ -6617,6 +6607,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "In Ergebnissen suchen"
+          }
+        }
+      }
+    },
+    "Go Online": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online gehen"
+          }
+        }
+      }
+    },
+    "Klassik does not contact the server. Changes wait on this iPhone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik kontaktiert den Server nicht. Änderungen warten auf diesem iPhone."
+          }
+        }
+      }
+    },
+    "Offline": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline"
+          }
+        }
+      }
+    },
+    "Offline, as you chose.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline, wie gewählt."
+          }
+        }
+      }
+    },
+    "Stay Offline": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline bleiben"
+          }
+        }
+      }
+    },
+    "The server does not answer.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server antwortet nicht."
+          }
+        }
+      }
+    },
+    "This iPhone has no network.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses iPhone hat kein Netz."
           }
         }
       }

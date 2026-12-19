@@ -30,6 +30,19 @@ enum OfflineState: Equatable, Sendable {
     }
 
     var isOffline: Bool { self != .online }
+
+    var line: String? {
+        switch self {
+        case .online: nil
+        case .offline(.noNetwork): L("This iPhone has no network.")
+        case .offline(.serverDoesNotAnswer): L("The server does not answer.")
+        case .offline(.chosen): L("Offline, as you chose.")
+        }
+    }
+
+    var action: String {
+        self == .offline(.chosen) ? L("Go Online") : L("Stay Offline")
+    }
 }
 
 /// What of the library is on this iPhone: every track complete as a download or in the music cache (ADR 0061).

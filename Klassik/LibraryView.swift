@@ -288,6 +288,7 @@ private struct LibrarySectionView: View {
 
 /// A card: a face or a cover, the full name in up to three lines, then its fact.
 private struct LibraryCardView: View {
+    @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
     let card: LibraryPage.Card
     let look: LibraryPage.Look
@@ -321,6 +322,7 @@ private struct LibraryCardView: View {
     }
 
     var body: some View {
+        let content = self.content(isDimmed: model.rowDimming.dims(card.page))
         switch card.page {
         case .composer, .performer:
             PersonPageLink(page: card.page, disclosure: false) { content }
@@ -336,7 +338,7 @@ private struct LibraryCardView: View {
         }
     }
 
-    private var content: some View {
+    private func content(isDimmed: Bool) -> some View {
         VStack(alignment: isFace && look == .faces ? .center : .leading, spacing: 0) {
             picture
                 .aspectRatio(1, contentMode: .fit)
@@ -359,6 +361,7 @@ private struct LibraryCardView: View {
         } action: {
             tileWidth = $0
         }
+        .rowDimmed(isDimmed)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("library-card")
     }
@@ -430,6 +433,7 @@ struct FaceImage: View {
                 }
             }
             .clipShape(Circle())
+            .rowPicture()
             .accessibilityHidden(true)
             .task(id: portrait.map { "\(PortraitLoader.smallRevision($0)) \($0.url.absoluteString)" }) {
                 guard let portrait, let found = await PortraitLoader.small(portrait), !Task.isCancelled else { return }

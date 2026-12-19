@@ -316,6 +316,7 @@ struct WorkRow: View {
                         .typeStyle(.footnote)
                         .foregroundStyle(Palette.textSecondary)
                 }
+                .rowDimmed(model.rowDimming.dims(.album(album.id)))
             }
             .itemActions(album.item, downloads: true, favouriteAlbum: true)
             .accessibilityIdentifier("album")
@@ -328,6 +329,7 @@ struct WorkRow: View {
                         .typeStyle(.footnote)
                         .foregroundStyle(Palette.textSecondary)
                 }
+                .rowDimmed(model.rowDimming.dims(.work(work.id)))
             }
             .workActions(work, order: model.recordingOrder)
             .accessibilityIdentifier("work")
@@ -432,15 +434,19 @@ struct WorkView: View {
     @ViewBuilder private func recordingsSection(_ title: String, rows: [RecordingOrder.Row], footnote: Bool)
         -> some View
     {
+        let dimming = model.rowDimming
         Section {
             CountedHeading(title, count: rows.count)
             ForEach(rows) { row in
                 let recording = row.recording
                 let isPlaying = plays(recording)
-                NavigationLink(value: Page.recording(work: work.id, recording: recording.id)) {
+                let page = Page.recording(work: work.id, recording: recording.id)
+                NavigationLink(value: page) {
                     RecordingRow(
                         recording: recording, isFavourite: row.isFavourite, reason: row.reason,
-                        isPlaying: isPlaying)
+                        isPlaying: isPlaying
+                    )
+                    .rowDimmed(dimming.dims(page))
                 }
                 // The row draws its own trailing control on the top edge (specimen `.row.top`).
                 .navigationLinkIndicatorVisibility(.hidden)
@@ -694,6 +700,7 @@ struct RecordingView: View {
     var body: some View {
         let player = model.playback
         let page = PlayerPage(recording: recording)
+        let dimmed = model.rowDimming.dimmedTracks(of: recording)
         ScrollViewReader { proxy in
             PageList {
                 Section {
@@ -715,7 +722,7 @@ struct RecordingView: View {
                             ForEach(Array(block.tracks.enumerated()), id: \.element.id) { offset, song in
                                 movementRow(
                                     song, at: block.start + offset, page: page,
-                                    title: album.title(of: song, in: block),
+                                    title: album.title(of: song, in: block), isDimmed: dimmed.contains(song.id),
                                     first: offset == 0, last: offset == block.tracks.count - 1
                                 )
                             }
@@ -727,6 +734,7 @@ struct RecordingView: View {
                         ForEach(Array(recording.songs.enumerated()), id: \.element.id) { index, song in
                             movementRow(
                                 song, at: index, page: page, title: recording.title(of: song),
+                                isDimmed: dimmed.contains(song.id),
                                 first: index == 0, last: index == recording.songs.count - 1)
                         }
                     }
@@ -1053,7 +1061,7 @@ struct RecordingView: View {
     /// note, then, in the playing row, the control that adds a note.
     @ViewBuilder
     private func movementRow(
-        _ song: Song, at index: Int, page: PlayerPage, title: String, first: Bool, last: Bool
+        _ song: Song, at index: Int, page: PlayerPage, title: String, isDimmed: Bool, first: Bool, last: Bool
     ) -> some View {
         let place = places.indices.contains(index) ? places[index] : nil
         let notes = place.map { model.notes.notes(at: $0) } ?? []
@@ -1070,6 +1078,7 @@ struct RecordingView: View {
             isPlaying: isPlaying,
             isCurrent: isCurrent,
             isOpen: opened.contains(index),
+            isDimmed: isDimmed,
             toggle: {
                 spell.touch()
                 if opened.contains(index) { opened.remove(index) } else { opened.insert(index) }
@@ -1153,6 +1162,8 @@ private struct MovementRow: View {
     /// The movement that plays while the page shows the recording: it keeps its row and its button pauses it.
     let isCurrent: Bool
     let isOpen: Bool
+    /// Offline, the recording of the movement is not on this iPhone.
+    let isDimmed: Bool
     let toggle: () -> Void
     let play: () -> Void
     let touch: () -> Void
@@ -1162,6 +1173,7 @@ private struct MovementRow: View {
 
     private var hasNames: Bool { names.contains { !$0.names.isEmpty } }
     private var opens: Bool { hasNames || !notes.isEmpty }
+    private var spokenTitle: String { isDimmed ? "\(title), \(RowDimming.spoken)" : title }
 
     var body: some View {
         if isPlaying {
@@ -1169,13 +1181,14 @@ private struct MovementRow: View {
         } else {
             VStack(alignment: .leading, spacing: gap) {
                 HStack {
-                    head
+                    head.rowInkDimmed(isDimmed)
                     playButton
                 }
                 if opens && isOpen {
                     if hasNames {
                         RoleLines(lines: names, style: .subheadline, link: link)
                             .ink()
+                            .rowInkDimmed(isDimmed)
                     }
                 }
             }
@@ -1207,6 +1220,7 @@ private struct MovementRow: View {
     private var label: some View {
         HStack {
             MovementTitle(title: title, style: .body)
+                .accessibilityLabel(spokenTitle)
             if let duration = song.duration {
                 Text(Duration.seconds(duration).localizedTime(.minuteSecond))
                     .foregroundStyle(Palette.textSecondary)
@@ -1251,7 +1265,8 @@ private struct MovementRow: View {
         return VStack(alignment: .leading, spacing: gap) {
             // The bold title marks the playing row. VoiceOver hears it too.
             MovementTitle(title: title, style: .headline)
-                .accessibilityLabel("Now playing, \(title)")
+                .rowInkDimmed(isDimmed)
+                .accessibilityLabel("Now playing, \(spokenTitle)")
             RoleLines(lines: names, style: .subheadline, link: link)
                 .ink()
             PlaybackProgress(player: player, notes: notes, draft: draft, jump: { jump($0, false) })

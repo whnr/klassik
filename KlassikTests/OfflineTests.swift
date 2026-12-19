@@ -140,6 +140,77 @@ struct OnThisIPhoneTests {
         #expect(!here.hasAny(try album("Suites")))
     }
 
+    // MARK: Rows that dim
+
+    private func dimming(_ tracks: Set<String>, _ offline: OfflineState = .offline(.noNetwork)) -> RowDimming {
+        RowDimming(offline: offline, onThisIPhone: OnThisIPhone(index: Self.index, tracks: tracks), index: Self.index)
+    }
+
+    private func page(_ title: String, _ album: String) throws -> Page {
+        .recording(work: try work(title).id, recording: try recording(title, album).id)
+    }
+
+    @Test func noRowDimsOnline() throws {
+        let rows = dimming([], .online)
+        #expect(!rows.dims(.composer("Ludwig van Beethoven")))
+        #expect(!rows.dims(.work(try work("Op. 67").id)))
+        #expect(!rows.dims(.album("Kleiber")))
+        #expect(!rows.dims(try page("Op. 67", "Kleiber")))
+        #expect(!rows.dims([try work("Op. 67")]))
+        #expect(rows.dimmedTracks(of: try album("Kleiber").recording).isEmpty)
+    }
+
+    /// Only the rows with nothing inside them dim: the way to the music that plays stays clear.
+    @Test func offlineARowDimsWhenNothingInsideItIsOnThisIPhone() throws {
+        let rows = dimming(["k1", "k2"])
+        #expect(!rows.dims(.composer("Ludwig van Beethoven")))
+        #expect(rows.dims(.composer("Johann Sebastian Bach")))
+        #expect(!rows.dims(.performer("Carlos Kleiber")))
+        #expect(rows.dims(.performer("Herbert von Karajan")))
+        #expect(!rows.dims(.work(try work("Op. 67").id)))
+        #expect(rows.dims(.work(try work("Op. 92").id)))
+        #expect(!rows.dims(.album("Kleiber")))
+        #expect(rows.dims(.album("Karajan")))
+        #expect(!rows.dims(try page("Op. 67", "Kleiber")))
+        #expect(rows.dims(try page("Op. 67", "Karajan")))
+    }
+
+    @Test func everyOfflineCauseDims() {
+        for cause in [OfflineState.Cause.noNetwork, .serverDoesNotAnswer, .chosen] {
+            #expect(dimming([], .offline(cause)).dims(.composer("Ludwig van Beethoven")))
+        }
+    }
+
+    @Test func aSetDimsWhenNoneOfItsWorksIsOnThisIPhone() throws {
+        let rows = dimming(["k3"])
+        #expect(!rows.dims([try work("Op. 67"), try work("Op. 92")]))
+        #expect(rows.dims([try work("Op. 67"), try work("BWV 1007")]))
+    }
+
+    /// A movement plays with its recording, so one movement on the device alone stays dim.
+    @Test func theMovementsOfARecordingThatIsNotWholeDim() throws {
+        #expect(dimming(["k1"]).dimmedTracks(of: try recording("Op. 67", "Kleiber")) == ["k1", "k2"])
+        #expect(dimming(["k1", "k2"]).dimmedTracks(of: try recording("Op. 67", "Kleiber")).isEmpty)
+    }
+
+    /// On an album page each track follows its own recording.
+    @Test func onAnAlbumOnlyTheTracksOfAMissingRecordingDim() throws {
+        #expect(dimming(["k1", "k2"]).dimmedTracks(of: try album("Kleiber").recording) == ["k3"])
+    }
+
+    /// A role or a settings page names no music of its own.
+    @Test func aPageWithoutMusicNeverDims() {
+        #expect(!dimming([]).dims(.genres))
+        #expect(!dimming([]).dims(.performers()))
+    }
+
+    @Test func aDimmedLineSaysWhyLast() throws {
+        let line = PageLine.work(try work("Op. 92"))
+        #expect(
+            line.spokenValue(in: .rich, isDimmed: true)
+                == "\(line.spokenValue(in: .rich)), \(L("Not on this iPhone"))")
+    }
+
     /// Tracks of a former library, such as files in the music cache, change nothing.
     @Test func tracksOutsideTheIndexCountForNothing() throws {
         let here = OnThisIPhone(index: Self.index, tracks: ["gone"])

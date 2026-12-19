@@ -29,8 +29,9 @@ struct LibraryView: View {
         }
         ScrollViewReader { proxy in
             PageList {
-                PullSyncLine(status: model.pullSync, library: library)
+                if !model.offline.isOffline { PullSyncLine(status: model.pullSync, library: library) }
             } content: {
+                OfflineLine()
                 ForEach(page.sections) { section in
                     LibrarySectionView(
                         section: section, isSelected: editor?.selected == section.id,

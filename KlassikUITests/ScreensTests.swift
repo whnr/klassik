@@ -9,6 +9,31 @@ import XCTest
 /// The three places, the stack of each place and the back arrow between them.
 final class PlacesScreens: ScreensTestCase {
     @MainActor
+    func testStayOfflineLineOnLibraryAndSearch() throws {
+        let app = try launchAndConnect(openComposers: false)
+        openSettings(app)
+        reveal(app.buttons["server-connection"], in: app).tap()
+        setStayOffline(app, true)
+        openPlace(app, "Library")
+        XCTAssertTrue(app.links["Go Online"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(
+            app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS %@", "Offline, as you chose.")).firstMatch.exists)
+        snap(app, "01v-library-stay-offline")
+        openPlace(app, "Search")
+        XCTAssertTrue(app.links["Go Online"].waitUntilExists(timeout: 10))
+        snap(app, "02v-search-stay-offline")
+
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        XCTAssertTrue(app.links["Go Online"].waitUntilExists(timeout: 15))
+        snap(app, "01w-library-offline-restart")
+        app.links["Go Online"].tap()
+        XCTAssertTrue(app.links["Go Online"].waitUntilGone(timeout: 15))
+    }
+
+    @MainActor
     func testComposerListPage() throws {
         let app = try launchAndConnect()
         let find = app.textFields["list-find"]
@@ -993,8 +1018,8 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(app.navigationBars["Frédéric Chopin"].waitUntilExists(timeout: 10))
         openPlace(app, "Search")
         expectBackArrow(app, to: "Chopin")
-        swipeFromLeftEdge(app)
-        XCTAssertTrue(app.navigationBars["Frédéric Chopin"].waitUntilExists(timeout: 10))
+        // Search focuses its field on arrival, and a drag that starts while the keyboard rises can be lost.
+        swipeBack(app, to: "Frédéric Chopin")
         XCTAssertFalse(app.buttons["place-back"].exists)
     }
 
@@ -4122,9 +4147,12 @@ final class PlaybackScreens: ScreensTestCase {
         wait(for: [notice], timeout: 2)
         openSettings(app)
         reveal(app.buttons["server-connection"], in: app).tap()
-        let status = app.staticTexts["server-status"]
+        let status = app.staticTexts["server-unreachable"]
         XCTAssertTrue(status.waitUntilExists(timeout: 10), "No server status on Server Connection")
-        XCTAssertEqual(status.label, "Server not reachable. Changes wait on this iPhone.")
+        XCTAssertEqual(
+            status.label,
+            "Klassik keeps playing from the library on this iPhone. Changes wait until the server answers.")
+        XCTAssertFalse(app.staticTexts["server-status"].exists, "A second line says that the changes wait")
         snap(app, "05e-offline-server-status")
     }
 
@@ -4400,6 +4428,24 @@ final class TimelineScreens: ScreensTestCase {
 
 /// The settings pages and the diagnostic pages.
 final class SettingsScreens: ScreensTestCase {
+    @MainActor
+    func testStayOfflineSwitch() throws {
+        let app = try launchAndConnect(openComposers: false)
+        openSettings(app)
+        reveal(app.buttons["server-connection"], in: app).tap()
+        setStayOffline(app, true)
+        let state = app.descendants(matching: .any)
+            .matching(
+                NSPredicate(
+                    format: "identifier == 'server-state' AND (label CONTAINS 'Offline' OR value CONTAINS 'Offline')")
+            ).firstMatch
+        XCTAssertTrue(state.waitUntilExists(timeout: 10), "Connection does not read Offline")
+        XCTAssertTrue(app.staticTexts["Klassik does not contact the server. Changes wait on this iPhone."].exists)
+        snap(app, "08m-server-stay-offline")
+        setStayOffline(app, false)
+        XCTAssertTrue(state.waitUntilGone(timeout: 10))
+    }
+
     @MainActor
     func testScrobbles() throws {
         let app = try launchAndConnect()
@@ -5293,6 +5339,17 @@ class ScreensTestCase: XCTestCase {
         XCTAssertTrue(app.navigationBars["Settings"].waitUntilExists(timeout: 10))
     }
 
+    /// Sets the switch of Server Connection. A tap on the middle of the row does not reach the switch.
+    @MainActor
+    func setStayOffline(_ app: XCUIApplication, _ on: Bool) {
+        let choice = app.switches["stay-offline"]
+        XCTAssertTrue(choice.waitUntilExists(timeout: 10), "No Stay Offline switch")
+        choice.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(
+            eventually(timeout: 5) { choice.value as? String == (on ? "1" : "0") },
+            "Stay Offline did not turn \(on ? "on" : "off")")
+    }
+
     /// The classical albums open from the Result rows of Classical Rules.
     @MainActor
     func openClassicalAlbums(_ app: XCUIApplication) {
@@ -5992,9 +6049,10 @@ class ScreensTestCase: XCTestCase {
                 // has moved off screen, or that a lookup moves while it settles. Only an element whose frame lies
                 // on screen and has stopped moving is asked.
                 let frame = element.frame
-                if frame.minY >= app.frame.minY, frame.maxY <= floor, !frame.isEmpty,
-                    waitUntilStill(element, timeout: 3)
-                {
+                if frame.minY >= app.frame.minY, frame.maxY <= floor, !frame.isEmpty {
+                    // On a slow runner the frame reads alone can use up the wait. A drag would then move a visible
+                    // element off the page, so the next round looks again.
+                    guard waitUntilStill(element, timeout: 3) else { continue }
                     let still = element.frame
                     if still.minY >= app.frame.minY, still.maxY <= floor, !still.isEmpty, element.isHittable {
                         return element

@@ -33,6 +33,32 @@ struct PullSyncTests {
         #expect(PullSync.lines(.syncing, step: .saving, received: 9) == ["Saving the library on this iPhone…"])
     }
 
+    @Test func anUnreachablePullLeavesOnlyTheOfflineCause() async throws {
+        let library = try makeLibrary()
+        let pull = PullSync()
+        let access = ServerAccess()
+        var announced: [String] = []
+        pull.announce = { announced.append($0) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [RefusingProtocol.self]
+        let client = SubsonicClient(
+            credentials: ServerCredentials(url: URL(string: "https://down.test")!, username: "joe", password: "x"),
+            session: URLSession(configuration: configuration), access: access)
+
+        await pull.pull(
+            library: library, sync: { await library.sync(with: client) },
+            background: {
+                Issue.record("An offline pull must not start background work")
+                return true
+            }, offline: { access.trouble == .unreachable })
+
+        #expect(pull.phase == .idle)
+        #expect(
+            OfflineState(dataMode: .normal, trouble: access.trouble, staysOffline: false).line
+                == "The server does not answer.")
+        #expect(announced.isEmpty)
+    }
+
     @Test func theDoneLineDescribesBackgroundWorkWithoutNamingAPass() {
         #expect(PullSync.lines(.done(background: false), step: nil, received: 0) == ["Synced just now."])
         #expect(
@@ -287,8 +313,3 @@ private final class PullServerProtocol: URLProtocol {
     }
     override func stopLoading() {}
 }
-
-#if !canImport(FoundationNetworking)
-    extension RefusingProtocol: @unchecked Sendable {}
-    extension PullServerProtocol: @unchecked Sendable {}
-#endif

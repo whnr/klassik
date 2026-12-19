@@ -41,6 +41,7 @@ It measures -apple-system text in Liberation Sans (fonts.conf) on Linux, and fai
 It cannot judge looks or Safari.
 """
 
+import contextlib
 import datetime
 import functools
 import http.server
@@ -1687,6 +1688,7 @@ def check_chronology_favourites(context, base, failures):
 
 def main(argv):
     # Imported here so the page selection runs without Playwright installed.
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
     from playwright.sync_api import sync_playwright
 
     pages = select_pages(argv)
@@ -1771,6 +1773,9 @@ def main(argv):
                     check_overlay(page, where, failures)
                 # The picture viewer stands on the top page, also from the player, and its close button closes it.
                 if "cover=open" in page_path or "picture=open" in page_path:
+                    # The viewer opens when the remote cover has loaded, which a slow image server delays.
+                    with contextlib.suppress(PlaywrightTimeout):
+                        page.locator(".picture-full.on").wait_for(timeout=15000)
                     if page.locator(".picture-full.on").count() != 1:
                         failures.append(f"{where}: the full picture is not open on the top page")
                     else:

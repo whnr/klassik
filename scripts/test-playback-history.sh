@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 package=$(mktemp -d)
 trap 'rm -rf "$package"' EXIT
 mkdir -p "$package/Sources/Klassik" "$package/Sources/KlassikEngine" "$package/Tests/KlassikTests"
-for source in PlaybackHistory ServerTrouble QueueItem ServerPort SubsonicClient WorkIndex Roles ClassicalFilter; do
+for source in PlaybackHistory ServerTrouble ServerAccess QueueItem ServerPort SubsonicClient WorkIndex Roles ClassicalFilter; do
   cp "Klassik/$source.swift" "$package/Sources/Klassik/"
 done
 # The engine files that the fake engine and the transfer need. The AVFoundation files stay out.

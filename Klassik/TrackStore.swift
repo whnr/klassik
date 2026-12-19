@@ -583,6 +583,7 @@ final class TrackStore {
     private func fetch(
         _ song: Song, to target: URL, client: any ServerPort, session: BackgroundSessionState = .init()
     ) async throws {
+        guard networkAllowed else { throw Failure.offline }
         let temporary: URL
         if let background, !session.failed {
             do {
@@ -619,6 +620,7 @@ final class TrackStore {
     }
 
     private func loadTrack(_ song: Song, _ client: any ServerPort) async throws -> URL {
+        guard networkAllowed else { throw Failure.offline }
         if let load { return try await load(song, client) }
         let meter = DownloadProgress(songID: song.id)
         incoming[song.id] = meter

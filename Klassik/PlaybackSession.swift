@@ -296,6 +296,11 @@ final class PlaybackSession {
         await history?.flush()
     }
 
+    /// A server answer ends the unreachable playback cause, even before another track starts.
+    func serverAnswered() {
+        if playbackTrouble == .unreachable { playbackTrouble = nil }
+    }
+
     /// Saves before the app enters the background, where iOS can suspend a paused session.
     func saveQueue() async {
         savePosition()

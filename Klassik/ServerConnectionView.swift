@@ -7,6 +7,7 @@ struct ServerConnectionView: View {
     @State private var confirmsSignOut = false
 
     var body: some View {
+        @Bindable var model = model
         let library = model.library
         let server = model.credentials.map { Self.address($0.url) } ?? ""
         PageForm {
@@ -25,20 +26,25 @@ struct ServerConnectionView: View {
                 LabeledContent("Connection", value: model.connectionState)
                     .ink()
                     .accessibilityIdentifier("server-state")
+                Toggle("Stay Offline", isOn: $model.staysOffline)
+                    .accessibilityIdentifier("stay-offline")
             } footer: {
                 // Server trouble shows here only, never as a notice for each failed sync.
                 VStack(alignment: .leading) {
-                    if model.serverReached == false {
+                    if model.staysOffline {
+                        Text("Klassik does not contact the server. Changes wait on this iPhone.")
+                    } else if model.serverReached == false || model.serverTrouble == .unreachable {
                         Text(
                             "Klassik keeps playing from the library on this iPhone. Changes wait until the server answers."
                         )
+                        .accessibilityIdentifier("server-unreachable")
                     }
-                    if let error = library.syncError {
+                    if !model.staysOffline, let error = library.syncError {
                         Text(verbatim: error)
                             .accessibilityIdentifier("library-synced")
                     }
-                    if let trouble = model.serverTrouble {
-                        Text(trouble.status)
+                    if !model.staysOffline, let status = model.serverTrouble?.status {
+                        Text(status)
                             .accessibilityIdentifier("server-status")
                     }
                 }

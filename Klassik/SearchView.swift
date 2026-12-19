@@ -42,6 +42,7 @@ struct SearchView: View {
         // While a search runs, the page keeps the last results; an empty result is no match only when it is current.
         let settled = !typed || live.isShowing(text)
         PageList {
+            OfflineLine()
             // A search of conditions only shows results; the recent list belongs to an empty search.
             if !typed && conditions.isEmpty {
                 // Klassik shows no suggestions: it knows no content that the listener does not.

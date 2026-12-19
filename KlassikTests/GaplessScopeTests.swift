@@ -155,7 +155,8 @@ final class GaplessScopeTests: XCTestCase {
             for transfer in transfers { transfer.cancel() }
         }
         let tracks = (0..<2).map {
-            PlaybackTrack(id: String($0), duration: Int((Double(Self.lengths[$0]) / Self.rate).rounded()), suffix: suffix)
+            PlaybackTrack(
+                id: String($0), duration: Int((Double(Self.lengths[$0]) / Self.rate).rounded()), suffix: suffix)
         }
         let sources = transfers
         let local = files

@@ -193,7 +193,7 @@ final class GaplessScopeTests: XCTestCase {
             "join_error_frames": join as Any? ?? NSNull(),
             "missing_join_frames": join.map { max(0, -$0) } as Any? ?? NSNull(),
             "extra_join_frames": join.map { max(0, $0) } as Any? ?? NSNull(),
-            "silence_frames": silence, "unplayed_source_frames": audible ? 0 : Self.reference.count,
+            "silence_frames": silence,
             "offsets": offsets as Any? ?? NSNull(), "failure": failure as Any? ?? NSNull(),
             "track_frames": (0..<2).map { Int(((engine.duration(of: $0) ?? -1) * Self.rate).rounded()) },
         ]

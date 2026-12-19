@@ -131,8 +131,8 @@ struct GaplessEngineSkipTests {
         #expect(await Self.eventually { !engine.isRunning })
         #expect(player.isRunning)
         try player.start(node)
-        #expect(engine.isRunning)
-        #expect(node.isPlaying)
+        // The engine reads as stopped before the output queue is idle. A start in that gap waits for the queue.
+        #expect(await Self.eventually { engine.isRunning && node.isPlaying })
         player.discard()
     }
 

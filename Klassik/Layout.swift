@@ -745,6 +745,9 @@ enum Layout {
     /// A row kind that the tab already holds (a second Daily pick) is dimmed.
     /// css: library-edit.css .le-kind.off | opacity
     static let editKindOff = 0.45
+    /// A cover or face of a row with nothing on this iPhone, while Klassik is offline.
+    /// css: specimen.css .off :is(img, .cover, .lib-face, .face) | opacity
+    static let dimmedPicture = 0.4
 
     // MARK: Text
 

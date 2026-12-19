@@ -200,8 +200,11 @@ jobs:
             sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
           fi
       - run: ffmpeg -version | head -1
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: pip install mutagen
-      - run: python3 scripts/fixtures.py fixture/music && tar czf fixture-music.tgz -C fixture music
+      - name: Generate the format measurement pairs
+        run: uv run --script scripts/gapless_scope.py generate fixture/scope
+      - run: python3 scripts/fixtures.py fixture/music && tar czf fixture-music.tgz -C fixture music scope
       - name: Generate audio for the UI walk
         run: python3 scripts/fixtures.py fixture-ui/music 120 && tar czf fixture-ui-music.tgz -C fixture-ui music
       - uses: actions/upload-artifact@v7
@@ -290,10 +293,21 @@ jobs:
       - run: mkdir -p "$RUNNER_TEMP/fixture" && tar xzf "$RUNNER_TEMP/fixture-music.tgz" -C "$RUNNER_TEMP/fixture"
       - name: Start Navidrome on the fixture library
         run: scripts/fixture-server.sh "$RUNNER_TEMP/fixture"
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Serve the format measurement pairs
+        run: |
+          uv run --script scripts/gapless_scope.py serve "$RUNNER_TEMP/fixture/scope" > "$RUNNER_TEMP/gapless-scope-server.log" 2>&1 &
+          for attempt in {1..30}; do
+            if curl -sf 'http://127.0.0.1:8743/scope-wav-1.wav?download' -o /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/gapless-scope-server.log"
+          exit 1
       - name: Build and run unit tests
         env:
           KLASSIK_UI: "false"
           KLASSIK_PHASE: all
+          TEST_RUNNER_KLASSIK_GAPLESS_SCOPE: "1"
         run: |
           scripts/screens.sh "$RUNNER_TEMP/build-report"
           tar czf "$RUNNER_TEMP/test-products.tgz" -C build/DerivedData/Build Products

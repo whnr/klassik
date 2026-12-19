@@ -24,6 +24,7 @@ BUILD_FILES = (
     "scripts/ci_summary.py",
     "scripts/fixture-server.sh",
     "scripts/fixtures.py",
+    "scripts/gapless_scope.py",
     "scripts/install-xcodegen.sh",
     "scripts/name_screenshots.py",
     "scripts/release-launch.sh",

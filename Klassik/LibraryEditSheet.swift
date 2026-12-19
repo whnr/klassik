@@ -359,7 +359,7 @@ private struct RowSettings: View {
     private var filterLabel: String {
         let terms = row.conditions.flatMap { $0 }
         guard let first = terms.first else { return L("None") }
-        return terms.count == 1 ? first.name : L("\(terms.count) terms")
+        return terms.count == 1 ? first.searchTerm.label : L("\(terms.count) terms")
     }
 
     @ViewBuilder

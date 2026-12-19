@@ -20,21 +20,10 @@
       "searchText": "",
       "conditions": [
         [
-          {
-            "kind": "composer",
-            "name": "Johann Sebastian Bach"
-          },
-          {
-            "kind": "composer",
-            "name": "Georg Friedrich Händel"
-          }
+          { "kind": "composer", "name": "Johann Sebastian Bach" },
+          { "kind": "composer", "name": "Georg Friedrich Händel" }
         ],
-        [
-          {
-            "kind": "genre",
-            "name": "Cantata"
-          }
-        ]
+        [{ "kind": "genre", "name": "Cantata" }]
       ],
       "sort": "az",
       "form": "covers",

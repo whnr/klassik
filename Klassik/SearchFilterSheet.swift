@@ -83,8 +83,8 @@ struct FilterSheet: View {
     private var localButton: some View {
         let selected = conditions.contains { $0.terms.contains(.onThisIPhone) }
         return HStack(spacing: 0) {
-            Rectangle().fill(Palette.separator)
-                .frame(width: Layout.filterLocalRuleWidth, height: Layout.filterLocalRuleHeight)
+            Divider()
+                .frame(height: Layout.filterLocalRuleHeight)
                 .padding(.horizontal, Layout.filterLocalGap)
                 .accessibilityHidden(true)
             Button {

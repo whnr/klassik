@@ -2251,18 +2251,23 @@ final class BrowseScreens: ScreensTestCase {
         ).firstMatch
         XCTAssertTrue(reveal(movement, in: app).exists, "The movement does not say why it is dim")
         snap(app, "43e-offline-movements")
-        back(app, times: 4)
 
-        reveal(app.buttons["library-performers"], in: app).tap()
+        openPlace(app, "Search")
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitUntilExists(timeout: 10))
+        field.tap()
+        field.typeText("Nissimo\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 5), "Search does not close the keyboard")
         let performer = app.buttons.matching(
-            NSPredicate(format: "identifier == 'performer' AND label BEGINSWITH 'Pia Nissimo'")
+            NSPredicate(format: "identifier == 'search-person' AND label == 'Pia Nissimo'")
         ).firstMatch
-        XCTAssertTrue(performer.waitUntilExists(timeout: 10))
+        XCTAssertTrue(reveal(performer, in: app).exists, "Search finds no Pia Nissimo")
         XCTAssertTrue((performer.value as? String ?? "").hasSuffix("Not on this iPhone"))
+        snap(app, "43f-offline-search")
         performer.tap()
         let album = app.buttons.matching(identifier: "performer-album").firstMatch
         XCTAssertTrue(reveal(album, in: app).label.hasSuffix("Not on this iPhone"), album.label)
-        snap(app, "43f-offline-performer")
+        snap(app, "43g-offline-performer")
     }
 
     /// The key of `AppModel.staysOfflineKey`, which the walk cannot import.

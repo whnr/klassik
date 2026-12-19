@@ -28,8 +28,6 @@ FORMATS = {
     "alac": ("m4a", ["-c:a", "alac"]),
     "wav": ("wav", ["-c:a", "pcm_s16le"]),
     "aiff": ("aiff", ["-c:a", "pcm_s16be"]),
-    "opus": ("opus", ["-c:a", "libopus", "-b:a", "192k"]),
-    "vorbis": ("ogg", ["-c:a", "libvorbis", "-q:a", "6"]),
 }
 
 

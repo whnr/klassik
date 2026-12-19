@@ -96,6 +96,22 @@ def job_needs(body):
     return re.search(r"^    needs: \[(.*)\]$", body, flags=re.M).group(1).split(", ")
 
 
+class AudioPlanTests(unittest.TestCase):
+    def test_audio_and_harness_changes_enable_measurements(self):
+        from unittest.mock import patch
+
+        for path in ["KlassikEngine/StreamDecoder.swift", *build_plan.AUDIO_FILES]:
+            with patch.object(build_plan.gate, "git", return_value=path):
+                self.assertEqual(build_plan.audio_plan("base", "head"), "1", path)
+
+    def test_unrelated_app_and_docs_changes_skip_measurements(self):
+        from unittest.mock import patch
+
+        for path in ["Klassik/LibraryView.swift", "README.md", "KlassikTests/LibraryTests.swift"]:
+            with patch.object(build_plan.gate, "git", return_value=path):
+                self.assertEqual(build_plan.audio_plan("base", "head"), "0", path)
+
+
 class TestGateTests(unittest.TestCase):
     """Runs the gate step of the test job with the results of a run that skipped its build."""
 

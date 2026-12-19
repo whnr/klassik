@@ -6024,9 +6024,10 @@ class ScreensTestCase: XCTestCase {
                 // has moved off screen, or that a lookup moves while it settles. Only an element whose frame lies
                 // on screen and has stopped moving is asked.
                 let frame = element.frame
-                if frame.minY >= app.frame.minY, frame.maxY <= floor, !frame.isEmpty,
-                    waitUntilStill(element, timeout: 3)
-                {
+                if frame.minY >= app.frame.minY, frame.maxY <= floor, !frame.isEmpty {
+                    // On a slow runner the frame reads alone can use up the wait. A drag would then move a visible
+                    // element off the page, so the next round looks again.
+                    guard waitUntilStill(element, timeout: 3) else { continue }
                     let still = element.frame
                     if still.minY >= app.frame.minY, still.maxY <= floor, !still.isEmpty, element.isHittable {
                         return element

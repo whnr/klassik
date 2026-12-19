@@ -27,10 +27,6 @@ private final class FavouriteLibraryProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
-#if !canImport(FoundationNetworking)
-    extension FavouriteLibraryProtocol: @unchecked Sendable {}
-#endif
-
 @MainActor private final class IndexChange {
     var seen = false
 }

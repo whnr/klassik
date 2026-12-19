@@ -77,7 +77,7 @@ struct LibraryView: View {
         ) {
             if let editor { LibraryEditSheet(editor: editor, rows: rows, page: page) }
         }
-        // The pull ends when the library is saved. The line goes on with the passes in the background.
+        // The pull ends when the library is saved. Background work must not hold the line open.
         .refreshable { await model.pullToRefresh() }
     }
 }

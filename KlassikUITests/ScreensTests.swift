@@ -533,11 +533,11 @@ final class PlacesScreens: ScreensTestCase {
         let shown = line.waitUntilExists(timeout: 10)
         XCTAssertTrue(shown, "The pull shows no done line")
         XCTAssertTrue(
-            app.staticTexts["In the background: looking up works on MusicBrainz…"].waitUntilExists(timeout: 30))
+            app.staticTexts["Other info syncs in the background…"].waitUntilExists(timeout: 5))
         snap(app, "02w-library-sync-line")
         XCTAssertLessThan(
             line.frame.maxY, app.staticTexts["page-heading"].frame.minY, "The line is not above the title")
-        XCTAssertTrue(line.waitUntilGone(timeout: 90), "The line stays after the background passes finish")
+        XCTAssertTrue(line.waitUntilGone(timeout: 7), "The background notice stays beyond five seconds")
     }
 
     /// Edit raises the half-height sheet over the live tab. Add, select, set, move and delete change the tab at once,

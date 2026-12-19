@@ -392,34 +392,19 @@ final class AppModel {
         }
     }
 
-    /// The pull on the Library tab: the full sync, with the line that names its steps and then the passes that go on
-    /// in the background.
+    /// The pull names the foreground steps, then briefly describes any background work.
     func pullToRefresh() async {
-        await pullSync.pull(library: library, sync: { await self.fullSync() }, passes: { self.backgroundPasses() })
+        await pullSync.pull(
+            library: library, sync: { await self.fullSync() }, background: { await self.backgroundSync() })
     }
 
-    /// The passes in the order the line names them. The lookup of works starts here; the other two started in
-    /// `fullSync`.
-    private func backgroundPasses() -> [PullSync.Source] {
+    private func backgroundSync() async -> Bool {
         let index = library.index
         let enrichment = enrichment
-        let works = Task { await enrichment.enrich(index) }
-        return [
-            .init(
-                kind: .covers, isRunning: { self.albumCovers.isFetching }, finish: { await self.albumCovers.idle() }),
-            .init(
-                kind: .people, isRunning: { self.sweepRestart != nil || self.sweep.isRunning },
-                finish: {
-                    await self.sweepRestart?.value
-                    await self.sweep.finish()
-                }),
-            .init(
-                kind: .works, isRunning: { enrichment.isBusy },
-                finish: {
-                    await works.value
-                    await enrichment.idle()
-                }),
-        ]
+        Task { await enrichment.enrich(index) }
+        // Let the work lookup start before checking whether background work remains.
+        await Task.yield()
+        return albumCovers.isFetching || sweepRestart != nil || sweep.isRunning || enrichment.isBusy
     }
 
     func check() async {

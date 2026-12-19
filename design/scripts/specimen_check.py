@@ -801,17 +801,13 @@ SYNC_STEPS = {
         "Syncing…",
         "Applying the classical rules…",
         "Saving the library",
-        "Synced just now.In the background: loading covers",
-        "Synced just now.In the background: looking up people on Wikidata",
-        "Synced just now.In the background: looking up works on MusicBrainz",
+        "Synced just now.Other info syncs in the background…",
     ),
     "de": (
         "Synchronisiere …",
         "Wende die Klassik-Regeln an …",
         "Speichere die Bibliothek",
-        "Gerade synchronisiert.Im Hintergrund: lade Cover",
-        "Gerade synchronisiert.Im Hintergrund: suche Personen bei Wikidata",
-        "Gerade synchronisiert.Im Hintergrund: suche Werke bei MusicBrainz",
+        "Gerade synchronisiert.Weitere Informationen werden im Hintergrund synchronisiert …",
     ),
 }
 
@@ -831,8 +827,7 @@ SYNC_PLACE = """() => {
 
 def check_library_sync(context, base, failures):
     """A pull names each sync step in order, centered above the large title, and the refresh control closes when the
-    library is saved. The line then names each background pass in turn and closes after the last. A failed pull keeps
-    its line."""
+    library is saved. The background notice closes after five seconds. A failed pull keeps its line."""
     page = context.new_page()
     for lang, steps in SYNC_STEPS.items():
         where = f"library sync {lang}"
@@ -844,7 +839,7 @@ def check_library_sync(context, base, failures):
             const note = () => { if (texts.at(-1) !== line.textContent) texts.push(line.textContent); };
             new MutationObserver(note).observe(line, { childList: true, subtree: true });
             LibrarySync.live.run();
-            const wait = () => LibrarySync.live.step() === 'works' ? done(texts) : setTimeout(wait, 50);
+            const wait = () => LibrarySync.live.step() === 'covers' ? done(texts) : setTimeout(wait, 50);
             wait();
         })""")
         order = [next((i for i, text in enumerate(seen) if text.startswith(step)), -1) for step in steps]
@@ -857,9 +852,12 @@ def check_library_sync(context, base, failures):
             page.wait_for_timeout(500)
         if page.evaluate("() => LibrarySync.live.height()") != 0:
             failures.append(f"{where}: the refresh control stays open during the background passes")
-        page.wait_for_function("() => LibrarySync.live.step() === 'idle'", timeout=5000)
+        page.wait_for_timeout(3500)
+        if not page.locator(".lib-sync").is_visible():
+            failures.append(f"{where}: the background notice closes before five seconds")
+        page.wait_for_function("() => LibrarySync.live.step() === 'idle'", timeout=2000)
         if page.locator(".lib-sync").is_visible():
-            failures.append(f"{where}: the line stays after the last pass")
+            failures.append(f"{where}: the background notice stays beyond five seconds")
         page.evaluate("() => LibrarySync.live.run({ fails: true })")
         page.wait_for_function("() => LibrarySync.live.step() === 'failed'", timeout=10000)
         page.wait_for_timeout(5500)

@@ -6,6 +6,12 @@ struct LicencesView: View {
     var body: some View {
         GroupedPageList {
             Section {
+                Text(
+                    "The licences of texts, data and pictures are shown where they are used. Pictures may be shown cropped."
+                )
+                .accessibilityIdentifier("licences-note")
+            }
+            Section {
                 ForEach(BundledLicence.code) { LicenceRow(licence: $0) }
             } header: {
                 SectionHeading("Code")
@@ -14,11 +20,6 @@ struct LicencesView: View {
                 ForEach(BundledLicence.fonts) { LicenceRow(licence: $0) }
             } header: {
                 SectionHeading("Fonts")
-            } footer: {
-                Text(
-                    "The licences of texts, data and pictures are shown where they are used. Pictures may be shown cropped."
-                )
-                .accessibilityIdentifier("licences-note")
             }
         }
         .pageTitle(L("Licences"))

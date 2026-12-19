@@ -4498,7 +4498,9 @@ final class SettingsScreens: ScreensTestCase {
         XCTAssertTrue(yams.waitUntilExists(timeout: 10), "No Yams row under Code")
         XCTAssertTrue(row(app, "licence-Wittgenstein").exists, "No Wittgenstein row under Fonts")
         XCTAssertLessThan(yams.frame.minY, row(app, "licence-Wittgenstein").frame.minY, "Fonts is above Code")
-        XCTAssertTrue(reveal(app.staticTexts["licences-note"], in: app).exists, "No note on the media credits")
+        let note = app.staticTexts["licences-note"]
+        XCTAssertTrue(note.isHittable, "No note on the media credits at the top")
+        XCTAssertLessThan(note.frame.maxY, app.staticTexts["Code"].frame.minY, "The note is below Code")
         XCTAssertEqual(
             app.staticTexts["licences-note"].label,
             "The licences of texts, data and pictures are shown where they are used. Pictures may be shown cropped."

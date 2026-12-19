@@ -486,7 +486,8 @@ const K = (() => {
     return node;
   }
   // The quiet line of Library and Search. It names the cause and holds the switch; never an alert. The dimmed
-  // rows show what plays, so the line says nothing more.
+  // rows show what plays, so the line says nothing more. Its button and the Stay Offline switch of Server
+  // Connection are one setting.
   const OFFLINE_LINE = {
     network: "This iPhone has no network.",
     server: "The server does not answer.",

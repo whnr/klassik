@@ -148,6 +148,7 @@ struct LibraryEditingTests {
     @Test func subtitleSaysWhatTheRowShowsWithCommas() {
         #expect(LibraryRowSetup(kind: .composers).subtitle == "Random, 9 faces")
         #expect(LibraryRowSetup(kind: .added).subtitle == "Albums, newest first, 9 covers")
+        #expect(LibraryRowSetup(kind: .iphone).subtitle == "On this iPhone, newest first, 9 covers")
         var albums = LibraryRowSetup(kind: .albums)
         albums.choose("tiles", for: .form)
         albums.choose("6", for: .count)

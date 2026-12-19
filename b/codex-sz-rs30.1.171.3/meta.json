@@ -1,7 +1,7 @@
 {
-  "sha": "9a0a54b399c1b583f79952d1fa948834b8c4fa3c",
+  "sha": "5e56a0c1d2b9c981c74b314d914538fdbae6fac1",
   "branch": "codex-sz-rs30.1.171.3",
   "path": "codex-sz-rs30.1.171.3",
-  "subject": "[sz-rs30.1.171.3] Show the offline cause",
-  "ts": 1797669078
+  "subject": "[sz-rs30.1.171.3] Match the offline status text",
+  "ts": 1797670022
 }

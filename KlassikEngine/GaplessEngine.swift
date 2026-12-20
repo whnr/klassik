@@ -872,7 +872,7 @@ public final class GaplessEngine: PlaybackEngine {
     }
 
     /// Cuts the start of a stream that follows on a joined track. It returns the frames that it removed.
-    private func cutHead(of held: inout HeldAudio, position: Int, format: AVAudioFormat) -> Int64 {
+    private func trimHead(of held: inout HeldAudio, position: Int, format: AVAudioFormat) -> Int64 {
         let scan = PaddingDetector.scanHead(
             held.head(PaddingTrim.windowFrames(format.sampleRate)), sampleRate: format.sampleRate,
             settings: PaddingTrim.settings)
@@ -885,7 +885,7 @@ public final class GaplessEngine: PlaybackEngine {
     }
 
     /// Cuts the end of a stream, when all of it is decoded, and keeps the scan for the track after it.
-    private func cutTail(of held: inout HeldAudio, position: Int, format: AVAudioFormat) {
+    private func trimTail(of held: inout HeldAudio, position: Int, format: AVAudioFormat) {
         let scan = PaddingDetector.scanTail(
             held.tail(PaddingTrim.windowFrames(format.sampleRate)), sampleRate: format.sampleRate,
             settings: PaddingTrim.settings)

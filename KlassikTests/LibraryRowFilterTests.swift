@@ -83,6 +83,34 @@ struct LibraryRowFilterTests {
         }
     }
 
+    /// Fischer-Dieskau sings on the recording that Moore plays, so a recording-wide match would keep him.
+    @Test func aRoleKeepsOnlyThePerformersWhoHoldIt() {
+        let index = RolesPageTests.index
+        let filters = RolesPageTests.filters
+        let piano = [[RecentSearch.Term(kind: .role, name: "piano")]]
+        func names(_ row: LibraryRowSetup, _ favourites: LibraryPage.Favourites = .init()) -> Set<String> {
+            let page = LibraryPageTests.page(rows: [row], favourites: favourites, index: index)
+            return Set(page.sections.flatMap(\.cards).map(\.name))
+        }
+        #expect(names(row(.performers, piano)) == ["Alfred Brendel", "Gerald Moore"])
+        #expect(names(row(.composers, piano)) == [RolesPageTests.schubert])
+        let favourites = LibraryPage.Favourites(performers: index.performers)
+        #expect(names(row(.favourites, piano), favourites) == ["Alfred Brendel", "Gerald Moore"])
+
+        // The picker counts the items that the tap leaves.
+        for source in [LibraryRowSetup(kind: .performers), LibraryRowSetup(kind: .composers)] {
+            let pool = LibraryPage.filterPool(source, index: index, favourites: .init(), filters: filters)
+            let choices = filters.choices(in: .roles, conditions: [], pool: pool)
+            #expect(Set(choices.map(\.term.name)) == ["baritone", "piano", "soprano"])
+            for choice in choices {
+                var tapped = source
+                tapped.conditions = RecentSearch.terms(of: [Search.Condition(terms: [choice.term])])
+                let count = LibraryPage.matchingCount(tapped, index: index, favourites: .init(), filters: filters)
+                #expect(count == choice.count)
+            }
+        }
+    }
+
     @Test func favouritesKeepTheirSourceWhenFiltered() {
         let index = index
         let favourite = index.composers.first { $0.name == "Bach" }!

@@ -57,7 +57,7 @@ struct FilterSheet: View {
             } header: {
                 VStack(spacing: 0) {
                     PageTabs(
-                        tabs: scopes, title: \.title, selection: $scope, style: .kinds,
+                        tabs: Search.Scope.allCases, title: \.title, selection: $scope, style: .kinds,
                         trailing: AnyView(localButton)
                     )
                     .accessibilityIdentifier("filter-scopes")
@@ -73,11 +73,6 @@ struct FilterSheet: View {
         .onChange(of: scope) { narrowing = "" }
         .sheetFrame()
         .presentationBackgroundInteraction(editsLibrary ? .enabled : .disabled)
-    }
-
-    /// An older build drops a stored Library row whose filter names a role, so Library rows offer no Roles yet.
-    private var scopes: [Search.Scope] {
-        Search.Scope.allCases.filter { !editsLibrary || $0 != .roles }
     }
 
     private var localButton: some View {

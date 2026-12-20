@@ -1,19 +1,28 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/whnr/klassik/docs/library-setup/schema.json",
-  "title": "Klassik Library setup, version 1",
+  "title": "Klassik Library setup, versions 1 and 2",
   "description": "The rows of the Library tab. See docs/library-setup/README.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "rows"],
   "properties": {
-    "version": { "const": 1 },
+    "version": { "enum": [1, 2] },
     "rows": {
       "type": "array",
       "items": { "$ref": "#/$defs/row" }
     }
   },
+  "if": { "properties": { "version": { "const": 1 } } },
+  "then": { "properties": { "rows": { "items": { "$ref": "#/$defs/rowWithoutRoles" } } } },
   "$defs": {
+    "rowWithoutRoles": {
+      "properties": {
+        "conditions": {
+          "items": { "items": { "properties": { "kind": { "not": { "const": "role" } } } } }
+        }
+      }
+    },
     "row": {
       "type": "object",
       "additionalProperties": false,

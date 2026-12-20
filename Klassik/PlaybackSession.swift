@@ -81,6 +81,8 @@ final class PlaybackSession {
     }
     private var waitingLine: String?
     private var offlineStopped = false
+    /// The engine took the current track. Offline, that track plays on even when its recording is not whole.
+    private var currentStarted = false
     /// AppModel supplies the same offline value that the library and search read.
     @ObservationIgnored var offlineState: (@MainActor () -> OfflineState)?
     private var offline: OfflineState {
@@ -409,11 +411,14 @@ final class PlaybackSession {
     private func queueChanged() {
         savePosition()
         if let item {
-            let songs = playableRun(
-                Array(engineSongs.prefix(engineBase)) + ([item] + upNext).flatMap { $0.recording.songs },
-                from: engineBase + (movement ?? 0))
+            let current = movement ?? 0
+            let songs = Array(engineSongs.prefix(engineBase)) + playableRun([item] + upNext, from: current)
             if engine.replace(songs.map(\.playbackTrack)) {
                 engineSongs = songs
+            } else if offline.isOffline, engine.isRunning, !store.isOffline(item.recording.songs[current]) {
+                // The server cannot send this track again, so its arrived audio plays on. The shorter list makes its
+                // end load the next music.
+                engineSongs = Array(songs.prefix(engineBase + current + 1))
             } else if playback.shouldPlay {
                 rebuild()
             } else {
@@ -575,7 +580,7 @@ final class PlaybackSession {
         hear(through: (ended, segments[ended]))
         if ended + 1 < item.recording.songs.count {
             if absolute + 1 >= engineSongs.count
-                || (offline.isOffline && !store.isOffline(item.recording.songs[ended + 1]))
+                || missing(item).contains(item.recording.songs[ended + 1].id)
             {
                 discardEngine()
                 start(item, from: ended + 1, paused: !playback.shouldPlay)
@@ -597,9 +602,9 @@ final class PlaybackSession {
         if upNext.isEmpty {
             stop()
             queueEnded = true
-        } else if let previous = item {
+        } else if let previous = item, let next = upNext.first {
             if engineBase + previous.recording.songs.count >= engineSongs.count
-                || (offline.isOffline && upNext.first?.recording.songs.first.map { !store.isOffline($0) } == true)
+                || next.recording.songs.first.map({ missing(next).contains($0.id) }) == true
             {
                 // The old graph can already sound in the missing item. Its position must not complete another item.
                 discardEngine()
@@ -637,7 +642,8 @@ final class PlaybackSession {
         var movement = index
         var position = offset
         var unavailable = false
-        if !paused, offline.isOffline, !store.isOffline(item.recording.songs[index]) {
+        let started = currentStarted && item.id == self.item?.id && index == self.movement
+        if !paused, !canPlay(item, index, started: started) {
             let candidates = [item] + upNext
             if let (itemIndex, local) = nextLocal(in: candidates, from: index) {
                 selected = candidates[itemIndex]
@@ -652,12 +658,15 @@ final class PlaybackSession {
         queueRevision += 1
         reset()
         offlineStopped = unavailable
+        currentStarted = started && !unavailable
         _ = playback.handle(paused || unavailable ? .pause : .play)
         self.item = selected
         checkpoint = (movement, position)
         self.position = position
         refreshSegments()
         self.movement = movement
+        // No load follows an offline stop, so nothing else takes the output of the last track from the line.
+        if unavailable { refreshQuality() }
         if !preserveListen { history?.endListening() }
         history?.begin(item: selected, movement: movement, position: position)
         if playback.shouldPlay { rebuild() }
@@ -668,18 +677,19 @@ final class PlaybackSession {
 
     private func rebuild() {
         guard playback.shouldPlay, let item, let server, let checkpoint else { return }
-        if offline.isOffline, !store.isOffline(item.recording.songs[checkpoint.movement]) {
+        if !canPlay(item, checkpoint.movement, started: currentStarted) {
             start(item, from: checkpoint.movement, offset: checkpoint.elapsed, preserveListen: true)
             return
         }
         offlineStopped = false
+        currentStarted = true
         discardEngine()
         position = checkpoint.elapsed
         movement = checkpoint.movement
         error = nil
         let store = store
         engineBase = 0
-        let songs = playableRun(([item] + upNext).flatMap { $0.recording.songs }, from: checkpoint.movement)
+        let songs = playableRun([item] + upNext, from: checkpoint.movement)
         engineSongs = songs
         soundRequested = .now
         engine.load(songs.map(\.playbackTrack), from: checkpoint.movement, offset: checkpoint.elapsed) {
@@ -700,12 +710,24 @@ final class PlaybackSession {
         }
     }
 
-    /// The first movement on this iPhone, from a movement of the first item on.
+    /// Offline, the tracks that do not play, because their recording is not whole on this iPhone (ADR 0061).
+    private func missing(_ item: QueueItem) -> Set<String> {
+        offline.isOffline ? OnThisIPhone.missingTracks(of: item.recording, in: store.offline) : []
+    }
+
+    /// A track that already started can load again from its complete file, for example after a seek.
+    private func canPlay(_ item: QueueItem, _ movement: Int, started: Bool) -> Bool {
+        let song = item.recording.songs[movement]
+        return !missing(item).contains(song.id) || (started && store.isOffline(song))
+    }
+
+    /// The first movement that plays, from a movement of the first item on.
     private func nextLocal(in items: [QueueItem], from movement: Int) -> (item: Int, movement: Int)? {
         for (index, item) in items.enumerated() {
             let songs = item.recording.songs
+            let missing = self.missing(item)
             let first = index == 0 ? movement : 0
-            if let local = songs.indices.dropFirst(first).first(where: { store.isOffline(songs[$0]) }) {
+            if let local = songs.indices.dropFirst(first).first(where: { !missing.contains(songs[$0].id) }) {
                 return (index, local)
             }
         }
@@ -713,11 +735,17 @@ final class PlaybackSession {
     }
 
     /// Keep the original indices through each local run. A completion skips the gap before the next load.
-    private func playableRun(_ songs: [Song], from movement: Int) -> [Song] {
-        guard offline.isOffline,
-            let missing = songs.indices.dropFirst(movement).first(where: { !store.isOffline(songs[$0]) })
-        else { return songs }
-        return Array(songs.prefix(missing))
+    /// The run always holds the current movement: a streamed track plays on when the network drops.
+    private func playableRun(_ items: [QueueItem], from movement: Int) -> [Song] {
+        var run: [Song] = []
+        for (index, item) in items.enumerated() {
+            let missing = self.missing(item)
+            for (position, song) in item.recording.songs.enumerated() {
+                if index > 0 || position > movement, missing.contains(song.id) { return run }
+                run.append(song)
+            }
+        }
+        return run
     }
 
     /// The engine applies the change at the next file that it schedules. A file that plays keeps its frames.
@@ -778,6 +806,7 @@ final class PlaybackSession {
         recordingCompleted = false
         error = nil
         offlineStopped = false
+        currentStarted = false
         queueEnded = false
         position = 0
         segments = []

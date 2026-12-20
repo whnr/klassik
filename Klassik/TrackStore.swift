@@ -135,7 +135,7 @@ final class TrackStore {
         for item in pending where !isDownloaded(item.recording) { progress[item.recording.id] = 0 }
     }
 
-    /// Starts pending downloads after a relaunch or network recovery.
+    /// Starts pending downloads after a relaunch, on a new network path, or when the server answers again.
     func resumeDownloads(client: any ServerPort) {
         guard networkAllowed else { return }
         for item in pending {

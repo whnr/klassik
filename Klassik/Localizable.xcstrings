@@ -2111,16 +2111,6 @@
         }
       }
     },
-    "Needs the server": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Braucht den Server"
-          }
-        }
-      }
-    },
     "New": {
       "localizations": {
         "de": {

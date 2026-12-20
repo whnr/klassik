@@ -58,6 +58,84 @@ struct OfflineConnectionTests {
         }
         #expect(access.trouble == .unreachable)
     }
+
+    @Test func aWaitingDownloadFinishesWhenTheServerAnswersAgain() async throws {
+        URLProtocol.registerClass(OutageProtocol.self)
+        defer { URLProtocol.unregisterClass(OutageProtocol.self) }
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let tracks = TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults,
+            fetch: { _, _ in
+                guard OutageProtocol.answers else { throw URLError(.cannotConnectToHost) }
+                let file = root.appending(path: UUID().uuidString)
+                try Data(count: 10).write(to: file)
+                return file
+            })
+        let credentials = CredentialStore(defaults: defaults)
+        defer { credentials.clear() }
+        let model = AppModel(
+            store: credentials, library: Library(cacheURL: root.appending(path: "library.json"), defaults: defaults),
+            listener: ListenerData(folder: root.appending(path: "listener")), defaults: defaults, trackStore: tracks)
+        // The monitor reports the first network path soon after the start, and that report also resumes downloads.
+        // It sets this value, so the wait leaves the server's answer as the only cause of the resume.
+        tracks.networkAllowed = false
+        for _ in 0..<500 where !tracks.networkAllowed { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(tracks.networkAllowed)
+
+        OutageProtocol.answers = true
+        let login = ServerCredentials(
+            url: URL(string: "https://\(OutageProtocol.host)")!, username: UUID().uuidString, password: "x")
+        #expect(await model.connect(login) == nil)
+        OutageProtocol.answers = false
+        let client = try #require(model.client)
+        await #expect(throws: URLError.self) { try await client.probe() }
+        #expect(model.offline == .offline(.serverDoesNotAnswer))
+        let work = WorkIndex.Recording(
+            id: "r1", album: "Album", songs: [Song(id: "a", title: "Track a", suffix: "mp3")])
+        tracks.download(work, title: "Work", client: client)
+        for _ in 0..<500 where tracks.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(tracks.progress["r1"] == 0)
+        #expect(!tracks.isDownloaded(work))
+
+        OutageProtocol.answers = true
+        try await client.probe()
+        for _ in 0..<500 where tracks.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(tracks.isDownloaded(work))
+        #expect(tracks.progress.isEmpty)
+    }
+}
+
+/// A server of the shared session that goes down and comes back. Only its ping answers, so no other request of the
+/// model changes the library.
+private final class OutageProtocol: URLProtocol {
+    static let host = "outage-\(UUID().uuidString.lowercased()).test"
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var isUp = false
+
+    static var answers: Bool {
+        get { lock.withLock { isUp } }
+        set { lock.withLock { isUp = newValue } }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == host }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard Self.answers, let url = request.url, url.lastPathComponent == "ping",
+            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+        else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }
 
 private final class OfflineProbeProtocol: URLProtocol {

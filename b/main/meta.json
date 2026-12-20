@@ -1,7 +1,7 @@
 {
-  "sha": "9de9cf51580b06e71e5113f75258ebaff4059cc7",
+  "sha": "85b96ad825784ed7aa57f6ba2eeb9d186ee35aca",
   "branch": "main",
   "path": "main",
-  "subject": "Merge pull request #467 from whnr/codex-sz-rs30.1.171.9",
-  "ts": 1797779876
+  "subject": "Let Library rows filter by role (#472)",
+  "ts": 1797780775
 }

@@ -809,6 +809,7 @@ struct TrackStoreTests {
         store.cancelDownload("r1")
         #expect(store.downloadBytes == 0)
         #expect(store.progress.isEmpty)
+        #expect(store.failures.isEmpty)
         #expect(store.isOffline(song("a")))
     }
 

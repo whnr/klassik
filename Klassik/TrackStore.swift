@@ -523,6 +523,7 @@ final class TrackStore {
     func cancelDownload(_ id: String) {
         restarts[id] = nil
         progress[id] = nil
+        failures[id] = nil
         let waiting = pending.first { $0.recording.id == id }
         forget(id)
         aheadLoads[id]?.cancel()

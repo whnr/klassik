@@ -2,12 +2,12 @@ import AVFoundation
 import Foundation
 
 /// Cuts the padding at the joins of MP3 tracks that carry no gapless data. The app and the Playback Lab share it.
-/// It reads the decoded edges of complete files and never writes to a file.
+/// It reads the decoded edges of a complete file or of a stream, and never writes to a file.
 public enum PaddingTrim {
     /// The values that the owner heard in the Playback Lab (sz-wgi8.11).
     public static let settings = PaddingDetector.Settings()
 
-    /// What the trim knows about one complete file.
+    /// What the trim knows about one complete file, or about the decoded edges of a stream.
     public struct Input: Sendable {
         public var gate: GaplessGate
         /// The frames that play without the trim.
@@ -46,22 +46,58 @@ public enum PaddingTrim {
         return .cut(tail: end, head: start)
     }
 
+    /// What plays next to one edge of a track.
+    public enum Neighbour: Sendable {
+        /// No track that belongs to the same music, or one that the trim knows nothing about.
+        case none
+        /// An MP3 that is still to arrive. Its own edge is unknown when this track needs its decision.
+        case streamed
+        case known(Input)
+    }
+
+    /// The frames that the trim removes from the two edges of one track.
+    public struct Cuts: Equatable, Sendable {
+        public var head: Int64 = 0
+        public var tail: Int64 = 0
+
+        public init(head: Int64 = 0, tail: Int64 = 0) {
+            self.head = head
+            self.tail = tail
+        }
+    }
+
+    /// The cuts of one track between its neighbours. A join with a stream has no second edge to compare when the
+    /// first track ends, so that tail is decided alone. Every cut frame is quiet there too.
+    public static func cuts(_ own: Input, after previous: Neighbour, before next: Neighbour) -> Cuts {
+        var cuts = Cuts()
+        if case .known(let tail) = previous, case .cut(_, let start) = boundary(tail, own) {
+            cuts.head = Int64(start.cutSamples)
+        }
+        switch next {
+        case .none: break
+        case .streamed:
+            if own.gate == .workaround, let end = own.scan?.tail { cuts.tail = Int64(end.cutSamples) }
+        case .known(let head):
+            if case .cut(let end, _) = boundary(own, head) { cuts.tail = Int64(end.cutSamples) }
+        }
+        // A cut never empties a track: a track that short keeps its frames.
+        if cuts.tail >= own.range.count { cuts.tail = 0 }
+        if cuts.head >= Int64(own.range.count) - cuts.tail { cuts.head = 0 }
+        return cuts
+    }
+
+    /// The frames at one edge that a scan needs.
+    static func windowFrames(_ sampleRate: Double) -> Int { Int((settings.windowMs / 1000 * sampleRate).rounded()) }
+
     /// The ranges of adjacent tracks after the cuts. The first edge and the last edge of the list stay.
     public static func ranges(_ inputs: [Input]) -> [Range<Int64>] {
-        var ranges = inputs.map(\.range)
-        for index in inputs.indices.dropLast() {
-            guard case .cut(let end, let start) = boundary(inputs[index], inputs[index + 1]) else { continue }
-            let tail = ranges[index]
-            let head = ranges[index + 1]
-            // A cut never empties a track: a track that short keeps its frames.
-            if Int64(end.cutSamples) < tail.count {
-                ranges[index] = tail.lowerBound..<(tail.upperBound - Int64(end.cutSamples))
-            }
-            if Int64(start.cutSamples) < head.count {
-                ranges[index + 1] = (head.lowerBound + Int64(start.cutSamples))..<head.upperBound
-            }
+        inputs.indices.map { index in
+            let own = inputs[index]
+            let cuts = Self.cuts(
+                own, after: index > 0 ? .known(inputs[index - 1]) : .none,
+                before: index + 1 < inputs.count ? .known(inputs[index + 1]) : .none)
+            return (own.range.lowerBound + cuts.head)..<(own.range.upperBound - cuts.tail)
         }
-        return ranges
     }
 
     /// Reads the gapless data and the two edge windows of a complete file, at its native sample rate.

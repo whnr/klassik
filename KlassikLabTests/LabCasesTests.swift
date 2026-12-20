@@ -57,6 +57,7 @@ struct LabCasesTests {
         let note = try #require(bare.gapNote)
         #expect(note.contains("no gapless header"))
         #expect(note.contains("no delay and padding data"))
+        #expect(note.contains("Trim MP3 padding shortens it"))
         let lame = LabCase.cases(from: [song("a", disc: 1, track: 1, suffix: "mp3", work: "MP3 with LAME header")])[0]
         #expect(lame.gapNote == nil)
         let flac = LabCase.cases(from: [song("a", disc: 1, track: 1, work: "FLAC without header")])[0]

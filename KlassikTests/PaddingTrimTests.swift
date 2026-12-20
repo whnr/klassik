@@ -208,10 +208,30 @@ struct PaddingTrimTests {
         #expect(Int64((length * Self.rate).rounded()) == 44100)
     }
 
-    /// The next file is not on the device yet when the first one is scheduled, so its scan is missing.
-    @Test func theEngineKeepsAnEdgeWhoseNeighbourIsNotOnTheDevice() async throws {
-        let lengths = try await play(onDevice: { $0 == "a" })
-        #expect(lengths.first == 44100)
+    /// A track without a complete file on the device streams. The other track then cuts its own edge of the join.
+    @Test(arguments: ["a", "b", ""]) func theEngineCutsTheEdgeNextToATrackThatStreams(onDevice: String) async throws {
+        let lengths = try await play(onDevice: { $0 == onDevice })
+        #expect(lengths.first == 44100 - 256)
         #expect(lengths.second == 44100 - 156)
+    }
+
+    @Test func aTailBeforeAStreamIsDecidedAlone() {
+        #expect(PaddingTrim.cuts(input(), after: .none, before: .streamed) == .init(tail: 256))
+        #expect(PaddingTrim.cuts(input(.skip(.encoderHeader)), after: .none, before: .streamed) == .init())
+        #expect(PaddingTrim.cuts(input(), after: .none, before: .none) == .init())
+    }
+
+    @Test func aHeadFollowsTheTrackBeforeIt() {
+        #expect(PaddingTrim.cuts(input(), after: .known(input()), before: .none) == .init(head: 156))
+        #expect(PaddingTrim.cuts(input(), after: .known(input(.skip(.encoderHeader))), before: .none) == .init())
+        var ambiguous = input()
+        ambiguous.scan?.tail = .init(outcome: .ambiguous, paddingSamples: 0, cutSamples: 0)
+        #expect(PaddingTrim.cuts(input(), after: .known(ambiguous), before: .none) == .init())
+    }
+
+    @Test func aCutNeverEmptiesATrack() {
+        var short = input()
+        short.range = 0..<200
+        #expect(PaddingTrim.cuts(short, after: .known(input()), before: .streamed) == .init(head: 156))
     }
 }

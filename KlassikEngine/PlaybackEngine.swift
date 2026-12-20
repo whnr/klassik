@@ -33,7 +33,8 @@ public enum PlaybackSource: Sendable {
 /// Gets one track: a complete file, or a transfer for a format that can start early.
 public typealias PlaybackFileSource = @MainActor (PlaybackTrack) async throws -> PlaybackSource
 
-/// The complete file of a track on the device, or nil. The trim of MP3 padding reads only such files.
+/// The complete file of a track on the device, or nil. The trim of MP3 padding reads the edges of a track without one
+/// from its stream.
 public typealias PaddingFiles = @MainActor (PlaybackTrack) -> URL?
 
 /// True when the first track and the second, which plays after it, belong together. The trim cuts no other join.
@@ -85,8 +86,8 @@ public protocol PlaybackEngine: AnyObject {
     /// False keeps the gain stage out of the next graph, so nothing scales the samples. The graph that plays keeps
     /// its stage until the host reloads.
     func useGainStage(_ on: Bool)
-    /// The hooks cut the padding at the joins that they name between MP3 files without gapless data, at the next
-    /// scheduled file. Nil plays every frame.
+    /// The hooks cut the padding at the joins that they name between MP3 tracks without gapless data, at the next
+    /// track that the engine schedules. Nil plays every frame.
     func usePaddingTrim(_ hooks: PaddingTrimHooks?)
 }
 

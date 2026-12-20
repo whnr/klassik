@@ -69,6 +69,23 @@ struct PlaybackSessionTests {
         return QueueItem(work: work, recording: recording)
     }
 
+    /// A whole album, in which each track is a recording of its own.
+    private func album(_ id: String, recordings: Int) -> QueueItem {
+        var album = item(id, movements: recordings)
+        album.recording.isAlbum = true
+        for index in album.recording.songs.indices {
+            album.recording.songs[index].works = [Song.Work(name: "Work \(index + 1)")]
+        }
+        return album
+    }
+
+    /// Puts complete tracks into the music cache.
+    private func keep(_ ids: [String], in folder: String = "cache") throws {
+        let directory = root.appending(path: folder)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for id in ids { try Data(count: 10).write(to: directory.appending(path: "\(id).mp3")) }
+    }
+
     private func load(
         _ id: String, movements: Int = 1, from movement: Int = 0, at offset: Double = 0, following: [String] = []
     )
@@ -102,17 +119,13 @@ struct PlaybackSessionTests {
     }
 
     @Test(arguments: ["cache", "downloads"])
-    func offlineQueueSkipsMissingMovementsAndItems(folder: String) throws {
-        let directory = root.appending(path: folder)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for id in ["a-0", "a-2", "c-0"] {
-            try Data(count: 10).write(to: directory.appending(path: "\(id).mp3"))
-        }
+    func offlineQueueSkipsMissingRecordingsAndItems(folder: String) throws {
+        try keep(["a-0", "a-2", "b-0", "c-0"], in: folder)
         defer { try? FileManager.default.removeItem(at: root) }
         let (session, engine) = try makeSession()
         defer { session.stop() }
         session.dataMode = .offline
-        session.play(queue: [item("a", movements: 3), item("b"), item("c"), item("d")])
+        session.play(queue: [album("a", recordings: 3), item("b", movements: 2), item("c"), item("d")])
         #expect(session.slowLine == nil)
         engine.end(0)
         #expect(session.item?.recording.id == "a")
@@ -137,21 +150,104 @@ struct PlaybackSessionTests {
     }
 
     @Test func offlineNextFindsLaterLocalMusic() throws {
-        let directory = root.appending(path: "cache")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for id in ["a-0", "c-1"] {
-            try Data(count: 10).write(to: directory.appending(path: "\(id).mp3"))
-        }
+        try keep(["a-0", "b-0", "c-1"])
         defer { try? FileManager.default.removeItem(at: root) }
         let (session, _) = try makeSession()
         defer { session.stop() }
         session.dataMode = .offline
-        session.play(queue: [item("a"), item("b"), item("c", movements: 2)])
+        session.play(queue: [item("a"), item("b", movements: 2), album("c", recordings: 2)])
         session.next()
         #expect(session.item?.recording.id == "c")
         #expect(session.movement == 1)
         #expect(session.slowLine == nil)
         #expect(!session.isPaused)
+    }
+
+    /// The Next row and Play also judge the whole recording (ADR 0061), so one kept movement does not play.
+    @Test func offlineStopsAtARecordingThatIsNotWhole() throws {
+        try keep(["a-0", "b-0"])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (session, engine) = try makeSession()
+        defer { session.stop() }
+        session.dataMode = .offline
+        session.play(queue: [item("a"), item("b", movements: 2)])
+        #expect(engine.loads.last == load("a"))
+        engine.end(0)
+        for _ in 0..<2 {
+            #expect(session.item?.recording.id == "b")
+            #expect(session.isPaused)
+            #expect(session.slowLine == "No network. The rest of the queue is not on this iPhone.")
+            session.resume()
+        }
+        #expect(engine.loads.count == 1)
+    }
+
+    /// The engine can already hold the next track when the network drops near a join.
+    @Test(arguments: [0, 1], ["ends", "fails", "recovers"])
+    func goingOfflineKeepsTheStreamedTrack(requested: Int, outcome: String) throws {
+        try keep(["c-0"])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (session, engine) = try makeSession()
+        defer { session.stop() }
+        session.play(queue: [item("a"), item("b"), item("c")])
+        engine.playing = (0, 4)
+        engine.requested = requested
+        session.dataMode = .offline
+        #expect(!session.isPaused)
+        #expect(session.item?.recording.id == "a")
+        #expect(session.upNext.map(\.recording.id) == ["b", "c"])
+        #expect(session.position == 4)
+        #expect(session.slowLine == nil)
+        #expect(engine.isRunning)
+        #expect(engine.loads.count == 1)
+        switch outcome {
+        case "recovers":
+            session.dataMode = .normal
+            engine.end(0)
+            #expect(session.item?.recording.id == "b")
+            #expect(engine.loads.count == 1)
+        case "fails":
+            engine.report(.serverFailed(.unreachable))
+            #expect(session.item?.recording.id == "c")
+            #expect(engine.loads.last == load("c"))
+        default:
+            engine.end(0)
+            #expect(session.item?.recording.id == "c")
+            #expect(engine.loads.last == load("c"))
+        }
+        #expect(!session.isPaused)
+    }
+
+    /// The movement that sounds has its whole file, so a seek can load it again. The next one does not start.
+    @Test func goingOfflineKeepsAMovementWithACompleteFile() throws {
+        try keep(["a-0"])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (session, engine) = try makeSession()
+        defer { session.stop() }
+        session.play(item("a", movements: 2))
+        session.dataMode = .offline
+        session.seek(to: 5)
+        #expect(!session.isPaused)
+        #expect(engine.loads.last == FakeEngine.Load(songs: ["a-0"], movement: 0, offset: 5))
+        engine.end(0)
+        #expect(session.isPaused)
+        #expect(session.movement == 1)
+        #expect(session.slowLine == "No network. The rest of the queue is not on this iPhone.")
+    }
+
+    @Test func offlineStopDropsTheOutputOfTheTrackBefore() throws {
+        try keep(["a-0"])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (session, engine) = try makeSession()
+        defer { session.stop() }
+        session.dataMode = .offline
+        session.play(queue: [item("a"), item("b")])
+        engine.signalPath = path(gainStage: false)
+        session.showsAudioQuality = true
+        #expect(session.qualityLine?.contains("output") == true)
+        session.next()
+        #expect(session.isPaused)
+        #expect(session.qualityLine?.contains("output") != true)
     }
 
     @Test func offlineStopNamesEachSharedCause() throws {
@@ -274,7 +370,7 @@ struct PlaybackSessionTests {
         defer { session.stop() }
         let connection = Connection(.offline(.serverDoesNotAnswer))
         session.offlineState = { connection.offline }
-        session.play(queue: queued ? [item("a"), item("b")] : [item("a", movements: 2)])
+        session.play(queue: queued ? [item("a"), item("b")] : [album("a", recordings: 2)])
         connection.offline = .online
         session.serverAnswered()
         engine.end(0)

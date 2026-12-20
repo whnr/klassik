@@ -117,21 +117,21 @@ struct PlaybackSessionEngineTests {
     }
 
     @Test(arguments: [false, true])
-    func offlineLocalMovementPlaysBeforeAnUnavailableSuccessor(downloaded: Bool) async throws {
+    func offlineLocalRecordingPlaysBeforeAnUnavailableSuccessor(downloaded: Bool) async throws {
         let completions = Completions()
         let player = try await makePlayer(completions, offline: true, downloaded: downloaded)
         defer {
             player.stop()
             try? FileManager.default.removeItem(at: root)
         }
-        player.play(item("first", movements: 2))
+        player.play(queue: [item("first"), item("second")])
         try await wait { completions.count == 1 || player.isPaused }
         #expect(!player.isPaused)
         #expect(player.error == nil)
         #expect(completions.count == 1)
         completions.deliver()
         try await wait { player.isPaused }
-        #expect(player.movement == 1)
+        #expect(player.item?.recording.id == "second")
         #expect(player.error == nil)
     }
 

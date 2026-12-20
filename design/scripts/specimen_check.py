@@ -5,8 +5,9 @@
 # ///
 """Opens every specimen page in headless Chromium, in each room, contrast mode and accent, and fails on a script error.
 
-Usage: uv run --with playwright==1.64.1 design/scripts/specimen_check.py [page.html ...]
+Usage: uv run --with playwright==1.64.1 design/scripts/specimen_check.py [--shard K/N] [page.html ...]
 Page names limit the run to those pages and their URL variants.
+A shard runs every Nth page and mode. Shard 1 also runs the area checks. All N shards together are the full run.
 (once: uv run --with playwright==1.64.1 playwright install chromium)
 It also fails when a page draws nothing, the timeline is missing or a tapped movement row does not open.
 It checks the open note and the Undo toast of the notes page:
@@ -180,6 +181,20 @@ def select_pages(names):
     if not names:
         return PAGES
     return tuple(page for page in PAGES if page.split("?")[0] in names)
+
+
+def parse_shard(argv):
+    """Split `--shard K/N` from the page names. Without it, the run is the only shard."""
+    if argv[:1] != ["--shard"]:
+        return 1, 1, argv
+    match = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", argv[1] if len(argv) > 1 else "")
+    if not match or int(match[1]) > int(match[2]):
+        raise SystemExit("--shard needs K/N with 1 <= K <= N")
+    return int(match[1]), int(match[2]), argv[2:]
+
+
+def shard_runs(pages, index, count):
+    return [(page, mode) for page in pages for mode in MODES][index - 1 :: count]
 
 
 def serve():
@@ -1709,7 +1724,8 @@ def main(argv):
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
     from playwright.sync_api import sync_playwright
 
-    pages = select_pages(argv)
+    index, count, page_names = parse_shard(argv)
+    pages = select_pages(page_names)
     server = serve()
     base = f"http://127.0.0.1:{server.server_address[1]}/specimen/"
     failures, runs = [], 0
@@ -1720,7 +1736,7 @@ def main(argv):
         if sys.platform == "linux":
             check_font(context, failures)
         # Each extra check belongs to the page it opens.
-        names = {page.split("?")[0] for page in pages}
+        names = {page.split("?")[0] for page in pages} if index == 1 else set()
         if "library.html" in names:
             print("library strips", flush=True)
             # The fixed day holds for every page of a context, so the strip check gets its own.
@@ -1761,60 +1777,59 @@ def main(argv):
         if "player.html" in names:
             print("slow start", flush=True)
             check_slow_start(context, base, failures)
-        for page_path in pages:
-            for theme, contrast, accent, player, playing, side in MODES:
-                sep = "&" if "?" in page_path else "?"
-                settings = (
-                    f"theme={theme}&contrast={contrast}&accent={accent}&player={player}&playing={playing}&side={side}"
-                )
-                url = f"{base}{page_path}{sep}{settings}"
-                before = len(failures)
-                page = context.new_page()
-                errors = []
-                page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
-                page.goto(url, wait_until="load")
-                page.wait_for_timeout(1200)
-                where = f"{page_path} {theme}/{contrast}/{accent}/{player}/{side}"
-                if errors:
-                    failures.append(f"{where}: {' | '.join(errors)}")
-                if not page.locator(".app").count():
-                    failures.append(f"{where}: no app frame")
-                elif re.search(r"\bnull\b", page.locator(".app").inner_text()):
-                    failures.append(f"{where}: app frame shows null text")
-                if page.locator(".timeline .seg").count() == 0:
-                    failures.append(f"{where}: no timeline")
-                if "overlay=" in page_path:
-                    for part in (".player-overlay iframe", ".tabbar", ".edge-pill", ".timeline"):
-                        if page.locator(part).count() != 1:
-                            failures.append(f"{where}: overlay pose lacks {part}")
-                    if not page.locator(".tabbar").is_visible() or not page.locator(".edge-pill .pp").is_visible():
-                        failures.append(f"{where}: the tab bar or the play button is hidden by the overlay")
-                elif page_path in ("index.html", "work.html") and page.locator(".edge-pill .cover-link").count():
-                    check_overlay(page, where, failures)
-                # The picture viewer stands on the top page, also from the player, and its close button closes it.
-                if "cover=open" in page_path or "picture=open" in page_path:
-                    # The viewer opens when the remote cover has loaded, which a slow image server delays.
-                    with contextlib.suppress(PlaywrightTimeout):
-                        page.locator(".picture-full.on").wait_for(timeout=15000)
-                    if page.locator(".picture-full.on").count() != 1:
-                        failures.append(f"{where}: the full picture is not open on the top page")
-                    else:
-                        page.locator(".picture-full-close").click()
-                        page.wait_for_timeout(800)
-                        if page.locator(".picture-full").count():
-                            failures.append(f"{where}: the close button did not close the full picture")
-                # A movement row that holds something opens in place on a tap.
-                rows = page.locator(".row-block.track button.row")
-                if rows.count() and "overlay=" not in page_path:
-                    rows.first.tap()
-                    page.wait_for_timeout(200)
-                    if not page.locator(".track .open-body").count():
-                        failures.append(f"{where}: a tapped row did not open")
-                if errors:
-                    failures.append(f"{where} after a tap: {' | '.join(errors)}")
-                runs += 1
-                page.close()
-                print(f"{'FAIL' if len(failures) > before else 'ok'} {where}", flush=True)
+        for page_path, (theme, contrast, accent, player, playing, side) in shard_runs(pages, index, count):
+            sep = "&" if "?" in page_path else "?"
+            settings = (
+                f"theme={theme}&contrast={contrast}&accent={accent}&player={player}&playing={playing}&side={side}"
+            )
+            url = f"{base}{page_path}{sep}{settings}"
+            before = len(failures)
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
+            page.goto(url, wait_until="load")
+            page.wait_for_timeout(1200)
+            where = f"{page_path} {theme}/{contrast}/{accent}/{player}/{side}"
+            if errors:
+                failures.append(f"{where}: {' | '.join(errors)}")
+            if not page.locator(".app").count():
+                failures.append(f"{where}: no app frame")
+            elif re.search(r"\bnull\b", page.locator(".app").inner_text()):
+                failures.append(f"{where}: app frame shows null text")
+            if page.locator(".timeline .seg").count() == 0:
+                failures.append(f"{where}: no timeline")
+            if "overlay=" in page_path:
+                for part in (".player-overlay iframe", ".tabbar", ".edge-pill", ".timeline"):
+                    if page.locator(part).count() != 1:
+                        failures.append(f"{where}: overlay pose lacks {part}")
+                if not page.locator(".tabbar").is_visible() or not page.locator(".edge-pill .pp").is_visible():
+                    failures.append(f"{where}: the tab bar or the play button is hidden by the overlay")
+            elif page_path in ("index.html", "work.html") and page.locator(".edge-pill .cover-link").count():
+                check_overlay(page, where, failures)
+            # The picture viewer stands on the top page, also from the player, and its close button closes it.
+            if "cover=open" in page_path or "picture=open" in page_path:
+                # The viewer opens when the remote cover has loaded, which a slow image server delays.
+                with contextlib.suppress(PlaywrightTimeout):
+                    page.locator(".picture-full.on").wait_for(timeout=15000)
+                if page.locator(".picture-full.on").count() != 1:
+                    failures.append(f"{where}: the full picture is not open on the top page")
+                else:
+                    page.locator(".picture-full-close").click()
+                    page.wait_for_timeout(800)
+                    if page.locator(".picture-full").count():
+                        failures.append(f"{where}: the close button did not close the full picture")
+            # A movement row that holds something opens in place on a tap.
+            rows = page.locator(".row-block.track button.row")
+            if rows.count() and "overlay=" not in page_path:
+                rows.first.tap()
+                page.wait_for_timeout(200)
+                if not page.locator(".track .open-body").count():
+                    failures.append(f"{where}: a tapped row did not open")
+            if errors:
+                failures.append(f"{where} after a tap: {' | '.join(errors)}")
+            runs += 1
+            page.close()
+            print(f"{'FAIL' if len(failures) > before else 'ok'} {where}", flush=True)
         browser.close()
     server.shutdown()
     for line in failures:

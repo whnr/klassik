@@ -51,7 +51,7 @@ import re
 import sys
 import threading
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 DESIGN = Path(__file__).resolve().parents[1]
 FONTS = Path(__file__).with_name("fonts.conf")
@@ -187,6 +187,24 @@ def serve():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
+
+
+def fixture_images(context):
+    """Keep the browser checks independent of remote image servers."""
+
+    def image(route):
+        request = route.request
+        if request.resource_type == "image" and urlsplit(request.url).hostname not in ("127.0.0.1", "localhost", "::1"):
+            route.fulfill(
+                content_type="image/svg+xml",
+                headers={"Access-Control-Allow-Origin": "*"},
+                body='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">'
+                '<rect width="32" height="32" fill="#987654"/></svg>',
+            )
+        else:
+            route.fallback()
+
+    context.route("**/*", image)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -1698,6 +1716,7 @@ def main(argv):
     with sync_playwright() as p:
         browser = p.chromium.launch(env={**os.environ, "FONTCONFIG_FILE": str(FONTS)})
         context = browser.new_context(**PHONE)
+        fixture_images(context)
         if sys.platform == "linux":
             check_font(context, failures)
         # Each extra check belongs to the page it opens.
@@ -1706,6 +1725,7 @@ def main(argv):
             print("library strips", flush=True)
             # The fixed day holds for every page of a context, so the strip check gets its own.
             fixed_day = browser.new_context(**PHONE)
+            fixture_images(fixed_day)
             check_library(fixed_day, base, failures)
             fixed_day.close()
             print("library sync", flush=True)

@@ -40,6 +40,16 @@ enum OfflineState: Equatable, Sendable {
         }
     }
 
+    var stopLine: String? {
+        switch self {
+        case .online: nil
+        case .offline(.noNetwork): L("No network. The rest of the queue is not on this iPhone.")
+        case .offline(.serverDoesNotAnswer):
+            L("The server does not answer. The rest of the queue is not on this iPhone.")
+        case .offline(.chosen): L("Offline, as you chose. The rest of the queue is not on this iPhone.")
+        }
+    }
+
     var action: String {
         self == .offline(.chosen) ? L("Go Online") : L("Stay Offline")
     }
@@ -99,8 +109,13 @@ struct OnThisIPhone: Equatable, Sendable {
 
     /// The IDs of the tracks whose recording is not whole. A whole album holds the tracks of several recordings.
     func missingTracks(of recording: WorkIndex.Recording) -> Set<String> {
-        let parts = recording.isAlbum ? Self.recordings(in: recording.songs) : [recording.songs]
-        return Set(parts.filter { !Self.isWhole($0, in: tracks) }.joined().map(\.id))
+        Self.missingTracks(of: recording, in: tracks)
+    }
+
+    /// The queue asks at each track change, so this needs no index.
+    static func missingTracks(of recording: WorkIndex.Recording, in tracks: Set<String>) -> Set<String> {
+        let parts = recording.isAlbum ? recordings(in: recording.songs) : [recording.songs]
+        return Set(parts.filter { !isWhole($0, in: tracks) }.joined().map(\.id))
     }
 
     private static func recordings(in songs: [Song]) -> [[Song]] {

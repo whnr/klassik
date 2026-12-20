@@ -66,6 +66,15 @@ struct LabPaddingTests {
         }
     }
 
+    @Test func aStreamedCaseShowsTheCutsOfTheEngine() {
+        #expect(
+            LabPadding.streamedLines(count: 2, cuts: [0: .init(tail: 1500), 1: .init(head: 500)])
+                == ["Boundary 1 → 2: streamed; end of file 1: cut 1500 samples; start of file 2: cut 500 samples"])
+        #expect(
+            LabPadding.streamedLines(count: 2, cuts: [:])
+                == ["Boundary 1 → 2: streamed; end of file 1: cut 0 samples; start of file 2: cut 0 samples"])
+    }
+
     @Test func aFormatChangeKeepsBothEdges() {
         var next = input()
         next.sampleRate = 48000

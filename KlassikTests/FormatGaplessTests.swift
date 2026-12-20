@@ -21,10 +21,6 @@ enum FormatFixtures {
         ("aac", "m4a"), ("alac", "m4a"), ("wav", "wav"), ("aiff", "aiff"), ("flac", "flac"), ("mp3", "mp3"),
     ]
 
-    /// The most frames that a track may lose at its end. The system decoder cuts an ffmpeg AAC file at its edit
-    /// list, which has the resolution of the one-millisecond movie time scale.
-    static func tailResolution(_ name: String) -> Int { name == "aac" ? 45 : 0 }
-
     static func url(_ name: String, _ ext: String) throws -> URL {
         try #require(Bundle(for: BundleToken.self).url(forResource: name, withExtension: ext))
     }
@@ -32,6 +28,15 @@ enum FormatFixtures {
     /// The recording of one track, as the engine cuts it.
     static func recording(_ name: String, _ ext: String) throws -> (range: Range<Int64>, samples: [Float]) {
         let file = try AVAudioFile(forReading: try url(name, ext))
+        if let info = M4AGaplessInfo.parse(fileAt: file.url), info.valid > file.length {
+            let decoder = try StreamDecoder(fileAt: file.url)
+            var samples: [Float] = []
+            while let buffer = try decoder.read(frames: 4096) {
+                samples.append(
+                    contentsOf: UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
+            }
+            return (try #require(decoder.playable), samples)
+        }
         let range = GaplessEngine.playableRange(of: file)
         file.framePosition = range.lowerBound
         let count = AVAudioFrameCount(range.count)
@@ -60,9 +65,8 @@ struct FormatGaplessTests {
         let first = try FormatFixtures.recording("\(name)-1", ext)
         let second = try FormatFixtures.recording("\(name)-2", ext)
         for (track, expected) in zip([first, second], FormatFixtures.lengths) {
-            let missing = expected - track.samples.count
             #expect(
-                missing >= 0 && missing <= FormatFixtures.tailResolution(name),
+                track.samples.count == expected,
                 Comment(rawValue: "\(name): range \(track.range), expected \(expected)"))
         }
     }
@@ -74,13 +78,14 @@ struct FormatGaplessTests {
         let joined = first.samples + second.samples
         let join = FormatFixtures.lengths[0]
         let start = FormatFixtures.alignment(joined, at: 2048, referenceAt: 2048)
-        let across = FormatFixtures.alignment(joined, at: join + 256, referenceAt: join + 256)
+        // AAC's opening transient can make a neighbouring tone cycle match better near the join.
+        let across = FormatFixtures.alignment(joined, at: join + 4096, referenceAt: join + 4096)
         let tail = FormatFixtures.alignment(first.samples, at: join - 4096, referenceAt: join - 4096)
         let head = FormatFixtures.alignment(second.samples, at: 2048, referenceAt: join + 2048)
         let detail = "\(name): start \(start), first tail \(tail), second head \(head), join \(across)"
         #expect(start == 0, Comment(rawValue: detail))
         #expect(tail == 0 && head == 0, Comment(rawValue: detail))
-        if FormatFixtures.tailResolution(name) == 0 { #expect(across == 0, Comment(rawValue: detail)) }
+        #expect(across == 0, Comment(rawValue: detail))
     }
 
     /// Lossless formats keep every sample: no frame is lost, doubled or changed beyond 16-bit rounding.

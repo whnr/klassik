@@ -31,6 +31,8 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
     /// padding, FLAC from STREAMINFO, M4A from its gapless data, WAV and AIFF from their header. Nil means that the
     /// end of the file ends the track.
     let playable: Range<Int64>?
+    /// Whether the padding trim may look at this track. Only an MP3 without any gapless data passes.
+    let gate: GaplessGate
     var sampleRate: Double { format.sampleRate }
     /// The end of the latest read: the decoder's place in the file. Arrived bytes after it are buffered audio.
     var consumed: Int64 { context.consumed }
@@ -44,13 +46,23 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
     private var history: [(frames: Int64, bytes: Int64)] = []
 
     /// Opens the decoder. It waits for the response head of `transfer`, then for the bytes that the format needs.
-    init(transfer: TrackTransfer, suffix: String, cancelled: CancelFlag) throws {
+    convenience init(transfer: TrackTransfer, suffix: String, cancelled: CancelFlag) throws {
         let suffix = suffix.lowercased()
         guard Self.earlyFormats.contains(suffix) else { throw Failure.unsupported }
         let length = try transfer.length(timeout: Self.readTimeout, isCancelled: { cancelled.isSet })
         guard let length else { throw Failure.unknownLength }
         let context = Context(transfer: transfer, length: length, cancelled: cancelled)
+        try self.init(context: context, suffix: suffix)
+    }
+
+    /// Complete AAC files need the same trim override as streams when the system rounds their edit-list duration.
+    convenience init(fileAt url: URL) throws {
+        try self.init(context: Context(fileAt: url), suffix: "m4a")
+    }
+
+    private init(context: Context, suffix: String) throws {
         let header = try Self.header(suffix: suffix, context: context)
+        let gate = Self.gate(suffix: suffix, header: header, context: context)
         var opened: AudioFileID?
         let type = Self.fileType(suffix)
         let status = AudioFileOpenWithCallbacks(
@@ -80,6 +92,14 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
             AudioFileClose(opened)
             throw Failure.status(result)
         }
+        let restored: Bool
+        do {
+            restored = try Self.restoreAACFrames(header, file: opened, decoder: wrapped, source: source)
+        } catch {
+            ExtAudioFileDispose(wrapped)
+            AudioFileClose(opened)
+            throw error
+        }
         var client = format.streamDescription.pointee
         result = ExtAudioFileSetProperty(
             wrapped, kExtAudioFileProperty_ClientDataFormat, UInt32(MemoryLayout<AudioStreamBasicDescription>.size),
@@ -93,7 +113,39 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
         self.file = opened
         self.decoder = wrapped
         self.format = format
-        self.playable = header?.playable(decodedLength: Self.length(of: wrapped))
+        self.gate = gate
+        if restored, case .m4a(let info?, _)? = header {
+            self.playable = 0..<info.valid
+        } else {
+            self.playable = header?.playable(decodedLength: Self.length(of: wrapped))
+        }
+    }
+
+    /// The movie timescale can round an AAC ending down. Override decoder trimming with exact sample-table timing.
+    private static func restoreAACFrames(
+        _ header: Header?, file: AudioFileID, decoder: ExtAudioFileRef, source: AudioStreamBasicDescription
+    ) throws -> Bool {
+        guard source.mFormatID == kAudioFormatMPEG4AAC,
+            case .m4a(let info?, _)? = header,
+            let decoded = length(of: decoder), decoded < info.valid
+        else { return false }
+        var packets: UInt64 = 0
+        var size = UInt32(MemoryLayout<UInt64>.size)
+        let status = AudioFileGetProperty(file, kAudioFilePropertyAudioDataPacketCount, &size, &packets)
+        guard status == noErr else { throw Failure.status(status) }
+        let (total, overflow) = packets.multipliedReportingOverflow(by: UInt64(source.mFramesPerPacket))
+        guard !overflow, total <= UInt64(Int64.max), info.priming >= 0,
+            info.priming <= Int64(Int32.max), info.valid <= Int64(total) - info.priming
+        else { throw PCMReader.Failure.format }
+        let remainder = Int64(total) - info.priming - info.valid
+        guard remainder <= Int64(Int32.max) else { throw PCMReader.Failure.format }
+        // Extended Audio File Services uses only priming and remainder when this property is set.
+        var table = AudioFilePacketTableInfo(
+            mNumberValidFrames: 0, mPrimingFrames: Int32(info.priming), mRemainderFrames: Int32(remainder))
+        let result = ExtAudioFileSetProperty(
+            decoder, kExtAudioFileProperty_PacketTable, UInt32(MemoryLayout<AudioFilePacketTableInfo>.size), &table)
+        guard result == noErr else { throw Failure.status(result) }
+        return true
     }
 
     deinit {
@@ -161,7 +213,7 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
         history.removeAll { Double(cursor - $0.frames) > 2 * sampleRate }
     }
 
-    private static func slice(_ buffer: AVAudioPCMBuffer, from offset: AVAudioFrameCount) -> AVAudioPCMBuffer? {
+    static func slice(_ buffer: AVAudioPCMBuffer, from offset: AVAudioFrameCount) -> AVAudioPCMBuffer? {
         let count = buffer.frameLength - offset
         guard let part = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: count),
             let source = buffer.floatChannelData, let target = part.floatChannelData
@@ -226,6 +278,24 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
         }
     }
 
+    /// The same evidence that the trim of a complete file reads. A tag that cannot be read keeps every frame.
+    private static func gate(suffix: String, header: Header?, context: Context) -> GaplessGate {
+        let format = GaplessGate.Format(suffix: suffix)
+        guard format == .mp3 else { return .skip(format == .lossless ? .lossless : .unsupportedFormat) }
+        var evidence = GaplessGate.Evidence(format: format)
+        if case .mp3(let info)? = header { evidence.mp3Header = info }
+        guard GaplessGate.evaluate(evidence) == .workaround else { return GaplessGate.evaluate(evidence) }
+        do {
+            let tag = MP3GaplessInfo.id3Size(try context.bytes(at: 0, count: 10))
+            evidence.iTunesSMPB = try ITunesSMPB.parse(tagLength: tag) {
+                try context.bytes(at: Int64($0), count: $1)
+            }
+        } catch {
+            return .skip(.unsupportedFormat)
+        }
+        return GaplessGate.evaluate(evidence)
+    }
+
     private static func fileType(_ suffix: String) -> AudioFileTypeID {
         switch suffix {
         case "flac": kAudioFileFLACType
@@ -247,18 +317,30 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
 
     /// What the callbacks share with the decoder. Only the worker queue touches it.
     private final class Context {
-        let transfer: TrackTransfer
+        let transfer: TrackTransfer?
+        let handle: FileHandle?
         let length: Int64
         let cancelled: CancelFlag
         /// The end of the latest read. The decoder reads its audio in order, so a tail metadata read is soon replaced.
         var consumed: Int64 = 0
-        var failure: TrackTransfer.Failure?
+        var failure: (any Error)?
 
         init(transfer: TrackTransfer, length: Int64, cancelled: CancelFlag) {
             self.transfer = transfer
+            self.handle = nil
             self.length = length
             self.cancelled = cancelled
         }
+
+        init(fileAt url: URL) throws {
+            let handle = try FileHandle(forReadingFrom: url)
+            self.handle = handle
+            self.transfer = nil
+            self.length = Int64(try handle.seekToEnd())
+            self.cancelled = CancelFlag()
+        }
+
+        deinit { try? handle?.close() }
 
         func read(
             position: Int64, requested: UInt32, into destination: UnsafeMutableRawPointer,
@@ -266,9 +348,19 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
         ) -> OSStatus {
             guard position >= 0 else { return kAudioFilePositionError }
             do {
-                let count = try transfer.read(
-                    at: position, count: Int(requested), into: destination, timeout: StreamDecoder.readTimeout,
-                    isCancelled: { cancelled.isSet })
+                let count: Int
+                if let transfer {
+                    count = try transfer.read(
+                        at: position, count: Int(requested), into: destination, timeout: StreamDecoder.readTimeout,
+                        isCancelled: { cancelled.isSet })
+                } else if let handle {
+                    try handle.seek(toOffset: UInt64(position))
+                    let data = try handle.read(upToCount: Int(requested)) ?? Data()
+                    data.copyBytes(to: destination.assumingMemoryBound(to: UInt8.self), count: data.count)
+                    count = data.count
+                } else {
+                    throw PCMReader.Failure.format
+                }
                 actual.pointee = UInt32(count)
                 consumed = position + Int64(count)
                 return noErr
@@ -282,12 +374,12 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
 
         func bytes(at position: Int64, count: Int) throws -> [UInt8] {
             var bytes = [UInt8](repeating: 0, count: count)
-            let read = try bytes.withUnsafeMutableBytes { buffer in
-                try transfer.read(
-                    at: position, count: count, into: buffer.baseAddress!, timeout: StreamDecoder.readTimeout,
-                    isCancelled: { cancelled.isSet })
+            var actual: UInt32 = 0
+            let status = bytes.withUnsafeMutableBytes { buffer in
+                read(position: position, requested: UInt32(count), into: buffer.baseAddress!, actual: &actual)
             }
-            return Array(bytes.prefix(read))
+            guard status == noErr else { throw failure ?? Failure.status(status) }
+            return Array(bytes.prefix(Int(actual)))
         }
     }
 }

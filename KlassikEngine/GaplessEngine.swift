@@ -401,6 +401,8 @@ public final class GaplessEngine: PlaybackEngine {
         opening?.task.cancel()
         opening = nil
         opener = nil
+        edges = [:]
+        paddingCuts = [:]
         reported = nil
         playing = false
         return stopWait
@@ -787,7 +789,7 @@ public final class GaplessEngine: PlaybackEngine {
     /// A host can select a smaller range for an experiment without changing the engine's default metadata path.
     public var fileRange: ((URL, Range<Int64>) -> Range<Int64>)?
 
-    /// Nil leaves every frame of a file. The Lab's `fileRange` wins over it.
+    /// Nil leaves every frame. The Lab's `fileRange` wins over it for a complete file.
     private var paddingTrim: PaddingTrimHooks?
     /// The scans of complete files, so that each file is read once.
     private var paddingInputs: [URL: PaddingTrim.Input] = [:]
@@ -796,60 +798,133 @@ public final class GaplessEngine: PlaybackEngine {
         paddingTrim = hooks
     }
 
+    /// The edges that the trim read in this load, by track. A stream leaves no complete file for the next track to read.
+    private var edges: [Int: PaddingTrim.Input] = [:]
+    /// The frames that the trim removed in this load, by track. The Playback Lab shows them.
+    public private(set) var paddingCuts: [Int: PaddingTrim.Cuts] = [:]
+
+    /// The track after `position` when its join may lose padding.
+    private func joinedSuccessor(of position: Int) -> PlaybackTrack? {
+        guard let hooks = paddingTrim, songs.indices.contains(position), songs.indices.contains(position + 1),
+            hooks.joins(songs[position], songs[position + 1])
+        else { return nil }
+        return songs[position + 1]
+    }
+
+    /// A successor that still arrives. Only an MP3 can join one that the trim cuts.
+    private func streamedNeighbour(_ track: PlaybackTrack?) -> PaddingTrim.Neighbour {
+        track.map { GaplessGate.Format(suffix: $0.suffix ?? "") == .mp3 } == true ? .streamed : .none
+    }
+
+    /// The edges of the track before `position`, when this load read them and the host joins the two tracks.
+    private func playedNeighbour(of position: Int) -> PaddingTrim.Neighbour {
+        guard position > 0, joinedSuccessor(of: position - 1) != nil, let edge = edges[position - 1] else {
+            return .none
+        }
+        return .known(edge)
+    }
+
+    /// Reads the edges of a complete file once, or returns nil when it cannot be read.
+    private func inspect(_ file: URL, _ track: PlaybackTrack) async -> PaddingTrim.Input? {
+        if let known = paddingInputs[file] { return known }
+        let suffix = track.suffix ?? file.pathExtension
+        // Not on the decoder's worker queue: a stream read there may wait for bytes.
+        let scan = Task.detached { try PaddingTrim.inspect(file, suffix: suffix) }
+        guard let input = try? await scan.value else { return nil }
+        paddingInputs[file] = input
+        return input
+    }
+
     /// The range of the file at `position` without the padding at its joins. A neighbour that the host does not join
-    /// or that is not on the device takes no part, so the edge next to it stays. A file that cannot be read keeps
-    /// every frame.
+    /// takes no part, so the edge next to it stays. A file that cannot be read keeps every frame.
     private func paddingRange(_ original: Range<Int64>, url: URL, position: Int) async -> Range<Int64> {
         guard let hooks = paddingTrim, songs.indices.contains(position) else { return original }
         let current = songs[position]
-        var sources = [(url, current)]
-        var own = 0
-        if position > 0, hooks.joins(songs[position - 1], current),
-            let previous = hooks.files(songs[position - 1])
-        {
-            sources.insert((previous, songs[position - 1]), at: 0)
-            own = 1
+        var previous = playedNeighbour(of: position)
+        if position > 0, joinedSuccessor(of: position - 1) != nil, let file = hooks.files(songs[position - 1]) {
+            guard let input = await inspect(file, songs[position - 1]) else { return original }
+            previous = .known(input)
         }
         // Read once: the check after the scans compares the queue with the track that the cut was decided for.
         let successor = songs.indices.contains(position + 1) ? songs[position + 1] : nil
-        if let successor, hooks.joins(current, successor), let next = hooks.files(successor) {
-            sources.append((next, successor))
+        var next = streamedNeighbour(joinedSuccessor(of: position))
+        if let joined = joinedSuccessor(of: position), let file = hooks.files(joined) {
+            guard let input = await inspect(file, joined) else { return original }
+            next = .known(input)
         }
         // A file without a join to cut plays as with the trim off, so it is not read.
-        guard sources.count > 1 else { return original }
-        var inputs: [PaddingTrim.Input] = []
-        for (file, track) in sources {
-            if let known = paddingInputs[file] {
-                inputs.append(known)
-                continue
-            }
-            let suffix = track.suffix ?? file.pathExtension
-            // Not on the decoder's worker queue: a stream read there may wait for bytes.
-            let scan = Task.detached { try PaddingTrim.inspect(file, suffix: suffix) }
-            guard let input = try? await scan.value else { return original }
-            paddingInputs[file] = input
-            inputs.append(input)
-        }
-        let scanned = inputs[own].range
-        let trimmed = PaddingTrim.ranges(inputs)[own]
-        guard inputs[own].gate == .workaround, trimmed != scanned else { return original }
-        let lower = original.lowerBound + (trimmed.lowerBound - scanned.lowerBound)
-        let upper = original.upperBound - (scanned.upperBound - trimmed.upperBound)
+        if case .none = previous, case .none = next { return original }
+        guard let own = await inspect(url, current), !Task.isCancelled else { return original }
+        let cuts = PaddingTrim.cuts(own, after: previous, before: next)
+        let lower = original.lowerBound + cuts.head
+        let upper = original.upperBound - cuts.tail
         guard lower < upper else { return original }
-        if upper < original.upperBound {
-            // A load that ended during the scans takes no state from them.
-            guard !Task.isCancelled else { return original }
+        if cuts.tail > 0 {
             // A queue edit can replace the next track during the scans. The tail then needs a new decision.
             guard songs.indices.contains(position + 1), songs[position + 1].id == successor?.id else {
                 return await paddingRange(original, url: url, position: position)
             }
             cutTail = position
         }
+        edges[position] = own
+        paddingCuts[position] = cuts
         return lower..<upper
+    }
+
+    /// Cuts the start of a stream that follows on a joined track. It returns the frames that it removed.
+    private func trimHead(of held: inout HeldAudio, position: Int, format: AVAudioFormat) -> Int64 {
+        let scan = PaddingDetector.scanHead(
+            held.head(PaddingTrim.windowFrames(format.sampleRate)), sampleRate: format.sampleRate,
+            settings: PaddingTrim.settings)
+        let own = Self.edge(head: scan, frames: held.frames, format: format)
+        let before = held.frames
+        held.cutHead(Int(PaddingTrim.cuts(own, after: playedNeighbour(of: position), before: .none).head))
+        let cut = Int64(before - held.frames)
+        paddingCuts[position, default: .init()].head = cut
+        return cut
+    }
+
+    /// Cuts the end of a stream, when all of it is decoded, and keeps the scan for the track after it.
+    private func trimTail(of held: inout HeldAudio, position: Int, format: AVAudioFormat) {
+        let scan = PaddingDetector.scanTail(
+            held.tail(PaddingTrim.windowFrames(format.sampleRate)), sampleRate: format.sampleRate,
+            settings: PaddingTrim.settings)
+        let own = Self.edge(tail: scan, frames: held.frames, format: format)
+        edges[position] = own
+        let next = streamedNeighbour(joinedSuccessor(of: position))
+        let cut = PaddingTrim.cuts(own, after: .none, before: next).tail
+        held.cutTail(Int(cut))
+        paddingCuts[position, default: .init()].tail = cut
+        if cut > 0 { cutTail = position }
+    }
+
+    private static func edge(
+        head: PaddingDetector.EdgeScan = .skipped, tail: PaddingDetector.EdgeScan = .skipped, frames: Int,
+        format: AVAudioFormat
+    ) -> PaddingTrim.Input {
+        PaddingTrim.Input(
+            gate: .workaround, range: 0..<Int64(frames), sampleRate: format.sampleRate,
+            channels: Int(format.channelCount),
+            scan: StoredScan(settings: PaddingTrim.settings, sampleRate: format.sampleRate, head: head, tail: tail))
     }
 
     private func scheduleFile(_ url: URL, position: Int, offset: Double, generation: Int) async throws -> Bool {
         let file = try AVAudioFile(forReading: url)
+        if let info = M4AGaplessInfo.parse(fileAt: url), info.valid > file.length {
+            let song = songs[position]
+            let decoder = try await work { try Box(StreamDecoder(fileAt: url)) }.value
+            try check(generation)
+            stream = nil
+            let original = decoder.playable ?? 0..<file.length
+            let proposed = fileRange?(url, original) ?? original
+            let playable =
+                proposed.lowerBound >= original.lowerBound && proposed.upperBound <= original.upperBound
+                    && !proposed.isEmpty
+                ? proposed : original
+            return try await scheduleDecoded(
+                decoder, transfer: nil, song: song, position: position, offset: offset, generation: generation,
+                range: playable)
+        }
         switch try await connect(file.processingFormat, generation: generation) {
         case .gone: return false
         case .other:
@@ -908,6 +983,14 @@ public final class GaplessEngine: PlaybackEngine {
             return try await scheduleFile(url, position: position, offset: offset, generation: generation)
         }
         try check(generation)
+        return try await scheduleDecoded(
+            decoder, transfer: transfer, song: song, position: position, offset: offset, generation: generation)
+    }
+
+    private func scheduleDecoded(
+        _ decoder: StreamDecoder, transfer: TrackTransfer?, song: PlaybackTrack, position: Int, offset: Double,
+        generation: Int, range: Range<Int64>? = nil
+    ) async throws -> Bool {
         switch try await connect(decoder.format, generation: generation) {
         case .gone: return false
         case .other:
@@ -916,48 +999,80 @@ public final class GaplessEngine: PlaybackEngine {
         case .ready: break
         }
         let sourceRate = decoder.sampleRate
-        let playable = decoder.playable ?? 0..<Int64(Double(song.duration ?? 0) * sourceRate)
+        let playable = range ?? decoder.playable ?? 0..<Int64(Double(song.duration ?? 0) * sourceRate)
         let selected = offset > 0 ? Self.seekRange(playable, to: offset, sampleRate: sourceRate) : playable
         let skipped = selected.lowerBound - playable.lowerBound
-        if skipped > 0 { _ = try await work { try Box(decoder.seek(to: selected.lowerBound)) } }
+        if selected.lowerBound > (decoder.playable?.lowerBound ?? 0) {
+            _ = try await work { try Box(decoder.seek(to: selected.lowerBound)) }
+        }
         let rate = sampleRate
-        let expected = decoder.playable.map { _ in Int64(selected.count) }
+        let expected = (range ?? decoder.playable).map { _ in Int64(selected.count) }
         let reader = PCMReader(format: decoder.format, frames: expected) { try decoder.read(frames: $0) }
         var emitted = skipped
         let origin = emitted
-        let fullLength = emitted + (expected ?? Int64(playable.count))
+        var fullLength = emitted + (expected ?? Int64(playable.count))
         timeline.declare(position, frames: fullLength)
         let ahead = Int64((Self.aheadSeconds - Self.chunkSeconds * 2) * rate)
-        // One buffer waits off the node, so that the last buffer of the track carries the end callback.
-        var held: AVAudioPCMBuffer?
-        var heldStart = emitted
+        // A stream has no end to read in advance, so its last window waits off the node until the decoder ends.
+        let trims = transfer != nil && paddingTrim != nil && decoder.gate == .workaround
+        let window = trims ? PaddingTrim.windowFrames(sourceRate) : 0
+        var headWaits = trims && position > firstIndex
+        var held = HeldAudio(reserve: window)
+        /// The frame of the track that the next buffer on the node starts with.
+        var placed = emitted
         reading: while true {
-            openNext(after: position, decoded: emitted - origin + arrivedFrames(transfer, rate: rate), ahead: ahead)
+            let arrived = transfer.map { arrivedFrames($0, rate: rate) } ?? fullLength
+            openNext(after: position, decoded: emitted - origin + arrived, ahead: ahead)
             if scheduledEnd - (playedSamples() ?? 0) >= ahead {
-                try startIfReady(transfer, remaining: Double(fullLength - emitted) / rate)
+                if let transfer {
+                    try startIfReady(transfer, remaining: Double(fullLength - emitted) / rate)
+                } else {
+                    try sound()
+                }
                 try await Task.sleep(for: Self.watchInterval)
                 try check(generation)
                 continue
             }
             let decoded = try await work { try Decoded(decoder, reader: reader) }
             try check(generation)
-            stream = (transfer, AudioBitrate.current(song, observed: decoded.bitrate))
+            if let transfer { stream = (transfer, AudioBitrate.current(song, observed: decoded.bitrate)) }
             consumed = decoded.consumed
             switch decoded.output {
             case .audio(let buffer):
-                if let held {
-                    enqueue(held, position: position, audioStart: heldStart, last: false, generation: generation)
-                }
-                held = buffer
-                heldStart = emitted
+                held.append(buffer)
                 emitted += Int64(buffer.frameLength)
-                heldFrames = buffer.frameLength
-                try startIfReady(transfer, remaining: Double(fullLength - emitted) / rate)
+                if headWaits {
+                    // A short read can hold less than the window.
+                    guard held.frames >= window else { continue reading }
+                    headWaits = false
+                    let cut = trimHead(of: &held, position: position, format: decoder.format)
+                    emitted -= cut
+                    fullLength -= cut
+                    timeline.declare(position, frames: fullLength)
+                }
+                while let ready = held.release() {
+                    enqueue(ready, position: position, audioStart: placed, last: false, generation: generation)
+                    placed += Int64(ready.frameLength)
+                }
+                heldFrames = AVAudioFrameCount(held.frames)
+                if let transfer {
+                    try startIfReady(transfer, remaining: Double(fullLength - emitted) / rate)
+                } else if placed > origin {
+                    try sound()
+                }
             case .end:
-                guard let held else { throw StreamDecoder.Failure.status(kAudioFileEndOfFileError) }
-                enqueue(held, position: position, audioStart: heldStart, last: true, generation: generation)
+                guard !held.isEmpty else { throw StreamDecoder.Failure.status(kAudioFileEndOfFileError) }
+                if headWaits { _ = trimHead(of: &held, position: position, format: decoder.format) }
+                if trims { trimTail(of: &held, position: position, format: decoder.format) }
+                let rest = held.drain()
+                for (index, buffer) in rest.enumerated() {
+                    enqueue(
+                        buffer, position: position, audioStart: placed, last: index == rest.count - 1,
+                        generation: generation)
+                    placed += Int64(buffer.frameLength)
+                }
                 // The decoder knows the exact length now, also where the file declared none.
-                timeline.declare(position, frames: emitted)
+                timeline.declare(position, frames: placed)
                 break reading
             }
         }

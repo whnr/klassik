@@ -339,10 +339,9 @@ final class GaplessScopeTests: XCTestCase {
         let delay = 576  // The encoder delay of libmp3lame.
         let padding = encodedFrames - delay - Self.lengths[index]
         XCTAssertGreaterThanOrEqual(padding, 0)
-        let fields = [delay, padding, Self.lengths[index]].map { String($0, radix: 16) }
-        let comment = ITunesSMPBTests.tag(
-            frame: "COMM",
-            body: ITunesSMPBTests.comment(text: " 00000000 " + fields.joined(separator: " ")))
+        // Apple writes fixed-width fields.
+        let text = String(format: " 00000000 %08lX %08lX %016lX 00000000 00000000", delay, padding, Self.lengths[index])
+        let comment = ITunesSMPBTests.tag(frame: "COMM", body: ITunesSMPBTests.comment(text: text))
         var tag = comment
         if tagReadFails {
             tag = ITunesSMPBTests.tag(frame: "APIC", body: Array(repeating: 7, count: 90_000))

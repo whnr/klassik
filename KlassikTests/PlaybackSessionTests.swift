@@ -148,6 +148,54 @@ struct PlaybackSessionTests {
         #expect(!session.isPaused)
     }
 
+    @Test func offlineStopNamesEachSharedCause() throws {
+        let causes: [(OfflineState, String)] = [
+            (.offline(.noNetwork), "No network. The rest of the queue is not on this iPhone."),
+            (
+                .offline(.serverDoesNotAnswer),
+                "The server does not answer. The rest of the queue is not on this iPhone."
+            ),
+            (.offline(.chosen), "Offline, as you chose. The rest of the queue is not on this iPhone."),
+        ]
+        for (cause, text) in causes {
+            let (session, _) = try makeSession()
+            defer { session.stop() }
+            var offline = cause
+            session.offlineState = { offline }
+            session.play(item("missing"))
+            #expect(session.isPaused)
+            #expect(session.slowLine == text)
+            #expect(session.error == nil)
+            session.resume()
+            #expect(session.isPaused)
+            #expect(session.slowLine == text)
+            offline = .online
+            #expect(session.slowLine == nil)
+            session.resume()
+            #expect(!session.isPaused)
+        }
+    }
+
+    @Test func offlineQueueEndsAfterAllLocalMusicPlays() throws {
+        let directory = root.appending(path: "cache")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for id in ["a-0", "b-0"] {
+            try Data(count: 10).write(to: directory.appending(path: "\(id).mp3"))
+        }
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (session, engine) = try makeSession()
+        defer { session.stop() }
+        session.dataMode = .offline
+        session.play(queue: [item("a"), item("b")])
+        engine.end(0)
+        #expect(session.item?.recording.id == "b")
+        #expect(!session.isPaused)
+        engine.end(1)
+        #expect(session.queueEnded)
+        #expect(session.item == nil)
+        #expect(session.slowLine == nil)
+    }
+
     @Test func playStartsTheFirstMovement() throws {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 3))

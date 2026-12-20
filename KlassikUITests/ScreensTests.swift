@@ -2581,6 +2581,32 @@ final class BrowseScreens: ScreensTestCase {
 /// A recording, the player, the queue and the downloads.
 final class PlaybackScreens: ScreensTestCase {
     @MainActor
+    func testOfflineQueueStopLine() throws {
+        let app = try launchAndConnect()
+        _ = pausedPlayerInLibrary(app)
+        composer(app, "Ludwig van Beethoven").tap()
+        let work = app.buttons.matching(identifier: "work").firstMatch
+        XCTAssertTrue(work.waitUntilExists(timeout: 10))
+        work.tap()
+        let recording = app.buttons.matching(identifier: "recording").firstMatch
+        XCTAssertTrue(recording.waitUntilExists(timeout: 10))
+        recording.tap()
+        pageMenuItem(app, "Add to Queue").tap()
+        openSettings(app)
+        reveal(app.buttons["server-connection"], in: app).tap()
+        setStayOffline(app, true)
+        openPlayer(app)
+        let next = reveal(app.buttons["up-next"], in: app)
+        XCTAssertTrue(next.label.contains("Not on this iPhone"), next.label)
+        snap(app, "08f-offline-next-dimmed")
+        next.tap()
+        let line = reveal(app.staticTexts["slow-connection"], in: app)
+        XCTAssertTrue(line.waitUntilExists(timeout: 10))
+        XCTAssertEqual(line.label, "Offline, as you chose. The rest of the queue is not on this iPhone.")
+        snap(app, "08g-offline-queue-stop")
+    }
+
+    @MainActor
     func testOfflineWorkPlaysFirstRecordingOnThisIPhone() throws {
         let app = try launchAndConnect()
         composer(app, "Ludwig van Beethoven").tap()

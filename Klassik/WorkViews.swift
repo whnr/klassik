@@ -876,6 +876,7 @@ struct RecordingView: View {
                         player.nextItem()
                     } label: {
                         NextItemRow(item: next)
+                            .rowDimmed(model.offline.isOffline && !model.onThisIPhone.hasAny(next.recording))
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -1797,10 +1798,11 @@ struct PlaybackProgress: View {
 
     /// The times, or the slow-connection line in their place (ADR 0060). Hidden copies of both messages reserve
     /// their wrapped height at every width and text size, so the controls never move when the line appears.
-    static func under(_ elapsed: Double, of duration: Double, line: String?) -> some View {
+    static func under(_ elapsed: Double, of duration: Double, line: String?, offlineLine: String? = nil) -> some View {
         ZStack {
             Text(SlowConnectionLine.startText).hidden()
             Text(SlowConnectionLine.resumeText).hidden()
+            if let offlineLine { Text(offlineLine).hidden() }
             times(elapsed, of: duration)
                 .opacity(line == nil ? 1 : 0)
                 .accessibilityHidden(line != nil)
@@ -1842,7 +1844,7 @@ private struct PositionBar: View {
         let shown = min(scrub.shown(elapsed: elapsed), duration)
         VStack(alignment: .leading, spacing: lineGap) {
             bar(shown)
-            PlaybackProgress.under(shown, of: duration, line: player.slowLine)
+            PlaybackProgress.under(shown, of: duration, line: player.slowLine, offlineLine: model.offline.stopLine)
             if let quality = player.qualityLine {
                 Text(quality)
                     .typeStyle(.caption1)

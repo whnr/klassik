@@ -40,6 +40,16 @@ enum OfflineState: Equatable, Sendable {
         }
     }
 
+    var stopLine: String? {
+        switch self {
+        case .online: nil
+        case .offline(.noNetwork): L("No network. The rest of the queue is not on this iPhone.")
+        case .offline(.serverDoesNotAnswer):
+            L("The server does not answer. The rest of the queue is not on this iPhone.")
+        case .offline(.chosen): L("Offline, as you chose. The rest of the queue is not on this iPhone.")
+        }
+    }
+
     var action: String {
         self == .offline(.chosen) ? L("Go Online") : L("Stay Offline")
     }

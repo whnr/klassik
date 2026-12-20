@@ -164,6 +164,7 @@ final class AppModel {
                 }
             }
         }
+        playback.offlineState = { [weak self] in self?.offline ?? .online }
         followOnThisIPhone()
         tracks.loaded = { [weak self] song, file, playing in
             guard let self else { return }

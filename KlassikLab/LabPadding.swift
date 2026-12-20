@@ -36,6 +36,16 @@ enum LabPadding {
         return Plan(ranges: PaddingTrim.ranges(inputs), lines: lines)
     }
 
+    /// The cuts of a streamed case. A count stays 0 until the engine has decoded that edge.
+    static func streamedLines(count: Int, cuts: [Int: PaddingTrim.Cuts]) -> [String] {
+        (0..<max(count - 1, 0)).map { index in
+            let tail = cuts[index]?.tail ?? 0
+            let head = cuts[index + 1]?.head ?? 0
+            return "Boundary \(index + 1) → \(index + 2): streamed; end of file \(index + 1): cut \(tail) samples; "
+                + "start of file \(index + 2): cut \(head) samples"
+        }
+    }
+
     private static func label(_ gate: GaplessGate) -> String {
         switch gate {
         case .workaround: "pass"

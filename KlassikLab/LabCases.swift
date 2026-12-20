@@ -20,13 +20,14 @@ struct LabCase: Identifiable, Hashable, Sendable {
     }
 
     /// A gap that this case has by design. An MP3 file without the LAME or Xing header has no record of its encoder
-    /// delay, so the engine plays it whole and the join is approximate (ADR 0005).
+    /// delay, so the engine plays it whole (ADR 0005) unless the trim estimates the padding. No cut is exact.
     var gapNote: String? {
         guard songs.first?.suffix?.lowercased() == "mp3", title.lowercased().contains("without header") else {
             return nil
         }
         let reason = "the file carries no delay and padding data"
-        return "This MP3 has no gapless header: \(reason). A gap at the join is expected."
+        return "This MP3 has no gapless header: \(reason). Expect a gap at the join. "
+            + "Trim MP3 padding shortens it to about 2 ms when the music is loud on both sides."
     }
 
     /// What to listen for in the generated tone cases. Other cases have none.

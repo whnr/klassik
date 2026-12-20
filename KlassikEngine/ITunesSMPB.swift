@@ -43,20 +43,35 @@ public struct ITunesSMPB: Equatable, Sendable {
 
     /// Reads the tag from the bytes of an ID3v2.3 or v2.4 tag, or nil when it holds none or a field is short.
     public static func parse(tag: [UInt8]) -> ITunesSMPB? {
-        guard tag.count >= 10, tag[0..<3] == [0x49, 0x44, 0x33], tag[3] == 3 || tag[3] == 4 else { return nil }
-        let isV24 = tag[3] == 4
+        parse(tagLength: tag.count) { Array(tag[$0..<$0 + $1]) }
+    }
+
+    /// A text frame longer than this is no gapless tag.
+    private static let longestFrame = 8192
+
+    /// Reads the tag frame by frame. `read` returns the bytes at an offset, for a count that stays inside the tag.
+    /// It never reads a picture, so a rolling window that is smaller than the tag can still supply it.
+    static func parse(tagLength: Int, read: (Int, Int) throws -> [UInt8]) rethrows -> ITunesSMPB? {
+        guard tagLength >= 10 else { return nil }
+        let head = try read(0, min(tagLength, 14))
+        guard head.count >= 10, head[0..<3] == [0x49, 0x44, 0x33], head[3] == 3 || head[3] == 4 else { return nil }
+        let isV24 = head[3] == 4
         var offset = 10
         // An extended header sits before the first frame of a v2.4 tag.
-        if tag[5] & 0x40 != 0, tag.count >= 14 {
-            let size = number(tag[10..<14], syncsafe: isV24)
+        if head[5] & 0x40 != 0, head.count >= 14 {
+            let size = number(head[10..<14], syncsafe: isV24)
             offset += isV24 ? size : size + 4
         }
-        while offset + 10 <= tag.count {
-            let id = String(decoding: tag[offset..<offset + 4], as: UTF8.self)
-            let size = number(tag[offset + 4..<offset + 8], syncsafe: isV24)
-            guard size > 0, offset + 10 + size <= tag.count, id.first != "\0" else { return nil }
-            if id == "COMM" || id == "TXXX", let found = fields(of: tag[offset + 10..<offset + 10 + size], id: id) {
-                return found
+        while offset + 10 <= tagLength {
+            let frame = try read(offset, 10)
+            guard frame.count == 10 else { return nil }
+            let id = String(decoding: frame[0..<4], as: UTF8.self)
+            let size = number(frame[4..<8], syncsafe: isV24)
+            guard size > 0, offset + 10 + size <= tagLength, id.first != "\0" else { return nil }
+            if id == "COMM" || id == "TXXX", size <= longestFrame {
+                let body = try read(offset + 10, size)
+                guard body.count == size else { return nil }
+                if let found = fields(of: body[...], id: id) { return found }
             }
             offset += 10 + size
         }

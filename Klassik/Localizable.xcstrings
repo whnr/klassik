@@ -6764,6 +6764,54 @@
           }
         }
       }
+    },
+    "No network. The rest of the queue is not on this iPhone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Netzwerk. Der Rest der Warteschlange ist nicht auf diesem iPhone."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No network. The rest of the queue is not on this iPhone."
+          }
+        }
+      }
+    },
+    "The server does not answer. The rest of the queue is not on this iPhone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server antwortet nicht. Der Rest der Warteschlange ist nicht auf diesem iPhone."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server does not answer. The rest of the queue is not on this iPhone."
+          }
+        }
+      }
+    },
+    "Offline, as you chose. The rest of the queue is not on this iPhone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline, wie gewählt. Der Rest der Warteschlange ist nicht auf diesem iPhone."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline, as you chose. The rest of the queue is not on this iPhone."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

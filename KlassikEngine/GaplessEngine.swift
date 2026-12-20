@@ -850,6 +850,21 @@ public final class GaplessEngine: PlaybackEngine {
 
     private func scheduleFile(_ url: URL, position: Int, offset: Double, generation: Int) async throws -> Bool {
         let file = try AVAudioFile(forReading: url)
+        if let info = M4AGaplessInfo.parse(fileAt: url), info.valid > file.length {
+            let song = songs[position]
+            let decoder = try await work { try Box(StreamDecoder(fileAt: url)) }.value
+            try check(generation)
+            stream = nil
+            let original = decoder.playable ?? 0..<file.length
+            let proposed = fileRange?(url, original) ?? original
+            let playable =
+                proposed.lowerBound >= original.lowerBound && proposed.upperBound <= original.upperBound
+                    && !proposed.isEmpty
+                ? proposed : original
+            return try await scheduleDecoded(
+                decoder, transfer: nil, song: song, position: position, offset: offset, generation: generation,
+                range: playable)
+        }
         switch try await connect(file.processingFormat, generation: generation) {
         case .gone: return false
         case .other:
@@ -908,6 +923,14 @@ public final class GaplessEngine: PlaybackEngine {
             return try await scheduleFile(url, position: position, offset: offset, generation: generation)
         }
         try check(generation)
+        return try await scheduleDecoded(
+            decoder, transfer: transfer, song: song, position: position, offset: offset, generation: generation)
+    }
+
+    private func scheduleDecoded(
+        _ decoder: StreamDecoder, transfer: TrackTransfer?, song: PlaybackTrack, position: Int, offset: Double,
+        generation: Int, range: Range<Int64>? = nil
+    ) async throws -> Bool {
         switch try await connect(decoder.format, generation: generation) {
         case .gone: return false
         case .other:
@@ -916,12 +939,14 @@ public final class GaplessEngine: PlaybackEngine {
         case .ready: break
         }
         let sourceRate = decoder.sampleRate
-        let playable = decoder.playable ?? 0..<Int64(Double(song.duration ?? 0) * sourceRate)
+        let playable = range ?? decoder.playable ?? 0..<Int64(Double(song.duration ?? 0) * sourceRate)
         let selected = offset > 0 ? Self.seekRange(playable, to: offset, sampleRate: sourceRate) : playable
         let skipped = selected.lowerBound - playable.lowerBound
-        if skipped > 0 { _ = try await work { try Box(decoder.seek(to: selected.lowerBound)) } }
+        if selected.lowerBound > (decoder.playable?.lowerBound ?? 0) {
+            _ = try await work { try Box(decoder.seek(to: selected.lowerBound)) }
+        }
         let rate = sampleRate
-        let expected = decoder.playable.map { _ in Int64(selected.count) }
+        let expected = (range ?? decoder.playable).map { _ in Int64(selected.count) }
         let reader = PCMReader(format: decoder.format, frames: expected) { try decoder.read(frames: $0) }
         var emitted = skipped
         let origin = emitted
@@ -932,16 +957,21 @@ public final class GaplessEngine: PlaybackEngine {
         var held: AVAudioPCMBuffer?
         var heldStart = emitted
         reading: while true {
-            openNext(after: position, decoded: emitted - origin + arrivedFrames(transfer, rate: rate), ahead: ahead)
+            let arrived = transfer.map { arrivedFrames($0, rate: rate) } ?? fullLength
+            openNext(after: position, decoded: emitted - origin + arrived, ahead: ahead)
             if scheduledEnd - (playedSamples() ?? 0) >= ahead {
-                try startIfReady(transfer, remaining: Double(fullLength - emitted) / rate)
+                if let transfer {
+                    try startIfReady(transfer, remaining: Double(fullLength - emitted) / rate)
+                } else {
+                    try sound()
+                }
                 try await Task.sleep(for: Self.watchInterval)
                 try check(generation)
                 continue
             }
             let decoded = try await work { try Decoded(decoder, reader: reader) }
             try check(generation)
-            stream = (transfer, AudioBitrate.current(song, observed: decoded.bitrate))
+            if let transfer { stream = (transfer, AudioBitrate.current(song, observed: decoded.bitrate)) }
             consumed = decoded.consumed
             switch decoded.output {
             case .audio(let buffer):
@@ -952,7 +982,11 @@ public final class GaplessEngine: PlaybackEngine {
                 heldStart = emitted
                 emitted += Int64(buffer.frameLength)
                 heldFrames = buffer.frameLength
-                try startIfReady(transfer, remaining: Double(fullLength - emitted) / rate)
+                if let transfer {
+                    try startIfReady(transfer, remaining: Double(fullLength - emitted) / rate)
+                } else if heldStart > origin {
+                    try sound()
+                }
             case .end:
                 guard let held else { throw StreamDecoder.Failure.status(kAudioFileEndOfFileError) }
                 enqueue(held, position: position, audioStart: heldStart, last: true, generation: generation)

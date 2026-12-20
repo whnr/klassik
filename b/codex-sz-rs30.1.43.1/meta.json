@@ -1,7 +1,7 @@
 {
-  "sha": "c5d479613dc0dd3b5b76375f395385637c7473d0",
+  "sha": "39a2d86adb86440fec1bc5f48c2878d49386dafe",
   "branch": "codex-sz-rs30.1.43.1",
   "path": "codex-sz-rs30.1.43.1",
-  "subject": "[sz-rs30.1.43.1] Keep exact AAC endings",
-  "ts": 1797727674
+  "subject": "[sz-rs30.1.43.1] Flush AAC measurement tails",
+  "ts": 1797739102
 }

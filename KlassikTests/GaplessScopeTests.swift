@@ -178,7 +178,7 @@ final class GaplessScopeTests: XCTestCase {
                 try data.write(to: reference)
                 uncutFrames.append(Int(try AVAudioFile(forReading: reference).length))
                 transfers[index] = try await taggedStream(
-                    data, index: index, root: root, tagReadFails: tagReadFails)
+                    data, index: index, root: root, encodedFrames: uncutFrames[index], tagReadFails: tagReadFails)
             } else if streamed, !downloaded.contains(index) {
                 let transfer = TrackTransfer(
                     songID: String(index), partial: root.appending(path: "\(index).partial"),
@@ -300,13 +300,20 @@ final class GaplessScopeTests: XCTestCase {
             XCTAssertEqual(
                 offsets, Array(repeating: -skipped, count: 4), "Only the requested seek may skip source frames")
         }
-        if tagReadFails != nil {
+        if let tagReadFails {
+            // Apple's decoder applies a tag that it can read. Without one it keeps the encoder padding.
+            let expected = tagReadFails ? uncutFrames : Self.lengths
             for index in 0..<2 {
                 XCTAssertEqual(engine.paddingCuts[index] ?? .init(), .init(), "Neither edge may lose frames")
                 let duration = try XCTUnwrap(engine.duration(of: index))
-                XCTAssertEqual(Int((duration * Self.rate).rounded()), uncutFrames[index])
+                XCTAssertEqual(Int((duration * Self.rate).rounded()), expected[index])
             }
-            XCTAssertEqual(measuredJoin, 2159, "The tag must prevent the estimated cut")
+            if tagReadFails {
+                XCTAssertEqual(measuredJoin, 2159, "The tag must prevent the estimated cut")
+            } else {
+                XCTAssertEqual(offsets, [0, 0, 0, 0], "Every source frame must stay in place")
+                checkJoin()
+            }
         } else if name == "mp3-bare", closesGaps {
             // The guard keeps one quiet millisecond at each edge. The trim has no exact frame count to cut to.
             XCTAssertTrue((0...88).contains(measuredJoin), "The residual gap is \(measuredJoin) frames")
@@ -325,10 +332,17 @@ final class GaplessScopeTests: XCTestCase {
     }
 
     /// A large picture puts the comment outside retained metadata. Reading audio then discards the comment's bytes.
-    @MainActor private func taggedStream(_ data: Data, index: Int, root: URL, tagReadFails: Bool) async throws
-        -> TrackTransfer
-    {
-        let comment = ITunesSMPBTests.tag(frame: "COMM", body: ITunesSMPBTests.comment())
+    /// `encodedFrames` is the decoded length of the same audio without a tag.
+    @MainActor private func taggedStream(
+        _ data: Data, index: Int, root: URL, encodedFrames: Int, tagReadFails: Bool
+    ) async throws -> TrackTransfer {
+        let delay = 576  // The encoder delay of libmp3lame.
+        let padding = encodedFrames - delay - Self.lengths[index]
+        XCTAssertGreaterThanOrEqual(padding, 0)
+        let fields = [delay, padding, Self.lengths[index]].map { String($0, radix: 16) }
+        let comment = ITunesSMPBTests.tag(
+            frame: "COMM",
+            body: ITunesSMPBTests.comment(text: " 00000000 " + fields.joined(separator: " ")))
         var tag = comment
         if tagReadFails {
             tag = ITunesSMPBTests.tag(frame: "APIC", body: Array(repeating: 7, count: 90_000))

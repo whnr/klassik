@@ -377,6 +377,19 @@ final class TrackStore {
             defer { meter.cancel() }
             var waitsForNetwork = false
             do {
+                // Local tracks must stay downloaded even when an earlier missing track cannot reach the server.
+                for song in recording.songs {
+                    try Task.checkCancellation()
+                    let target = downloadFolder.appending(path: Self.fileName(song))
+                    let cached = cacheFolder.appending(path: Self.fileName(song))
+                    if !FileManager.default.fileExists(atPath: target.path(percentEncoded: false)),
+                        FileManager.default.fileExists(atPath: cached.path(percentEncoded: false))
+                    {
+                        try FileManager.default.createDirectory(at: downloadFolder, withIntermediateDirectories: true)
+                        try FileManager.default.copyItem(at: cached, to: target)
+                    }
+                }
+                rescan()
                 var bytes: Int64 = 0
                 for (index, song) in recording.songs.enumerated() {
                     try Task.checkCancellation()
@@ -451,17 +464,17 @@ final class TrackStore {
             } catch {
                 guard generation == self.generation else { return }
                 let error = ahead.failure ?? error
-                // Failed recordings release their tracks only when no other explicit download owns them.
-                let kept = Set(downloads.flatMap(\.songIDs)).union(
-                    downloadTracks.filter { $0.key != recording.id }.values.flatMap { $0 })
-                for song in recording.songs where !kept.contains(song.id) {
-                    removeFiles(of: song.id, in: downloadFolder)
-                }
                 // URLSession ends a cancelled wait with URLError.cancelled, not CancellationError.
                 let cancelled =
                     Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
+                waitsForNetwork = !cancelled && ServerTrouble(playback: error) == .unreachable
+                // Failed recordings release their tracks only when no other explicit download owns them.
+                let kept = Set(downloads.flatMap(\.songIDs)).union(
+                    pending.filter { $0.recording.id != recording.id }.flatMap { $0.recording.songs.map(\.id) })
+                for song in recording.songs where !waitsForNetwork && !kept.contains(song.id) {
+                    removeFiles(of: song.id, in: downloadFolder)
+                }
                 if !cancelled {
-                    waitsForNetwork = ServerTrouble(playback: error) == .unreachable
                     DownloadFailure.record(error, song: recording.id)
                     failures[recording.id] = DownloadFailure.text(for: error)
                 }
@@ -503,15 +516,23 @@ final class TrackStore {
     func cancelDownload(_ id: String) {
         restarts[id] = nil
         progress[id] = nil
+        let waiting = pending.first { $0.recording.id == id }
         forget(id)
         aheadLoads[id]?.cancel()
         tasks[id]?.cancel()
+        if tasks[id] == nil, let waiting {
+            let kept = Set(downloads.flatMap(\.songIDs)).union(pending.flatMap { $0.recording.songs.map(\.id) })
+            for song in waiting.recording.songs where !kept.contains(song.id) {
+                removeFiles(of: song.id, in: downloadFolder)
+            }
+            rescan()
+        }
     }
 
     /// Removes a download. A track that another download also holds stays.
     func remove(_ download: Download) {
         downloads.removeAll { $0.id == download.id }
-        let kept = Set(downloads.flatMap(\.songIDs))
+        let kept = Set(downloads.flatMap(\.songIDs)).union(pending.flatMap { $0.recording.songs.map(\.id) })
         for id in download.songIDs where !kept.contains(id) { removeFiles(of: id, in: downloadFolder) }
         saveManifest()
         rescan()

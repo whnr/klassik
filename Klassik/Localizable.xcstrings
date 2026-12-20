@@ -1301,12 +1301,22 @@
         }
       }
     },
-    "Downloading, waits for the server": {
+    "Continues when connected to the server": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lädt, wartet auf den Server"
+            "value": "Wird fortgesetzt, sobald die Verbindung zum Server besteht"
+          }
+        }
+      }
+    },
+    "Starts when connected to the server": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startet, sobald die Verbindung zum Server besteht"
           }
         }
       }

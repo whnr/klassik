@@ -773,6 +773,44 @@ struct TrackStoreTests {
         #expect(requests.ids.isEmpty)
     }
 
+    @Test func offlineDownloadKeepsCachedTracksAroundAMissingTrackUntilRecovery() async throws {
+        try write("a", in: "cache", bytes: 40)
+        try write("c", in: "cache", bytes: 60)
+        let requests = Requests()
+        let store = try makeStore(requests)
+        defer { store.clearAll() }
+        let work = recording("r1", ["a", "b", "c"])
+        store.networkAllowed = false
+        store.download(work, title: "Work", client: client)
+        await settle(store)
+        #expect(requests.ids.isEmpty)
+        #expect(store.downloadBytes == 100)
+        #expect(!store.isDownloaded(work))
+        #expect(store.progress["r1"] != nil)
+        store.clearCache()
+        #expect(store.offline == ["a", "c"])
+        store.networkAllowed = true
+        store.resumeDownloads(client: client)
+        await settle(store)
+        #expect(requests.ids == ["b"])
+        #expect(store.isDownloaded(work))
+        #expect(store.downloads.first?.bytes == 200)
+    }
+
+    @Test func cancellingAWaitingDownloadReleasesItsCopiedTracks() async throws {
+        try write("a", in: "cache", bytes: 40)
+        let store = try makeStore()
+        defer { store.clearAll() }
+        store.networkAllowed = false
+        store.download(recording("r1", ["a", "b"]), title: "Work", client: client)
+        await settle(store)
+        #expect(store.downloadBytes == 40)
+        store.cancelDownload("r1")
+        #expect(store.downloadBytes == 0)
+        #expect(store.progress.isEmpty)
+        #expect(store.isOffline(song("a")))
+    }
+
     @Test func downloadCopiesCachedTracksInsteadOfFetchingThemAgain() async throws {
         try write("a", in: "cache", bytes: 40)
         let requests = Requests()

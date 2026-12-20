@@ -2581,6 +2581,29 @@ final class BrowseScreens: ScreensTestCase {
 /// A recording, the player, the queue and the downloads.
 final class PlaybackScreens: ScreensTestCase {
     @MainActor
+    func testOfflineDownloadWaitsAndCanBeCancelled() throws {
+        let app = try launchAndConnect()
+        app.terminate()
+        app.launchArguments = ["-offline.stay", "YES"]
+        app.launch()
+        reveal(app.buttons["library-composers"], in: app).tap()
+        XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 10))
+        openRecording(app)
+        let download = pageMenuItem(app, "Download")
+        XCTAssertTrue(download.isEnabled)
+        XCTAssertTrue(download.label.contains("Starts when connected to the server"))
+        snap(app, "05za-offline-download-start")
+        download.tap()
+        let cancel = pageMenuItem(app, "Cancel Download")
+        XCTAssertTrue(cancel.isEnabled)
+        XCTAssertTrue(cancel.label.contains("Continues when connected to the server"))
+        snap(app, "05zb-offline-download-wait")
+        cancel.tap()
+        XCTAssertTrue(pageMenuItem(app, "Download").isEnabled)
+        closeMenu(app)
+    }
+
+    @MainActor
     func testOfflineWorkPlaysFirstRecordingOnThisIPhone() throws {
         let app = try launchAndConnect()
         composer(app, "Ludwig van Beethoven").tap()

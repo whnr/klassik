@@ -239,6 +239,9 @@ final class GaplessScopeTests: XCTestCase {
             for _ in 0..<500 where !capture.state.withLock({ $0.audible }) && failure == nil {
                 try await Task.sleep(for: .milliseconds(10))
             }
+            if tagReadFails != nil {
+                for transfer in transfers.values { transfer.finish(nil) }
+            }
             for url in urls {
                 let release = URL(string: "http://127.0.0.1:8743/release/\(url.lastPathComponent)")!
                 let (_, response) = try await URLSession.shared.data(from: release)

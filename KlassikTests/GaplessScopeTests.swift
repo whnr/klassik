@@ -184,6 +184,8 @@ final class GaplessScopeTests: XCTestCase {
             }
         }
         for _ in 0..<1500 where !ended && failure == nil { try await Task.sleep(for: .milliseconds(10)) }
+        // The tap delivers complete blocks, so flush its final block after the last movement ends.
+        if ended { engine.render(frames: 16_384) }
         try await Task.sleep(for: .milliseconds(300))
         let samples = capture.state.withLock { $0.samples }
         let first = capture.state.withLock { $0.first }

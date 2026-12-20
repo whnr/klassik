@@ -1244,3 +1244,82 @@ h1[class] {
   margin: var(--space-s) 0 0;
   text-align: center;
 }
+
+/* MOCK: the system List swipe, shared by every list row that has swipe actions. iOS draws the real swipe; these
+   rules only place the actions on their edge. The content slides; the ground of the row, its tint and its hairline
+   stay. The actions reach the screen edge past the page margin. The width of an action and the spring are chrome
+   that iOS fixes. */
+.swipe-row {
+  --swipe-x: 0px;
+  --swipe-w: 0px;
+  --swipe-bleed-left: var(--pad-left, 0px);
+  --swipe-bleed-right: var(--pad-right, 0px);
+  --swipe-destructive: #ff3b30;
+  touch-action: pan-y;
+}
+[data-theme="dark"] .swipe-row {
+  --swipe-destructive: #ff453a;
+}
+:root.grouped .swipe-row {
+  --swipe-bleed-left: 0px;
+  --swipe-bleed-right: 0px;
+}
+.swipe-row > :not(.swipe-actions) {
+  transform: translateX(var(--swipe-x));
+  transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+}
+.swipe-row.swipe-dragging > :not(.swipe-actions) {
+  transition: none;
+}
+.swipe-actions {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  display: none;
+  overflow: hidden;
+}
+.swipe-actions.swipe-lead {
+  left: calc(-1 * var(--swipe-bleed-left));
+  width: calc(var(--swipe-w) + var(--swipe-bleed-left));
+}
+.swipe-actions.swipe-trail {
+  right: calc(-1 * var(--swipe-bleed-right));
+  width: calc(var(--swipe-w) + var(--swipe-bleed-right));
+}
+.swipe-row[data-swipe="lead"] .swipe-actions.swipe-lead,
+.swipe-row[data-swipe="trail"] .swipe-actions.swipe-trail {
+  display: flex;
+}
+.swipe-action {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: #fff;
+  text-align: center;
+  cursor: pointer;
+  transition: flex-grow var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
+}
+.swipe-actions.swipe-lead > :first-child {
+  padding-left: var(--swipe-bleed-left);
+}
+.swipe-actions.swipe-trail > :last-child {
+  padding-right: var(--swipe-bleed-right);
+}
+.swipe-action .fermata {
+  margin: 0;
+}
+.swipe-action .fermata svg path {
+  fill: currentColor;
+}
+/* A full swipe: the outermost action takes the whole edge. */
+.swipe-row.swipe-full .swipe-actions.swipe-lead > :not(:first-child),
+.swipe-row.swipe-full .swipe-actions.swipe-trail > :not(:last-child) {
+  flex-grow: 0;
+  padding: 0;
+}

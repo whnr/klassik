@@ -485,6 +485,156 @@ const K = (() => {
     else node.append(el("span", { class: "vh" }, "Not on this iPhone"));
     return node;
   }
+  // MOCK: the swipe actions of a list row. iOS draws the real ones: the system List swipe, with its drag, widths,
+  // spring and full swipe. This one mock serves every list page. It shows only which actions sit on which edge, in
+  // which order and colour; its gesture and sizes are no design rule. `leading` and `trailing` list the actions as
+  // the open row shows them, from left to right. A drag past the actions runs the outermost one, as a full swipe
+  // does. A tap outside the open row closes it. `open` draws the row open; `?swipe=lead` or `trail` opens the first
+  // row of the page that has that edge.
+  const SWIPE_WIDTH = 78;
+  const SWIPE = {
+    download: { label: "Download", glyph: "↓", colour: "var(--color-swipe-download)" },
+    favourite: { label: "Favourite", glyph: null, colour: "var(--color-swipe-favourite)" },
+    playNext: { label: "Play Next", glyph: "⤒", colour: "var(--color-swipe-playNext)" },
+    addToQueue: { label: "Add to Queue", glyph: "⤓", colour: "var(--color-swipe-addToQueue)" },
+    delete: { label: "Delete", glyph: null, colour: "var(--swipe-destructive)" },
+  };
+  // The default edges of the Swipe Actions page. A person row has Favourite only; a work never downloads.
+  const SWIPE_EDGES = {
+    item: { leading: ["download", "favourite"], trailing: ["playNext", "addToQueue"] },
+    work: { leading: ["favourite"], trailing: ["playNext", "addToQueue"] },
+    person: { leading: ["favourite"], trailing: [] },
+  };
+  const TRASH =
+    '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M6 1h4l.5 1.5H14V4H2V2.5h3.5zM3 5h10l-.7 9.2a1 1 0 0 1-1 .8H4.7a1 1 0 0 1-1-.8z"/></svg>';
+  let swipeClose = null;
+  const swipeAsked = params.get("swipe");
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (swipeClose && !swipeClose.row.contains(e.target)) swipeClose();
+    },
+    true,
+  );
+  // An action is a key of SWIPE, or { key, label, run } to word it or make it do something.
+  function swipe(row, { leading = [], trailing = [], open = null, text = (value) => value } = {}) {
+    if (!leading.length && !trailing.length) return row;
+    const action = (a) => {
+      const spec = typeof a === "string" ? { key: a } : a;
+      return { ...SWIPE[spec.key], ...spec };
+    };
+    const lead = leading.map(action);
+    const trail = trailing.map(action);
+    const panel = (acts, edge) =>
+      el(
+        "span",
+        { class: "swipe-actions swipe-" + edge, "aria-hidden": "true" },
+        ...acts.map((a) =>
+          el(
+            "span",
+            {
+              class: "swipe-action t-caption1",
+              style: `background: ${a.colour}`,
+              onclick: (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (a.run) a.run();
+                set(0);
+              },
+            },
+            a.key === "favourite"
+              ? fermata(true)
+              : a.key === "delete"
+                ? el("span", { html: TRASH })
+                : el("span", { class: "t-body" }, a.glyph),
+            text(a.label),
+          ),
+        ),
+      );
+    const leadBox = panel(lead, "lead");
+    const trailBox = panel(trail, "trail");
+    row.classList.add("swipe-row");
+    row.setAttribute("draggable", "false");
+    row.append(leadBox, trailBox);
+    let x = 0;
+    let start = null;
+    let moved = false;
+    const max = (side) => (side > 0 ? lead : trail).length * SWIPE_WIDTH;
+    const full = () => Math.abs(x) > Math.max(max(x) + SWIPE_WIDTH, row.offsetWidth * 0.6);
+    function close() {
+      set(0);
+    }
+    close.row = row;
+    function set(nx, dragging = false) {
+      x = nx;
+      row.classList.toggle("swipe-dragging", dragging);
+      row.classList.toggle("swipe-full", dragging && full());
+      row.dataset.swipe = x > 0 ? "lead" : x < 0 ? "trail" : "";
+      row.style.setProperty("--swipe-x", x + "px");
+      row.style.setProperty("--swipe-w", Math.abs(x) + "px");
+      if (x && swipeClose !== close) {
+        if (swipeClose) swipeClose();
+        swipeClose = close;
+      } else if (!x && swipeClose === close) swipeClose = null;
+    }
+    row.addEventListener("dragstart", (e) => e.preventDefault());
+    row.addEventListener("pointerdown", (e) => {
+      if (e.button || e.target.closest(".swipe-actions")) return;
+      start = { x: e.clientX, y: e.clientY, from: x };
+      moved = false;
+    });
+    row.addEventListener("pointermove", (e) => {
+      if (!start) return;
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      if (!moved) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) start = null;
+        if (!start || Math.abs(dx) < 10) return;
+        moved = true;
+        row.setPointerCapture(e.pointerId);
+        row.classList.remove("pressed");
+      }
+      let nx = start.from + dx;
+      if ((nx > 0 && !lead.length) || (nx < 0 && !trail.length)) nx = 0;
+      set(Math.max(-row.offsetWidth, Math.min(row.offsetWidth, nx)), true);
+    });
+    const end = () => {
+      if (!start) return;
+      start = null;
+      if (!moved) return;
+      const acts = x > 0 ? lead : trail;
+      if (x && full()) {
+        const outer = x > 0 ? acts[0] : acts[acts.length - 1];
+        if (outer.run) outer.run();
+        set(0);
+      } else set(Math.abs(x) > max(x) / 2 ? Math.sign(x) * max(x) : 0);
+    };
+    row.addEventListener("pointerup", end);
+    row.addEventListener("pointercancel", end);
+    // A drag or a tap on the open row only closes it: the row does not open its page.
+    row.addEventListener(
+      "click",
+      (e) => {
+        if (e.target.closest(".swipe-actions")) return;
+        if (!moved && !x) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (moved) moved = false;
+        else set(0);
+      },
+      true,
+    );
+    const opened = (edge) => set(edge === "lead" ? max(1) : -max(-1));
+    if (open === "lead" || open === "trail") opened(open);
+    else if ((swipeAsked === "lead" && lead.length) || (swipeAsked === "trail" && trail.length)) {
+      // A page that draws its rows again opens its new first row again.
+      row.dataset.swipeAsked = "";
+      requestAnimationFrame(() => {
+        if (document.querySelector("[data-swipe-asked]") === row && !swipeClose?.row.isConnected) opened(swipeAsked);
+      });
+    }
+    return row;
+  }
   // The quiet line of Library and Search. It names the cause and holds the switch; never an alert. The dimmed
   // rows show what plays, so the line says nothing more. Its button and the Stay Offline switch of Server
   // Connection are one setting.
@@ -1892,6 +2042,8 @@ const K = (() => {
     onIPhone,
     dims,
     dim,
+    swipe,
+    SWIPE_EDGES,
     recordingsOf,
     offlineLine,
     OFFLINE_STOP,

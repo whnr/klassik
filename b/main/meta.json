@@ -1,7 +1,7 @@
 {
-  "sha": "747e2dd602631fa01654e3fda8c1ddbed40f8aea",
+  "sha": "ab62f2f9063fee2b01ce54d8a157304f36e8e8f8",
   "branch": "main",
   "path": "main",
-  "subject": "[sz-rs30.1.43.1] Preserve AAC movement endings (#464)",
-  "ts": 1797742000
+  "subject": "[sz-rs30.1.43.2] Close MP3 gaps in streams (#468)",
+  "ts": 1797756648
 }

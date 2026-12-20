@@ -1,7 +1,7 @@
 {
-  "sha": "6daa135336255cb08899cbf042ef46fd7b390888",
+  "sha": "b9e4c7ce0b7f5876c15873562420bd67f2b6c36e",
   "branch": "codex-sz-6jle",
   "path": "codex-sz-6jle",
-  "subject": "[sz-6jle] Add offline queue skips to the notes",
-  "ts": 1797765876
+  "subject": "[sz-6jle] Merge main into the release branch",
+  "ts": 1797770235
 }

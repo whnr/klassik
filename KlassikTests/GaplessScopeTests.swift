@@ -228,6 +228,11 @@ final class GaplessScopeTests: XCTestCase {
         }
         for _ in 0..<1500 where !ended && failure == nil { try await Task.sleep(for: .milliseconds(10)) }
         pacer.cancel()
+        // The node reports a file segment when it has read it, so audio can still wait then.
+        while paced, failure == nil, (engine.decodedSeconds ?? 0) > 0 {
+            engine.render(frames: 4096)
+            try await Task.sleep(for: .milliseconds(10))
+        }
         // The tap delivers complete blocks, so flush its final block after the last movement ends.
         if ended { engine.render(frames: 16_384) }
         try await Task.sleep(for: .milliseconds(300))

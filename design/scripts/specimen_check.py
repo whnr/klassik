@@ -22,7 +22,8 @@ It checks the Favourites list: a sentence that names no empty result type, and h
 It checks the sentence of Search, the Results page and the Today people pages: the count of each section after the
 total, and a count that unfolds its section and scrolls it to the top.
 It checks the specimen island: centred with its cog beside it, above the app bar and above an open sheet, and its
-menu: prototypes, a divider and the states, each kept in the URL and carried on by links.
+menu: prototypes, a divider and the states, each kept in the URL and carried on by links. Filters, Closed closes
+the Search sheet.
 It checks the Composers and Performers lists: one flat list for each sort, Today from a random Library row, facts
 without a gap for a missing one, Composer among the roles of a performer, the three forms, the grid columns of each text
 size category, names and initials that fit at the largest text size, and the person page behind a line.
@@ -608,6 +609,21 @@ def check_menu(context, base, failures):
     )
     if not on_top:
         failures.append("menu: an open sheet must not cover the cog")
+    page.close()
+
+
+def check_search_closed(context, base, failures):
+    """Filters, Closed in the specimen menu closes the Search sheet that Example conditions opened."""
+    page = context.new_page()
+    page.goto(f"{base}search.html?filters=example", wait_until="load")
+    page.wait_for_selector("body.sheet-open .hsheet")
+    open_menu(page)
+    with page.expect_navigation(wait_until="load"):
+        page.locator("#specimen-menu").get_by_label("Filters", exact=True).select_option("")
+    page.wait_for_selector(".specimen-cog")
+    page.wait_for_timeout(800)
+    if "filters=" in page.url or page.evaluate("document.body.classList.contains('sheet-open')"):
+        failures.append(f"search: Filters, Closed must close the sheet: {page.url}")
     page.close()
 
 
@@ -1857,6 +1873,9 @@ def main(argv):
         if "notes.html" in names:
             print("notes", flush=True)
             check_notes(context, base, failures)
+        if "search.html" in names:
+            print("search filters closed", flush=True)
+            check_search_closed(context, base, failures)
         if "values.html" in names:
             print("genres and roles", flush=True)
             check_values(context, base, failures)

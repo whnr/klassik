@@ -804,6 +804,11 @@
             label: "Filters",
             param: "filters",
             options: { "": "Closed", example: "Example conditions", roles: "Roles scope" },
+            // The reload restores a saved open sheet, so Closed clears it.
+            set: (value) => {
+              if (!value) K.store("search3.open", null);
+              return { filters: value };
+            },
           },
           {
             label: "Results page",

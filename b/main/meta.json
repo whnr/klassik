@@ -1,7 +1,7 @@
 {
-  "sha": "bfae1a6681490d6b8e6bfe0dd14c859a8d2036f0",
+  "sha": "c1da3789fbdcc6983863b8d4b7d395a25b8054c2",
   "branch": "main",
   "path": "main",
-  "subject": "Merge pull request #466 from whnr/codex-sz-rs30.1.171.8",
-  "ts": 1797763238
+  "subject": "[sz-a2j6] Isolate specimen image checks (#470)",
+  "ts": 1797764599
 }

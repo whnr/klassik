@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Local Storage</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=e0c2e52d76a11fb125264cf796429299da3f5ab3" />
-    <link rel="stylesheet" href="specimen.css?v=e0c2e52d76a11fb125264cf796429299da3f5ab3" />
-    <script src="specimen.js?v=e0c2e52d76a11fb125264cf796429299da3f5ab3"></script>
+    <link rel="stylesheet" href="../tokens.css?v=5bff75397d6a55b3809074a64ae87da35b5bcd40" />
+    <link rel="stylesheet" href="specimen.css?v=5bff75397d6a55b3809074a64ae87da35b5bcd40" />
+    <script src="specimen.js?v=5bff75397d6a55b3809074a64ae87da35b5bcd40"></script>
   </head>
   <body>
     <!--
@@ -70,7 +70,9 @@
           ),
           form.group(
             "Downloads",
-            [row("Symphony No. 3 in E-flat major", "512 MB"), row("Piano Sonata No. 32 in C minor", "330 MB")],
+            [row("Symphony No. 3 in E-flat major", "512 MB"), row("Piano Sonata No. 32 in C minor", "330 MB")].map(
+              (download) => K.swipe(download, { trailing: [{ key: "delete", label: "Remove" }] }),
+            ),
             "A download stays until you remove it. The music limit does not count it. Signing out removes it.",
           ),
         );

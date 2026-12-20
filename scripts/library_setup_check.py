@@ -48,7 +48,7 @@ def main(example):
     if sorted(rows["page"]["enum"]) != sorted(page_forms):
         problems.append(f"page: schema {rows['page']['enum']} differs from Swift {page_forms}")
     version = re.search(r"static let version = (\d+)", code)
-    if not version or schema["properties"]["version"]["const"] != int(version.group(1)):
+    if not version or max(schema["properties"]["version"]["enum"]) != int(version.group(1)):
         problems.append("version: schema differs from LibrarySetup.version")
 
     for problem in problems:

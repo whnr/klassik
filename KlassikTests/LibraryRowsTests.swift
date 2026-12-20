@@ -221,10 +221,44 @@ struct LibraryRowsTests {
         #expect(LibraryRowSetup(kind: .links).links == LibraryRowSetup.defaultLinks)
     }
 
-    @Test func storedFormCarriesAVersion() throws {
-        let data = try JSONEncoder().encode(LibrarySetup(rows: [LibraryRowSetup(kind: .albums)]))
-        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        #expect(json?["version"] as? Int == LibrarySetup.version)
+    /// A build before role terms reads version 1 only: it drops a row with a role term there, and keeps a whole
+    /// setup of version 2.
+    @Test func onlyASetupWithARoleTermTakesVersion2() throws {
+        func version(_ kinds: [RecentSearch.Term.Kind]) throws -> Int? {
+            var row = LibraryRowSetup(kind: .albums)
+            row.conditions = [kinds.map { RecentSearch.Term(kind: $0, name: "Name") }]
+            let data = try JSONEncoder().encode(LibrarySetup(rows: [LibraryRowSetup(kind: .links), row]))
+            return (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["version"] as? Int
+        }
+        #expect(try version([.genre, .composer, .conductor, .performer, .iphone]) == 1)
+        #expect(try version([.genre, .role]) == 2)
+        #expect(LibrarySetup.version == 2)
+    }
+
+    @Test func aRoleFilterSurvivesARestartAndItsRemovalReturnsToVersion1() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suite = try defaults()
+        let rows = open(suite).rows
+        let id = rows.rows[1].id
+        let piano = [[RecentSearch.Term(kind: .role, name: "Piano")]]
+        rows.update(id) { $0.conditions = piano }
+
+        let restored = open(suite)
+        #expect(restored.file.data.library?.version == 2)
+        #expect(restored.rows.rows.first { $0.id == id }?.conditions == piano)
+        #expect(restored.rows.rows.count == LibraryRows.standard.count)
+        restored.rows.update(id) { $0.conditions = [] }
+        #expect(open(suite).file.data.library?.version == 1)
+    }
+
+    /// A build that does not know version 2 imports a backup as read, so the device file can hold conditions in the
+    /// form of the backup.
+    @Test func conditionsInTheFormOfABackupStillRead() throws {
+        let json = """
+            {"version":2,"rows":[{"id":"a","kind":"albums","conditions":[{"anyOf":[{"kind":"role","name":"Piano"}]}]}]}
+            """
+        let setup = try JSONDecoder().decode(LibrarySetup.self, from: Data(json.utf8))
+        #expect(setup.rows.map(\.conditions) == [[[RecentSearch.Term(kind: .role, name: "Piano")]]])
     }
 
     @Test func storedFormRoundTrips() throws {
@@ -266,7 +300,7 @@ struct LibraryRowsTests {
 
     /// A device file of a newer build: a setup with an unknown row kind, an unknown field and a changed shape.
     private let newerFile = """
-        {"favouriteWorks":["w"],"library":{"version":2,"rows":{"order":[{"id":"a","kind":"playlists","tags":[1,2.5,null,true]}]},"extra":"x"}}
+        {"favouriteWorks":["w"],"library":{"version":3,"rows":{"order":[{"id":"a","kind":"playlists","tags":[1,2.5,null,true]}]},"extra":"x"}}
         """
 
     /// The `library` value of a device file, as bytes with sorted keys.

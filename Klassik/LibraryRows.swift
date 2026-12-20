@@ -110,7 +110,7 @@ struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
         self.init(kind: kind, id: id)
         source = try values.decodeIfPresent(LibrarySource.self, forKey: .source) ?? source
         searchText = try values.decodeIfPresent(String.self, forKey: .searchText) ?? searchText
-        conditions = try values.decodeIfPresent([[RecentSearch.Term]].self, forKey: .conditions) ?? conditions
+        conditions = try values.decodeIfPresent([Condition].self, forKey: .conditions)?.map(\.terms) ?? conditions
         sort = try values.decodeIfPresent(LibrarySort.self, forKey: .sort) ?? sort
         form = try values.decodeIfPresent(LibraryForm.self, forKey: .form) ?? form
         count = try values.decodeIfPresent(Int.self, forKey: .count) ?? count
@@ -119,13 +119,30 @@ struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
         let page = try values.decodeIfPresent(ListPageForm.self, forKey: .page)
         self.page = page.flatMap { pageForms.contains($0) ? $0 : nil }
     }
+
+    /// A backup writes a condition as a map with `anyOf`. A build that does not know the version of a setup imports
+    /// it as read, so the map can reach the device file.
+    private struct Condition: Decodable {
+        var terms: [RecentSearch.Term]
+
+        private enum CodingKeys: String, CodingKey { case anyOf }
+
+        init(from decoder: any Decoder) throws {
+            if let map = try? decoder.container(keyedBy: CodingKeys.self) {
+                terms = try map.decode([RecentSearch.Term].self, forKey: .anyOf)
+            } else {
+                terms = try [RecentSearch.Term](from: decoder)
+            }
+        }
+    }
 }
 
 /// The stored form of the Library setup: a version and the rows. It is plain data, so that the sync of the device
 /// file can carry it. A setup of a newer version, or one that this build cannot read at all, is kept as read and
 /// written back unchanged, so that a save by another module never damages it and never fails the rest of the file.
 struct LibrarySetup: Codable, Equatable, Sendable {
-    nonisolated static let version = 1
+    /// The newest version that this build reads. Version 2 adds role terms to the conditions of a row.
+    nonisolated static let version = 2
 
     var version: Int
     var rows: [LibraryRowSetup]
@@ -133,8 +150,11 @@ struct LibrarySetup: Codable, Equatable, Sendable {
     /// the known one.
     private var kept: JSONValue?
 
-    init(version: Int = LibrarySetup.version, rows: [LibraryRowSetup]) {
-        self.version = version
+    /// Takes the lowest version that holds the rows. A build before role terms drops a version 1 row that has one, but
+    /// keeps a whole version 2 setup as read. Without a role term, every build still shows the rows.
+    init(rows: [LibraryRowSetup]) {
+        let namesRole = rows.contains { $0.conditions.contains { $0.contains { $0.kind == .role } } }
+        version = namesRole ? 2 : 1
         self.rows = rows
     }
 
@@ -180,7 +200,8 @@ struct LibrarySetup: Codable, Equatable, Sendable {
     }
 
     private static func unreadable(_ raw: JSONValue, version: Int) -> LibrarySetup {
-        var setup = LibrarySetup(version: version, rows: [])
+        var setup = LibrarySetup(rows: [])
+        setup.version = version
         setup.kept = raw
         return setup
     }

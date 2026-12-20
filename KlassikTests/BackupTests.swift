@@ -307,6 +307,19 @@ struct BackupTests {
         #expect(try Backup.read(file.encoded()) == file)
     }
 
+    @Test func aLibraryRowWithARoleTermSurvivesABackup() throws {
+        var row = LibraryRowSetup(kind: .performers, id: "row-1")
+        row.conditions = [[RecentSearch.Term(kind: .role, name: "Piano")]]
+        var device = Self.device
+        device.library = LibrarySetup(rows: [row])
+        let file = Backup.device(
+            device, settings: [:], listener: Self.listener, describe: { Backup.Recording(key: $0, movements: []) },
+            exported: Self.exported, app: "0.30.0")
+        let data = try file.encoded()
+        #expect(try #require(String(data: data, encoding: .utf8)).contains("- anyOf:"))
+        #expect(try Backup.read(data).library == device.library)
+    }
+
     /// The map keys that repeat the key of the map that holds them, such as `rules:` under `rules:`.
     private func repeatedKeys(_ yaml: String) -> [String] {
         var open: [(indent: Int, key: String)] = []

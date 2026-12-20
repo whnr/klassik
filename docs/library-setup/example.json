@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "rows": [
     {
       "id": "default-composers",
@@ -23,7 +23,8 @@
           { "kind": "composer", "name": "Johann Sebastian Bach" },
           { "kind": "composer", "name": "Georg Friedrich Händel" }
         ],
-        [{ "kind": "genre", "name": "Cantata" }]
+        [{ "kind": "genre", "name": "Cantata" }],
+        [{ "kind": "role", "name": "soprano" }]
       ],
       "sort": "az",
       "form": "covers",

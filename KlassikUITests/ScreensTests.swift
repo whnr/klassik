@@ -737,6 +737,42 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02zb-composers-reset-from-row")
     }
 
+    /// The filter of a Library row offers the Roles scope of Search. The row title names the role and opens its page
+    /// with the same filter.
+    @MainActor
+    func testLibraryRowFiltersByRole() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["edit-done"], timeout: 10))
+        app.buttons["library-row-composers"].tap()
+        XCTAssertTrue(app.buttons["edit-field-filter"].waitUntilExists(timeout: 5))
+        app.buttons["edit-field-filter"].tap()
+        let kinds = app.descendants(matching: .any)["filter-scopes"]
+        let roles = kinds.buttons["Roles"]
+        XCTAssertTrue(roles.waitUntilExists(timeout: 5), "The row filter has no Roles scope")
+        if !roles.isHittable { kinds.swipeLeft() }
+        roles.tap()
+        let piano = app.buttons.matching(identifier: "filter-term")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Piano")).firstMatch
+        XCTAssertTrue(piano.waitUntilExists(timeout: 10), "The Roles scope lists no Piano")
+        piano.tap()
+        XCTAssertTrue(
+            eventually(timeout: 5) { app.buttons["library-row-composers"].label == "Composers, Piano" },
+            app.buttons["library-row-composers"].label)
+        snap(app, "02x-library-row-role-filter")
+        app.buttons["filter-back"].tap()
+        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
+        app.buttons["edit-done"].tap()
+        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+
+        app.buttons["library-composers"].tap()
+        let summary = app.staticTexts["list-summary"]
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(summary.label.contains("Role is Piano"), summary.label)
+    }
+
     /// The Page line of a row sets the form that its title opens. A form change in Filters lasts for the visit.
     @MainActor
     func testLibraryRowSetsTheFormOfItsPage() throws {

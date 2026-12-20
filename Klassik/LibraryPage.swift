@@ -222,6 +222,8 @@ struct LibraryPage {
     private struct Item {
         var card: Card
         var recordings: [String]
+        /// The name of a performer item: a role term asks what that person did.
+        var performer: String?
         /// The newest `created` of its tracks, or nil when the server gave none.
         var added: String?
         /// Heard when more than half the movements of a recording have a server play count.
@@ -297,8 +299,14 @@ struct LibraryPage {
     ) -> [Item] {
         let items = sourceItems(row, index: index, favourites: favourites, onThisIPhone: onThisIPhone)
         guard !row.conditions.isEmpty, let filters else { return items }
-        let passing = filters.recordings(matching: row.searchConditions)
-        return items.filter { $0.recordings.contains { passing.contains($0) } }
+        let conditions = row.searchConditions
+        let passing = filters.recordings(matching: conditions)
+        return items.filter { item in
+            if let performer = item.performer {
+                return filters.passes(conditions, person: performer, recordings: item.recordings)
+            }
+            return item.recordings.contains { passing.contains($0) }
+        }
     }
 
     /// Counts source items, including those beyond the row's display limit.
@@ -317,8 +325,10 @@ struct LibraryPage {
         _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, filters: SearchFilters? = nil,
         onThisIPhone: OnThisIPhone = .nothing
     ) -> Search.Pool {
-        (filters ?? SearchFilters(index: index)).pool(
-            rows: sourceItems(row, index: index, favourites: favourites, onThisIPhone: onThisIPhone).map(\.recordings))
+        let items = sourceItems(row, index: index, favourites: favourites, onThisIPhone: onThisIPhone)
+        var people: [Int: String] = [:]
+        for (position, item) in items.enumerated() { people[position] = item.performer }
+        return (filters ?? SearchFilters(index: index)).pool(rows: items.map(\.recordings), people: people)
     }
 
     private static func limit(of row: LibraryRowSetup) -> Int {
@@ -382,7 +392,7 @@ struct LibraryPage {
                 id: "performer|\(performer.name)", name: performer.name,
                 fact: .recordings(performer.entries.count), picture: .performer(performer.name),
                 page: .performer(performer.name)),
-            recordings: performer.entries.map { $0.recording.id },
+            recordings: performer.entries.map { $0.recording.id }, performer: performer.name,
             added: nil, isHeard: heard.isHeard, lastHeard: heard.last)
     }
 

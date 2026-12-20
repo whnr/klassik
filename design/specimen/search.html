@@ -44,16 +44,11 @@
   - ?lang=de shows Search and the Results page in German. ?filters=roles opens the sheet on the Roles scope.
 -->
     <style>
-      .specimen-bar {
-        max-width: calc(100vw - 12px);
-        overflow-x: auto;
-        scrollbar-width: none;
-      }
       .search-page .nav {
         background: var(--color-background-page);
       }
       .search-page .scroll {
-        padding-top: calc(max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px) + var(--size-hitTarget) + 48px);
+        padding-top: calc(var(--chrome-top) + var(--size-hitTarget) + 48px);
       }
       .hint {
         padding: var(--space-xl) var(--pad-right) 0 var(--space-xl);
@@ -803,32 +798,30 @@
           if (frame) frame.draw();
         }
 
-        // Specimen only: a reset for the search state.
-        const sbar = document.querySelector(".specimen-bar");
-        if (sbar)
-          sbar.append(
-            el(
-              "button",
-              {
-                onclick: () => {
-                  ["q", "conds", "open"].forEach((k) => {
-                    K.store("search3." + k, null);
-                  });
-                  location.reload();
-                },
-              },
-              "Reset",
-            ),
-            el(
-              "button",
-              {
-                onclick: () => {
-                  location.search = "?filters=example";
-                },
-              },
-              "Example",
-            ),
-          );
+        // Specimen only: the review states and a reset for the search state.
+        K.states([
+          {
+            label: "Filters",
+            param: "filters",
+            options: { "": "Closed", example: "Example conditions", roles: "Roles scope" },
+          },
+          {
+            label: "Results page",
+            param: "term",
+            options: { "": "None", "genre:Piano": "Genre Piano" },
+            also: (value) => ({ back: value ? "Genres" : null, conds: null }),
+          },
+          { label: "Language", param: "lang", options: { "": "English", de: "Deutsch" } },
+          {
+            label: "Reset search",
+            run: () => {
+              ["q", "conds", "open"].forEach((k) => {
+                K.store("search3." + k, null);
+              });
+              location.reload();
+            },
+          },
+        ]);
 
         update();
         if (open) requestAnimationFrame(() => setOpen(true));

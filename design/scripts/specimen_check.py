@@ -21,6 +21,8 @@ empty Roles scope.
 It checks the Favourites list: a sentence that names no empty result type, and hairlines that span only the works.
 It checks the sentence of Search, the Results page and the Today people pages: the count of each section after the
 total, and a count that unfolds its section and scrolls it to the top.
+It checks the specimen island: centred with its cog beside it, above the app bar and above an open sheet, and its
+menu: prototypes, a divider and the states, each kept in the URL and carried on by links.
 It checks the Composers and Performers lists: one flat list for each sort, Today from a random Library row, facts
 without a gap for a missing one, Composer among the roles of a performer, the three forms, the grid columns of each text
 size category, names and initials that fit at the largest text size, and the person page behind a line.
@@ -156,8 +158,8 @@ PAGES = (
     "sheet.html",
     "menu.html?for=recording&state=downloading",
     "menu.html?for=work",
-    "work.html?variant=page-menu",
-    "player.html?variant=page-menu&album=3Is4qK0IBSlUYtEHMhh8YH",
+    "work.html?page-menu=on",
+    "player.html?page-menu=on&album=3Is4qK0IBSlUYtEHMhh8YH",
     "swipe.html",
     "index.html?overlay=opening",
     "work.html?overlay=open",
@@ -528,13 +530,95 @@ def check_work_capsules(context, base, failures):
     page.close()
 
 
+def open_menu(page):
+    page.locator(".specimen-cog").tap()
+    page.locator("#specimen-menu").wait_for(state="visible")
+
+
+MENU = """() => {
+    const menu = document.querySelector('#specimen-menu');
+    return [...menu.children].map(c => c.tagName === 'HR' ? '---' : c.querySelector('h2').textContent);
+}"""
+ISLAND = """() => {
+    const box = (s) => document.querySelector(s)?.getBoundingClientRect().toJSON();
+    return { pill: box('.specimen-pill'), cog: box('.specimen-cog'), nav: box('.nav'),
+             back: box('.nav .back, .nav > span'), text: document.querySelector('.specimen-pill')?.textContent };
+}"""
+
+
+def check_menu(context, base, failures):
+    """The island and its cog stand on top; the menu holds prototypes, a divider and the states, all in the URL."""
+    page = context.new_page()
+    page.goto(f"{base}index.html", wait_until="load")
+    page.wait_for_selector(".specimen-cog")
+    shown = page.evaluate(ISLAND)
+    pill, cog = shown["pill"], shown["cog"]
+    if shown["text"] != "Specimen" or abs(pill["x"] + pill["width"] / 2 - 393 / 2) > 1:
+        failures.append(f"island: a centred island must read Specimen: {shown}")
+    if not (cog["x"] > pill["x"] + pill["width"] and abs(cog["y"] - pill["y"]) < 1):
+        failures.append(f"island: the cog must stand beside the island: {shown}")
+    if shown["back"]["y"] < pill["y"] + pill["height"]:
+        failures.append(f"island: the app bar must start below the island: {shown}")
+    if page.locator("#specimen-menu").is_visible():
+        failures.append("island: the menu must start closed")
+    open_menu(page)
+    if page.evaluate(MENU) != ["Every page"]:
+        failures.append(f"menu on index: a page without prototypes has no divider: {page.evaluate(MENU)}")
+    # A live state keeps the menu open and lands in the URL.
+    page.locator("#specimen-menu").get_by_label("Dark", exact=True).tap()
+    if page.evaluate("document.documentElement.dataset.theme") != "dark" or "theme=dark" not in page.url:
+        failures.append(f"menu: Dark must switch the room and keep it in the URL: {page.url}")
+    if not page.locator("#specimen-menu").is_visible():
+        failures.append("menu: a live state must keep the menu open")
+    # The large title holds no link, so the tap only closes the menu.
+    page.touchscreen.tap(20, 120)
+    if page.locator("#specimen-menu").is_visible():
+        failures.append("menu: a tap beside the menu must close it")
+    page.goto(f"{base}work.html?theme=dark", wait_until="load")
+    page.wait_for_selector(".specimen-cog")
+    open_menu(page)
+    sections = page.evaluate(MENU)
+    if sections != ["Prototypes on this page", "---", "This page", "Every page"]:
+        failures.append(f"menu on work: prototypes, then a divider, then the states: {sections}")
+    page.locator("#specimen-menu").get_by_label("Page menu", exact=True).tap()
+    page.wait_for_selector(".nav .menu-button")
+    if "page-menu=on" not in page.url or "theme=dark" not in page.url:
+        failures.append(f"menu: a prototype must load and keep the other states: {page.url}")
+    # A page state reloads the page in that state, and the links carry the prototype on.
+    open_menu(page)
+    page.locator("#specimen-menu").get_by_label("About not looked up yet", exact=True).tap()
+    page.wait_for_url("**about=pending**")
+    page.wait_for_selector(".segmented")
+    if "Klassik has not looked this work up yet." not in page.locator(".scroll").inner_text():
+        failures.append(f"menu: About not looked up yet must open that state: {page.url}")
+    link = page.locator(".scroll a[href*='person.html']").first.get_attribute("href")
+    if "page-menu=on" not in link:
+        failures.append(f"menu: links must carry the prototype on: {link}")
+    page.goto(f"{base}list.html", wait_until="load")
+    page.wait_for_selector(".specimen-cog")
+    open_menu(page)
+    page.locator("#specimen-menu").get_by_label("Review state", exact=True).select_option("empty")
+    page.wait_for_url("**state=empty**")
+    # The island stays above an open sheet, so the menu can always change the state.
+    page.goto(f"{base}list.html?sheet=filter", wait_until="load")
+    page.wait_for_timeout(800)
+    on_top = page.evaluate(
+        "() => { const b = document.querySelector('.specimen-cog').getBoundingClientRect();"
+        " return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2).closest('.specimen-cog') !== null; }"
+    )
+    if not on_top:
+        failures.append("menu: an open sheet must not cover the cog")
+    page.close()
+
+
 def check_slow_start(context, base, failures):
     """The waiting messages share stable space with the times, including when they wrap."""
     for size in ("large", "AX5"):
         page = context.new_page()
         page.goto(f"{base}player.html?size={size}&playing=recording", wait_until="load")
         page.clock.install()
-        page.get_by_role("button", name="▶ Slow start", exact=True).tap()
+        open_menu(page)
+        page.locator("#specimen-menu").get_by_label("Slow start", exact=True).tap()
         page.clock.run_for(900)
         frame = page.frame_locator(".player-overlay iframe")
         status = frame.locator(".mv-state [role=status]")
@@ -563,8 +647,6 @@ def check_slow_start(context, base, failures):
         }
         if seen != expected:
             failures.append(f"slow start {size}: missing startup, recovery or restored times: {seen}")
-        if page.locator("select[aria-label=Variant]").count():
-            failures.append(f"slow start {size}: the comparison menu remains")
         page.close()
 
 
@@ -1443,7 +1525,8 @@ def check_media(context, base, failures):
             failures.append(f"{title}: must open {kind} in its standard settings: {shown['sentence']}")
     # Favourites has its own sorts, so a cover sort stays behind, also one that both pages name.
     read("kind=albums&sort=heard&form=rich")
-    page.select_option("select[aria-label='Review state']", "favourites")
+    open_menu(page)
+    page.locator("#specimen-menu").get_by_label("Review state", exact=True).select_option("favourites")
     page.wait_for_url("**state=favourites**")
     page.wait_for_selector(".conditions a")
     sentence = page.locator(".conditions").text_content()
@@ -1753,6 +1836,9 @@ def main(argv):
             check_chronology(context, base, failures)
             print("chronology favourites", flush=True)
             check_chronology_favourites(context, base, failures)
+        if names & {"index.html", "work.html", "list.html"}:
+            print("specimen menu", flush=True)
+            check_menu(context, base, failures)
         if "work.html" in names:
             print("work capsules", flush=True)
             check_work_capsules(context, base, failures)
@@ -1794,6 +1880,8 @@ def main(argv):
                 failures.append(f"{where}: {' | '.join(errors)}")
             if not page.locator(".app").count():
                 failures.append(f"{where}: no app frame")
+            if page.locator(".specimen-island .specimen-cog").count() != 1:
+                failures.append(f"{where}: no specimen island with its cog")
             elif re.search(r"\bnull\b", page.locator(".app").inner_text()):
                 failures.append(f"{where}: app frame shows null text")
             if page.locator(".timeline .seg").count() == 0:

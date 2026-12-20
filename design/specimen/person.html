@@ -32,7 +32,7 @@
       /* The fade starts above the name, so the name always reads on the fading bottom of the picture. */
       .hero {
         position: relative;
-        margin-top: calc(-1 * (max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px) + var(--size-hitTarget)));
+        margin-top: calc(-1 * (var(--chrome-top) + var(--size-hitTarget)));
         --fade: calc(var(--title-h, 80px) + 96px);
       }
       .pic {
@@ -138,6 +138,17 @@
         const composer = M.composers.get(name);
         const kind = composer ? "composer" : "performer";
         const { app, nav, scroll } = K.page({ tab: "library", back: { label: "Library", href: "index.html" } });
+        // Specimen only: a composer, a performer and a wrong match, and the review states of the page.
+        K.states([
+          {
+            label: "Person",
+            param: "name",
+            options: { "": "Ludwig van Beethoven", "Karl Böhm": "Karl Böhm", "Kurt Bauer": "Kurt Bauer: wrong match" },
+            also: () => ({ match: null, picture: null }),
+          },
+          { label: "Choose Person open", param: "match", on: "open" },
+          { label: "Picture full screen", param: "picture", on: "open" },
+        ]);
 
         // Choose Another Person lists the Wikidata name search for the tag, the current match first.
         const matches =

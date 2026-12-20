@@ -25,10 +25,6 @@
     const grab = el("div", { class: "grab", role: "button", "aria-label": "Close the player" });
     sheet = el("div", { class: "player-overlay", role: "dialog", "aria-label": "Player" }, frame, grab);
     sheet.style.setProperty("--overlay-offset", "100%");
-    frame.addEventListener("load", () => {
-      const pill = root.style.getPropertyValue("--pill-space");
-      if (pill) frame.contentDocument.documentElement.style.setProperty("--pill-space", pill);
-    });
     dragging(grab);
     document.body.append(sheet);
     root.classList.add("player-open");

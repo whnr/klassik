@@ -28,7 +28,7 @@
   top: 0;
   left: 0;
   right: var(--size-hitTarget);
-  height: calc(max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px) + var(--size-hitTarget));
+  height: calc(var(--chrome-top) + var(--size-hitTarget));
   touch-action: none;
   display: flex;
   justify-content: center;

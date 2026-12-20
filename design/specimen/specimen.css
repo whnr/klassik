@@ -101,46 +101,11 @@ input {
   font-variant-numeric: tabular-nums;
 }
 
-/* Specimen controls: a pill at the top that belongs to the specimen, not to the app. */
-.specimen-bar {
-  flex-wrap: wrap;
-  justify-content: center;
-  position: fixed;
-  z-index: 50;
-  top: max(env(safe-area-inset-top), 6px);
-  left: 6px;
-  right: 6px;
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 16px;
-  background: var(--color-background-elevated);
-  box-shadow: 0 1px 6px rgb(0 0 0 / 0.18);
-  font:
-    500 12px/1 -apple-system,
-    system-ui,
-    sans-serif;
-  color: var(--color-text-primary);
-  white-space: nowrap;
-}
-.specimen-bar button,
-.specimen-bar select {
-  height: 26px;
-  padding: 0 9px;
-  border-radius: var(--radius-full);
-  border: 0;
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  -webkit-appearance: none;
-  appearance: none;
-}
-.specimen-bar button:active,
-.specimen-bar select:active {
-  background: var(--color-fill-quiet);
-}
-.specimen-bar .on {
-  background: var(--color-fill-quiet);
+/* The specimen island stands where the Dynamic Island of an iPhone stands. The app frame starts below it. */
+:root {
+  --island-top: max(env(safe-area-inset-top), 8px);
+  --island-height: 36px;
+  --chrome-top: calc(var(--island-top) + var(--island-height) + 6px);
 }
 
 /* The listener puts the timeline on the right or the left edge. Content keeps clear of it. */
@@ -197,9 +162,8 @@ input {
   top: 0;
   left: 0;
   right: 0;
-  padding: calc(max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px))
-    calc(var(--space-l) + var(--size-timeline)) 0 var(--space-xs);
-  height: calc(max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px) + var(--size-hitTarget));
+  padding: var(--chrome-top) calc(var(--space-l) + var(--size-timeline)) 0 var(--space-xs);
+  height: calc(var(--chrome-top) + var(--size-hitTarget));
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -273,8 +237,7 @@ input {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: calc(max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px) + var(--size-hitTarget)) 0
-    var(--bottom-space, 180px);
+  padding: calc(var(--chrome-top) + var(--size-hitTarget)) 0 var(--bottom-space, 180px);
 }
 /* The page scroll indicator runs beside the timeline, never on it, as SwiftUI's contentMargins for scrollIndicators does. */
 .scroll {
@@ -591,7 +554,7 @@ input::placeholder {
   z-index: 40;
   right: 0;
   width: var(--size-hitTarget);
-  top: calc(max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px));
+  top: var(--chrome-top);
   touch-action: none;
 }
 .timeline .bar {
@@ -738,7 +701,7 @@ input::placeholder {
 }
 
 /* A picture, full screen: the one picture viewer of the app, for album art and person pictures. A system
-   full-screen cover above the tabs and the player, under the specimen pill. It rises from the bottom edge as a
+   full-screen cover above the tabs and the player, under the specimen island. It rises from the bottom edge as a
    full-screen cover does, on the page ground. The picture fits the screen, centred, with its credit under it; a cover
    is square, so it is as wide as the screen. */
 .picture-full {
@@ -783,7 +746,7 @@ input::placeholder {
 /* The system close button sits where a full-screen cover puts its toolbar button, at the leading edge. */
 .picture-full-close {
   position: absolute;
-  top: calc(max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px));
+  top: var(--chrome-top);
   left: var(--space-l);
   width: var(--size-hitTarget);
   height: var(--size-hitTarget);

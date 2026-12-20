@@ -1,7 +1,7 @@
 // The page menu: one ⋯ button at the top right of a page. It holds the actions of the
 // one thing that the page shows: a recording, an album, a work or a person. A page without such a thing has no button.
 (() => {
-  // menu.html loads this file itself; ?variant=page-menu there must not load it twice.
+  // The page menu page loads this file itself; the prototype must not load it twice.
   if (K.pageMenu) return;
   const { el, params, store, M } = K;
   const SYMBOL = {
@@ -306,7 +306,7 @@
   }
 
   K.pageMenu = { attach, sections };
-  // On the decided pages, the variant adds the button to the bar. menu.html draws each variant itself.
+  // On the work and player pages, the prototype adds the button to the bar. The page menu page draws each variant itself.
   const page = K.page;
   K.page = (options) => {
     const made = page(options);

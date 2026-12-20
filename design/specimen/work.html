@@ -33,6 +33,25 @@
           title: work.name,
           back: { label: work.composer, href: "index.html" },
         });
+        // Specimen only: works that show each About case, and About before the background pass.
+        K.states([
+          {
+            label: "Work",
+            param: "work",
+            options: {
+              "": "Symphony No. 5, Beethoven",
+              "Igor Stravinsky|The Rite of Spring": "The Rite of Spring: a long lead",
+              "Ralph Vaughan Williams|Fantasia on Greensleeves": "Greensleeves: no MusicBrainz ID",
+              'Antonio Vivaldi|Violin Concerto in E major, Op. 8 No. 1, RV 269 "Spring"': "Spring: no article",
+            },
+          },
+          {
+            label: "About not looked up yet",
+            param: "about",
+            on: "pending",
+            also: (value) => (value ? { tab: "about" } : {}),
+          },
+        ]);
 
         const head = el("div", { class: "page-head" });
         const workFav = "work:" + work.id;

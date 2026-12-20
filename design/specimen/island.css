@@ -1,0 +1,94 @@
+/* The specimen island: a fake Dynamic Island labelled Specimen with a cog beside it. It belongs to the specimen, not
+   to the app. Black as the island of the hardware, in every room. The menu is a plain panel of native controls. */
+.specimen-island {
+  position: fixed;
+  z-index: 70;
+  top: var(--island-top);
+  left: 50%;
+  height: var(--island-height);
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  /* The cog sits beside the island; a spacer of its width keeps the island centred on the screen. */
+  padding-left: calc(var(--island-height) + 6px);
+  font:
+    600 12px/1 -apple-system,
+    system-ui,
+    sans-serif;
+  color: #fff;
+}
+.specimen-pill {
+  width: 126px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-full);
+  background: #000;
+  letter-spacing: 0.02em;
+}
+.specimen-cog {
+  width: var(--island-height);
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-full);
+  background: #000;
+  color: #fff;
+}
+.specimen-cog svg {
+  width: 20px;
+  height: 20px;
+}
+.specimen-menu {
+  position: fixed;
+  inset: auto 12px auto auto;
+  margin: 0;
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100vh - var(--chrome-top) - 24px);
+  overflow-y: auto;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--color-background-elevated);
+  color: var(--color-text-primary);
+  box-shadow: 0 4px 24px rgb(0 0 0 / 0.25);
+  font:
+    400 15px/1.3 -apple-system,
+    system-ui,
+    sans-serif;
+}
+.specimen-menu h2 {
+  padding: 10px 16px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+.specimen-menu hr {
+  margin: 6px 0;
+  border: 0;
+  border-top: 6px solid var(--color-fill-quiet);
+}
+.specimen-row {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 16px;
+}
+.specimen-row label {
+  flex: 1;
+}
+.specimen-row select {
+  flex: none;
+  max-width: 60%;
+  font: inherit;
+}
+.specimen-row input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.specimen-row button {
+  font: inherit;
+  color: var(--color-tint);
+}

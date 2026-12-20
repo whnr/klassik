@@ -298,6 +298,41 @@
         }
         let item =
           pageItem() || K.resolveItem(["recording", "640qawSbxRzx7BX6z3M2wM", "Symphony No. 5 in C minor, Op. 67"]);
+        // Specimen only: what the page shows and its review states.
+        K.states([
+          {
+            label: "Page shows",
+            param: "album",
+            options: { "": "What plays", "3Is4qK0IBSlUYtEHMhh8YH": "Chopin sonatas album" },
+            also: () => ({ recording: null }),
+          },
+          // A note is added and edited in the player, on the recording that plays.
+          {
+            label: "Live note",
+            param: "note",
+            options: { "": "None", create: "Adding", edit: "Editing" },
+            also: (value) => (value ? { playing: "recording", overlay: "open" } : {}),
+          },
+          { label: "Cover full screen", param: "cover", on: "open" },
+          { label: "Audio quality line", param: "quality", on: "on" },
+          // ADR 0060: a play tap on a slow connection; switched off, the connection is fast again.
+          {
+            label: "Slow start",
+            get: () => Boolean(K.P.net),
+            set: (on) => {
+              if (on) {
+                if (!K.chrome.overlay?.isOpen()) K.chrome.overlay?.open();
+                K.slowStart();
+              } else {
+                K.P.net = null;
+                K.emit();
+              }
+              return {};
+            },
+            live: () => {},
+            disabled: () => !K.current(),
+          },
+        ]);
         const playingHere = () => K.current() && K.current().id === item.id;
         // Only the overlay is the player; the same page outside it is the recording or album page.
         const asPlayer = () => K.embedded && playingHere();

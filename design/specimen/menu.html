@@ -15,10 +15,29 @@
     <script>
       // The page menu, one page for each variant, drawn open. This page is the record of the menu.
       // ?for= recording, album, work, player or person. ?state= none, downloading, downloaded or offline.
-      // Without ?for= the page lists the variants and the rules. ?variant=page-menu shows the menu live on work.html and player.html.
+      // Without ?for= the page lists the variants and the rules. The Page menu prototype shows the menu live on the work and player pages.
       K.start(() => {
         const { el, href, ICON, M } = K;
         const kind = K.params.get("for");
+        K.states([
+          {
+            label: "Menu of",
+            param: "for",
+            options: {
+              "": "None: the list",
+              recording: "Recording page",
+              album: "Album page",
+              work: "Work page",
+              player: "Player",
+              person: "Person page",
+            },
+          },
+          {
+            label: "Download",
+            param: "state",
+            options: { "": "Not downloaded", downloading: "Downloading", downloaded: "Downloaded", offline: "Offline" },
+          },
+        ]);
         const row = (title, sub, path, extra) =>
           el(
             path ? "a" : "div",
@@ -85,15 +104,15 @@
             ),
             section(
               "Live on the pages",
-              "The variant adds the button to the pages above. Download runs for nine seconds.",
-              row("Work page", "Symphony No. 5, Beethoven", "work.html", { variant: "page-menu", back: "Page menu" }),
+              "The Page menu prototype adds the button to the pages above. Download runs for nine seconds.",
+              row("Work page", "Symphony No. 5, Beethoven", "work.html", { "page-menu": "on", back: "Page menu" }),
               row("Recording page", "Carlos Kleiber", "player.html", {
-                variant: "page-menu",
+                "page-menu": "on",
                 recording: [...M.recordings.keys()][0],
                 back: "Page menu",
               }),
               row("Album page", "Chopin sonatas", "player.html", {
-                variant: "page-menu",
+                "page-menu": "on",
                 album: "3Is4qK0IBSlUYtEHMhh8YH",
                 back: "Page menu",
               }),

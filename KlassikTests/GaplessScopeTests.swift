@@ -48,6 +48,14 @@ final class GaplessScopeTests: XCTestCase {
         try await measure(name: "aac", suffix: "m4a", streamed: true)
     }
 
+    @MainActor func testAACDownloadedAfterSeek() async throws {
+        try await measure(name: "aac", suffix: "m4a", streamed: false, skipped: 4096)
+    }
+
+    @MainActor func testAACStreamedAfterSeek() async throws {
+        try await measure(name: "aac", suffix: "m4a", streamed: true, skipped: 4096)
+    }
+
     @MainActor func testAACWithITunSMPBDownloaded() async throws {
         try await measure(name: "aac-smpb", suffix: "m4a", streamed: false)
     }
@@ -108,7 +116,7 @@ final class GaplessScopeTests: XCTestCase {
         }
     }
 
-    @MainActor private func measure(name: String, suffix: String, streamed: Bool) async throws {
+    @MainActor private func measure(name: String, suffix: String, streamed: Bool, skipped: Int = 0) async throws {
         guard ProcessInfo.processInfo.environment["KLASSIK_GAPLESS_SCOPE"] == "1" else {
             throw XCTSkip("The scope workflow supplies the generated fixtures and HTTP barrier server")
         }
@@ -160,7 +168,7 @@ final class GaplessScopeTests: XCTestCase {
         }
         let sources = transfers
         let local = files
-        engine.load(tracks, from: 0, offset: 0) { track in
+        engine.load(tracks, from: 0, offset: Double(skipped) / Self.rate) { track in
             let index = Int(track.id)!
             return streamed ? .stream(sources[index]) : .file(local[index])
         }
@@ -176,6 +184,8 @@ final class GaplessScopeTests: XCTestCase {
             }
         }
         for _ in 0..<1500 where !ended && failure == nil { try await Task.sleep(for: .milliseconds(10)) }
+        // The tap delivers complete blocks, so flush its final block after the last movement ends.
+        if ended { engine.render(frames: 16_384) }
         try await Task.sleep(for: .milliseconds(300))
         let samples = capture.state.withLock { $0.samples }
         let first = capture.state.withLock { $0.first }
@@ -186,7 +196,8 @@ final class GaplessScopeTests: XCTestCase {
         let join = offsets.map { $0[2] - $0[1] }
         let silence = offsets.map { Self.silence(samples, around: Self.lengths[0] + $0[1]) } ?? 0
         let row: [String: Any] = [
-            "format": name, "path": path, "starts_early": first.map { !$0.complete } ?? false,
+            "format": name, "path": path, "skipped_frames": skipped,
+            "starts_early": first.map { !$0.complete } ?? false,
             "bytes_at_sound": first.map { $0.available } ?? 0,
             "resource_bytes": first?.expected ?? 0, "observation_limit_ms": 5000,
             "rendered_frames": samples.count, "audible": audible, "ended": ended,
@@ -211,9 +222,15 @@ final class GaplessScopeTests: XCTestCase {
             XCTAssertEqual(measuredJoin, 0, "The fixed join bound is zero missing or extra frames")
             XCTAssertEqual(silence, 0, "The fixed silence bound is zero frames")
         }
-        if ["mp3-bare", "aac"].contains(name) {
-            XCTAssertLessThanOrEqual(abs(measuredJoin), name == "aac" ? 1 : 2159)
-            XCTAssertLessThanOrEqual(silence, name == "aac" ? 0 : 1199)
+        if name == "aac" {
+            let lengths = (0..<2).map { Int(((engine.duration(of: $0) ?? -1) * Self.rate).rounded()) }
+            XCTAssertEqual(lengths, Self.lengths, "Every source frame must remain in both movements")
+            XCTAssertEqual(
+                offsets, Array(repeating: -skipped, count: 4), "Only the requested seek may skip source frames")
+        }
+        if name == "mp3-bare" {
+            XCTAssertLessThanOrEqual(abs(measuredJoin), 2159)
+            XCTAssertLessThanOrEqual(silence, 1199)
             let options = XCTExpectedFailure.Options()
             options.isStrict = true
             XCTExpectFailure("Known measured gap; engine fixes require a separate bead", options: options) {

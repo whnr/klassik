@@ -307,6 +307,28 @@ struct GaplessEngineSkipTests {
         player.discard()
     }
 
+    /// The fade-out of a stall is held back until it can end with the audio, so the gain is still 1 here. A stop at
+    /// once would cut the wave.
+    @Test func aDiscardDuringAStarvationStopFadesOutThenStopsTheEngine() async throws {
+        let (engine, node) = try Self.graph()
+        defer { engine.stop() }
+        let fade = FadeControl()
+        let player = GaplessEngine(manualRendering: true, fadeSeconds: 0.05)
+        // A little more audio is left than the fade-out needs.
+        player.adopt(
+            engine, node, started: true, fade: fade, scheduledEnd: Int64(Self.rate / 20 + 100), decoding: true)
+        try player.start(node)
+        var waits: [PlaybackWait?] = []
+        player.onEvent = { if case .waiting(let wait) = $0 { waits.append(wait) } }
+        player.checkStarvation()
+        #expect(waits.last??.kind == .resume)
+        #expect(fade.last?.target == 1)
+        player.discard()
+        #expect(fade.last == .init(from: nil, target: 0, frames: Self.rate / 20))
+        #expect(engine.isRunning)
+        #expect(await Self.eventually { !engine.isRunning })
+    }
+
     /// The fade-out of a stall ends at the audio that is left. Audio that arrives before the node pauses plays at once,
     /// so it must neither stay muted nor be cut by the pause.
     @Test func audioThatArrivesDuringAStarvationStopPlaysAndKeepsTheNodeRunning() async throws {

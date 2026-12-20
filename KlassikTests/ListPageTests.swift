@@ -871,6 +871,29 @@ struct ListPageTests {
         #expect(filtered.resultsCount == "5\u{00A0}results")
     }
 
+    @Test func aRoleOnFavouritesKeepsOnlyThePerformersWhoHoldIt() {
+        let listener = ListPage.Listener(
+            people: ["Carl Composer": .init(isFavourite: true)],
+            performers: ["Anna Probe": .init(isFavourite: true), "Bert Test": .init(isFavourite: true)])
+        func page(_ conditions: [Search.Condition]) -> ListPage {
+            ListPage(
+                index: performerIndex, listener: listener, visit: .init(kind: .favourites, conditions: conditions),
+                date: date)
+        }
+        let role = Search.Term(scope: .roles, name: "Piano")
+        let piano = page([.init(terms: [role])])
+        // Bert plays the violin on a recording that Anna plays the piano on. A composer passes on the recording.
+        #expect(piano.sections.map { $0.lines.map(\.name) } == [["Carl Composer"], ["Anna Probe"]])
+        #expect(piano.count == 2)
+        // The sheet offers the role with the count that the page then shows.
+        let all = page([])
+        #expect(all.count == 3)
+        let filters = SearchFilters(index: performerIndex)
+        let choices = filters.choices(
+            in: .roles, conditions: [], pool: filters.pool(rows: all.findRows, people: all.findPeople))
+        #expect(choices.first { $0.term == role }?.count == 2)
+    }
+
     @Test func oneSectionCountLinksWhenThePageLinksIt() {
         let one = [SectionCount(label: "1\u{00A0}Album", key: "albums")]
         let summary = ListPageSummary.text(

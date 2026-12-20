@@ -1,7 +1,7 @@
 {
-  "sha": "6a788d419ee04f5b571808bd942c7cae289a29dc",
+  "sha": "ac10666b7f5df6192fcfbcb7fe0bac03532eebd6",
   "branch": "codex-sz-rs30.1.171.8",
   "path": "codex-sz-rs30.1.171.8",
-  "subject": "[sz-rs30.1.171.8] Test offline queue gaps",
-  "ts": 1797741914
+  "subject": "[sz-rs30.1.171.8] Skip offline queue gaps",
+  "ts": 1797743190
 }

@@ -127,6 +127,31 @@ struct EarlyFormatTests {
         #expect(failure == .requiresCompleteFile)
     }
 
+    @Test func mp3WithoutPaddingTrimSkipsEvidenceAfterALargePicture() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let audio = try Data(contentsOf: FormatFixtures.url("mp3-bare-1", "mp3"))
+        let audioStart = MP3GaplessInfo.id3Size(Array(audio.prefix(10)))
+        let picture = [UInt8](repeating: 0, count: 2 << 20)
+        var tag = ITunesSMPBTests.tag(frame: "APIC", body: picture)
+        let afterPicture = tag.count
+        tag += ITunesSMPBTests.tag(frame: "TIT2", body: [3, 65]).dropFirst(10)
+        tag += ITunesSMPBTests.tag(frame: "APIC", body: picture).dropFirst(10)
+        let size = tag.count - 10
+        tag.replaceSubrange(6..<10, with: [21, 14, 7, 0].map { UInt8(size >> $0 & 0x7F) })
+        var data = Data(tag)
+        data.append(audio.dropFirst(audioStart))
+        // The metadata path needs an MP3 without usable LAME data.
+        #expect(MP3GaplessInfo.parse(data) == nil)
+        let server = TrackTransferTests.RangeServer(data: data)
+        let transfer = try transfer("mp3-picture", length: data.count, ranges: server)
+        transfer.append(data.prefix(8192))
+        defer { transfer.cancel() }
+        let first = try await Self.first(transfer, suffix: "mp3")
+        #expect(first.frames > 0)
+        #expect(!transfer.snapshot.complete)
+        #expect(!server.requests.contains { $0.hasPrefix("bytes=\(afterPicture)-") })
+    }
+
     /// The M4A file with a free box of `padding` bytes before its audio. The chunk offsets move by the same amount.
     static func padded(_ data: Data, by padding: Int) -> Data {
         var bytes = [UInt8](data)

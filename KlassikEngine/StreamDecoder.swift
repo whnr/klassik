@@ -31,8 +31,8 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
     /// padding, FLAC from STREAMINFO, M4A from its gapless data, WAV and AIFF from their header. Nil means that the
     /// end of the file ends the track.
     let playable: Range<Int64>?
-    /// Whether the padding trim may look at this track. Only an MP3 without any gapless data passes.
-    let gate: GaplessGate
+    /// Whether the padding trim may look at this track. Nil when the trim is off.
+    let gate: GaplessGate?
     var sampleRate: Double { format.sampleRate }
     /// The end of the latest read: the decoder's place in the file. Arrived bytes after it are buffered audio.
     var consumed: Int64 { context.consumed }
@@ -46,13 +46,15 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
     private var history: [(frames: Int64, bytes: Int64)] = []
 
     /// Opens the decoder. It waits for the response head of `transfer`, then for the bytes that the format needs.
-    convenience init(transfer: TrackTransfer, suffix: String, cancelled: CancelFlag) throws {
+    convenience init(
+        transfer: TrackTransfer, suffix: String, cancelled: CancelFlag, paddingTrim: Bool = false
+    ) throws {
         let suffix = suffix.lowercased()
         guard Self.earlyFormats.contains(suffix) else { throw Failure.unsupported }
         let length = try transfer.length(timeout: Self.readTimeout, isCancelled: { cancelled.isSet })
         guard let length else { throw Failure.unknownLength }
         let context = Context(transfer: transfer, length: length, cancelled: cancelled)
-        try self.init(context: context, suffix: suffix)
+        try self.init(context: context, suffix: suffix, paddingTrim: paddingTrim)
     }
 
     /// Complete AAC files need the same trim override as streams when the system rounds their edit-list duration.
@@ -60,9 +62,9 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
         try self.init(context: Context(fileAt: url), suffix: "m4a")
     }
 
-    private init(context: Context, suffix: String) throws {
+    private init(context: Context, suffix: String, paddingTrim: Bool = false) throws {
         let header = try Self.header(suffix: suffix, context: context)
-        let gate = Self.gate(suffix: suffix, header: header, context: context)
+        let gate = paddingTrim ? Self.gate(suffix: suffix, header: header, context: context) : nil
         var opened: AudioFileID?
         let type = Self.fileType(suffix)
         let status = AudioFileOpenWithCallbacks(

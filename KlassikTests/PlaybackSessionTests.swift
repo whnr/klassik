@@ -202,6 +202,68 @@ struct PlaybackSessionTests {
         #expect(session.slowLine == nil)
     }
 
+    @Test func offlineStopKeepsThePlace() throws {
+        let (session, engine) = try makeSession()
+        defer { session.stop() }
+        session.play(item("a", movements: 2))
+        engine.playing = (1, 3)
+        engine.report(.serverFailed(.unreachable))
+        #expect(session.isPaused)
+        #expect(session.movement == 1)
+        #expect(session.position == 3)
+        #expect(session.slowLine == "The server does not answer. The rest of the queue is not on this iPhone.")
+        session.resume()
+        #expect(session.position == 3)
+        session.serverAnswered()
+        #expect(session.slowLine == nil)
+        session.resume()
+        #expect(engine.loads.last == load("a", movements: 2, from: 1, at: 3))
+    }
+
+    /// The engine can sound in the missing item before its predecessor's completion reaches the session.
+    @Test(arguments: [false, true])
+    func skippingAnAudibleMissingItemKeepsTheLaterItems(completed: Bool) async throws {
+        let directory = root.appending(path: "cache")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for id in ["a-0", "c-0", "d-0"] {
+            try Data(count: 10).write(to: directory.appending(path: "\(id).mp3"))
+        }
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (session, engine) = try makeSession()
+        defer { session.stop() }
+        let connection = Connection(.online)
+        session.offlineState = { connection.offline }
+        session.play(queue: [item("a"), item("b"), item("c"), item("d")])
+        connection.offline = .offline(.serverDoesNotAnswer)
+        if completed {
+            engine.end(0)
+        } else {
+            engine.playing = (1, 1)
+            await session.saveQueue()
+        }
+        #expect(session.item?.recording.id == "c")
+        #expect(session.upNext.map(\.recording.id) == ["d"])
+        #expect(!session.isPaused)
+        #expect(engine.loads.last == load("c", following: ["d-0"]))
+    }
+
+    @Test func localMusicAddedAfterTheOfflineStopClearsTheLine() throws {
+        let directory = root.appending(path: "cache")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(count: 10).write(to: directory.appending(path: "b-0.mp3"))
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (session, _) = try makeSession()
+        defer { session.stop() }
+        session.dataMode = .offline
+        session.play(item("a"))
+        #expect(session.slowLine == "No network. The rest of the queue is not on this iPhone.")
+        session.addToQueue(item("b"))
+        #expect(session.slowLine == nil)
+        session.resume()
+        #expect(session.item?.recording.id == "b")
+        #expect(!session.isPaused)
+    }
+
     @Test(arguments: [false, true])
     func serverRecoveryAtLocalRunEndLoadsTheRemainingQueue(queued: Bool) throws {
         let directory = root.appending(path: "cache")

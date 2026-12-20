@@ -74,7 +74,11 @@ final class PlaybackSession {
     private(set) var segments: [Double] = []
     var isPaused: Bool { !playback.shouldPlay }
     /// The quiet line replaces the times during a slow connection or an offline stop.
-    var slowLine: String? { offlineStopped ? offline.stopLine : waitingLine }
+    var slowLine: String? {
+        guard offlineStopped, let item, let movement else { return waitingLine }
+        // A queue edit can put local music after the stop, and then the line is wrong.
+        return nextLocal(in: [item] + upNext, from: movement) == nil ? offline.stopLine : waitingLine
+    }
     private var waitingLine: String?
     private var offlineStopped = false
     /// AppModel supplies the same offline value that the library and search read.
@@ -573,6 +577,7 @@ final class PlaybackSession {
             if absolute + 1 >= engineSongs.count
                 || (offline.isOffline && !store.isOffline(item.recording.songs[ended + 1]))
             {
+                discardEngine()
                 start(item, from: ended + 1, paused: !playback.shouldPlay)
                 return
             }
@@ -596,6 +601,8 @@ final class PlaybackSession {
             if engineBase + previous.recording.songs.count >= engineSongs.count
                 || (offline.isOffline && upNext.first?.recording.songs.first.map { !store.isOffline($0) } == true)
             {
+                // The old graph can already sound in the missing item. Its position must not complete another item.
+                discardEngine()
                 start(upNext.removeFirst(), from: 0)
                 return
             }
@@ -625,18 +632,14 @@ final class PlaybackSession {
         preserveListen: Bool = false
     ) {
         guard server != nil, item.recording.songs.indices.contains(index) else { return }
+        savePosition()
         var selected = item
         var movement = index
         var position = offset
         var unavailable = false
         if !paused, offline.isOffline, !store.isOffline(item.recording.songs[index]) {
             let candidates = [item] + upNext
-            let found = candidates.enumerated().compactMap { itemIndex, candidate -> (Int, Int)? in
-                let first = itemIndex == 0 ? index : 0
-                return candidate.recording.songs.indices.dropFirst(first)
-                    .first { store.isOffline(candidate.recording.songs[$0]) }.map { (itemIndex, $0) }
-            }.first
-            if let (itemIndex, local) = found {
+            if let (itemIndex, local) = nextLocal(in: candidates, from: index) {
                 selected = candidates[itemIndex]
                 movement = local
                 position = 0
@@ -645,7 +648,6 @@ final class PlaybackSession {
                 unavailable = true
             }
         }
-        savePosition()
         canSaveQueue = true
         queueRevision += 1
         reset()
@@ -667,7 +669,7 @@ final class PlaybackSession {
     private func rebuild() {
         guard playback.shouldPlay, let item, let server, let checkpoint else { return }
         if offline.isOffline, !store.isOffline(item.recording.songs[checkpoint.movement]) {
-            start(item, from: checkpoint.movement, offset: checkpoint.elapsed)
+            start(item, from: checkpoint.movement, offset: checkpoint.elapsed, preserveListen: true)
             return
         }
         offlineStopped = false
@@ -696,6 +698,18 @@ final class PlaybackSession {
                 }
             }
         }
+    }
+
+    /// The first movement on this iPhone, from a movement of the first item on.
+    private func nextLocal(in items: [QueueItem], from movement: Int) -> (item: Int, movement: Int)? {
+        for (index, item) in items.enumerated() {
+            let songs = item.recording.songs
+            let first = index == 0 ? movement : 0
+            if let local = songs.indices.dropFirst(first).first(where: { store.isOffline(songs[$0]) }) {
+                return (index, local)
+            }
+        }
+        return nil
     }
 
     /// Keep the original indices through each local run. A completion skips the gap before the next load.
@@ -740,14 +754,14 @@ final class PlaybackSession {
     /// A server failure pauses quietly: the Library shows its cause in the one server status (ADR 0060).
     private func playbackFailed(_ text: String?, trouble: ServerTrouble? = nil) {
         if let trouble { playbackTrouble = trouble }
-        if offline.isOffline, let item, let movement, !store.isOffline(item.recording.songs[movement]) {
-            start(item, from: movement)
+        savePosition()
+        if offline.isOffline, let item, let checkpoint, !store.isOffline(item.recording.songs[checkpoint.movement]) {
+            start(item, from: checkpoint.movement, offset: checkpoint.elapsed, preserveListen: true)
             return
         }
         // An error text can carry a server URL or a file path, so it stays private.
         Self.log.error(
             "Paused by a failure: \(Self.failureCause(trouble), privacy: .public) \(text ?? "", privacy: .private)")
-        savePosition()
         _ = playback.handle(.pause)
         discardEngine()
         error = text.map(Localization.shared.translated)
@@ -787,7 +801,10 @@ final class PlaybackSession {
         {
             let last = item.recording.songs.count - 1
             hear(through: (last, segments[last]))
+            let revision = queueRevision
             completeRecording()
+            // A skip loads again, so the found position belongs to a graph that is gone.
+            if queueRevision != revision { return self.checkpoint }
         }
         let local = found.movement - engineBase
         guard let item, item.recording.songs.indices.contains(local) else { return checkpoint }

@@ -263,6 +263,22 @@ struct RecordingOrderTests {
         #expect(reconnected.reference(of: work)?.id == rows[0].id)
     }
 
+    @Test func offlineReferenceUsesTheFirstWholeRecordingOnThisIPhone() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let songs = [
+            song("favourite", year: 2020, starred: true),
+            song("incomplete", year: 2010), song("incomplete", year: 2010, track: 2),
+            song("local-new", year: 2000), song("local-old", year: 1990),
+        ]
+        let library = try await library(songs, root: root)
+        let work = try #require(library.index.composers.first?.works.first)
+        let order = RecordingOrder(library: library, store: store(root))
+        let local = OnThisIPhone(index: library.index, tracks: ["incomplete-1", "local-new-1", "local-old-1"])
+        #expect(order.reference(of: work, onThisIPhone: local)?.album == "local-new")
+        #expect(order.reference(of: work)?.album == "favourite")
+    }
+
     /// Two lists, each in the order of the tiers. The reference recording comes from the complete list.
     @Test func partialRecordingsFormTheirOwnListAndNeverLeadThePlay() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -284,10 +300,15 @@ struct RecordingOrderTests {
         #expect(lists.partial.map(\.recording.album) == ["part-fav", "part-new"])
         #expect(lists.partial.first?.recording.completeness == "1 of 4 movements")
         #expect(order.reference(of: work, separatingPartial: true)?.album == "whole-new")
+        let local = OnThisIPhone(index: library.index, tracks: ["part-fav-1", "whole-old-1"])
+        #expect(order.reference(of: work, separatingPartial: true, onThisIPhone: local)?.album == "whole-old")
+        let onlyPartial = OnThisIPhone(index: library.index, tracks: ["part-fav-1"])
+        #expect(order.reference(of: work, separatingPartial: true, onThisIPhone: onlyPartial)?.album == "part-fav")
         let single = order.lists(of: work, separatingPartial: false)
         #expect(single.partial.isEmpty)
         #expect(single.recordings.map(\.recording.album) == ["part-fav", "whole-new", "part-new", "whole-old"])
         #expect(order.reference(of: work, separatingPartial: false)?.album == "part-fav")
+        #expect(order.reference(of: work, separatingPartial: false, onThisIPhone: local)?.album == "part-fav")
     }
 
     /// The page draws `recordings`, then `partial`. A gap in the numbers makes a recording partial, and a recording

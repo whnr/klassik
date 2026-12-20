@@ -86,7 +86,15 @@ struct OnThisIPhone: Equatable, Sendable {
 
     /// Each track of an album belongs to one index recording, by work and server album, as `recordingIDs` says.
     func hasAny(_ album: WorkIndex.Album) -> Bool {
-        Self.recordings(in: album.tracks).contains { Self.isWhole($0, in: tracks) }
+        hasAny(album.recording)
+    }
+
+    /// An album can play its whole recordings even when the rest is not on this iPhone.
+    func hasAny(_ recording: WorkIndex.Recording) -> Bool {
+        if recording.isAlbum {
+            return Self.recordings(in: recording.songs).contains { Self.isWhole($0, in: tracks) }
+        }
+        return isWhole(recording)
     }
 
     /// The IDs of the tracks whose recording is not whole. A whole album holds the tracks of several recordings.

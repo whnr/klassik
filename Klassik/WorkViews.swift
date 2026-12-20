@@ -358,7 +358,9 @@ struct WorkView: View {
     }
 
     private var reference: WorkIndex.Recording? {
-        model.recordingOrder.reference(of: work, separatingPartial: separatesPartial)
+        model.recordingOrder.reference(
+            of: work, separatingPartial: separatesPartial,
+            onThisIPhone: model.offline.isOffline ? model.onThisIPhone : nil)
     }
 
     var body: some View {
@@ -394,9 +396,16 @@ struct WorkView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("play-work")
+                    .disabled(!playsThisWork && model.rowDimming.dims(.work(work.id)))
+                    .accessibilityHint(model.rowDimming.dims(.work(work.id)) ? RowDimming.spoken : "")
                 }
                 .listRowSeparator(.hidden)
                 .pageEdges(top: Layout.buttonRowTop)
+                if model.rowDimming.dims(.work(work.id)) {
+                    OfflinePlaybackReason()
+                        .listRowSeparator(.hidden)
+                        .pageEdges(top: Layout.offlineReasonTop)
+                }
             }
 
             let lists = lists
@@ -688,6 +697,8 @@ struct RecordingView: View {
     @State private var dragFromTop = false
 
     private var isPlayingThis: Bool { model.playback.recording?.id == recording.id }
+
+    private var cannotPlay: Bool { model.offline.isOffline && !model.onThisIPhone.hasAny(recording) }
 
     /// The whole album, if it holds more than this recording.
     private var wholeAlbum: QueueItem? {
@@ -988,6 +999,8 @@ struct RecordingView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("play-recording")
+                .disabled(cannotPlay)
+                .accessibilityHint(cannotPlay ? RowDimming.spoken : "")
                 if let wholeAlbum {
                     // The playing album pauses and resumes, so the button says that.
                     let playsAlbum = player.recording?.id == wholeAlbum.recording.id
@@ -1003,9 +1016,15 @@ struct RecordingView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("play-album")
+                    .disabled(
+                        !playsAlbum && model.offline.isOffline && !model.onThisIPhone.hasAny(wholeAlbum.recording))
                 }
             }
             .padding(.top, Layout.buttonRowTop)
+            if cannotPlay {
+                OfflinePlaybackReason(style: Layout.heroOfflineReason)
+                    .padding(.top, Layout.offlineReasonTop)
+            }
         } else if !isOverlay {
             Button {
                 navigator.openPlayer()
@@ -1256,6 +1275,8 @@ private struct MovementRow: View {
         .buttonStyle(.borderless)
         .accessibilityLabel(isCurrent ? (player.isPaused ? "Resume" : "Pause") : "Play from here")
         .accessibilityIdentifier(isCurrent ? "movement-slot" : "play-movement")
+        .disabled(isDimmed && !isCurrent)
+        .accessibilityHint(isDimmed ? RowDimming.spoken : "")
     }
 
     /// The playing row: its title, the names that differ, the playback bar with the note marks and the controls.
@@ -2034,8 +2055,22 @@ private struct NextItemRow: View {
     }
 }
 
+/// The disabled Play control names its cause, as work.html and player.html require.
+private struct OfflinePlaybackReason: View {
+    var style = Layout.offlineReason
+
+    var body: some View {
+        Text("Not on this iPhone")
+            .typeStyle(style)
+            .foregroundStyle(Palette.textSecondary)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("offline-why")
+    }
+}
+
 /// A capsule button face: filled in the accent, or muted on the quiet fill.
 struct CapsuleLabel: View {
+    @Environment(\.isEnabled) private var isEnabled
     let title: String
     let systemImage: String?
     let filled: Bool
@@ -2051,10 +2086,10 @@ struct CapsuleLabel: View {
         }
         .typeStyle(Layout.capsuleLabel)
         .multilineTextAlignment(.center)
-        .foregroundStyle(filled ? Palette.onAccent : Palette.tint)
+        .foregroundStyle(isEnabled ? (filled ? Palette.onAccent : Palette.tint) : Palette.textTertiary)
         .padding(.horizontal, Layout.capsuleInset)
         .frame(maxWidth: .infinity, minHeight: Layout.capsuleHeight)
-        .background(filled ? Palette.accentFill : Palette.fillQuiet, in: .capsule)
+        .background(filled && isEnabled ? Palette.accentFill : Palette.fillQuiet, in: .capsule)
         .contentShape(.capsule)
     }
 }

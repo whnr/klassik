@@ -755,6 +755,12 @@ enum Layout {
 
     /// css: specimen.js "offline-line t-footnote secondary" | class
     static let offlineLine = TypeStyle.footnote
+    /// css: work.html "offline-why t-footnote secondary" | class
+    static let offlineReason = TypeStyle.footnote
+    /// css: specimen.css .hero .t-footnote | font-size
+    static let heroOfflineReason = TypeStyle.subheadline
+    /// css: specimen.css .offline-why | margin-top
+    static let offlineReasonTop = Space.s.points
     /// css: specimen.css .offline-line | gap
     static let offlineGap = Space.s.points
     /// css: specimen.css .offline-line | margin-bottom

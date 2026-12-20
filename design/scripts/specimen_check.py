@@ -189,6 +189,10 @@ def serve():
     return server
 
 
+def fixture_images(context):
+    """Keep the browser checks independent of remote image servers."""
+
+
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, format, *args):  # noqa: A002 - the base class names it format
         del format, args

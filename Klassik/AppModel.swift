@@ -82,11 +82,25 @@ final class AppModel {
         try await BackgroundDownloads.shared.load(song.id, from: client.streamURL(songID: song.id))
     }
 
+    private static func makeTrackStore() -> TrackStore {
+        #if DEBUG
+            if SlowMusic.isOn {
+                return TrackStore(
+                    transport: SlowMusic.transport, background: backgroundLoad,
+                    backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
+            }
+        #endif
+        return TrackStore(
+            background: backgroundLoad,
+            backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
+    }
+
     var client: SubsonicClient? { credentials.map { SubsonicClient(credentials: $0, access: serverAccess) } }
 
     init(
         store: CredentialStore = CredentialStore(), library: Library = Library(),
-        listener: ListenerData = ListenerData(), defaults: UserDefaults = .standard
+        listener: ListenerData = ListenerData(), defaults: UserDefaults = .standard,
+        trackStore: TrackStore? = nil
     ) {
         self.store = store
         self.defaults = defaults
@@ -99,20 +113,7 @@ final class AppModel {
         notes = ListeningNotes(store: nil)
         recentSearches = RecentSearches(store: nil)
         libraryRows = LibraryRows(file: ListenerFile(store: nil), defaults: defaults)
-        #if DEBUG
-            tracks =
-                SlowMusic.isOn
-                ? TrackStore(
-                    transport: SlowMusic.transport, background: Self.backgroundLoad,
-                    backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
-                : TrackStore(
-                    background: Self.backgroundLoad,
-                    backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
-        #else
-            tracks = TrackStore(
-                background: Self.backgroundLoad,
-                backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
-        #endif
+        tracks = trackStore ?? Self.makeTrackStore()
         albumCovers = AlbumCovers(store: ImageStore.albumArt)
         playback = PlaybackSession(engine: GaplessEngine.forApp(tracks: tracks), store: tracks)
         enrichment = Enrichment.forLaunch()
@@ -133,8 +134,15 @@ final class AppModel {
         albumCovers.networkAllowed = !staysOffline
         serverAccess.onTrouble = { [weak self] trouble in
             guard let self else { return }
+            let wasUnreachable =
+                ServerTrouble.worst([self.connectionTrouble, self.playback.playbackTrouble]) == .unreachable
             self.connectionTrouble = trouble
-            if trouble != .unreachable { self.playback.serverAnswered() }
+            guard trouble != .unreachable else { return }
+            self.playback.serverAnswered()
+            // Only the first answer resumes: a stream that fails beside good answers must not start again at each one.
+            if wasUnreachable, !self.staysOffline, let client = self.client {
+                self.tracks.resumeDownloads(client: client)
+            }
         }
         // UI tests start from the connect screen.
         if ProcessInfo.processInfo.arguments.contains("-resetServer") {
@@ -433,11 +441,9 @@ final class AppModel {
                 try await client.probe()
                 serverReached = true
                 lastCheck = .now
-                // The line goes with this answer, so what waited for it goes to the server now.
-                if !staysOffline {
-                    synchronizeAfterReconnect()
-                    tracks.resumeDownloads(client: client)
-                }
+                // The line goes with this answer, so what waited for it goes to the server now. The answer itself
+                // resumes the downloads.
+                if !staysOffline { synchronizeAfterReconnect() }
             } catch {
                 serverReached = false
                 record(error)

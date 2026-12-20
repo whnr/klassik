@@ -325,6 +325,13 @@ final class TrackStore {
             .first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
     }
 
+    /// Local files supply the size even when the server omitted track sizes.
+    func completeBytes(of recording: WorkIndex.Recording) -> Int64? {
+        let files = recording.songs.compactMap { completeFile($0.playbackTrack) }
+        guard !files.isEmpty, files.count == recording.songs.count else { return nil }
+        return files.reduce(0) { $0 + Self.size(of: $1) }
+    }
+
     private func localFile(_ song: Song) -> URL? {
         let name = Self.fileName(song)
         let kept = downloadFolder.appending(path: name)

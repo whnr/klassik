@@ -767,6 +767,7 @@ struct TrackStoreTests {
         defer { store.clearAll() }
         store.networkAllowed = false
         let work = recording("r1", ["a"])
+        #expect(store.completeBytes(of: work) == 40)
         store.download(work, title: "Work", client: client)
         await settle(store)
         #expect(store.isDownloaded(work))

@@ -123,6 +123,15 @@ struct PageMenuTests {
         #expect(try item(menu, .download).isDisabled == false)
     }
 
+    @Test func offlineCachedAlbumUsesItsFilesWhenTheServerGaveNoSize() throws {
+        let album = recording(sizes: [nil, nil], id: "album|a")
+        let state = PageMenu.download(
+            of: album, parts: ["p1", "p2"], downloads: [stored("p1")], progress: [:], localBytes: 250)
+        #expect(state == .notDownloaded(bytes: 250))
+        let menu = PageMenu(kind: .album, download: state, needsServer: true, onThisIPhone: true)
+        #expect(try item(menu, .download).subtitle == PageMenu.size(250))
+    }
+
     @Test func partlyDownloadedAlbumCountsItsRecordings() throws {
         let menu = PageMenu(kind: .album, download: .partly(downloaded: 2, of: 5), needsServer: false)
         #expect(try item(menu, .download).subtitle == "2 of 5 recordings downloaded")

@@ -136,14 +136,15 @@ struct PageMenu: Equatable, Sendable {
     /// - Parameter parts: The recordings of an album, by ID. Empty for a recording.
     static func download(
         of recording: WorkIndex.Recording, parts: [String], downloads: [TrackStore.Download],
-        progress: [String: Double], failures: [String: String] = [:], onThisIPhone: Bool = false
+        progress: [String: Double], failures: [String: String] = [:], localBytes: Int64? = nil
     ) -> Download {
         if let stored = downloads.first(where: { $0.id == recording.id }) { return .downloaded(bytes: stored.bytes) }
         if let share = progress[recording.id] { return .downloading(share: share) }
+        if let localBytes { return .notDownloaded(bytes: localBytes) }
         if let reason = failures[recording.id] { return .failed(reason: reason) }
         let stored = Set(downloads.map(\.id))
         let done = parts.filter(stored.contains).count
-        if parts.count > 1, done > 0, !onThisIPhone { return .partly(downloaded: done, of: parts.count) }
+        if parts.count > 1, done > 0 { return .partly(downloaded: done, of: parts.count) }
         let sizes = recording.songs.map(\.size)
         guard !sizes.isEmpty, sizes.allSatisfy({ $0 != nil }) else { return .notDownloaded(bytes: nil) }
         return .notDownloaded(bytes: sizes.reduce(0) { $0 + ($1 ?? 0) })
@@ -189,7 +190,8 @@ struct PageMenuTarget {
         let onThisIPhone = model.onThisIPhone.isWhole(item.recording)
         let download = PageMenu.download(
             of: item.recording, parts: album?.parts.map(\.recordingID) ?? [], downloads: tracks.downloads,
-            progress: tracks.progress, failures: tracks.failures, onThisIPhone: needsServer && onThisIPhone)
+            progress: tracks.progress, failures: tracks.failures,
+            localBytes: needsServer && onThisIPhone ? tracks.completeBytes(of: item.recording) : nil)
         return PageMenu(
             kind: kind, download: download, needsServer: needsServer, onThisIPhone: onThisIPhone,
             play: play, notes: notes)

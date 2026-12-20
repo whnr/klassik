@@ -451,7 +451,12 @@
               "div",
               { class: "main" },
               el("div", { class: "t-body" }, k),
-              el("div", { class: "t-caption1 secondary nums" }, `${v(name + "-duration")} · ${v(name + "-easing")}`),
+              el(
+                "div",
+                { class: "t-caption1 secondary nums" },
+                // A motion look names its spring; a long linear() curve says nothing on a phone.
+                v(name + "-label").replace(/"/g, "") || `${v(name + "-duration")} · ${v(name + "-easing")}`,
+              ),
             ),
             box,
           );

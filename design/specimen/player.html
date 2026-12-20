@@ -836,7 +836,13 @@
               scroll.scrollTop = 0;
               render();
               body.classList.add("rise-in");
-              setTimeout(() => body.classList.remove("rise-in"), 600);
+              // The rise ends when its animation ends, so a longer rise in a motion look is not cut short.
+              const risen = (e) => {
+                if (e.target !== body) return;
+                body.classList.remove("rise-in");
+                body.removeEventListener("animationend", risen);
+              };
+              body.addEventListener("animationend", risen);
             },
             parseFloat(
               getComputedStyle(document.documentElement).getPropertyValue("--motion-transition-rise-duration"),

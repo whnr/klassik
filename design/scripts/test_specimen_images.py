@@ -32,9 +32,9 @@ class PicturePreviewTests(unittest.TestCase):
                         try:
                             external = []
 
-                            def unavailable(route, external=external):
-                                if urlsplit(route.request.url).hostname != "127.0.0.1":
-                                    external.append(route.request.url)
+                            def unavailable(route, request, *, external=external):
+                                if urlsplit(request.url).hostname != "127.0.0.1":
+                                    external.append(request.url)
                                     route.abort()
                                 else:
                                     route.fallback()

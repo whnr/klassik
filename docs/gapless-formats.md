@@ -23,7 +23,8 @@ the whole file. A file with no trim data plays whole.
 
 Close MP3 Gaps is off by default. It cuts the quiet edges at the joins of MP3 tracks without gapless data
 (`PaddingTrim`), from complete files and from streams. Without a declared frame count no cut is exact: one millisecond
-stays at each edge, and encoder ringing above the quiet level stays too. A stream holds its last 80 ms off the node until
+stays at each edge, and encoder ringing above the quiet level stays too. `GaplessScopeTests` measures 87 extra frames
+(2 ms) with the setting on and 2159 (49 ms) with it off, for files and streams. A stream holds its last 80 ms off the node until
 the decoder ends. It decides its tail alone, because the next track can still be on its way. The start of the next track
 then follows both edges.
 

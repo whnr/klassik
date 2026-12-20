@@ -45,7 +45,8 @@ final class GaplessScopeTests: XCTestCase {
     }
 
     @MainActor func testMP3WithoutHeaderDownloadedAfterAStreamClosesGaps() async throws {
-        try await measure(name: "mp3-bare", suffix: "mp3", streamed: true, closesGaps: true, downloaded: [1])
+        try await measure(
+            name: "mp3-bare", suffix: "mp3", streamed: true, closesGaps: true, downloaded: [1], paced: true)
     }
 
     @MainActor func testMP3WithoutHeaderStreamedAfterSeekClosesGaps() async throws {
@@ -140,10 +141,12 @@ final class GaplessScopeTests: XCTestCase {
         }
     }
 
-    /// `downloaded` names the tracks of a streamed pair that play from a complete file.
+    /// `downloaded` names the tracks of a streamed pair that play from a complete file. `paced` renders at about nine
+    /// times real time: the node reads a file segment on its own thread, and the free-running render can overtake
+    /// that read when the file follows a stream, because less than two seconds wait before it.
     @MainActor private func measure(
         name: String, suffix: String, streamed: Bool, skipped: Int = 0, closesGaps: Bool = false,
-        downloaded: Set<Int> = []
+        downloaded: Set<Int> = [], paced: Bool = false
     ) async throws {
         guard ProcessInfo.processInfo.environment["KLASSIK_GAPLESS_SCOPE"] == "1" else {
             throw XCTSkip("The scope workflow supplies the generated fixtures and HTTP barrier server")
@@ -174,7 +177,7 @@ final class GaplessScopeTests: XCTestCase {
         let capture = Capture(transfer: transfers[0])
         let engine = GaplessEngine(
             rendered: { capture.record($0) }, manualRendering: true, gainNode: false,
-            fadeSeconds: 0, watchesStarvation: false)
+            fadeSeconds: 0, watchesStarvation: false, renderOnDemand: paced)
         var ended = false
         var failure: String?
         engine.onEvent = { event in
@@ -203,6 +206,15 @@ final class GaplessScopeTests: XCTestCase {
             if let transfer = sources[index] { return .stream(transfer) }
             return .file(local[index]!)
         }
+        let pacer = Task {
+            while paced, !Task.isCancelled {
+                if engine.hasScheduled(movement: 1) || (engine.decodedSeconds ?? 0) > 0.1 {
+                    engine.render(frames: 4096)
+                }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        }
+        defer { pacer.cancel() }
         if streamed {
             // Five seconds bound the observation, not playback correctness. The report retains this limit.
             for _ in 0..<500 where !capture.state.withLock({ $0.audible }) && failure == nil {
@@ -215,6 +227,7 @@ final class GaplessScopeTests: XCTestCase {
             }
         }
         for _ in 0..<1500 where !ended && failure == nil { try await Task.sleep(for: .milliseconds(10)) }
+        pacer.cancel()
         // The tap delivers complete blocks, so flush its final block after the last movement ends.
         if ended { engine.render(frames: 16_384) }
         try await Task.sleep(for: .milliseconds(300))
@@ -262,7 +275,7 @@ final class GaplessScopeTests: XCTestCase {
         }
         if name == "mp3-bare", closesGaps {
             // The guard keeps one quiet millisecond at each edge. The trim has no exact frame count to cut to.
-            XCTAssertTrue((0...132).contains(measuredJoin), "The residual gap is \(measuredJoin) frames")
+            XCTAssertTrue((0...88).contains(measuredJoin), "The residual gap is \(measuredJoin) frames")
             XCTAssertLessThanOrEqual(silence, 88)
         } else if name == "mp3-bare" {
             XCTAssertLessThanOrEqual(abs(measuredJoin), 2159)

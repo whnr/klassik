@@ -1604,7 +1604,7 @@ final class BrowseScreens: ScreensTestCase {
 
     /// Search shows its results in typed sections: Composers, Works, Albums, then Performers. Albums holds only
     /// albums, and a recording shows only inside its work. A track title finds its work and the row names that
-    /// track.
+    /// track. A count in the sentence opens its section at the top.
     @MainActor
     func testSearchSections() throws {
         let app = try launchAndConnect(openComposers: false)
@@ -1657,6 +1657,32 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(spoken.contains("Sarabande"), spoken)
         XCTAssertFalse(albums.firstMatch.exists, "A tagged track title finds its album")
         snap(app, "19k-search-track-match")
+
+        // A tap on a count in the sentence opens its folded section and scrolls the heading under the find row. This
+        // text finds more rows below Works than a screen holds, so the list can scroll that far.
+        app.buttons["search-clear"].tap()
+        field.tap()
+        field.typeText("c\n")
+        let count = app.links["8 Works"]
+        XCTAssertTrue(count.waitUntilExists(timeout: 10), app.staticTexts["search-summary"].label)
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 5), "Search does not close the keyboard")
+        heading("Works").tap()
+        XCTAssertTrue(eventually(timeout: 5) { heading("Works").value as? String == "Folded" }, "Works does not fold")
+        XCTAssertEqual(works.count, 0, "Works stay after the fold")
+        XCTAssertTrue(waitUntilStill(heading("Works")), "The folded list does not settle")
+        // The frame of the heading can hold the row inset above its text.
+        let top = app.buttons["search-filters"].frame.maxY + Layout.searchRowBottom
+        let lowest = top + Layout.sectionTop + 1.5
+        XCTAssertGreaterThan(heading("Works").frame.minY, lowest, "Works is at the top before the tap")
+        count.tap()
+        XCTAssertTrue(
+            eventually(timeout: 5) { heading("Works").value as? String == "Open" }, "The count does not open Works")
+        XCTAssertTrue(works.firstMatch.waitUntilExists(timeout: 5), "The opened section shows no work")
+        XCTAssertTrue(waitUntilStill(heading("Works")), "The scroll does not settle")
+        let opened = heading("Works").frame.minY
+        XCTAssertGreaterThanOrEqual(opened, top - 1.5, "The heading is under the find row")
+        XCTAssertLessThanOrEqual(opened, lowest, "The count does not scroll the heading to the top")
+        snap(app, "19k2-search-count-link")
     }
 
     /// A work result and an album result have the long-press menu and the swipes of their list rows.

@@ -2819,8 +2819,13 @@ final class PlaybackScreens: ScreensTestCase {
         let low = try XCTUnwrap(rowY(), "Cannot locate the position bar after scrolling")
         XCTAssertGreaterThan(low - band.minY, 40, "The drag did not scroll the page away from the playing row")
         var returnedAt: TimeInterval?
+        // A stalled runner can spend the whole window on three screen reads, and the app stalls with it. Wall time
+        // alone then says nothing about the app, so the window also needs enough reads, up to a minute.
         let deadline = still.addingTimeInterval(15)
-        while Date() < deadline {
+        let limit = still.addingTimeInterval(60)
+        var reads = 0
+        while Date() < deadline || (reads < 20 && Date() < limit) {
+            reads += 1
             let sampledAt = Date().timeIntervalSince(still)
             if let y = rowY(), y < low - 40 {
                 returnedAt = sampledAt
@@ -2828,7 +2833,7 @@ final class PlaybackScreens: ScreensTestCase {
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
-        XCTAssertNotNil(returnedAt, "The player never returned after its quiet spell")
+        XCTAssertNotNil(returnedAt, "The player never returned after its quiet spell, in \(reads) screen reads")
         if let returnedAt {
             XCTAssertGreaterThan(returnedAt, 7, "The player followed before eight quiet seconds")
         }

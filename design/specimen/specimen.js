@@ -555,7 +555,8 @@ const K = (() => {
     const trailBox = panel(trail, "trail");
     row.classList.add("swipe-row");
     row.setAttribute("draggable", "false");
-    row.append(leadBox, trailBox);
+    // The actions go first, so the row's own last element stays its trailing part.
+    row.prepend(leadBox, trailBox);
     let x = 0;
     let start = null;
     let moved = false;

@@ -1,7 +1,7 @@
 {
-  "sha": "739dd202ed953425ac884b89df77d87d3ba5cc93",
+  "sha": "8da6ed71b9272716e0bc9876f9f774994c7ce5d0",
   "branch": "main",
   "path": "main",
-  "subject": "[sz-mz5b] Skip padding evidence when trim is off (#474)",
-  "ts": 1797786743
+  "subject": "Keep server latency out of the first-sound limit (#476)",
+  "ts": 1797790467
 }

@@ -2588,7 +2588,14 @@ final class PlaybackScreens: ScreensTestCase {
         app.launch()
         reveal(app.buttons["library-composers"], in: app).tap()
         XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 10))
-        openRecording(app)
+        composer(app, "Felix Mendelssohn").tap()
+        let work = app.buttons.matching(identifier: "work").firstMatch
+        XCTAssertTrue(reveal(work, in: app).isHittable)
+        work.tap()
+        let recording = app.buttons.matching(identifier: "recording").firstMatch
+        XCTAssertTrue(reveal(recording, in: app).isHittable)
+        recording.tap()
+        XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
         let download = pageMenuItem(app, "Download")
         XCTAssertTrue(download.isEnabled)
         XCTAssertTrue(download.label.contains("Starts when connected to the server"))

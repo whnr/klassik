@@ -274,7 +274,8 @@ struct ListPage {
             isLibraryEmpty = every.isEmpty
         case .favourites:
             favourites = Favourites(
-                index: index, listener: listener, sort: sort, kept: { kept(name: $0, recordings: $1, line: $2) })
+                index: index, listener: listener, sort: sort,
+                kept: { kept(name: $0, recordings: $1, performer: $2, line: $3) })
             lines = []
             isLibraryEmpty = false
         case .albums:
@@ -518,33 +519,34 @@ extension ListPage {
 
         init(
             index: WorkIndex, listener: Listener, sort: ListPageSort,
-            kept: (_ name: String, _ recordings: [String], _ line: () -> PageLine) -> Bool
+            kept: (_ name: String, _ recordings: [String], _ performer: Bool, _ line: () -> PageLine) -> Bool
         ) {
             let performerListener = Listener(people: listener.performers)
             let composers = ListPage.people(of: .composers, in: index).filter { person in
                 listener.people[person.name]?.isFavourite == true
-                    && kept(person.name, person.recordings.map(\.id)) { person.line(listener) }
+                    && kept(person.name, person.recordings.map(\.id), false) { person.line(listener) }
             }
             var works = Set<String>()
             var recordings: [String: [WorkIndex.Recording]] = [:]
             for work in index.composers.flatMap(\.works) {
                 if listener.works.contains(work.id),
-                    kept(work.title, work.recordings.map(\.id), { PageLine.work(work) })
+                    kept(work.title, work.recordings.map(\.id), false, { PageLine.work(work) })
                 {
                     works.insert(work.id)
                 }
                 for recording in work.recordings where listener.isFavouriteRecording(recording) {
-                    if kept(work.title, [recording.id], { PageLine.recording(recording, work: work) }) {
+                    if kept(work.title, [recording.id], false, { PageLine.recording(recording, work: work) }) {
                         recordings[work.id, default: []].append(recording)
                     }
                 }
             }
             let albums = index.albums.filter { album in
-                listener.albums.contains(album.id) && kept(album.title, album.recordingIDs) { PageLine.album(album) }
+                listener.albums.contains(album.id)
+                    && kept(album.title, album.recordingIDs, false) { PageLine.album(album) }
             }
             let performers = ListPage.people(of: .performers, in: index).filter { person in
                 listener.performers[person.name]?.isFavourite == true
-                    && kept(person.name, person.recordings.map(\.id)) { person.line(performerListener) }
+                    && kept(person.name, person.recordings.map(\.id), true) { person.line(performerListener) }
             }
 
             let favourite = Set(composers.map(\.name))

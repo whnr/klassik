@@ -211,9 +211,14 @@ final class GaplessScopeTests: XCTestCase {
             XCTAssertEqual(measuredJoin, 0, "The fixed join bound is zero missing or extra frames")
             XCTAssertEqual(silence, 0, "The fixed silence bound is zero frames")
         }
-        if ["mp3-bare", "aac"].contains(name) {
-            XCTAssertLessThanOrEqual(abs(measuredJoin), name == "aac" ? 1 : 2159)
-            XCTAssertLessThanOrEqual(silence, name == "aac" ? 0 : 1199)
+        if name == "aac" {
+            let lengths = (0..<2).map { Int(((engine.duration(of: $0) ?? -1) * Self.rate).rounded()) }
+            XCTAssertEqual(lengths, Self.lengths, "Every source frame must remain in both movements")
+            XCTAssertEqual(offsets, [0, 0, 0, 0], "Neither startup nor the join may lose source frames")
+        }
+        if name == "mp3-bare" {
+            XCTAssertLessThanOrEqual(abs(measuredJoin), 2159)
+            XCTAssertLessThanOrEqual(silence, 1199)
             let options = XCTExpectedFailure.Options()
             options.isStrict = true
             XCTExpectFailure("Known measured gap; engine fixes require a separate bead", options: options) {

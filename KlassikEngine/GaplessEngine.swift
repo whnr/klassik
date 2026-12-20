@@ -1176,9 +1176,10 @@ public final class GaplessEngine: PlaybackEngine {
     private var inFrames: Int { Int((fadeOptions.inSeconds * sampleRate).rounded()) }
 
     /// True while the graph makes sound that a fade-out has to cover.
+    /// A stall counts until its fade-out pauses the node, because the node still plays until then.
     var isSounding: Bool {
         guard let node else { return false }
-        return started && !starved && node.isPlaying
+        return started && node.isPlaying
     }
 
     /// Starts the node from silence, so a start inside a waveform (a seek, a resume) does not click.

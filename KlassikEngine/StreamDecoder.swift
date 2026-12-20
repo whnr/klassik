@@ -31,6 +31,8 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
     /// padding, FLAC from STREAMINFO, M4A from its gapless data, WAV and AIFF from their header. Nil means that the
     /// end of the file ends the track.
     let playable: Range<Int64>?
+    /// Whether the padding trim may look at this track. Only an MP3 without any gapless data passes.
+    let gate: GaplessGate
     var sampleRate: Double { format.sampleRate }
     /// The end of the latest read: the decoder's place in the file. Arrived bytes after it are buffered audio.
     var consumed: Int64 { context.consumed }
@@ -60,6 +62,7 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
 
     private init(context: Context, suffix: String) throws {
         let header = try Self.header(suffix: suffix, context: context)
+        let gate = Self.gate(suffix: suffix, header: header, context: context)
         var opened: AudioFileID?
         let type = Self.fileType(suffix)
         let status = AudioFileOpenWithCallbacks(
@@ -110,6 +113,7 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
         self.file = opened
         self.decoder = wrapped
         self.format = format
+        self.gate = gate
         if restored, case .m4a(let info?, _)? = header {
             self.playable = 0..<info.valid
         } else {
@@ -209,7 +213,7 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
         history.removeAll { Double(cursor - $0.frames) > 2 * sampleRate }
     }
 
-    private static func slice(_ buffer: AVAudioPCMBuffer, from offset: AVAudioFrameCount) -> AVAudioPCMBuffer? {
+    static func slice(_ buffer: AVAudioPCMBuffer, from offset: AVAudioFrameCount) -> AVAudioPCMBuffer? {
         let count = buffer.frameLength - offset
         guard let part = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: count),
             let source = buffer.floatChannelData, let target = part.floatChannelData
@@ -272,6 +276,24 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
         default:
             return .counted
         }
+    }
+
+    /// The same evidence that the trim of a complete file reads. A tag that cannot be read keeps every frame.
+    private static func gate(suffix: String, header: Header?, context: Context) -> GaplessGate {
+        let format = GaplessGate.Format(suffix: suffix)
+        guard format == .mp3 else { return .skip(format == .lossless ? .lossless : .unsupportedFormat) }
+        var evidence = GaplessGate.Evidence(format: format)
+        if case .mp3(let info)? = header { evidence.mp3Header = info }
+        guard GaplessGate.evaluate(evidence) == .workaround else { return GaplessGate.evaluate(evidence) }
+        do {
+            let tag = MP3GaplessInfo.id3Size(try context.bytes(at: 0, count: 10))
+            evidence.iTunesSMPB = try ITunesSMPB.parse(tagLength: tag) {
+                try context.bytes(at: Int64($0), count: $1)
+            }
+        } catch {
+            return .skip(.unsupportedFormat)
+        }
+        return GaplessGate.evaluate(evidence)
     }
 
     private static func fileType(_ suffix: String) -> AudioFileTypeID {

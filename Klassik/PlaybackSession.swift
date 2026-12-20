@@ -648,7 +648,7 @@ final class PlaybackSession {
         }
     }
 
-    /// The engine applies the change at the next file that it schedules. A file that plays keeps its frames.
+    /// The engine applies the change at the next track that it schedules. A track that plays keeps its frames.
     private func applyPaddingTrim() {
         guard closesMP3Gaps else { return engine.usePaddingTrim(nil) }
         engine.usePaddingTrim(

@@ -57,6 +57,14 @@ final class GaplessScopeTests: XCTestCase {
         try await measure(name: "mp3", suffix: "mp3", streamed: true, closesGaps: true)
     }
 
+    @MainActor func testMP3WithITunSMPBStreamedKeepsEveryFrame() async throws {
+        try await measure(name: "mp3-bare", suffix: "mp3", streamed: true, closesGaps: true, tagReadFails: false)
+    }
+
+    @MainActor func testMP3WithUnreadableTagStreamedKeepsEveryFrame() async throws {
+        try await measure(name: "mp3-bare", suffix: "mp3", streamed: true, closesGaps: true, tagReadFails: true)
+    }
+
     @MainActor func testFLACDownloaded() async throws {
         try await measure(name: "flac", suffix: "flac", streamed: false)
     }
@@ -146,21 +154,32 @@ final class GaplessScopeTests: XCTestCase {
     /// that read when the file follows a stream, because less than two seconds wait before it.
     @MainActor private func measure(
         name: String, suffix: String, streamed: Bool, skipped: Int = 0, closesGaps: Bool = false,
-        downloaded: Set<Int> = [], paced: Bool = false
+        downloaded: Set<Int> = [], paced: Bool = false, tagReadFails: Bool? = nil
     ) async throws {
         guard ProcessInfo.processInfo.environment["KLASSIK_GAPLESS_SCOPE"] == "1" else {
             throw XCTSkip("The scope workflow supplies the generated fixtures and HTTP barrier server")
         }
         let base = downloaded.isEmpty ? (streamed ? "streamed" : "downloaded") : "streamed-except-\(downloaded.min()!)"
-        let path = base + (closesGaps ? "-closed" : "")
+        let tagPath = tagReadFails.map { $0 ? "-unreadable-tag" : "-smpb" } ?? ""
+        let path = base + (closesGaps ? "-closed" : "") + tagPath
         let root = FileManager.default.temporaryDirectory.appending(path: "scope-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let urls = (1...2).map { URL(string: "http://127.0.0.1:8743/scope-\(name)-\($0).\(suffix)")! }
         var files: [Int: URL] = [:]
         var transfers: [Int: TrackTransfer] = [:]
+        var uncutFrames: [Int] = []
         for (index, url) in urls.enumerated() {
-            if streamed, !downloaded.contains(index) {
+            if let tagReadFails {
+                let (data, response) = try await URLSession.shared.data(from: URL(string: "\(url)?download")!)
+                XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+                XCTAssertNil(MP3GaplessInfo.parse(data), "The fixture must have no LAME data")
+                let reference = root.appending(path: "reference-\(index).mp3")
+                try data.write(to: reference)
+                uncutFrames.append(Int(try AVAudioFile(forReading: reference).length))
+                transfers[index] = try await taggedStream(
+                    data, index: index, root: root, encodedFrames: uncutFrames[index], tagReadFails: tagReadFails)
+            } else if streamed, !downloaded.contains(index) {
                 let transfer = TrackTransfer(
                     songID: String(index), partial: root.appending(path: "\(index).partial"),
                     target: root.appending(path: "\(index).\(suffix)"), url: url)
@@ -220,6 +239,9 @@ final class GaplessScopeTests: XCTestCase {
             for _ in 0..<500 where !capture.state.withLock({ $0.audible }) && failure == nil {
                 try await Task.sleep(for: .milliseconds(10))
             }
+            if tagReadFails != nil {
+                for transfer in transfers.values { transfer.finish(nil) }
+            }
             for url in urls {
                 let release = URL(string: "http://127.0.0.1:8743/release/\(url.lastPathComponent)")!
                 let (_, response) = try await URLSession.shared.data(from: release)
@@ -278,7 +300,21 @@ final class GaplessScopeTests: XCTestCase {
             XCTAssertEqual(
                 offsets, Array(repeating: -skipped, count: 4), "Only the requested seek may skip source frames")
         }
-        if name == "mp3-bare", closesGaps {
+        if let tagReadFails {
+            // Apple's decoder applies a tag that it can read. Without one it keeps the encoder padding.
+            let expected = tagReadFails ? uncutFrames : Self.lengths
+            for index in 0..<2 {
+                XCTAssertEqual(engine.paddingCuts[index] ?? .init(), .init(), "Neither edge may lose frames")
+                let duration = try XCTUnwrap(engine.duration(of: index))
+                XCTAssertEqual(Int((duration * Self.rate).rounded()), expected[index])
+            }
+            if tagReadFails {
+                XCTAssertEqual(measuredJoin, 2159, "The tag must prevent the estimated cut")
+            } else {
+                XCTAssertEqual(offsets, [0, 0, 0, 0], "Every source frame must stay in place")
+                checkJoin()
+            }
+        } else if name == "mp3-bare", closesGaps {
             // The guard keeps one quiet millisecond at each edge. The trim has no exact frame count to cut to.
             XCTAssertTrue((0...88).contains(measuredJoin), "The residual gap is \(measuredJoin) frames")
             XCTAssertLessThanOrEqual(silence, 88)
@@ -293,6 +329,52 @@ final class GaplessScopeTests: XCTestCase {
         } else {
             checkJoin()
         }
+    }
+
+    /// A large picture puts the comment outside retained metadata. Reading audio then discards the comment's bytes.
+    /// `encodedFrames` is the decoded length of the same audio without a tag.
+    @MainActor private func taggedStream(
+        _ data: Data, index: Int, root: URL, encodedFrames: Int, tagReadFails: Bool
+    ) async throws -> TrackTransfer {
+        let delay = 576  // The encoder delay of libmp3lame.
+        let padding = encodedFrames - delay - Self.lengths[index]
+        XCTAssertGreaterThanOrEqual(padding, 0)
+        // Apple writes fixed-width fields.
+        let text = String(format: " 00000000 %08lX %08lX %016lX 00000000 00000000", delay, padding, Self.lengths[index])
+        let comment = ITunesSMPBTests.tag(frame: "COMM", body: ITunesSMPBTests.comment(text: text))
+        var tag = comment
+        if tagReadFails {
+            tag = ITunesSMPBTests.tag(frame: "APIC", body: Array(repeating: 7, count: 90_000))
+            tag += comment.dropFirst(10)
+            tag += Array(repeating: 0, count: 240_000 - tag.count)
+            let size = tag.count - 10
+            for (index, shift) in [21, 14, 7, 0].enumerated() { tag[6 + index] = UInt8(size >> shift & 0x7F) }
+        }
+        XCTAssertTrue(try XCTUnwrap(ITunesSMPB.parse(tag: tag)).isConsistent)
+        let audio = data.dropFirst(MP3GaplessInfo.id3Size(Array(data.prefix(10))))
+        let bytes = Data(tag) + audio
+        let capacity: Int64 = 512 * 1024
+        XCTAssertLessThanOrEqual(bytes.count, Int(capacity))
+        guard bytes.count <= Int(capacity) else { throw TrackTransfer.Failure.storage }
+        let transfer = TrackTransfer(
+            songID: String(index), partial: root.appending(path: "\(index).partial"),
+            target: root.appending(path: "\(index).mp3"), url: nil, capacity: capacity)
+        transfer.begin(length: Int64(bytes.count), validator: nil)
+        transfer.append(bytes)
+        // Keep the transfer unpublished so the engine must use its stream decoder.
+        let gate = try await Task.detached {
+            let decoder = try StreamDecoder(
+                transfer: transfer, suffix: "mp3", cancelled: CancelFlag(), paddingTrim: true)
+            return decoder.gate
+        }.value
+        XCTAssertEqual(gate, .skip(tagReadFails ? .unsupportedFormat : .iTunesSMPB))
+        if tagReadFails {
+            XCTAssertThrowsError(try TrackTransferTests.read(transfer, at: 90_020, count: 10)) { error in
+                XCTAssertEqual(error as? TrackTransfer.Failure, .requiresCompleteFile)
+            }
+        }
+        XCTAssertFalse(transfer.hasCompleteFile)
+        return transfer
     }
 
     /// Four independent windows distinguish startup delay from missing or extra frames at the join.

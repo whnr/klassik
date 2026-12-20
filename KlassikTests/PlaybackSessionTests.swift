@@ -29,6 +29,12 @@ struct PlaybackSessionTests {
         var urls: [URL] = []
     }
 
+    @MainActor private final class Connection {
+        var offline: OfflineState
+
+        init(_ offline: OfflineState) { self.offline = offline }
+    }
+
     private func makeSession(
         _ requests: Requests = Requests(), server: (any ServerPort)? = InMemoryServer(),
         gainStage: (any GainStage)? = nil, defaults: UserDefaults? = nil,
@@ -160,8 +166,8 @@ struct PlaybackSessionTests {
         for (cause, text) in causes {
             let (session, _) = try makeSession()
             defer { session.stop() }
-            var offline = cause
-            session.offlineState = { offline }
+            let connection = Connection(cause)
+            session.offlineState = { connection.offline }
             session.play(item("missing"))
             #expect(session.isPaused)
             #expect(session.slowLine == text)
@@ -169,7 +175,7 @@ struct PlaybackSessionTests {
             session.resume()
             #expect(session.isPaused)
             #expect(session.slowLine == text)
-            offline = .online
+            connection.offline = .online
             #expect(session.slowLine == nil)
             session.resume()
             #expect(!session.isPaused)
@@ -204,10 +210,10 @@ struct PlaybackSessionTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let (session, engine) = try makeSession()
         defer { session.stop() }
-        var offline = OfflineState.offline(.serverDoesNotAnswer)
-        session.offlineState = { offline }
+        let connection = Connection(.offline(.serverDoesNotAnswer))
+        session.offlineState = { connection.offline }
         session.play(queue: queued ? [item("a"), item("b")] : [item("a", movements: 2)])
-        offline = .online
+        connection.offline = .online
         session.serverAnswered()
         engine.end(0)
         #expect(!session.isPaused)

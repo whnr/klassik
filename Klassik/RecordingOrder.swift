@@ -162,11 +162,19 @@ final class RecordingOrder {
         return (all.filter { !$0.recording.isPartial }, all.filter(\.recording.isPartial))
     }
 
-    /// The first recording of the main list, else the first partial one.
-    func reference(of work: WorkIndex.Work, separatingPartial: Bool = ComposerWorks.separatesPartial)
+    /// The first recording of the main list, else the first partial one. Offline, prefer one on this iPhone.
+    func reference(
+        of work: WorkIndex.Work, separatingPartial: Bool = ComposerWorks.separatesPartial,
+        onThisIPhone: OnThisIPhone? = nil
+    )
         -> WorkIndex.Recording?
     {
         let lists = lists(of: work, separatingPartial: separatingPartial)
+        if let onThisIPhone,
+            let local = (lists.recordings + lists.partial).first(where: { onThisIPhone.isWhole($0.recording) })
+        {
+            return local.recording
+        }
         return (lists.recordings.first ?? lists.partial.first)?.recording
     }
 

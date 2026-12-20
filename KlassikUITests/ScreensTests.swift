@@ -2294,12 +2294,20 @@ final class BrowseScreens: ScreensTestCase {
         let recording = app.buttons.matching(identifier: "recording").firstMatch
         XCTAssertTrue(recording.waitUntilExists(timeout: 10))
         XCTAssertTrue(recording.label.hasSuffix("Not on this iPhone"), recording.label)
+        XCTAssertFalse(app.buttons["play-work"].isEnabled)
+        XCTAssertTrue(app.staticTexts["offline-why"].exists)
         snap(app, "43d-offline-work")
         recording.tap()
+        XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
+        XCTAssertFalse(app.buttons["play-recording"].isEnabled)
+        XCTAssertTrue(app.staticTexts["offline-why"].exists)
         let movement = app.staticTexts.matching(
             NSPredicate(format: "label BEGINSWITH 'Andante con moto' AND label ENDSWITH 'Not on this iPhone'")
         ).firstMatch
         XCTAssertTrue(reveal(movement, in: app).exists, "The movement does not say why it is dim")
+        let playMovement = app.buttons.matching(identifier: "play-movement").firstMatch
+        XCTAssertTrue(playMovement.exists)
+        XCTAssertFalse(playMovement.isEnabled)
         snap(app, "43e-offline-movements")
 
         openPlace(app, "Search")
@@ -2572,6 +2580,50 @@ final class BrowseScreens: ScreensTestCase {
 
 /// A recording, the player, the queue and the downloads.
 final class PlaybackScreens: ScreensTestCase {
+    @MainActor
+    func testOfflineWorkPlaysFirstRecordingOnThisIPhone() throws {
+        let app = try launchAndConnect()
+        composer(app, "Ludwig van Beethoven").tap()
+        let work = app.buttons.matching(identifier: "work").firstMatch
+        XCTAssertTrue(work.waitUntilExists(timeout: 10))
+        work.tap()
+        let recordings = app.buttons.matching(identifier: "recording")
+        XCTAssertTrue(recordings.element(boundBy: 1).waitUntilExists(timeout: 10))
+        recordings.element(boundBy: 1).tap()
+        pageMenuItem(app, "Download").tap()
+        XCTAssertTrue(
+            eventually(timeout: 30) {
+                if pageMenuItem(app, "Remove Download").exists { return true }
+                closeMenu(app)
+                return false
+            }, "The second recording did not download")
+        closeMenu(app)
+
+        app.terminate()
+        app.launchArguments = ["-offline.stay", "YES"]
+        app.launch()
+        reveal(app.buttons["library-composers"], in: app).tap()
+        XCTAssertTrue(composer(app, "Ludwig van Beethoven").waitUntilExists(timeout: 10))
+        composer(app, "Ludwig van Beethoven").tap()
+        XCTAssertTrue(work.waitUntilExists(timeout: 10))
+        work.tap()
+        let play = app.buttons["play-work"]
+        XCTAssertTrue(play.waitUntilExists(timeout: 10))
+        XCTAssertTrue(play.isEnabled)
+        XCTAssertFalse(app.staticTexts["offline-why"].exists)
+        snap(app, "05z-offline-work-local-recording")
+        play.tap()
+        pause(app)
+        let slot = recordings.element(boundBy: 1).buttons["recording-slot"]
+        XCTAssertTrue(slot.waitUntilExists(timeout: 10), "Play did not select the local recording")
+        openPlayer(app)
+        let player = app.descendants(matching: .any)["player-overlay"].firstMatch
+        let conductor = player.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'Anna Probe'")).firstMatch
+        XCTAssertTrue(conductor.waitUntilExists(timeout: 10))
+        snap(app, "05z-offline-player-local-recording")
+    }
+
     @MainActor
     func testWholeCoverOnRecordingAndPlayer() throws {
         let app = try launchAndConnect()

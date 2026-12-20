@@ -139,6 +139,8 @@ struct OnThisIPhoneTests {
     @Test func anAlbumHasSomethingWhenOneOfItsRecordingsIsWhole() throws {
         let some = OnThisIPhone(index: Self.index, tracks: ["k3"])
         #expect(some.hasAny(try album("Kleiber")))
+        #expect(some.hasAny(try album("Kleiber").recording))
+        #expect(!some.hasAny(try recording("Op. 67", "Kleiber")))
         #expect(!some.isWhole(try album("Kleiber")))
         #expect(some.hasAny(person: "Carlos Kleiber"))
         let all = OnThisIPhone(index: Self.index, tracks: ["k1", "k2", "k3"])

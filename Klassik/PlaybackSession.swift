@@ -570,7 +570,9 @@ final class PlaybackSession {
         guard let item, let movement, ended >= movement, segments.indices.contains(ended) else { return }
         hear(through: (ended, segments[ended]))
         if ended + 1 < item.recording.songs.count {
-            if offline.isOffline, !store.isOffline(item.recording.songs[ended + 1]) {
+            if absolute + 1 >= engineSongs.count
+                || (offline.isOffline && !store.isOffline(item.recording.songs[ended + 1]))
+            {
                 start(item, from: ended + 1, paused: !playback.shouldPlay)
                 return
             }
@@ -591,7 +593,9 @@ final class PlaybackSession {
             stop()
             queueEnded = true
         } else if let previous = item {
-            if offline.isOffline, let next = upNext.first?.recording.songs.first, !store.isOffline(next) {
+            if engineBase + previous.recording.songs.count >= engineSongs.count
+                || (offline.isOffline && upNext.first?.recording.songs.first.map { !store.isOffline($0) } == true)
+            {
                 start(upNext.removeFirst(), from: 0)
                 return
             }

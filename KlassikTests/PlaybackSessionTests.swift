@@ -196,6 +196,25 @@ struct PlaybackSessionTests {
         #expect(session.slowLine == nil)
     }
 
+    @Test(arguments: [false, true])
+    func serverRecoveryAtLocalRunEndLoadsTheRemainingQueue(queued: Bool) throws {
+        let directory = root.appending(path: "cache")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(count: 10).write(to: directory.appending(path: "a-0.mp3"))
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (session, engine) = try makeSession()
+        defer { session.stop() }
+        var offline = OfflineState.offline(.serverDoesNotAnswer)
+        session.offlineState = { offline }
+        session.play(queue: queued ? [item("a"), item("b")] : [item("a", movements: 2)])
+        offline = .online
+        session.serverAnswered()
+        engine.end(0)
+        #expect(!session.isPaused)
+        #expect(session.slowLine == nil)
+        #expect(engine.loads.last == (queued ? load("b") : load("a", movements: 2, from: 1)))
+    }
+
     @Test func playStartsTheFirstMovement() throws {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 3))

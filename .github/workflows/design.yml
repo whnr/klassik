@@ -26,9 +26,14 @@ permissions:
   contents: read
 
 jobs:
+  # One runner needs the whole job timeout for every specimen page. The shards split the pages.
   design:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     env:
       PLAYWRIGHT_VERSION: 1.64.1
     steps:
@@ -59,7 +64,14 @@ jobs:
           printf '%s\n' 'Acquire::Retries "5";' 'Acquire::http::Timeout "15";' |
             sudo tee /etc/apt/apt.conf.d/80-ci-retries >/dev/null
           uv run --no-project --with playwright==$PLAYWRIGHT_VERSION playwright install-deps chromium
-      - run: design/scripts/lint.sh
+      - run: design/scripts/lint.sh --shard ${{ matrix.shard }}/3
+
+  package:
+    needs: [design]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
       # A pull-request run checks out a merge commit; the revision of the specimen is the head the author pushed.
       - name: Package the validated specimen
         env:
@@ -74,7 +86,7 @@ jobs:
           retention-days: 14
 
   ci-summary:
-    needs: [design]
+    needs: [design, package]
     if: always()
     permissions:
       actions: read

@@ -968,10 +968,11 @@ public final class GaplessEngine: PlaybackEngine {
         heldFrames = 0
         let flag = cancelled
         let suffix = song.suffix ?? ""
+        let trimsPadding = paddingTrim != nil
         let decoder: StreamDecoder
         do {
             decoder = try await work {
-                try Box(StreamDecoder(transfer: transfer, suffix: suffix, cancelled: flag))
+                try Box(StreamDecoder(transfer: transfer, suffix: suffix, cancelled: flag, paddingTrim: trimsPadding))
             }.value
         } catch {
             guard error is StreamDecoder.Failure || (error as? TrackTransfer.Failure) == .requiresCompleteFile else {

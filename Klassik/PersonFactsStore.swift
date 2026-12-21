@@ -264,6 +264,10 @@ final class PersonFactsStore {
                     facts.credits += old.credits.filter { $0.kind == .picture }
                 }
                 if let old = cache.people[qid] { facts.keepTexts(of: old, wanted: service.textLanguages().wanted) }
+                // Views of an older month sort the person better than no views until the retry answers.
+                if facts.pageViewsUnread == true, facts.pageViews == nil {
+                    facts.pageViews = cache.people[qid]?.pageViews
+                }
                 cache.people[qid] = facts
             } else {
                 // The item answered without facts: there is no picture to read.

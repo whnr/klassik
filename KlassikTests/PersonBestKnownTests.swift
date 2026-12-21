@@ -98,6 +98,8 @@ struct PersonBestKnownTests {
             let facts = try #require(try await service.facts(qid: "Q1"))
             #expect(facts.name == "Person")
             #expect(facts.pageViews == (status == 200 ? 0 : nil))
+            // A 404 is an answer: the article has no views. A 503 is no answer, so the pass asks again soon.
+            #expect(facts.pageViewsUnread == (status == 503 ? true : nil))
         }
     }
 }

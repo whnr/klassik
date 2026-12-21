@@ -871,6 +871,7 @@ final class PlaybackSession {
         let wanted = Self.wantsGainStage(leveling, gainStage)
         engine.useGainStage(wanted)
         guard let path = engine.signalPath, path.gainStage != wanted else { return }
+        savePosition()
         if playback.shouldPlay { rebuild() } else { discardEngine() }
         // A discarded graph has no path, so the old reason must leave the line now, not at the next play.
         refreshQuality()

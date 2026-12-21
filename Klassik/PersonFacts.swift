@@ -92,6 +92,8 @@ struct PersonFacts: Codable, Equatable, Identifiable, Sendable {
     var bioLanguage: String?
     var sitelinkCount: Int?
     var pageViews: Int?
+    /// True when the item has an English article and the page-view request failed. Nil when Wikimedia answered.
+    var pageViewsUnread: Bool?
     var id: String { qid }
 
     /// Added to `textKey` when a Wikipedia request failed. The key then never matches, so the texts load again.
@@ -361,7 +363,13 @@ struct PersonFactsService: Sendable {
         var facts = Self.parse(entity, qid: qid, languages: texts.wanted)
         facts.sitelinkCount = (entity["sitelinks"] as? [String: Any])?.count ?? 0
         if let title = Self.wikipediaTitle(entity) {
-            facts.pageViews = try? await pageViews(title: title)
+            do {
+                facts.pageViews = try await pageViews(title: title)
+            } catch MusicBrainz.Failure.http(let status) where (400..<500).contains(status) && status != 429 {
+                // A client error, such as 404 for an article without views, answers the same on every try.
+            } catch {
+                facts.pageViewsUnread = true
+            }
         }
         facts.textKey = texts.key
         facts.credits.append(

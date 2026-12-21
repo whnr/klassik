@@ -149,7 +149,7 @@
 .scope-strip.at-end::after {
   display: none;
 }
-/* ADR 0061: the On this iPhone button after the scopes. A hairline sets it apart; it is a switch, not a scope. */
+/* ADR 0061: the switches after the scopes, On this iPhone first. A hairline sets them apart; they are not scopes. */
 .seg .seg-rule {
   flex: none;
   align-self: center;
@@ -158,22 +158,22 @@
   margin: 0 var(--space-xs);
   background: var(--color-separator);
 }
-.seg button.iphone {
+.seg button.toggle-term {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
   color: var(--color-tint);
 }
-.seg button.iphone .check-mark {
+.seg button.toggle-term .check-mark {
   display: none;
 }
-.seg button.iphone[aria-pressed="true"] {
+.seg button.toggle-term[aria-pressed="true"] {
   font-weight: 600;
 }
-.seg button.iphone[aria-pressed="true"] .check-mark {
+.seg button.toggle-term[aria-pressed="true"] .check-mark {
   display: inline-flex;
 }
-.seg button.iphone .check-mark svg {
+.seg button.toggle-term .check-mark svg {
   width: 12px;
   height: 12px;
 }

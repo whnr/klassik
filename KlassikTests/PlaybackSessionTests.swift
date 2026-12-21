@@ -1120,6 +1120,25 @@ struct PlaybackSessionTests {
         #expect(engine.loads.count == 1)
     }
 
+    @Test(arguments: [0, 1])
+    func aReplayGainReloadResumesAtTheCurrentPosition(movement: Int) throws {
+        let (session, engine) = try makeSession()
+        defer { session.stop() }
+        session.play(item("a", movements: 2))
+        engine.signalPath = path(gainStage: true)
+        engine.playing = (movement, 3.125)
+        session.leveling = .off
+        #expect(engine.loads.last == load("a", movements: 2, from: movement, at: 3.125))
+        #expect(session.movement == movement)
+        #expect(session.position == 3.125)
+        engine.signalPath = path(gainStage: false)
+        engine.playing = (movement, 4.375)
+        session.leveling = .album
+        #expect(engine.loads.last == load("a", movements: 2, from: movement, at: 4.375))
+        #expect(session.position == 4.375)
+        #expect(!session.isPaused)
+    }
+
     @Test func theQualityLineFollowsTheSettingAndTheEngine() throws {
         let (session, engine) = try makeSession()
         session.play(item("a"))

@@ -1,7 +1,0 @@
-{
-  "sha": "aedeeeb1d934674cdb52d8c22da267878d2e40ac",
-  "branch": "claude-sz-r0im",
-  "path": "claude-sz-r0im",
-  "subject": "Keep server latency out of the first-sound limit",
-  "ts": 1797786715
-}

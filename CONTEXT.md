@@ -36,13 +36,9 @@ _Avoid_: Default recording
 
 ### Classical filter
 
-**Classical rule**:
-A rule that the listener edits to say which tracks are classical. A track matches when any classical rule matches. An album counts when most of its tracks match.
-_Avoid_: Filter, condition
-
-**Check**:
-One test in a classical rule, such as "Genre contains Classical" or "Has a work". A classical rule matches when all of its checks match.
-_Avoid_: Condition, criterion, clause
+**Classical filter**:
+The conditions that decide which albums are classical. An album counts when most of its tracks match.
+_Avoid_: Classical rules, rule, check
 
 ### Views
 
@@ -107,7 +103,7 @@ A row of link tiles. Each tile leads to one list page and shows its count.
 _Avoid_: Shortcuts, menu
 
 **Results page**:
-The results of Search for one search term, such as a genre, opened from a list page. It saves nothing.
+The results of Search for one term, such as a genre, opened from a list page. It saves nothing.
 _Avoid_: Search page, filtered search
 
 **Stack**:
@@ -142,12 +138,12 @@ _Avoid_: Instrument, sub-role, part
 A label from the tags of a track. A track carries one to many genres. Klassik gives no meaning to their order or style.
 _Avoid_: Category, period, form
 
-**Search term**:
-One value that the listener adds to a search: a genre, composer, conductor or performer. A genre value carries no facet, because the app does not know which value is the period.
-_Avoid_: Rule, filter, token, criterion
+**Term**:
+One value in a condition, such as a genre, a composer, "contains Classical" or "has a work". A genre value carries no facet, because the app does not know which value is the period.
+_Avoid_: Search term, rule, check, token, criterion
 
 **Condition**:
-One row of a search. Its search terms join with "or". The conditions of a search join with "and", and each condition shows how many results remain.
+One row of a search or of the classical filter. It holds one or more terms, and it narrows what the other conditions leave.
 _Avoid_: Set, group, clause, step
 
 **Recent search**:
@@ -171,7 +167,7 @@ Works that share a GROUPING tag, such as Etudes, Op. 10. A set folds into one ro
 _Avoid_: Group, cycle, collection
 
 **Scope**:
-The kind of search term that the filter sheet lists: genres, composers, conductors or performers. A scope with an empty field lists every search term of that kind.
+The kind of term that the filter sheet lists: genres, composers, conductors or performers. A scope with an empty field lists every term of that kind.
 _Avoid_: Facet, category, tab
 
 **Timeline**:
@@ -189,6 +185,24 @@ _Avoid_: Now playing, playback screen
 **Queue item**:
 One thing in the queue: a recording, or a whole album. When it ends, the next queue item takes the player.
 _Avoid_: Track, entry
+
+### First steps
+
+**Onboarding**:
+The way from the first launch to the first composer page: welcome, connect, classical filter, first composer.
+_Avoid_: Setup, wizard, tour
+
+**Sample server**:
+The public server with free recordings that a listener can try without a server of their own.
+_Avoid_: Demo server, demo, trial
+
+**Tip**:
+One hint that a page shows the first time it opens.
+_Avoid_: Tooltip, coach mark, popover
+
+**Tagging guide**:
+The page in the app that names the tags that Klassik needs and counts the albums that have them.
+_Avoid_: Help, manual
 
 ### Listener data
 

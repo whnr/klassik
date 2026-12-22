@@ -5,18 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Search</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=591703d4b310da177d9604cf278810ccb217fae0" />
-    <link rel="stylesheet" href="specimen.css?v=591703d4b310da177d9604cf278810ccb217fae0" />
-    <link rel="stylesheet" href="sheet.css?v=591703d4b310da177d9604cf278810ccb217fae0" />
-    <link rel="stylesheet" href="filters.css?v=591703d4b310da177d9604cf278810ccb217fae0" />
-    <link rel="stylesheet" href="list.css?v=591703d4b310da177d9604cf278810ccb217fae0" />
-    <script src="specimen.js?v=591703d4b310da177d9604cf278810ccb217fae0"></script>
-    <link rel="stylesheet" href="find-row.css?v=591703d4b310da177d9604cf278810ccb217fae0" />
-    <script src="find-row.js?v=591703d4b310da177d9604cf278810ccb217fae0"></script>
-    <script src="sheet.js?v=591703d4b310da177d9604cf278810ccb217fae0"></script>
-    <script src="filters.js?v=591703d4b310da177d9604cf278810ccb217fae0"></script>
-    <script src="library.js?v=591703d4b310da177d9604cf278810ccb217fae0"></script>
-    <script src="page-lines.js?v=591703d4b310da177d9604cf278810ccb217fae0"></script>
+    <link rel="stylesheet" href="../tokens.css?v=10dee40a89205e6223c9b3c0d7f856f44f0f3c34" />
+    <link rel="stylesheet" href="specimen.css?v=10dee40a89205e6223c9b3c0d7f856f44f0f3c34" />
+    <link rel="stylesheet" href="sheet.css?v=10dee40a89205e6223c9b3c0d7f856f44f0f3c34" />
+    <link rel="stylesheet" href="filters.css?v=10dee40a89205e6223c9b3c0d7f856f44f0f3c34" />
+    <link rel="stylesheet" href="list.css?v=10dee40a89205e6223c9b3c0d7f856f44f0f3c34" />
+    <script src="specimen.js?v=10dee40a89205e6223c9b3c0d7f856f44f0f3c34"></script>
+    <link rel="stylesheet" href="find-row.css?v=10dee40a89205e6223c9b3c0d7f856f44f0f3c34" />
+    <script src="find-row.js?v=10dee40a89205e6223c9b3c0d7f856f44f0f3c34"></script>
+    <script src="sheet.js?v=10dee40a89205e6223c9b3c0d7f856f44f0f3c34"></script>
+    <script src="filters.js?v=10dee40a89205e6223c9b3c0d7f856f44f0f3c34"></script>
+    <script src="library.js?v=10dee40a89205e6223c9b3c0d7f856f44f0f3c34"></script>
+    <script src="page-lines.js?v=10dee40a89205e6223c9b3c0d7f856f44f0f3c34"></script>
   </head>
   <body>
     <!--
@@ -44,16 +44,11 @@
   - ?lang=de shows Search and the Results page in German. ?filters=roles opens the sheet on the Roles scope.
 -->
     <style>
-      .specimen-bar {
-        max-width: calc(100vw - 12px);
-        overflow-x: auto;
-        scrollbar-width: none;
-      }
       .search-page .nav {
         background: var(--color-background-page);
       }
       .search-page .scroll {
-        padding-top: calc(max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px) + var(--size-hitTarget) + 48px);
+        padding-top: calc(var(--chrome-top) + var(--size-hitTarget) + 48px);
       }
       .hint {
         padding: var(--space-xl) var(--pad-right) 0 var(--space-xl);
@@ -803,32 +798,35 @@
           if (frame) frame.draw();
         }
 
-        // Specimen only: a reset for the search state.
-        const sbar = document.querySelector(".specimen-bar");
-        if (sbar)
-          sbar.append(
-            el(
-              "button",
-              {
-                onclick: () => {
-                  ["q", "conds", "open"].forEach((k) => {
-                    K.store("search3." + k, null);
-                  });
-                  location.reload();
-                },
-              },
-              "Reset",
-            ),
-            el(
-              "button",
-              {
-                onclick: () => {
-                  location.search = "?filters=example";
-                },
-              },
-              "Example",
-            ),
-          );
+        // Specimen only: the review states and a reset for the search state.
+        K.states([
+          {
+            label: "Filters",
+            param: "filters",
+            options: { "": "Closed", example: "Example conditions", roles: "Roles scope" },
+            // The reload restores a saved open sheet, so Closed clears it.
+            set: (value) => {
+              if (!value) K.store("search3.open", null);
+              return { filters: value };
+            },
+          },
+          {
+            label: "Results page",
+            param: "term",
+            options: { "": "None", "genre:Piano": "Genre Piano" },
+            also: (value) => ({ back: value ? "Genres" : null, conds: null }),
+          },
+          { label: "Language", param: "lang", options: { "": "English", de: "Deutsch" } },
+          {
+            label: "Reset search",
+            run: () => {
+              ["q", "conds", "open"].forEach((k) => {
+                K.store("search3." + k, null);
+              });
+              location.reload();
+            },
+          },
+        ]);
 
         update();
         if (open) requestAnimationFrame(() => setOpen(true));

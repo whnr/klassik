@@ -204,65 +204,32 @@
     addEventListener("mousemove", (e) => move(e.clientX, e.clientY, e));
     addEventListener("mouseup", end);
 
-    // Specimen only: the review state of the link, and the controls of the specimen bar.
+    // Specimen only: the review state of the link, and its states in the specimen menu.
     const state = K.params.get("sync");
     if (state === "pull") pull(THRESHOLD * 0.6);
     else if (state === "tracks") show("tracks", 6500);
     else if (["rules", "saving", "covers", "people", "works", "failed"].includes(state)) show(state);
     else show("idle");
 
-    const bar = document.querySelector(".specimen-bar");
-    bar?.append(
-      el(
-        "button",
-        {
-          onclick: () => {
-            failNext = false;
-            run();
-          },
+    const states = ["pull", "tracks", "rules", "saving", "covers", "people", "works", "failed"];
+    K.states([
+      {
+        label: "Pull",
+        run: () => {
+          failNext = false;
+          run();
         },
-        "Pull",
-      ),
-      el(
-        "button",
-        {
-          onclick: () => {
-            failNext = true;
-            run({ fails: true });
-          },
+      },
+      {
+        label: "Pull, fails",
+        run: () => {
+          failNext = true;
+          run({ fails: true });
         },
-        "Pull, fails",
-      ),
-      el(
-        "select",
-        {
-          "aria-label": "Sync state",
-          onchange: (e) =>
-            (location.href = K.href("library.html", {
-              sync: e.target.value === "idle" ? null : e.target.value,
-              lang: K.params.get("lang"),
-              rows: K.params.get("rows"),
-            })),
-        },
-        ...["idle", "pull", "tracks", "rules", "saving", "covers", "people", "works", "failed"].map((value) =>
-          el("option", { value, selected: (state || "idle") === value }, value),
-        ),
-      ),
-      el(
-        "select",
-        {
-          "aria-label": "Language",
-          onchange: (e) =>
-            (location.href = K.href("library.html", {
-              sync: state,
-              lang: e.target.value === "en" ? null : e.target.value,
-              rows: K.params.get("rows"),
-            })),
-        },
-        el("option", { value: "en", selected: lang === "en" }, "English"),
-        el("option", { value: "de", selected: lang === "de" }, "Deutsch"),
-      ),
-    );
+      },
+      { label: "Sync line", param: "sync", options: { "": "Idle", ...Object.fromEntries(states.map((v) => [v, v])) } },
+      { label: "Language", param: "lang", options: { "": "English", de: "Deutsch" } },
+    ]);
 
     const api = {
       run,

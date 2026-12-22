@@ -1,7 +1,0 @@
-{
-  "sha": "2625a9bffae507f62b94f6117acb454e1903d85b",
-  "branch": "codex-sz-mz5b",
-  "path": "codex-sz-mz5b",
-  "subject": "[sz-mz5b] Skip padding evidence when trim is off",
-  "ts": 1797782195
-}

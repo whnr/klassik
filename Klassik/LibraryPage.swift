@@ -273,13 +273,11 @@ struct LibraryPage {
         case .heard:
             items = heardItems(index)
         case .iphone:
-            let whole = index.albums.filter {
-                ($0.recordingIDs.count > 1 || $0.tracks.contains { $0.composerName == Song.unknownComposer })
-                    && onThisIPhone.isWhole($0)
-            }
+            let whole = index.albums.filter { $0.recordingIDs.count > 1 && onThisIPhone.isWhole($0) }
             let grouped = Set(whole.flatMap(\.recordingIDs))
             items =
                 whole.map(albumItem)
+                + albumOnlyItems(index) { onThisIPhone.isWhole($0) && !grouped.contains($0.id) }
                 + index.composers.flatMap(\.works).flatMap { work in
                     work.recordings.filter { onThisIPhone.isWhole($0) && !grouped.contains($0.id) }
                         .map { recordingItem(work: work, recording: $0) }
@@ -443,8 +441,7 @@ struct LibraryPage {
         for album in index.albums {
             var item = albumItem(album)
             let parts = item.recordings.compactMap { byID[$0] }
-            let albumOnly = album.tracks.contains { $0.composerName == Song.unknownComposer }
-            guard parts.count > 1 || albumOnly, parts.filter(\.isHeard).count * 2 > parts.count else { continue }
+            guard parts.count > 1, parts.filter(\.isHeard).count * 2 > parts.count else { continue }
             let heard = heardState(of: parts)
             item.isHeard = heard.isHeard
             item.lastHeard = heard.last
@@ -452,8 +449,31 @@ struct LibraryPage {
             items.append(item)
         }
         return items
+            + albumOnlyItems(index) { $0.isHeard && !grouped.contains($0.id) }
             + recordings.filter { !grouped.contains($0.recording.id) }
             .map { recordingItem(work: $0.work, recording: $0.recording) }
+    }
+
+    /// Recordings without a composer have no page of their own, so the card of their album stands in for them. The item
+    /// holds only those recordings: conditions and dates must not come from the rest of the album.
+    private static func albumOnlyItems(
+        _ index: WorkIndex, where isIncluded: (WorkIndex.Recording) -> Bool
+    ) -> [Item] {
+        let included = Dictionary(
+            index.albumOnlyWorks.flatMap(\.recordings).filter(isIncluded).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
+        guard !included.isEmpty else { return [] }
+        return index.albums.compactMap { album in
+            let parts = album.recordingIDs.compactMap { included[$0] }
+            guard !parts.isEmpty else { return nil }
+            let heard = heardState(of: parts)
+            var item = albumItem(album)
+            item.recordings = parts.map(\.id)
+            item.added = parts.compactMap(added(of:)).max()
+            item.isHeard = heard.isHeard
+            item.lastHeard = heard.last
+            return item
+        }
     }
 
     /// An item is heard when one of its recordings is; its date is the newest play of those.

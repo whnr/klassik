@@ -5,6 +5,21 @@ import Testing
 
 @MainActor
 struct OnThisIPhoneFilterTests {
+    @Test func composerlessDownloadKeepsItsAlbumAndTaggedPerformer() throws {
+        let song = SearchFiltersTests.song(
+            "u", album: "Mystery", composer: "", work: "Lost Piece", genres: ["Chamber"],
+            people: [("performer", "piano", "Pia Nissimo")])
+        let index = WorkIndex(songs: [song])
+        let local = OnThisIPhone(index: index, tracks: ["u"])
+        #expect(local.hasAny(person: "Pia Nissimo"))
+        #expect(!local.hasAny(person: Song.unknownComposer))
+        let page = LibraryPage(
+            index: index, favourites: .init(), rows: [LibraryRowSetup(kind: .iphone)], date: .now,
+            onThisIPhone: local)
+        let card = try #require(page.sections.first?.cards.first)
+        #expect(card.page == .album("Mystery"))
+    }
+
     @Test func localTermJoinsWithAndOrAndFollowsAvailability() {
         let index = SearchFiltersTests.index
         var filters = SearchFilters(index: index)
@@ -65,6 +80,39 @@ struct OnThisIPhoneFilterTests {
         let some = cards(["d9", "c1", "c1-second"])
         #expect(Set(some.map(\.name)) == ["Symphony No. 9", "Nocturne No. 1"])
         #expect(some.allSatisfy { if case .recording = $0.page { true } else { false } })
+    }
+
+    @Test func libraryShowsTheAlbumOfAWholeUncreditedPart() throws {
+        var songs = [
+            SearchFiltersTests.song(
+                "c", album: "Mixed", composer: SearchFiltersTests.chopin, work: "Nocturne", genres: [], people: []),
+            SearchFiltersTests.song(
+                "d", album: "Mixed", composer: SearchFiltersTests.dvorak, work: "Humoresque", genres: [], people: []),
+            SearchFiltersTests.song("u1", album: "Mixed", composer: "", work: "Lost Piece", genres: [], people: []),
+            SearchFiltersTests.song("u2", album: "Mixed", composer: "", work: "Lost Piece", genres: [], people: []),
+        ]
+        for position in songs.indices { songs[position].track = position + 1 }
+        let index = WorkIndex(songs: songs)
+        func names(_ tracks: Set<String>, composer: String? = nil) -> [String] {
+            var row = LibraryRowSetup(kind: .iphone)
+            row.sort = .az
+            if let composer {
+                row.conditions = RecentSearch.terms(of: [.init(terms: [.init(scope: .composers, name: composer)])])
+            }
+            let local = OnThisIPhone(index: index, tracks: tracks)
+            let page = LibraryPage(
+                index: index, favourites: .init(), rows: [row], date: .now,
+                searchFilters: SearchFilters(index: index, onThisIPhone: local), onThisIPhone: local)
+            let cards = page.sections.first?.cards ?? []
+            #expect(cards.allSatisfy { ($0.name == "Mixed") == ($0.page == .album("Mixed")) })
+            return cards.map(\.name)
+        }
+        #expect(names(["u1", "u2"]) == ["Mixed"])
+        #expect(names(["u1"]).isEmpty)
+        #expect(names(["c", "u1", "u2"]) == ["Mixed", "Nocturne"])
+        #expect(names(["c", "d", "u1", "u2"]) == ["Mixed"])
+        // The card stands for the part on this iPhone, so the composer of another part does not match it.
+        #expect(names(["u1", "u2"], composer: SearchFiltersTests.chopin).isEmpty)
     }
 
     @Test func listSummaryGivesLocalConditionItsOwnClause() {

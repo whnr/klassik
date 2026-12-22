@@ -220,6 +220,9 @@ final class GaplessScopeTests: XCTestCase {
         if closesGaps {
             engine.usePaddingTrim(PaddingTrimHooks(files: { local[Int($0.id)!] }, joins: { _, _ in true }))
         }
+        if tagReadFails != nil {
+            for transfer in transfers.values { transfer.finish(nil) }
+        }
         engine.load(tracks, from: 0, offset: Double(skipped) / Self.rate) { track in
             let index = Int(track.id)!
             if let transfer = sources[index] { return .stream(transfer) }
@@ -238,9 +241,6 @@ final class GaplessScopeTests: XCTestCase {
             // Five seconds bound the observation, not playback correctness. The report retains this limit.
             for _ in 0..<500 where !capture.state.withLock({ $0.audible }) && failure == nil {
                 try await Task.sleep(for: .milliseconds(10))
-            }
-            if tagReadFails != nil {
-                for transfer in transfers.values { transfer.finish(nil) }
             }
             for url in urls {
                 let release = URL(string: "http://127.0.0.1:8743/release/\(url.lastPathComponent)")!
@@ -361,7 +361,7 @@ final class GaplessScopeTests: XCTestCase {
             target: root.appending(path: "\(index).mp3"), url: nil, capacity: capacity)
         transfer.begin(length: Int64(bytes.count), validator: nil)
         transfer.append(bytes)
-        // Keep the transfer unpublished so the engine must use its stream decoder.
+        // The engine sends every .stream source to StreamDecoder, including completed transfers.
         let gate = try await Task.detached {
             let decoder = try StreamDecoder(
                 transfer: transfer, suffix: "mp3", cancelled: CancelFlag(), paddingTrim: true)

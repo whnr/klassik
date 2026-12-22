@@ -26,6 +26,16 @@ private final class Counter: @unchecked Sendable {
     var seconds: [Int] { lock.withLock { log } }
 }
 
+/// The page views that Wikimedia answers. Nil answers 503.
+private final class ViewsAnswer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Int?
+    var count: Int? {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
+    }
+}
+
 /// The pictures that the sweep hands on, with the picture that each person had before.
 @MainActor private final class KeptFlag {
     var value: Bool
@@ -204,6 +214,41 @@ struct PersonSweepTests {
         #expect(store.cache.pictureWait[Self.bach.key] == nil)
         #expect(store.cache.pictureFailures[Self.bach.key] == nil)
         #expect(log.found.count == 1)
+    }
+
+    @Test func failedPageViewsAskAgainAfterADayAndKeepTheOldViews() async throws {
+        let stub = PersonStub(PersonStub.bachRules)
+        let views = ViewsAnswer()
+        let (store, _) = try makeStore(fetch: { request in
+            guard request.url?.absoluteString.contains("metrics/pageviews") == true else {
+                return try await stub.fetch(request)
+            }
+            guard let count = views.count else { return (Data(), 503) }
+            return (Data("{\"items\":[{\"views\":\(count)}]}".utf8), 200)
+        })
+        let clock = TestClock(Self.start)
+        let sweep = PersonSweep(store: store, now: { clock.now }, sleep: { _ in }, jitter: { 0 })
+        await sweep.run([Self.bach])
+        #expect(store.facts(ofComposer: Self.bach.tag)?.pageViews == nil)
+        #expect(store.facts(ofComposer: Self.bach.tag)?.pageViewsUnread == true)
+        #expect(store.cache.checked[Self.bach.key] == Self.start)
+        #expect(store.cache.due[Self.bach.key] == Self.start.addingTimeInterval(PersonSweep.pageViewsWaitDays * 86_400))
+        clock.advance(days: PersonSweep.pageViewsWaitDays)
+        #expect(sweep.plan([Self.bach]).due == [Self.bach])
+        views.count = 120
+        await sweep.run([Self.bach])
+        var facts = try #require(store.facts(ofComposer: Self.bach.tag))
+        #expect(facts.pageViews == 120)
+        #expect(facts.pageViewsUnread == nil)
+        let checked = clock.now
+        #expect(store.cache.due[Self.bach.key] == checked.addingTimeInterval(Double(PersonSweep.deadDays) * 86_400))
+        clock.advance(days: Double(PersonSweep.deadDays))
+        views.count = nil
+        await sweep.run([Self.bach])
+        facts = try #require(store.facts(ofComposer: Self.bach.tag))
+        #expect(facts.pageViews == 120)
+        #expect(facts.pageViewsUnread == true)
+        #expect(store.cache.due[Self.bach.key] == clock.now.addingTimeInterval(PersonSweep.pageViewsWaitDays * 86_400))
     }
 
     @Test func aLastingCommonsFailureSendsNoThirdRequestInTheWait() async throws {

@@ -40,6 +40,10 @@
   - ?rows=all draws every row kind. ?rows=composers,performers,... draws the kinds named.
   - Edit raises the sheet that sets up the rows. While the sheet is up, Edit keeps its place, selected; a tap on it closes the sheet.
   - The Page line of a row sets the form of the list page that its title opens: Rich list, Compact list or Grid for people, Grid or Rich list for Albums, Rich list or Grid for Recordings. Each row keeps its own, so two Composers rows can open two forms. A new source starts with the default form of its page. Favourites and the link list have no Page line.
+  - The Filter of a row is the Filters sheet of the list pages, with the Favourites and Never heard switches. They test
+    the card itself: a favourite composer, an album never heard. The Favourites term alone names the row Favourite
+    composers, Favourite performers, Favourite recordings or Favourite albums; Never heard alone reads Composers, never
+    heard. A Favourites row offers no Favourites switch and a Recently heard row no Never heard switch.
   - The settings of a row take the name of the row kind as their heading, such as Composers: one short line at every text size. The Filter and Sort lines name the rest.
   - ?edit=1 opens the sheet on load; ?edit=row opens the settings of the Composers row; ?edit=empty adds a row with nothing to show.
   - The rows stay for the browser session, except with ?rows=. Reset rows in the specimen menu clears them.

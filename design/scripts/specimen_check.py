@@ -42,6 +42,7 @@ It checks Chronology: playing tint during scrubbing, picked dots at focus size, 
 It checks Chronology favourites: the default favourite works, the accent and the top place in their year, on focus
 and contemporary lines, while scrubbing, after cancel and release, under the playing mark, in English and German and at
 AX5, the favourite dots of the overview, and a favourite set on a work page that shows after Back and from a frame.
+It checks the timeline: a vertical brush of less than 24 pt plays the movement as a tap does, and a longer drag scrubs.
 It measures -apple-system text in Liberation Sans (fonts.conf) on Linux, and fails when that font is missing.
 It cannot judge looks or Safari.
 """
@@ -847,8 +848,8 @@ def check_notes(context, base, failures):
             for plain in page.locator(".row-block:not(.playing)").all():
                 if plain.evaluate("e => getComputedStyle(e).boxShadow") != "none":
                     failures.append(f"{where}: a row that does not play is tinted")
-            swiped = page.locator(".row-block.playing .note-swipe.swiped")
-            if swiped.count() != 1 or not swiped.locator(".delete-action").is_visible():
+            swiped = page.locator('.row-block.playing .note-row[data-swipe="trail"]')
+            if swiped.count() != 1 or not swiped.locator(".swipe-actions.swipe-trail").is_visible():
                 failures.append(f"{where}: the swiped note shows no Delete in the tinted row")
             else:
                 ground = page.locator(".row-block.playing").first.evaluate("e => getComputedStyle(e).backgroundColor")
@@ -1952,6 +1953,34 @@ def check_chronology_favourites(context, base, failures):
     page.close()
 
 
+def check_timeline_scrub(context, base, failures):
+    """A brush of the timeline stays a tap. Only a vertical drag of more than 24 pt scrubs."""
+    page = context.new_page()
+    page.goto(f"{base}player.html?playing=recording", wait_until="load")
+    page.wait_for_selector(".timeline .seg")
+    page.wait_for_timeout(600)
+    # The tallest movement that does not play, so the whole brush stays on it.
+    index, x, y = page.evaluate("""() => {
+        const boxes = [...document.querySelectorAll('.timeline .seg')].map((n, i) => [i, n.getBoundingClientRect()]);
+        const [i, box] = boxes.filter(([i]) => i !== K.P.index).sort((a, b) => b[1].height - a[1].height)[0];
+        return [i, box.x + box.width / 2, box.y + box.height / 2];
+    }""")
+
+    for travel, scrubs in ((0, False), (20, False), (28, True)):
+        page.evaluate("index => K.seek(index, 0)", 0 if index else 1)
+        page.mouse.move(x, y - travel / 2)
+        page.mouse.down()
+        page.mouse.move(x, y + travel / 2, steps=7)
+        if bool(page.locator(".scrub-label.on").count()) != scrubs:
+            failures.append(f"timeline: a drag of {travel} pt must {'scrub' if scrubs else 'not scrub'}")
+        page.mouse.up()
+        played, position = page.evaluate("() => [K.P.index, K.P.pos]")
+        # The clock may tick once or twice between the lift and the reading.
+        if played != index or (position > 3) != scrubs:
+            failures.append(f"timeline: a drag of {travel} pt ended in movement {played} at {position:.0f} s")
+    page.close()
+
+
 def main(argv):
     # Imported here so the page selection runs without Playwright installed.
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -2021,6 +2050,8 @@ def main(argv):
         if "player.html" in names:
             print("slow start", flush=True)
             check_slow_start(context, base, failures)
+            print("timeline scrub", flush=True)
+            check_timeline_scrub(context, base, failures)
         for page_path, (theme, contrast, accent, playing, side) in shard_runs(pages, index, count):
             sep = "&" if "?" in page_path else "?"
             settings = f"theme={theme}&contrast={contrast}&accent={accent}&playing={playing}&side={side}"

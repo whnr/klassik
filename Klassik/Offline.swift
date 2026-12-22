@@ -79,6 +79,11 @@ struct OnThisIPhone: Equatable, Sendable {
                     }
                 }
             }
+            for work in index.albumOnlyWorks {
+                for recording in work.recordings where Self.isWhole(recording.songs, in: tracks) {
+                    people.formUnion(recording.listedPerformers)
+                }
+            }
         }
         self.people = people
     }

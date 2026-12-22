@@ -28,12 +28,43 @@ struct NotePlace: Hashable, Sendable {
         let ids = recording.songs.map { "\(WorkIndex.workKey($0))|\($0.albumKey)" }
         let wanted = Set(ids)
         var own: [String: WorkIndex.Recording] = [:]
-        for work in index.composers.lazy.flatMap(\.works) {
+        for work in index.composers.flatMap(\.works) + index.albumOnlyWorks {
             for candidate in work.recordings where wanted.contains(candidate.id) { own[candidate.id] = candidate }
         }
         return zip(recording.songs, ids).map { song, id -> NotePlace? in
             guard let movement = own[id]?.songs.firstIndex(where: { $0.id == song.id }) else { return nil }
             return NotePlace(recording: id, movement: movement)
+        }
+    }
+}
+
+extension DeviceStore.Data {
+    /// Moves the notes of `workIDNotes` to the recording and the movement that hold their track now. Notes of a
+    /// recording that the index does not hold wait. A note without a track keeps its place, so no note is lost.
+    mutating func moveNotes(in index: WorkIndex) {
+        guard !workIDNotes.isEmpty else { return }
+        var tracks: [String: [Song]] = [:]
+        var places: [String: NotePlace] = [:]
+        for recording in (index.composers.flatMap(\.works) + index.albumOnlyWorks).flatMap(\.recordings) {
+            for (movement, song) in recording.songs.enumerated() {
+                guard let id = song.works?.first?.musicBrainzId else { continue }
+                let key = "mbid:\(id)|\(song.albumKey)"
+                guard workIDNotes.contains(key) else { continue }
+                tracks[key, default: []].append(song)
+                places[song.id] = NotePlace(recording: recording.id, movement: movement)
+            }
+        }
+        for (key, tracks) in tracks {
+            workIDNotes.remove(key)
+            let movements = WorkIndex.movements(tracks)
+            for var note in notes.removeValue(forKey: key) ?? [] {
+                var recording = key
+                if movements.indices.contains(note.movement), let place = places[movements[note.movement].id] {
+                    recording = place.recording
+                    note.movement = place.movement
+                }
+                notes[recording, default: []].append(note)
+            }
         }
     }
 }

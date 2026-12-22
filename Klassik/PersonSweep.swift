@@ -41,6 +41,9 @@ final class PersonSweep {
     /// because a short loss of the connection can fail both tries of a pass.
     static let pictureWaitHours = 1.0
     static let pictureWaitMaxHours = 24.0
+    /// Page views that Wikimedia did not answer make the person due again after this many days, not after the
+    /// interval of the facts, so that Best known does not sort the person last for a month or a year.
+    static let pageViewsWaitDays = 1.0
     /// The most shown performers that the pass keeps in front. A long scroll through the performers adds more.
     static let shownLimit = 100
 
@@ -322,7 +325,10 @@ final class PersonSweep {
         }
         // Facts without their picture do not settle a person, so the next pass asks Commons again.
         if ok, missesPicture(person) { ok = false }
-        if ok { store.markChecked(person.key, at: now(), due: dueDate(of: person)) }
+        if ok {
+            let soon = now().addingTimeInterval(Self.pageViewsWaitDays * 86_400)
+            store.markChecked(person.key, at: now(), due: missesPageViews(person) ? soon : dueDate(of: person))
+        }
         // Each lookup fetches the picture, so a page never waits for it and a changed one replaces the old (ADR 0059).
         if ok, let found = portrait(of: person) {
             store.queuePicture(person.key, portrait: found, old: before)
@@ -341,6 +347,10 @@ final class PersonSweep {
 
     private func missesPicture(_ person: Person) -> Bool {
         qid(of: person).flatMap { store.cache.people[$0]?.pictureUnread } == true
+    }
+
+    private func missesPageViews(_ person: Person) -> Bool {
+        qid(of: person).flatMap { store.cache.people[$0]?.pageViewsUnread } == true
     }
 
     private func queuePicture(_ key: String, work: PersonFactsStore.PictureWork) {

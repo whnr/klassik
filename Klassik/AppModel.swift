@@ -180,7 +180,10 @@ final class AppModel {
             // Playback fetches its cover in Low Data Mode too (ADR 0059).
             if playing { albumCovers.request(song, playback: true) }
         }
-        library.classicalChanged = { [weak self] in self?.planCovers() }
+        library.classicalChanged = { [weak self] in
+            self?.moveNotes()
+            self?.planCovers()
+        }
         let covers = albumCovers
         playback.coverImage = { song in await covers.playbackImage(for: song) }
         playback.coverKey = { song in covers.candidates(for: song).first }
@@ -352,7 +355,9 @@ final class AppModel {
         guard !staysOffline else { return }
         sweepPeople()
         // The UI walk requires a fresh player on each reset launch.
-        if !ProcessInfo.processInfo.arguments.contains("-resetServer") { await playback.restoreQueue() }
+        if !ProcessInfo.processInfo.arguments.contains("-resetServer") {
+            await playback.restoreQueue { library.album($0) }
+        }
         await check()
         await library.syncIfChanged(with: client)
         placeUnplacedNotes()
@@ -390,7 +395,7 @@ final class AppModel {
     /// The pass that the system starts while Klassik is in the background. It ends when the pass ends or the
     /// system takes the time away.
     func sweepPeopleInBackground() async {
-        if library.index.composers.isEmpty, let credentials { await library.load(for: credentials) }
+        if library.index.albums.isEmpty, let credentials { await library.load(for: credentials) }
         sweepPeople()
         await sweep.finish()
     }
@@ -572,9 +577,16 @@ final class AppModel {
         if fallback != Localization.shared.fallbackSetting { Localization.shared.select(fallback: fallback) }
     }
 
+    /// Runs on every new index, before a page can show or save a note on it.
+    private func moveNotes() {
+        var changed = listener.file.data
+        changed.moveNotes(in: library.index)
+        try? listener.file.save(changed)
+    }
+
     /// Notes of a file whose recording a sync brought to this server leave the unplaced list.
     private func placeUnplacedNotes() {
-        guard !listener.file.data.unplaced.isEmpty, !library.index.composers.isEmpty else { return }
+        guard !listener.file.data.unplaced.isEmpty, !library.index.albums.isEmpty else { return }
         var changed = listener.file.data
         Backup.placeUnplaced(in: &changed, recordings: library.index.backupCandidates)
         try? listener.file.save(changed)

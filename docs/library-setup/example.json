@@ -1,12 +1,12 @@
 {
-  "version": 2,
+  "version": 3,
   "rows": [
     {
       "id": "default-composers",
       "kind": "composers",
       "source": "composers",
       "searchText": "",
-      "conditions": [],
+      "conditions": [[{ "kind": "unheard", "name": "Never heard" }]],
       "sort": "random",
       "form": "faces",
       "count": 9,

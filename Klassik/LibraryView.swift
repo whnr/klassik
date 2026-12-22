@@ -16,7 +16,8 @@ struct LibraryView: View {
         let people = model.people.bestKnown(in: library.index)
         let favourites = LibraryPage.Favourites(
             composers: order.favouriteComposers, performers: order.favouritePerformers,
-            albums: order.favouriteAlbums, works: order.favouriteWorks, recordings: order.favouriteRecordings)
+            albums: order.favouriteAlbums, works: order.favouriteWorks, recordings: order.favouriteRecordings,
+            uncredited: order.favouriteUncreditedParts)
         let page = pageCache.page(
             for: PageKey(
                 indexVersion: library.indexVersion, filterRevision: library.searchFilters.revision,
@@ -514,5 +515,6 @@ extension LibraryPage.Favourites {
     /// The ids of every favourite, in order: the page changes when one of them does.
     fileprivate var signature: [String] {
         composers.map(\.id) + performers.map(\.id) + albums.map(\.id) + works.map(\.id) + recordings.map(\.id)
+            + uncredited.flatMap(\.recordings).map(\.id)
     }
 }

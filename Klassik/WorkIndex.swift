@@ -443,13 +443,18 @@ struct WorkIndex: Sendable {
         return "album:\(song.composerName)|\(song.albumKey)"
     }
 
-    private static func recording(id: String, _ tracks: [Song]) -> Recording {
+    /// The tracks of a recording in disc and track order. Notes store a position in this order.
+    static func movements(_ tracks: [Song]) -> [Song] {
         let ordered = tracks.sorted {
             ($0.discNumber ?? 0, $0.track ?? 0, $0.id) < ($1.discNumber ?? 0, $1.track ?? 0, $1.id)
         }
         // A file that the server holds twice must not play twice.
         var seen = Set<String>()
-        let songs = ordered.filter { seen.insert("\($0.discNumber ?? 0)|\($0.track ?? 0)|\($0.title)").inserted }
+        return ordered.filter { seen.insert("\($0.discNumber ?? 0)|\($0.track ?? 0)|\($0.title)").inserted }
+    }
+
+    private static func recording(id: String, _ tracks: [Song]) -> Recording {
+        let songs = movements(tracks)
         let first = songs[0]
         return Recording(
             id: id, album: first.album ?? "", year: songs.compactMap(\.year).min(), songs: songs)

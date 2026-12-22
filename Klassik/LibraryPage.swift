@@ -273,7 +273,10 @@ struct LibraryPage {
         case .heard:
             items = heardItems(index)
         case .iphone:
-            let whole = index.albums.filter { $0.recordingIDs.count > 1 && onThisIPhone.isWhole($0) }
+            let whole = index.albums.filter {
+                ($0.recordingIDs.count > 1 || $0.tracks.contains { $0.composerName == Song.unknownComposer })
+                    && onThisIPhone.isWhole($0)
+            }
             let grouped = Set(whole.flatMap(\.recordingIDs))
             items =
                 whole.map(albumItem)
@@ -433,13 +436,15 @@ struct LibraryPage {
             work.recordings.map { (work: work, recording: $0) }
         }
         let byID = Dictionary(
-            recordings.map { ($0.recording.id, $0.recording) }, uniquingKeysWith: { first, _ in first })
+            (recordings.map(\.recording) + index.albumOnlyWorks.flatMap(\.recordings)).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
         var grouped = Set<String>()
         var items: [Item] = []
         for album in index.albums {
             var item = albumItem(album)
             let parts = item.recordings.compactMap { byID[$0] }
-            guard parts.count > 1, parts.filter(\.isHeard).count * 2 > parts.count else { continue }
+            let albumOnly = album.tracks.contains { $0.composerName == Song.unknownComposer }
+            guard parts.count > 1 || albumOnly, parts.filter(\.isHeard).count * 2 > parts.count else { continue }
             let heard = heardState(of: parts)
             item.isHeard = heard.isHeard
             item.lastHeard = heard.last

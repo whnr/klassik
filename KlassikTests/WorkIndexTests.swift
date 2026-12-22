@@ -48,6 +48,32 @@ struct WorkIndexTests {
         #expect(Page(playing: album.item) == .album(album.id))
     }
 
+    @Test func workIDDoesNotSupplyAMissingComposer() throws {
+        var credited = Self.song("a", album: "Named", track: 1, work: "Sonata")
+        var uncredited = Self.song("b", album: "Mystery", track: 1, composer: "", work: "Sonata")
+        credited.works = [Song.Work(name: "Sonata", musicBrainzId: "same-work")]
+        uncredited.works = credited.works
+        for tracks in [[credited, uncredited], [uncredited, credited]] {
+            let index = WorkIndex(songs: tracks)
+            #expect(index.composers.map(\.name) == ["Ludwig van Beethoven"])
+            #expect(index.composers.flatMap(\.works).flatMap(\.recordings).flatMap(\.songs).map(\.id) == ["a"])
+            #expect(try #require(index.album("Mystery")).tracks.map(\.id) == ["b"])
+        }
+    }
+
+    @Test func albumOnlyRoutesKeepNotePlacesAndBackupDescriptions() throws {
+        let index = WorkIndex(songs: [
+            Self.song("u", album: "Mystery", track: 1, composer: "", work: "Lost Piece")
+        ])
+        let album = try #require(index.album("Mystery"))
+        let key = "work:Unknown Composer|Lost Piece|Mystery"
+        #expect(NotePlace.places(in: album.recording, index: index) == [NotePlace(recording: key, movement: 0)])
+        let description = index.backupRecording(key)
+        #expect(description.album == "Mystery")
+        #expect(description.movements.map(\.title) == ["Track 1"])
+        #expect(index.backupCandidates.map(\.id) == [key])
+    }
+
     @Test func setsFollowTheGroupingTagInNaturalOrder() throws {
         func piece(_ id: String, _ work: String, _ grouping: String?) -> Song {
             Self.song(id, album: "Edition", track: 1, composer: "Frédéric Chopin", work: work, grouping: grouping)

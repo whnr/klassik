@@ -5,6 +5,21 @@ import Testing
 
 @MainActor
 struct OnThisIPhoneFilterTests {
+    @Test func composerlessDownloadKeepsItsAlbumAndTaggedPerformer() throws {
+        let song = SearchFiltersTests.song(
+            "u", album: "Mystery", composer: "", work: "Lost Piece", genres: ["Chamber"],
+            people: [("performer", "piano", "Pia Nissimo")])
+        let index = WorkIndex(songs: [song])
+        let local = OnThisIPhone(index: index, tracks: ["u"])
+        #expect(local.hasAny(person: "Pia Nissimo"))
+        #expect(!local.hasAny(person: Song.unknownComposer))
+        let page = LibraryPage(
+            index: index, favourites: .init(), rows: [LibraryRowSetup(kind: .iphone)], date: .now,
+            onThisIPhone: local)
+        let card = try #require(page.sections.first?.cards.first)
+        #expect(card.page == .album("Mystery"))
+    }
+
     @Test func localTermJoinsWithAndOrAndFollowsAvailability() {
         let index = SearchFiltersTests.index
         var filters = SearchFilters(index: index)

@@ -28,7 +28,7 @@ struct NotePlace: Hashable, Sendable {
         let ids = recording.songs.map { "\(WorkIndex.workKey($0))|\($0.albumKey)" }
         let wanted = Set(ids)
         var own: [String: WorkIndex.Recording] = [:]
-        for work in index.composers.lazy.flatMap(\.works) {
+        for work in index.composers.flatMap(\.works) + index.albumOnlyWorks {
             for candidate in work.recordings where wanted.contains(candidate.id) { own[candidate.id] = candidate }
         }
         return zip(recording.songs, ids).map { song, id -> NotePlace? in

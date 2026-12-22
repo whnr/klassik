@@ -156,6 +156,7 @@ PAGES = (
     "onboarding.html?step=connect&state=failed",
     "onboarding.html?step=filter",
     "onboarding.html?step=filter&state=zero",
+    "onboarding.html?step=filter&state=empty",
     "onboarding.html?step=composer",
     "onboarding.html?step=composer&server=sample&size=AX5",
     "lookup.html",

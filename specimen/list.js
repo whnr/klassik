@@ -260,7 +260,7 @@ K.start(async () => {
   const row = (p) => PageLines.rich(p, words);
   // A compact line holds the name and the count only.
   // ADR 0061: offline, a line with nothing on this iPhone dims.
-  const compactRow = (p) => K.dim(compactRowNode(p), p.recs || []);
+  const compactRow = (p) => K.swipe(K.dim(compactRowNode(p), p.recs || []), { ...PageLines.swipes(p), text });
   function compactRowNode(p) {
     const favourite = p.fav;
     return el(

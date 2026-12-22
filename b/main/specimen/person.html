@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Person</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=72658eeac6964008893d3c6e74e78fe8fbc03f46" />
-    <link rel="stylesheet" href="specimen.css?v=72658eeac6964008893d3c6e74e78fe8fbc03f46" />
-    <link rel="stylesheet" href="sheet.css?v=72658eeac6964008893d3c6e74e78fe8fbc03f46" />
-    <link rel="stylesheet" href="sheet-settings.css?v=72658eeac6964008893d3c6e74e78fe8fbc03f46" />
-    <link rel="stylesheet" href="variants/page-menu.css?v=72658eeac6964008893d3c6e74e78fe8fbc03f46" />
-    <script src="specimen.js?v=72658eeac6964008893d3c6e74e78fe8fbc03f46"></script>
-    <script src="sheet.js?v=72658eeac6964008893d3c6e74e78fe8fbc03f46"></script>
-    <script src="variants/page-menu.js?v=72658eeac6964008893d3c6e74e78fe8fbc03f46"></script>
+    <link rel="stylesheet" href="../tokens.css?v=86ba0871149513fbcee8c9d80d3ee988bf152211" />
+    <link rel="stylesheet" href="specimen.css?v=86ba0871149513fbcee8c9d80d3ee988bf152211" />
+    <link rel="stylesheet" href="sheet.css?v=86ba0871149513fbcee8c9d80d3ee988bf152211" />
+    <link rel="stylesheet" href="sheet-settings.css?v=86ba0871149513fbcee8c9d80d3ee988bf152211" />
+    <link rel="stylesheet" href="variants/page-menu.css?v=86ba0871149513fbcee8c9d80d3ee988bf152211" />
+    <script src="specimen.js?v=86ba0871149513fbcee8c9d80d3ee988bf152211"></script>
+    <script src="sheet.js?v=86ba0871149513fbcee8c9d80d3ee988bf152211"></script>
+    <script src="variants/page-menu.js?v=86ba0871149513fbcee8c9d80d3ee988bf152211"></script>
   </head>
   <body>
     <!--
@@ -317,7 +317,7 @@
           const picked = new Set();
           const openSets = new Set();
           // ADR 0061: offline, a work with no recording on this iPhone dims.
-          const workRow = (w, inset) => K.dim(workRowNode(w, inset), w.recordings);
+          const workRow = (w, inset) => K.swipe(K.dim(workRowNode(w, inset), w.recordings), K.SWIPE_EDGES.work);
           function workRowNode(w, inset) {
             return el(
               "a",

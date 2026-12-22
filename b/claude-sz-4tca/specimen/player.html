@@ -5,11 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Player</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=48bb83bbbfd6add729657706069e0f8cf3d9faae" />
-    <link rel="stylesheet" href="specimen.css?v=48bb83bbbfd6add729657706069e0f8cf3d9faae" />
-    <link rel="stylesheet" href="notes.css?v=48bb83bbbfd6add729657706069e0f8cf3d9faae" />
-    <script src="specimen.js?v=48bb83bbbfd6add729657706069e0f8cf3d9faae"></script>
-    <script src="notes.js?v=48bb83bbbfd6add729657706069e0f8cf3d9faae"></script>
+    <link rel="stylesheet" href="../tokens.css?v=6379ee32684c3248d6593bf17f84782cae280ce3" />
+    <link rel="stylesheet" href="specimen.css?v=6379ee32684c3248d6593bf17f84782cae280ce3" />
+    <link rel="stylesheet" href="page-menu.css?v=6379ee32684c3248d6593bf17f84782cae280ce3" />
+    <link rel="stylesheet" href="notes.css?v=6379ee32684c3248d6593bf17f84782cae280ce3" />
+    <script src="specimen.js?v=6379ee32684c3248d6593bf17f84782cae280ce3"></script>
+    <script src="page-menu.js?v=6379ee32684c3248d6593bf17f84782cae280ce3"></script>
+    <script src="notes.js?v=6379ee32684c3248d6593bf17f84782cae280ce3"></script>
   </head>
   <body>
     <!--
@@ -337,12 +339,13 @@
         // Only the overlay is the player; the same page outside it is the recording or album page.
         const asPlayer = () => K.embedded && playingHere();
 
-        const { app, scroll } = K.page({
+        const { app, nav, scroll } = K.page({
           tab: "library",
           title: item.title,
           back: { label: "Library", href: "index.html" },
           player: K.embedded,
         });
+        K.pageMenu.attach(nav, K.embedded ? "player" : item.kind, () => item);
         const body = el("div", { class: "page-body" });
         const wash = el("div", { class: "wash" });
         scroll.append(wash, body);

@@ -1,7 +1,0 @@
-{
-  "sha": "739dd202ed953425ac884b89df77d87d3ba5cc93",
-  "branch": "main",
-  "path": "main",
-  "subject": "[sz-mz5b] Skip padding evidence when trim is off (#474)",
-  "ts": 1797786743
-}

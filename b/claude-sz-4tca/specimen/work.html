@@ -5,9 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Work page</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=48bb83bbbfd6add729657706069e0f8cf3d9faae" />
-    <link rel="stylesheet" href="specimen.css?v=48bb83bbbfd6add729657706069e0f8cf3d9faae" />
-    <script src="specimen.js?v=48bb83bbbfd6add729657706069e0f8cf3d9faae"></script>
+    <link rel="stylesheet" href="../tokens.css?v=6379ee32684c3248d6593bf17f84782cae280ce3" />
+    <link rel="stylesheet" href="specimen.css?v=6379ee32684c3248d6593bf17f84782cae280ce3" />
+    <link rel="stylesheet" href="page-menu.css?v=6379ee32684c3248d6593bf17f84782cae280ce3" />
+    <script src="specimen.js?v=6379ee32684c3248d6593bf17f84782cae280ce3"></script>
+    <script src="page-menu.js?v=6379ee32684c3248d6593bf17f84782cae280ce3"></script>
   </head>
   <body>
     <!--
@@ -28,10 +30,15 @@
         const { el, href, ICON, M } = K;
         const id = K.params.get("work") || "Ludwig van Beethoven|Symphony No. 5 in C minor, Op. 67";
         const work = M.works.get(id);
-        const { scroll } = K.page({
+        const { nav, scroll } = K.page({
           tab: "library",
           title: work.name,
           back: { label: work.composer, href: "index.html" },
+        });
+        // The menu queues the top recording of the list, which the favourites order.
+        K.pageMenu.attach(nav, "work", () => {
+          const top = K.orderedRecordings(work)[0];
+          return K.resolveItem(["recording", top.album.id, top.work]);
         });
         // Specimen only: works that show each About case, and About before the background pass.
         K.states([

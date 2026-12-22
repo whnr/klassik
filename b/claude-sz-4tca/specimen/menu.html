@@ -5,17 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Page menu</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=48bb83bbbfd6add729657706069e0f8cf3d9faae" />
-    <link rel="stylesheet" href="specimen.css?v=48bb83bbbfd6add729657706069e0f8cf3d9faae" />
-    <link rel="stylesheet" href="variants/page-menu.css?v=48bb83bbbfd6add729657706069e0f8cf3d9faae" />
-    <script src="specimen.js?v=48bb83bbbfd6add729657706069e0f8cf3d9faae"></script>
-    <script src="variants/page-menu.js?v=48bb83bbbfd6add729657706069e0f8cf3d9faae"></script>
+    <link rel="stylesheet" href="../tokens.css?v=6379ee32684c3248d6593bf17f84782cae280ce3" />
+    <link rel="stylesheet" href="specimen.css?v=6379ee32684c3248d6593bf17f84782cae280ce3" />
+    <link rel="stylesheet" href="page-menu.css?v=6379ee32684c3248d6593bf17f84782cae280ce3" />
+    <script src="specimen.js?v=6379ee32684c3248d6593bf17f84782cae280ce3"></script>
+    <script src="page-menu.js?v=6379ee32684c3248d6593bf17f84782cae280ce3"></script>
   </head>
   <body>
     <script>
       // The page menu, one page for each variant, drawn open. This page is the record of the menu.
       // ?for= recording, album, work, player or person. ?state= none, downloading, downloaded or offline.
-      // Without ?for= the page lists the variants and the rules. The Page menu prototype shows the menu live on the work and player pages.
+      // Without ?for= the page lists the variants and the rules. The work, player and person pages show the menu live.
       K.start(() => {
         const { el, href, ICON, M } = K;
         const kind = K.params.get("for");
@@ -104,15 +104,13 @@
             ),
             section(
               "Live on the pages",
-              "The Page menu prototype adds the button to the pages above. Download runs for nine seconds.",
-              row("Work page", "Symphony No. 5, Beethoven", "work.html", { "page-menu": "on", back: "Page menu" }),
+              "Each of these pages always has the button. Download runs for nine seconds.",
+              row("Work page", "Symphony No. 5, Beethoven", "work.html", { back: "Page menu" }),
               row("Recording page", "Carlos Kleiber", "player.html", {
-                "page-menu": "on",
                 recording: [...M.recordings.keys()][0],
                 back: "Page menu",
               }),
               row("Album page", "Chopin sonatas", "player.html", {
-                "page-menu": "on",
                 album: "3Is4qK0IBSlUYtEHMhh8YH",
                 back: "Page menu",
               }),
@@ -181,7 +179,7 @@
             ),
           );
           // The person page opens Choose Person from the item; this drawing shows the menu only.
-          const menu = K.pageMenu.attach(nav, "person", { choose: () => {} });
+          const menu = K.pageMenu.attach(nav, "person", () => ({ choose: () => {} }));
           requestAnimationFrame(() => requestAnimationFrame(menu.open));
           return;
         }
@@ -206,7 +204,7 @@
             el("p", { class: "t-subheadline secondary meta" }, `On ${M.albums.get(item.album.id).name}.`),
           ),
         );
-        const menu = K.pageMenu.attach(nav, kind, item);
+        const menu = K.pageMenu.attach(nav, kind, () => item);
         requestAnimationFrame(() => requestAnimationFrame(menu.open));
       });
     </script>

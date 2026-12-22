@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Listening notes</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=7133aebcbf98dc200cf60cb684ab916db57ac257" />
-    <link rel="stylesheet" href="specimen.css?v=7133aebcbf98dc200cf60cb684ab916db57ac257" />
-    <link rel="stylesheet" href="notes.css?v=7133aebcbf98dc200cf60cb684ab916db57ac257" />
-    <script src="specimen.js?v=7133aebcbf98dc200cf60cb684ab916db57ac257"></script>
-    <script src="notes.js?v=7133aebcbf98dc200cf60cb684ab916db57ac257"></script>
+    <link rel="stylesheet" href="../tokens.css?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2" />
+    <link rel="stylesheet" href="specimen.css?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2" />
+    <link rel="stylesheet" href="notes.css?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2" />
+    <script src="specimen.js?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2"></script>
+    <script src="notes.js?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2"></script>
   </head>
   <body>
     <!--
@@ -39,6 +39,10 @@
           title: "Listening notes",
           back: { label: "Library", href: href("index.html") },
         });
+        K.states([
+          { label: "Undo toast", param: "state", on: "toast" },
+          { label: "Language", param: "lang", options: { "": "English", de: "Deutsch" } },
+        ]);
         // The movement plays at 2:24; the notes belong to it.
         const NOW = 144;
         const sample = () =>

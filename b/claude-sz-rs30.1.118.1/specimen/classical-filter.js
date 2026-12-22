@@ -92,6 +92,20 @@ window.ClassicalFilter = (() => {
 
   function mount(scroll, { onboarding = false, onContinue = null } = {}) {
     const state = STATES[K.params.get("state")] ? K.params.get("state") : null;
+    K.states([
+      {
+        label: "Review state",
+        param: "state",
+        options: {
+          "": "Kept filter",
+          nowork: "Few work tags",
+          zero: "Zero albums",
+          empty: "No condition",
+          typing: "Typed text",
+          lacks: "Does not contain",
+        },
+      },
+    ]);
     const items = tracks(state === "nowork");
     const byAlbum = new Map();
     for (const x of items) (byAlbum.get(x.album) || byAlbum.set(x.album, []).get(x.album)).push(x);
@@ -132,7 +146,7 @@ window.ClassicalFilter = (() => {
       name,
       typed,
       notes,
-      iphone: false,
+      switches: [],
       narrow: STATES[state]?.narrow || "",
       formatNumber: number,
       onChange: () => {

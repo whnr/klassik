@@ -1,7 +1,7 @@
 {
-  "sha": "7133aebcbf98dc200cf60cb684ab916db57ac257",
+  "sha": "ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2",
   "branch": "claude-sz-rs30.1.118.1",
   "path": "claude-sz-rs30.1.118.1",
-  "subject": "Draw the timeline when the first item starts",
-  "ts": 1797938374
+  "subject": "Merge main into the onboarding specimen",
+  "ts": 1797974477
 }

@@ -5,14 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Swipe Actions</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=7133aebcbf98dc200cf60cb684ab916db57ac257" />
-    <link rel="stylesheet" href="specimen.css?v=7133aebcbf98dc200cf60cb684ab916db57ac257" />
-    <script src="specimen.js?v=7133aebcbf98dc200cf60cb684ab916db57ac257"></script>
+    <link rel="stylesheet" href="../tokens.css?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2" />
+    <link rel="stylesheet" href="specimen.css?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2" />
+    <script src="specimen.js?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2"></script>
   </head>
   <body>
     <script>
       // The Swipe Actions page of Settings. Each edge lists its buttons as a row shows them, from left to right:
-      // Swipe Right opens Download and Favourite, Swipe Left opens Play Next and Add to Queue.
+      // Swipe Right opens Download and Favourite, Swipe Left opens Play Next and Add to Queue. The list rows draw these
+      // defaults with the shared swipe mock.
       K.start(() => {
         const { el, href, form } = K;
         const { scroll } = K.page({

@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Onboarding</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=7133aebcbf98dc200cf60cb684ab916db57ac257" />
-    <link rel="stylesheet" href="specimen.css?v=7133aebcbf98dc200cf60cb684ab916db57ac257" />
-    <link rel="stylesheet" href="filters.css?v=7133aebcbf98dc200cf60cb684ab916db57ac257" />
-    <link rel="stylesheet" href="classical-filter.css?v=7133aebcbf98dc200cf60cb684ab916db57ac257" />
-    <link rel="stylesheet" href="library.css?v=7133aebcbf98dc200cf60cb684ab916db57ac257" />
-    <script src="specimen.js?v=7133aebcbf98dc200cf60cb684ab916db57ac257"></script>
-    <script src="filters.js?v=7133aebcbf98dc200cf60cb684ab916db57ac257"></script>
-    <script src="classical-filter.js?v=7133aebcbf98dc200cf60cb684ab916db57ac257"></script>
-    <script src="library.js?v=7133aebcbf98dc200cf60cb684ab916db57ac257"></script>
+    <link rel="stylesheet" href="../tokens.css?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2" />
+    <link rel="stylesheet" href="specimen.css?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2" />
+    <link rel="stylesheet" href="filters.css?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2" />
+    <link rel="stylesheet" href="classical-filter.css?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2" />
+    <link rel="stylesheet" href="library.css?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2" />
+    <script src="specimen.js?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2"></script>
+    <script src="filters.js?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2"></script>
+    <script src="classical-filter.js?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2"></script>
+    <script src="library.js?v=ebd96b7f3a54607f23f9206ca515a2ddcd90c1a2"></script>
   </head>
   <body>
     <!--
@@ -104,6 +104,16 @@
           document.body.append(t);
           setTimeout(() => t.remove(), 1600);
         };
+
+        // A state belongs to one step, so a new step starts without it.
+        K.states([
+          {
+            label: "Step",
+            param: "step",
+            options: { "": "Welcome", connect: "Connect", filter: "Classical Filter", composer: "First composer" },
+            also: () => ({ state: null, server: null }),
+          },
+        ]);
 
         if (step === "welcome") {
           const { scroll } = K.page({ title: "Welcome", tabs: false, grouped: true });
@@ -214,17 +224,7 @@
             ),
             form.group(null, [signIn], status),
           );
-          document.querySelector(".specimen-bar")?.append(
-            el(
-              "button",
-              {
-                onclick: () => {
-                  location.href = to("connect", { state: failed ? null : "failed" });
-                },
-              },
-              failed ? "Sign-in works" : "Sign-in fails",
-            ),
-          );
+          K.states([{ label: "Sign-in fails", param: "state", on: "failed" }]);
         }
 
         if (step === "filter") {
@@ -233,6 +233,7 @@
         }
 
         if (step === "composer") {
+          K.states([{ label: "Sample server", param: "server", on: "sample" }]);
           await Library.load();
           const { scroll } = K.page({ title: "First Composer", tabs: false, grouped: true });
           scroll.append(
@@ -256,20 +257,6 @@
             ),
           );
         }
-
-        // Specimen only: the steps, for review.
-        document.querySelector(".specimen-bar")?.prepend(
-          ...["welcome", "connect", "filter", "composer"].map((s) =>
-            el(
-              "button",
-              {
-                "aria-pressed": String(s === step),
-                onclick: () => go(s),
-              },
-              s[0].toUpperCase() + s.slice(1),
-            ),
-          ),
-        );
       });
     </script>
   </body>

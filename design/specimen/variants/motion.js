@@ -1,12 +1,13 @@
 // Motion looks: three ways for Klassik's own drawn views to move. Each look sets the four motion transitions and
 // what moves when a row opens and when the next item takes the timeline. A spring is written as SwiftUI names it,
 // spring(response, dampingFraction), and drawn in CSS as a linear() curve of its step response, so the phone shows
-// the curve that the app would run. System sheets, menus and gestures keep the system's motion in every look.
+// the curve that the app would run. System sheets, menus and row swipes keep one motion in every look.
+// A finger that lifts hands its speed to the spring (K.handOff), so the view goes on from there. A tap has no speed.
 (() => {
   const root = document.documentElement;
   const LOOKS = {
     // Crisp: short and exact, no overshoot. A row's content fades in at once; the next timeline fades in.
-    "motion-crisp": {
+    crisp: {
       inPlace: { response: 0.2, damping: 1 },
       open: { response: 0.3, damping: 1 },
       rise: { response: 0.35, damping: 1 },
@@ -17,7 +18,7 @@
     },
     // Smooth: the SwiftUI default spring, with no bounce. A row grows to its height; the next timeline grows
     // from the top as one piece.
-    "motion-smooth": {
+    smooth: {
       inPlace: { response: 0.3, damping: 1 },
       open: { response: 0.45, damping: 1 },
       rise: { response: 0.5, damping: 1 },
@@ -28,7 +29,7 @@
     },
     // Rubato: slower, with a small settle. A row grows, then its content follows; the next timeline grows
     // segment by segment, as the movements will play.
-    "motion-rubato": {
+    rubato: {
       inPlace: { response: 0.4, damping: 1 },
       open: { response: 0.55, damping: 0.85 },
       rise: { response: 0.65, damping: 0.85 },
@@ -38,7 +39,7 @@
       distance: 160,
     },
   };
-  const look = LOOKS[root.dataset.look];
+  const look = LOOKS[root.dataset.motion];
   if (!look) return;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -70,6 +71,70 @@
   }
   root.style.setProperty("--motion-rise-distance", (reduce ? 0 : look.distance) + "px");
   if (reduce) return;
+
+  // ---------- The hand-over from the finger to the spring ----------
+  // iOS draws the swipe of a list row with its own spring, whatever the look.
+  const SYSTEM = { response: 0.4, damping: 1 };
+  // Only the last moment before the lift counts, so a swipe that speeds up hands over its final speed, not its mean.
+  const LIFT_WINDOW = 50;
+  let trail = [];
+  let lifted = 0;
+  const point = (e) => ({ x: e.clientX, y: e.clientY, at: e.timeStamp });
+  const listen = (type, f) => document.addEventListener(type, f, { capture: true, passive: true });
+  listen("pointerdown", (e) => {
+    trail = [point(e)];
+  });
+  listen("pointermove", (e) => {
+    trail.push(point(e));
+    while (trail.length > 2 && e.timeStamp - trail[1].at >= LIFT_WINDOW) trail.shift();
+  });
+  listen("pointerup", (e) => {
+    lifted = e.timeStamp;
+  });
+  listen("pointercancel", () => {
+    trail = [];
+  });
+
+  /** The speed of the finger at lift-off on an axis, in points per second. A finger that rested first has none. */
+  function speed(axis) {
+    const first = trail[0];
+    const last = trail.at(-1);
+    if (trail.length < 2 || lifted - last.at > LIFT_WINDOW) return 0;
+    return ((last[axis] - first[axis]) / Math.max(1, last.at - first.at)) * 1000;
+  }
+
+  /** Runs a value to its rest point on the spring of a transition, from the speed of the finger at lift-off.
+      step gets each value; done runs at rest. Returns the function that stops it, so a finger can catch the view. */
+  function settle({ kind, axis, from, to, step, done }) {
+    const { response, damping } = look[kind] || SYSTEM;
+    const w = (2 * Math.PI) / response;
+    const wd = w * Math.sqrt(Math.max(0, 1 - damping * damping));
+    const y0 = from - to;
+    const v0 = speed(axis);
+    const b = v0 + damping * w * y0;
+    const offset = (t) =>
+      Math.exp(-damping * w * t) * (wd ? y0 * Math.cos(wd * t) + (b / wd) * Math.sin(wd * t) : y0 + b * t);
+    let frame = 0;
+    let start = null;
+    const run = (now) => {
+      // The frame after the lift already moves, so the view does not stand still for one frame.
+      start ??= now - 1000 / 60;
+      const t = (now - start) / 1000;
+      const y = offset(t);
+      if (Math.abs(y) < 0.5 && Math.abs(offset(t + 0.02) - y) < 0.5) {
+        step(to);
+        done?.();
+        return;
+      }
+      step(to + y);
+      frame = requestAnimationFrame(run);
+    };
+    frame = requestAnimationFrame(run);
+    return () => cancelAnimationFrame(frame);
+  }
+
+  // The distance that a fling carries a view, in seconds of its speed. The app uses the same share.
+  K.handOff = { speed, settle, ahead: (axis) => speed(axis) * 0.25 };
 
   const easing = (kind) => getComputedStyle(root).getPropertyValue(`--motion-transition-${kind}-easing`);
 

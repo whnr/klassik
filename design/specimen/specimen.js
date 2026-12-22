@@ -560,8 +560,31 @@ const K = (() => {
     let moved = false;
     const max = (side) => (side > 0 ? lead : trail).length * SWIPE_WIDTH;
     const full = () => Math.abs(x) > Math.max(max(x) + SWIPE_WIDTH, row.offsetWidth * 0.6);
+    // Stops the spring that runs after the finger lifts.
+    let halt = null;
+    function stop() {
+      halt?.();
+      halt = null;
+    }
     function close() {
+      stop();
       set(0);
+    }
+    // The row goes to its rest point, with K.handOff from the speed of the finger. It never crosses to its other edge.
+    function rest(to) {
+      const side = Math.sign(x);
+      if (!K.handOff || !side) return set(to);
+      halt = K.handOff.settle({
+        kind: "system",
+        axis: "x",
+        from: x,
+        to,
+        step: (nx) => set(side * Math.min(row.offsetWidth, Math.max(0, side * nx)), true),
+        done: () => {
+          halt = null;
+          set(to);
+        },
+      });
     }
     close.row = row;
     function set(nx, dragging = false) {
@@ -579,7 +602,9 @@ const K = (() => {
     row.addEventListener("dragstart", (e) => e.preventDefault());
     row.addEventListener("pointerdown", (e) => {
       if (e.button || e.target.closest(".swipe-actions")) return;
-      start = { x: e.clientX, y: e.clientY, from: x };
+      const caught = Boolean(halt);
+      stop();
+      start = { x: e.clientX, y: e.clientY, from: x, caught };
       moved = false;
     });
     row.addEventListener("pointermove", (e) => {
@@ -587,7 +612,7 @@ const K = (() => {
       const dx = e.clientX - start.x;
       const dy = e.clientY - start.y;
       if (!moved) {
-        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) start = null;
+        if (!start.caught && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) start = null;
         if (!start || Math.abs(dx) < 10) return;
         moved = true;
         row.setPointerCapture(e.pointerId);
@@ -599,14 +624,20 @@ const K = (() => {
     });
     const end = () => {
       if (!start) return;
+      const { caught } = start;
       start = null;
-      if (!moved) return;
+      // A finger that only caught the row on its way lets it go on; the click of a tap then closes it.
+      if (!moved) return caught ? rest(Math.abs(x) > max(x) / 2 ? Math.sign(x) * max(x) : 0) : undefined;
       const acts = x > 0 ? lead : trail;
       if (x && full()) {
         const outer = x > 0 ? acts[0] : acts[acts.length - 1];
         if (outer.run) outer.run();
-        set(0);
-      } else set(Math.abs(x) > max(x) / 2 ? Math.sign(x) * max(x) : 0);
+        rest(0);
+      } else {
+        // A flick opens or closes the row, as far as its speed would carry it.
+        const ahead = Math.sign(x) * (x + (K.handOff?.ahead("x") || 0));
+        rest(ahead > max(x) / 2 ? Math.sign(x) * max(x) : 0);
+      }
     };
     row.addEventListener("pointerup", end);
     row.addEventListener("pointercancel", end);
@@ -619,7 +650,7 @@ const K = (() => {
         e.preventDefault();
         e.stopPropagation();
         if (moved) moved = false;
-        else set(0);
+        else close();
       },
       true,
     );
@@ -941,6 +972,8 @@ const K = (() => {
       if (event.key === "Escape") close();
     };
     let closing = false;
+    // Stops the spring that runs after the finger lifts.
+    let halt = null;
     function close() {
       if (closing) return;
       closing = true;
@@ -953,12 +986,16 @@ const K = (() => {
     }
     // A swipe down moves the picture with the finger; the ground and the close button stay. A pull of 120 points or a
     // flick closes it; less springs it back. A link in the credit keeps its tap.
+    // With K.handOff, both start at the speed of the finger. The ground then leaves with the picture.
     let drag = null;
     box.addEventListener("pointerdown", (e) => {
-      if (shut.contains(e.target) || e.target.closest("a")) return;
+      if (closing || shut.contains(e.target) || e.target.closest("a")) return;
       e.preventDefault();
       box.setPointerCapture(e.pointerId);
-      drag = { y: e.clientY, at: e.timeStamp, dy: 0 };
+      halt?.();
+      const from = halt ? new DOMMatrix(body.style.transform).f : 0;
+      halt = null;
+      drag = { y: e.clientY - from, at: e.timeStamp, dy: from };
       box.classList.add("dragging");
     });
     box.addEventListener("pointermove", (e) => {
@@ -970,6 +1007,31 @@ const K = (() => {
       if (!drag) return;
       const { dy, at } = drag;
       drag = null;
+      const hand = K.handOff;
+      if (hand && dy > 0) {
+        const shuts = hand.speed("y") > -100 && Math.max(dy, dy + hand.ahead("y")) > 120;
+        const moved = shuts ? box : body;
+        if (shuts) {
+          closing = true;
+          document.removeEventListener("keydown", onKey);
+          box.style.transition = "none";
+        }
+        halt = hand.settle({
+          kind: "open",
+          axis: "y",
+          from: shuts ? 0 : dy,
+          to: shuts ? box.offsetHeight : 0,
+          step: (y) => {
+            moved.style.transform = `translateY(${y}px)`;
+          },
+          done: () => {
+            halt = null;
+            if (shuts) box.remove();
+            else box.classList.remove("dragging");
+          },
+        });
+        return;
+      }
       box.classList.remove("dragging");
       if (dy > 120 || (dy > 40 && dy / Math.max(1, e.timeStamp - at) > 0.6)) return close();
       body.style.transform = "none";

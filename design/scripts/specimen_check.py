@@ -558,6 +558,8 @@ ISLAND = """() => {
 def check_menu(context, base, failures):
     """The island and its cog stand on top; the menu holds prototypes, a divider and the states, all in the URL."""
     page = context.new_page()
+    # An empty registry, so a prototype under review does not decide what the menu holds here.
+    page.route("**/variants/prototypes.json", lambda route: route.fulfill(json={}))
     page.goto(f"{base}index.html", wait_until="load")
     page.wait_for_selector(".specimen-cog")
     shown = page.evaluate(ISLAND)
@@ -583,7 +585,7 @@ def check_menu(context, base, failures):
     page.touchscreen.tap(20, 120)
     if page.locator("#specimen-menu").is_visible():
         failures.append("menu: a tap beside the menu must close it")
-    # The registry can be empty, so a sample prototype checks how the menu shows one.
+    # A sample prototype checks how the menu shows one.
     page.route(
         "**/variants/prototypes.json",
         lambda route: route.fulfill(json={"sample": {"label": "Sample prototype", "pages": ["work"]}}),

@@ -1,5 +1,8 @@
 {
-  "motion-crisp": { "label": "Motion A: crisp", "css": "motion.css", "js": "motion.js" },
-  "motion-smooth": { "label": "Motion B: smooth", "css": "motion.css", "js": "motion.js" },
-  "motion-rubato": { "label": "Motion C: rubato", "css": "motion.css", "js": "motion.js" }
+  "motion": {
+    "label": "Motion",
+    "css": "motion.css",
+    "js": "motion.js",
+    "options": { "crisp": "A: crisp", "smooth": "B: smooth", "rubato": "C: rubato" }
+  }
 }

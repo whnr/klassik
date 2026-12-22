@@ -11,7 +11,7 @@
 - `CODING_STANDARDS.md` has one section today. The proposed rules are at the end and form bead 0.
 - Suggested start: beads 0, 1, 2 and 3. They wait for nothing and touch different code.
 
-Audited commit: `10ea1d220dfa18d057c701e32342904569dcb2c3` (main, 2026-12-22). Bead: sz-1uke, step 1.
+Audited commit: `10ea1d220dfa18d057c701e32342904569dcb2c3` (main, 2026-12-22).
 
 ## How to read this
 
@@ -161,7 +161,7 @@ Also `FaceImage` in `LibraryView.swift`, `SearchField` and `FiltersButton` in `S
 
 **Effect.** The copies drift, as the arrow and the check show. A specimen change needs up to six edits.
 
-**Proposal.** One view for each entry above. The walk of the changed areas proves the look. Bead sz-ntbh does the same for the styles of the specimen, so it goes first.
+**Proposal.** One view for each entry above. The walk of the changed areas proves the look. The open bead "share Search's find row styles with list pages" does the same for the specimen, so it goes first.
 
 **Bead 8:** Klassik: share the rows, play buttons and find page
 
@@ -261,13 +261,13 @@ This is the riskiest bead. I suggest it last, or after 1.0.
 | 3 | Role tags | P2 | nothing | |
 | 4 | Person type | P2 | nothing | |
 | 5 | Favourite target | P2 | nothing | |
-| 6 | Row and list page kinds | P2 | 3, sz-ps5f.20 | Uses the typed role; the list page release changes the same files |
+| 6 | Row and list page kinds | P2 | 3, the list page release | Uses the typed role; the list page release changes the same files |
 | 7 | Split view files | P2 | 4, 5 | They edit the same views; the move comes after them |
-| 8 | Shared rows and buttons | P2 | 7, sz-ntbh | The shared files must exist; the specimen styles come first |
+| 8 | Shared rows and buttons | P2 | 7, the specimen find row bead | The shared files must exist; the specimen styles come first |
 | 9 | TrackStore | P3 | 2 | Uses its error rule |
 | 10 | PlaybackSession | P3 | 2, 9 | Reads the connection module; hands over one plan |
 | 11 | Web requests | P3 | 4 | Both change the person facts |
-| 12 | Files, settings, arguments | P3 | 9, 10, 11, sz-kb9k | They move the code that writes and reads; PR 497 changes `Backup.swift` |
+| 12 | Files, settings, arguments | P3 | 9, 10, 11, PR 497 | They move the code that writes and reads; the PR changes `Backup.swift` |
 | 13 | GaplessEngine | P3 | nothing | Last by risk |
 | 14 | Leftovers | P3 | 5, 12, an answer from Flo | 5 removes `isSaving`; the tint setting is also in the backup list |
 
@@ -294,7 +294,7 @@ These rules hold in most of the code but are not written. The formatter and the 
 
 ## Looked at and left out
 
-- **Work that exists.** Engine texts and plurals are in PR 498 (sz-2xdq). Restore of notes is in PR 497 (sz-kb9k). Compiler warnings have sz-rs30.1.105.66. Splitting the UI tests has sz-sk1q.
+- **Work that exists.** Engine texts and plurals are in PR 498. Restore of notes is in PR 497. Compiler warnings and the split of the UI tests have open beads.
 - **Two pacers for Wikimedia.** ADR 0042 asks for them.
 - **The Lab copies the credential store and a small server client.** It is a separate test app. A shared module would tie its releases to the app.
 - **Each test file builds its own songs.** The builders differ on purpose, and a new field of `Song` breaks none of them.

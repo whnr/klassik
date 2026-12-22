@@ -401,6 +401,30 @@ struct LibraryPageTests {
         #expect(!cards.contains { if case .album = $0.page { true } else { false } })
     }
 
+    /// A heard part without a composer has no recording page, so its album stands in for it. The heard recordings with
+    /// a composer keep their own cards while the album is heard half or less.
+    @Test(arguments: [
+        (Set<Int>(), ["Recital"]), (Set([1]), ["Recital", "Album work 1"]),
+        (Set([1, 2]), ["Recital"]),
+    ])
+    func recentlyHeardShowsTheAlbumOfAHeardUncreditedPart(credited: Set<Int>, names: [String]) throws {
+        let part = Self.song(
+            "u", composer: "", work: "Lost Piece", album: "Recital", conductor: "Album lead", track: 9, playCount: 1,
+            played: "2026-10-20T08:00:00Z")
+        let index = WorkIndex(songs: Self.albumSongs(works: 3, heard: credited) + [part])
+        let album = try #require(index.albums.first)
+        let cards = try #require(Self.page(rows: [row(.heard)], index: index).sections.first?.cards)
+        #expect(cards.map(\.name) == names)
+        #expect(cards.first?.page == .album(album.id))
+    }
+
+    @Test func recentlyHeardLeavesOutTheAlbumOfAnUnheardUncreditedPart() throws {
+        let part = Self.song("u", composer: "", work: "Lost Piece", album: "Recital", conductor: "Album lead", track: 9)
+        let index = WorkIndex(songs: Self.albumSongs(works: 3, heard: [1]) + [part])
+        let cards = try #require(Self.page(rows: [row(.heard)], index: index).sections.first?.cards)
+        #expect(cards.map(\.name) == ["Album work 1"])
+    }
+
     @Test func recentlyHeardFollowsTheCountAndPrecedesLocalMusic() throws {
         let page = Self.page(rows: [row(.heard) { $0.count = 6 }], index: Self.heardIndex(Array(1...9)))
         #expect(try #require(page.sections.first?.cards).count == 6)

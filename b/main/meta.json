@@ -1,7 +1,7 @@
 {
-  "sha": "98576ef71b29fd9497de29debcf2bac8237d5feb",
+  "sha": "85a612b353ebb0f72d8c398bf795d4f616b3112f",
   "branch": "main",
   "path": "main",
-  "subject": "[sz-w5vp] Record head build costs (#486)",
-  "ts": 1797843735
+  "subject": "Set the words of onboarding and drop ADR 0003 (#490)",
+  "ts": 1797925895
 }

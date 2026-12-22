@@ -1,25 +1,40 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/whnr/klassik/docs/library-setup/schema.json",
-  "title": "Klassik Library setup, versions 1 and 2",
+  "title": "Klassik Library setup, versions 1 to 3",
   "description": "The rows of the Library tab. See docs/library-setup/README.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "rows"],
   "properties": {
-    "version": { "enum": [1, 2] },
+    "version": { "enum": [1, 2, 3] },
     "rows": {
       "type": "array",
       "items": { "$ref": "#/$defs/row" }
     }
   },
-  "if": { "properties": { "version": { "const": 1 } } },
-  "then": { "properties": { "rows": { "items": { "$ref": "#/$defs/rowWithoutRoles" } } } },
+  "allOf": [
+    {
+      "if": { "properties": { "version": { "const": 1 } } },
+      "then": { "properties": { "rows": { "items": { "$ref": "#/$defs/rowWithoutRoles" } } } }
+    },
+    {
+      "if": { "properties": { "version": { "enum": [1, 2] } } },
+      "then": { "properties": { "rows": { "items": { "$ref": "#/$defs/rowWithoutItemTerms" } } } }
+    }
+  ],
   "$defs": {
     "rowWithoutRoles": {
       "properties": {
         "conditions": {
           "items": { "items": { "properties": { "kind": { "not": { "const": "role" } } } } }
+        }
+      }
+    },
+    "rowWithoutItemTerms": {
+      "properties": {
+        "conditions": {
+          "items": { "items": { "properties": { "kind": { "not": { "enum": ["favourite", "unheard"] } } } } }
         }
       }
     },
@@ -67,7 +82,7 @@
       "additionalProperties": false,
       "required": ["kind", "name"],
       "properties": {
-        "kind": { "enum": ["genre", "composer", "conductor", "performer", "role", "iphone"] },
+        "kind": { "enum": ["genre", "composer", "conductor", "performer", "role", "iphone", "favourite", "unheard"] },
         "name": { "type": "string", "minLength": 1 }
       }
     }

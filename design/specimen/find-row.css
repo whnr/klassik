@@ -73,7 +73,7 @@
   z-index: 25;
   left: 0;
   right: 0;
-  top: calc(max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px) + var(--size-hitTarget));
+  top: calc(var(--chrome-top) + var(--size-hitTarget));
   display: flex;
   gap: var(--space-s);
   align-items: center;

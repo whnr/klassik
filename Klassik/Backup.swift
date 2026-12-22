@@ -628,9 +628,9 @@ extension Backup {
         var updated = 0
         /// Notes that the device already holds: the same ID and content, or the same movement, times and text.
         var skipped = 0
-        /// Notes with no recording on this server. They wait in the unplaced list.
+        /// Notes with no recording or no track on this server. They wait in the unplaced list.
         var unplaced = 0
-        /// Notes on a movement that the recording does not have.
+        /// Notes on a movement that the recording does not have. A restore counts only those without a track ID.
         var dropped = 0
     }
 
@@ -640,7 +640,14 @@ extension Backup {
         guard scope == .notes, let recording = recordings?.first else { throw BackupError.wrongScope(scope) }
         guard Self.matches(recording, candidate) else { throw BackupError.otherRecording(recording.name) }
         var report = Report()
-        Self.add(recording, to: candidate, into: &data, report: &report)
+        for movement in recording.movements {
+            let notes = movement.notes ?? []
+            if let index = Self.movementIndex(movement, in: candidate) {
+                Self.add(notes, to: candidate, movement: index, into: &data, report: &report)
+            } else {
+                report.dropped += notes.count
+            }
+        }
         return report
     }
 
@@ -670,74 +677,95 @@ extension Backup {
         return place(waiting, into: &data, candidates: recordings)
     }
 
-    /// Each recording goes to its match on this server. A recording with no match waits in the unplaced list with
-    /// its description, because the listener may sign in to another server.
+    /// Each note goes to the recording that holds its track. A recording with no match, and a movement whose track
+    /// this server lacks, wait in the unplaced list with their description, because a sync or another server can
+    /// bring them.
     private static func place(
         _ recordings: [Recording], into data: inout DeviceStore.Data, candidates: [Candidate]
     ) -> Report {
         var report = Report()
         for recording in recordings where recording.noteCount > 0 {
-            if let candidate = match(recording, in: candidates) {
-                add(recording, to: candidate, into: &data, report: &report)
-                continue
-            }
             var waiting = recording
-            for index in waiting.movements.indices {
-                waiting.movements[index].notes = (waiting.movements[index].notes ?? []).compactMap { note in
-                    if let id = note.id, holds(id, in: data) || waits(id, in: data) {
-                        report.skipped += 1
-                        return nil
+            if let matched = match(recording, in: candidates) {
+                for (position, movement) in recording.movements.enumerated() {
+                    guard let notes = movement.notes, !notes.isEmpty else { continue }
+                    if let place = place(of: movement, matched: matched, in: candidates) {
+                        add(notes, to: place.candidate, movement: place.index, into: &data, report: &report)
+                    } else if movement.musicBrainz == nil {
+                        report.dropped += notes.count
+                    } else {
+                        continue
                     }
-                    var kept = note
-                    kept.id = note.id ?? UUID()
-                    return kept
+                    waiting.movements[position].notes = []
                 }
             }
-            if waiting.noteCount > 0 {
-                data.unplaced.append(waiting)
-                report.unplaced += waiting.noteCount
-            }
+            wait(waiting, in: &data, report: &report)
         }
         return report
     }
 
+    /// The track ID decides before the position, because the tracks of one recording of a file can sit on several
+    /// recordings here. The same track can also be on a compilation, so the album of the matched recording goes first.
+    private static func place(
+        of movement: Movement, matched: Candidate, in candidates: [Candidate]
+    ) -> (candidate: Candidate, index: Int)? {
+        let sameAlbum = candidates.filter { $0.album == matched.album }
+        for candidate in [matched] + sameAlbum + candidates {
+            if let index = trackIndex(movement, in: candidate) { return (candidate, index) }
+        }
+        return movementIndex(movement, in: matched).map { (matched, $0) }
+    }
+
+    /// Keeps the notes of a recording in the unplaced list, except those that the device already holds.
+    private static func wait(_ recording: Recording, in data: inout DeviceStore.Data, report: inout Report) {
+        var waiting = recording
+        for index in waiting.movements.indices {
+            waiting.movements[index].notes = (waiting.movements[index].notes ?? []).compactMap { note in
+                if let id = note.id, holds(id, in: data) || waits(id, in: data) {
+                    report.skipped += 1
+                    return nil
+                }
+                var kept = note
+                kept.id = note.id ?? UUID()
+                return kept
+            }
+        }
+        if waiting.noteCount > 0 {
+            data.unplaced.append(waiting)
+            report.unplaced += waiting.noteCount
+        }
+    }
+
     private static func add(
-        _ recording: Recording, to candidate: Candidate, into data: inout DeviceStore.Data, report: inout Report
+        _ notes: [Note], to candidate: Candidate, movement: Int, into data: inout DeviceStore.Data,
+        report: inout Report
     ) {
-        for movement in recording.movements {
-            let notes = movement.notes ?? []
-            guard !notes.isEmpty else { continue }
-            guard let index = movementIndex(movement, in: candidate) else {
-                report.dropped += notes.count
+        for note in notes {
+            let placed = ListeningNote(
+                id: note.id ?? UUID(), movement: movement, at: note.at, end: note.end, text: note.text)
+            // The ID names the note: the file's text, times and movement replace those on the device.
+            if let id = note.id, let found = location(of: id, in: data) {
+                if found.key == candidate.id, let held = data.notes[found.key]?[found.position],
+                    sameContent(held, placed)
+                {
+                    report.skipped += 1
+                } else if found.key == candidate.id {
+                    data.notes[found.key]?[found.position] = placed
+                    report.updated += 1
+                } else {
+                    data.notes[found.key]?.remove(at: found.position)
+                    if data.notes[found.key]?.isEmpty == true { data.notes[found.key] = nil }
+                    data.notes[candidate.id, default: []].append(placed)
+                    report.updated += 1
+                }
                 continue
             }
-            for note in notes {
-                let placed = ListeningNote(
-                    id: note.id ?? UUID(), movement: index, at: note.at, end: note.end, text: note.text)
-                // The ID names the note: the file's text, times and movement replace those on the device.
-                if let id = note.id, let found = location(of: id, in: data) {
-                    if found.key == candidate.id, let held = data.notes[found.key]?[found.position],
-                        sameContent(held, placed)
-                    {
-                        report.skipped += 1
-                    } else if found.key == candidate.id {
-                        data.notes[found.key]?[found.position] = placed
-                        report.updated += 1
-                    } else {
-                        data.notes[found.key]?.remove(at: found.position)
-                        if data.notes[found.key]?.isEmpty == true { data.notes[found.key] = nil }
-                        data.notes[candidate.id, default: []].append(placed)
-                        report.updated += 1
-                    }
-                    continue
-                }
-                if (data.notes[candidate.id] ?? []).contains(where: { sameContent($0, placed) }) {
-                    report.skipped += 1
-                    continue
-                }
-                data.notes[candidate.id, default: []].append(placed)
-                report.added += 1
+            if (data.notes[candidate.id] ?? []).contains(where: { sameContent($0, placed) }) {
+                report.skipped += 1
+                continue
             }
+            data.notes[candidate.id, default: []].append(placed)
+            report.added += 1
         }
     }
 
@@ -796,15 +824,18 @@ extension Backup {
         return nil
     }
 
-    /// A movement's MusicBrainz ID finds its track; else its position does.
+    /// A movement's MusicBrainz ID finds its track. The position decides only when the file or this server has no ID
+    /// for the track: two different IDs are two different tracks.
     static func movementIndex(_ movement: Movement, in candidate: Candidate) -> Int? {
-        if let id = movement.musicBrainz?.lowercased(),
-            let found = candidate.tracks.firstIndex(where: { $0?.lowercased() == id })
-        {
-            return found
-        }
+        if let found = trackIndex(movement, in: candidate) { return found }
         let index = movement.position - 1
-        return candidate.tracks.indices.contains(index) ? index : nil
+        guard candidate.tracks.indices.contains(index) else { return nil }
+        return movement.musicBrainz == nil || candidate.tracks[index] == nil ? index : nil
+    }
+
+    private static func trackIndex(_ movement: Movement, in candidate: Candidate) -> Int? {
+        guard let id = movement.musicBrainz?.lowercased() else { return nil }
+        return candidate.tracks.firstIndex { $0?.lowercased() == id }
     }
 
     private static func same(_ one: String, _ other: String) -> Bool {

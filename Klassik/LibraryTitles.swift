@@ -47,14 +47,15 @@ enum LibraryTitles {
         let terms = row.conditions.flatMap { $0 }
         let sortable = ![.pick, .saved, .links].contains(row.kind)
         let named = sortable && row.sort != LibraryRowSetup(kind: row.kind).sort
-        let natural = named ? naturalTitle(kind: row.kind, sort: row.sort, L) : nil
-        var plan = Plan(head: natural ?? kindTitle(row.kind, L), qualifier: nil, namesSort: natural != nil)
+        let favourite = terms.map(\.kind) == [.favourite] ? favouriteTitle(row.kind, L) : nil
+        let natural = favourite == nil && named ? naturalTitle(kind: row.kind, sort: row.sort, L) : nil
+        var plan = Plan(
+            head: favourite ?? natural ?? kindTitle(row.kind, L), qualifier: nil, namesSort: natural != nil)
         if row.kind == .saved, !terms.isEmpty {
             let language = language ?? Localization.shared.language
             plan.qualifier = row.filterSummary(in: language)
-        } else if let first = terms.first {
-            plan.qualifier =
-                terms.count == 1 ? (first.kind == .iphone ? L("On this iPhone") : first.name) : L("filtered")
+        } else if let first = terms.first, favourite == nil {
+            plan.qualifier = terms.count == 1 ? first.phrase(in: language) : L("filtered")
         } else if named, natural == nil {
             plan.qualifier = sortWord(row.sort, in: language)
             plan.namesSort = true
@@ -84,6 +85,20 @@ enum LibraryTitles {
         case (.albums, .az): L("Albums A to Z")
         case (.favourites, .az): L("Favourites A to Z")
         case (.favourites, .newest): L("Newest favourites")
+        default: nil
+        }
+    }
+
+    /// The Favourites term alone names these rows. Another kind takes the term as its qualifier.
+    // swift-format-ignore: AlwaysUseLowerCamelCase
+    private static func favouriteTitle(
+        _ kind: LibraryRowKind, _ L: (String.LocalizationValue) -> String
+    ) -> String? {
+        switch kind {
+        case .composers: L("Favourite composers")
+        case .performers: L("Favourite performers")
+        case .recordings: L("Favourite recordings")
+        case .albums: L("Favourite albums")
         default: nil
         }
     }

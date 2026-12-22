@@ -56,6 +56,14 @@ final class RecordingOrder {
         library.index.albums.filter { $0.tracks.first?.albumId.map(albums.contains) == true }
     }
 
+    /// Favourite recordings without a composer, by album. A favourite album already stands for its own.
+    var favouriteUncreditedParts: [WorkIndex.UncreditedPart] {
+        let starred = library.starredSongs
+        let favourites = Set(favouriteAlbums.map(\.id))
+        return library.index.uncreditedParts { $0.isFavourite(starred: starred) }
+            .filter { !favourites.contains($0.id) }
+    }
+
     var favouriteComposers: [WorkIndex.Composer] {
         library.index.composers.filter { isFavourite(person: $0.name) }
     }
@@ -66,7 +74,7 @@ final class RecordingOrder {
 
     var favouriteCount: Int {
         favouriteWorks.count + favouriteRecordings.count + favouriteAlbums.count
-            + favouriteComposers.count + favouritePerformers.count
+            + favouriteUncreditedParts.count + favouriteComposers.count + favouritePerformers.count
     }
 
     var pendingChanges: [DeviceStore.FavouriteChange] { data.pendingFavourites }

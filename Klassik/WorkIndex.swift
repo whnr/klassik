@@ -296,6 +296,25 @@ struct WorkIndex: Sendable {
         albumPositions[key].map { albums[$0] }
     }
 
+    /// The recordings without a composer on one album. They have no page of their own, so the album stands in for them.
+    struct UncreditedPart: Identifiable, Sendable {
+        var album: Album
+        var recordings: [Recording]
+        var id: String { album.id }
+    }
+
+    /// The albums that hold such recordings, by title, each with those that `isIncluded` accepts.
+    func uncreditedParts(where isIncluded: (Recording) -> Bool) -> [UncreditedPart] {
+        let included = Dictionary(
+            albumOnlyWorks.flatMap(\.recordings).filter(isIncluded).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
+        guard !included.isEmpty else { return [] }
+        return albums.compactMap { album in
+            let recordings = album.recordingIDs.compactMap { included[$0] }
+            return recordings.isEmpty ? nil : UncreditedPart(album: album, recordings: recordings)
+        }
+    }
+
     /// The albums of some tracks, by title. The tracks of one server album stay together. Server albums with one
     /// name and one album artist form one album when no track position is in two of them.
     static func albums(of songs: [Song]) -> [Album] {

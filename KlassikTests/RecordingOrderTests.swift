@@ -792,6 +792,23 @@ struct RecordingOrderTests {
         #expect(order.pendingChanges.isEmpty)
     }
 
+    @Test func aStarredUncreditedRecordingStaysAFavouriteThroughItsAlbum() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var uncredited = song("a", starred: true, track: 2)
+        uncredited.displayComposer = nil
+        let library = try await library([song("a"), uncredited], root: root)
+        let order = RecordingOrder(library: library, store: store(root), server: FavouriteFixture())
+        #expect(order.favouriteRecordings.isEmpty)
+        #expect(order.favouriteUncreditedParts.map(\.album.title) == ["a"])
+        #expect(order.favouriteUncreditedParts.flatMap(\.recordings).flatMap(\.songs).map(\.id) == ["a-2"])
+        #expect(order.favouriteCount == 1)
+        // The star on the album already lists it.
+        await order.toggle(album: "a")
+        #expect(order.favouriteUncreditedParts.isEmpty)
+        #expect(order.favouriteCount == 1)
+    }
+
     @Test func newestIsReferenceWithoutFavourites() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

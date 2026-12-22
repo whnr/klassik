@@ -155,6 +155,25 @@ struct LibraryPageTests {
         #expect(page.sections.first?.look == .mixed)
     }
 
+    @Test func aFavouriteUncreditedPartShowsItsAlbumAndCounts() throws {
+        let index = WorkIndex(songs: [
+            Self.song("c", work: "Nocturnes", album: "Recital", track: 1),
+            Self.song("u", composer: "", work: "Lost Piece", album: "Recital", track: 2),
+        ])
+        let album = try #require(index.albums.first)
+        let favourites = LibraryPage.Favourites(uncredited: index.uncreditedParts { $0.songs.map(\.id) == ["u"] })
+        let page = Self.page(rows: [row(.favourites), row(.links)], favourites: favourites, index: index)
+        let cards = try #require(page.sections.first?.cards)
+        #expect(cards.map(\.name) == ["Recital"])
+        #expect(cards.map(\.fact) == [.label(L("Album"))])
+        #expect(cards.first?.page == .album(album.id))
+        #expect(page.sections.last?.links.first { $0.id == "favourites" }?.count == 1)
+        // The card stands for the part, so the composer of another part does not match it.
+        let chopin = RecentSearch.terms(of: [.init(terms: [.init(scope: .composers, name: "Frédéric Chopin")])])
+        let filtered = row(.favourites) { $0.conditions = chopin }
+        #expect(LibraryPage.matchingCount(filtered, index: index, favourites: favourites) == 0)
+    }
+
     @Test func randomOrderHoldsForADayAndChangesWithTheDate() throws {
         let names = { (page: LibraryPage) in try #require(page.sections.first?.cards).map(\.name) }
         let today = Self.page(rows: [row(.composers)])

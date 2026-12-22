@@ -871,6 +871,42 @@ struct ListPageTests {
         #expect(filtered.resultsCount == "5\u{00A0}results")
     }
 
+    /// The part without a composer has no recording page, so its album stands for it, also for conditions. The mark
+    /// stays the album's own, because the swipe of the line changes that star.
+    @Test func favouritesListTheAlbumOfAFavouriteUncreditedPartOnce() throws {
+        let songs = [("c", "Frédéric Chopin"), ("u1", ""), ("u2", "")].enumerated().map { position, track in
+            LibraryPageTests.song(
+                track.0, composer: track.1, work: "Work \(track.0)", album: "Recital", conductor: "Lead",
+                track: position + 1)
+        }
+        let index = WorkIndex(songs: songs)
+        let album = try #require(index.albums.first)
+        func page(
+            starred: Set<String>, albums: Set<String> = [], find: String = "", composer: String? = nil
+        ) -> ListPage {
+            let terms = composer.map { [Search.Term(scope: .composers, name: $0)] } ?? []
+            let conditions = terms.isEmpty ? [] : [Search.Condition(terms: terms)]
+            return ListPage(
+                index: index,
+                listener: .init(albums: albums, isFavouriteRecording: { $0.isFavourite(starred: starred) }),
+                visit: .init(kind: .favourites, conditions: conditions, findText: find), date: date)
+        }
+        let both = page(starred: ["u1", "u2"])
+        #expect(both.sections.map(\.id) == [.albums])
+        #expect(both.sections.first?.lines.map(\.destination) == [.album(album.id)])
+        #expect(both.sections.first?.lines.map(\.isFavourite) == [false])
+        #expect(both.count == 1)
+        #expect(both.sentence == "1\u{00A0}favourite shown: 1\u{00A0}Album; sorted by name")
+        #expect(page(starred: ["u1"], find: "recital").count == 1)
+        #expect(page(starred: ["u1"], find: "zzzz").count == 0)
+        #expect(page(starred: ["u1"], composer: "Frédéric Chopin").count == 0)
+        let starredAlbum = page(starred: ["u1"], albums: [album.id])
+        #expect(starredAlbum.sections.first?.lines.map(\.isFavourite) == [true])
+        #expect(starredAlbum.count == 1)
+        #expect(page(starred: ["c"]).sections.map(\.id) == [.composers])
+        #expect(page(starred: []).count == 0)
+    }
+
     @Test func aRoleOnFavouritesKeepsOnlyThePerformersWhoHoldIt() {
         let listener = ListPage.Listener(
             people: ["Carl Composer": .init(isFavourite: true)],

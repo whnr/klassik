@@ -452,7 +452,8 @@ private struct LibraryRowFilterSheet: View {
         let order = model.recordingOrder
         let favourites = LibraryPage.Favourites(
             composers: order.favouriteComposers, performers: order.favouritePerformers,
-            albums: order.favouriteAlbums, works: order.favouriteWorks, recordings: order.favouriteRecordings)
+            albums: order.favouriteAlbums, works: order.favouriteWorks, recordings: order.favouriteRecordings,
+            uncredited: order.favouriteUncreditedParts)
         FilterSheet(
             conditions: Binding(get: { row.searchConditions }, set: { editor.filter($0, ofRow: row.id) }),
             joining: $joining,

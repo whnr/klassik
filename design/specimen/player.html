@@ -7,8 +7,10 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="../tokens.css" />
     <link rel="stylesheet" href="specimen.css" />
+    <link rel="stylesheet" href="page-menu.css" />
     <link rel="stylesheet" href="notes.css" />
     <script src="specimen.js"></script>
+    <script src="page-menu.js"></script>
     <script src="notes.js"></script>
   </head>
   <body>
@@ -337,12 +339,13 @@
         // Only the overlay is the player; the same page outside it is the recording or album page.
         const asPlayer = () => K.embedded && playingHere();
 
-        const { app, scroll } = K.page({
+        const { app, nav, scroll } = K.page({
           tab: "library",
           title: item.title,
           back: { label: "Library", href: "index.html" },
           player: K.embedded,
         });
+        K.pageMenu.attach(nav, K.embedded ? "player" : item.kind, () => item);
         const body = el("div", { class: "page-body" });
         const wash = el("div", { class: "wash" });
         scroll.append(wash, body);

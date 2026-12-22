@@ -7,7 +7,9 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="../tokens.css" />
     <link rel="stylesheet" href="specimen.css" />
+    <link rel="stylesheet" href="page-menu.css" />
     <script src="specimen.js"></script>
+    <script src="page-menu.js"></script>
   </head>
   <body>
     <!--
@@ -28,10 +30,15 @@
         const { el, href, ICON, M } = K;
         const id = K.params.get("work") || "Ludwig van Beethoven|Symphony No. 5 in C minor, Op. 67";
         const work = M.works.get(id);
-        const { scroll } = K.page({
+        const { nav, scroll } = K.page({
           tab: "library",
           title: work.name,
           back: { label: work.composer, href: "index.html" },
+        });
+        // The menu queues the top recording of the list, which the favourites order.
+        K.pageMenu.attach(nav, "work", () => {
+          const top = K.orderedRecordings(work)[0];
+          return K.resolveItem(["recording", top.album.id, top.work]);
         });
         // Specimen only: works that show each About case, and About before the background pass.
         K.states([

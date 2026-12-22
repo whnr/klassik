@@ -24,6 +24,7 @@ total, and a count that unfolds its section and scrolls it to the top.
 It checks the specimen island: centred with its cog beside it, above the app bar and above an open sheet, and its
 menu: prototypes, a divider and the states, each kept in the URL and carried on by links. A state that needs a reload
 waits for Apply, and every control fits its longest value at every text size. Filters, Closed closes the Search sheet.
+It checks the page menu: always on the work, recording, album and person pages and in the player, each with its items.
 It checks the Composers and Performers lists: one flat list for each sort, Today from a random Library row, facts
 without a gap for a missing one, Composer among the roles of a performer, the three forms, the grid columns of each text
 size category, names and initials that fit at the largest text size, and the person page behind a line.
@@ -159,8 +160,6 @@ PAGES = (
     "sheet.html",
     "menu.html?for=recording&state=downloading",
     "menu.html?for=work",
-    "work.html?page-menu=on",
-    "player.html?page-menu=on&album=3Is4qK0IBSlUYtEHMhh8YH",
     "swipe.html",
     "index.html?overlay=open",
     "work.html?overlay=open",
@@ -583,16 +582,21 @@ def check_menu(context, base, failures):
     page.touchscreen.tap(20, 120)
     if page.locator("#specimen-menu").is_visible():
         failures.append("menu: a tap beside the menu must close it")
+    # The registry can be empty, so a sample prototype checks how the menu shows one.
+    page.route(
+        "**/variants/prototypes.json",
+        lambda route: route.fulfill(json={"sample": {"label": "Sample prototype", "pages": ["work"]}}),
+    )
     page.goto(f"{base}work.html?theme=dark", wait_until="load")
     page.wait_for_selector(".specimen-cog")
     open_menu(page)
     sections = page.evaluate(MENU)
     if sections != ["Prototypes on this page", "---", "This page", "Every page"]:
         failures.append(f"menu on work: prototypes, then a divider, then the states: {sections}")
-    page.locator("#specimen-menu").get_by_label("Page menu", exact=True).tap()
+    page.locator("#specimen-menu").get_by_label("Sample prototype", exact=True).tap()
     apply_states(page)
-    page.wait_for_selector(".nav .menu-button")
-    if "page-menu=on" not in page.url or "theme=dark" not in page.url:
+    marked = page.evaluate("document.documentElement.dataset.sample") == "on"
+    if not marked or "sample=on" not in page.url or "theme=dark" not in page.url:
         failures.append(f"menu: a prototype must load and keep the other states: {page.url}")
     # A page state reloads the page in that state, and the links carry the prototype on.
     open_menu(page)
@@ -603,7 +607,7 @@ def check_menu(context, base, failures):
     if "Klassik has not looked this work up yet." not in page.locator(".scroll").inner_text():
         failures.append(f"menu: About not looked up yet must open that state: {page.url}")
     link = page.locator(".scroll a[href*='person.html']").first.get_attribute("href")
-    if "page-menu=on" not in link:
+    if "sample=on" not in link:
         failures.append(f"menu: links must carry the prototype on: {link}")
     page.goto(f"{base}list.html", wait_until="load")
     page.wait_for_selector(".specimen-cog")
@@ -710,6 +714,36 @@ def check_menu_fit(context, base, failures):
             if bad:
                 failures.append(f"menu fit {url} at {width}: {bad}")
     page.close()
+
+
+PAGE_MENUS = {
+    "work.html": ["Play Next", "Add to Queue"],
+    "player.html?playing=recording": ["Play Next", "Add to Queue", "Download", "Tags and Grouping"],
+    "player.html?album=3Is4qK0IBSlUYtEHMhh8YH": ["Play Next", "Add to Queue", "Download", "Tags and Grouping"],
+    "person.html?name=Kurt%20Bauer": ["Choose Another Person"],
+    "index.html?overlay=open": ["Download", "Tags and Grouping"],
+    "index.html?overlay=open&side=left": ["Download", "Tags and Grouping"],
+}
+
+
+def check_page_menu(context, base, failures):
+    """The page menu needs no parameter. A tap on its button opens the items of the page, also in the open player."""
+    for url, items in PAGE_MENUS.items():
+        page = context.new_page()
+        page.goto(f"{base}{url}", wait_until="load")
+        page.wait_for_selector(".specimen-cog")
+        top = page.frame_locator(".player-overlay iframe") if "overlay=" in url else page
+        button = top.locator(".nav .menu-button")
+        button.first.wait_for()
+        page.wait_for_timeout(300)
+        # A tap at a point of the screen reaches what lies on top there, such as the handle of the player.
+        box = button.first.bounding_box()
+        page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.wait_for_timeout(300)
+        shown = top.locator(".menu-panel .menu-item .t-body").all_text_contents()
+        if button.count() != 1 or shown != items:
+            failures.append(f"page menu {url}: one button with {items} expected: {button.count()}, {shown}")
+        page.close()
 
 
 def check_search_closed(context, base, failures):
@@ -1957,6 +1991,9 @@ def main(argv):
             check_menu(context, base, failures)
             check_menu_apply(context, base, failures)
             check_menu_fit(context, base, failures)
+        if names & {"work.html", "player.html", "person.html"}:
+            print("page menu", flush=True)
+            check_page_menu(context, base, failures)
         if "work.html" in names:
             print("work capsules", flush=True)
             check_work_capsules(context, base, failures)

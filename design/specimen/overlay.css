@@ -21,23 +21,20 @@
   border: 0;
   background: transparent;
 }
-/* The top of the sheet is the handle: a drag down or a tap on the bar closes it. */
+/* The top of the sheet is the handle: a drag down or a tap on the bar closes it. It shares no area with the page menu
+   at the right end of the bar; the same room at the left keeps the handle centred. */
 .player-overlay .grab {
   position: absolute;
   z-index: 1;
   top: 0;
-  left: 0;
-  right: var(--size-hitTarget);
+  left: calc(var(--space-l) + var(--size-timeline) + var(--size-hitTarget));
+  right: calc(var(--space-l) + var(--size-timeline) + var(--size-hitTarget));
   height: calc(var(--chrome-top) + var(--size-hitTarget));
   touch-action: none;
   display: flex;
   justify-content: center;
   align-items: flex-end;
   padding-bottom: var(--space-xs);
-}
-[data-side="left"] .player-overlay .grab {
-  left: var(--size-hitTarget);
-  right: 0;
 }
 .player-overlay .grab::after {
   content: "";

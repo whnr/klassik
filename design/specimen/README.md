@@ -37,6 +37,7 @@ The island at the top belongs to the specimen, not to the app: a fake Dynamic Is
 
 - `specimen.css`, `specimen.js`: the frame and the components. Pages read tokens only; a fixed value is chrome that iOS fixes.
 - `island.css`, `island.js`: the specimen island and its menu.
+- `page-menu.css`, `page-menu.js`: the page menu. The work, player and person pages always have it.
 - `page-lines.js`: the rich page line of a person, work, album or recording, which list pages and Search share.
 - `library.*`, `pill.*`, `overlay.*`, `timeline.css`, `cover.*`, `picture.*`: the Library rows, the mini player, the player overlay, the timeline, the cover room and the person picture.
 - `../tokens.css`: written by `design/scripts/tokens.py` from the token files. `design/scripts/palette.py` solves the colours from their contrast targets; `check.py` proves the pairs.
@@ -51,7 +52,7 @@ The island at the top belongs to the specimen, not to the app: a fake Dynamic Is
 
 ## Prototypes
 
-A prototype under review is an entry in `variants/prototypes.json`: a label, the CSS and JavaScript that it adds, optional options, and the pages it belongs to. An entry without pages is a use case for every page. Its name is its URL parameter (`?page-menu=on`), and links carry it. The root element gets the attribute `data-<name>` with its value. A page adds its own prototype rows and states with `K.states(rows)`. When Flo decides, the winning values go into the token files and the base files, the entry and its files go, and a state that the decided design keeps moves to the states.
+A prototype under review is an entry in `variants/prototypes.json`: a label, the CSS and JavaScript that it adds, optional options, and the pages it belongs to. An entry without pages is a use case for every page. Its name is its URL parameter (`?<name>=on`), and links carry it. The root element gets the attribute `data-<name>` with its value. A page adds its own prototype rows and states with `K.states(rows)`. When Flo decides, the winning values go into the token files and the base files, the entry and its files go, and a state that the decided design keeps moves to the states.
 
 ## Run
 

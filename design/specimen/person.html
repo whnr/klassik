@@ -9,10 +9,10 @@
     <link rel="stylesheet" href="specimen.css" />
     <link rel="stylesheet" href="sheet.css" />
     <link rel="stylesheet" href="sheet-settings.css" />
-    <link rel="stylesheet" href="variants/page-menu.css" />
+    <link rel="stylesheet" href="page-menu.css" />
     <script src="specimen.js"></script>
     <script src="sheet.js"></script>
-    <script src="variants/page-menu.js"></script>
+    <script src="page-menu.js"></script>
   </head>
   <body>
     <!--
@@ -202,7 +202,7 @@
           paint();
           Frame.open(frame);
         }
-        K.pageMenu.attach(nav, "person", { choose: chooser });
+        K.pageMenu.attach(nav, "person", () => ({ choose: chooser }));
 
         // A new match keeps the open tab.
         let tab = null;

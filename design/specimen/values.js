@@ -296,32 +296,20 @@ K.start(async () => {
   document.addEventListener("focusin", resize);
   document.addEventListener("focusout", resize);
 
-  const bar = document.querySelector(".specimen-bar");
-  const states = { default: {}, filtered: {}, "no-match": {}, empty: {}, case: { library: "case" } };
-  if (pageKind === "roles") states["no-subroles"] = { library: "plain" };
-  const current =
-    K.params.get("library") === "case" ? "case" : K.params.get("library") === "plain" ? "no-subroles" : state;
-  const select = el(
-    "select",
+  K.states([
     {
-      "aria-label": "Review state",
-      onchange: () => {
-        const library = states[select.value].library || (pageKind === "roles" ? "tagged" : null);
-        const next = new URL(
-          K.href("values.html", {
-            kind: pageKind,
-            lang,
-            state: library === "case" || library === "plain" || select.value === "default" ? null : select.value,
-          }),
-          location.href,
-        );
-        if (library) next.searchParams.set("library", library);
-        else next.searchParams.delete("library");
-        location.href = next.href;
-      },
+      label: "Page",
+      param: "kind",
+      options: { "": "Genres", roles: "Roles" },
+      also: () => ({ state: null, find: null, conds: null }),
     },
-    ...Object.keys(states).map((value) => el("option", { value, selected: current === value }, value)),
-  );
-  bar?.append(select);
+    {
+      label: "Review state",
+      param: "state",
+      options: { "": "default", filtered: "filtered", "no-match": "no-match", empty: "empty" },
+      also: () => ({ find: null, conds: null }),
+    },
+    { label: "Language", param: "lang", options: { "": "English", de: "Deutsch" } },
+  ]);
   update();
 });

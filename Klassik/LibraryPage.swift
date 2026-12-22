@@ -10,6 +10,8 @@ struct LibraryPage {
         var albums: [WorkIndex.Album] = []
         var works: [WorkIndex.Work] = []
         var recordings: [RecordingOrder.Favourite] = []
+        /// Favourite recordings without a composer, on albums that are no favourite themselves.
+        var uncredited: [WorkIndex.UncreditedPart] = []
     }
 
     struct Card: Identifiable {
@@ -230,6 +232,32 @@ struct LibraryPage {
         var isHeard = false
         /// The newest play of what the item stands for; nil when the server gave no date.
         var lastHeard: Date?
+        /// The album of a whole album card. Its own recordings decide whether it is heard, as on the Albums page.
+        var album: WorkIndex.Album?
+        /// The card stands for the recordings without a composer on its album, so a favourite among them marks it.
+        var isPart = false
+    }
+
+    /// The favourites as the cards of a row name them.
+    private struct Marks {
+        var cards: Set<String>
+        var uncredited: Set<String>
+
+        init(_ favourites: Favourites) {
+            cards = Set(
+                favourites.composers.map { "composer|\($0.name)" }
+                    + favourites.performers.map { "performer|\($0.name)" }
+                    + favourites.albums.map { "album|\($0.id)" } + favourites.works.map { "work|\($0.id)" }
+                    + favourites.recordings.map { "recording|\($0.id)" })
+            uncredited = Set(favourites.uncredited.flatMap(\.recordings).map(\.id))
+        }
+
+        func state(of item: Item) -> Search.ItemState {
+            let hasFavouritePart = item.isPart && item.recordings.contains { uncredited.contains($0) }
+            return Search.ItemState(
+                isFavourite: cards.contains(item.card.id) || hasFavouritePart,
+                isHeard: item.album?.isHeard ?? item.isHeard)
+        }
     }
 
     private static func strip(
@@ -277,6 +305,7 @@ struct LibraryPage {
             let grouped = Set(whole.flatMap(\.recordingIDs))
             items =
                 whole.map(albumItem)
+                + albumOnlyItems(index) { onThisIPhone.isWhole($0) && !grouped.contains($0.id) }
                 + index.composers.flatMap(\.works).flatMap { work in
                     work.recordings.filter { onThisIPhone.isWhole($0) && !grouped.contains($0.id) }
                         .map { recordingItem(work: work, recording: $0) }
@@ -299,13 +328,10 @@ struct LibraryPage {
     ) -> [Item] {
         let items = sourceItems(row, index: index, favourites: favourites, onThisIPhone: onThisIPhone)
         guard !row.conditions.isEmpty, let filters else { return items }
-        let conditions = row.searchConditions
-        let passing = filters.recordings(matching: conditions)
+        let filter = ItemFilter(row.searchConditions, filters: filters)
+        let marks = Marks(favourites)
         return items.filter { item in
-            if let performer = item.performer {
-                return filters.passes(conditions, person: performer, recordings: item.recordings)
-            }
-            return item.recordings.contains { passing.contains($0) }
+            filter.keeps(recordings: item.recordings, performer: item.performer) { marks.state(of: item) }
         }
     }
 
@@ -328,7 +354,9 @@ struct LibraryPage {
         let items = sourceItems(row, index: index, favourites: favourites, onThisIPhone: onThisIPhone)
         var people: [Int: String] = [:]
         for (position, item) in items.enumerated() { people[position] = item.performer }
-        return (filters ?? SearchFilters(index: index)).pool(rows: items.map(\.recordings), people: people)
+        let marks = row.searchConditions.askItem ? Marks(favourites) : nil
+        return (filters ?? SearchFilters(index: index)).pool(
+            rows: items.map(\.recordings), people: people, states: marks.map { items.map($0.state(of:)) } ?? [])
     }
 
     private static func limit(of row: LibraryRowSetup) -> Int {
@@ -422,7 +450,8 @@ struct LibraryPage {
             card: Card(
                 id: "album|\(album.id)", name: album.title, fact: lead(of: album.recording),
                 picture: .cover(album.tracks.first), page: .album(album.id)),
-            recordings: album.recordingIDs, added: album.added, isHeard: heard.isHeard, lastHeard: heard.last)
+            recordings: album.recordingIDs, added: album.added, isHeard: heard.isHeard, lastHeard: heard.last,
+            album: album)
     }
 
     /// Recently heard shows what the player shows: the album when the listener heard the album, else the recording.
@@ -433,7 +462,8 @@ struct LibraryPage {
             work.recordings.map { (work: work, recording: $0) }
         }
         let byID = Dictionary(
-            recordings.map { ($0.recording.id, $0.recording) }, uniquingKeysWith: { first, _ in first })
+            (recordings.map(\.recording) + index.albumOnlyWorks.flatMap(\.recordings)).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
         var grouped = Set<String>()
         var items: [Item] = []
         for album in index.albums {
@@ -447,8 +477,29 @@ struct LibraryPage {
             items.append(item)
         }
         return items
+            + albumOnlyItems(index) { $0.isHeard && !grouped.contains($0.id) }
             + recordings.filter { !grouped.contains($0.recording.id) }
             .map { recordingItem(work: $0.work, recording: $0.recording) }
+    }
+
+    private static func albumOnlyItems(
+        _ index: WorkIndex, where isIncluded: (WorkIndex.Recording) -> Bool
+    ) -> [Item] {
+        index.uncreditedParts(where: isIncluded).map(uncreditedItem)
+    }
+
+    /// The card is the album's, but the item holds only the recordings without a composer: conditions and dates must
+    /// not come from the rest of the album.
+    private static func uncreditedItem(_ part: WorkIndex.UncreditedPart) -> Item {
+        let heard = heardState(of: part.recordings)
+        var item = albumItem(part.album)
+        item.album = nil
+        item.isPart = true
+        item.recordings = part.recordings.map(\.id)
+        item.added = part.recordings.compactMap(added(of:)).max()
+        item.isHeard = heard.isHeard
+        item.lastHeard = heard.last
+        return item
     }
 
     /// An item is heard when one of its recordings is; its date is the newest play of those.
@@ -462,6 +513,7 @@ struct LibraryPage {
         var items = favourites.composers.map(composerItem).map { relabelled($0, L("Composer")) }
         items += favourites.performers.map(performerItem).map { relabelled($0, L("Performer")) }
         items += favourites.albums.map(albumItem).map { relabelled($0, L("Album")) }
+        items += favourites.uncredited.map(uncreditedItem).map { relabelled($0, L("Album")) }
         items += favourites.works.map(workItem).map { relabelled($0, L("Work")) }
         items += favourites.recordings.map { recordingItem(work: $0.work, recording: $0.recording) }
             .map { relabelled($0, L("Recording")) }
@@ -520,7 +572,7 @@ struct LibraryPage {
     ) -> Section {
         let favouriteCount =
             favourites.composers.count + favourites.performers.count + favourites.albums.count
-            + favourites.works.count + favourites.recordings.count
+            + favourites.works.count + favourites.recordings.count + favourites.uncredited.count
         let known: [String: Link] = [
             "composers": Link(id: "composers", title: L("Composers"), count: index.composers.count, page: .composers()),
             "favourites": Link(id: "favourites", title: L("Favourites"), count: favouriteCount, page: .favourites()),

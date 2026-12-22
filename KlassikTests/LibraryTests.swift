@@ -71,6 +71,19 @@ struct LibraryTests {
         #expect(ClassicalFilter().classical(songs).map(\.id) == ["c1", "c2", "c3"])
     }
 
+    @Test func nonClassicalSinglesNeedAnAlbumThatPassesTheRules() {
+        let songs = [
+            Self.song("single", album: "Singles", genre: "Pop"),
+            Self.song("a", album: "Recital", genre: "Classical"),
+            Self.song("b", album: "Recital", genre: "Classical"),
+            Self.song("encore", album: "Recital", genre: "Pop"),
+        ]
+        let filter = ClassicalFilter()
+        #expect(filter.classical(songs).map(\.id) == ["a", "b", "encore"])
+        let pop = ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: "Pop"))])
+        #expect(pop.classical(songs).map(\.id) == ["single"])
+    }
+
     /// The tags of the fixture concerto as Navidrome 0.64.2 returns them.
     @Test func decodesOpenSubsonicClassicalFields() throws {
         let json = #"""

@@ -24,6 +24,14 @@
           back: { label: "Settings", href: href("settings.html", { tab: "library", back: "Library" }) },
           grouped: true,
         });
+        K.states([
+          {
+            label: "Server",
+            param: "state",
+            options: { "": "Signed in", offline: "Not answering", signedout: "Signed out" },
+          },
+          { label: "Sign-out confirmation", param: "confirm", on: "signout" },
+        ]);
         const { group, value, button, toggle } = form;
         const signedOut = state === "signedout";
         const offline = state === "offline";

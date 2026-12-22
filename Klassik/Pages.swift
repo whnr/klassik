@@ -63,8 +63,12 @@ extension Library {
 
 extension Page {
     init(playing item: QueueItem) {
-        if let key = item.recording.albumKey {
-            self = .album(key)
+        let songs = item.recording.songs
+        // A track without a composer has an album page only, also when the item holds part of the album.
+        if let first = songs.first,
+            item.recording.isAlbum || songs.contains(where: { $0.composerName == Song.unknownComposer })
+        {
+            self = .album(first.albumKey)
         } else {
             self = .recording(work: item.work.id, recording: item.recording.id)
         }

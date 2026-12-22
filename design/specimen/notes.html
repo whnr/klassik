@@ -39,6 +39,10 @@
           title: "Listening notes",
           back: { label: "Library", href: href("index.html") },
         });
+        K.states([
+          { label: "Undo toast", param: "state", on: "toast" },
+          { label: "Language", param: "lang", options: { "": "English", de: "Deutsch" } },
+        ]);
         // The movement plays at 2:24; the notes belong to it.
         const NOW = 144;
         const sample = () =>

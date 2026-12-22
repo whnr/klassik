@@ -62,35 +62,14 @@
   field-sizing: content;
   overflow-wrap: anywhere;
 }
-/* A swipe reveals Delete beside the note. The ground of the row stays, so the tint does not step. */
-.note-swipe {
-  --swipe: 80px;
+/* Delete of the shared swipe mock reaches the edge of the row and covers half the gap to each neighbour. */
+.note-row.swipe-row {
   position: relative;
+  --swipe-bleed-right: var(--space-l);
 }
-.note-swipe .note {
-  position: relative;
-}
-.note-swipe .delete-action {
-  display: none;
-  position: absolute;
-  top: calc(var(--space-s) / -2);
-  bottom: calc(var(--space-s) / -2);
-  right: calc(-1 * var(--space-l));
-  width: var(--swipe);
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-xxs);
-  flex-direction: column;
-  background: currentColor;
-}
-.note-swipe .delete-action > * {
-  color: #fff;
-}
-.note-swipe.swiped .delete-action {
-  display: flex;
-}
-.note-swipe.swiped .note {
-  transform: translateX(calc(-1 * var(--swipe)));
+.note-row > .swipe-actions {
+  top: calc(var(--space-inGroup) / -2);
+  bottom: calc(var(--space-inGroup) / -2);
 }
 /* Start and End share one row with Cancel and Save, for both creating and editing. */
 .note-actions {

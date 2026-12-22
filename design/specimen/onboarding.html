@@ -105,6 +105,16 @@
           setTimeout(() => t.remove(), 1600);
         };
 
+        // A state belongs to one step, so a new step starts without it.
+        K.states([
+          {
+            label: "Step",
+            param: "step",
+            options: { "": "Welcome", connect: "Connect", filter: "Classical Filter", composer: "First composer" },
+            also: () => ({ state: null, server: null }),
+          },
+        ]);
+
         if (step === "welcome") {
           const { scroll } = K.page({ title: "Welcome", tabs: false, grouped: true });
           const guide = el(
@@ -214,17 +224,7 @@
             ),
             form.group(null, [signIn], status),
           );
-          document.querySelector(".specimen-bar")?.append(
-            el(
-              "button",
-              {
-                onclick: () => {
-                  location.href = to("connect", { state: failed ? null : "failed" });
-                },
-              },
-              failed ? "Sign-in works" : "Sign-in fails",
-            ),
-          );
+          K.states([{ label: "Sign-in fails", param: "state", on: "failed" }]);
         }
 
         if (step === "filter") {
@@ -233,6 +233,7 @@
         }
 
         if (step === "composer") {
+          K.states([{ label: "Sample server", param: "server", on: "sample" }]);
           await Library.load();
           const { scroll } = K.page({ title: "First Composer", tabs: false, grouped: true });
           scroll.append(
@@ -256,20 +257,6 @@
             ),
           );
         }
-
-        // Specimen only: the steps, for review.
-        document.querySelector(".specimen-bar")?.prepend(
-          ...["welcome", "connect", "filter", "composer"].map((s) =>
-            el(
-              "button",
-              {
-                "aria-pressed": String(s === step),
-                onclick: () => go(s),
-              },
-              s[0].toUpperCase() + s.slice(1),
-            ),
-          ),
-        );
       });
     </script>
   </body>

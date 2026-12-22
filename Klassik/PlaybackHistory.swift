@@ -71,7 +71,8 @@ final class PlaybackHistory {
         }
     }
 
-    func restore() async throws -> Restored? {
+    /// `album` finds a whole album of the library. Without it, a queue item cannot prove that it holds the album.
+    func restore(album: @MainActor (String) -> WorkIndex.Album? = { _ in nil }) async throws -> Restored? {
         guard let saved = try await server.getPlayQueue(), let songs = saved.entry, !songs.isEmpty,
             let current = saved.current, let index = songs.firstIndex(where: { $0.id == current })
         else { return nil }
@@ -79,9 +80,14 @@ final class PlaybackHistory {
             .flatMap { try? JSONDecoder().decode([QueueItem].self, from: $0) }
         var items: [QueueItem]
         if let local, local.flatMap(\.recording.songs).map(\.id) == songs.map(\.id) {
-            items = local
+            items = local.map { item in
+                guard !item.recording.isAlbum,
+                    item.recording.songs.contains(where: { $0.composerName == Song.unknownComposer })
+                else { return item }
+                return Self.uncreditedItem(item.recording.songs, id: item.id, album: album) ?? item
+            }
         } else {
-            items = Self.group(songs)
+            items = Self.group(songs, album: album)
         }
         var movement = index
         while let first = items.first, movement >= first.recording.songs.count {
@@ -95,7 +101,7 @@ final class PlaybackHistory {
     }
 
     /// Another client can save a flat queue. Adjacent movements of one work and album form one item.
-    private static func group(_ songs: [Song]) -> [QueueItem] {
+    private static func group(_ songs: [Song], album: @MainActor (String) -> WorkIndex.Album?) -> [QueueItem] {
         var groups: [[Song]] = []
         for song in songs {
             if let last = groups.last?.last, last.albumKey == song.albumKey,
@@ -107,6 +113,9 @@ final class PlaybackHistory {
             }
         }
         return groups.compactMap { songs in
+            if songs.allSatisfy({ $0.composerName == Song.unknownComposer }) {
+                return Self.uncreditedItem(songs, album: album)
+            }
             guard var work = WorkIndex(songs: songs).composers.first?.works.first,
                 var recording = work.recordings.first
             else { return nil }
@@ -114,6 +123,30 @@ final class PlaybackHistory {
             work.recordings = [recording]
             return QueueItem(work: work, recording: recording)
         }
+    }
+
+    /// The whole album, or the recording that some tracks without a composer form. A part must not carry the album's
+    /// ID: the album page matches its rows to the playing item and its download by that ID.
+    private static func uncreditedItem(
+        _ songs: [Song], id: UUID = UUID(), album: @MainActor (String) -> WorkIndex.Album?
+    ) -> QueueItem? {
+        var work: WorkIndex.Work
+        var recording: WorkIndex.Recording
+        if let whole = songs.first.flatMap({ album($0.albumKey) }),
+            Set(whole.tracks.map(\.id)).isSubset(of: songs.map(\.id))
+        {
+            (work, recording) = (whole.work, whole.recording)
+        } else {
+            let works = WorkIndex(songs: songs).albumOnlyWorks
+            guard songs.allSatisfy({ $0.composerName == Song.unknownComposer }), works.count == 1,
+                let part = works[0].recordings.first
+            else { return nil }
+            (work, recording) = (works[0], part)
+        }
+        // A saved queue owns its order and repeated tracks, even when the library order differs.
+        recording.songs = songs
+        work.recordings = [recording]
+        return QueueItem(id: id, work: work, recording: recording)
     }
 
     /// A seek resets the position sample but keeps the time already heard in this movement.

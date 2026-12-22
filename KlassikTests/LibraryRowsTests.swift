@@ -222,8 +222,8 @@ struct LibraryRowsTests {
     }
 
     /// A build before role terms reads version 1 only: it drops a row with a role term there, and keeps a whole
-    /// setup of version 2.
-    @Test func onlyASetupWithARoleTermTakesVersion2() throws {
+    /// setup of version 2. A build before the switch terms does the same with version 3.
+    @Test func aSetupTakesTheLowestVersionThatHoldsItsTerms() throws {
         func version(_ kinds: [RecentSearch.Term.Kind]) throws -> Int? {
             var row = LibraryRowSetup(kind: .albums)
             row.conditions = [kinds.map { RecentSearch.Term(kind: $0, name: "Name") }]
@@ -232,7 +232,21 @@ struct LibraryRowsTests {
         }
         #expect(try version([.genre, .composer, .conductor, .performer, .iphone]) == 1)
         #expect(try version([.genre, .role]) == 2)
-        #expect(LibrarySetup.version == 2)
+        #expect(try version([.genre, .favourite]) == 3)
+        #expect(try version([.role, .unheard]) == 3)
+        #expect(LibrarySetup.version == 3)
+    }
+
+    @Test func switchTermsSurviveARestart() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suite = try defaults()
+        let rows = open(suite).rows
+        let id = rows.rows[1].id
+        let conditions = [Search.Condition(terms: [.favourites, .onThisIPhone]), .init(terms: [.neverHeard])]
+        rows.update(id) { $0.conditions = RecentSearch.terms(of: conditions) }
+        let restored = open(suite)
+        #expect(restored.file.data.library?.version == 3)
+        #expect(restored.rows.rows.first { $0.id == id }?.searchConditions == conditions)
     }
 
     @Test func aRoleFilterSurvivesARestartAndItsRemovalReturnsToVersion1() throws {
@@ -300,7 +314,7 @@ struct LibraryRowsTests {
 
     /// A device file of a newer build: a setup with an unknown row kind, an unknown field and a changed shape.
     private let newerFile = """
-        {"favouriteWorks":["w"],"library":{"version":3,"rows":{"order":[{"id":"a","kind":"playlists","tags":[1,2.5,null,true]}]},"extra":"x"}}
+        {"favouriteWorks":["w"],"library":{"version":4,"rows":{"order":[{"id":"a","kind":"playlists","tags":[1,2.5,null,true]}]},"extra":"x"}}
         """
 
     /// The `library` value of a device file, as bytes with sorted keys.

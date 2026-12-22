@@ -266,7 +266,7 @@ enum Layout {
     static let filterLocalRuleHeight: CGFloat = 18
     /// css: filters.css .seg .seg-rule | margin-left
     static let filterLocalRuleMargin = Space.xs.points
-    /// css: filters.css .seg button.iphone | gap
+    /// css: filters.css .seg button.toggle-term | gap
     static let filterLocalGap: CGFloat = 4
     /// The fade at the trailing edge of a strip that scrolls on.
     /// css: filters.css .scope-strip::after | width

@@ -6,7 +6,7 @@
 // and scope() returns the set of recordings that the page may reach, or null for every recording.
 // The Classical Filter page brings its own terms through the same parts: terms (an index of items and terms),
 // kinds, has(item, term), name(term), typed(text) for the terms that typed text offers first, notes for the counts
-// in the paragraph, and iphone: false, because On this iPhone is no classical term.
+// in the paragraph, and no switches, because On this iPhone is no classical term.
 window.Filters = (() => {
   const { el, ICON } = K;
   const KINDS = {
@@ -19,6 +19,14 @@ window.Filters = (() => {
   const ONE = { genre: "Genre", composer: "Composer", conductor: "Conductor", performer: "Performer", role: "Role" };
   // ADR 0061: On this iPhone is one term with no kind word and no picker list. A button after the scopes adds it.
   const IPHONE = "iphone:On this iPhone";
+  // Favourites and Never heard ask about the line itself (a composer, an album), not about one of its recordings.
+  // They join On this iPhone after the scopes where each line is one item of one kind: a list page and a Library row.
+  // A page passes them in `switches` and tests them with itemHit.
+  const FAV = "fav:Favourites";
+  const UNHEARD = "unheard:Never heard";
+  const ITEM_SWITCHES = [FAV, UNHEARD];
+  // The switch terms inside a sentence or a subtitle.
+  const SAY = { [FAV]: "favourites", [UNHEARD]: "never heard" };
   // ---------- Matching: diacritics fold away; "Op. 67" meets "op67", "K. 626" meets "KV 626". ----------
   const fold = (s) =>
     (s || "")
@@ -135,13 +143,27 @@ window.Filters = (() => {
         )
       );
     });
+  // A line of a page passes when its own favourite and heard state meet the switch terms, and one of its recordings
+  // meets the other terms: recHit(conds) tests those. A condition holds when any one of its terms holds.
+  function itemHit(item, list, recHit) {
+    const rest = [];
+    for (const c of list) {
+      const own = c.filter((t) => ITEM_SWITCHES.includes(t));
+      if (own.some((t) => (t === FAV ? item.fav : !item.heard))) continue;
+      const terms = c.filter((t) => !ITEM_SWITCHES.includes(t));
+      if (!terms.length) return false;
+      rest.push(terms);
+    }
+    return recHit(rest);
+  }
+  const word = (t) => SAY[t] ?? label(t);
   // The conditions read as they work: terms of one condition joined with "or", conditions with "and".
   const line = (list) =>
     list
-      .map((c) => c.map((t) => (ONE[kindOf(t)] ? `${ONE[kindOf(t)]} ${label(t)}` : label(t))).join(" or "))
+      .map((c) => c.map((t) => (ONE[kindOf(t)] ? `${ONE[kindOf(t)]} ${label(t)}` : word(t))).join(" or "))
       .join(" and ");
   // The same without the kind words, for a subtitle.
-  const short = (list) => list.map((c) => c.map(label).join(" or ")).join(" and ");
+  const short = (list) => list.map((c) => c.map(word).join(" or ")).join(" and ");
 
   function make({
     conds = [],
@@ -157,8 +179,8 @@ window.Filters = (() => {
     name = label,
     typed = () => [],
     notes = null,
-    iphone: withIPhone = true,
     narrow: narrowQ = "",
+    switches = [IPHONE],
   }) {
     const { recs, allTerms } = terms || index();
     const meets = (x, list) => list.every((c) => c.some((t) => has(x, t)));
@@ -245,7 +267,8 @@ window.Filters = (() => {
         .filter(({ t, at }) => {
           if (at >= 0 || into == null) return true;
           const f = scope();
-          const others = fx.conds.filter((_, i) => i !== into);
+          // The recording index holds no item switch, so a condition with one does not narrow this test.
+          const others = fx.conds.filter((c, i) => i !== into && !c.some((x) => ITEM_SWITCHES.includes(x)));
           return recs.some((x) => (!f || f.has(x.r)) && meets(x, others) && has(x, t));
         })
         .map(({ t, at }) => ({
@@ -330,27 +353,31 @@ window.Filters = (() => {
           text(kinds[k]),
         ),
       );
-      // The On this iPhone button closes the strip. It adds the term as a chip, which joins the marked condition
+      // The switches close the strip. A switch adds its term as a chip, which joins the marked condition
       // with "or", else starts one with "and". While the term is in use the button shows a check; a tap removes it.
-      const at = () => fx.conds.findIndex((c) => c.includes(IPHONE));
-      const iphone = el(
-        "button",
-        {
-          class: "iphone t-footnote",
-          "aria-pressed": String(at() >= 0),
-          onclick: () => {
-            if (at() >= 0) return removeTerm(at(), IPHONE);
-            if (fx.marked != null) fx.conds[fx.marked].push(IPHONE);
-            else fx.conds.push([IPHONE]);
-            onChange();
+      const at = (t) => fx.conds.findIndex((c) => c.includes(t));
+      const toggles = switches.map((t) =>
+        el(
+          "button",
+          {
+            class: "toggle-term t-footnote",
+            "aria-pressed": String(at(t) >= 0),
+            onclick: () => {
+              if (at(t) >= 0) return removeTerm(at(t), t);
+              if (fx.marked != null) fx.conds[fx.marked].push(t);
+              else fx.conds.push([t]);
+              onChange();
+            },
           },
-        },
-        el("span", { class: "check-mark", "aria-hidden": "true", html: ICON.check }),
-        text("On this iPhone"),
+          el("span", { class: "check-mark", "aria-hidden": "true", html: ICON.check }),
+          text(label(t)),
+        ),
       );
-      fx.iphone = () => iphone.setAttribute("aria-pressed", String(at() >= 0));
-      if (withIPhone) seg.append(...buttons, el("span", { class: "seg-rule", "aria-hidden": "true" }), iphone);
-      else seg.append(...buttons);
+      fx.switches = () => {
+        for (const [i, b] of toggles.entries()) b.setAttribute("aria-pressed", String(at(switches[i]) >= 0));
+      };
+      seg.append(...buttons);
+      if (toggles.length) seg.append(el("span", { class: "seg-rule", "aria-hidden": "true" }), ...toggles);
       const strip = el("div", { class: "scope-strip" }, seg);
       const edge = () => strip.classList.toggle("at-end", seg.scrollLeft + seg.clientWidth >= seg.scrollWidth - 1);
       seg.addEventListener("scroll", edge, { passive: true });
@@ -408,7 +435,7 @@ window.Filters = (() => {
       const next = condParagraph();
       fx.condsBox.replaceWith(next);
       fx.condsBox = next;
-      fx.iphone?.();
+      fx.switches?.();
       fx.redraw();
     };
     return fx;
@@ -418,6 +445,11 @@ window.Filters = (() => {
     KINDS,
     ONE,
     IPHONE,
+    FAV,
+    UNHEARD,
+    ITEM_SWITCHES,
+    SAY,
+    itemHit,
     fold,
     words,
     queryTokens,

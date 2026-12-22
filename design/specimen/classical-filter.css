@@ -25,7 +25,7 @@
 /* The picker sticks under the navigation bar while the term list scrolls. */
 .cf-stick {
   position: sticky;
-  top: calc(max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px) + var(--size-hitTarget));
+  top: calc(var(--chrome-top) + var(--size-hitTarget));
   z-index: 2;
   padding: var(--space-xs) 0 var(--space-xxs);
   background: var(--color-background-grouped);

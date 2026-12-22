@@ -32,7 +32,7 @@ extension Search {
     /// A role term names a performer's subRole as tagged, or one of the main roles by its key: the Roles page hands
     /// on "conductor", "lyricist" and "arranger", which the app words.
     struct Term: Hashable, Sendable {
-        /// The fixed availability term has no picker scope.
+        /// A switch term, such as On this iPhone, has no picker scope.
         var scope: Scope?
         var name: String
 
@@ -41,6 +41,8 @@ extension Search {
         /// The name as a chip and a sentence show it.
         var label: String {
             if self == .onThisIPhone { return L("On this iPhone") }
+            if self == .favourites { return L("Favourites") }
+            if self == .neverHeard { return L("Never heard") }
             guard scope == .roles, RoleTags.mainRoles.contains(name) else { return name }
             let word = Roles.displayLabel(name)
             return word.prefix(1).uppercased(with: Localization.shared.locale) + word.dropFirst()
@@ -89,15 +91,20 @@ extension Search {
         fileprivate var positions: [[Int]] = []
         /// The performer of each row that stands for one: a role condition asks what that person did.
         fileprivate var people: [Int: String] = [:]
+        /// The state of each row, or empty for a page without item terms.
+        fileprivate var states: [ItemState] = []
 
         init() {}
 
-        fileprivate init(rows: [[Int]], people: [Int: String] = [:], every: Bool = false) {
+        fileprivate init(
+            rows: [[Int]], people: [Int: String] = [:], states: [ItemState] = [], every: Bool = false
+        ) {
             for (row, positions) in rows.enumerated() {
                 for position in positions { rowsOf[position, default: []].append(row) }
             }
             positions = rows
             self.people = people
+            self.states = states
             if !every { members = Set(rowsOf.keys) }
         }
 
@@ -282,9 +289,12 @@ struct SearchFilters: Sendable {
     }
 
     /// The rows of a page that lists its own items, each by the IDs of its recordings. They bound the terms of the
-    /// sheet and its counts. `people` names the performer of each row that stands for one.
-    func pool(rows: [[String]], people: [Int: String] = [:]) -> Search.Pool {
-        Search.Pool(rows: rows.map { $0.compactMap { recordingPositions[$0] } }, people: people)
+    /// sheet and its counts. `people` names the performer of each row that stands for one. `states` gives the state of
+    /// each row; the counts of Favourites and Never heard need it.
+    func pool(
+        rows: [[String]], people: [Int: String] = [:], states: [Search.ItemState] = []
+    ) -> Search.Pool {
+        Search.Pool(rows: rows.map { $0.compactMap { recordingPositions[$0] } }, people: people, states: states)
     }
 
     /// Whether the conditions pass one of the person's recordings, for the person as a performer: a role term asks
@@ -313,14 +323,68 @@ struct SearchFilters: Sendable {
 
     /// The rows of the pool that the conditions leave.
     func count(_ conditions: [Search.Condition], in pool: Search.Pool) -> Int {
-        rows(of: remaining(conditions, in: pool), in: pool, passing: conditions).count
+        slices(of: conditions, joining: nil, in: pool).reduce(0) { $0 + $1.count }
+    }
+
+    /// The rows of one state with the conditions that are left for their recordings. Conditions without an item term
+    /// give one slice for all rows.
+    private struct Slice {
+        /// Nil holds the rows of every state.
+        var state: Search.ItemState?
+        var conditions: [Search.Condition]
+        /// The open condition, or nil when the state already meets it and a term joined with "or" changes nothing.
+        var open: Int?
+        /// The recordings that pass, and those that pass without the open condition.
+        var remain: Set<Int>
+        var others: Set<Int>
+        /// The rows that pass.
+        var count = 0
+    }
+
+    private func slices(of conditions: [Search.Condition], joining: Int?, in pool: Search.Pool) -> [Slice] {
+        let states: [Search.ItemState?] =
+            conditions.askItem && !pool.states.isEmpty ? Set(pool.states).map { $0 } : [nil]
+        return states.map { state in
+            let rest: [(position: Int, condition: Search.Condition)] =
+                state.map { conditions.remaining(for: $0) }
+                ?? conditions.enumerated().map { (position: $0.offset, condition: $0.element) }
+            let own = rest.map(\.condition)
+            let open = joining.flatMap { joining in rest.firstIndex { $0.position == joining } }
+            var slice = Slice(
+                state: state, conditions: own, open: open, remain: remaining(own, in: pool), others: [])
+            if let open {
+                slice.others = remaining(own.enumerated().filter { $0.offset != open }.map(\.element), in: pool)
+            }
+            slice.count = rows(of: slice.remain, in: pool, passing: own, state: state).count
+            return slice
+        }
+    }
+
+    /// The rows of a slice after a tap on a term that joins the open condition, or that starts a condition.
+    private func count(of slice: Slice, adding term: Search.Term, at posted: [Int], joining: Bool, in pool: Search.Pool)
+        -> Int
+    {
+        guard joining else {
+            let kept = Set(posted.filter { slice.remain.contains($0) })
+            let narrowed = slice.conditions + [Search.Condition(terms: [term])]
+            return rows(of: kept, in: pool, passing: narrowed, state: slice.state).count
+        }
+        guard let open = slice.open else { return slice.count }
+        let condition = slice.conditions[open]
+        let added = posted.filter { slice.others.contains($0) && !passes($0, condition) }
+        var widened = slice.conditions
+        widened[open].terms.append(term)
+        return rows(of: slice.remain.union(added), in: pool, passing: widened, state: slice.state).count
     }
 
     /// The rows of the recordings. With a role condition a performer row stays only when the person holds the role
-    /// on a recording that passes.
-    private func rows(of positions: Set<Int>, in pool: Search.Pool, passing conditions: [Search.Condition]) -> Set<Int>
-    {
-        let rows = pool.rows(of: positions)
+    /// on a recording that passes. `state` keeps the rows of that state only.
+    private func rows(
+        of positions: Set<Int>, in pool: Search.Pool, passing conditions: [Search.Condition],
+        state: Search.ItemState? = nil
+    ) -> Set<Int> {
+        var rows = pool.rows(of: positions)
+        if let state { rows = rows.filter { pool.states[$0] == state } }
         guard !pool.people.isEmpty, conditions.contains(where: { $0.terms.contains { $0.scope == .roles } }) else {
             return rows
         }
@@ -340,11 +404,13 @@ struct SearchFilters: Sendable {
         pool: Search.Pool
     ) -> [Search.Choice] {
         let joining = joining.flatMap { conditions.indices.contains($0) ? $0 : nil }
-        let remain = remaining(conditions, in: pool)
-        let rows = self.rows(of: remain, in: pool, passing: conditions)
-        // In "or": the recordings that pass every other condition, and the open condition alone.
-        let others = joining.map { open in
-            remaining(conditions.enumerated().filter { $0.offset != open }.map(\.element), in: pool)
+        let slices = self.slices(of: conditions, joining: joining, in: pool)
+        let left = slices.reduce(0) { $0 + $1.count }
+        // In "or" a term needs a recording that passes every other condition. As in filters.js, a condition with an
+        // item term does not narrow this test.
+        let available = joining.map { open in
+            remaining(
+                conditions.enumerated().filter { $0.offset != open && ![$0.element].askItem }.map(\.element), in: pool)
         }
         let used = Set(conditions.flatMap(\.terms))
         let tokens = Search.words(of: narrowing, unique: false)
@@ -353,25 +419,17 @@ struct SearchFilters: Sendable {
             if !tokens.isEmpty, !Search.matches(tokens, Search.words(of: term.name)) { continue }
             // A term in use shows a check wherever it is used, and a tap on it removes it.
             if used.contains(term) {
-                choices.append(Search.Choice(term: term, effect: .check, count: rows.count))
+                choices.append(Search.Choice(term: term, effect: .check, count: left))
                 continue
             }
             let posted = postings(of: term)
-            let choice: Search.Choice
-            if let open = joining, let others {
-                let condition = conditions[open]
-                // Existing matches must not make an unrelated term available for "or".
-                guard posted.contains(where: { others.contains($0) }) else { continue }
-                let added = posted.filter { others.contains($0) && !passes($0, condition) }
-                var widened = conditions
-                widened[open].terms.append(term)
-                let count = self.rows(of: remain.union(added), in: pool, passing: widened).count
-                choice = Search.Choice(term: term, effect: .or, count: count)
-            } else {
-                let kept = Set(posted.filter { remain.contains($0) })
-                let count = self.rows(of: kept, in: pool, passing: conditions + [Search.Condition(terms: [term])]).count
-                choice = Search.Choice(term: term, effect: conditions.isEmpty ? .start : .and, count: count)
+            // Existing matches must not make an unrelated term available for "or".
+            if let available, !posted.contains(where: { available.contains($0) }) { continue }
+            let count = slices.reduce(0) {
+                $0 + self.count(of: $1, adding: term, at: posted, joining: joining != nil, in: pool)
             }
+            let effect: Search.Choice.Effect = joining != nil ? .or : conditions.isEmpty ? .start : .and
+            let choice = Search.Choice(term: term, effect: effect, count: count)
             if choice.count > 0 || choice.effect == .check { choices.append(choice) }
         }
         return choices.sorted { lhs, rhs in

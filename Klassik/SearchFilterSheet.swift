@@ -19,6 +19,8 @@ struct FilterSheet: View {
     var editsLibrary = false
     /// What the count names; a list page counts its own items.
     var noun = "result"
+    /// Search mixes kinds of items, so it keeps On this iPhone only.
+    var switches: [Search.Term] = [.onThisIPhone]
     @State private var scope: Search.Scope = .composers
     @State private var narrowing = ""
     @FocusState private var narrowFocused: Bool
@@ -58,7 +60,7 @@ struct FilterSheet: View {
                 VStack(spacing: 0) {
                     PageTabs(
                         tabs: Search.Scope.allCases, title: \.title, selection: $scope, style: .kinds,
-                        trailing: AnyView(localButton)
+                        trailing: AnyView(switchButtons)
                     )
                     .accessibilityIdentifier("filter-scopes")
                     .padding(.bottom, Layout.filterKindsBottom)
@@ -75,36 +77,42 @@ struct FilterSheet: View {
         .presentationBackgroundInteraction(editsLibrary ? .enabled : .disabled)
     }
 
-    private var localButton: some View {
-        let selected = conditions.contains { $0.terms.contains(.onThisIPhone) }
-        return HStack(spacing: 0) {
+    /// The switches close the strip after a hairline, because they are not scopes.
+    private var switchButtons: some View {
+        HStack(spacing: 0) {
             Divider()
                 .frame(height: Layout.filterLocalRuleHeight)
                 .padding(.horizontal, Layout.filterLocalRuleMargin)
                 .accessibilityHidden(true)
-            Button {
-                if let at = conditions.firstIndex(where: { $0.terms.contains(.onThisIPhone) }) {
-                    remove(.onThisIPhone, from: at)
-                } else if let joining, conditions.indices.contains(joining) {
-                    conditions[joining].terms.append(.onThisIPhone)
-                } else {
-                    conditions.append(.init(terms: [.onThisIPhone]))
-                }
-            } label: {
-                HStack(spacing: Layout.filterLocalGap) {
-                    if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
-                    Text("On this iPhone")
-                }
-                .typeStyle(Layout.filterKindsLabel)
-                .fontWeight(selected ? .semibold : nil)
-                .foregroundStyle(Palette.tint)
-                .padding(.horizontal, Layout.filterKindsInset)
-                .frame(minHeight: Layout.filterKindsHeight)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .accessibilityIdentifier("filter-iphone")
+            ForEach(switches, id: \.self) { switchButton($0) }
         }
+    }
+
+    private func switchButton(_ term: Search.Term) -> some View {
+        let selected = conditions.contains { $0.terms.contains(term) }
+        return Button {
+            if let at = conditions.firstIndex(where: { $0.terms.contains(term) }) {
+                remove(term, from: at)
+            } else if let joining, conditions.indices.contains(joining) {
+                conditions[joining].terms.append(term)
+            } else {
+                conditions.append(.init(terms: [term]))
+            }
+        } label: {
+            HStack(spacing: Layout.filterLocalGap) {
+                if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                Text(verbatim: term.label)
+            }
+            .typeStyle(Layout.filterKindsLabel)
+            .fontWeight(selected ? .semibold : nil)
+            .foregroundStyle(Palette.tint)
+            .padding(.horizontal, Layout.filterKindsInset)
+            .frame(minHeight: Layout.filterKindsHeight)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(
+            term == .favourites ? "filter-favourites" : term == .neverHeard ? "filter-unheard" : "filter-iphone")
     }
 
     private var count: String {

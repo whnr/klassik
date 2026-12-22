@@ -463,6 +463,7 @@ private struct LibraryRowFilterSheet: View {
             results: LibraryPage.matchingCount(
                 row, index: model.library.index, favourites: favourites, filters: model.library.searchFilters,
                 onThisIPhone: model.onThisIPhone),
-            done: {}, title: "Filter", back: { editor.back() }, editsLibrary: true)
+            done: {}, title: "Filter", back: { editor.back() }, editsLibrary: true,
+            switches: row.filterSwitches)
     }
 }

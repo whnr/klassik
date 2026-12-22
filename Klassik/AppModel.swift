@@ -180,7 +180,10 @@ final class AppModel {
             // Playback fetches its cover in Low Data Mode too (ADR 0059).
             if playing { albumCovers.request(song, playback: true) }
         }
-        library.classicalChanged = { [weak self] in self?.planCovers() }
+        library.classicalChanged = { [weak self] in
+            self?.moveNotes()
+            self?.planCovers()
+        }
         let covers = albumCovers
         playback.coverImage = { song in await covers.playbackImage(for: song) }
         playback.coverKey = { song in covers.candidates(for: song).first }
@@ -572,6 +575,13 @@ final class AppModel {
         library.reloadFilter()
         let fallback = TextFallback(stored: defaults.string(forKey: Localization.fallbackKey))
         if fallback != Localization.shared.fallbackSetting { Localization.shared.select(fallback: fallback) }
+    }
+
+    /// Runs on every new index, before a page can show or save a note on it.
+    private func moveNotes() {
+        var changed = listener.file.data
+        changed.moveNotes(in: library.index)
+        try? listener.file.save(changed)
     }
 
     /// Notes of a file whose recording a sync brought to this server leave the unplaced list.

@@ -38,6 +38,37 @@ struct NotePlace: Hashable, Sendable {
     }
 }
 
+extension DeviceStore.Data {
+    /// Moves the notes of `workIDNotes` to the recording and the movement that hold their track now. Notes of a
+    /// recording that the index does not hold wait. A note without a track keeps its place, so no note is lost.
+    mutating func moveNotes(in index: WorkIndex) {
+        guard !workIDNotes.isEmpty else { return }
+        var tracks: [String: [Song]] = [:]
+        var places: [String: NotePlace] = [:]
+        for recording in (index.composers.flatMap(\.works) + index.albumOnlyWorks).flatMap(\.recordings) {
+            for (movement, song) in recording.songs.enumerated() {
+                guard let id = song.works?.first?.musicBrainzId else { continue }
+                let key = "mbid:\(id)|\(song.albumKey)"
+                guard workIDNotes.contains(key) else { continue }
+                tracks[key, default: []].append(song)
+                places[song.id] = NotePlace(recording: recording.id, movement: movement)
+            }
+        }
+        for (key, tracks) in tracks {
+            workIDNotes.remove(key)
+            let movements = WorkIndex.movements(tracks)
+            for var note in notes.removeValue(forKey: key) ?? [] {
+                var recording = key
+                if movements.indices.contains(note.movement), let place = places[movements[note.movement].id] {
+                    recording = place.recording
+                    note.movement = place.movement
+                }
+                notes[recording, default: []].append(note)
+            }
+        }
+    }
+}
+
 /// A note while the listener writes it in the playing row. It starts at the playing time; "End here"
 /// gives it an end. A draft of an existing note starts from that note; "Start here" and "End here" then
 /// move its times the same way, and Save replaces the note.

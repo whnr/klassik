@@ -6131,7 +6131,7 @@
         }
       }
     },
-    "%lld notes wait until their recording is on this server.": {
+    "%lld notes wait until their track is on this server.": {
       "localizations": {
         "de": {
           "variations": {
@@ -6139,13 +6139,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Notiz wartet, bis ihre Aufnahme auf diesem Server ist."
+                  "value": "%lld Notiz wartet, bis ihr Titel auf diesem Server ist."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Notizen warten, bis ihre Aufnahme auf diesem Server ist."
+                  "value": "%lld Notizen warten, bis ihr Titel auf diesem Server ist."
                 }
               }
             }
@@ -6157,13 +6157,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld note waits until its recording is on this server."
+                  "value": "%lld note waits until its track is on this server."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld notes wait until their recording is on this server."
+                  "value": "%lld notes wait until their track is on this server."
                 }
               }
             }

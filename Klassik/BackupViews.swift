@@ -142,7 +142,7 @@ extension Backup.Report {
         if updated > 0 { lines.append(L("%lld notes updated.", count: updated)) }
         if skipped > 0 { lines.append(L("%lld notes were already here.", count: skipped)) }
         if unplaced > 0 {
-            lines.append(L("%lld notes wait until their recording is on this server.", count: unplaced))
+            lines.append(L("%lld notes wait until their track is on this server.", count: unplaced))
         }
         if dropped > 0 {
             lines.append(L("%lld notes were left out: their movement is not on the recording.", count: dropped))

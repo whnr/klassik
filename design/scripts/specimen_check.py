@@ -1734,8 +1734,29 @@ def check_chronology_favourites(context, base, failures):
 
 
 def check_onboarding(context, base, failures):
-    """Each step of onboarding opens the next one up to the composer page. The filter counts live, keeps Continue off at
-    zero albums, offers contains first for typed text and names the loss of has a work."""
+    """Each step of onboarding opens the next one up to the open player. The filter counts live, keeps Continue off at
+    zero albums and without a condition, offers contains first for typed text and names the loss of has a work."""
+
+    def playing_chrome(where):
+        page.wait_for_timeout(600)
+        for part in (".timeline .seg", ".edge-pill .pp"):
+            if not page.locator(part).count():
+                failures.append(f"onboarding {where}: no {part} after playback starts")
+
+    def open_player(where, button):
+        if not button.count():
+            return
+        button.tap()
+        page.wait_for_selector(".player-overlay iframe")
+        page.wait_for_timeout(600)
+        pause = page.locator(".edge-pill .pp")
+        if not page.locator(".timeline .seg").count() or not pause.count():
+            failures.append(f"onboarding {where}: the open player has no timeline or no pill")
+            return
+        pause.tap()
+        if pause.get_attribute("aria-label") != "Play":
+            failures.append(f"onboarding {where}: the pill does not pause the open player")
+
     page = context.new_page()
     page.goto(f"{base}onboarding.html", wait_until="load")
     page.wait_for_selector(".capsule.filled")
@@ -1768,6 +1789,23 @@ def check_onboarding(context, base, failures):
         failures.append("onboarding composer: Go to Library is missing")
     cards.first.tap()
     page.wait_for_url("**person.html**", timeout=10000)
+    page.locator("a[href*='work.html']").first.tap()
+    page.wait_for_url("**work.html**", timeout=10000)
+    recording = page.locator("a.row[href*='recording=']").first
+    recording.wait_for()
+    recording_url = recording.evaluate("a => a.href")
+    if page.locator(".timeline, .edge-pill").count():
+        failures.append("onboarding work: the timeline or the pill shows before anything plays")
+    page.get_by_role("button", name="Play top recording").tap()
+    playing_chrome("work")
+    open_player("work", page.locator(".edge-pill .cover-link"))
+    page.close()
+    # A new page has its own session, so nothing plays when the recording page opens.
+    page = context.new_page()
+    page.goto(recording_url, wait_until="load")
+    page.get_by_role("button", name="Play", exact=True).tap()
+    playing_chrome("recording")
+    open_player("recording", page.get_by_role("button", name="Show the player"))
     page.goto(f"{base}onboarding.html?step=connect&state=failed", wait_until="load")
     page.wait_for_selector("input[type=password]")
     if "Sign-in failed" not in page.locator(".scroll").inner_text() or not page.locator("input").first.input_value():
@@ -1776,6 +1814,18 @@ def check_onboarding(context, base, failures):
     page.wait_for_selector(".nav .cf-next")
     if not page.locator(".nav .cf-next").is_disabled():
         failures.append("onboarding filter: Continue is on at zero albums")
+    if "Remove a condition" not in page.locator(".cf-zero").inner_text():
+        failures.append("onboarding filter: zero albums do not say to remove a condition")
+    page.goto(f"{base}onboarding.html?step=filter", wait_until="load")
+    chips = page.locator(".cond .tchip")
+    chips.first.wait_for()
+    while chips.count():
+        chips.first.dispatch_event("click")
+    if not page.locator(".nav .cf-next").is_disabled():
+        failures.append("onboarding filter: Continue is on without a condition")
+    note = page.locator(".cf-zero").inner_text()
+    if "Add a condition" not in note or "Remove" in note:
+        failures.append(f"onboarding filter: without a condition the line reads {note!r}")
     page.goto(f"{base}filter.html?state=typing", wait_until="load")
     page.wait_for_selector(".row.term")
     first = page.locator(".row.term .main").first.inner_text()

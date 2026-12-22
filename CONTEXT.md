@@ -192,6 +192,10 @@ _Avoid_: Track, entry
 The way from the first launch to the first composer page: welcome, connect, classical filter, first composer.
 _Avoid_: Setup, wizard, tour
 
+**Sample server**:
+The public server with free recordings that a listener can try without a server of their own.
+_Avoid_: Demo server, demo, trial
+
 **Tip**:
 One hint that a page shows the first time it opens.
 _Avoid_: Tooltip, coach mark, popover

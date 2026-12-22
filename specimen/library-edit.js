@@ -317,6 +317,12 @@ window.LibraryEdit = (() => {
         count: results,
         // The reach of the row is computed once for each time the level opens.
         scope: () => (scope ??= Library.scopeOf(row)),
+        // A switch that every item of the row meets, or none, filters nothing, so the row does not offer it.
+        switches: [
+          Filters.IPHONE,
+          ...(row.kind === "favourites" ? [] : [Filters.FAV]),
+          ...(row.kind === "heard" ? [] : [Filters.UNHEARD]),
+        ],
         onChange: () => {
           changed(row.id);
           frame.set({ count: K.count(results(conds), "result") });

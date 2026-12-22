@@ -5,20 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Klassik specimen: Library</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=86ba0871149513fbcee8c9d80d3ee988bf152211" />
-    <link rel="stylesheet" href="specimen.css?v=86ba0871149513fbcee8c9d80d3ee988bf152211" />
-    <link rel="stylesheet" href="sheet.css?v=86ba0871149513fbcee8c9d80d3ee988bf152211" />
-    <link rel="stylesheet" href="filters.css?v=86ba0871149513fbcee8c9d80d3ee988bf152211" />
-    <link rel="stylesheet" href="library.css?v=86ba0871149513fbcee8c9d80d3ee988bf152211" />
-    <link rel="stylesheet" href="library-edit.css?v=86ba0871149513fbcee8c9d80d3ee988bf152211" />
-    <script src="specimen.js?v=86ba0871149513fbcee8c9d80d3ee988bf152211"></script>
-    <script src="sheet.js?v=86ba0871149513fbcee8c9d80d3ee988bf152211"></script>
-    <script src="filters.js?v=86ba0871149513fbcee8c9d80d3ee988bf152211"></script>
-    <link rel="stylesheet" href="sheet-settings.css?v=86ba0871149513fbcee8c9d80d3ee988bf152211" />
-    <script src="sheet-settings.js?v=86ba0871149513fbcee8c9d80d3ee988bf152211"></script>
-    <script src="library.js?v=86ba0871149513fbcee8c9d80d3ee988bf152211"></script>
-    <script src="library-edit.js?v=86ba0871149513fbcee8c9d80d3ee988bf152211"></script>
-    <script src="library-sync.js?v=86ba0871149513fbcee8c9d80d3ee988bf152211"></script>
+    <link rel="stylesheet" href="../tokens.css?v=f16e5c248f0df60d5e2a0100cb0a56bf62712b02" />
+    <link rel="stylesheet" href="specimen.css?v=f16e5c248f0df60d5e2a0100cb0a56bf62712b02" />
+    <link rel="stylesheet" href="sheet.css?v=f16e5c248f0df60d5e2a0100cb0a56bf62712b02" />
+    <link rel="stylesheet" href="filters.css?v=f16e5c248f0df60d5e2a0100cb0a56bf62712b02" />
+    <link rel="stylesheet" href="library.css?v=f16e5c248f0df60d5e2a0100cb0a56bf62712b02" />
+    <link rel="stylesheet" href="library-edit.css?v=f16e5c248f0df60d5e2a0100cb0a56bf62712b02" />
+    <script src="specimen.js?v=f16e5c248f0df60d5e2a0100cb0a56bf62712b02"></script>
+    <script src="sheet.js?v=f16e5c248f0df60d5e2a0100cb0a56bf62712b02"></script>
+    <script src="filters.js?v=f16e5c248f0df60d5e2a0100cb0a56bf62712b02"></script>
+    <link rel="stylesheet" href="sheet-settings.css?v=f16e5c248f0df60d5e2a0100cb0a56bf62712b02" />
+    <script src="sheet-settings.js?v=f16e5c248f0df60d5e2a0100cb0a56bf62712b02"></script>
+    <script src="library.js?v=f16e5c248f0df60d5e2a0100cb0a56bf62712b02"></script>
+    <script src="library-edit.js?v=f16e5c248f0df60d5e2a0100cb0a56bf62712b02"></script>
+    <script src="library-sync.js?v=f16e5c248f0df60d5e2a0100cb0a56bf62712b02"></script>
   </head>
   <body>
     <!--
@@ -40,6 +40,10 @@
   - ?rows=all draws every row kind. ?rows=composers,performers,... draws the kinds named.
   - Edit raises the sheet that sets up the rows. While the sheet is up, Edit keeps its place, selected; a tap on it closes the sheet.
   - The Page line of a row sets the form of the list page that its title opens: Rich list, Compact list or Grid for people, Grid or Rich list for Albums, Rich list or Grid for Recordings. Each row keeps its own, so two Composers rows can open two forms. A new source starts with the default form of its page. Favourites and the link list have no Page line.
+  - The Filter of a row is the Filters sheet of the list pages, with the Favourites and Never heard switches. They test
+    the card itself: a favourite composer, an album never heard. The Favourites term alone names the row Favourite
+    composers, Favourite performers, Favourite recordings or Favourite albums; Never heard alone reads Composers, never
+    heard. A Favourites row offers no Favourites switch and a Recently heard row no Never heard switch.
   - The settings of a row take the name of the row kind as their heading, such as Composers: one short line at every text size. The Filter and Sort lines name the rest.
   - ?edit=1 opens the sheet on load; ?edit=row opens the settings of the Composers row; ?edit=empty adds a row with nothing to show.
   - The rows stay for the browser session, except with ?rows=. The Reset rows control of the specimen bar clears them.

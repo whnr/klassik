@@ -175,6 +175,18 @@ struct LibraryPageTests {
         #expect(LibraryPage.matchingCount(filtered, index: index, favourites: favourites) == 0)
     }
 
+    @Test func theRecordingsOfAnUncreditedPartKeepOneOrder() {
+        let index = WorkIndex(
+            songs: (1...8).map {
+                Self.song("u\($0)", composer: "", work: "Lost Piece \($0)", album: "Recital", track: $0)
+            })
+        let parts = index.uncreditedParts { _ in true }
+        let ids = parts.flatMap(\.recordings).map(\.id)
+        #expect(parts.count == 1)
+        #expect(ids.count == 8)
+        #expect(ids == ids.sorted())
+    }
+
     @Test func randomOrderHoldsForADayAndChangesWithTheDate() throws {
         let names = { (page: LibraryPage) in try #require(page.sections.first?.cards).map(\.name) }
         let today = Self.page(rows: [row(.composers)])

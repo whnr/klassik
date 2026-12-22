@@ -27,7 +27,7 @@ It needs ffmpeg, mutagen and network access. It links the chosen folders into a 
 
 `works.json` holds the Wikipedia lead (CC BY-SA 4.0) of each work that its MusicBrainz work ID matches: the ID names one Wikidata item (P435), and that item links the article. A work without such a match has no entry. `uv run --script make_works.py` writes it again; it needs network access.
 
-## Library sample data
+## Invented Library data
 
 `library.json` is invented. It gives the Library tab what the Navidrome responses do not hold: favourites, the day an album was added, the day a recording was heard, the Best known value of some people (a person without a value has no data and sorts last), and the number of playlists. Keys use the ids of the specimen data. Edit it by hand.
 

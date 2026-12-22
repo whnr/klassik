@@ -26,6 +26,8 @@ window.ClassicalFilter = (() => {
     nowork: { conds: DEFAULT },
     // Nothing passes, so Continue is off.
     zero: { conds: [["genre:Jazz"], ["tag:has a work"]] },
+    // No condition is left, so nothing passes and Continue is off. The line asks for a condition.
+    empty: { conds: [] },
     // Typed text offers contains first, then does not contain, then the genres that hold it.
     typing: { conds: DEFAULT, narrow: "orch" },
     // A free does not contain keeps out the crossover albums that contains Classical lets in.
@@ -221,7 +223,9 @@ window.ClassicalFilter = (() => {
         );
       }
       cont.disabled = kept.length === 0;
-      contNote.textContent = kept.length ? "" : "No album passes the filter. Remove a condition to continue.";
+      contNote.textContent = fx.conds.length
+        ? "No album passes the filter. Remove a condition to continue."
+        : "The filter has no condition, so no album passes. Add a condition to continue.";
       contNote.hidden = !onboarding || kept.length > 0;
       restore.disabled = JSON.stringify(fx.conds) === JSON.stringify(DEFAULT);
       fx.draw();

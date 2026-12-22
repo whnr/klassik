@@ -249,7 +249,7 @@ const K = (() => {
   const ENSEMBLE_WORDS =
     /orchest|choir|chor|ensemble|quartet|trio|philharm|consort|academy|sinfonia|kammer|soloists|singers|players|band|baroque|musica|collegium|concert/i;
 
-  // The sample library tags no lyricist or arranger, and no tag differs only in letter case. ?library=tagged adds
+  // The specimen library tags no lyricist or arranger, and no tag differs only in letter case. ?library=tagged adds
   // the real lyricists of three works and the arranger of one Requiem album. ?library=case also writes one genre and
   // one subRole in lower case on one album. ?library=plain removes every subRole. Every link carries the setting.
   function sampleTags(data, kind) {
@@ -1401,8 +1401,19 @@ const K = (() => {
     scroll.addEventListener("scroll", draw, { passive: true });
   }
 
+  // A page can open with nothing playing; the first item that starts then draws the timeline and the mini player.
   function buildPlayingChrome() {
+    addEventListener("resize", layoutChrome);
+    onPlay(updatePlayingChrome);
     if (!current()) return;
+    drawPlayingChrome();
+    requestAnimationFrame(() => {
+      layoutChrome();
+      updatePlayingChrome();
+    });
+  }
+
+  function drawPlayingChrome() {
     const tl = el("div", { class: "timeline", role: "slider", "aria-label": "Timeline" }, el("div", { class: "bar" }));
     document.documentElement.classList.add("has-timeline");
     const label = el("div", { class: "scrub-label t-body" });
@@ -1411,12 +1422,6 @@ const K = (() => {
     chrome.scrubLabel = label;
     MINI.build();
     timelineGestures(tl);
-    addEventListener("resize", layoutChrome);
-    onPlay(updatePlayingChrome);
-    requestAnimationFrame(() => {
-      layoutChrome();
-      updatePlayingChrome();
-    });
   }
 
   // The complete pill stays in place above the player overlay.
@@ -1446,10 +1451,16 @@ const K = (() => {
       // When nothing plays, the mini player and the timeline go. The open player closes first.
       if (!chrome.player) {
         MINI.remove();
-        if (chrome.timeline) chrome.timeline.remove();
+        chrome.timeline?.remove();
+        chrome.scrubLabel?.remove();
+        chrome.timeline = null;
         document.documentElement.classList.remove("has-timeline");
       }
       return;
+    }
+    if (!chrome.timeline) {
+      drawPlayingChrome();
+      layoutChrome();
     }
     MINI.update();
   }

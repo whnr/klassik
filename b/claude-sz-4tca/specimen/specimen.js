@@ -955,22 +955,14 @@ const K = (() => {
   }
 
   // ---------- Specimen look ----------
-  // A prototype can hold a page in one room, as SwiftUI's preferredColorScheme does for one view.
-  let room = null;
-  function setRoom(t) {
-    room = t;
-    applyLook();
-  }
-
   function applyLook() {
     const root = document.documentElement;
     // Only the switch sets the room, so each prototype is judged in the room that Flo picks.
-    root.dataset.theme = room || (setting("theme", "light") === "dark" ? "dark" : "light");
+    root.dataset.theme = setting("theme", "light") === "dark" ? "dark" : "light";
     // Claret is the default accent: tokens.css writes it without an attribute.
     const accent = setting("accent", "claret");
     if (accent === "claret") delete root.dataset.accent;
     else root.dataset.accent = accent;
-    root.dataset.player = setting("player", "room");
     root.dataset.contrast = setting("contrast", "normal") === "high" ? "high" : "normal";
     root.dataset.typeSize = setting("size", "large");
     root.dataset.side = setting("side", "right");
@@ -1621,7 +1613,6 @@ const K = (() => {
     form,
     el,
     ICON,
-    setRoom,
     href,
     params,
     store,

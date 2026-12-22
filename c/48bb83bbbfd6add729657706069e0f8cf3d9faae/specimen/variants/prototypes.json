@@ -1,0 +1,8 @@
+{
+  "page-menu": {
+    "label": "Page menu",
+    "pages": ["work", "player"],
+    "css": "page-menu.css",
+    "js": "page-menu.js"
+  }
+}

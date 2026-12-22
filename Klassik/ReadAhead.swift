@@ -1,7 +1,7 @@
 import Foundation
 import Network
 
-/// How much music the app may prepare without a request (ADR 0062). Download speed never changes it.
+/// How much music the app may prepare without a request (ADR 0060). Download speed never changes it.
 enum DataMode: Equatable, Sendable {
     /// Wi-Fi or another path that is not cellular, expensive or constrained: whole works.
     case normal
@@ -16,7 +16,7 @@ enum DataMode: Equatable, Sendable {
     }
 }
 
-/// The tracks to prepare after the one that plays, in the order of the queue (ADR 0062).
+/// The tracks to prepare after the one that plays, in the order of the queue (ADR 0060).
 enum ReadAhead {
     /// Normal mode prepares the rest of the current work or album and all of the next queue item.
     /// A constrained mode prepares exactly the next audible track, also across a work boundary.
@@ -34,7 +34,7 @@ enum ReadAhead {
     }
 }
 
-/// Follows the network path and Low Power Mode for the read-ahead set (ADR 0062). It sees constrained Wi-Fi and an
+/// Follows the network path and Low Power Mode for the read-ahead set (ADR 0060). It sees constrained Wi-Fi and an
 /// expensive path, such as a personal hotspot, too.
 final class DataModeMonitor: @unchecked Sendable {
     typealias Change = @MainActor @Sendable (_ mode: DataMode, _ pathChanged: Bool) -> Void

@@ -593,6 +593,84 @@ struct BackupTests {
         #expect(next.recordings?.map(\.key) == [Self.symphony.key])
     }
 
+    // MARK: A recording whose tracks sit on two recordings of this server
+
+    private static let thirdTrack = "1b2c3d4e-0000-4000-8000-000000000003"
+    private static let fourthTrack = "1b2c3d4e-0000-4000-8000-000000000004"
+
+    /// The backup of a build that groups every track of a work ID: one note on each of the four movements.
+    private static let mixed: Backup = {
+        let tracks = [firstTrack, secondTrack, thirdTrack, fourthTrack]
+        let recording = Backup.Recording(
+            key: symphony.key, work: symphony.work, album: symphony.album,
+            movements: tracks.enumerated().map { index, track in
+                .init(
+                    position: index + 1, title: "Track \(index + 1)", musicBrainz: track,
+                    notes: [.init(id: UUID(), at: 5, text: "\(index + 1)")])
+            })
+        return Backup(
+            exported: exported, app: "0.30.0", scope: .device, listener: .init(listener), recordings: [recording])
+    }()
+
+    /// The work ID groups only the credited tracks: the second and the fourth.
+    private static let credited = Backup.Candidate(
+        id: symphony.key, composer: "Ludwig van Beethoven", title: "Symphony No. 5", workMusicBrainz: workID,
+        album: "Kleiber conducts Beethoven", tracks: [secondTrack, fourthTrack])
+
+    private static let uncredited = Backup.Candidate(
+        id: "work:Unknown Composer|Symphony No. 5|album-1", composer: "Unknown Composer", title: "Symphony No. 5",
+        workMusicBrainz: workID, album: "Kleiber conducts Beethoven", tracks: [firstTrack, thirdTrack])
+
+    private func texts(_ data: DeviceStore.Data, _ candidate: Backup.Candidate) -> [Int: [String]] {
+        Dictionary(grouping: data.notes[candidate.id] ?? [], by: \.movement).mapValues { $0.map(\.text) }
+    }
+
+    /// The second restore finds every note at its place and must not pull one back.
+    @Test func aRestorePutsEachNoteOnTheRecordingOfItsTrack() throws {
+        var data = DeviceStore.Data()
+        let recordings = [Self.credited, Self.uncredited]
+        for expected in [Backup.Report(added: 4), Backup.Report(skipped: 4)] {
+            #expect(try Self.mixed.restore(into: &data, recordings: recordings) == expected)
+            #expect(texts(data, Self.uncredited) == [0: ["1"], 1: ["3"]])
+            #expect(texts(data, Self.credited) == [0: ["2"], 1: ["4"]])
+        }
+    }
+
+    /// A compilation can hold the same track. The album of the matched recording wins over the order of the list.
+    @Test func aRestorePrefersTheTrackOnTheSameAlbum() throws {
+        let compilation = Backup.Candidate(
+            id: "work:Unknown Composer|Symphony No. 5|hits", composer: "Unknown Composer", title: "Symphony No. 5",
+            album: "Hits", tracks: [Self.firstTrack])
+        var data = DeviceStore.Data()
+        _ = try Self.mixed.restore(into: &data, recordings: [compilation, Self.credited, Self.uncredited])
+        #expect(data.notes[compilation.id] == nil)
+        #expect(texts(data, Self.uncredited) == [0: ["1"], 1: ["3"]])
+    }
+
+    /// A position must not put a note on a track with another ID, and the note must not get lost.
+    @Test func aNoteWaitsUntilTheServerHoldsItsTrack() throws {
+        var data = DeviceStore.Data()
+        let report = try Self.mixed.restore(into: &data, recordings: [Self.credited])
+        #expect(report == Backup.Report(added: 2, unplaced: 2))
+        #expect(texts(data, Self.credited) == [0: ["2"], 1: ["4"]])
+
+        let recordings = [Self.credited, Self.uncredited]
+        #expect(Backup.placeUnplaced(in: &data, recordings: recordings) == Backup.Report(added: 2))
+        #expect(texts(data, Self.uncredited) == [0: ["1"], 1: ["3"]])
+        #expect(data.unplaced.isEmpty)
+    }
+
+    /// Import Notes fills one recording, so a note on a track of another recording stays out.
+    @Test func aNotesFileLeavesOutTheTracksOfAnotherRecording() throws {
+        var file = Self.mixed
+        file.scope = .notes
+        file.listener = nil
+        var data = DeviceStore.Data()
+        let report = try file.importNotes(into: &data, recording: Self.credited)
+        #expect(report == Backup.Report(added: 2, dropped: 2))
+        #expect(texts(data, Self.credited) == [0: ["2"], 1: ["4"]])
+    }
+
     // MARK: Settings
 
     @Test func aRestoreReplacesTheSettings() throws {

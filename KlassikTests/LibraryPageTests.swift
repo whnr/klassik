@@ -113,7 +113,7 @@ struct LibraryPageTests {
         let page = Self.page()
         #expect(!page.sections.contains { $0.title == L("Favourites") })
         let bare = Self.page(index: WorkIndex(songs: [Self.song("x")]))
-        // No track has a date, so Recently added has nothing; the link list still has Albums.
+        // No track has a date, so Recently added has nothing; the link list still has its tiles.
         #expect(bare.sections.map(\.title) == [nil, L("Composers"), nil, L("On this iPhone")])
         // The link list has tiles, and the empty local music row supplies its hint.
         #expect(Self.page(index: WorkIndex()).sections.map(\.title) == [nil, L("On this iPhone")])
@@ -256,11 +256,9 @@ struct LibraryPageTests {
         #expect(try (11...14).map { try today(day: $0) }.contains { $0 != first })
     }
 
-    @Test func aPerformersRowTitleOpensPerformersWhileTheTileStaysFlagged() throws {
+    @Test func aPerformersRowTitleOpensPerformersInTheSortOfTheRow() throws {
         let az = try #require(Self.page(rows: [row(.performers) { $0.sort = .az }]).sections.first)
         #expect(az.titlePage == .performers(ListPageStart(sort: .az)))
-        let tiles = Self.page(rows: [row(.links) { $0.links = ["performers", "composers"] }])
-        #expect(try #require(tiles.sections.first?.links).map(\.id) == ["composers"])
     }
 
     @Test func recentlyAddedListsAlbumsNewestFirstAndSkipsUndated() throws {
@@ -354,7 +352,8 @@ struct LibraryPageTests {
     }
 
     @Test func noLinkTileOpensRecordings() throws {
-        let page = Self.page(rows: [row(.links)], unbuiltLinks: true)
+        let list = row(.links) { $0.links = LibraryRowSetup.defaultLinks + ["recordings"] }
+        let page = Self.page(rows: [list], unbuiltLinks: true)
         let links = try #require(page.sections.first?.links)
         #expect(!links.contains { if case .recordings = $0.page { true } else { false } })
     }
@@ -475,18 +474,59 @@ struct LibraryPageTests {
         #expect(composersAZ.sections.first?.title == L("Composers A to Z"))
     }
 
-    @Test func linkListShowsOnlyBuiltPagesUntilFlagged() throws {
-        let page = Self.page(rows: [row(.links)])
-        let links = try #require(page.sections.first?.links)
-        #expect(links.map(\.title) == [L("Albums"), L("Genres"), L("Roles")])
-        #expect(links.first?.count == Self.index.albums.count)
-        #expect(links.first?.page == .albums())
-        #expect(links[1].page == .genres)
+    @Test func aNewLinkListShowsPerformersAlbumsGenresAndRoles() throws {
+        let links = try #require(Self.page(rows: [row(.links)]).sections.first?.links)
+        #expect(links.map(\.title) == [L("Performers"), L("Albums"), L("Genres"), L("Roles")])
+        #expect(links[0].count == Self.index.performers.count)
+        #expect(links[1].count == Self.index.albums.count)
         // Composers, Conductors and Performers: every conductor is a performer.
-        #expect(links.last?.count == 3)
-        #expect(links.last?.page == .roles())
-        let flagged = Self.page(rows: [row(.links)], unbuiltLinks: true)
-        #expect(try #require(flagged.sections.first?.links).count == LibraryRowSetup.defaultLinks.count)
+        #expect(links[3].count == 3)
+        let rows = Set(LibraryRows.standard.map(\.kind.rawValue))
+        #expect(rows.isDisjoint(with: links.map(\.id)), "A default link repeats a default row")
+    }
+
+    @Test func aTileOpensItsWholePageInStandardSettings() throws {
+        // A start without conditions, sort, form and Today items, so the page takes its own standards.
+        let expected: [(id: String, page: Page)] = [
+            ("composers", .composers()), ("performers", .performers()), ("albums", .albums()),
+            ("favourites", .favourites()), ("genres", .genres), ("roles", .roles()),
+        ]
+        for tile in expected {
+            let page = Self.page(rows: [row(.links) { $0.links = [tile.id] }])
+            #expect(try #require(page.sections.first?.links).map(\.page) == [tile.page], "\(tile.id)")
+        }
+    }
+
+    @Test func thePageStandardsAreFixed() {
+        let expected: [(ListPageKind, ListPageSort)] = [
+            (.composers, .az), (.performers, .az), (.albums, .newest), (.favourites, .az), (.genres, .az),
+            (.roles, .az),
+        ]
+        for (kind, sort) in expected {
+            let visit = ListPageVisit(kind: kind, start: ListPageStart())
+            #expect(visit.sort == sort)
+            #expect(visit.conditions.isEmpty && visit.today.isEmpty && visit.findText.isEmpty)
+        }
+    }
+
+    @Test(arguments: ["works", "playlists"])
+    func aLinkWithoutAPageStaysFlagged(id: String) throws {
+        let list = row(.links) { $0.links = [id, "performers"] }
+        #expect(try #require(Self.page(rows: [list]).sections.first?.links).map(\.id) == ["performers"])
+        let flagged = Self.page(rows: [list], unbuiltLinks: true)
+        #expect(try #require(flagged.sections.first?.links).map(\.id) == [id, "performers"])
+        #expect(Self.page(rows: [row(.links) { $0.links = [id] }]).sections.isEmpty)
+    }
+
+    @Test func aSecondLinkListRepeatsTilesAndRows() {
+        let rows = [
+            row(.composers, id: "faces"), row(.links, id: "first"),
+            row(.links, id: "second") { $0.links = ["composers", "albums"] },
+        ]
+        let page = Self.page(rows: rows)
+        #expect(page.sections.map(\.id) == ["faces", "first", "second"])
+        #expect(page.sections[1].links.map(\.id) == ["performers", "albums", "genres", "roles"])
+        #expect(page.sections[2].links.map(\.id) == ["composers", "albums"])
     }
 
     @Test func countCutsTheRowAndTilesUseTheirOwnCounts() throws {

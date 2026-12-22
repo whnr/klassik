@@ -272,6 +272,29 @@ struct LibraryRowsTests {
         #expect(decoded == setup)
     }
 
+    /// The default links of an older build are the listener's setup once a row changed, so no load or edit rewrites them.
+    @Test func aStoredLinkListKeepsItsLinks() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let json = """
+            {"library":{"version":1,"rows":[
+              {"id":"a","kind":"links","links":["performers","works","albums","genres","roles","playlists"]},
+              {"id":"b","kind":"links","links":["favourites","albums","composers"]},
+              {"id":"c","kind":"links","links":[]},
+              {"id":"d","kind":"albums"}]}}
+            """
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: store().url)
+        let suite = try defaults()
+        let links = [
+            ["performers", "works", "albums", "genres", "roles", "playlists"], ["favourites", "albums", "composers"],
+            [], [],
+        ]
+        let rows = open(suite).rows
+        #expect(rows.rows.map(\.links) == links)
+        rows.update("d") { $0.count = 6 }
+        #expect(open(suite).rows.rows.map(\.links) == links)
+    }
+
     @Test func aRowWithoutAPageFormOpensTheStandardForm() throws {
         let json = #"{"version":1,"rows":[{"id":"a","kind":"albums"},{"id":"b","kind":"composers","page":"grouped"}]}"#
         let setup = try JSONDecoder().decode(LibrarySetup.self, from: Data(json.utf8))

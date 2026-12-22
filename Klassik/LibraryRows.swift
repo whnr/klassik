@@ -47,8 +47,8 @@ enum LibraryForm: String, Codable, Sendable {
 
 /// One configured row of the Library: what it lists, which conditions narrow it, and how it looks.
 struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
-    /// The links of a new link list, in order.
-    nonisolated static let defaultLinks = ["performers", "works", "albums", "genres", "roles", "playlists"]
+    /// The links of a new link list, in order. Composers and Favourites are rows of the default Library already.
+    nonisolated static let defaultLinks = ["performers", "albums", "genres", "roles"]
 
     var id: String
     var kind: LibraryRowKind

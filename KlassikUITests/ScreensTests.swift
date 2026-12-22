@@ -247,6 +247,54 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02zj-albums-recently-added")
     }
 
+    /// Each default tile opens its whole page in the standard settings. A change lasts for the visit: after Back the
+    /// same tile opens the standard page again.
+    @MainActor
+    func testLinkTilesReopenTheStandardPages() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let summary = app.staticTexts["list-summary"]
+        let pages: [(tile: String, start: String, change: () -> Void)] = [
+            ("performers", "Performers; sorted by name", { self.chooseSort(app, "Best known") }),
+            ("albums", "Albums; sorted by date added", { self.chooseSort(app, "A to Z") }),
+            ("genres", "Genres; sorted by name", { self.findText(app, "Romantic") }),
+            ("roles", "Roles; sorted by name", { self.findText(app, "Piano") }),
+        ]
+        for page in pages {
+            let tile = app.buttons["library-link-\(page.tile)"]
+            XCTAssertTrue(tile.waitUntilExists(timeout: 10), "No \(page.tile) tile")
+            reveal(tile, in: app).tap()
+            XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+            let standard = summary.label
+            XCTAssertTrue(standard.contains(page.start), standard)
+            XCTAssertFalse(standard.contains("Today"), standard)
+            if page.tile == "performers" { snap(app, "02zt-performers-from-tile") }
+            page.change()
+            XCTAssertTrue(eventually(timeout: 10) { summary.label != standard }, "Nothing changed: \(standard)")
+            back(app)
+            XCTAssertTrue(summary.waitUntilGone(timeout: 10))
+            reveal(tile, in: app).tap()
+            XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+            XCTAssertEqual(summary.label, standard, "\(page.tile) kept the change of the last visit")
+            back(app)
+            XCTAssertTrue(summary.waitUntilGone(timeout: 10))
+        }
+    }
+
+    @MainActor
+    private func chooseSort(_ app: XCUIApplication, _ sort: String) {
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-sort"].tap()
+        app.buttons[sort].tap()
+        app.buttons["list-filter-done"].tap()
+    }
+
+    @MainActor
+    private func findText(_ app: XCUIApplication, _ text: String) {
+        let field = app.textFields["list-find"]
+        field.tap()
+        field.typeText(text + "\n")
+    }
+
     /// The Roles tile opens Roles: the app's role words A to Z, then the tagged subRoles indented under Performers, each
     /// with the number of people of the page that it opens. A role opens Performers filtered by it; Back returns to
     /// Roles. Filters opens the Filter level at once, because Roles has no Sort and no Form.
@@ -521,8 +569,9 @@ final class PlacesScreens: ScreensTestCase {
     @MainActor
     func testLibrary() throws {
         let app = try launchAndConnect(snapConnect: true, openComposers: false)
-        // Only Albums has a page among the default links, so it is the one tile.
-        XCTAssertTrue(app.buttons["library-link-albums"].exists)
+        for tile in ["performers", "albums", "genres", "roles"] {
+            XCTAssertTrue(app.buttons["library-link-\(tile)"].exists, "No \(tile) tile")
+        }
         // The default rows start with the Daily pick: a sentence and a cover that opens the item.
         XCTAssertTrue(app.buttons["library-pick-cover"].exists, "The tab shows no Daily pick")
         XCTAssertTrue(app.buttons["library-composers"].exists)

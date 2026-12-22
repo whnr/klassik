@@ -159,7 +159,8 @@ struct ListPageFrame: View {
     /// Picker counts follow find text but leave the current conditions for the picker to apply. Each item is one
     /// row, as the page counts them.
     private var pool: Search.Pool {
-        model.library.searchFilters.pool(rows: page.findRows, people: page.findPeople)
+        model.library.searchFilters.pool(
+            rows: page.findRows, people: page.findPeople, states: page.findStates)
     }
 }
 
@@ -248,7 +249,7 @@ private struct ListPageFilters: View {
             FilterSheet(
                 conditions: $visit.conditions, joining: $joining, pool: pool, results: page.count,
                 done: {}, title: settings ? "Filter" : "Filters", back: settings ? { level = .settings } : nil,
-                noun: page.noun)
+                noun: page.noun, switches: page.kind.filterSwitches)
         } else {
             SheetFrame(
                 title: title, count: page.resultsCount,

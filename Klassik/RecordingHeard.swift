@@ -24,9 +24,14 @@ extension WorkIndex.Album {
     /// The newest play of its heard recordings. Its own tracks give the recordings, so no page looks an album up in
     /// the index.
     var lastHeard: Date? {
+        heardRecordings.compactMap { $0.compactMap(\.lastPlayed).max() }.max()
+    }
+
+    /// Heard when one of its recordings is, as a composer is.
+    var isHeard: Bool { !heardRecordings.isEmpty }
+
+    private var heardRecordings: [[Song]] {
         Dictionary(grouping: tracks, by: WorkIndex.workKey).values
             .filter { songs in songs.filter { ($0.playCount ?? 0) > 0 }.count * 2 > songs.count }
-            .compactMap { $0.compactMap(\.lastPlayed).max() }
-            .max()
     }
 }

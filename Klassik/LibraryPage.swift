@@ -232,6 +232,32 @@ struct LibraryPage {
         var isHeard = false
         /// The newest play of what the item stands for; nil when the server gave no date.
         var lastHeard: Date?
+        /// The album of a whole album card. Its own recordings decide whether it is heard, as on the Albums page.
+        var album: WorkIndex.Album?
+        /// The card stands for the recordings without a composer on its album, so a favourite among them marks it.
+        var isPart = false
+    }
+
+    /// The favourites as the cards of a row name them.
+    private struct Marks {
+        var cards: Set<String>
+        var uncredited: Set<String>
+
+        init(_ favourites: Favourites) {
+            cards = Set(
+                favourites.composers.map { "composer|\($0.name)" }
+                    + favourites.performers.map { "performer|\($0.name)" }
+                    + favourites.albums.map { "album|\($0.id)" } + favourites.works.map { "work|\($0.id)" }
+                    + favourites.recordings.map { "recording|\($0.id)" })
+            uncredited = Set(favourites.uncredited.flatMap(\.recordings).map(\.id))
+        }
+
+        func state(of item: Item) -> Search.ItemState {
+            let hasFavouritePart = item.isPart && item.recordings.contains { uncredited.contains($0) }
+            return Search.ItemState(
+                isFavourite: cards.contains(item.card.id) || hasFavouritePart,
+                isHeard: item.album?.isHeard ?? item.isHeard)
+        }
     }
 
     private static func strip(
@@ -302,13 +328,10 @@ struct LibraryPage {
     ) -> [Item] {
         let items = sourceItems(row, index: index, favourites: favourites, onThisIPhone: onThisIPhone)
         guard !row.conditions.isEmpty, let filters else { return items }
-        let conditions = row.searchConditions
-        let passing = filters.recordings(matching: conditions)
+        let filter = ItemFilter(row.searchConditions, filters: filters)
+        let marks = Marks(favourites)
         return items.filter { item in
-            if let performer = item.performer {
-                return filters.passes(conditions, person: performer, recordings: item.recordings)
-            }
-            return item.recordings.contains { passing.contains($0) }
+            filter.keeps(recordings: item.recordings, performer: item.performer) { marks.state(of: item) }
         }
     }
 
@@ -331,7 +354,9 @@ struct LibraryPage {
         let items = sourceItems(row, index: index, favourites: favourites, onThisIPhone: onThisIPhone)
         var people: [Int: String] = [:]
         for (position, item) in items.enumerated() { people[position] = item.performer }
-        return (filters ?? SearchFilters(index: index)).pool(rows: items.map(\.recordings), people: people)
+        let marks = row.searchConditions.askItem ? Marks(favourites) : nil
+        return (filters ?? SearchFilters(index: index)).pool(
+            rows: items.map(\.recordings), people: people, states: marks.map { items.map($0.state(of:)) } ?? [])
     }
 
     private static func limit(of row: LibraryRowSetup) -> Int {
@@ -425,7 +450,8 @@ struct LibraryPage {
             card: Card(
                 id: "album|\(album.id)", name: album.title, fact: lead(of: album.recording),
                 picture: .cover(album.tracks.first), page: .album(album.id)),
-            recordings: album.recordingIDs, added: album.added, isHeard: heard.isHeard, lastHeard: heard.last)
+            recordings: album.recordingIDs, added: album.added, isHeard: heard.isHeard, lastHeard: heard.last,
+            album: album)
     }
 
     /// Recently heard shows what the player shows: the album when the listener heard the album, else the recording.
@@ -467,6 +493,8 @@ struct LibraryPage {
     private static func uncreditedItem(_ part: WorkIndex.UncreditedPart) -> Item {
         let heard = heardState(of: part.recordings)
         var item = albumItem(part.album)
+        item.album = nil
+        item.isPart = true
         item.recordings = part.recordings.map(\.id)
         item.added = part.recordings.compactMap(added(of:)).max()
         item.isHeard = heard.isHeard

@@ -29,6 +29,16 @@ enum ListPageKind: CaseIterable {
 
     var defaultForm: ListPageForm? { forms.first }
 
+    /// The switches after the scopes of the filter sheet. Every line of Favourites is a favourite, and a genre or a
+    /// role has no state of its own.
+    var filterSwitches: [Search.Term] {
+        switch self {
+        case .composers, .performers, .albums, .recordings: [.onThisIPhone, .favourites, .neverHeard]
+        case .favourites: [.onThisIPhone, .neverHeard]
+        case .genres, .roles: [.onThisIPhone]
+        }
+    }
+
     /// The standard sort comes first.
     var sorts: [ListPageSort] {
         switch self {
@@ -170,6 +180,8 @@ struct ListPage {
     var findRows: [[String]] = []
     /// The performer of each row of `findRows` that stands for one, by row.
     var findPeople: [Int: String] = [:]
+    /// The state of each row of `findRows`, or empty when no condition asks for it.
+    var findStates: [Search.ItemState] = []
     /// The items that the page shows. A Favourites group counts its works and recordings too.
     var count = 0
     /// The sheet names what the page lists, as list.js resultsCount does.
@@ -235,22 +247,27 @@ struct ListPage {
         // facts; a compact line and a face show the name. The count of a line never matches.
         let namesOnly = visit.form == .compact || (visit.form == .grid && [.composers, .performers].contains(kind))
         let filters = visit.conditions.isEmpty ? nil : searchFilters ?? SearchFilters(index: index)
-        let passing = filters?.recordings(matching: visit.conditions)
+        let itemFilter = filters.map { ItemFilter(visit.conditions, filters: $0) }
+        let asksItem = visit.conditions.askItem
         var findRows: [[String]] = []
         var findPeople: [Int: String] = [:]
-        /// Whether find and conditions keep an item. The line is built only when find reads its facts. A performer
-        /// passes a role condition only on a recording where they hold the role themselves.
-        func kept(name: String, recordings: [String], performer: Bool = false, line: () -> PageLine) -> Bool {
+        var findStates: [Search.ItemState] = []
+        /// Whether find and conditions keep an item. The line is built only when find reads its facts, and the state
+        /// is read only for a condition that asks for it. A performer passes a role condition only on a recording
+        /// where they hold the role themselves.
+        func kept(
+            name: String, recordings: [String], performer: Bool = false, state: () -> Search.ItemState,
+            line: () -> PageLine
+        ) -> Bool {
             let facts = tokens.isEmpty || namesOnly ? [] : line().facts
             guard Search.matches(tokens, Search.words(of: ([name] + facts).joined(separator: " "))) else {
                 return false
             }
             if performer { findPeople[findRows.count] = name }
             findRows.append(recordings)
-            if performer, let filters {
-                return filters.passes(visit.conditions, person: name, recordings: recordings)
-            }
-            return passing.map { ids in recordings.contains { ids.contains($0) } } ?? true
+            let own = asksItem ? state() : Search.ItemState()
+            if asksItem { findStates.append(own) }
+            return itemFilter?.keeps(recordings: recordings, performer: performer ? name : nil) { own } ?? true
         }
         let lines: [PageLine]
         let isLibraryEmpty: Bool
@@ -275,14 +292,15 @@ struct ListPage {
         case .favourites:
             favourites = Favourites(
                 index: index, listener: listener, sort: sort,
-                kept: { kept(name: $0, recordings: $1, performer: $2, line: $3) })
+                kept: { kept(name: $0, recordings: $1, performer: $2, state: $3, line: $4) })
             lines = []
             isLibraryEmpty = false
         case .albums:
             let albums = index.albums.filter { album in
-                kept(name: album.title, recordings: album.recordingIDs) {
-                    PageLine.album(album)
-                }
+                kept(
+                    name: album.title, recordings: album.recordingIDs,
+                    state: { .init(isFavourite: listener.albums.contains(album.id), isHeard: album.isHeard) },
+                    line: { PageLine.album(album) })
             }
             lines = Self.albums(albums, by: sort).map {
                 PageLine.album($0, isFavourite: listener.albums.contains($0.id))
@@ -291,10 +309,15 @@ struct ListPage {
         case .recordings:
             let all = Self.recordings(in: index)
             let recordings = all.filter { item in
-                kept(name: item.work.title, recordings: [item.recording.id]) {
+                kept(
+                    name: item.work.title, recordings: [item.recording.id],
+                    state: {
+                        .init(
+                            isFavourite: listener.isFavouriteRecording(item.recording),
+                            isHeard: item.recording.isHeard)
+                    },
                     // Facts do not depend on the favourite state, which the page asks once for each shown line.
-                    PageLine.recording(item.recording, work: item.work)
-                }
+                    line: { PageLine.recording(item.recording, work: item.work) })
             }
             lines = Self.recordings(recordings, by: sort).map {
                 PageLine.recording(
@@ -311,15 +334,21 @@ struct ListPage {
             let everyone = Self.people(of: kind, in: index)
             let performers = kind == .performers
             let people = everyone.filter { person in
-                kept(name: person.name, recordings: person.recordings.map(\.id), performer: performers) {
-                    person.line(listener)
-                }
+                kept(
+                    name: person.name, recordings: person.recordings.map(\.id), performer: performers,
+                    state: {
+                        .init(
+                            isFavourite: listener.people[person.name]?.isFavourite == true,
+                            isHeard: person.recordings.contains(where: \.isHeard))
+                    },
+                    line: { person.line(listener) })
             }
             lines = Self.people(people, by: sort, in: index, listener: listener).map { $0.line(listener) }
             isLibraryEmpty = everyone.isEmpty
         }
         self.findRows = findRows
         self.findPeople = findPeople
+        self.findStates = findStates
         if let favourites {
             sections = favourites.sections
             sectionCounts = favourites.counts.compactMap { count in
@@ -379,6 +408,8 @@ struct ListPage {
             condition.terms.indices.map { i -> String in
                 let term = condition.terms[i]
                 if term == .onThisIPhone { return L("on this iPhone") }
+                if term == .favourites { return L("favourites") }
+                if term == .neverHeard { return L("never heard") }
                 guard i == 0 || condition.terms[i - 1].scope != term.scope else { return term.label }
                 return switch term.scope {
                 case .genres: L("Genre is \(term.name)")
@@ -519,42 +550,63 @@ extension ListPage {
 
         init(
             index: WorkIndex, listener: Listener, sort: ListPageSort,
-            kept: (_ name: String, _ recordings: [String], _ performer: Bool, _ line: () -> PageLine) -> Bool
+            kept: (
+                _ name: String, _ recordings: [String], _ performer: Bool, _ state: () -> Search.ItemState,
+                _ line: () -> PageLine
+            ) -> Bool
         ) {
+            /// Each item here is a favourite. One heard recording makes it heard.
+            func state(_ recordings: [WorkIndex.Recording]) -> Search.ItemState {
+                .init(isFavourite: true, isHeard: recordings.contains(where: \.isHeard))
+            }
             let performerListener = Listener(people: listener.performers)
             let composers = ListPage.people(of: .composers, in: index).filter { person in
                 listener.people[person.name]?.isFavourite == true
-                    && kept(person.name, person.recordings.map(\.id), false) { person.line(listener) }
+                    && kept(
+                        person.name, person.recordings.map(\.id), false, { state(person.recordings) },
+                        { person.line(listener) })
             }
             var works = Set<String>()
             var recordings: [String: [WorkIndex.Recording]] = [:]
             for work in index.composers.flatMap(\.works) {
                 if listener.works.contains(work.id),
-                    kept(work.title, work.recordings.map(\.id), false, { PageLine.work(work) })
+                    kept(
+                        work.title, work.recordings.map(\.id), false, { state(work.recordings) },
+                        { PageLine.work(work) })
                 {
                     works.insert(work.id)
                 }
                 for recording in work.recordings where listener.isFavouriteRecording(recording) {
-                    if kept(work.title, [recording.id], false, { PageLine.recording(recording, work: work) }) {
+                    if kept(
+                        work.title, [recording.id], false, { state([recording]) },
+                        { PageLine.recording(recording, work: work) })
+                    {
                         recordings[work.id, default: []].append(recording)
                     }
                 }
             }
             var albums = index.albums.filter { album in
                 listener.albums.contains(album.id)
-                    && kept(album.title, album.recordingIDs, false) { PageLine.album(album) }
+                    && kept(
+                        album.title, album.recordingIDs, false, { .init(isFavourite: true, isHeard: album.isHeard) },
+                        { PageLine.album(album) })
             }
             // An album also stands in for its favourite recordings without a composer, which have no page of their own.
             // Conditions then test only those recordings.
             for part in index.uncreditedParts(where: listener.isFavouriteRecording)
             where !listener.albums.contains(part.id) {
-                if kept(part.album.title, part.recordings.map(\.id), false, { PageLine.album(part.album) }) {
+                if kept(
+                    part.album.title, part.recordings.map(\.id), false, { state(part.recordings) },
+                    { PageLine.album(part.album) })
+                {
                     albums.append(part.album)
                 }
             }
             let performers = ListPage.people(of: .performers, in: index).filter { person in
                 listener.performers[person.name]?.isFavourite == true
-                    && kept(person.name, person.recordings.map(\.id), true) { person.line(performerListener) }
+                    && kept(
+                        person.name, person.recordings.map(\.id), true, { state(person.recordings) },
+                        { person.line(performerListener) })
             }
 
             let favourite = Set(composers.map(\.name))

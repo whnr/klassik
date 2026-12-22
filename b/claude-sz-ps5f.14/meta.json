@@ -1,7 +1,7 @@
 {
-  "sha": "10dee40a89205e6223c9b3c0d7f856f44f0f3c34",
+  "sha": "7b01ccd5f1ea58df6e4740fa777d71e04bd8257d",
   "branch": "claude-sz-ps5f.14",
   "path": "claude-sz-ps5f.14",
-  "subject": "Merge main into the link tiles branch",
-  "ts": 1797973908
+  "subject": "Give the stored links test a valid device file",
+  "ts": 1797977441
 }

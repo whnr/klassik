@@ -90,8 +90,17 @@
       el("span", { html: ICON.chevron, "aria-hidden": "true" }),
     );
     // ADR 0061: offline, a line with nothing on this iPhone dims; VoiceOver adds why.
-    return K.dim(node, x.recs || []);
+    return K.swipe(K.dim(node, x.recs || []), { ...swipes(x), text: words.text });
   }
+  // The swipe actions of a line, from the shared swipe mock.
+  const swipes = (x) =>
+    K.SWIPE_EDGES[
+      x.type === "composer" || x.type === "performer"
+        ? "person"
+        : x.type === "album" || x.type === "recording"
+          ? "item"
+          : "work"
+    ];
 
-  window.PageLines = { lifeYears, taggedRoles, facts, findText, marked, rich };
+  window.PageLines = { lifeYears, taggedRoles, facts, findText, marked, rich, swipes };
 })();

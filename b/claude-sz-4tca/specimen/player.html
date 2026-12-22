@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Player</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=6379ee32684c3248d6593bf17f84782cae280ce3" />
-    <link rel="stylesheet" href="specimen.css?v=6379ee32684c3248d6593bf17f84782cae280ce3" />
-    <link rel="stylesheet" href="page-menu.css?v=6379ee32684c3248d6593bf17f84782cae280ce3" />
-    <link rel="stylesheet" href="notes.css?v=6379ee32684c3248d6593bf17f84782cae280ce3" />
-    <script src="specimen.js?v=6379ee32684c3248d6593bf17f84782cae280ce3"></script>
-    <script src="page-menu.js?v=6379ee32684c3248d6593bf17f84782cae280ce3"></script>
-    <script src="notes.js?v=6379ee32684c3248d6593bf17f84782cae280ce3"></script>
+    <link rel="stylesheet" href="../tokens.css?v=3988881161b35bed2227a77515f562859ce4bdd6" />
+    <link rel="stylesheet" href="specimen.css?v=3988881161b35bed2227a77515f562859ce4bdd6" />
+    <link rel="stylesheet" href="page-menu.css?v=3988881161b35bed2227a77515f562859ce4bdd6" />
+    <link rel="stylesheet" href="notes.css?v=3988881161b35bed2227a77515f562859ce4bdd6" />
+    <script src="specimen.js?v=3988881161b35bed2227a77515f562859ce4bdd6"></script>
+    <script src="page-menu.js?v=3988881161b35bed2227a77515f562859ce4bdd6"></script>
+    <script src="notes.js?v=3988881161b35bed2227a77515f562859ce4bdd6"></script>
   </head>
   <body>
     <!--
@@ -21,6 +21,8 @@
   - A tapped row does not move. The view scrolls back to the playing row only after a quiet spell.
   - A note is written in the playing row, never in a modal.
   - The timeline shows the whole work or album and never opens the player.
+  - A tap on the timeline plays the movement under the finger. A vertical drag scrubs only after 24 pt, so a short
+    brush of the edge stays a tap.
   - An open note shows its draft range above the movement bar before Save, for both adding and editing.
   - Start here and End here update that mark immediately. The draft replaces the edited note's saved mark.
   - Cancel restores the saved mark; Save keeps the draft range as a saved mark.

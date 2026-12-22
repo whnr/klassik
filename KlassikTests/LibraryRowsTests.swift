@@ -290,7 +290,7 @@ struct LibraryRowsTests {
     @Test func aStoredLinkListKeepsItsLinks() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let json = """
-            {"library":{"version":1,"rows":[
+            {"favouriteWorks":[],"library":{"version":1,"rows":[
               {"id":"a","kind":"links","links":["performers","works","albums","genres","roles","playlists"]},
               {"id":"b","kind":"links","links":["favourites","albums","composers"]},
               {"id":"c","kind":"links","links":[]},

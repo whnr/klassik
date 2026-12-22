@@ -34,6 +34,9 @@ from AX1, and names that stay in their card.
 It checks the Library pull to refresh in English and German: each sync step in order, centered above the large title,
 the control closed after the sync, the background passes one after the other, the line closed after the last pass, a
 failed line that stays, and the line at AX5.
+It checks Onboarding: each step opens the next up to a composer page, a failed sign-in keeps its reason and entries,
+and the Classical Filter counts live, keeps Continue off at zero albums, offers contains first and names a lost
+work tag.
 It checks Chronology: playing tint during scrubbing, picked dots at focus size, layers, and rows without swipe actions.
 It checks Chronology favourites: the default favourite works, the accent and the top place in their year, on focus
 and contemporary lines, while scrubbing, after cancel and release, under the playing mark, in English and German and at
@@ -143,7 +146,18 @@ PAGES = (
     "search.html?library=plain&filters=roles",
     "tokens.html",
     "settings.html",
-    "rules.html",
+    "filter.html",
+    "filter.html?state=nowork",
+    "filter.html?state=zero",
+    "filter.html?state=typing",
+    "filter.html?state=lacks&size=AX5",
+    "onboarding.html",
+    "onboarding.html?step=connect",
+    "onboarding.html?step=connect&state=failed",
+    "onboarding.html?step=filter",
+    "onboarding.html?step=filter&state=zero",
+    "onboarding.html?step=composer",
+    "onboarding.html?step=composer&server=sample&size=AX5",
     "lookup.html",
     "lookup.html?state=running",
     "lookup.html?state=slowDown",
@@ -366,7 +380,7 @@ def check_values(context, base, failures):
             [...K.M.recordings.values()].flatMap(r => r.songs).some(s =>
             (s.contributors || []).some(c => c.subRole === 'piano'))""")
         if not variants:
-            failures.append(f"{kind} case: the sample library holds no case variants to merge")
+            failures.append(f"{kind} case: the specimen library holds no case variants to merge")
         wide = read(f"kind={kind}&size=AX5&lang=de")["wide"]
         if wide:
             failures.append(f"{kind} AX5: text leaves its box: {wide[:3]}")
@@ -833,7 +847,7 @@ def check_library(context, base, failures):
 SYNC_STEPS = {
     "en": (
         "Syncing…",
-        "Applying the classical rules…",
+        "Applying the classical filter…",
         "Saving the library",
         "Synced just now.Other info syncs in the background…",
     ),
@@ -1719,6 +1733,61 @@ def check_chronology_favourites(context, base, failures):
     page.close()
 
 
+def check_onboarding(context, base, failures):
+    """Each step of onboarding opens the next one up to the composer page. The filter counts live, keeps Continue off at
+    zero albums, offers contains first for typed text and names the loss of has a work."""
+    page = context.new_page()
+    page.goto(f"{base}onboarding.html", wait_until="load")
+    page.wait_for_selector(".capsule.filled")
+    if page.locator(".tabbar, .timeline").count():
+        failures.append("onboarding: the welcome step shows the tab bar or the timeline")
+    text = page.locator(".scroll").inner_text()
+    for word in ("Composer", "Work", "Genre", "How to Tag", "Connect to Your Server", "Try the Sample Server"):
+        if word not in text:
+            failures.append(f"onboarding welcome: {word} is missing")
+    page.locator(".capsule.filled").tap()
+    page.wait_for_selector("input[type=password]")
+    page.locator(".form-button").tap()
+    page.wait_for_url("**step=filter**", timeout=10000)
+    page.wait_for_selector(".cond .tchip")
+    totals = page.locator(".cf-totals").inner_text()
+    if not re.fullmatch(r"\d+\scomposers, \d+\sworks, \d+\salbums", totals):
+        failures.append(f"onboarding filter: totals read {totals!r}")
+    if page.locator(".cond .w.n").count() < 3:
+        failures.append("onboarding filter: the paragraph shows no counts for conditions and or terms")
+    page.locator(".cond .tchip").last.tap()
+    if page.locator(".cf-totals").inner_text() == totals:
+        failures.append("onboarding filter: removing a term leaves the totals as they were")
+    page.locator(".nav .cf-next").tap()
+    page.wait_for_url("**step=composer**", timeout=10000)
+    page.wait_for_selector(".lib-strip .lib-card")
+    cards = page.locator(".lib-strip .lib-card")
+    if cards.count() != 10:
+        failures.append(f"onboarding composer: {cards.count()} composers, not 10")
+    if not page.get_by_text("Go to Library").count():
+        failures.append("onboarding composer: Go to Library is missing")
+    cards.first.tap()
+    page.wait_for_url("**person.html**", timeout=10000)
+    page.goto(f"{base}onboarding.html?step=connect&state=failed", wait_until="load")
+    page.wait_for_selector("input[type=password]")
+    if "Sign-in failed" not in page.locator(".scroll").inner_text() or not page.locator("input").first.input_value():
+        failures.append("onboarding connect: a failed sign-in lost its reason or the entries")
+    page.goto(f"{base}onboarding.html?step=filter&state=zero", wait_until="load")
+    page.wait_for_selector(".nav .cf-next")
+    if not page.locator(".nav .cf-next").is_disabled():
+        failures.append("onboarding filter: Continue is on at zero albums")
+    page.goto(f"{base}filter.html?state=typing", wait_until="load")
+    page.wait_for_selector(".row.term")
+    first = page.locator(".row.term .main").first.inner_text()
+    if not first.startswith("contains "):
+        failures.append(f"classical filter typing: the first term is {first!r}, not contains")
+    page.goto(f"{base}filter.html?state=nowork", wait_until="load")
+    page.wait_for_selector(".cond .tchip")
+    if "Has a work keeps" not in page.locator(".cf-loss").inner_text():
+        failures.append("classical filter: has a work names no loss in a library without work tags")
+    page.close()
+
+
 def main(argv):
     # Imported here so the page selection runs without Playwright installed.
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -1774,6 +1843,9 @@ def main(argv):
         if "values.html" in names:
             print("genres and roles", flush=True)
             check_values(context, base, failures)
+        if names & {"onboarding.html", "filter.html"}:
+            print("onboarding", flush=True)
+            check_onboarding(context, base, failures)
         if "player.html" in names:
             print("slow start", flush=True)
             check_slow_start(context, base, failures)
@@ -1796,7 +1868,8 @@ def main(argv):
                 failures.append(f"{where}: no app frame")
             elif re.search(r"\bnull\b", page.locator(".app").inner_text()):
                 failures.append(f"{where}: app frame shows null text")
-            if page.locator(".timeline .seg").count() == 0:
+            # Nothing plays during onboarding, so its steps draw no timeline.
+            if page.locator(".timeline .seg").count() == 0 and not page_path.startswith("onboarding.html"):
                 failures.append(f"{where}: no timeline")
             if "overlay=" in page_path:
                 for part in (".player-overlay iframe", ".tabbar", ".edge-pill", ".timeline"):

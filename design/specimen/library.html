@@ -45,7 +45,7 @@
   - The rows stay for the browser session, except with ?rows=. The Reset rows control of the specimen bar clears them.
   The pull to refresh:
   - A pull from the top of the tab starts the full sync. The system refresh control turns above the large title; the look and the threshold are those of iOS.
-  - One footnote line, centered under the control and above the large title, names the step that runs: Syncing… with the tracks read so far, Applying the classical rules…, Saving the library on this iPhone…
+  - One footnote line, centered under the control and above the large title, names the step that runs: Syncing… with the tracks read so far, Applying the classical filter…, Saving the library on this iPhone…
   - The server tells no total, so the count only counts up. The line shows no bar and no percentage.
   - The pull ends when the library is saved. The control closes. The line says Synced just now. If background work remains, a second line says Other info syncs in the background… The line closes after five seconds, even if background work continues.
   - The line shows no background pass names or live counts. Live counts stay with the live sync status (sz-rs30.1.118).
@@ -84,7 +84,7 @@
           el(
             "p",
             { class: "section-foot t-footnote" },
-            "Sample library. ",
+            "Specimen library. ",
             el(
               "a",
               { class: "link", href: href(location.pathname.split("/").pop(), { rows: all ? null : "all" }) },

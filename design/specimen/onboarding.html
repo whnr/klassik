@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Onboarding</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="specimen.css" />
+    <link rel="stylesheet" href="filters.css" />
+    <link rel="stylesheet" href="classical-filter.css" />
+    <link rel="stylesheet" href="library.css" />
+    <script src="specimen.js"></script>
+    <script src="filters.js"></script>
+    <script src="classical-filter.js"></script>
+    <script src="library.js"></script>
+  </head>
+  <body>
+    <!--
+  Onboarding: the way from the first launch to the first composer page. Welcome, Connect, Classical Filter, first
+  composer. Then the listener is in the app: the composer page, a work, a recording and the player are the pages of
+  the app. Nothing blocks and nothing forces a path.
+  - ?step=welcome, connect, filter or composer opens a step. A tap on the main button of a step opens the next one.
+  - The app picks the step: no credentials give Welcome; credentials without a set filter give the Classical Filter;
+    then the first composer. A listener who quits in the middle comes back to the step where they stopped.
+  - Onboarding shows no tab bar and no mini player. Nothing plays yet.
+  Welcome:
+  - One sentence on Klassik, the three tags that the files need (Composer, Work, Genre) with How to Tag, the link to
+    the tagging guide, then Connect to Your Server and Try the Sample Server.
+  - Try the Sample Server shows only when the build holds the login of the sample server. It skips the Classical
+    Filter, because all music of the sample server is classical, and opens the first composer.
+  Connect:
+  - The fields of the Server Connection page: Server Address, Username, Password. Sign In reads the library: one
+    footnote line counts the tracks read, as the sync line of the Library does. Then the Classical Filter opens.
+  - A failed sign-in keeps every entry and shows the reason under the fields, in the system's words. ?state=failed.
+  - The web cannot show password autofill: iOS offers the saved login of the server above the keyboard, and the
+    fields fill at once. The specimen shows the fields filled, as autofill leaves them.
+  - The web cannot show the local network prompt: a server address on the local network makes iOS ask for local
+    network access at the first sign-in. Klassik asks nothing before it. A refusal is a failed sign-in with its reason.
+  - The web cannot show the moving keyboard: the keyboard covers the lower half, and the form scrolls so the field
+    with focus and Sign In stay above it. Return moves to the next field; on Password it signs in.
+  Classical Filter:
+  - The page of Settings, with Continue in the navigation bar. Continue is off at zero albums, and one line under the
+    totals says why. Continue sets the filter for this
+    server and user. Covers and the lookups start only then. ?state= opens the review states of that page.
+  First composer:
+  - The ten composers with the most works in the library, as a Composers row of the Library, and Go to Library.
+  - A tap on a face opens the composer page on the Library stack: Back shows the Library, and the app goes on from
+    there. The specimen opens the composer page with Back labelled Library.
+  VoiceOver: each step title is the first element. The buttons name their action. The track count during sign-in and
+  the totals of the filter are read as they change.
+-->
+    <style>
+      .ob-intro {
+        padding: var(--space-s) var(--pad-right) 0 var(--pad-left);
+      }
+      .ob-actions {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-m);
+        margin: var(--space-xxl) var(--pad-right) 0 var(--pad-left);
+      }
+      .ob-actions .capsule {
+        flex: none;
+      }
+      .ob-actions .section-foot {
+        padding-top: 0;
+        text-align: center;
+      }
+      .ob-field {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        text-align: right;
+        font-size: max(16px, var(--type-body-size));
+      }
+      .ob-field::placeholder {
+        color: var(--color-text-tertiary);
+      }
+      .ob-first {
+        margin-top: var(--space-xl);
+      }
+    </style>
+    <script>
+      // Nothing plays during onboarding, and links into the app carry that on.
+      K.params.set("playing", "none");
+      K.start(async () => {
+        const { el, href, form } = K;
+        const step = ["connect", "filter", "composer"].includes(K.params.get("step"))
+          ? K.params.get("step")
+          : "welcome";
+        const sample = K.params.get("server") === "sample";
+        const to = (next, extra = {}) => href("onboarding.html", { step: next, ...extra });
+        const go = (next, extra) => {
+          location.href = to(next, extra);
+        };
+        const capsule = (label, { filled = false, onclick } = {}) =>
+          el("button", { class: `capsule t-headline${filled ? " filled" : ""}`, type: "button", onclick }, label);
+        const stub = (text) => {
+          document.querySelector(".toast")?.remove();
+          const t = K.toast(text);
+          document.body.append(t);
+          setTimeout(() => t.remove(), 1600);
+        };
+
+        if (step === "welcome") {
+          const { scroll } = K.page({ title: "Welcome", tabs: false, grouped: true });
+          const guide = el(
+            "a",
+            {
+              class: "link",
+              href: "#",
+              onclick: (e) => {
+                e.preventDefault();
+                stub("The tagging guide is drawn with the tips");
+              },
+            },
+            "How to Tag",
+          );
+          scroll.append(
+            el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Klassik")),
+            el(
+              "p",
+              { class: "ob-intro t-body" },
+              "Klassik plays the classical music on your own server, by composer and by work.",
+            ),
+            form.group(
+              "Your files need three tags",
+              [
+                form.value("Composer", "Ludwig van Beethoven"),
+                form.value("Work", "Symphony No. 5"),
+                form.value("Genre", "Classical"),
+              ],
+              el("span", {}, "Klassik finds works through these tags. ", guide),
+            ),
+            el(
+              "div",
+              { class: "ob-actions" },
+              capsule("Connect to Your Server", { filled: true, onclick: () => go("connect") }),
+              capsule("Try the Sample Server", { onclick: () => go("composer", { server: "sample" }) }),
+              el(
+                "p",
+                { class: "section-foot t-footnote" },
+                "The sample server holds free recordings. Your queue, favourites and plays stay on this iPhone.",
+              ),
+            ),
+          );
+        }
+
+        if (step === "connect") {
+          const { scroll } = K.page({
+            title: "Connect",
+            tabs: false,
+            grouped: true,
+            back: { label: "Welcome", href: to("welcome") },
+          });
+          const failed = K.params.get("state") === "failed";
+          const field = (label, attrs) =>
+            el(
+              "label",
+              { class: "row" },
+              el("span", { class: "main" }, label),
+              el("input", {
+                class: "ob-field",
+                autocapitalize: "off",
+                autocorrect: "off",
+                spellcheck: "false",
+                ...attrs,
+              }),
+            );
+          const status = el("span", { "aria-live": "polite" });
+          const signIn = form.button("Sign In");
+          // The server tells no total, so the count only counts up, as on the sync line of the Library.
+          const TOTAL = 25135;
+          signIn.addEventListener("click", () => {
+            signIn.disabled = true;
+            status.className = "";
+            let read = 0;
+            const tick = () => {
+              read = Math.min(TOTAL, read + 500);
+              status.textContent = `Syncing… ${read.toLocaleString("en")} tracks`;
+              if (read < TOTAL) setTimeout(tick, 30);
+              else go("filter");
+            };
+            status.textContent = "Signing in…";
+            setTimeout(tick, 400);
+          });
+          if (failed) {
+            status.className = "destructive";
+            status.textContent = "Sign-in failed: the server refused the username or password.";
+          }
+          scroll.append(
+            el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Connect to Your Server")),
+            form.group(
+              "Account",
+              [
+                field("Server Address", {
+                  type: "url",
+                  inputmode: "url",
+                  placeholder: "music.example.org",
+                  value: "music.example.org",
+                }),
+                field("Username", { type: "text", autocomplete: "username", placeholder: "Required", value: "flo" }),
+                field("Password", {
+                  type: "password",
+                  autocomplete: "current-password",
+                  placeholder: "Required",
+                  value: failed ? "wrong-password" : "password",
+                }),
+              ],
+              "Enter the address of your OpenSubsonic server and your account.",
+            ),
+            form.group(null, [signIn], status),
+          );
+          document.querySelector(".specimen-bar")?.append(
+            el(
+              "button",
+              {
+                onclick: () => {
+                  location.href = to("connect", { state: failed ? null : "failed" });
+                },
+              },
+              failed ? "Sign-in works" : "Sign-in fails",
+            ),
+          );
+        }
+
+        if (step === "filter") {
+          const { scroll } = K.page({ title: "Classical Filter", tabs: false, grouped: true });
+          ClassicalFilter.mount(scroll, { onboarding: true, onContinue: () => go("composer") });
+        }
+
+        if (step === "composer") {
+          await Library.load();
+          const { scroll } = K.page({ title: "First Composer", tabs: false, grouped: true });
+          scroll.append(
+            el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Start with a Composer")),
+            el(
+              "p",
+              { class: "ob-intro t-body" },
+              sample
+                ? "The composers with the most works on the sample server."
+                : "The composers with the most works in your library.",
+            ),
+            el("div", { class: "lib-row ob-first" }, Library.firstComposers()),
+            el(
+              "div",
+              { class: "ob-actions" },
+              capsule("Go to Library", {
+                onclick: () => {
+                  location.href = href("library.html", { tab: "library" });
+                },
+              }),
+            ),
+          );
+        }
+
+        // Specimen only: the steps, for review.
+        document.querySelector(".specimen-bar")?.prepend(
+          ...["welcome", "connect", "filter", "composer"].map((s) =>
+            el(
+              "button",
+              {
+                "aria-pressed": String(s === step),
+                onclick: () => go(s),
+              },
+              s[0].toUpperCase() + s.slice(1),
+            ),
+          ),
+        );
+      });
+    </script>
+  </body>
+</html>

@@ -1,7 +1,7 @@
 {
-  "sha": "40bb6d36ba6b95c9c2004c61577d1d75fe73ab0d",
+  "sha": "d3de5d053c7758345c104504a1c8579f4bef9dbd",
   "branch": "claude-sz-kb9k",
   "path": "claude-sz-kb9k",
-  "subject": "Restore notes by the track ID of their movement",
-  "ts": 1797956950
+  "subject": "Merge main into the restore fix",
+  "ts": 1797961284
 }

@@ -5,9 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Work page</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=09c97fc8767ff7c57f6283d1d2ccd3e1d85f57a3" />
-    <link rel="stylesheet" href="specimen.css?v=09c97fc8767ff7c57f6283d1d2ccd3e1d85f57a3" />
-    <script src="specimen.js?v=09c97fc8767ff7c57f6283d1d2ccd3e1d85f57a3"></script>
+    <link rel="stylesheet" href="../tokens.css?v=f92812fdcff0ea44a8c291b1055cba23101e2393" />
+    <link rel="stylesheet" href="specimen.css?v=f92812fdcff0ea44a8c291b1055cba23101e2393" />
+    <link rel="stylesheet" href="page-menu.css?v=f92812fdcff0ea44a8c291b1055cba23101e2393" />
+    <script src="specimen.js?v=f92812fdcff0ea44a8c291b1055cba23101e2393"></script>
+    <script src="page-menu.js?v=f92812fdcff0ea44a8c291b1055cba23101e2393"></script>
   </head>
   <body>
     <!--
@@ -28,11 +30,35 @@
         const { el, href, ICON, M } = K;
         const id = K.params.get("work") || "Ludwig van Beethoven|Symphony No. 5 in C minor, Op. 67";
         const work = M.works.get(id);
-        const { scroll } = K.page({
+        const { nav, scroll } = K.page({
           tab: "library",
           title: work.name,
           back: { label: work.composer, href: "index.html" },
         });
+        // The menu queues the top recording of the list, which the favourites order.
+        K.pageMenu.attach(nav, "work", () => {
+          const top = K.orderedRecordings(work)[0];
+          return K.resolveItem(["recording", top.album.id, top.work]);
+        });
+        // Specimen only: works that show each About case, and About before the background pass.
+        K.states([
+          {
+            label: "Work",
+            param: "work",
+            options: {
+              "": "Symphony No. 5, Beethoven",
+              "Igor Stravinsky|The Rite of Spring": "The Rite of Spring: a long lead",
+              "Ralph Vaughan Williams|Fantasia on Greensleeves": "Greensleeves: no MusicBrainz ID",
+              'Antonio Vivaldi|Violin Concerto in E major, Op. 8 No. 1, RV 269 "Spring"': "Spring: no article",
+            },
+          },
+          {
+            label: "About not looked up yet",
+            param: "about",
+            on: "pending",
+            also: (value) => (value ? { tab: "about" } : {}),
+          },
+        ]);
 
         const head = el("div", { class: "page-head" });
         const workFav = "work:" + work.id;

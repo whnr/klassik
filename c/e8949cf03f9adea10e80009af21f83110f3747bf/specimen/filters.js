@@ -4,6 +4,9 @@
 // A condition is a list of terms joined by "or"; conditions are joined by "and". A term reads "kind:Name".
 // The page owns the meaning of a result: count(conds) returns the number of results that the conditions leave,
 // and scope() returns the set of recordings that the page may reach, or null for every recording.
+// The Classical Filter page brings its own terms through the same parts: terms (an index of items and terms),
+// kinds, has(item, term), name(term), typed(text) for the terms that typed text offers first, notes for the counts
+// in the paragraph, and iphone: false, because On this iPhone is no classical term.
 window.Filters = (() => {
   const { el, ICON } = K;
   const KINDS = {
@@ -148,9 +151,18 @@ window.Filters = (() => {
     onChange = () => {},
     text = (value) => value,
     formatNumber = (value) => String(value),
+    terms = null,
+    kinds = KINDS,
+    has = (x, t) => x.terms.has(t),
+    name = label,
+    typed = () => [],
+    notes = null,
+    iphone: withIPhone = true,
+    narrow: narrowQ = "",
   }) {
-    const { recs, allTerms } = index();
-    const fx = { conds, marked: null, kind, narrowQ: "", clearNarrow: () => {}, condsBox: null, redraw: () => {} };
+    const { recs, allTerms } = terms || index();
+    const meets = (x, list) => list.every((c) => c.some((t) => has(x, t)));
+    const fx = { conds, marked: null, kind, narrowQ, clearNarrow: () => {}, condsBox: null, redraw: () => {} };
 
     // A chip is one button for assistive technology: it names the term and "remove", and the x belongs to it.
     // It is a span with role="button", because a native button cannot break across lines.
@@ -170,10 +182,10 @@ window.Filters = (() => {
         "span",
         {
           class: "tchip t-subheadline",
-          "aria-label": `${text(label(t))}, ${text("remove")}`,
+          "aria-label": `${text(name(t))}, ${text("remove")}`,
           ...press(() => removeTerm(ci, t)),
         },
-        el("span", { class: "in" }, text(label(t)), el("span", { class: "x", "aria-hidden": "true" }, "×")),
+        el("span", { class: "in" }, text(name(t)), el("span", { class: "x", "aria-hidden": "true" }, "×")),
       );
     }
     function removeTerm(ci, t) {
@@ -194,6 +206,8 @@ window.Filters = (() => {
         c.forEach((t, j) => {
           if (j) box.append(el("span", { class: "w t-subheadline" }, text("or")), " ");
           box.append(chip(t, i), " ");
+          const added = notes?.term?.(i, j);
+          if (added) box.append(el("span", { class: "w n t-footnote nums" }, added), " ");
         });
         box.append(
           el(
@@ -211,6 +225,8 @@ window.Filters = (() => {
           ),
           " ",
         );
+        const left = notes?.cond?.(i);
+        if (left) box.append(el("span", { class: "w n t-footnote nums" }, left), " ");
       });
       return box;
     }
@@ -218,18 +234,24 @@ window.Filters = (() => {
     // condition with "or", else it starts a condition with "and".
     function termRows(into) {
       const q = queryTokens(fx.narrowQ);
-      const list = [...allTerms.keys()]
-        .filter((t) => kindOf(t) === fx.kind && (!q.length || matches(q, words(label(t)))))
+      const first = fx.narrowQ.trim() ? typed(fx.narrowQ.trim(), fx.kind) : [];
+      const list = [
+        ...first,
+        ...[...allTerms.keys()].filter(
+          (t) => kindOf(t) === fx.kind && !first.includes(t) && (!q.length || matches(q, words(name(t)))),
+        ),
+      ]
         .map((t) => ({ t, at: fx.conds.findIndex((c) => c.includes(t)) }))
         .filter(({ t, at }) => {
           if (at >= 0 || into == null) return true;
           const f = scope();
           const others = fx.conds.filter((_, i) => i !== into);
-          return recs.some((x) => (!f || f.has(x.r)) && passes(x, others) && x.terms.has(t));
+          return recs.some((x) => (!f || f.has(x.r)) && meets(x, others) && has(x, t));
         })
         .map(({ t, at }) => ({
           t,
           at,
+          lead: first.includes(t) ? first.length - first.indexOf(t) : 0,
           n: count(
             at >= 0
               ? fx.conds
@@ -239,7 +261,13 @@ window.Filters = (() => {
           ),
         }))
         .filter((x) => x.n > 0 || x.at >= 0)
-        .sort((x, y) => Number(y.at >= 0) - Number(x.at >= 0) || y.n - x.n || label(x.t).localeCompare(label(y.t)));
+        .sort(
+          (x, y) =>
+            Number(y.lead) - Number(x.lead) ||
+            Number(y.at >= 0) - Number(x.at >= 0) ||
+            y.n - x.n ||
+            name(x.t).localeCompare(name(y.t)),
+        );
       // The Roles scope holds subRoles only. A library may tag none; the scope says so and stays, so the scopes
       // never move. Another kind can be empty because the picker hides a term, so it makes no claim about the library.
       const untagged = fx.kind === "role" && ![...allTerms.keys()].some((t) => kindOf(t) === "role");
@@ -269,7 +297,7 @@ window.Filters = (() => {
               onChange();
             },
           },
-          el("div", { class: "main t-body" }, label(t)),
+          el("div", { class: "main t-body" }, name(t)),
           el(
             "div",
             { class: "trail" },
@@ -281,7 +309,7 @@ window.Filters = (() => {
     }
     function kindSeg(onKind) {
       const seg = el("div", { class: "seg", role: "group", "aria-label": text("Filter type") });
-      const buttons = Object.keys(KINDS).map((k) =>
+      const buttons = Object.keys(kinds).map((k) =>
         el(
           "button",
           {
@@ -290,16 +318,16 @@ window.Filters = (() => {
             onclick: () => {
               fx.kind = k;
               for (const [i, button] of buttons.entries()) {
-                const selected = Object.keys(KINDS)[i] === k;
+                const selected = Object.keys(kinds)[i] === k;
                 button.classList.toggle("on", selected);
                 button.setAttribute("aria-pressed", String(selected));
               }
-              const button = buttons[Object.keys(KINDS).indexOf(k)];
+              const button = buttons[Object.keys(kinds).indexOf(k)];
               seg.scrollTo({ left: button.offsetLeft - seg.offsetLeft, behavior: "instant" });
               onKind();
             },
           },
-          text(KINDS[k]),
+          text(kinds[k]),
         ),
       );
       // The On this iPhone button closes the strip. It adds the term as a chip, which joins the marked condition
@@ -321,13 +349,14 @@ window.Filters = (() => {
         text("On this iPhone"),
       );
       fx.iphone = () => iphone.setAttribute("aria-pressed", String(at() >= 0));
-      seg.append(...buttons, el("span", { class: "seg-rule", "aria-hidden": "true" }), iphone);
+      if (withIPhone) seg.append(...buttons, el("span", { class: "seg-rule", "aria-hidden": "true" }), iphone);
+      else seg.append(...buttons);
       const strip = el("div", { class: "scope-strip" }, seg);
       const edge = () => strip.classList.toggle("at-end", seg.scrollLeft + seg.clientWidth >= seg.scrollWidth - 1);
       seg.addEventListener("scroll", edge, { passive: true });
       new ResizeObserver(edge).observe(seg);
       requestAnimationFrame(() => {
-        const selected = buttons[Object.keys(KINDS).indexOf(fx.kind)];
+        const selected = buttons[Object.keys(kinds).indexOf(fx.kind)];
         seg.scrollLeft = selected.offsetLeft - seg.offsetLeft;
       });
       return strip;
@@ -340,8 +369,9 @@ window.Filters = (() => {
         autocorrect: "off",
         spellcheck: "false",
       });
-      const setPh = () => (i.placeholder = text("Find in " + KINDS[fx.kind].toLowerCase()));
+      const setPh = () => (i.placeholder = text("Find in " + kinds[fx.kind].toLowerCase()));
       setPh();
+      i.value = fx.narrowQ;
       i.addEventListener("input", () => {
         fx.narrowQ = i.value;
         onNarrow();

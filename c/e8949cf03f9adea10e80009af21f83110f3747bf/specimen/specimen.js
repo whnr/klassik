@@ -249,7 +249,7 @@ const K = (() => {
   const ENSEMBLE_WORDS =
     /orchest|choir|chor|ensemble|quartet|trio|philharm|consort|academy|sinfonia|kammer|soloists|singers|players|band|baroque|musica|collegium|concert/i;
 
-  // The sample library tags no lyricist or arranger, and no tag differs only in letter case. ?library=tagged adds
+  // The specimen library tags no lyricist or arranger, and no tag differs only in letter case. ?library=tagged adds
   // the real lyricists of three works and the arranger of one Requiem album. ?library=case also writes one genre and
   // one subRole in lower case on one album. ?library=plain removes every subRole. Every link carries the setting.
   function sampleTags(data, kind) {

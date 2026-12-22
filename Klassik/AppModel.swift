@@ -352,7 +352,9 @@ final class AppModel {
         guard !staysOffline else { return }
         sweepPeople()
         // The UI walk requires a fresh player on each reset launch.
-        if !ProcessInfo.processInfo.arguments.contains("-resetServer") { await playback.restoreQueue() }
+        if !ProcessInfo.processInfo.arguments.contains("-resetServer") {
+            await playback.restoreQueue { library.album($0) }
+        }
         await check()
         await library.syncIfChanged(with: client)
         placeUnplacedNotes()

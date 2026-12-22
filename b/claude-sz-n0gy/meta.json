@@ -1,7 +1,7 @@
 {
-  "sha": "2fc9acc2e148368e53debec62204076fdc58fd54",
+  "sha": "2631f7dca692a85f19ddd2449508fad56afee312",
   "branch": "claude-sz-n0gy",
   "path": "claude-sz-n0gy",
-  "subject": "Test that notes follow their tracks",
-  "ts": 1797945365
+  "subject": "Move notes to the new key of their track",
+  "ts": 1797948181
 }

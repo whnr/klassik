@@ -731,6 +731,7 @@ struct RecordingOrderTests {
         defer { try? FileManager.default.removeItem(at: root) }
         var track = song("a")
         let composer = Song.Artist(id: "composer", name: "Composer")
+        track.displayComposer = composer.name
         track.contributors?.append(.init(role: "composer", artist: composer))
         let library = try await library([track, song("b", year: 2020)], root: root)
         let server = FavouriteFixture()

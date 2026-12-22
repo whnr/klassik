@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Person</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=58132dbb9736d1cf25bfc27a279449f92f625805" />
-    <link rel="stylesheet" href="specimen.css?v=58132dbb9736d1cf25bfc27a279449f92f625805" />
-    <link rel="stylesheet" href="sheet.css?v=58132dbb9736d1cf25bfc27a279449f92f625805" />
-    <link rel="stylesheet" href="sheet-settings.css?v=58132dbb9736d1cf25bfc27a279449f92f625805" />
-    <link rel="stylesheet" href="variants/page-menu.css?v=58132dbb9736d1cf25bfc27a279449f92f625805" />
-    <script src="specimen.js?v=58132dbb9736d1cf25bfc27a279449f92f625805"></script>
-    <script src="sheet.js?v=58132dbb9736d1cf25bfc27a279449f92f625805"></script>
-    <script src="variants/page-menu.js?v=58132dbb9736d1cf25bfc27a279449f92f625805"></script>
+    <link rel="stylesheet" href="../tokens.css?v=bab034a40733cea2dee644c90f1a55485f1696fa" />
+    <link rel="stylesheet" href="specimen.css?v=bab034a40733cea2dee644c90f1a55485f1696fa" />
+    <link rel="stylesheet" href="sheet.css?v=bab034a40733cea2dee644c90f1a55485f1696fa" />
+    <link rel="stylesheet" href="sheet-settings.css?v=bab034a40733cea2dee644c90f1a55485f1696fa" />
+    <link rel="stylesheet" href="page-menu.css?v=bab034a40733cea2dee644c90f1a55485f1696fa" />
+    <script src="specimen.js?v=bab034a40733cea2dee644c90f1a55485f1696fa"></script>
+    <script src="sheet.js?v=bab034a40733cea2dee644c90f1a55485f1696fa"></script>
+    <script src="page-menu.js?v=bab034a40733cea2dee644c90f1a55485f1696fa"></script>
   </head>
   <body>
     <!--
@@ -32,7 +32,7 @@
       /* The fade starts above the name, so the name always reads on the fading bottom of the picture. */
       .hero {
         position: relative;
-        margin-top: calc(-1 * (max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px) + var(--size-hitTarget)));
+        margin-top: calc(-1 * (var(--chrome-top) + var(--size-hitTarget)));
         --fade: calc(var(--title-h, 80px) + 96px);
       }
       .pic {
@@ -138,6 +138,17 @@
         const composer = M.composers.get(name);
         const kind = composer ? "composer" : "performer";
         const { app, nav, scroll } = K.page({ tab: "library", back: { label: "Library", href: "index.html" } });
+        // Specimen only: a composer, a performer and a wrong match, and the review states of the page.
+        K.states([
+          {
+            label: "Person",
+            param: "name",
+            options: { "": "Ludwig van Beethoven", "Karl Böhm": "Karl Böhm", "Kurt Bauer": "Kurt Bauer: wrong match" },
+            also: () => ({ match: null, picture: null }),
+          },
+          { label: "Choose Person open", param: "match", on: "open" },
+          { label: "Picture full screen", param: "picture", on: "open" },
+        ]);
 
         // Choose Another Person lists the Wikidata name search for the tag, the current match first.
         const matches =
@@ -191,7 +202,7 @@
           paint();
           Frame.open(frame);
         }
-        K.pageMenu.attach(nav, "person", { choose: chooser });
+        K.pageMenu.attach(nav, "person", () => ({ choose: chooser }));
 
         // A new match keeps the open tab.
         let tab = null;
@@ -317,7 +328,7 @@
           const picked = new Set();
           const openSets = new Set();
           // ADR 0061: offline, a work with no recording on this iPhone dims.
-          const workRow = (w, inset) => K.dim(workRowNode(w, inset), w.recordings);
+          const workRow = (w, inset) => K.swipe(K.dim(workRowNode(w, inset), w.recordings), K.SWIPE_EDGES.work);
           function workRowNode(w, inset) {
             return el(
               "a",

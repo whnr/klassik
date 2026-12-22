@@ -148,16 +148,27 @@
     "favourites/az": "Favourites A to Z",
     "favourites/newest": "Newest favourites",
   };
+  // The Favourites term alone names the row as one whole string. Never heard is a qualifier: "Composers, never heard".
+  const FAVOURITE_TITLE = {
+    composers: "Favourite composers",
+    performers: "Favourite performers",
+    recordings: "Favourite recordings",
+    albums: "Favourite albums",
+  };
   function titleParts(row) {
     const base = KINDS[row.kind].label;
     if (row.kind === "pick" || row.kind === "links") return { head: base, namesSort: false };
     const sorted = row.kind !== "saved" && row.sort !== START[row.kind].sort;
-    const natural = sorted ? NATURAL[`${row.kind}/${row.sort}`] : null;
-    const parts = { head: natural || base, namesSort: Boolean(natural) };
-    // One term names itself. Two or more terms make the row "filtered".
     const terms = row.conds?.flat() ?? [];
+    const favourite = terms.length === 1 && terms[0] === Filters.FAV ? FAVOURITE_TITLE[row.kind] : null;
+    const natural = favourite || (sorted ? NATURAL[`${row.kind}/${row.sort}`] : null);
+    const parts = { head: natural || base, namesSort: Boolean(natural) && !favourite };
+    // One term names itself. Two or more terms make the row "filtered".
     if (row.kind === "saved") parts.qualifier = row.source;
-    else if (terms.length) parts.qualifier = terms.length === 1 ? Filters.label(terms[0]) : "filtered";
+    else if (favourite) {
+      if (sorted) Object.assign(parts, { qualifier: SORTS[row.sort], namesSort: true });
+    } else if (terms.length)
+      parts.qualifier = terms.length === 1 ? Filters.SAY[terms[0]] || Filters.label(terms[0]) : "filtered";
     else if (FILTERS[row.filter] && row.kind !== "favourites") parts.qualifier = FILTERS[row.filter];
     else if (sorted && !natural) Object.assign(parts, { qualifier: SORTS[row.sort], namesSort: true });
     return parts;
@@ -323,7 +334,9 @@
     if (row.sort === "heard") list = list.filter((x) => x.heard);
     if (conds?.length)
       list = list.filter((x) =>
-        x.type === "performer" ? Filters.personHit(x.name, x.recs, conds) : Filters.hit(x.recs, conds),
+        Filters.itemHit(x, conds, (rest) =>
+          x.type === "performer" ? Filters.personHit(x.name, x.recs, rest) : Filters.hit(x.recs, rest),
+        ),
       );
     return list;
   }

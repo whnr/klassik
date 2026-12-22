@@ -1,0 +1,8 @@
+{
+  "motion": {
+    "label": "Motion",
+    "css": "motion.css",
+    "js": "motion.js",
+    "options": { "crisp": "A: crisp", "smooth": "B: smooth", "rubato": "C: rubato" }
+  }
+}

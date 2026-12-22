@@ -1,0 +1,33 @@
+/* Motion looks. The look script sets the four transitions; this file sets the distance of the rise and keeps system
+   motion out of the comparison. */
+
+/* The next item rises into the player from the look's distance. The ending item leaves upwards by a third of it. */
+:root[data-motion] .rise-out {
+  transform: translateY(calc(var(--motion-rise-distance) / -3));
+}
+:root[data-motion] .rise-in {
+  animation-name: motion-rise;
+}
+@keyframes motion-rise {
+  from {
+    transform: translateY(var(--motion-rise-distance));
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* A sheet, its scrim, the full-screen picture and the swipe of a list row are system parts: iOS moves them, not a
+   Klassik token. They keep the decided values in every look, so a look is judged on Klassik's own views only. */
+:root[data-motion] :is(.sheet, .hsheet, .scrim, .picture-full, .swipe-row > :not(.swipe-actions)) {
+  transition-duration: var(--motion-duration-standard);
+  transition-timing-function: var(--motion-easing-inOut);
+}
+
+/* A spring that takes over the speed of the finger can pass its rest point. The ground of the player goes on below its
+   bottom edge, so the page under it never shows there. */
+:root[data-motion] .player-overlay {
+  box-shadow: 0 50vh 0 var(--color-background-grouped);
+}

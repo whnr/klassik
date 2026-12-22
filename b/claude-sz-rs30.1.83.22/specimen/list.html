@@ -5,21 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>List page</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=58132dbb9736d1cf25bfc27a279449f92f625805" />
-    <link rel="stylesheet" href="specimen.css?v=58132dbb9736d1cf25bfc27a279449f92f625805" />
-    <link rel="stylesheet" href="sheet.css?v=58132dbb9736d1cf25bfc27a279449f92f625805" />
-    <link rel="stylesheet" href="filters.css?v=58132dbb9736d1cf25bfc27a279449f92f625805" />
-    <link rel="stylesheet" href="list.css?v=58132dbb9736d1cf25bfc27a279449f92f625805" />
-    <script src="specimen.js?v=58132dbb9736d1cf25bfc27a279449f92f625805"></script>
-    <link rel="stylesheet" href="find-row.css?v=58132dbb9736d1cf25bfc27a279449f92f625805" />
-    <link rel="stylesheet" href="sheet-settings.css?v=58132dbb9736d1cf25bfc27a279449f92f625805" />
-    <script src="find-row.js?v=58132dbb9736d1cf25bfc27a279449f92f625805"></script>
-    <script src="sheet-settings.js?v=58132dbb9736d1cf25bfc27a279449f92f625805"></script>
-    <script src="library.js?v=58132dbb9736d1cf25bfc27a279449f92f625805"></script>
-    <script src="page-lines.js?v=58132dbb9736d1cf25bfc27a279449f92f625805"></script>
-    <script src="sheet.js?v=58132dbb9736d1cf25bfc27a279449f92f625805"></script>
-    <script src="filters.js?v=58132dbb9736d1cf25bfc27a279449f92f625805"></script>
-    <script src="list.js?v=58132dbb9736d1cf25bfc27a279449f92f625805"></script>
+    <link rel="stylesheet" href="../tokens.css?v=bab034a40733cea2dee644c90f1a55485f1696fa" />
+    <link rel="stylesheet" href="specimen.css?v=bab034a40733cea2dee644c90f1a55485f1696fa" />
+    <link rel="stylesheet" href="sheet.css?v=bab034a40733cea2dee644c90f1a55485f1696fa" />
+    <link rel="stylesheet" href="filters.css?v=bab034a40733cea2dee644c90f1a55485f1696fa" />
+    <link rel="stylesheet" href="list.css?v=bab034a40733cea2dee644c90f1a55485f1696fa" />
+    <script src="specimen.js?v=bab034a40733cea2dee644c90f1a55485f1696fa"></script>
+    <link rel="stylesheet" href="find-row.css?v=bab034a40733cea2dee644c90f1a55485f1696fa" />
+    <link rel="stylesheet" href="sheet-settings.css?v=bab034a40733cea2dee644c90f1a55485f1696fa" />
+    <script src="find-row.js?v=bab034a40733cea2dee644c90f1a55485f1696fa"></script>
+    <script src="sheet-settings.js?v=bab034a40733cea2dee644c90f1a55485f1696fa"></script>
+    <script src="library.js?v=bab034a40733cea2dee644c90f1a55485f1696fa"></script>
+    <script src="page-lines.js?v=bab034a40733cea2dee644c90f1a55485f1696fa"></script>
+    <script src="sheet.js?v=bab034a40733cea2dee644c90f1a55485f1696fa"></script>
+    <script src="filters.js?v=bab034a40733cea2dee644c90f1a55485f1696fa"></script>
+    <script src="list.js?v=bab034a40733cea2dee644c90f1a55485f1696fa"></script>
   </head>
   <body>
     <!--
@@ -37,6 +37,9 @@
       The Library row that opens a page sets its form: the Page line of the row settings. Two Composers rows may open
       two forms. The page opens in the form, sort and filter of that row. A link tile opens the page in its standard form.
       A change in Filters lasts for this visit and changes no row.
+      Filters ends its scope strip with three switches: On this iPhone, Favourites and Never heard. Favourites and Never
+      heard test the line itself: a favourite composer, an album with no play. The sentence reads "filtered by
+      favourites". Favourites leaves out its Favourites switch.
       Section headings scroll with results. Each heading folds its whole section, as in Search; its count stays visible.
       A person line shows the picture or the initials, the full name and one line of facts. Initials never grow with text.
       A composer reads life years and number of works. A performer reads life years, roles and number of recordings.
@@ -89,7 +92,7 @@
       ?kind=albums or recordings opens a cover page, ?sort=newest, az, year or heard its sort, ?form=grid or rich its form.
       ?lang=de shows Albums and Recordings in German. ?state=missing takes a year, an added date and a cover from three albums.
       The keyboard state focuses the find field. A phone supplies its native keyboard; the viewport keeps results above it.
-      Specimen controls switch states without saving app settings. The frame has no Count setting.
+      The specimen menu switches states without saving app settings. The frame has no Count setting.
     -->
   </body>
 </html>

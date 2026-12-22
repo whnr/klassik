@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Data Enrichment</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=58132dbb9736d1cf25bfc27a279449f92f625805" />
-    <link rel="stylesheet" href="specimen.css?v=58132dbb9736d1cf25bfc27a279449f92f625805" />
-    <script src="specimen.js?v=58132dbb9736d1cf25bfc27a279449f92f625805"></script>
+    <link rel="stylesheet" href="../tokens.css?v=bab034a40733cea2dee644c90f1a55485f1696fa" />
+    <link rel="stylesheet" href="specimen.css?v=bab034a40733cea2dee644c90f1a55485f1696fa" />
+    <script src="specimen.js?v=bab034a40733cea2dee644c90f1a55485f1696fa"></script>
   </head>
   <body>
     <script>
@@ -22,6 +22,19 @@
           back: { label: "Settings", href: href("settings.html", { tab: "library", back: "Library" }) },
           grouped: true,
         });
+        K.states([
+          {
+            label: "Status",
+            param: "state",
+            options: {
+              "": "Up to date",
+              running: "Running",
+              waiting: "Waiting",
+              connection: "No suitable connection",
+              slowDown: "Wikidata asked for a pause",
+            },
+          },
+        ]);
         const state = K.params.get("state") || "upToDate";
         const row = form.value;
         const status = {

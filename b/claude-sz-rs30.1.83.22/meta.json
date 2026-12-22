@@ -1,7 +1,7 @@
 {
-  "sha": "58132dbb9736d1cf25bfc27a279449f92f625805",
+  "sha": "bab034a40733cea2dee644c90f1a55485f1696fa",
   "branch": "claude-sz-rs30.1.83.22",
   "path": "claude-sz-rs30.1.83.22",
-  "subject": "Add three motion looks to the specimen",
-  "ts": 1797806765
+  "subject": "Hand the finger's speed to the motion springs",
+  "ts": 1797975798
 }

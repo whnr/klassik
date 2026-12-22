@@ -38,6 +38,10 @@ const LIST_DE = {
   " is ": " ist ",
   "on this iPhone": "auf diesem iPhone",
   "On this iPhone": "Auf diesem iPhone",
+  Favourites: "Favoriten",
+  favourites: "Favoriten",
+  "Never heard": "Nie gehört",
+  "never heard": "nie gehört",
   " or ": " oder ",
   ", and ": ", und ",
   Genre: "Genre",
@@ -192,6 +196,8 @@ K.start(async () => {
           : [],
     kind: "composer",
     count: (conds) => filtered(conds).length,
+    // Every line of Favourites is a favourite, so that page leaves the Favourites switch out.
+    switches: [Filters.IPHONE, ...(pageKind === "favourites" ? [] : [Filters.FAV]), Filters.UNHEARD],
     text,
     formatNumber: number,
     onChange: update,
@@ -201,7 +207,9 @@ K.start(async () => {
     return pool.filter(
       (p) =>
         Filters.matches(Filters.queryTokens(query), namesOnly ? p.foundName : p.found) &&
-        (p.type === "performer" ? Filters.personHit(p.name, p.recordings, conds) : Filters.hit(p.recordings, conds)),
+        Filters.itemHit(p, conds, (rest) =>
+          p.type === "performer" ? Filters.personHit(p.name, p.recordings, rest) : Filters.hit(p.recordings, rest),
+        ),
     );
   }
   // ADR 0061: the On this iPhone term alone reads as its own clause, not after "filtered by".
@@ -219,9 +227,11 @@ K.start(async () => {
           .map((t, i) =>
             t === Filters.IPHONE
               ? text("on this iPhone")
-              : (i === 0 || Filters.kindOf(t) !== Filters.kindOf(c[i - 1])
-                  ? text(Filters.ONE[Filters.kindOf(t)]) + text(" is ")
-                  : "") + Filters.label(t),
+              : Filters.SAY[t]
+                ? text(Filters.SAY[t])
+                : (i === 0 || Filters.kindOf(t) !== Filters.kindOf(c[i - 1])
+                    ? text(Filters.ONE[Filters.kindOf(t)]) + text(" is ")
+                    : "") + Filters.label(t),
           )
           .join(text(" or ")),
       )

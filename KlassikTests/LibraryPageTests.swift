@@ -162,12 +162,13 @@ struct LibraryPageTests {
         ])
         let album = try #require(index.albums.first)
         let favourites = LibraryPage.Favourites(uncredited: index.uncreditedParts { $0.songs.map(\.id) == ["u"] })
-        let page = Self.page(rows: [row(.favourites), row(.links)], favourites: favourites, index: index)
+        let links = row(.links) { $0.links = ["favourites"] }
+        let page = Self.page(rows: [row(.favourites), links], favourites: favourites, index: index)
         let cards = try #require(page.sections.first?.cards)
         #expect(cards.map(\.name) == ["Recital"])
         #expect(cards.map(\.fact) == [.label(L("Album"))])
         #expect(cards.first?.page == .album(album.id))
-        #expect(page.sections.last?.links.first { $0.id == "favourites" }?.count == 1)
+        #expect(page.sections.last?.links.map(\.count) == [1])
         // The card stands for the part, so the composer of another part does not match it.
         let chopin = RecentSearch.terms(of: [.init(terms: [.init(scope: .composers, name: "Frédéric Chopin")])])
         let filtered = row(.favourites) { $0.conditions = chopin }

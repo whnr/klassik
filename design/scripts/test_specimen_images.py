@@ -42,7 +42,7 @@ class PicturePreviewTests(unittest.TestCase):
                             context.route("**/*", unavailable)
                             fixture_images(context)
                             page = context.new_page()
-                            page.goto(f"{base}{path}&theme=dark&contrast=high&accent=green&player=hall&side=left")
+                            page.goto(f"{base}{path}&theme=dark&contrast=high&accent=green&side=left")
                             expect(page.locator(".picture-full.on")).to_have_count(1)
                             page.wait_for_function(
                                 """() => {

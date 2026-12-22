@@ -141,8 +141,9 @@ struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
 /// file can carry it. A setup of a newer version, or one that this build cannot read at all, is kept as read and
 /// written back unchanged, so that a save by another module never damages it and never fails the rest of the file.
 struct LibrarySetup: Codable, Equatable, Sendable {
-    /// The newest version that this build reads. Version 2 adds role terms to the conditions of a row.
-    nonisolated static let version = 2
+    /// The newest version that this build reads. Version 2 adds role terms to the conditions of a row, version 3 adds
+    /// Favourites and Never heard.
+    nonisolated static let version = 3
 
     var version: Int
     var rows: [LibraryRowSetup]
@@ -150,11 +151,11 @@ struct LibrarySetup: Codable, Equatable, Sendable {
     /// the known one.
     private var kept: JSONValue?
 
-    /// Takes the lowest version that holds the rows. A build before role terms drops a version 1 row that has one, but
-    /// keeps a whole version 2 setup as read. Without a role term, every build still shows the rows.
+    /// Takes the lowest version that holds the rows. A build drops a row with a term that it does not know, but keeps
+    /// the whole setup of a newer version as read. Without a newer term, every build still shows the rows.
     init(rows: [LibraryRowSetup]) {
-        let namesRole = rows.contains { $0.conditions.contains { $0.contains { $0.kind == .role } } }
-        version = namesRole ? 2 : 1
+        let kinds = Set(rows.flatMap(\.conditions).joined().map(\.kind))
+        version = !kinds.isDisjoint(with: [.favourite, .unheard]) ? 3 : kinds.contains(.role) ? 2 : 1
         self.rows = rows
     }
 

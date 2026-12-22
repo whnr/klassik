@@ -7,8 +7,10 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="../tokens.css" />
     <link rel="stylesheet" href="specimen.css" />
+    <link rel="stylesheet" href="page-menu.css" />
     <link rel="stylesheet" href="notes.css" />
     <script src="specimen.js"></script>
+    <script src="page-menu.js"></script>
     <script src="notes.js"></script>
   </head>
   <body>
@@ -19,6 +21,8 @@
   - A tapped row does not move. The view scrolls back to the playing row only after a quiet spell.
   - A note is written in the playing row, never in a modal.
   - The timeline shows the whole work or album and never opens the player.
+  - A tap on the timeline plays the movement under the finger. A vertical drag scrubs only after 24 pt, so a short
+    brush of the edge stays a tap.
   - An open note shows its draft range above the movement bar before Save, for both adding and editing.
   - Start here and End here update that mark immediately. The draft replaces the edited note's saved mark.
   - Cancel restores the saved mark; Save keeps the draft range as a saved mark.
@@ -298,16 +302,52 @@
         }
         let item =
           pageItem() || K.resolveItem(["recording", "640qawSbxRzx7BX6z3M2wM", "Symphony No. 5 in C minor, Op. 67"]);
+        // Specimen only: what the page shows and its review states.
+        K.states([
+          {
+            label: "Page shows",
+            param: "album",
+            options: { "": "What plays", "3Is4qK0IBSlUYtEHMhh8YH": "Chopin sonatas album" },
+            also: () => ({ recording: null }),
+          },
+          // A note is added and edited in the player, on the recording that plays.
+          {
+            label: "Live note",
+            param: "note",
+            options: { "": "None", create: "Adding", edit: "Editing" },
+            also: (value) => (value ? { playing: "recording", overlay: "open" } : {}),
+          },
+          { label: "Cover full screen", param: "cover", on: "open" },
+          { label: "Audio quality line", param: "quality", on: "on" },
+          // ADR 0060: a play tap on a slow connection; switched off, the connection is fast again.
+          {
+            label: "Slow start",
+            get: () => Boolean(K.P.net),
+            set: (on) => {
+              if (on) {
+                if (!K.chrome.overlay?.isOpen()) K.chrome.overlay?.open();
+                K.slowStart();
+              } else {
+                K.P.net = null;
+                K.emit();
+              }
+              return {};
+            },
+            live: () => {},
+            disabled: () => !K.current(),
+          },
+        ]);
         const playingHere = () => K.current() && K.current().id === item.id;
         // Only the overlay is the player; the same page outside it is the recording or album page.
         const asPlayer = () => K.embedded && playingHere();
 
-        const { app, scroll } = K.page({
+        const { app, nav, scroll } = K.page({
           tab: "library",
           title: item.title,
           back: { label: "Library", href: "index.html" },
           player: K.embedded,
         });
+        K.pageMenu.attach(nav, K.embedded ? "player" : item.kind, () => item);
         const body = el("div", { class: "page-body" });
         const wash = el("div", { class: "wash" });
         scroll.append(wash, body);

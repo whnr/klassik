@@ -25,10 +25,6 @@
     const grab = el("div", { class: "grab", role: "button", "aria-label": "Close the player" });
     sheet = el("div", { class: "player-overlay", role: "dialog", "aria-label": "Player" }, frame, grab);
     sheet.style.setProperty("--overlay-offset", "100%");
-    frame.addEventListener("load", () => {
-      const pill = root.style.getPropertyValue("--pill-space");
-      if (pill) frame.contentDocument.documentElement.style.setProperty("--pill-space", pill);
-    });
     dragging(grab);
     document.body.append(sheet);
     root.classList.add("player-open");
@@ -83,17 +79,12 @@
     }, motion() + 30);
   }
 
-  // The states for review: the sheet stands where a finger would hold it. The clock still runs.
-  function pose(state) {
+  // ?overlay=open opens the player with the page, without the slide, once the tab bar and the timeline stand.
+  function init() {
+    if (!K.current() || params.get("overlay") !== "open") return;
     build();
     sheet.classList.add("still");
-    sheet.style.setProperty("--overlay-offset", { open: "0px", opening: "46%", closing: "24%" }[state]);
-  }
-
-  // The states for review open with the page, once the tab bar and the timeline stand.
-  function init() {
-    const state = params.get("overlay");
-    if (K.current() && ["open", "opening", "closing"].includes(state)) pose(state);
+    sheet.style.setProperty("--overlay-offset", "0px");
   }
 
   // The player shows what plays: when the queue ends, it closes and leaves no end message.

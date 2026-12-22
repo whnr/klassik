@@ -53,6 +53,32 @@ struct LibraryTitlesTests {
         #expect(title(row(.composers, [[chopin, strauss], [song]]), .german) == "Komponisten, gefiltert")
     }
 
+    @Test func theFavouritesTermAloneNamesTheRowAsOneWholeString() {
+        let favourite = [[RecentSearch.Term(.favourites)]]
+        #expect(title(row(.composers, favourite), .english) == "Favourite composers")
+        #expect(title(row(.performers, favourite), .english) == "Favourite performers")
+        #expect(title(row(.recordings, favourite), .english) == "Favourite recordings")
+        #expect(title(row(.albums, favourite), .english) == "Favourite albums")
+        #expect(title(row(.composers, favourite), .german) == "Lieblingskomponisten")
+        #expect(title(row(.added, favourite), .english) == "Recently added, favourites")
+        // The title names a sort that is not the start sort, so the subtitle leaves it out.
+        let sorted = row(.composers, sort: .az, favourite)
+        #expect(title(sorted, .english) == "Favourite composers, A to Z")
+        #expect(sorted.subtitle == "9 faces")
+        #expect(row(.composers, favourite).subtitle == "Random, 9 faces")
+    }
+
+    @Test func neverHeardIsAQualifierAndTwoTermsMakeTheRowFiltered() {
+        let unheard = RecentSearch.Term(.neverHeard)
+        #expect(title(row(.composers, [[unheard]]), .english) == "Composers, never heard")
+        #expect(title(row(.composers, [[unheard]]), .german) == "Komponisten, nie gehört")
+        #expect(title(row(.composers, sort: .best, [[unheard]]), .english) == "Best known composers, never heard")
+        let both = row(.composers, [[RecentSearch.Term(.favourites), unheard]])
+        #expect(title(both, .english) == "Composers, filtered")
+        #expect(both.filterSummary(in: .english) == "favourites or never heard")
+        #expect(both.filterSummary(in: .german) == "Favoriten oder nie gehört")
+    }
+
     @Test func aNaturalSortTitleTakesTheFilterQualifier() {
         #expect(title(row(.composers, sort: .best, [[chopin]]), .english) == "Best known composers, Frédéric Chopin")
         #expect(title(row(.composers, sort: .best, [[chopin]]), .german) == "Bekannteste Komponisten, Frédéric Chopin")

@@ -272,13 +272,15 @@ struct WorkIndex: Sendable {
             self.parts = parts
         }
 
-        /// The key of the track's work, nil without a WORK tag.
+        /// A work heading needs both a work tag and a composer to open a recording page.
         private static func workKey(of song: Song) -> String? {
-            song.works?.first == nil ? nil : WorkIndex.workKey(song)
+            song.works?.first == nil || song.composerName == Song.unknownComposer ? nil : WorkIndex.workKey(song)
         }
     }
 
     var composers: [Composer] = []
+    /// Composerless tracks have album routes only. Their recordings still supply search conditions and tagged performers.
+    private(set) var albumOnlyWorks: [Work] = []
     var performers: [Performer] = []
     /// The tagged roles of every person on every recording.
     private(set) var roleTags = RoleTags()
@@ -292,6 +294,26 @@ struct WorkIndex: Sendable {
 
     func album(_ key: String) -> Album? {
         albumPositions[key].map { albums[$0] }
+    }
+
+    /// The recordings without a composer on one album. They have no page of their own, so the album stands in for them.
+    struct UncreditedPart: Identifiable, Sendable {
+        var album: Album
+        var recordings: [Recording]
+        var id: String { album.id }
+    }
+
+    /// The albums that hold such recordings, by title, each with those that `isIncluded` accepts.
+    func uncreditedParts(where isIncluded: (Recording) -> Bool) -> [UncreditedPart] {
+        let included = Dictionary(
+            albumOnlyWorks.flatMap(\.recordings).filter(isIncluded).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
+        guard !included.isEmpty else { return [] }
+        return albums.compactMap { album in
+            // `recordingIDs` has no stable order, and the Library page is built again when the order changes.
+            let recordings = album.recordingIDs.compactMap { included[$0] }.sorted { $0.id < $1.id }
+            return recordings.isEmpty ? nil : UncreditedPart(album: album, recordings: recordings)
+        }
     }
 
     /// The albums of some tracks, by title. The tracks of one server album stay together. Server albums with one
@@ -358,24 +380,26 @@ struct WorkIndex: Sendable {
                 recordings: Self.byYearThenNames(recordings),
                 grouping: tracks.lazy.compactMap { $0.groupings?.first { !$0.isEmpty } }.first)
         }
-        composers = Dictionary(grouping: works.values, by: \.composer)
+        let groups = Dictionary(grouping: works.values, by: \.composer)
             .map { name, works in
                 Composer(
                     name: name, works: works.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
                 )
             }
             .sorted { Self.sortName($0.name).localizedStandardCompare(Self.sortName($1.name)) == .orderedAscending }
+        composers = groups.filter { $0.name != Song.unknownComposer }
+        albumOnlyWorks = groups.first { $0.name == Song.unknownComposer }?.works ?? []
 
         var entries: [String: [Performer.Entry]] = [:]
-        for work in composers.flatMap(\.works) {
+        for work in groups.flatMap(\.works) {
             for recording in work.recordings {
                 for name in recording.listedPerformers {
                     entries[name, default: []].append(Performer.Entry(work: work, recording: recording))
                 }
             }
         }
-        let roles = Self.taggedRoles(in: composers)
-        roleTags = RoleTags(composers: composers)
+        let roles = Self.taggedRoles(in: groups)
+        roleTags = RoleTags(composers: groups)
         performers = entries.map { Performer(name: $0.key, entries: $0.value, roles: roles[$0.key] ?? []) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -430,19 +454,27 @@ struct WorkIndex: Sendable {
     /// The MusicBrainz work ID if there is one, then composer and work name, then composer and album.
     static func workKey(_ song: Song) -> String {
         if let work = song.works?.first {
-            if let id = work.musicBrainzId, !id.isEmpty { return "mbid:\(id)" }
+            // A work ID must not attach an uncredited track to another track's composer.
+            if let id = work.musicBrainzId, !id.isEmpty, song.composerName != Song.unknownComposer {
+                return "mbid:\(id)"
+            }
             return "work:\(song.composerName)|\(work.name)"
         }
         return "album:\(song.composerName)|\(song.albumKey)"
     }
 
-    private static func recording(id: String, _ tracks: [Song]) -> Recording {
+    /// The tracks of a recording in disc and track order. Notes store a position in this order.
+    static func movements(_ tracks: [Song]) -> [Song] {
         let ordered = tracks.sorted {
             ($0.discNumber ?? 0, $0.track ?? 0, $0.id) < ($1.discNumber ?? 0, $1.track ?? 0, $1.id)
         }
         // A file that the server holds twice must not play twice.
         var seen = Set<String>()
-        let songs = ordered.filter { seen.insert("\($0.discNumber ?? 0)|\($0.track ?? 0)|\($0.title)").inserted }
+        return ordered.filter { seen.insert("\($0.discNumber ?? 0)|\($0.track ?? 0)|\($0.title)").inserted }
+    }
+
+    private static func recording(id: String, _ tracks: [Song]) -> Recording {
+        let songs = movements(tracks)
         let first = songs[0]
         return Recording(
             id: id, album: first.album ?? "", year: songs.compactMap(\.year).min(), songs: songs)

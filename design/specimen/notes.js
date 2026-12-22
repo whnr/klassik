@@ -41,11 +41,8 @@
     n.span = to > from ? to - from : undefined;
   }
 
-  const TRASH =
-    '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M6 1h4l.5 1.5H14V4H2V2.5h3.5zM3 5h10l-.7 9.2a1 1 0 0 1-1 .8H4.7a1 1 0 0 1-1-.8z"/></svg>';
-
-  // A note in the list: its time plays from there, its text opens the note for editing. A swipe reveals Delete under
-  // the row. The row's own tint stays in place and only the note slides over it.
+  // A note in the list: its time plays from there, its text opens the note for editing. A swipe to the left
+  // reveals Delete, from the shared swipe mock. The row's own tint stays in place and only the note slides over it.
   function row(n, { play, edit, swiped = false }) {
     const note = el(
       "div",
@@ -53,12 +50,10 @@
       el("button", { class: "at nums link", onclick: play }, when(n)),
       el("button", { class: "text", onclick: edit }, n.text),
     );
-    return el(
-      "div",
-      { class: "note-swipe" + (swiped ? " swiped" : "") },
-      note,
-      el("button", { class: "delete-action destructive t-subheadline", html: TRASH + `<span>${t("delete")}</span>` }),
-    );
+    return K.swipe(el("div", { class: "note-row" }, note), {
+      trailing: [{ key: "delete", label: t("delete") }],
+      open: swiped ? "trail" : null,
+    });
   }
 
   // The open note, for a new note and an edited note alike. Start and End show wherever a time can be set: the

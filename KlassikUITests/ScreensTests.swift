@@ -773,6 +773,68 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(summary.label.contains("Role is Piano"), summary.label)
     }
 
+    /// Favourites and Never heard test the composer itself, name the row and reach the page behind its title. The test
+    /// takes the star away again, because the fixture server keeps it for later tests.
+    @MainActor
+    func testLibraryRowFiltersByFavouritesAndNeverHeard() throws {
+        let app = try launchAndConnect()
+        let starred = "Felix Mendelssohn"
+        let person = composer(app, starred)
+        XCTAssertTrue(waitUntilStill(person, timeout: 30))
+        person.press(forDuration: 1.2)
+        XCTAssertTrue(menuFavourite(app).waitUntilExists(timeout: 5))
+        if menuFavourite(app).label == "Favourite" {
+            menuFavourite(app).tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        }
+        XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists }, "The menu stays open")
+        back(app)
+
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["edit-done"], timeout: 10))
+        let row = app.buttons["library-row-composers"]
+        row.tap()
+        XCTAssertTrue(app.buttons["edit-field-filter"].waitUntilExists(timeout: 5))
+        app.buttons["edit-field-filter"].tap()
+        let strip = app.descendants(matching: .any)["filter-scopes"].firstMatch
+        let favourites = app.buttons["filter-favourites"]
+        XCTAssertTrue(favourites.waitUntilExists(timeout: 5), "The row filter has no Favourites switch")
+        for _ in 0..<4 where !favourites.isHittable { strip.swipeLeft() }
+        favourites.tap()
+        XCTAssertTrue(favourites.isSelected)
+        XCTAssertTrue(eventually(timeout: 5) { row.label == "Favourite composers" }, row.label)
+        snap(app, "02x-library-row-favourites-filter")
+        favourites.tap()
+        XCTAssertFalse(favourites.isSelected)
+
+        let unheard = app.buttons["filter-unheard"]
+        for _ in 0..<4 where !unheard.isHittable { strip.swipeLeft() }
+        unheard.tap()
+        XCTAssertTrue(unheard.isSelected)
+        XCTAssertTrue(eventually(timeout: 5) { row.label == "Composers, never heard" }, row.label)
+        snap(app, "02x-library-row-never-heard-filter")
+        app.buttons["filter-back"].tap()
+        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
+        app.buttons["edit-done"].tap()
+        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+
+        app.buttons["library-composers"].tap()
+        let summary = app.staticTexts["list-summary"]
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+        XCTAssertTrue(summary.label.contains("filtered by never heard"), summary.label)
+        snap(app, "02zc-composers-never-heard")
+        app.links["reset filters"].tap()
+        let marked = composer(app, starred)
+        XCTAssertTrue(waitUntilStill(marked, timeout: 10))
+        marked.press(forDuration: 1.2)
+        XCTAssertEqual(menuFavourite(app).label, "Unfavourite")
+        menuFavourite(app).tap()
+        XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists }, "The menu stays open")
+    }
+
     /// The Page line of a row sets the form that its title opens. A form change in Filters lasts for the visit.
     @MainActor
     func testLibraryRowSetsTheFormOfItsPage() throws {
@@ -1301,6 +1363,8 @@ final class BrowseScreens: ScreensTestCase {
         let local = app.buttons["filter-iphone"]
         for _ in 0..<4 where !local.isHittable { strip.swipeLeft() }
         XCTAssertTrue(local.isHittable)
+        XCTAssertFalse(app.buttons["filter-favourites"].exists, "Search offers a switch of the list pages")
+        XCTAssertFalse(app.buttons["filter-unheard"].exists, "Search offers a switch of the list pages")
         local.tap()
         XCTAssertTrue(local.isSelected)
         XCTAssertTrue(app.buttons.matching(identifier: "filter-or").firstMatch.exists)

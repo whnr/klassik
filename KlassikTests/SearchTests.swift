@@ -287,11 +287,15 @@ struct SearchTests {
         #expect(byTrack.works.map(\.note) == [L("Track: Track 2")])
     }
 
-    /// A work without a composer tag is found by its title, never by the stand-in name.
+    /// A track without a composer reaches its album, including when it carries a work tag.
     @Test func unknownComposerIsNoPerson() {
-        let index = WorkIndex(songs: [Self.song("u", album: "Mystery", composer: "", work: "Lost Piece")])
+        let index = WorkIndex(songs: [
+            Self.song("u", album: "Mystery", title: "Lost Piece", composer: "", work: "Lost Piece")
+        ])
         let search = Search(index: index)
         #expect(search.results(for: "unknown").isEmpty)
-        #expect(search.results(for: "lost").works.map(\.title) == ["Lost Piece"])
+        #expect(search.results(for: "lost").works.isEmpty)
+        #expect(search.results(for: "lost").albums.map(\.title) == ["Mystery"])
+        #expect(Search.people(in: index).isEmpty)
     }
 }

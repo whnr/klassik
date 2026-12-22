@@ -23,6 +23,23 @@ The `compiler-baseline` job supplies source warnings from the base, including Re
 The gate compares source warnings with this fresh base and other CI warnings with green main.
 A missing or failed compiler baseline fails the gate.
 This adds a base compile to each Test PR. It prevents cached files from hiding existing warnings.
+It also removes cached head products, which increases head compilation time.
+
+The 2026-11-30 CI logs give these `build` phase times from `scripts/screens.sh`:
+
+| Head products | Time | CI evidence |
+| --- | --- | --- |
+| Cached, exact primary key hit | 3m41s (221s) | [Build job](https://github.com/whnr/klassik/actions/runs/46382423210/job/141725112448) |
+| Fresh, first head | 6m04s (364s) | [Build job, attempt 2](https://github.com/whnr/klassik/actions/runs/46386379070/job/141741442833) |
+| Fresh, review fix | 7m31s (451s) | [Build job](https://github.com/whnr/klassik/actions/runs/46392539855/job/141759118757) |
+
+All three used identical app sources, tests, project settings and build commands.
+They used Xcode 27.2 and image `xcode-27-arm64` version `20261123.0387.2`.
+The fresh heads took 2m23s and 3m50s longer than the cached head.
+These are separate runner observations, not a controlled benchmark or a guaranteed cache saving.
+The phase excludes cache transfer, setup, simulator boot waits and test execution.
+The separate base job took 3m35s in the first run; that is job duration, not a head phase measurement.
+
 A covered main merge inherits compiler warnings from its green PR run.
 A skipped Lab build inherits warnings from its preceding green main run.
 A Test PR that skipped the app build has no compiler output, so it needs no compiler baseline.

@@ -616,8 +616,8 @@ def check_notes(context, base, failures):
             for plain in page.locator(".row-block:not(.playing)").all():
                 if plain.evaluate("e => getComputedStyle(e).boxShadow") != "none":
                     failures.append(f"{where}: a row that does not play is tinted")
-            swiped = page.locator(".row-block.playing .note-swipe.swiped")
-            if swiped.count() != 1 or not swiped.locator(".delete-action").is_visible():
+            swiped = page.locator('.row-block.playing .note-row[data-swipe="trail"]')
+            if swiped.count() != 1 or not swiped.locator(".swipe-actions.swipe-trail").is_visible():
                 failures.append(f"{where}: the swiped note shows no Delete in the tinted row")
             else:
                 ground = page.locator(".row-block.playing").first.evaluate("e => getComputedStyle(e).backgroundColor")

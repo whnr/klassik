@@ -317,7 +317,7 @@
           const picked = new Set();
           const openSets = new Set();
           // ADR 0061: offline, a work with no recording on this iPhone dims.
-          const workRow = (w, inset) => K.dim(workRowNode(w, inset), w.recordings);
+          const workRow = (w, inset) => K.swipe(K.dim(workRowNode(w, inset), w.recordings), K.SWIPE_EDGES.work);
           function workRowNode(w, inset) {
             return el(
               "a",

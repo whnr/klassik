@@ -161,7 +161,7 @@
               ),
               el("div", { class: "trail" }, slot),
             );
-            return K.dim(node, [r]);
+            return K.swipe(K.dim(node, [r]), K.SWIPE_EDGES.item);
           };
           listBox.replaceChildren(...lists.recordings.map(rowOf));
           partialBox.replaceChildren(...lists.partial.map(rowOf));

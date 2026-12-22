@@ -70,7 +70,9 @@
           ),
           form.group(
             "Downloads",
-            [row("Symphony No. 3 in E-flat major", "512 MB"), row("Piano Sonata No. 32 in C minor", "330 MB")],
+            [row("Symphony No. 3 in E-flat major", "512 MB"), row("Piano Sonata No. 32 in C minor", "330 MB")].map(
+              (download) => K.swipe(download, { trailing: [{ key: "delete", label: "Remove" }] }),
+            ),
             "A download stays until you remove it. The music limit does not count it. Signing out removes it.",
           ),
         );

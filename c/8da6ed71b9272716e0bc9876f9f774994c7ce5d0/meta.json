@@ -1,7 +1,0 @@
-{
-  "sha": "8da6ed71b9272716e0bc9876f9f774994c7ce5d0",
-  "branch": "main",
-  "path": "main",
-  "subject": "Keep server latency out of the first-sound limit (#476)",
-  "ts": 1797790467
-}

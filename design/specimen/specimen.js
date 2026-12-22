@@ -1594,6 +1594,9 @@ const K = (() => {
     });
   }
 
+  // How far a finger moves down or up before the touch scrubs, in points. A shorter brush of the edge stays a tap.
+  const SCRUB_START = 24;
+
   function timelineGestures(tl) {
     let start = null;
     const at = (clientY) => {
@@ -1627,7 +1630,7 @@ const K = (() => {
       if (!start) return;
       if (
         !start.scrub &&
-        Math.abs(e.clientY - start.y) > 8 &&
+        Math.abs(e.clientY - start.y) > SCRUB_START &&
         Math.abs(e.clientY - start.y) > Math.abs(e.clientX - start.x)
       )
         start.scrub = true;

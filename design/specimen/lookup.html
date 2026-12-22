@@ -22,6 +22,19 @@
           back: { label: "Settings", href: href("settings.html", { tab: "library", back: "Library" }) },
           grouped: true,
         });
+        K.states([
+          {
+            label: "Status",
+            param: "state",
+            options: {
+              "": "Up to date",
+              running: "Running",
+              waiting: "Waiting",
+              connection: "No suitable connection",
+              slowDown: "Wikidata asked for a pause",
+            },
+          },
+        ]);
         const state = K.params.get("state") || "upToDate";
         const row = form.value;
         const status = {

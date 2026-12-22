@@ -46,7 +46,7 @@
     heard. A Favourites row offers no Favourites switch and a Recently heard row no Never heard switch.
   - The settings of a row take the name of the row kind as their heading, such as Composers: one short line at every text size. The Filter and Sort lines name the rest.
   - ?edit=1 opens the sheet on load; ?edit=row opens the settings of the Composers row; ?edit=empty adds a row with nothing to show.
-  - The rows stay for the browser session, except with ?rows=. The Reset rows control of the specimen bar clears them.
+  - The rows stay for the browser session, except with ?rows=. Reset rows in the specimen menu clears them.
   The pull to refresh:
   - A pull from the top of the tab starts the full sync. The system refresh control turns above the large title; the look and the threshold are those of iOS.
   - One footnote line, centered under the control and above the large title, names the step that runs: Syncing… with the tracks read so far, Applying the classical rules…, Saving the library on this iPhone…
@@ -57,7 +57,7 @@
   - Only a pull shows the line. A sync that starts on its own (at launch, on return to the app) stays quiet. A pull during such a sync shows its steps and starts no second one. A pull during the background passes starts a new sync.
   - The line is text that wraps. At the AX sizes it takes as many lines as it needs, centered, and the large title moves down.
   - VoiceOver reads the finished and the failed line. A three-finger swipe down starts the sync, as in every iOS list.
-  - ?sync=pull, tracks, rules, saving, covers, people, works or failed opens a review state; ?lang=de shows the German line; ?size=AX5 shows it at the largest size. The specimen bar has Pull, Pull with a failure, the state and the language.
+  - ?sync=pull, tracks, rules, saving, covers, people, works or failed opens a review state; ?lang=de shows the German line; ?size=AX5 shows it at the largest size. The specimen menu has Pull, Pull with a failure, the state and the language.
 -->
     <script>
       K.start(async () => {
@@ -131,19 +131,22 @@
         }
         if (startEdit) openEdit(startEdit === "row" ? "row" : null);
         LibrarySync.mount(scroll);
-        // Specimen only: a reset for the rows.
-        document.querySelector(".specimen-bar")?.append(
-          el(
-            "button",
-            {
-              onclick: () => {
-                K.store("library.rows", null);
-                location.reload();
-              },
+        // Specimen only: the row lists, the edit sheet states and a reset for the kept rows.
+        K.states([
+          { label: "Rows", param: "rows", options: { "": "Kept rows", all: "Every kind" } },
+          {
+            label: "Edit sheet",
+            param: "edit",
+            options: { "": "Closed", 1: "Open", row: "Composers row", empty: "A row with nothing to show" },
+          },
+          {
+            label: "Reset rows",
+            run: () => {
+              K.store("library.rows", null);
+              location.reload();
             },
-            "Reset rows",
-          ),
-        );
+          },
+        ]);
       });
     </script>
   </body>

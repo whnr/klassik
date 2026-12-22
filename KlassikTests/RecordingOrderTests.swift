@@ -14,9 +14,9 @@ private final class FavouriteLibraryProtocol: URLProtocol {
     override func startLoading() {
         let json = #"""
             {"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"song":[
-            {"id":"a-1","title":"Movement 1","album":"a","albumId":"a","year":2020,"genre":"Classical","works":[{"name":"Work"}]},
-            {"id":"b-1","title":"Movement 1","album":"b","albumId":"b","year":1990,"genre":"Classical","works":[{"name":"Work"}]},
-            {"id":"c-1","title":"Movement 1","album":"c","albumId":"c","year":2000,"genre":"Classical","works":[{"name":"Work"}],"starred":"2026-11-16"}
+            {"id":"a-1","title":"Movement 1","album":"a","albumId":"a","year":2020,"genre":"Classical","displayComposer":"Fixture","works":[{"name":"Work"}]},
+            {"id":"b-1","title":"Movement 1","album":"b","albumId":"b","year":1990,"genre":"Classical","displayComposer":"Fixture","works":[{"name":"Work"}]},
+            {"id":"c-1","title":"Movement 1","album":"c","albumId":"c","year":2000,"genre":"Classical","displayComposer":"Fixture","works":[{"name":"Work"}],"starred":"2026-11-16"}
             ]}}}
             """#
         let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
@@ -131,7 +131,7 @@ struct RecordingOrderTests {
     private func song(_ album: String, year: Int? = nil, starred: Bool = false, track: Int = 1) -> Song {
         Song(
             id: "\(album)-\(track)", title: "Movement \(track)", album: album, albumId: album,
-            track: track, year: year, genres: [.init(name: "Classical")],
+            track: track, year: year, genres: [.init(name: "Classical")], displayComposer: "Fixture",
             contributors: [.init(role: "conductor", artist: .init(id: "person-\(album)", name: "Person \(album)"))],
             works: [.init(name: "Work")], starred: starred ? "2026-11-16" : nil)
     }

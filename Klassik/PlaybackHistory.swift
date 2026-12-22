@@ -79,7 +79,12 @@ final class PlaybackHistory {
             .flatMap { try? JSONDecoder().decode([QueueItem].self, from: $0) }
         var items: [QueueItem]
         if let local, local.flatMap(\.recording.songs).map(\.id) == songs.map(\.id) {
-            items = local
+            items = local.map { item in
+                guard !item.recording.isAlbum,
+                    item.recording.songs.contains(where: { $0.composerName == Song.unknownComposer })
+                else { return item }
+                return Self.albumItem(item.recording.songs, id: item.id) ?? item
+            }
         } else {
             items = Self.group(songs)
         }
@@ -107,6 +112,7 @@ final class PlaybackHistory {
             }
         }
         return groups.compactMap { songs in
+            if songs.allSatisfy({ $0.composerName == Song.unknownComposer }) { return Self.albumItem(songs) }
             guard var work = WorkIndex(songs: songs).composers.first?.works.first,
                 var recording = work.recordings.first
             else { return nil }
@@ -114,6 +120,14 @@ final class PlaybackHistory {
             work.recordings = [recording]
             return QueueItem(work: work, recording: recording)
         }
+    }
+
+    private static func albumItem(_ songs: [Song], id: UUID = UUID()) -> QueueItem? {
+        guard var album = WorkIndex.album(songs) else { return nil }
+        // A saved queue owns its order and repeated tracks, even when the album's library order differs.
+        album.recording.songs = songs
+        album.work.recordings = [album.recording]
+        return QueueItem(id: id, work: album.work, recording: album.recording)
     }
 
     /// A seek resets the position sample but keeps the time already heard in this movement.

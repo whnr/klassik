@@ -7,7 +7,7 @@ import Testing
 struct PlaybackHistoryTests {
     private func item(_ id: String, count: Int = 2, album: Bool = false) -> QueueItem {
         let songs = (0..<count).map {
-            Song(id: "\(id)-\($0)", title: "Movement \($0)", album: id, duration: 600)
+            Song(id: "\(id)-\($0)", title: "Movement \($0)", album: id, duration: 600, displayComposer: "Fixture")
         }
         let recording = WorkIndex.Recording(id: id, album: id, songs: songs, isAlbum: album)
         let work = WorkIndex.Work(id: id, title: id, composer: "Fixture", isTagged: false, recordings: [recording])
@@ -54,6 +54,32 @@ struct PlaybackHistoryTests {
         let restored = try #require(try await history.restore())
         #expect(restored.items.flatMap(\.recording.songs).map(\.id) == ["b", "a", "c"])
         #expect(restored.items.count == 2)
+        #expect(restored.items.allSatisfy { $0.recording.isAlbum })
+        #expect(Page(playing: restored.items[0]) == .album("Album"))
+        #expect(restored.movement == 1)
+        #expect(restored.position == 3)
+    }
+
+    @Test(arguments: [false, true])
+    func savedQueueWithUncreditedTracksRestoresThroughItsAlbum(mixed: Bool) async throws {
+        let server = InMemoryServer()
+        let history = PlaybackHistory(server: server, defaults: try defaults())
+        let songs = [
+            Song(id: "b", title: "B", album: "Mystery", duration: 10, displayComposer: mixed ? "Fixture" : nil),
+            Song(id: "a", title: "A", album: "Mystery", duration: 10),
+        ]
+        let album = try #require(WorkIndex.album(songs))
+        var recording = album.recording
+        recording.songs = songs
+        recording.isAlbum = false
+        let item = QueueItem(work: album.work, recording: recording)
+        history.save(items: [item], movement: 1, position: 3)
+        await history.flush()
+        let restored = try #require(try await history.restore())
+        let first = try #require(restored.items.first)
+        #expect(first.id == item.id)
+        #expect(first.recording.songs.map(\.id) == ["b", "a"])
+        #expect(Page(playing: first) == .album("Mystery"))
         #expect(restored.movement == 1)
         #expect(restored.position == 3)
     }

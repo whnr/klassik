@@ -310,7 +310,8 @@ struct WorkIndex: Sendable {
             uniquingKeysWith: { first, _ in first })
         guard !included.isEmpty else { return [] }
         return albums.compactMap { album in
-            let recordings = album.recordingIDs.compactMap { included[$0] }
+            // `recordingIDs` has no stable order, and the Library page is built again when the order changes.
+            let recordings = album.recordingIDs.compactMap { included[$0] }.sorted { $0.id < $1.id }
             return recordings.isEmpty ? nil : UncreditedPart(album: album, recordings: recordings)
         }
     }

@@ -1,7 +1,7 @@
 {
-  "sha": "ff668e8870b7a59a4ab85977a260ff3bcd7f603b",
+  "sha": "a546b1c500c088acc34cc395dfc620959c1339f2",
   "branch": "codex-sz-rs30.1.54",
   "path": "codex-sz-rs30.1.54",
-  "subject": "[sz-rs30.1.54] Test composerless album routes",
-  "ts": 1797924706
+  "subject": "[sz-rs30.1.54] Keep composerless tracks in albums",
+  "ts": 1797925712
 }

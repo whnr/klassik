@@ -286,6 +286,16 @@ struct LibraryPageTests {
         #expect(page.sections.first?.title == L("Recently heard"))
     }
 
+    @Test func recentlyHeardKeepsComposerlessTracksOnTheirAlbum() throws {
+        let song = Self.song(
+            "u", composer: "", work: "Lost Piece", album: "Mystery", playCount: 1,
+            played: "2026-10-12T08:00:00Z")
+        let page = Self.page(rows: [row(.heard)], index: WorkIndex(songs: [song]))
+        let card = try #require(page.sections.first?.cards.first)
+        #expect(card.name == "Mystery")
+        #expect(card.page == .album("album-Mystery"))
+    }
+
     @Test func recentlyHeardOpensRecordingsLastHeardFirst() throws {
         let index = Self.heardIndex([3, 12, 7])
         let section = try #require(Self.page(rows: [row(.heard)], index: index).sections.first)

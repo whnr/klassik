@@ -289,11 +289,11 @@ final class PlaybackSession {
     // MARK: Server history
 
     /// A slow launch response must not replace a queue that the listener has already started.
-    func restoreQueue() async {
+    func restoreQueue(album: @MainActor (String) -> WorkIndex.Album? = { _ in nil }) async {
         guard !restored, item == nil, let history else { return }
         let revision = queueRevision
         do {
-            let saved = try await history.restore()
+            let saved = try await history.restore(album: album)
             guard self.history === history, queueRevision == revision, item == nil else { return }
             restored = true
             listeningTrouble = history.trouble

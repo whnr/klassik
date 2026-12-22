@@ -18,7 +18,9 @@ struct PlaybackSessionHistoryTests {
     }
 
     private func item(_ id: String, album: Bool = false) -> QueueItem {
-        let songs = (0..<2).map { Song(id: "\(id)-\($0)", title: "Movement \($0)", duration: 10) }
+        let songs = (0..<2).map {
+            Song(id: "\(id)-\($0)", title: "Movement \($0)", duration: 10, displayComposer: "Fixture")
+        }
         let recording = WorkIndex.Recording(id: id, album: id, songs: songs, isAlbum: album)
         let work = WorkIndex.Work(id: id, title: id, composer: "Fixture", isTagged: false, recordings: [recording])
         return QueueItem(work: work, recording: recording)
@@ -62,7 +64,8 @@ struct PlaybackSessionHistoryTests {
         let songs = ["a", "b"].enumerated().map { index, id in
             Song(
                 id: id, title: id, album: "Album", track: index + 1, duration: 600,
-                genres: [.init(name: classical ? "Classical" : "Pop")], works: [.init(name: "Work")])
+                genres: [.init(name: classical ? "Classical" : "Pop")], displayComposer: "Fixture",
+                works: [.init(name: "Work")])
         }
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -97,7 +100,7 @@ struct PlaybackSessionHistoryTests {
             index, entry in
             Song(
                 id: entry.0, title: entry.0, album: entry.1, track: index % 2 + 1, duration: 600,
-                genres: [.init(name: "Classical")], works: [.init(name: "Work")])
+                genres: [.init(name: "Classical")], displayComposer: "Fixture", works: [.init(name: "Work")])
         }
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

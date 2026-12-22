@@ -272,13 +272,15 @@ struct WorkIndex: Sendable {
             self.parts = parts
         }
 
-        /// The key of the track's work, nil without a WORK tag.
+        /// A work heading needs both a work tag and a composer to open a recording page.
         private static func workKey(of song: Song) -> String? {
-            song.works?.first == nil ? nil : WorkIndex.workKey(song)
+            song.works?.first == nil || song.composerName == Song.unknownComposer ? nil : WorkIndex.workKey(song)
         }
     }
 
     var composers: [Composer] = []
+    /// Composerless tracks have album routes only. Their recordings still supply search conditions and tagged performers.
+    private(set) var albumOnlyWorks: [Work] = []
     var performers: [Performer] = []
     /// The tagged roles of every person on every recording.
     private(set) var roleTags = RoleTags()
@@ -358,24 +360,26 @@ struct WorkIndex: Sendable {
                 recordings: Self.byYearThenNames(recordings),
                 grouping: tracks.lazy.compactMap { $0.groupings?.first { !$0.isEmpty } }.first)
         }
-        composers = Dictionary(grouping: works.values, by: \.composer)
+        let groups = Dictionary(grouping: works.values, by: \.composer)
             .map { name, works in
                 Composer(
                     name: name, works: works.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
                 )
             }
             .sorted { Self.sortName($0.name).localizedStandardCompare(Self.sortName($1.name)) == .orderedAscending }
+        composers = groups.filter { $0.name != Song.unknownComposer }
+        albumOnlyWorks = groups.first { $0.name == Song.unknownComposer }?.works ?? []
 
         var entries: [String: [Performer.Entry]] = [:]
-        for work in composers.flatMap(\.works) {
+        for work in groups.flatMap(\.works) {
             for recording in work.recordings {
                 for name in recording.listedPerformers {
                     entries[name, default: []].append(Performer.Entry(work: work, recording: recording))
                 }
             }
         }
-        let roles = Self.taggedRoles(in: composers)
-        roleTags = RoleTags(composers: composers)
+        let roles = Self.taggedRoles(in: groups)
+        roleTags = RoleTags(composers: groups)
         performers = entries.map { Performer(name: $0.key, entries: $0.value, roles: roles[$0.key] ?? []) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -430,7 +434,10 @@ struct WorkIndex: Sendable {
     /// The MusicBrainz work ID if there is one, then composer and work name, then composer and album.
     static func workKey(_ song: Song) -> String {
         if let work = song.works?.first {
-            if let id = work.musicBrainzId, !id.isEmpty { return "mbid:\(id)" }
+            // A work ID must not attach an uncredited track to another track's composer.
+            if let id = work.musicBrainzId, !id.isEmpty, song.composerName != Song.unknownComposer {
+                return "mbid:\(id)"
+            }
             return "work:\(song.composerName)|\(work.name)"
         }
         return "album:\(song.composerName)|\(song.albumKey)"

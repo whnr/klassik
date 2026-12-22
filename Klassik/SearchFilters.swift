@@ -150,7 +150,9 @@ struct SearchFilters: Sendable {
         let spelling = Self.genreSpelling(index)
         var genreCarriers = 0
         var genreCounts: [String: Int] = [:]
-        for composer in index.composers {
+        // Album-only recordings carry conditions without adding a composer or a work result.
+        let groups = index.composers + [WorkIndex.Composer(name: Song.unknownComposer, works: index.albumOnlyWorks)]
+        for composer in groups {
             let composes = composer.name != Song.unknownComposer
             var byWork: [[Int]] = []
             for work in composer.works {
@@ -237,7 +239,7 @@ struct SearchFilters: Sendable {
     /// that comes first in the index.
     private static func genreSpelling(_ index: WorkIndex) -> [String: String] {
         var counts: [String: [(name: String, count: Int)]] = [:]
-        for song in index.composers.flatMap(\.works).flatMap(\.recordings).flatMap(\.songs) {
+        for song in (index.composers.flatMap(\.works) + index.albumOnlyWorks).flatMap(\.recordings).flatMap(\.songs) {
             for genre in song.allGenres {
                 let key = genre.lowercased()
                 if let at = counts[key]?.firstIndex(where: { $0.name == genre }) {

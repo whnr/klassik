@@ -425,7 +425,7 @@ struct ListPage {
     fileprivate static func people(
         _ people: [Person], by sort: ListPageSort, in index: WorkIndex, listener: Listener
     ) -> [Person] {
-        let songs = index.composers.flatMap(\.works).flatMap(\.recordings).flatMap(\.songs)
+        let songs = index.albums.flatMap(\.tracks)
         var sortNames: [String: String] = [:]
         for contributor in songs.flatMap({ $0.contributors ?? [] }) {
             if let sort = contributor.artist.sortName, !sort.isEmpty {

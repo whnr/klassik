@@ -5,7 +5,7 @@ import Foundation
 extension WorkIndex {
     /// The description of a recording ID. A recording that the index does not hold keeps only its ID.
     func backupRecording(_ key: String) -> Backup.Recording {
-        for work in composers.lazy.flatMap(\.works) {
+        for work in composers.flatMap(\.works) + albumOnlyWorks {
             if let recording = work.recordings.first(where: { $0.id == key }) {
                 return Backup.Recording(recording, of: work)
             }
@@ -15,7 +15,9 @@ extension WorkIndex {
 
     /// Every recording of every work. Notes sit on these, never on a whole album.
     var backupCandidates: [Backup.Candidate] {
-        composers.flatMap(\.works).flatMap { work in work.recordings.map { Backup.Candidate($0, of: work) } }
+        (composers.flatMap(\.works) + albumOnlyWorks).flatMap { work in
+            work.recordings.map { Backup.Candidate($0, of: work) }
+        }
     }
 }
 

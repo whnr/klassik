@@ -540,9 +540,17 @@ extension ListPage {
                     }
                 }
             }
-            let albums = index.albums.filter { album in
+            var albums = index.albums.filter { album in
                 listener.albums.contains(album.id)
                     && kept(album.title, album.recordingIDs, false) { PageLine.album(album) }
+            }
+            // An album also stands in for its favourite recordings without a composer, which have no page of their own.
+            // Conditions then test only those recordings.
+            for part in index.uncreditedParts(where: listener.isFavouriteRecording)
+            where !listener.albums.contains(part.id) {
+                if kept(part.album.title, part.recordings.map(\.id), false, { PageLine.album(part.album) }) {
+                    albums.append(part.album)
+                }
             }
             let performers = ListPage.people(of: .performers, in: index).filter { person in
                 listener.performers[person.name]?.isFavourite == true
@@ -580,7 +588,9 @@ extension ListPage {
                 sections.append(
                     Section(
                         id: .albums, title: "Albums",
-                        lines: ListPage.albums(albums, by: .az).map { PageLine.album($0, isFavourite: true) },
+                        lines: ListPage.albums(albums, by: .az).map {
+                            PageLine.album($0, isFavourite: listener.albums.contains($0.id))
+                        },
                         form: .rich))
             }
             if !performers.isEmpty {

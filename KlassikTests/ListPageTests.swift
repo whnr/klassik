@@ -873,7 +873,7 @@ struct ListPageTests {
 
     /// The part without a composer has no recording page, so its album stands for it, also for conditions. The mark
     /// stays the album's own, because the swipe of the line changes that star.
-    @Test func favouritesListTheAlbumOfAFavouriteUncreditedPartOnce() throws {
+    @Test @MainActor func favouritesListTheAlbumOfAFavouriteUncreditedPartOnce() throws {
         let songs = [("c", "Frédéric Chopin"), ("u1", ""), ("u2", "")].enumerated().map { position, track in
             LibraryPageTests.song(
                 track.0, composer: track.1, work: "Work \(track.0)", album: "Recital", conductor: "Lead",

@@ -33,6 +33,21 @@ struct WorkIndexTests {
         #expect(fifth.recordings.first?.songs.map(\.id) == ["b1", "b2"])
     }
 
+    @Test(arguments: [false, true])
+    func tracksWithoutComposerHaveOnlyAnAlbumRoute(tagged: Bool) throws {
+        let tracks = [
+            Self.song("a", album: "Mystery", track: 1, composer: "", work: tagged ? "Lost Piece" : nil),
+            Self.song("b", album: "Mystery", track: 2, composer: "", work: tagged ? "Lost Piece" : nil),
+        ]
+        let index = WorkIndex(songs: tracks)
+        #expect(index.composers.isEmpty)
+        let album = try #require(index.album("Mystery"))
+        #expect(album.parts.isEmpty)
+        #expect(!album.showsWorkHeadings)
+        #expect(album.item.recording.songs.map(\.id) == ["a", "b"])
+        #expect(Page(playing: album.item) == .album(album.id))
+    }
+
     @Test func setsFollowTheGroupingTagInNaturalOrder() throws {
         func piece(_ id: String, _ work: String, _ grouping: String?) -> Song {
             Self.song(id, album: "Edition", track: 1, composer: "Frédéric Chopin", work: work, grouping: grouping)

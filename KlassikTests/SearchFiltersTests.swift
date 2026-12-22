@@ -64,6 +64,17 @@ struct SearchFiltersTests {
     static func conductor(_ name: String) -> Term { Term(scope: .conductors, name: name) }
     static func genre(_ name: String) -> Term { Term(scope: .genres, name: name) }
 
+    @Test func composerlessAlbumKeepsItsSearchConditions() {
+        let song = Self.song(
+            "u", album: "Mystery", composer: "", work: "Lost Piece", genres: ["Chamber"], people: [])
+        let index = WorkIndex(songs: [song])
+        let filters = SearchFilters(index: index)
+        let found = filters.narrow(nil, by: [Condition(terms: [Self.genre("Chamber")])]).results
+        #expect(found.works.isEmpty)
+        #expect(found.people.isEmpty)
+        #expect(found.albums.map(\.title) == ["Mystery"])
+    }
+
     static func summary(_ choices: [Search.Choice]) -> [String] {
         choices.map { choice in
             switch choice.effect {

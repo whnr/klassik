@@ -83,23 +83,9 @@ final class PlaybackSession {
     private var offlineStopped = false
     /// The engine took the current track. Offline, that track plays on even when its recording is not whole.
     private var currentStarted = false
-    /// AppModel supplies the same offline value that the library and search read.
-    @ObservationIgnored var offlineState: (@MainActor () -> OfflineState)?
-    private var offline: OfflineState {
-        offlineState?() ?? OfflineState(dataMode: dataMode, trouble: playbackTrouble, staysOffline: false)
-    }
-    /// What the app may prepare without a request. AppModel follows the network path and Low Power Mode.
-    var dataMode = DataMode.normal {
-        didSet {
-            store.networkAllowed = dataMode != .offline
-            // A failure without a network says nothing about the server after the network returns.
-            if oldValue == .offline, dataMode != .offline { playbackTrouble = nil }
-            if dataMode != oldValue {
-                if dataMode == .offline || oldValue == .offline { queueChanged() }
-                prepareAhead()
-            }
-        }
-    }
+    /// The library and search read the same connection.
+    let connection: ServerConnection
+    private var offline: OfflineState { connection.offline }
     private(set) var queueEnded = false
     private(set) var error: String?
     /// The kept cover of a song, or nil. AppModel reads it from the cover store, so the system players never
@@ -144,9 +130,6 @@ final class PlaybackSession {
     }
     /// Why listening data waits on the device. The Library shows it in the one server status.
     private(set) var listeningTrouble: ServerTrouble?
-    /// Why music stopped loading from the server. It joins the one server status and goes with the next sound
-    /// (ADR 0060).
-    private(set) var playbackTrouble: ServerTrouble?
 
     /// A different login must never receive the queue of this login.
     @ObservationIgnored var server: (any ServerPort)? {
@@ -171,7 +154,7 @@ final class PlaybackSession {
                 return created
             }
             listeningTrouble = nil
-            playbackTrouble = nil
+            connection.reportPlayback(nil)
             let currentHistory = history
             history?.onTrouble = { [weak self, weak currentHistory] trouble in
                 guard let self, self.history === currentHistory else { return }
@@ -254,9 +237,11 @@ final class PlaybackSession {
 
     init(
         engine: any PlaybackEngine, store: TrackStore, defaults: UserDefaults = .standard,
-        gainStage: (any GainStage)? = nil, nowPlaying: any NowPlayingCenter = MPNowPlayingInfoCenter.default()
+        connection: ServerConnection? = nil, gainStage: (any GainStage)? = nil,
+        nowPlaying: any NowPlayingCenter = MPNowPlayingInfoCenter.default()
     ) {
         self.engine = engine
+        self.connection = connection ?? ServerConnection(defaults: defaults)
         self.store = store
         self.defaults = defaults
         self.nowPlaying = nowPlaying
@@ -267,11 +252,21 @@ final class PlaybackSession {
         closesMP3Gaps = defaults.bool(forKey: Self.closesMP3GapsKey)
         engine.useGainStage(Self.wantsGainStage(leveling, gainStage))
         engine.onEvent = { [weak self] event in self?.engineEvent(event) }
+        store.networkAllowed = self.connection.dataMode != .offline
+        self.connection.onDataMode = { [weak self] old in self?.dataModeChanged(from: old) }
         store.willClearMusic = { [weak self] in self?.musicCleared() }
         applyPaddingTrim()
         observeAudioSession()
         registerRemoteCommands()
         updateNextCommand()
+    }
+
+    private func dataModeChanged(from old: DataMode) {
+        let mode = connection.dataMode
+        store.networkAllowed = mode != .offline
+        guard mode != old else { return }
+        if mode == .offline || old == .offline { queueChanged() }
+        prepareAhead()
     }
 
     /// Reads the playback settings again after a restore wrote them. A setting that stays the same keeps its state.
@@ -302,7 +297,7 @@ final class PlaybackSession {
             start(first, from: saved.movement, offset: saved.position, paused: true, save: false)
         } catch {
             if self.history === history, queueRevision == revision {
-                listeningTrouble = ServerTrouble([error])
+                listeningTrouble = ServerTrouble(error) ?? listeningTrouble
             }
         }
     }
@@ -310,11 +305,6 @@ final class PlaybackSession {
     func synchronizeListeningData() async {
         history?.retryScrobbles()
         await history?.flush()
-    }
-
-    /// A server answer ends the unreachable playback cause, even before another track starts.
-    func serverAnswered() {
-        if playbackTrouble == .unreachable { playbackTrouble = nil }
     }
 
     /// Saves before the app enters the background, where iOS can suspend a paused session.
@@ -781,7 +771,7 @@ final class PlaybackSession {
 
     /// A server failure pauses quietly: the Library shows its cause in the one server status (ADR 0060).
     private func playbackFailed(_ text: String?, trouble: ServerTrouble? = nil) {
-        if let trouble { playbackTrouble = trouble }
+        if let trouble { connection.reportPlayback(trouble) }
         savePosition()
         if offline.isOffline, let item, let checkpoint, !store.isOffline(item.recording.songs[checkpoint.movement]) {
             start(item, from: checkpoint.movement, offset: checkpoint.elapsed, preserveListen: true)
@@ -900,7 +890,7 @@ final class PlaybackSession {
 
     /// The engine waits for bytes, or sound started. The line follows after one second (ADR 0060).
     private func waited(_ wait: PlaybackWait?) {
-        if wait == nil { playbackTrouble = nil }
+        if wait == nil { connection.reportPlayback(nil) }
         if wait == nil, let requested = soundRequested {
             soundRequested = nil
             if let song = coverSong, store.transfers[song.id] != nil {
@@ -960,7 +950,7 @@ final class PlaybackSession {
             return
         }
         let current = item.recording.songs[movement]
-        let mode = offline.isOffline ? DataMode.offline : dataMode
+        let mode = connection.readAheadMode
         let preparing = playback.wantsPlayback && mode != .offline
         let next = preparing ? ReadAhead.plan(item, movement: movement, upNext: upNext, mode: .constrained) : []
         let plan =

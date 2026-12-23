@@ -267,7 +267,7 @@ final class RecordingOrder {
     /// Sends the changes that wait, then reads all stars. The server is right, except for a change that still waits.
     func refresh() async {
         await serially {
-            _ = await self.sendQueue()
+            await self.sendQueue()
             await self.readStars()
         }
     }
@@ -275,7 +275,7 @@ final class RecordingOrder {
     /// Sends the changes that wait. A tap calls it, and so does the app when the connection comes back. A failure
     /// shows no notice: the changes wait, and `serverTrouble` says why.
     func synchronize() async {
-        await serially { _ = await self.sendQueue() }
+        await serially { await self.sendQueue() }
     }
 
     /// One run at a time, so that a star read cannot overtake a newer change of the listener.
@@ -290,11 +290,10 @@ final class RecordingOrder {
     }
 
     /// A refused change waits while other targets proceed. A connection failure also applies to all unreached changes.
-    private func sendQueue() async -> [UUID: any Error] {
-        guard loadError == nil, let server else { return [:] }
-        var failures: [UUID: any Error] = [:]
-        defer { serverTrouble = ServerTrouble(Array(failures.values)) }
-        queue: for change in data.pendingFavourites {
+    private func sendQueue() async {
+        guard loadError == nil, let server else { return }
+        var trouble: ServerTrouble?
+        for change in data.pendingFavourites {
             // A later tap on the same target replaces a change while an earlier one is on its way.
             guard data.pendingFavourites.contains(where: { $0.id == change.id }) else { continue }
             do {
@@ -316,16 +315,13 @@ final class RecordingOrder {
                 changed.pendingFavourites.removeAll { $0.id == change.id }
                 save(changed, quietly: true)
             } catch {
-                failures[change.id] = error
-                if error is URLError {
-                    for pending in data.pendingFavourites where failures[pending.id] == nil {
-                        failures[pending.id] = error
-                    }
-                    break queue
-                }
+                // A cancelled send says nothing about the server, so the last known trouble stays.
+                guard let failure = ServerTrouble(error) else { return }
+                trouble = failure
+                if failure == .unreachable { break }
             }
         }
-        return failures
+        serverTrouble = trouble
     }
 
     private func readStars() async {

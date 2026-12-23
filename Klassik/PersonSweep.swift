@@ -1,5 +1,4 @@
 import Foundation
-import Network
 import Observation
 
 /// Looks up every composer and performer of the library on Wikidata, in the background, and asks again for
@@ -53,7 +52,7 @@ final class PersonSweep {
     private(set) var dueCount = 0
 
     private let store: PersonFactsStore
-    private let isConnectionGood: @Sendable () -> Bool
+    private let isConnectionGood: @MainActor @Sendable () -> Bool
     private let now: @Sendable () -> Date
     private let sleep: @Sendable (Duration) async -> Void
     private let jitter: @Sendable () -> Double
@@ -68,7 +67,7 @@ final class PersonSweep {
     @ObservationIgnored private(set) var shown: [Person] = []
 
     init(
-        store: PersonFactsStore, isConnectionGood: @escaping @Sendable () -> Bool = { true },
+        store: PersonFactsStore, isConnectionGood: @escaping @MainActor @Sendable () -> Bool = { true },
         now: @escaping @Sendable () -> Date = { .now },
         sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
         jitter: @escaping @Sendable () -> Double = {
@@ -377,26 +376,4 @@ final class PersonSweep {
         if !isNew { store.reopen(performer: person.tag) }
         return await store.resolve(performer: person.tag)
     }
-}
-
-/// Tells whether the connection suits a long run of small requests: it works and it is not metered. Low Data
-/// Mode alone does not stop people pictures; mobile data keeps the limit of ADR 0042.
-final class ConnectionMonitor: @unchecked Sendable {
-    private let monitor = NWPathMonitor()
-    private let lock = NSLock()
-    private var good = true
-
-    /// `onConnect` also accepts mobile data and Low Data Mode for small queued writes.
-    init(onConnect: @escaping @Sendable () -> Void = {}) {
-        monitor.pathUpdateHandler = { [weak self] path in
-            let usable = path.status == .satisfied && !path.isExpensive
-            self?.lock.withLock { self?.good = usable }
-            if path.status == .satisfied { onConnect() }
-        }
-        monitor.start(queue: DispatchQueue(label: "de.whnr.klassik.connection"))
-    }
-
-    var isGood: Bool { lock.withLock { good } }
-
-    deinit { monitor.cancel() }
 }

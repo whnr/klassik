@@ -107,12 +107,13 @@ struct PageLine: Identifiable, Equatable {
             isFavourite: person?.isFavourite == true, destination: .composer(composer.name))
     }
 
+    /// The app's own role words read as names in the facts, "Composer, Conductor". Tagged roles keep their spelling.
     static func performer(_ performer: WorkIndex.Performer, listener: ListPage.Listener = .init()) -> PageLine {
         let person = listener.people[performer.name]
         return PageLine(
             id: "performer|\(performer.name)", picture: .person(performer.name, performer: true), name: performer.name,
             facts: [person?.years].compactMap { $0?.replacing(" ", with: "\u{00A0}", maxReplacements: 1) }
-                + performer.roles.map { $0.isAppWord ? roleWord($0.label) : $0.label },
+                + performer.roles.map { $0.isAppWord ? Roles.word($0.label) : $0.label },
             count: .recordings(Set(performer.entries.map(\.id)).count),
             isFavourite: person?.isFavourite == true, destination: .performer(performer.name))
     }
@@ -174,12 +175,5 @@ struct PageLine: Identifiable, Equatable {
     private static func lead(of recording: WorkIndex.Recording) -> String {
         recording.performerNames.first ?? recording.songs.first?.displayAlbumArtist ?? recording.songs.first?.artist
             ?? L("Various artists")
-    }
-
-    /// The app's own role words read as names in a facts line, "Composer, Conductor", while tagged roles keep their
-    /// spelling. The catalog keeps them lower case for use inside sentences.
-    private static func roleWord(_ role: String) -> String {
-        let word = Roles.displayLabel(role)
-        return word.prefix(1).uppercased(with: Localization.shared.locale) + word.dropFirst()
     }
 }

@@ -155,9 +155,7 @@ final class RecordingOrder {
             if !isFavourite {
                 let names = recording.performerNames.filter { name in artists.contains { $0.name == name } }
                 let ids = recording.songs.flatMap { $0.contributors ?? [] }
-                    .filter {
-                        ["conductor", "performer"].contains($0.role.trimmingCharacters(in: .whitespaces).lowercased())
-                    }
+                    .filter { [.conductor, .performer].contains($0.typedRole) }
                     .map(\.artist.id)
                 let performer = artists.first { ids.contains($0.id) }?.name ?? names.first
                 if let performer {

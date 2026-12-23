@@ -143,6 +143,7 @@ final class AppModel {
         }
         library.classicalChanged = { [weak self] in
             self?.moveNotes()
+            self?.moveDownloads()
             self?.planCovers()
         }
         let covers = albumCovers
@@ -560,6 +561,11 @@ final class AppModel {
         var changed = listener.file.data
         changed.moveNotes(in: library.index)
         try? listener.file.save(changed)
+    }
+
+    /// Runs on every new index, so that a page shows the download of a recording under its ID.
+    private func moveDownloads() {
+        tracks.moveDownloads(in: library.index)
     }
 
     /// Notes of a file whose recording a sync brought to this server leave the unplaced list.

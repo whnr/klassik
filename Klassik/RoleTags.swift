@@ -6,7 +6,7 @@ import Foundation
 /// what that person did, and a role condition on a recording asks whether anybody on it did.
 struct RoleTags: Sendable {
     /// The main roles that a role condition can name besides the subRoles.
-    static let mainRoles: Set<String> = ["arranger", "conductor", "lyricist"]
+    static let mainRoles = Set([Song.Contributor.Role.arranger, .conductor, .lyricist].map(\.key))
 
     /// The spelling of each subRole key.
     private(set) var spelling: [String: String] = [:]
@@ -22,27 +22,21 @@ struct RoleTags: Sendable {
         for recording in composers.lazy.flatMap(\.works).flatMap(\.recordings) {
             for contributor in recording.songs.flatMap({ $0.contributors ?? [] }) {
                 guard let key = Self.key(of: contributor), !contributor.artist.name.isEmpty else { continue }
-                if let tag = Self.subRole(of: contributor) { spellings[key, default: [:]][tag, default: 0] += 1 }
+                if contributor.typedRole == .performer, let tag = contributor.instrument {
+                    spellings[key, default: [:]][tag, default: 0] += 1
+                }
                 held[recording.id, default: [:]][contributor.artist.name, default: []].insert(key)
                 onRecording[recording.id, default: []].insert(key)
             }
         }
-        spelling = spellings.mapValues { counts in
-            counts.max { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value }?.key ?? ""
-        }
+        spelling = spellings.compactMapValues(Spelling.mostCommon)
     }
 
     /// The role key of a contributor: a performer's subRole, or the conductor, lyricist or arranger role.
     static func key(of contributor: Song.Contributor) -> String? {
-        let role = contributor.role.trimmingCharacters(in: .whitespaces).lowercased()
-        if role == "performer" { return subRole(of: contributor)?.lowercased() }
-        return mainRoles.contains(role) ? role : nil
-    }
-
-    private static func subRole(of contributor: Song.Contributor) -> String? {
-        guard contributor.role.trimmingCharacters(in: .whitespaces).lowercased() == "performer" else { return nil }
-        let sub = (contributor.subRole ?? "").trimmingCharacters(in: .whitespaces)
-        return sub.isEmpty ? nil : sub
+        let role = contributor.typedRole
+        if role == .performer { return contributor.instrument?.lowercased() }
+        return mainRoles.contains(role.key) ? role.key : nil
     }
 
     /// The subRoles as tagged, one spelling each.

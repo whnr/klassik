@@ -331,6 +331,62 @@ struct TrackStoreTests {
         #expect(exists("a", in: "support/downloads") && exists("c", in: "support/downloads"))
     }
 
+    // MARK: Odd role tags
+
+    /// A track of one sonata. `role` is the role tag of its only composer, without a composer text.
+    private func sonata(_ id: String, track: Int, role: String?) -> Song {
+        Song(
+            id: id, title: "Track \(track)", album: "disc", albumId: "disc", track: track, discNumber: 1, suffix: "mp3",
+            contributors: role.map { [RolesTests.who($0, "Clara Fixture")] }, works: [.init(name: "Sonata")])
+    }
+
+    private func sonataRecording(_ id: String, _ songs: [Song]) -> WorkIndex.Recording {
+        WorkIndex.Recording(id: id, album: "disc", songs: songs)
+    }
+
+    private static let uncredited = "work:Unknown Composer|Sonata|disc"
+    private static let credited = "work:Clara Fixture|Sonata|disc"
+
+    @Test func aDownloadFollowsTheComposerOfAnOddRoleTag() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let songs = [
+            sonata("a", track: 1, role: "Composer "), sonata("b", track: 2, role: "composer"),
+            sonata("c", track: 3, role: nil),
+        ]
+        let store = try makeStore()
+        store.download(sonataRecording(Self.uncredited, [songs[0], songs[2]]), title: "Sonata", client: client)
+        store.download(sonataRecording(Self.credited, [songs[1]]), title: "Sonata", client: client)
+        await settle(store)
+        let index = WorkIndex(songs: songs)
+        store.moveDownloads(in: index)
+        let moved = store.downloads
+        #expect(Set(moved.map(\.id)) == [Self.uncredited, Self.credited])
+        #expect(moved.first { $0.id == Self.credited }?.songIDs == ["a", "b"])
+        #expect(moved.first { $0.id == Self.credited }?.bytes == 200)
+        #expect(moved.first { $0.id == Self.uncredited }?.songIDs == ["c"])
+        #expect(moved.first { $0.id == Self.uncredited }?.bytes == 100)
+        store.moveDownloads(in: index)
+        #expect(store.downloads == moved)
+        #expect(try makeStore().downloads == moved)
+    }
+
+    /// A recording with a track that no download holds must not show as downloaded.
+    @Test func aDownloadWaitsUntilDownloadsHoldTheWholeRecording() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let songs = [sonata("a", track: 1, role: "Composer "), sonata("b", track: 2, role: "composer")]
+        let store = try makeStore()
+        store.download(sonataRecording(Self.uncredited, [songs[0]]), title: "Sonata", client: client)
+        await settle(store)
+        let index = WorkIndex(songs: songs)
+        store.moveDownloads(in: index)
+        #expect(store.downloads.map(\.id) == [Self.uncredited])
+        store.download(sonataRecording(Self.credited, [songs[1]]), title: "Sonata", client: client)
+        await settle(store)
+        store.moveDownloads(in: index)
+        #expect(store.downloads.map(\.id) == [Self.credited])
+        #expect(store.downloads.first?.songIDs == ["a", "b"])
+    }
+
     @Test func downloadListSurvivesARestart() async throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         func open() -> TrackStore {

@@ -535,6 +535,44 @@ final class TrackStore {
         }
     }
 
+    /// Gives a download under the ID of `WorkIndex.exactRoleRecordingID(of:)` the ID of the recording that holds its
+    /// tracks now. A track stays with its old download until downloads hold the whole new recording, so no recording
+    /// shows as downloaded in part. A running download keeps its ID; the next index moves it.
+    func moveDownloads(in index: WorkIndex) {
+        guard !downloads.isEmpty else { return }
+        let stored = Set(downloads.map(\.id))
+        var changed = downloads
+        var touched = Set<String>()
+        for recording in (index.composers.flatMap(\.works) + index.albumOnlyWorks).flatMap(\.recordings) {
+            let old = Set(recording.songs.compactMap(WorkIndex.exactRoleRecordingID(of:))).intersection(stored)
+            guard !old.isEmpty, tasks[recording.id] == nil else { continue }
+            let sources = changed.filter { old.contains($0.id) || $0.id == recording.id }
+            let songs = recording.songs.map(\.id)
+            // An old download can stay with other tracks. It then holds none of these.
+            guard var moved = sources.first(where: { old.contains($0.id) && !Set($0.songIDs).isDisjoint(with: songs) }),
+                Set(sources.flatMap(\.songIDs)).isSuperset(of: songs)
+            else { continue }
+            moved.songIDs =
+                songs + sources.filter { $0.id == recording.id }.flatMap(\.songIDs).filter { !songs.contains($0) }
+            moved.id = recording.id
+            moved.detail = recording.summary
+            changed.removeAll { $0.id == recording.id }
+            for position in changed.indices where old.contains(changed[position].id) {
+                changed[position].songIDs.removeAll { songs.contains($0) }
+            }
+            changed.removeAll { old.contains($0.id) && $0.songIDs.isEmpty }
+            changed.append(moved)
+            touched.formUnion(old.union([recording.id]))
+        }
+        guard !touched.isEmpty else { return }
+        let sizes = Dictionary(Self.files(in: downloadFolder).map { ($0.id, $0.size) }, uniquingKeysWith: +)
+        for position in changed.indices where touched.contains(changed[position].id) {
+            changed[position].bytes = changed[position].songIDs.reduce(0) { $0 + (sizes[$1] ?? 0) }
+        }
+        downloads = changed
+        saveManifest()
+    }
+
     /// Removes a download. A track that another download also holds stays.
     func remove(_ download: Download) {
         downloads.removeAll { $0.id == download.id }

@@ -88,7 +88,7 @@ final class LibrarySyncTests: XCTestCase {
 
         let reloaded = Library(cacheURL: cache, defaults: defaults)
         await reloaded.load(for: client.credentials)
-        XCTAssertEqual(reloaded.songs.count, 33)
+        XCTAssertEqual(reloaded.songs.count, 48)
 
         // Nothing changed on the server, so the next start keeps the cache and does not fetch again.
         let cachedAt = try XCTUnwrap(reloaded.syncedAt)

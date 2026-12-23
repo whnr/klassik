@@ -157,7 +157,7 @@ struct TimelineBarView: View {
             }
             .onEnded { value in
                 let action = touch.moved(dx: value.translation.width, dy: value.translation.height)
-                    .end(at: bar.place(at: value.location.y))
+                    .end(at: bar.place(at: value.location.y), dx: value.translation.width)
                 touch = .undecided
                 perform(action)
                 scrubbed = nil

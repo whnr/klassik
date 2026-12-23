@@ -22,10 +22,7 @@ extension WorkIndex {
                 if !found.contains(where: { $0.label == line.label }) { found.append((line.kind, line.label)) }
             }
         }
-        return found.sorted { $0.kind < $1.kind }.map {
-            let label = Roles.displayLabel($0.label)
-            return label.prefix(1).uppercased() + label.dropFirst()
-        }
+        return found.sorted { $0.kind < $1.kind }.map { Roles.word($0.label) }
     }
 }
 

@@ -430,6 +430,7 @@ jobs:
           name: walk-${{ matrix.group }}
           path: |
             ${{ runner.temp }}/screens/*.png
+            ${{ runner.temp }}/screens/*.mp4
             ${{ runner.temp }}/screens/*.txt
             ${{ runner.temp }}/screens/*.log
       - name: Navidrome log

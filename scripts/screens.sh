@@ -295,7 +295,11 @@ fi
 if [ "$mode" != unit ] && [ "$mode" != measure ] && [ ${#suites[@]} -gt 0 ]; then
   # The bundle keeps the name that the workflow uploads after a failure.
   # Each runner owns one simulator, so UI automation does not compete for its resources.
+  xcrun simctl io "$udid" recordVideo --codec h264 --force "$out/walk.mp4" > /dev/null 2>&1 &
+  recorder=$!
   run_tests screens "${suites[@]}" || ui=$?
+  kill -INT "$recorder" || true
+  wait "$recorder" || true
   record ui "$([ $ui -eq 0 ] && echo passed || echo failed)"
   phase ui
 fi

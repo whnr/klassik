@@ -86,10 +86,22 @@ struct SettingsView: View {
                     InkLabel("Classical Rules", systemImage: "line.3.horizontal.decrease.circle")
                 }
                 .accessibilityIdentifier("classical-rules")
-                Toggle("Separate Partial Works", isOn: $separatesPartial)
-                    .accessibilityIdentifier("partial-works")
+                Picker("Movement Numbers", selection: $player.movementNumbering) {
+                    ForEach(MovementNumbering.allCases) { Text($0.label).tag($0) }
+                }
+                .accessibilityIdentifier("movement-numbers")
+                .id(family)
             } header: {
                 SectionHeading("Library")
+            } footer: {
+                Text(
+                    "Automatic writes I, II, III for a work with up to 10 movements and 1, 2, 3 for a longer work. A work whose movement names have their own numbers stays as tagged."
+                )
+            }
+
+            Section {
+                Toggle("Separate Partial Works", isOn: $separatesPartial)
+                    .accessibilityIdentifier("partial-works")
             } footer: {
                 Text("A composer page lists a work with no complete recording under Partial works.")
             }
@@ -281,6 +293,18 @@ struct AlbumsView: View {
             if albums.isEmpty { ContentUnavailableView("No Albums", systemImage: "square.stack") }
         }
         .pageTitle(classical ? L("Classical Albums") : L("Other Albums"))
+    }
+}
+
+extension MovementNumbering {
+    /// The name in the picker, in the app language, with an example of the numerals.
+    fileprivate var label: String {
+        switch self {
+        case .off: L("Off")
+        case .automatic: L("Automatic")
+        case .roman: L("Roman (I, II, III)")
+        case .arabic: L("Arabic (1, 2, 3)")
+        }
     }
 }
 

@@ -273,11 +273,6 @@ struct WorkIndex: Sendable {
             return blocks
         }
 
-        /// A track under a work heading shows its movement name. Otherwise it shows its title as tagged.
-        func title(of song: Song, in block: Block) -> String {
-            block.part == nil ? song.title : song.movementTitle
-        }
-
         init?(tracks: [Song]) {
             let albumKeys = Set(tracks.map(\.albumKey)).sorted()
             guard let first = albumKeys.first, let whole = WorkIndex.album(tracks, key: first) else { return nil }

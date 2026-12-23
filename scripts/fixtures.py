@@ -40,6 +40,28 @@ K467 = "Piano Concerto No. 21 in C major, K. 467"
 K467_MOVEMENTS = ["Allegro maestoso", "Andante", "Allegro vivace assai"]
 B4 = "Symphony No. 4 in E minor, Op. 98"
 B4_MOVEMENTS = ["Allegro non troppo", "Andante moderato", "Allegro giocoso", "Allegro energico e passionato"]
+MAGNIFICAT = "Magnificat in D major, BWV 243"
+MAGNIFICAT_MOVEMENTS = [
+    "Magnificat",
+    "Et exsultavit",
+    "Quia respexit",
+    "Omnes generationes",
+    "Quia fecit",
+    "Et misericordia",
+    "Fecit potentiam",
+    "Deposuit",
+    "Esurientes",
+    "Suscepit Israel",
+    "Sicut locutus est",
+    "Gloria Patri",
+]
+# The movement names hold their own numbers, as in some libraries. Klassik must add none.
+ORATORIO = "Weihnachtsoratorium, BWV 248"
+ORATORIO_MOVEMENTS = [
+    "Nr. 1, Jauchzet, frohlocket",
+    "Nr. 2, Es begab sich aber zu der Zeit",
+    "Nr. 3, Nun wird mein liebster Bräutigam",
+]
 MENDELSSOHN = "Felix Mendelssohn"
 OP64 = "Violin Concerto in E minor, Op. 64"
 OP64_MOVEMENTS = ["Allegro molto appassionato", "Andante", "Allegretto non troppo – Allegro molto vivace"]
@@ -97,6 +119,16 @@ ALBUMS = [
         "2004",
         "2005-01-10",
         work(BACH, SUITE, SUITE_MOVEMENTS, [("cello", "Clara Cellotest")], None, seconds=3),
+    ),
+    # More than ten movements, and a work whose names bring their own numbers: both sides of the movement numbers.
+    (
+        "Bach: Magnificat",
+        "Testing Philharmonic; Anna Probe",
+        "Classical",
+        "1994",
+        "1995-04-01",
+        work(BACH, MAGNIFICAT, MAGNIFICAT_MOVEMENTS, ORCH_A, "Anna Probe", seconds=2)
+        + work(BACH, ORATORIO, ORATORIO_MOVEMENTS, ORCH_A, "Anna Probe", seconds=2),
     ),
     (
         "Mozart: Piano Concertos 21 & 23",
@@ -249,7 +281,7 @@ def tag_flac(path, number, total, title):
 
 
 def roman(n):
-    return ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][n - 1]
+    return ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"][n - 1]
 
 
 def main(out, minimum_seconds=0):

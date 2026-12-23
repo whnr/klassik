@@ -113,6 +113,15 @@ final class PlaybackSession {
             refreshQuality()
         }
     }
+
+    /// How the pages, the timeline and the lock screen write movement numbers.
+    var movementNumbering: MovementNumbering {
+        didSet {
+            defaults.set(movementNumbering.rawValue, forKey: Self.movementNumberingKey)
+            updateNowPlaying()
+        }
+    }
+
     /// The quality line of the playing movement, or nil when the setting is off or nothing plays (sz-u8f4).
     private(set) var qualityLine: String?
 
@@ -232,6 +241,7 @@ final class PlaybackSession {
     private let gainStage: (any GainStage)?
     nonisolated static let levelingKey = "player.volumeLeveling"
     nonisolated static let showsAudioQualityKey = "player.showsAudioQuality"
+    nonisolated static let movementNumberingKey = "player.movementNumbers"
     nonisolated static let closesMP3GapsKey = "player.closesMP3Gaps"
     private static let log = Logger(subsystem: "de.whnr.klassik", category: "playback")
 
@@ -249,6 +259,7 @@ final class PlaybackSession {
         scrobblesEnabled = defaults.object(forKey: Self.scrobblesKey) as? Bool ?? true
         leveling = defaults.string(forKey: Self.levelingKey).flatMap(VolumeLeveling.init) ?? .work
         showsAudioQuality = defaults.bool(forKey: Self.showsAudioQualityKey)
+        movementNumbering = Self.storedNumbering(defaults)
         closesMP3Gaps = defaults.bool(forKey: Self.closesMP3GapsKey)
         engine.useGainStage(Self.wantsGainStage(leveling, gainStage))
         engine.onEvent = { [weak self] event in self?.engineEvent(event) }
@@ -275,10 +286,16 @@ final class PlaybackSession {
         let leveling = defaults.string(forKey: Self.levelingKey).flatMap(VolumeLeveling.init) ?? .work
         let quality = defaults.bool(forKey: Self.showsAudioQualityKey)
         let gaps = defaults.bool(forKey: Self.closesMP3GapsKey)
+        let numbering = Self.storedNumbering(defaults)
         if scrobbles != scrobblesEnabled { scrobblesEnabled = scrobbles }
         if leveling != self.leveling { self.leveling = leveling }
         if quality != showsAudioQuality { showsAudioQuality = quality }
         if gaps != closesMP3Gaps { closesMP3Gaps = gaps }
+        if numbering != movementNumbering { movementNumbering = numbering }
+    }
+
+    private static func storedNumbering(_ defaults: UserDefaults) -> MovementNumbering {
+        defaults.string(forKey: movementNumberingKey).flatMap(MovementNumbering.init) ?? .automatic
     }
 
     // MARK: Server history
@@ -1022,7 +1039,8 @@ final class PlaybackSession {
     private func updateNowPlaying() {
         guard let work, let recording, let movement, segments.indices.contains(movement) else { return }
         let song = recording.songs[movement]
-        let text = NowPlayingText(song: song, work: work)
+        let labels = MovementNumbers.labels(of: recording.songs, numbering: movementNumbering)
+        let text = NowPlayingText(song: song, label: labels[movement], work: work)
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: text.title,
             MPMediaItemPropertyArtist: text.artist,

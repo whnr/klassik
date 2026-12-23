@@ -712,6 +712,8 @@ struct RecordingView: View {
         let player = model.playback
         let page = PlayerPage(recording: recording)
         let dimmed = model.rowDimming.dimmedTracks(of: recording)
+        let numbering = player.movementNumbering
+        let labels = album?.labels(numbering: numbering) ?? recording.labels(numbering: numbering)
         ScrollViewReader { proxy in
             PageList {
                 Section {
@@ -727,13 +729,16 @@ struct RecordingView: View {
 
                 if let album, album.showsWorkHeadings {
                     ForEach(album.blocks) { block in
+                        let range = block.start..<block.start + block.tracks.count
+                        let widest = MovementTitle.widestNumber(of: labels[range])
                         Section {
                             heading(of: block)
                                 .pageSectionHeader(true)
                             ForEach(Array(block.tracks.enumerated()), id: \.element.id) { offset, song in
                                 movementRow(
                                     song, at: block.start + offset, page: page,
-                                    title: album.title(of: song, in: block), isDimmed: dimmed.contains(song.id),
+                                    label: labels[block.start + offset], widestNumber: widest,
+                                    isDimmed: dimmed.contains(song.id),
                                     first: offset == 0, last: offset == block.tracks.count - 1
                                 )
                             }
@@ -741,10 +746,11 @@ struct RecordingView: View {
                     }
                 } else {
                     // The rows follow the header with no heading.
+                    let widest = MovementTitle.widestNumber(of: labels)
                     Section {
                         ForEach(Array(recording.songs.enumerated()), id: \.element.id) { index, song in
                             movementRow(
-                                song, at: index, page: page, title: recording.title(of: song),
+                                song, at: index, page: page, label: labels[index], widestNumber: widest,
                                 isDimmed: dimmed.contains(song.id),
                                 first: index == 0, last: index == recording.songs.count - 1)
                         }
@@ -1081,7 +1087,8 @@ struct RecordingView: View {
     /// note, then, in the playing row, the control that adds a note.
     @ViewBuilder
     private func movementRow(
-        _ song: Song, at index: Int, page: PlayerPage, title: String, isDimmed: Bool, first: Bool, last: Bool
+        _ song: Song, at index: Int, page: PlayerPage, label: MovementLabel, widestNumber: String?, isDimmed: Bool,
+        first: Bool, last: Bool
     ) -> some View {
         let place = places.indices.contains(index) ? places[index] : nil
         let notes = place.map { model.notes.notes(at: $0) } ?? []
@@ -1090,7 +1097,7 @@ struct RecordingView: View {
         let shown = isPlaying || opened.contains(index) ? notes : []
         let adds = isPlaying && place != nil
         MovementRow(
-            song: song, title: title,
+            song: song, movement: label, widestNumber: widestNumber,
             names: page.differing.indices.contains(index) ? page.differing[index] : [],
             link: rowLink,
             notes: notes,
@@ -1170,7 +1177,9 @@ struct RecordingView: View {
 private struct MovementRow: View {
     @Environment(AppModel.self) private var model
     let song: Song
-    let title: String
+    let movement: MovementLabel
+    /// The widest movement number of the work, which sets the width of the number column.
+    let widestNumber: String?
     /// The names that differ from the header.
     let names: [Roles.Line]
     /// The page of a name, if it has one.
@@ -1193,7 +1202,7 @@ private struct MovementRow: View {
 
     private var hasNames: Bool { names.contains { !$0.names.isEmpty } }
     private var opens: Bool { hasNames || !notes.isEmpty }
-    private var spokenTitle: String { isDimmed ? "\(title), \(RowDimming.spoken)" : title }
+    private var spokenTitle: String { isDimmed ? "\(movement.inline), \(RowDimming.spoken)" : movement.inline }
 
     var body: some View {
         if isPlaying {
@@ -1239,8 +1248,7 @@ private struct MovementRow: View {
 
     private var label: some View {
         HStack {
-            MovementTitle(title: title, style: .body)
-                .accessibilityLabel(spokenTitle)
+            MovementTitle(label: movement, widestNumber: widestNumber, style: .body, spoken: spokenTitle)
             if let duration = song.duration {
                 Text(Duration.seconds(duration).localizedTime(.minuteSecond))
                     .foregroundStyle(Palette.textSecondary)
@@ -1286,9 +1294,10 @@ private struct MovementRow: View {
         let player = model.playback
         return VStack(alignment: .leading, spacing: gap) {
             // The bold title marks the playing row. VoiceOver hears it too.
-            MovementTitle(title: title, style: .headline)
-                .rowInkDimmed(isDimmed)
-                .accessibilityLabel("Now playing, \(spokenTitle)")
+            MovementTitle(
+                label: movement, widestNumber: widestNumber, style: .headline, spoken: L("Now playing, \(spokenTitle)")
+            )
+            .rowInkDimmed(isDimmed)
             RoleLines(lines: names, style: .subheadline, link: link)
                 .ink()
             PlaybackProgress(player: player, notes: notes, draft: draft, jump: { jump($0, false) })
@@ -1735,17 +1744,47 @@ private struct NoteKeyboard: UIViewRepresentable {
 
 /// The title of a movement row. A long title wraps into plain left-aligned lines and never ends in an ellipsis, also
 /// while the row opens or starts to play.
+///
+/// The movement number stands in a column of its own before the name, so a long name wraps under the name. Only the
+/// name makes room for the column. Everything else in the row keeps its full width.
 private struct MovementTitle: View {
-    let title: String
+    let label: MovementLabel
+    /// The widest movement number of the work. Nil when no row of the work has a number: then no column shows.
+    let widestNumber: String?
     let style: TypeStyle
+    /// VoiceOver reads the number with the name, so the column itself is silent.
+    let spoken: String
 
     var body: some View {
-        Text(title)
-            .typeStyle(style)
-            .ink()
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .firstTextBaseline, spacing: Layout.movementNumberGap) {
+            if let widestNumber {
+                Text(verbatim: widestNumber)
+                    .hidden()
+                    .overlay(alignment: .trailingFirstTextBaseline) { Text(verbatim: label.number ?? "") }
+                    .monospacedDigit()
+                    // One weight for every row, so the column keeps its width when a movement starts to play.
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize()
+                    .accessibilityHidden(true)
+            }
+            Text(label.name)
+                .typeStyle(style)
+                .ink()
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel(spoken)
+        }
+    }
+
+    /// The number that takes the most room. "VIII" is wider than "XII", so the count of letters does not tell.
+    static func widestNumber(of labels: some Sequence<MovementLabel>) -> String? {
+        let font = UIFont.monospacedDigitSystemFont(ofSize: TypeStyle.body.size, weight: .regular)
+        let widths = Set(labels.compactMap(\.number)).map { number in
+            (number: number, width: (number as NSString).size(withAttributes: [.font: font]).width)
+        }
+        return widths.max { $0.width < $1.width }?.number
     }
 }
 

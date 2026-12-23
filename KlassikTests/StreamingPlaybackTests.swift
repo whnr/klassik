@@ -449,7 +449,7 @@ struct StreamingPlaybackTests {
         for _ in 0..<200 where !player.isPaused { try await Task.sleep(for: .milliseconds(50)) }
         #expect(player.isPaused)
         #expect(player.error == nil)
-        #expect(player.playbackTrouble == .unreachable)
+        #expect(player.connection.playbackTrouble == .unreachable)
     }
 
     /// A server that stops sending shows no slow-connection line: the line is for a slow transfer only.

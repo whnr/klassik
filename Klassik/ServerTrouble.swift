@@ -1,4 +1,5 @@
 import Foundation
+import KlassikEngine
 
 #if canImport(FoundationNetworking)
     import FoundationNetworking
@@ -11,18 +12,25 @@ enum ServerTrouble: Equatable, Sendable {
     /// The server answered and did not take a change.
     case refused
 
-    /// Nil when nothing failed. A connection failure wins, because it also stops the changes after it.
-    init?(_ failures: [any Error]) {
-        var trouble: ServerTrouble?
-        for failure in failures {
-            if failure is URLError {
-                self = .unreachable
-                return
-            }
-            trouble = .refused
+    /// What an error says about the server. Nil when it says nothing: the device failed, or the app cancelled the
+    /// request. A policy that forbids the network counts as no answer. So does a Wi-Fi login page, because it
+    /// answers in place of the server.
+    init?(_ error: any Error) {
+        if error.isCancellation { return nil }
+        switch error {
+        case SubsonicError.notSubsonic, TrackStore.Failure.offline: self = .unreachable
+        case is SubsonicError: self = .refused
+        default:
+            guard let failure = TransferFailureMapper().serverFailure(for: error) else { return nil }
+            self = ServerTrouble(engine: failure)
         }
-        guard let trouble else { return nil }
-        self = trouble
+    }
+
+    init(engine failure: PlaybackServerFailure) {
+        switch failure {
+        case .unreachable: self = .unreachable
+        case .refused: self = .refused
+        }
     }
 
     /// The trouble of several kinds of change together: no answer wins over a refusal.
@@ -38,4 +46,10 @@ enum ServerTrouble: Equatable, Sendable {
         case .refused: L("The server did not take some changes. They wait on this iPhone.")
         }
     }
+}
+
+extension Error {
+    /// True when the app ended the request. URLSession ends a cancelled wait with URLError.cancelled, not
+    /// CancellationError.
+    var isCancellation: Bool { self is CancellationError || (self as? URLError)?.code == .cancelled }
 }

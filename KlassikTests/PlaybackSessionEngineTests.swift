@@ -92,7 +92,7 @@ struct PlaybackSessionEngineTests {
             engine: GaplessEngine(deliverCompletion: { completions.hold($0) }, failureMapper: AppFailureMapper()),
             store: store, defaults: defaults)
         session.server = client
-        if offline { session.dataMode = .offline }
+        if offline { session.connection.networkChanged(to: .none) }
         return session
     }
 

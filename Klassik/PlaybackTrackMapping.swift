@@ -56,33 +56,13 @@ extension Song {
     }
 }
 
-extension ServerTrouble {
-    /// The quiet status of a playback failure, or nil when the device failed (ADR 0060). A policy that forbids the
-    /// network shows as no answer.
-    init?(playback error: any Error) {
-        if (error as? TrackStore.Failure) == .offline {
-            self = .unreachable
-        } else if error is SubsonicError {
-            self = .refused
-        } else if let failure = TransferFailureMapper().serverFailure(for: error) {
-            self.init(engine: failure)
-        } else {
-            return nil
-        }
-    }
-
-    init(engine failure: PlaybackServerFailure) {
-        switch failure {
-        case .unreachable: self = .unreachable
-        case .refused: self = .refused
-        }
-    }
-}
-
 /// Names the server failures that the engine cannot know: the app's own errors.
 struct AppFailureMapper: PlaybackFailureMapper {
     func serverFailure(for error: any Error) -> PlaybackServerFailure? {
-        switch ServerTrouble(playback: error) {
+        // A load that ends must name a cause. A cancelled request is no fault of the device, so it pauses without
+        // an error text.
+        if (error as? URLError)?.code == .cancelled { return .unreachable }
+        return switch ServerTrouble(error) {
         case .unreachable: .unreachable
         case .refused: .refused
         case nil: nil

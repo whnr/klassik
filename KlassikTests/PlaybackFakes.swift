@@ -22,6 +22,7 @@ actor InMemoryServer: ServerPort {
     var isScrobbling: Bool { scrobbleGate != nil }
     var savedQueues: [[String]] = []
     var failure = false
+    var saveError: (any Error)?
     var restoreGate: CheckedContinuation<ServerPlayQueue?, Never>?
     var holdRestore = false
     var isRestoring: Bool { restoreGate != nil }
@@ -33,6 +34,7 @@ actor InMemoryServer: ServerPort {
     }
 
     func savePlayQueue(ids: [String], current: String?, position: Int64) async throws {
+        if let saveError { throw saveError }
         if failure { throw URLError(.notConnectedToInternet) }
         savedQueues.append(ids)
         let songs = ids.map { Song(id: $0, title: $0, duration: 600) }
@@ -58,6 +60,7 @@ actor InMemoryServer: ServerPort {
         scrobbleGate = nil
     }
     func setScrobbleFailure(_ value: Bool) { scrobbleFailure = value }
+    func setSaveError(_ error: (any Error)?) { saveError = error }
     func setFailure(_ value: Bool) { failure = value }
     func suspendRestore() { holdRestore = true }
     func releaseRestore(_ queue: ServerPlayQueue?) {

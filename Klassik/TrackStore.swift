@@ -471,10 +471,8 @@ final class TrackStore {
             } catch {
                 guard generation == self.generation else { return }
                 let error = ahead.failure ?? error
-                // URLSession ends a cancelled wait with URLError.cancelled, not CancellationError.
-                let cancelled =
-                    Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
-                waitsForNetwork = !cancelled && ServerTrouble(playback: error) == .unreachable
+                let cancelled = Task.isCancelled || error.isCancellation
+                waitsForNetwork = !cancelled && ServerTrouble(error) == .unreachable
                 // Failed recordings release their tracks only when no other explicit download owns them.
                 let kept = Set(downloads.flatMap(\.songIDs)).union(
                     pending.filter { $0.recording.id != recording.id }.flatMap { $0.recording.songs.map(\.id) })
@@ -620,8 +618,7 @@ final class TrackStore {
             } catch {
                 // The system session ends a transfer at once on some devices and servers, while the app's own
                 // session loads the same URL. A server answer and a cancel are no session fault.
-                let cancelled = Task.isCancelled || error is CancellationError
-                if cancelled || error is SubsonicError || (error as? URLError)?.code == .cancelled { throw error }
+                if Task.isCancelled || error.isCancellation || error is SubsonicError { throw error }
                 DownloadFailure.record(error, song: song.id)
                 session.failed = true
                 temporary = try await reload(song, client)
@@ -758,7 +755,7 @@ final class BackgroundSessionState {
 
     /// A failed track ends the download, so the other loads stop at once instead of filling Downloads.
     func fail(with error: any Error) {
-        if failure == nil, !(error is CancellationError), (error as? URLError)?.code != .cancelled { failure = error }
+        if failure == nil, !error.isCancellation { failure = error }
         cancel()
     }
 }

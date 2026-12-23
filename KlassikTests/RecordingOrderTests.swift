@@ -1027,12 +1027,8 @@ struct RecordingOrderTests {
     }
 
     @Test func troublesJoinIntoOneStatus() {
-        let timeout: [any Error] = [URLError(.timedOut)]
-        #expect(ServerTrouble(timeout) == .unreachable)
-        #expect(ServerTrouble([FavouriteFixture.refusal, URLError(.cannotConnectToHost)]) == .unreachable)
-        let refusal: [any Error] = [FavouriteFixture.refusal]
-        #expect(ServerTrouble(refusal) == .refused)
-        #expect(ServerTrouble([any Error]()) == nil)
+        #expect(ServerTrouble(URLError(.timedOut)) == .unreachable)
+        #expect(ServerTrouble(FavouriteFixture.refusal) == .refused)
         #expect(ServerTrouble.worst([nil, .refused]) == .refused)
         #expect(ServerTrouble.worst([.refused, .unreachable]) == .unreachable)
         #expect(ServerTrouble.worst([nil, nil]) == nil)

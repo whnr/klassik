@@ -265,13 +265,15 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
         switch pan.state {
         case .began:
             let bottom = view.bounds.maxY - tabBar.frame.minY
-            _ = backTransition.begin(bottom: bottom) { navigator.previewBack(from: navigator.selection) }
+            backTransition.beginDrag(pageWidth: view.bounds.width, bottom: bottom) {
+                navigator.previewBack(from: navigator.selection)
+            }
         case .changed:
             backTransition.update(distance: pan.translation(in: view).x)
         case .ended, .cancelled, .failed:
-            backTransition.finish(
-                velocity: pan.velocity(in: view).x, cancelled: pan.state != .ended,
-                reduceMotion: UIAccessibility.isReduceMotionEnabled)
+            backTransition.endDrag(
+                distance: pan.translation(in: view).x, velocity: pan.velocity(in: view).x,
+                cancelled: pan.state != .ended, reduceMotion: UIAccessibility.isReduceMotionEnabled)
             // The next Back swipe may start while the page settles, so the gestures follow the new place now.
             view.setNeedsLayout()
         default: break

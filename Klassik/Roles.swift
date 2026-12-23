@@ -53,10 +53,10 @@ enum Roles {
         var tracks: [[Line]]
     }
 
-    /// Roles that never show in a name line. The raw tags view has them. A role not listed shows under its own tag.
-    /// "artist" and "albumartist" repeat the artist tag, which the fallback below reads.
+    /// Roles besides the composer that never show in a name line. The raw tags view has them. A role not listed shows
+    /// under its own tag. "artist" and "albumartist" repeat the artist tag, which the fallback below reads.
     private static let hidden: Set<String> = [
-        "composer", "producer", "engineer", "mixer", "djmixer", "remixer", "artist", "albumartist",
+        "producer", "engineer", "mixer", "djmixer", "remixer", "artist", "albumartist",
     ]
 
     /// All names of the tracks. Technical roles (producer, engineer, mixer) are not here; the raw tags view has them.
@@ -76,8 +76,8 @@ enum Roles {
     /// The lock screen has little room. Explicit role tags choose the names without interpreting an artist string.
     static func lockScreenNames(of song: Song) -> String {
         let contributors = (song.contributors ?? []).sorted { precedes($0, $1, in: song) }
-        let conductors = contributors.filter { $0.role.lowercased() == "conductor" }
-        let performers = contributors.filter { $0.role.lowercased() == "performer" }
+        let conductors = contributors.filter { $0.typedRole == .conductor }
+        let performers = contributors.filter { $0.typedRole == .performer }
         let ensembles = performers.filter(\.hasEnsembleRole)
         let principals = conductors + ensembles
         let selected = principals.isEmpty ? performers : principals
@@ -95,6 +95,13 @@ enum Roles {
         Localization.shared.string(String.LocalizationValue(label))
     }
 
+    /// A role label as a name of its own, such as "Conductor". The catalog keeps the role words in lower case for use
+    /// inside sentences.
+    static func word(_ label: String) -> String {
+        let text = displayLabel(label)
+        return text.prefix(1).uppercased(with: Localization.shared.locale) + text.dropFirst()
+    }
+
     // MARK: - Reading the tags
 
     /// A name in a role. The label is the instrument or group that the tag names; it does not make a name different.
@@ -110,20 +117,22 @@ enum Roles {
         for contributor in (song.contributors ?? []).sorted(by: { precedes($0, $1, in: song) }) {
             let name = contributor.artist.name
             guard !name.isEmpty else { continue }
-            let sub = (contributor.subRole ?? "").trimmingCharacters(in: .whitespaces).lowercased()
-            let role = contributor.role.trimmingCharacters(in: .whitespaces).lowercased()
-            switch role {
-            case "conductor": result.append(Entry(kind: .conductor, label: "conductor", name: name))
-            case "arranger": result.append(Entry(kind: .arranger, label: "arranger", name: name))
-            case "lyricist": result.append(Entry(kind: .lyricist, label: "lyricist", name: name))
-            case "performer":
+            let instrument = contributor.instrument?.lowercased()
+            switch contributor.typedRole {
+            case .composer: continue
+            case .conductor: result.append(Entry(kind: .conductor, label: "conductor", name: name))
+            case .arranger: result.append(Entry(kind: .arranger, label: "arranger", name: name))
+            case .lyricist: result.append(Entry(kind: .lyricist, label: "lyricist", name: name))
+            case .performer:
                 if contributor.isEnsemble {
-                    result.append(Entry(kind: .ensemble, label: sub.isEmpty ? "ensemble" : sub, name: name))
+                    result.append(Entry(kind: .ensemble, label: instrument ?? "ensemble", name: name))
                 } else {
-                    result.append(Entry(kind: .soloist, label: sub.isEmpty ? "soloist" : sub, name: name))
+                    result.append(Entry(kind: .soloist, label: instrument ?? "soloist", name: name))
                 }
-            case _ where hidden.contains(role) || role.isEmpty: continue
-            default: result.append(Entry(kind: .other, label: sub.isEmpty ? role : "\(role) \(sub)", name: name))
+            case .other(let role) where hidden.contains(role) || role.isEmpty: continue
+            case .other(let role):
+                let label = [role, instrument].compactMap(\.self).joined(separator: " ")
+                result.append(Entry(kind: .other, label: label, name: name))
             }
         }
         // A track with no performer names its artist as tagged, unless a name above already stands in that tag.
@@ -197,7 +206,7 @@ extension Song.Contributor {
     /// The tag names a group for an ensemble and an instrument for a soloist. Without a group in the tag, a group
     /// word in the name decides.
     var isEnsemble: Bool {
-        let sub = (subRole ?? "").lowercased()
+        let sub = (instrument ?? "").lowercased()
         if Self.groupStems.contains(where: { sub.contains($0) }) { return true }
         let tokens = artist.name.lowercased().split { !$0.isLetter }.map(String.init)
         return tokens.contains { token in
@@ -206,7 +215,7 @@ extension Song.Contributor {
     }
 
     var hasEnsembleRole: Bool {
-        let sub = (subRole ?? "").lowercased()
+        let sub = (instrument ?? "").lowercased()
         return Self.groupStems.contains(where: { sub.contains($0) }) || Self.groupWords.contains(sub)
     }
 }

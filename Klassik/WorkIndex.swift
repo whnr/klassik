@@ -446,22 +446,17 @@ struct WorkIndex: Sendable {
         for recording in composers.flatMap(\.works).flatMap(\.recordings) {
             for contributor in recording.songs.flatMap({ $0.contributors ?? [] }) {
                 let name = contributor.artist.name
-                let role = contributor.role.lowercased()
-                let label = role == "performer" ? contributor.subRole ?? "" : role
+                let role = contributor.typedRole
+                let label = role == .performer ? contributor.instrument ?? "" : role.key
                 guard !label.isEmpty else { continue }
-                if role != "performer" { appWords[name, default: []].insert(label.lowercased()) }
+                if role != .performer { appWords[name, default: []].insert(label.lowercased()) }
                 tagged[name, default: [:]][label.lowercased(), default: [:]][label, default: []].insert(recording.id)
             }
         }
         return Dictionary(
             uniqueKeysWithValues: tagged.map { name, roles in
                 let counted = roles.map { key, spellings in
-                    let label =
-                        spellings.keys.sorted {
-                            let a = spellings[$0]?.count ?? 0
-                            let b = spellings[$1]?.count ?? 0
-                            return a == b ? $0 < $1 : a > b
-                        }.first ?? key
+                    let label = Spelling.mostCommon(spellings.mapValues(\.count)) ?? key
                     return (key: key, label: label, count: Set(spellings.values.flatMap { $0 }).count)
                 }
                 let ordered = counted.sorted { $0.count == $1.count ? $0.key < $1.key : $0.count > $1.count }
@@ -585,7 +580,7 @@ extension Song {
 
     var composerName: String {
         if let name = displayComposer, !name.isEmpty { return name }
-        let names = (contributors ?? []).filter { $0.role == "composer" }.map(\.artist.name)
+        let names = (contributors ?? []).filter { $0.typedRole == .composer }.map(\.artist.name)
         return names.isEmpty ? Self.unknownComposer : names.joined(separator: ", ")
     }
 

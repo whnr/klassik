@@ -44,8 +44,7 @@ extension Search {
             if self == .favourites { return L("Favourites") }
             if self == .neverHeard { return L("Never heard") }
             guard scope == .roles, RoleTags.mainRoles.contains(name) else { return name }
-            let word = Roles.displayLabel(name)
-            return word.prefix(1).uppercased(with: Localization.shared.locale) + word.dropFirst()
+            return Roles.word(name)
         }
     }
 
@@ -242,23 +241,15 @@ struct SearchFilters: Sendable {
         revision = UUID()
     }
 
-    /// Tags that differ only in letter case are one genre, spelled as most songs spell it. A tie keeps the spelling
-    /// that comes first in the index.
+    /// Tags that differ only in letter case are one genre, spelled as most songs spell it.
     private static func genreSpelling(_ index: WorkIndex) -> [String: String] {
-        var counts: [String: [(name: String, count: Int)]] = [:]
+        var counts: [String: [String: Int]] = [:]
         for song in (index.composers.flatMap(\.works) + index.albumOnlyWorks).flatMap(\.recordings).flatMap(\.songs) {
             for genre in song.allGenres {
-                let key = genre.lowercased()
-                if let at = counts[key]?.firstIndex(where: { $0.name == genre }) {
-                    counts[key]?[at].count += 1
-                } else {
-                    counts[key, default: []].append((genre, 1))
-                }
+                counts[genre.lowercased(), default: [:]][genre, default: 0] += 1
             }
         }
-        return counts.compactMapValues { spellings in
-            spellings.enumerated().max { ($0.element.count, $1.offset) < ($1.element.count, $0.offset) }?.element.name
-        }
+        return counts.compactMapValues(Spelling.mostCommon)
     }
 
     /// Every result row of a search without a text and without conditions: the Results page with no condition left.

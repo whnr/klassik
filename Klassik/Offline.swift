@@ -124,7 +124,7 @@ struct OnThisIPhone: Equatable, Sendable {
     }
 
     private static func recordings(in songs: [Song]) -> [[Song]] {
-        Array(Dictionary(grouping: songs) { "\(WorkIndex.workKey($0))|\($0.albumKey)" }.values)
+        Array(Dictionary(grouping: songs, by: WorkIndex.recordingID(of:)).values)
     }
 
     func hasAny(person name: String) -> Bool { people.contains(name) }

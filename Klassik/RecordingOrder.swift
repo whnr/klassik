@@ -72,6 +72,30 @@ final class RecordingOrder {
         library.index.performers.filter { isFavourite(person: $0.name) }
     }
 
+    /// What the favourites come from. Every read compares it, so a view that reads them follows each part.
+    private struct FavouritesKey: Equatable {
+        var indexVersion: Int
+        var starredSongs: Set<String>
+        var works: Set<String>
+        var albums: Set<String>
+        var artists: [Song.Artist]
+    }
+
+    @ObservationIgnored private var builtFavourites: (key: FavouritesKey, value: LibraryPage.Favourites)?
+
+    /// Every favourite for Library. Library reads them on each draw, so they are built once for each change.
+    var favourites: LibraryPage.Favourites {
+        let key = FavouritesKey(
+            indexVersion: library.indexVersion, starredSongs: library.starredSongs, works: data.favouriteWorks,
+            albums: albums, artists: artists)
+        if let builtFavourites, builtFavourites.key == key { return builtFavourites.value }
+        let value = LibraryPage.Favourites(
+            composers: favouriteComposers, performers: favouritePerformers, albums: favouriteAlbums,
+            works: favouriteWorks, recordings: favouriteRecordings, uncredited: favouriteUncreditedParts)
+        builtFavourites = (key, value)
+        return value
+    }
+
     var favouriteCount: Int {
         favouriteWorks.count + favouriteRecordings.count + favouriteAlbums.count
             + favouriteUncreditedParts.count + favouriteComposers.count + favouritePerformers.count

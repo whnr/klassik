@@ -247,6 +247,54 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02zj-albums-recently-added")
     }
 
+    /// Each default tile opens its whole page in the standard settings. A change lasts for the visit: after Back the
+    /// same tile opens the standard page again.
+    @MainActor
+    func testLinkTilesReopenTheStandardPages() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let summary = app.staticTexts["list-summary"]
+        let pages: [(tile: String, start: String, change: () -> Void)] = [
+            ("performers", "Performers; sorted by name", { self.chooseSort(app, "Best known") }),
+            ("albums", "Albums; sorted by date added", { self.chooseSort(app, "A to Z") }),
+            ("genres", "Genres; sorted by name", { self.findText(app, "Romantic") }),
+            ("roles", "Roles; sorted by name", { self.findText(app, "Piano") }),
+        ]
+        for page in pages {
+            let tile = app.buttons["library-link-\(page.tile)"]
+            XCTAssertTrue(tile.waitUntilExists(timeout: 10), "No \(page.tile) tile")
+            reveal(tile, in: app).tap()
+            XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+            let standard = summary.label
+            XCTAssertTrue(standard.contains(page.start), standard)
+            XCTAssertFalse(standard.contains("Today"), standard)
+            if page.tile == "performers" { snap(app, "02zt-performers-from-tile") }
+            page.change()
+            XCTAssertTrue(eventually(timeout: 10) { summary.label != standard }, "Nothing changed: \(standard)")
+            back(app)
+            XCTAssertTrue(summary.waitUntilGone(timeout: 10))
+            reveal(tile, in: app).tap()
+            XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+            XCTAssertEqual(summary.label, standard, "\(page.tile) kept the change of the last visit")
+            back(app)
+            XCTAssertTrue(summary.waitUntilGone(timeout: 10))
+        }
+    }
+
+    @MainActor
+    private func chooseSort(_ app: XCUIApplication, _ sort: String) {
+        app.buttons["search-filters"].tap()
+        app.buttons["list-setting-sort"].tap()
+        app.buttons[sort].tap()
+        app.buttons["list-filter-done"].tap()
+    }
+
+    @MainActor
+    private func findText(_ app: XCUIApplication, _ text: String) {
+        let field = app.textFields["list-find"]
+        field.tap()
+        field.typeText(text + "\n")
+    }
+
     /// The Roles tile opens Roles: the app's role words A to Z, then the tagged subRoles indented under Performers, each
     /// with the number of people of the page that it opens. A role opens Performers filtered by it; Back returns to
     /// Roles. Filters opens the Filter level at once, because Roles has no Sort and no Form.
@@ -521,8 +569,9 @@ final class PlacesScreens: ScreensTestCase {
     @MainActor
     func testLibrary() throws {
         let app = try launchAndConnect(snapConnect: true, openComposers: false)
-        // Only Albums has a page among the default links, so it is the one tile.
-        XCTAssertTrue(app.buttons["library-link-albums"].exists)
+        for tile in ["performers", "albums", "genres", "roles"] {
+            XCTAssertTrue(app.buttons["library-link-\(tile)"].exists, "No \(tile) tile")
+        }
         // The default rows start with the Daily pick: a sentence and a cover that opens the item.
         XCTAssertTrue(app.buttons["library-pick-cover"].exists, "The tab shows no Daily pick")
         XCTAssertTrue(app.buttons["library-composers"].exists)
@@ -1073,14 +1122,23 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02n-tab-root")
     }
 
-    /// A swipe from the left edge of a root with an arrow does what the arrow does.
+    /// A swipe from the left edge of a root with an arrow does what the arrow does. The runner can lose a drag, so a
+    /// swipe that the app never saw is made again. A full swipe that the app saw must go back the first time.
     @MainActor
     func testEdgeSwipeGoesBack() throws {
-        let app = try launchAndConnect(openComposers: false)
+        let app = try launchAndConnect(openComposers: false, arguments: [backSlideArgument])
         openPlace(app, "Chronology")
         expectBackArrow(app, to: "Library")
-        swipeFromLeftEdge(app)
-        XCTAssertTrue(app.buttons["place-back"].waitUntilGone(timeout: 10), "The swipe did not go back")
+        var summary = ""
+        for _ in 0..<3 {
+            let swipe = backSlideNumber(app)
+            swipeFromLeftEdge(app)
+            summary = backSlide(app, after: swipe)
+            if !summary.hasPrefix("no new trace") { break }
+        }
+        XCTAssertTrue(
+            summary.hasPrefix("slide") || summary.hasPrefix("replace"), "The full swipe did not go back: \(summary)")
+        XCTAssertTrue(app.buttons["place-back"].waitUntilGone(timeout: 10), "Library kept the arrow")
         XCTAssertTrue(tab(app, "Library").isSelected)
         XCTAssertTrue(app.buttons["library-composers"].exists)
     }
@@ -2454,7 +2512,7 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "43g-offline-performer")
     }
 
-    /// The key of `AppModel.staysOfflineKey`, which the walk cannot import.
+    /// The key of `ServerConnection.staysOfflineKey`, which the walk cannot import.
     private static let staysOfflineKey = "offline.stay"
 
     /// The Fifth has two recordings in the fixture, so a hairline lies between their rows.
@@ -2755,7 +2813,7 @@ final class PlaybackScreens: ScreensTestCase {
         let next = reveal(app.buttons["up-next"], in: app)
         XCTAssertTrue(next.label.contains("Not on this iPhone"), next.label)
         snap(app, "08f-offline-next-dimmed")
-        next.tap()
+        tapUpNext(app)
         let line = reveal(app.staticTexts["slow-connection"], in: app)
         XCTAssertTrue(line.waitUntilExists(timeout: 10))
         XCTAssertEqual(line.label, "Offline, as you chose. The rest of the queue is not on this iPhone.")
@@ -3201,6 +3259,24 @@ final class PlaybackScreens: ScreensTestCase {
             return false
         }
         return true
+    }
+
+    /// Taps the row of the next queue item, which ends the page. The player scrolls back to the playing row after a
+    /// quiet spell (QuietSpell.length, 8 s). On a slow runner the checks and the screenshot of the row outlast that
+    /// spell. The row then lies under the tab row, or leaves the list when the page is longer. A swipe to the end of
+    /// the page starts a new spell, and only one frame read comes between the swipe and the tap.
+    @MainActor
+    func tapUpNext(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let next = app.descendants(matching: .any).matching(identifier: "up-next").firstMatch
+        // The swipe starts below the position bar, where a drag would scrub.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+        guard next.waitUntilExists(timeout: 3) else {
+            return XCTFail("The end of the player shows no next item", file: file, line: line)
+        }
+        let frame = next.frame
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - app.frame.minX, dy: frame.midY - app.frame.minY)).tap()
     }
 
     /// A drag down from the cover of the player moves the whole player, and a fling closes it.
@@ -3828,6 +3904,10 @@ final class PlaybackScreens: ScreensTestCase {
         beginning.tap()
         app.buttons["start-note"].tap()
         position.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+        // End here takes the playing time, so a tap that never moved the bar must fail here and not as a lost range.
+        let moved = eventually(timeout: 5) { Self.seconds(position.value as? String ?? "") > 60 }
+        snap(app, "42b-range-end-place")
+        XCTAssertTrue(moved, "The tap did not move the bar: \(position.value ?? "no value"), \(position.frame)")
         reveal(app.buttons["end-note"], in: app).tap()
         XCTAssertTrue(eventually(timeout: 5) { time.label.contains("–") }, "End here made no range: \(time.label)")
         snap(app, "42b-range-new-long")
@@ -4414,7 +4494,7 @@ final class PlaybackScreens: ScreensTestCase {
         let queued = reveal(app.descendants(matching: .any).matching(identifier: "up-next").firstMatch, in: app)
         XCTAssertTrue(queued.label.contains("Symphony No. 5"), queued.label)
         snap(app, "08-up-next")
-        queued.tap()
+        tapUpNext(app)
         let title = app.buttons.matching(identifier: "favourite-recording")
             .matching(NSPredicate(format: "label CONTAINS 'Symphony No. 5'")).firstMatch
         XCTAssertTrue(title.waitUntilExists(timeout: 15))

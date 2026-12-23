@@ -2,7 +2,7 @@
 
 Date: 2026-10-31. Decided by Flo. Replaces the first favourites decision. The offline rules are replaced by [0052](0052-favourites-stay-in-the-app.md).
 
-Status: Proposed. This text removes the manual order of recordings. It becomes Accepted when Flo has reviewed it.
+Status: Accepted. This text removes the manual order of recordings.
 
 ## Context
 
@@ -17,7 +17,7 @@ The listener likes composers, performers, works, recordings and albums. Navidrom
 - The reference recording is the first recording in that list. It plays when the listener plays or queues the work without a recording.
 - An album favourite does not star its tracks.
 - The server is right. At launch and on return to the foreground, `getStarred2` reads all stars. A recording that loses its star elsewhere loses its place among the favourites.
-- A change made offline shows at once and waits in a queue. The queue goes to the server in order when it is reachable. Technical details show the changes that wait.
+- A change made offline shows at once and waits in a queue. The queue goes to the server in order when it is reachable. Diagnostics lists the changes that wait.
 - A listening note sits on one recording: a movement and a time, with an optional end. It is text only and stays on the device.
 
 ## Consequences

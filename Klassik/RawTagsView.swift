@@ -22,7 +22,7 @@ struct RawTagsView: View {
 
             ForEach(recording.songs) { song in
                 Section(song.title) {
-                    if work.id.hasPrefix("album|") {
+                    if WorkKind(id: work.id) == .wholeAlbum {
                         LabeledContent("Own work key (derived)", value: WorkIndex.workKey(song))
                             .ink()
                     }
@@ -40,12 +40,12 @@ struct RawTagsView: View {
 extension WorkIndex.Work {
     /// Which tags put the tracks of this work together.
     var groupingReason: String {
-        if id.hasPrefix("mbid:") { return L("Grouped by the MusicBrainz work ID in the tags.") }
-        if id.hasPrefix("work:") { return L("Grouped by composer and the WORK tag. No MusicBrainz work ID is tagged.") }
-        if id.hasPrefix("album|") {
-            return L("A whole album played as one work. Each track below shows its own work key.")
+        switch WorkKind(id: id) {
+        case .musicBrainz: L("Grouped by the MusicBrainz work ID in the tags.")
+        case .named: L("Grouped by composer and the WORK tag. No MusicBrainz work ID is tagged.")
+        case .wholeAlbum: L("A whole album played as one work. Each track below shows its own work key.")
+        case .untagged, nil: L("The tracks have no WORK tag. Klassik shows the album as one work.")
         }
-        return L("The tracks have no WORK tag. Klassik shows the album as one work.")
     }
 }
 

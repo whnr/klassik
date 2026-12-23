@@ -55,9 +55,7 @@ extension Library {
         if let work = index.work(workID), let recording = work.recordings.first(where: { $0.id == recordingID }) {
             return (work, recording)
         }
-        let prefix = "album|"
-        guard recordingID.hasPrefix(prefix) else { return nil }
-        return album(String(recordingID.dropFirst(prefix.count))).map { ($0.work, $0.recording) }
+        return WorkKind.wholeAlbum.value(in: recordingID).flatMap { album($0) }.map { ($0.work, $0.recording) }
     }
 }
 

@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 package=$(mktemp -d)
 trap 'rm -rf "$package"' EXIT
 mkdir -p "$package/Sources/Klassik" "$package/Sources/KlassikEngine" "$package/Tests/KlassikTests"
-for source in PlaybackHistory ServerTrouble ServerAccess QueueItem ServerPort SubsonicClient WorkIndex Roles ClassicalFilter; do
+for source in PlaybackHistory ServerTrouble QueueItem ServerPort SubsonicClient WorkIndex Roles ClassicalFilter; do
   cp "Klassik/$source.swift" "$package/Sources/Klassik/"
 done
 # The engine files that the fake engine and the transfer need. The AVFoundation files stay out.
@@ -37,6 +37,18 @@ extension Song {
             id: id, duration: duration, suffix: suffix, bitRate: bitRate, samplingRate: samplingRate,
             bitDepth: bitDepth, channelCount: channelCount, replayGain: nil)
     }
+}
+SWIFT
+# The connection follows the network through Apple's Network framework, and the store needs AVFoundation.
+cat > "$package/Sources/Klassik/ServerConnection.swift" <<'SWIFT'
+@MainActor
+final class ServerConnection {
+    nonisolated var allowsRequests: Bool { true }
+    func report(_ error: (any Error)? = nil) {}
+}
+
+enum TrackStore {
+    enum Failure: Error { case offline }
 }
 SWIFT
 cat > "$package/Package.swift" <<'SWIFT'

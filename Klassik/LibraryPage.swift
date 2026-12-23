@@ -578,7 +578,9 @@ struct LibraryPage {
             "favourites": Link(id: "favourites", title: L("Favourites"), count: favouriteCount, page: .favourites()),
             "albums": Link(
                 id: "albums", title: L("Albums"), count: index.albums.count, page: .albums()),
-            "performers": Link(id: "performers", title: L("Performers"), count: index.performers.count, page: nil),
+            "performers": Link(
+                id: "performers", title: L("Performers"), count: index.performers.count,
+                page: .performers()),
             "works": Link(
                 id: "works", title: L("Works"), count: index.composers.reduce(0) { $0 + $1.works.count }, page: nil),
             "genres": Link(id: "genres", title: L("Genres"), count: genres, page: .genres),

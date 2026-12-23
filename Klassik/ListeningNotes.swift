@@ -25,7 +25,7 @@ struct NotePlace: Hashable, Sendable {
         guard recording.isAlbum else {
             return recording.songs.indices.map { NotePlace(recording: recording.id, movement: $0) }
         }
-        let ids = recording.songs.map { "\(WorkIndex.workKey($0))|\($0.albumKey)" }
+        let ids = recording.songs.map(WorkIndex.recordingID(of:))
         let wanted = Set(ids)
         var own: [String: WorkIndex.Recording] = [:]
         for work in index.composers.flatMap(\.works) + index.albumOnlyWorks {
@@ -48,7 +48,7 @@ extension DeviceStore.Data {
         for recording in (index.composers.flatMap(\.works) + index.albumOnlyWorks).flatMap(\.recordings) {
             for (movement, song) in recording.songs.enumerated() {
                 guard let id = song.works?.first?.musicBrainzId else { continue }
-                let key = "mbid:\(id)|\(song.albumKey)"
+                let key = WorkIndex.recordingID(work: WorkKind.musicBrainz.id(id), album: song.albumKey)
                 guard workIDNotes.contains(key) else { continue }
                 tracks[key, default: []].append(song)
                 places[song.id] = NotePlace(recording: recording.id, movement: movement)

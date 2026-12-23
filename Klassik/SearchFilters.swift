@@ -217,7 +217,7 @@ struct SearchFilters: Sendable {
                 )
             })
         for album in index.albums {
-            let mine = Set(album.tracks.compactMap { positions["\(WorkIndex.workKey($0))|\($0.albumKey)"] })
+            let mine = Set(album.tracks.compactMap { positions[WorkIndex.recordingID(of: $0)] })
             albumRecordings[album.id] = mine.sorted()
         }
         recordingPositions = positions

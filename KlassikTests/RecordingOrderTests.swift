@@ -809,6 +809,46 @@ struct RecordingOrderTests {
         #expect(order.favouriteCount == 1)
     }
 
+    /// Library reads its favourites on each draw. Reads without a change share one build, and each kind of change
+    /// makes a new one.
+    @Test func libraryFavouritesAreBuiltOnceForEachChange() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var uncredited = song("d", starred: true)
+        uncredited.displayComposer = nil
+        let library = try await library([song("a", starred: true), song("b"), uncredited], root: root)
+        let order = RecordingOrder(library: library, store: store(root), server: FavouriteFixture())
+        func storage(_ favourites: LibraryPage.Favourites) -> UnsafePointer<RecordingOrder.Favourite>? {
+            favourites.recordings.withUnsafeBufferPointer { $0.baseAddress }
+        }
+        // The first value stays alive during the second read, so a second build cannot take its address.
+        func readsShareOneBuild() -> Bool {
+            let first = order.favourites
+            return withExtendedLifetime(first) { storage(first) == storage(order.favourites) }
+        }
+        let work = try #require(library.index.composers.first?.works.first)
+        let b = try #require(work.recordings.first { $0.album == "b" })
+        #expect(order.favourites.recordings.map(\.recording.album) == ["a"])
+        #expect(order.favourites.uncredited.map(\.album.title) == ["d"])
+        #expect(storage(order.favourites) != nil)
+        #expect(readsShareOneBuild())
+
+        await order.toggle(b, of: work)
+        #expect(order.favourites.recordings.map(\.recording.album) == ["a", "b"])
+        order.toggle(work)
+        #expect(order.favourites.works.map(\.id) == [work.id])
+        await order.toggle(album: "d")
+        #expect(order.favourites.albums.map(\.title) == ["d"])
+        #expect(order.favourites.uncredited.isEmpty)
+        await order.begin(person: "Person a")?()
+        #expect(order.favourites.performers.map(\.name) == ["Person a"])
+        #expect(readsShareOneBuild())
+        library.clear()
+        #expect(order.favourites.recordings.isEmpty)
+        #expect(order.favourites.works.isEmpty)
+        #expect(order.favourites.performers.isEmpty)
+    }
+
     @Test func newestIsReferenceWithoutFavourites() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

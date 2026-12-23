@@ -3906,7 +3906,7 @@ final class PlaybackScreens: ScreensTestCase {
         position.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
         // End here takes the playing time, so a tap that never moved the bar must fail here and not as a lost range.
         let moved = eventually(timeout: 5) { Self.seconds(position.value as? String ?? "") > 60 }
-        if !moved { snap(app, "42b-bar-did-not-move") }
+        snap(app, "42b-range-end-place")
         XCTAssertTrue(moved, "The tap did not move the bar: \(position.value ?? "no value"), \(position.frame)")
         reveal(app.buttons["end-note"], in: app).tap()
         XCTAssertTrue(eventually(timeout: 5) { time.label.contains("–") }, "End here made no range: \(time.label)")

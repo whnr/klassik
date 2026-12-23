@@ -27,7 +27,7 @@ enum GnphProbe {
         try? file.write(contentsOf: Data(line.utf8))
     }
 
-    final class Ticker: NSObject {
+    @MainActor final class Ticker: NSObject {
         private var last = 0.0
         private var link: CADisplayLink?
         override init() {

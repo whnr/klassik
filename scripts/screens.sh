@@ -285,7 +285,7 @@ case "${KLASSIK_UI:-false}" in
     ;;
 esac
 case "${KLASSIK_UI_TESTS:-}" in
-  *PlaybackScreens*) KLASSIK_UI_TESTS=PlaybackScreens/testGnphRange ;;
+  *PlaybackScreens*) KLASSIK_UI_TESTS=PlaybackScreens/testGnphRange,PlaybackScreens/testGnphSpell ;;
   *TimelineScreens*) KLASSIK_UI_TESTS=TimelineScreens/testGnphBack ;;
 esac
 if [ -n "${KLASSIK_UI_TESTS:-}" ]; then

@@ -3803,6 +3803,29 @@ final class PlaybackScreens: ScreensTestCase {
     /// The range of the open note shows on the bar while the note is written and while it is edited, as an outline of
     /// the size and place of a saved mark. The screens show a moment, a one-second range and a longer range.
     @MainActor
+    func testGnphSpell() throws {
+        let app = try launchAndConnect()
+        openRecording(app)
+        playPaused(app)
+        openPlayer(app)
+        for touches in [false, true, false, true] {
+            let end = reveal(app.descendants(matching: .any)["up-next-end"].firstMatch, in: app)
+            let before = Date()
+            let y = end.frame.minY
+            let heading = end.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+            RunLoop.current.run(until: before.addingTimeInterval(4))
+            if touches { heading.tap() }
+            var gone = 0.0
+            _ = eventually(timeout: 14) {
+                gone = Date().timeIntervalSince(before)
+                return !end.exists || abs(end.frame.minY - y) > 40
+            }
+            GnphLoad.note("spell touches=\(touches) returned after \(gone) s")
+        }
+        GnphLoad.dump()
+    }
+
+    @MainActor
     func testGnphRange() throws {
         let app = try launchAndConnect()
         openRecording(app)

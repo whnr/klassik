@@ -2755,7 +2755,7 @@ final class PlaybackScreens: ScreensTestCase {
         let next = reveal(app.buttons["up-next"], in: app)
         XCTAssertTrue(next.label.contains("Not on this iPhone"), next.label)
         snap(app, "08f-offline-next-dimmed")
-        next.tap()
+        tapUpNext(app)
         let line = reveal(app.staticTexts["slow-connection"], in: app)
         XCTAssertTrue(line.waitUntilExists(timeout: 10))
         XCTAssertEqual(line.label, "Offline, as you chose. The rest of the queue is not on this iPhone.")
@@ -3201,6 +3201,24 @@ final class PlaybackScreens: ScreensTestCase {
             return false
         }
         return true
+    }
+
+    /// Taps the row of the next queue item, which ends the page. The player scrolls back to the playing row after a
+    /// quiet spell (QuietSpell.length, 8 s). On a slow runner the checks and the screenshot of the row outlast that
+    /// spell, and the row leaves the list. A swipe to the end of the page starts a new spell, and only one frame read
+    /// comes between the swipe and the tap.
+    @MainActor
+    func tapUpNext(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let next = app.descendants(matching: .any).matching(identifier: "up-next").firstMatch
+        // The swipe starts below the position bar, where a drag would scrub.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+        guard next.waitUntilExists(timeout: 3) else {
+            return XCTFail("The end of the player shows no next item", file: file, line: line)
+        }
+        let frame = next.frame
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - app.frame.minX, dy: frame.midY - app.frame.minY)).tap()
     }
 
     /// A drag down from the cover of the player moves the whole player, and a fling closes it.
@@ -4468,7 +4486,7 @@ final class PlaybackScreens: ScreensTestCase {
         let queued = reveal(app.descendants(matching: .any).matching(identifier: "up-next").firstMatch, in: app)
         XCTAssertTrue(queued.label.contains("Symphony No. 5"), queued.label)
         snap(app, "08-up-next")
-        queued.tap()
+        tapUpNext(app)
         let title = app.buttons.matching(identifier: "favourite-recording")
             .matching(NSPredicate(format: "label CONTAINS 'Symphony No. 5'")).firstMatch
         XCTAssertTrue(title.waitUntilExists(timeout: 15))

@@ -73,18 +73,10 @@
   content: none;
 }
 
-.list-page .favorite-group + .favorite-group {
-  margin-top: var(--space-betweenGroups);
-}
-.list-page .section .favorite-group .favorite-work {
+/* Composers and works are rows of one list, so a work changes only its indent: the standard row spacing and
+   hairline show no groups. */
+.list-page .section .row.favorite-work {
   padding-left: calc(var(--size-coverRow) + var(--space-m));
-}
-/* Composer and works read as one group, so a hairline only separates works and starts at their text. */
-.list-page .section .favorite-group .favorite-work::before {
-  left: calc(var(--size-coverRow) + var(--space-m));
-}
-.list-page .section .favorite-group .row:first-child + .favorite-work::before {
-  content: none;
 }
 .list-page .favorite-recording {
   display: block;

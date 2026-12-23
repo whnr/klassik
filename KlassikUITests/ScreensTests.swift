@@ -4586,7 +4586,10 @@ final class PlaybackScreens: ScreensTestCase {
     @MainActor
     func testFavouriteRecordingOrderIgnoresDrag() throws {
         let app = try launchAndConnect()
-        composer(app, "Ludwig van Beethoven").tap()
+        // The Favourites list needs a composer row after the work of another composer.
+        favouriteComposer(app, "Frédéric Chopin")
+        back(app)
+        favouriteComposer(app, "Ludwig van Beethoven")
         app.buttons.matching(identifier: "work").firstMatch.tap()
         let rows = app.buttons.matching(identifier: "recording")
         XCTAssertTrue(rows.firstMatch.waitUntilExists(timeout: 10))
@@ -4654,6 +4657,7 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertEqual(app.buttons.matching(identifier: "favourite").count, 2)
         XCTAssertTrue(app.buttons.matching(identifier: "work").firstMatch.exists)
         checkFavouritesFirstGap(app)
+        checkFavouritesRows(app)
         snap(app, "06d-favourites")
         // A work and its recordings share one list row, and a row menu would act on the work. The second recording
         // line must open the menu of its own recording.
@@ -6280,6 +6284,40 @@ class ScreensTestCase: XCTestCase {
         expectGap(
             from: drawn(summary, in: app), to: drawn(heading, in: app), Layout.listFirstGap,
             "Favourites summary to first section", upperText: .body, lowerText: Layout.sectionHeading)
+    }
+
+    /// Opens a composer from the Composers page and sets the favourite. The page stays open.
+    @MainActor
+    func favouriteComposer(_ app: XCUIApplication, _ name: String) {
+        composer(app, name).tap()
+        let mark = app.buttons["favourite-composer"]
+        XCTAssertTrue(mark.waitUntilExists(timeout: 10))
+        if mark.value as? String != "Favourite" { mark.tap() }
+        XCTAssertTrue(eventually(timeout: 5) { mark.value as? String == "Favourite" })
+    }
+
+    /// Composers and their works are rows of one list: the same spacing and a hairline between every two rows.
+    @MainActor
+    func checkFavouritesRows(_ app: XCUIApplication) {
+        let composers = app.buttons.matching(identifier: "favourite-composer-row")
+        let (head, next) = (composers.element(boundBy: 0), composers.element(boundBy: 1))
+        XCTAssertTrue(next.waitUntilExists(timeout: 10), "Favourites has no two composers")
+        XCTAssertTrue(waitUntilStill(next), "The Favourites page does not settle")
+        let work = app.buttons.matching(identifier: "work").firstMatch
+        let lines = app.buttons.matching(identifier: "favourite")
+        let last = lines.element(boundBy: lines.count - 1)
+        // The frame of a button that fills its list cell holds the row padding too.
+        func content(_ element: XCUIElement) -> CGRect {
+            let frame = element.frame
+            return frame.width >= app.frame.width - 1 ? frame.insetBy(dx: 0, dy: Layout.rowPadding) : frame
+        }
+        // A margin inside the cell of the second composer would make its row taller than the first.
+        XCTAssertEqual(next.frame.height, head.frame.height, accuracy: 1, "The composer rows differ in height")
+        for (upper, lower, name) in [(head, work, "Composer to work"), (last, next, "Work to next composer")] {
+            let (upper, lower) = (content(upper), content(lower))
+            expectGap(from: upper, to: lower, 2 * Layout.rowPadding, name)
+            expectRule(from: upper.maxY, to: lower.minY, in: app, name)
+        }
     }
 
     /// The height of a text in whole line pitches of its style, as the CSS line-height gives them.

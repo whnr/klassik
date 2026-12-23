@@ -1756,8 +1756,8 @@ private struct MovementTitle: View {
     let spoken: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Layout.movementNumberGap) {
-            if let widestNumber {
+        if let widestNumber {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.movementNumberGap) {
                 Text(verbatim: widestNumber)
                     .hidden()
                     .overlay(alignment: .trailingFirstTextBaseline) { Text(verbatim: label.number ?? "") }
@@ -1766,17 +1766,24 @@ private struct MovementTitle: View {
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
                     .fixedSize()
+                name
             }
-            Text(label.name)
-                .typeStyle(style)
-                .ink()
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken)
+            .accessibilityAddTraits(.isStaticText)
+        } else {
+            // A container around a single text shows that text twice in the accessibility tree.
+            name.accessibilityLabel(spoken)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
-        .accessibilityAddTraits(.isStaticText)
+    }
+
+    private var name: some View {
+        Text(label.name)
+            .typeStyle(style)
+            .ink()
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The number that takes the most room. "VIII" is wider than "XII", so the count of letters does not tell.

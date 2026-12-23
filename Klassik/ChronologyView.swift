@@ -14,7 +14,7 @@ struct ChronologyView: View {
         let enrichment = model.enrichment
         let people = model.people
         let chronology = Chronology(
-            index: model.library.index, facts: { people.facts(ofComposer: $0) },
+            index: model.library.index, facts: { people.facts(of: .composer($0)) },
             year: { enrichment.composed($0)?.span.start })
         let focus = position.level == .composer ? chronology.composer(named: position.composer) : nil
         let playing = model.playingWork

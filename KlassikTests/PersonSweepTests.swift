@@ -53,7 +53,7 @@ private final class ViewsAnswer: @unchecked Sendable {
 
 @MainActor
 struct PersonSweepTests {
-    static let bach = PersonSweep.Person(kind: .composer, tag: "Johann Sebastian Bach")
+    static let bach = Person(kind: .composer, tag: "Johann Sebastian Bach")
     nonisolated static let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func makeStore(
@@ -83,7 +83,7 @@ struct PersonSweepTests {
         let (store, stub) = try makeStore()
         let sweep = PersonSweep(store: store, now: { Self.start })
         await sweep.run([Self.bach])
-        #expect(store.facts(ofComposer: Self.bach.tag)?.name == "Johann Sebastian Bach")
+        #expect(store.facts(of: .composer(Self.bach.tag))?.name == "Johann Sebastian Bach")
         #expect(store.cache.checked[Self.bach.key] == Self.start)
         #expect(sweep.state == .upToDate)
         #expect(!stub.requests.isEmpty)
@@ -198,8 +198,8 @@ struct PersonSweepTests {
             })
         await sweep.run([Self.bach])
         await sweep.finish()
-        #expect(store.facts(ofComposer: Self.bach.tag)?.born == 1685)
-        #expect(store.facts(ofComposer: Self.bach.tag)?.portrait == nil)
+        #expect(store.facts(of: .composer(Self.bach.tag))?.born == 1685)
+        #expect(store.facts(of: .composer(Self.bach.tag))?.portrait == nil)
         #expect(store.cache.checked[Self.bach.key] == nil)
         // The picture waits its short wait, not the cadence of the person.
         #expect(sweep.plan([Self.bach]).new.isEmpty)
@@ -207,7 +207,7 @@ struct PersonSweepTests {
         #expect(sweep.plan([Self.bach]).new == [Self.bach])
         await sweep.run([Self.bach])
         await sweep.finish()
-        let facts = try #require(store.facts(ofComposer: Self.bach.tag))
+        let facts = try #require(store.facts(of: .composer(Self.bach.tag)))
         #expect(facts.portrait?.url.absoluteString == "https://thumb.wikimedia.org/bach-1200.jpg")
         #expect(facts.pictureUnread == nil)
         #expect(store.cache.checked[Self.bach.key] == clock.now)
@@ -229,15 +229,15 @@ struct PersonSweepTests {
         let clock = TestClock(Self.start)
         let sweep = PersonSweep(store: store, now: { clock.now }, sleep: { _ in }, jitter: { 0 })
         await sweep.run([Self.bach])
-        #expect(store.facts(ofComposer: Self.bach.tag)?.pageViews == nil)
-        #expect(store.facts(ofComposer: Self.bach.tag)?.pageViewsUnread == true)
+        #expect(store.facts(of: .composer(Self.bach.tag))?.pageViews == nil)
+        #expect(store.facts(of: .composer(Self.bach.tag))?.pageViewsUnread == true)
         #expect(store.cache.checked[Self.bach.key] == Self.start)
         #expect(store.cache.due[Self.bach.key] == Self.start.addingTimeInterval(PersonSweep.pageViewsWaitDays * 86_400))
         clock.advance(days: PersonSweep.pageViewsWaitDays)
         #expect(sweep.plan([Self.bach]).due == [Self.bach])
         views.count = 120
         await sweep.run([Self.bach])
-        var facts = try #require(store.facts(ofComposer: Self.bach.tag))
+        var facts = try #require(store.facts(of: .composer(Self.bach.tag)))
         #expect(facts.pageViews == 120)
         #expect(facts.pageViewsUnread == nil)
         let checked = clock.now
@@ -245,7 +245,7 @@ struct PersonSweepTests {
         clock.advance(days: Double(PersonSweep.deadDays))
         views.count = nil
         await sweep.run([Self.bach])
-        facts = try #require(store.facts(ofComposer: Self.bach.tag))
+        facts = try #require(store.facts(of: .composer(Self.bach.tag)))
         #expect(facts.pageViews == 120)
         #expect(facts.pageViewsUnread == true)
         #expect(store.cache.due[Self.bach.key] == clock.now.addingTimeInterval(PersonSweep.pageViewsWaitDays * 86_400))
@@ -306,7 +306,7 @@ struct PersonSweepTests {
         let retry = Array(sent.names.dropFirst(before))
         #expect(retry.count == 1)
         #expect(retry.allSatisfy { $0.contains("commons.wikimedia.org") })
-        let facts = try #require(store.facts(ofComposer: Self.bach.tag))
+        let facts = try #require(store.facts(of: .composer(Self.bach.tag)))
         #expect(facts.portrait?.url.absoluteString == "https://thumb.wikimedia.org/bach-1200.jpg")
         #expect(facts.credits.filter { $0.kind == .picture }.count == 1)
         #expect(facts.bio == "Johann Sebastian Bach was a German composer.")
@@ -319,11 +319,11 @@ struct PersonSweepTests {
             .replacingOccurrences(of: "\"version\":\(PersonFactsStore.Cache.version)", with: "\"version\":1")
         let gone = PersonStub([("ids=Q1&", "{\"entities\":{\"Q1\":{\"id\":\"Q1\",\"missing\":\"\"}}}")])
         let (store, _) = try makeStore(cache: saved, fetch: gone.fetch)
-        #expect(store.facts(ofComposer: Self.bach.tag)?.pictureUnread == true)
+        #expect(store.facts(of: .composer(Self.bach.tag))?.pictureUnread == true)
         let sweep = PersonSweep(store: store, now: { Self.start }, sleep: { _ in })
         await sweep.run([Self.bach])
-        #expect(store.facts(ofComposer: Self.bach.tag)?.pictureUnread == nil)
-        #expect(store.facts(ofComposer: Self.bach.tag)?.born == 1685)
+        #expect(store.facts(of: .composer(Self.bach.tag))?.pictureUnread == nil)
+        #expect(store.facts(of: .composer(Self.bach.tag))?.born == 1685)
         #expect(store.cache.checked[Self.bach.key] == Self.start)
         sweep.measure([Self.bach])
         #expect(sweep.state == .upToDate)
@@ -338,7 +338,7 @@ struct PersonSweepTests {
         let (store, _) = try makeStore(cache: saved, fetch: commonsFailing(times: .max))
         let sweep = PersonSweep(store: store, now: { Self.start }, sleep: { _ in })
         await sweep.run([Self.bach])
-        let facts = try #require(store.facts(ofComposer: Self.bach.tag))
+        let facts = try #require(store.facts(of: .composer(Self.bach.tag)))
         #expect(facts.bio == "Johann Sebastian Bach was a German composer.")
         #expect(facts.portrait?.url.absoluteString == "https://thumb.wikimedia.org/old.jpg")
         #expect(store.cache.checked[Self.bach.key] == old)
@@ -354,7 +354,7 @@ struct PersonSweepTests {
         await sweep.run([Self.bach])
         await sweep.finish()
         #expect(stub.requests.contains { $0.contains("commons.wikimedia.org") })
-        #expect(store.facts(ofComposer: Self.bach.tag)?.portrait != nil)
+        #expect(store.facts(of: .composer(Self.bach.tag))?.portrait != nil)
         #expect(sweep.plan([Self.bach]).due.isEmpty)
     }
 
@@ -372,7 +372,7 @@ struct PersonSweepTests {
         #expect((checked ? sweep.plan([Self.bach]).due : sweep.plan([Self.bach]).new) == [Self.bach])
         await sweep.run([Self.bach])
         await sweep.finish()
-        #expect(store.facts(ofComposer: Self.bach.tag)?.sitelinkCount == 1)
+        #expect(store.facts(of: .composer(Self.bach.tag))?.sitelinkCount == 1)
         #expect(store.cache.chosen == [Self.bach.tag])
         #expect(!stub.requests.contains { $0.contains("list=search") })
         #expect(sweep.plan([Self.bach]).due.isEmpty)
@@ -426,7 +426,7 @@ struct PersonSweepTests {
         let old = Self.start.addingTimeInterval(-400 * 86_400)
         let (store, _) = try makeStore(cache: cache(tag: "Old Master", born: 1600, died: 1670, checked: old))
         let sweep = PersonSweep(store: store, now: { Self.start })
-        let master = PersonSweep.Person(kind: .composer, tag: "Old Master")
+        let master = Person(kind: .composer, tag: "Old Master")
         let plan = sweep.plan([master, Self.bach])
         #expect(plan.new == [Self.bach])
         #expect(plan.due == [master])
@@ -436,8 +436,8 @@ struct PersonSweepTests {
         let clock = TestClock(Self.start)
         let living = cache(tag: "Alive", born: 1960, died: nil, checked: Self.start)
         let dead = cache(tag: "Gone", born: 1700, died: 1760, checked: Self.start)
-        let alive = PersonSweep.Person(kind: .composer, tag: "Alive")
-        let gone = PersonSweep.Person(kind: .composer, tag: "Gone")
+        let alive = Person(kind: .composer, tag: "Alive")
+        let gone = Person(kind: .composer, tag: "Gone")
         let livingSweep = PersonSweep(store: try makeStore(cache: living).store, now: { clock.now })
         let deadSweep = PersonSweep(store: try makeStore(cache: dead).store, now: { clock.now })
         clock.advance(days: 29)
@@ -456,7 +456,7 @@ struct PersonSweepTests {
             "{\"people\":{},\"composers\":{},\"performers\":{\"\(tag)\":\"\"},\"artists\":{},\"chosen\":[],"
             + "\"inputs\":{},\"checked\":{\"performer:\(tag)\":\(stamp)},\"version\":\(PersonFactsStore.Cache.version)}"
         let clock = TestClock(Self.start)
-        let person = PersonSweep.Person(kind: .performer, tag: tag)
+        let person = Person(kind: .performer, tag: tag)
         let sweep = PersonSweep(store: try makeStore(cache: cache).store, now: { clock.now })
         clock.advance(days: 89)
         #expect(sweep.plan([person]).due.isEmpty)
@@ -472,7 +472,7 @@ struct PersonSweepTests {
         let sweep = PersonSweep(store: store, now: { Self.start })
         await sweep.run([Self.bach])
         #expect(stub.requests.contains { $0.contains("ids=Q1339") })
-        #expect(store.facts(ofComposer: Self.bach.tag)?.bio == "Johann Sebastian Bach was a German composer.")
+        #expect(store.facts(of: .composer(Self.bach.tag))?.bio == "Johann Sebastian Bach was a German composer.")
         #expect(store.cache.checked[Self.bach.key] == Self.start)
     }
 
@@ -503,7 +503,7 @@ struct PersonSweepTests {
     }
 
     @Test func aFailedPersonMovesToTheEndOfTheQueue() async throws {
-        let mutter = PersonSweep.Person(kind: .performer, tag: "Anne-Sophie Mutter")
+        let mutter = Person(kind: .performer, tag: "Anne-Sophie Mutter")
         let log = NameLog()
         let names = [Self.bach.tag, mutter.tag]
         let (store, _) = try makeStore(fetch: failing(Self.bach.tag, times: 1, names: names, log: log))
@@ -523,7 +523,7 @@ struct PersonSweepTests {
     }
 
     @Test func aPersonStopsAfterTwoFailuresAndWaitsForTheStandardCadence() async throws {
-        let mutter = PersonSweep.Person(kind: .performer, tag: "Anne-Sophie Mutter")
+        let mutter = Person(kind: .performer, tag: "Anne-Sophie Mutter")
         let log = NameLog()
         let clock = TestClock(Self.start)
         let (store, _) = try makeStore(fetch: failing(Self.bach.tag, names: [Self.bach.tag], log: log))
@@ -576,7 +576,7 @@ struct PersonSweepTests {
 
     @Test func failuresInARowBackOffFromTheSecond() async throws {
         let (store, _) = try makeStore(fetch: { _ in throw URLError(.timedOut) })
-        let other = PersonSweep.Person(kind: .composer, tag: "Other Composer")
+        let other = Person(kind: .composer, tag: "Other Composer")
         let waits = Counter()
         let sweep = PersonSweep(
             store: store, now: { Self.start }, sleep: { duration in waits.record(Int(duration.components.seconds)) })
@@ -613,7 +613,7 @@ struct PersonSweepTests {
         await sweep.run([Self.bach])
         #expect(waits.seconds == [600])
         #expect(sentBeforeWait.seconds == [0])
-        #expect(store.facts(ofComposer: Self.bach.tag) != nil)
+        #expect(store.facts(of: .composer(Self.bach.tag)) != nil)
     }
 
     @Test func aFailedPersonIsNotMarkedChecked() async throws {
@@ -641,8 +641,8 @@ struct PersonSweepTests {
 
     // MARK: Order
 
-    static let mutter = PersonSweep.Person(kind: .performer, tag: "Anne-Sophie Mutter")
-    static let ma = PersonSweep.Person(kind: .performer, tag: "Yo-Yo Ma")
+    static let mutter = Person(kind: .performer, tag: "Anne-Sophie Mutter")
+    static let ma = Person(kind: .performer, tag: "Yo-Yo Ma")
 
     /// The names in the order the pass took them, each lookup once.
     private func lookups(_ log: NameLog) -> [String] {
@@ -653,7 +653,7 @@ struct PersonSweepTests {
         let old = Self.start.addingTimeInterval(-400 * 86_400)
         let (store, _) = try makeStore(cache: cache(tag: "Old Master", born: 1600, died: 1670, checked: old))
         let sweep = PersonSweep(store: store, now: { Self.start })
-        let master = PersonSweep.Person(kind: .composer, tag: "Old Master")
+        let master = Person(kind: .composer, tag: "Old Master")
         // A due composer still goes before a new performer; new ones go first inside each group.
         #expect(sweep.order([Self.mutter, master, Self.ma, Self.bach]) == [Self.bach, master, Self.mutter, Self.ma])
     }
@@ -779,7 +779,7 @@ struct PersonSweepTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         // The person is settled while the MusicBrainz pass still waits for its answer.
-        #expect(store.facts(ofComposer: Self.bach.tag) != nil)
+        #expect(store.facts(of: .composer(Self.bach.tag)) != nil)
         #expect(store.cache.checked[Self.bach.key] != nil)
         #expect(!finished.isOpen)
         #expect(musicBrainzCalls.next() > 0)
@@ -790,7 +790,7 @@ struct PersonSweepTests {
     }
 
     @Test func aLookupUsesTheNameOnlyAndAsksForOnePersonAtATime() async throws {
-        let mutter = PersonSweep.Person(kind: .performer, tag: "Anne-Sophie Mutter")
+        let mutter = Person(kind: .performer, tag: "Anne-Sophie Mutter")
         let (store, stub) = try makeStore()
         let sweep = PersonSweep(store: store, now: { Self.start })
         await sweep.run([Self.bach, mutter])
@@ -841,7 +841,7 @@ struct PersonSweepTests {
         let saved = cache(tag: "Alive", born: 1960, died: nil, checked: Self.start)
             .replacingOccurrences(of: ",\"version\"", with: ",\"due\":{\"composer:Alive\":\(stamp)},\"version\"")
         let clock = TestClock(Self.start)
-        let alive = PersonSweep.Person(kind: .composer, tag: "Alive")
+        let alive = Person(kind: .composer, tag: "Alive")
         let sweep = PersonSweep(store: try makeStore(cache: saved).store, now: { clock.now })
         clock.advance(days: 24)
         #expect(sweep.plan([alive]).due.isEmpty)

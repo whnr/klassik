@@ -8,7 +8,7 @@ struct PersonBestKnownTests {
         var cache = PersonFactsStore.Cache()
         cache.version = 2
         cache.composers = ["Composer": .person("Q1")]
-        cache.performers = ["Performer": "Q1"]
+        cache.performers = ["Performer": .person("Q1")]
         cache.chosen = ["Composer"]
         cache.people = ["Q1": PersonFacts(qid: "Q1", name: "Person")]
         cache.checked = ["composer:Composer": .now, "performer:Performer": .now]
@@ -31,8 +31,8 @@ struct PersonBestKnownTests {
                 throw URLError(.notConnectedToInternet)
             }, pacer: WikimediaPacer(interval: .zero))
         let store = PersonFactsStore(service: service, cacheURL: url)
-        #expect(store.facts(ofComposer: "Composer")?.pageViews == 120)
-        #expect(store.facts(ofPerformer: "Performer")?.sitelinkCount == 3)
+        #expect(store.facts(of: .composer("Composer"))?.pageViews == 120)
+        #expect(store.facts(of: .performer("Performer"))?.sitelinkCount == 3)
         #expect(store.cache.checked == cache.checked)
         #expect(await requests.urls.isEmpty)
     }

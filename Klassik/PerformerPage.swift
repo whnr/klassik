@@ -42,14 +42,14 @@ struct PerformerPage: View {
 
     var body: some View {
         let people = model.people
-        let facts = people.facts(ofPerformer: performer.name)
+        let facts = people.facts(of: .performer(performer.name))
         let index = model.library.index
         let albums = index.albums(ofPerformer: performer.name)
         let roles = index.roles(ofPerformer: performer)
         PersonPageList { proxy in
             PersonHero(
                 name: performer.name, facts: facts, line: Self.line(facts: facts, roles: roles),
-                kind: "performer", topInset: proxy.safeAreaInsets.top, width: proxy.size.width
+                kind: .performer, topInset: proxy.safeAreaInsets.top, width: proxy.size.width
             )
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
@@ -65,8 +65,8 @@ struct PerformerPage: View {
         }
         .navigationTitle(performer.name)
         .navigationBarTitleDisplayMode(.inline)
-        .personMatchMenu(tag: performer.name, composer: false)
-        .task(id: Localization.shared.textLanguages.key) { await people.resolve(performer: performer.name) }
+        .personMatchMenu(.performer(performer.name))
+        .task(id: Localization.shared.textLanguages.key) { await people.resolve(.performer(performer.name)) }
         // A person page puts all its covers in front of the cover queue (ADR 0059).
         .onAppear { model.albumCovers.prefer(albums.compactMap(\.tracks.first)) }
     }
@@ -102,7 +102,7 @@ struct PerformerPage: View {
     }
 
     private func aboutTab(_ facts: PersonFacts?) -> some View {
-        PersonAbout(facts: facts, kind: "performer") {
+        PersonAbout(facts: facts, kind: .performer) {
             LabeledContent("Name in your tags", value: performer.name)
                 .ink()
                 .itemSeparator(first: true, last: false)

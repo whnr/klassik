@@ -1,7 +1,7 @@
 {
-  "sha": "ff3928db492d97ad0144b6e531949f8a9b0f7bb4",
+  "sha": "5a56ba64f2187aa62fa5ed0cf84d8329f8eacb69",
   "branch": "claude-sz-rs30.1.143.2",
   "path": "claude-sz-rs30.1.143.2",
-  "subject": "[sz-rs30.1.143.2] Start timeline scrubs after 24 pt",
-  "ts": 1797980361
+  "subject": "Merge main into the timeline scrub branch",
+  "ts": 1798030495
 }

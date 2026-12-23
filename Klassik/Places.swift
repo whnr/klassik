@@ -263,8 +263,14 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
     @objc private func dragBack(_ pan: UIScreenEdgePanGestureRecognizer) {
         guard let navigator, let backTransition else { return }
         GnphProbe.log("pan state=\(pan.state.rawValue) x=\(pan.translation(in: view).x) v=\(pan.velocity(in: view).x)")
-        if pan.state == .began { GnphSampler.sample(true) }
-        if pan.state == .ended { GnphSampler.sample(false) }
+        if pan.state == .began {
+            GnphProbe.log("variant \(GnphProbe.keys)")
+            if GnphProbe.keys == "fast" {
+                UIView.performWithoutAnimation { _ = view.window?.endEditing(true) }
+                GnphProbe.log("editing ended")
+            }
+            DispatchQueue.main.async { GnphProbe.log("began turn over") }
+        }
         defer { GnphProbe.log("pan handled") }
         switch pan.state {
         case .began:

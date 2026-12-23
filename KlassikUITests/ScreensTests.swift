@@ -3821,26 +3821,41 @@ final class PlaybackScreens: ScreensTestCase {
     /// The range of the open note shows on the bar while the note is written and while it is edited, as an outline of
     /// the size and place of a saved mark. The screens show a moment, a one-second range and a longer range.
     @MainActor
-    func testGnphSpell() throws {
+    func testGnphUpNextOld() throws { try gnphUpNext(old: true) }
+
+    @MainActor
+    func testGnphUpNextNew() throws { try gnphUpNext(old: false) }
+
+    @MainActor
+    func gnphUpNext(old: Bool) throws {
         let app = try launchAndConnect()
-        openRecording(app)
-        playPaused(app)
+        _ = pausedPlayerInLibrary(app)
+        composer(app, "Ludwig van Beethoven").tap()
+        app.buttons.matching(identifier: "work").firstMatch.tap()
+        app.buttons.matching(identifier: "recording").firstMatch.tap()
+        pageMenuItem(app, "Add to Queue").tap()
         openPlayer(app)
-        for touches in [false, true, false, true] {
-            let end = reveal(app.descendants(matching: .any)["up-next-end"].firstMatch, in: app)
-            let before = Date()
-            let y = end.frame.minY
-            let heading = end.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
-            RunLoop.current.run(until: before.addingTimeInterval(4))
-            if touches { heading.tap() }
-            var gone = 0.0
-            _ = eventually(timeout: 14) {
-                gone = Date().timeIntervalSince(before)
-                return !end.exists || abs(end.frame.minY - y) > 40
-            }
-            GnphLoad.note("spell touches=\(touches) returned after \(gone) s")
+        for delay in old ? [9.5] : [0, 3, 6, 7, 8, 9.5, 12] {
+            let next = reveal(app.buttons["up-next"], in: app)
+            RunLoop.current.run(until: Date().addingTimeInterval(delay))
+            if old { next.tap() } else { tapUpNext(app) }
+            let title = app.buttons.matching(identifier: "favourite-recording")
+                .matching(NSPredicate(format: "label CONTAINS 'Symphony No. 5'")).firstMatch
+            XCTAssertTrue(title.waitUntilExists(timeout: 15), "delay \(delay)")
+            print("[DEBUG-gnph] up-next delay \(delay) old=\(old) title=\(title.exists)")
+            if old { return }
+            app.terminate()
+            app.launch()
+            app.buttons["library-composers"].tap()
+            openRecording(app)
+            playPaused(app)
+            back(app, times: 3)
+            composer(app, "Ludwig van Beethoven").tap()
+            app.buttons.matching(identifier: "work").firstMatch.tap()
+            app.buttons.matching(identifier: "recording").firstMatch.tap()
+            pageMenuItem(app, "Add to Queue").tap()
+            openPlayer(app)
         }
-        GnphLoad.dump()
     }
 
     @MainActor
@@ -4693,9 +4708,10 @@ final class TimelineScreens: ScreensTestCase {
 
     @MainActor
     func testGnphBack() throws {
-        for launch in 0..<4 {
+        for launch in 0..<8 {
+            GnphLoad.keys = launch % 2 == 0 ? "now" : "fast"
             let app = try launchAndConnect(arguments: [backSlideArgument])
-            if launch < 2 { _ = pausedPlayerInLibrary(app) }
+            if launch < 4 { _ = pausedPlayerInLibrary(app) }
             composer(app, "Felix Mendelssohn").tap()
             XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
             for round in 0..<2 {
@@ -5432,7 +5448,7 @@ class ScreensTestCase: XCTestCase {
         // console pipe: queries time out, frames read as infinite, and the app does not terminate.
         app.launchEnvironment = [
             "OS_ACTIVITY_DT_MODE": "NO",
-            "KLASSIK_GNPH_STALL": "YES",
+            "KLASSIK_GNPH_KEYS": GnphLoad.keys,
             "KLASSIK_GNPH_LOG": NSTemporaryDirectory() + "gnph.log",
             "KLASSIK_SERVER_URL": server,
             "KLASSIK_USERNAME": env["KLASSIK_USERNAME"] ?? "",
@@ -7015,6 +7031,7 @@ final class LanguageScreens: ScreensTestCase {
 
 /// [DEBUG-gnph] CPU load beside the app, and the shared log.
 enum GnphLoad {
+    nonisolated(unsafe) static var keys = ""
     nonisolated(unsafe) static var wanted = 0
     nonisolated(unsafe) static var running = 0
     static let path = NSTemporaryDirectory() + "gnph.log"

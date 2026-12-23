@@ -56,6 +56,7 @@ enum GnphProbe {
         log("installed image 0x\(String(header, radix: 16)) slide \(_dyld_get_image_vmaddr_slide(0))")
     }
 
+    static let keys = ProcessInfo.processInfo.environment["KLASSIK_GNPH_KEYS"] ?? ""
     private static var taps = 0
     private static let stalls = ProcessInfo.processInfo.environment["KLASSIK_GNPH_STALL"] != nil
 

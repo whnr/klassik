@@ -6764,7 +6764,7 @@ final class LanguageScreens: ScreensTestCase {
     /// but drawn in a column of its own.
     static func drawn(_ label: String) -> String {
         let prefix = spokenPrefixes.first { !$0.isEmpty && label.hasPrefix($0) } ?? ""
-        return label.dropFirst(prefix.count).replacing(#/^(?:[IVXL]+|[0-9]+)\. /#, with: "")
+        return String(label.dropFirst(prefix.count)).replacing(#/^(?:[IVXL]+|[0-9]+)\. /#, with: "")
     }
 
     /// True when the text ends in an ellipsis, or needs more lines than its frame shows. The label of a cut text

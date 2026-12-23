@@ -1752,7 +1752,7 @@ private struct MovementTitle: View {
     /// The widest movement number of the work. Nil when no row of the work has a number: then no column shows.
     let widestNumber: String?
     let style: TypeStyle
-    /// VoiceOver reads the number with the name, so the column itself is silent.
+    /// The number and the name are one element, so VoiceOver reads them together and its focus covers both.
     let spoken: String
 
     var body: some View {
@@ -1766,7 +1766,6 @@ private struct MovementTitle: View {
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
                     .fixedSize()
-                    .accessibilityHidden(true)
             }
             Text(label.name)
                 .typeStyle(style)
@@ -1774,8 +1773,10 @@ private struct MovementTitle: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel(spoken)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(.isStaticText)
     }
 
     /// The number that takes the most room. "VIII" is wider than "XII", so the count of letters does not tell.

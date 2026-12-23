@@ -1,7 +1,7 @@
 {
-  "sha": "a0513fb140ae3ab32a8d31e610aa98b2e34cacbe",
+  "sha": "822a2c806d373a16f32940d114bc597422d8349b",
   "branch": "claude-sz-gnph-probe",
   "path": "claude-sz-gnph-probe",
-  "subject": "[DEBUG-gnph] Restore the release launch check",
-  "ts": 1798000827
+  "subject": "[DEBUG-gnph] Sample the Back drag, stall the bar tap",
+  "ts": 1798003594
 }

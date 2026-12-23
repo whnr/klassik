@@ -98,7 +98,8 @@ struct LoginPageTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let server = try await PageServer(type: "text/html")
         defer { server.stop() }
-        let store = try makeStore(background: ownLoad ? { _, _ in throw URLError(.cannotParseResponse) } : nil)
+        let failing: TrackStore.BackgroundLoad = { _, _ in throw URLError(.cannotParseResponse) }
+        let store = try makeStore(background: ownLoad ? failing : nil)
         let recording = WorkIndex.Recording(id: "r1", album: "Album", songs: [song])
         store.download(recording, title: "Work", client: server.client)
         for _ in 0..<500 where store.isRunning { try await Task.sleep(for: .milliseconds(10)) }

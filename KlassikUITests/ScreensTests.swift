@@ -3845,8 +3845,10 @@ final class PlaybackScreens: ScreensTestCase {
             print("[DEBUG-gnph] up-next delay \(delay) old=\(old) title=\(title.exists)")
             if old { return }
             app.terminate()
+            app.launchArguments = []
             app.launch()
-            app.buttons["library-composers"].tap()
+            reveal(app.buttons["library-composers"], in: app).tap()
+            XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 20))
             openRecording(app)
             playPaused(app)
             back(app, times: 3)

@@ -3829,7 +3829,8 @@ final class PlaybackScreens: ScreensTestCase {
     /// testOfflineQueueStopLine with a pause between the checks of the row and its tap.
     @MainActor
     func gnphUpNext(old: Bool) throws {
-        let app = try launchAndConnect()
+        let app = try launchAndConnect(
+            arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"])
         _ = pausedPlayerInLibrary(app)
         composer(app, "Ludwig van Beethoven").tap()
         app.buttons.matching(identifier: "work").firstMatch.tap()

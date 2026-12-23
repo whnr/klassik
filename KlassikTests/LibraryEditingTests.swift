@@ -155,7 +155,12 @@ struct LibraryEditingTests {
         #expect(albums.subtitle == "Newest first, 6 tiles")
         #expect(LibraryRowSetup(kind: .favourites).subtitle == "Random, 9 faces and covers")
         #expect(LibraryRowSetup(kind: .pick).subtitle == "Sentence, from the whole library")
-        #expect(LibraryRowSetup(kind: .links).subtitle == "Performers, Works, Albums, Genres, Roles, Playlists")
+        #expect(LibraryRowSetup(kind: .links).subtitle == "Performers, Albums, Genres, Roles")
+        var stored = LibraryRowSetup(kind: .links)
+        stored.links = ["works", "favourites", "playlists", "composers"]
+        #expect(stored.subtitle == "Favourites, Composers")
+        stored.links = ["works"]
+        #expect(stored.subtitle == "No links")
     }
 
     @Test func aSortThatTheTitleNamesIsNotRepeated() {

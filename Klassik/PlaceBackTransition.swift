@@ -11,12 +11,32 @@ final class PlaceBackTransition {
     private var overlay: UIView?
     private var snapshot: UIView?
     private var undo: (() -> Void)?
+    /// Goes back at the end of a drag that has no page to slide.
+    private var goBack: (() -> Void)?
     private var distance: CGFloat = 0
     private var width: CGFloat = 0
     var onCompletion: (() -> Void)?
     private let probe = BackSlideProbe.make()
 
-    func begin(bottom: CGFloat, action: () -> (() -> Void)) -> Bool {
+    /// `action` goes back and returns how to undo it.
+    func beginDrag(pageWidth: CGFloat, bottom: CGFloat, action: @escaping () -> (() -> Void)) {
+        guard !isRunning, !begin(bottom: bottom, action: action) else { return }
+        // Without a window or a snapshot no page covers the change, so the place changes only when the drag completes.
+        goBack = { _ = action() }
+        width = pageWidth
+        distance = 0
+        isRunning = true
+        isTracking = true
+        probe?.began(width: width)
+    }
+
+    /// UIKit can merge the moves of a drag on a busy main thread, so only the end surely has the whole distance.
+    func endDrag(distance: CGFloat, velocity: CGFloat, cancelled: Bool, reduceMotion: Bool) {
+        update(distance: distance)
+        finish(velocity: velocity, cancelled: cancelled, reduceMotion: reduceMotion)
+    }
+
+    private func begin(bottom: CGFloat, action: () -> (() -> Void)) -> Bool {
         guard !isRunning, let window = surface?.window else { return false }
         var rect = window.bounds.inset(by: window.safeAreaInsets).insetBy(dx: Measure.timeline, dy: 0)
         rect.size.height = max(0, window.bounds.maxY - bottom - rect.minY)
@@ -44,14 +64,23 @@ final class PlaceBackTransition {
     func update(distance: CGFloat) {
         guard isTracking else { return }
         self.distance = min(width, max(0, distance))
-        snapshot?.transform = CGAffineTransform(translationX: self.distance, y: 0)
+        guard let snapshot else { return }
+        snapshot.transform = CGAffineTransform(translationX: self.distance, y: 0)
         probe?.dragged(to: self.distance)
     }
 
-    func finish(velocity: CGFloat, cancelled: Bool, reduceMotion: Bool) {
+    private func finish(velocity: CGFloat, cancelled: Bool, reduceMotion: Bool) {
         guard isTracking else { return }
         isTracking = false
         let completes = !cancelled && distance + velocity * 0.2 > width / 2
+        if let goBack {
+            self.goBack = nil
+            isRunning = false
+            if completes { goBack() }
+            probe?.ended(completes: completes, in: surface?.window)
+            onCompletion?()
+            return
+        }
         if let snapshot { probe?.settling(snapshot) }
         UIView.animate(
             withDuration: reduceMotion ? 0.15 : 0.25, delay: 0, options: [.curveEaseOut, .beginFromCurrentState],

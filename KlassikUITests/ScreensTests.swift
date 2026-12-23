@@ -1128,8 +1128,8 @@ final class PlacesScreens: ScreensTestCase {
         let app = try launchAndConnect(openComposers: false)
         openPlace(app, "Chronology")
         expectBackArrow(app, to: "Library")
-        swipeFromLeftEdge(app)
-        XCTAssertTrue(app.buttons["place-back"].waitUntilGone(timeout: 10), "The swipe did not go back")
+        swipeBack(app, to: "Library")
+        XCTAssertTrue(app.buttons["place-back"].waitUntilGone(timeout: 10), "Library kept the arrow")
         XCTAssertTrue(tab(app, "Library").isSelected)
         XCTAssertTrue(app.buttons["library-composers"].exists)
     }

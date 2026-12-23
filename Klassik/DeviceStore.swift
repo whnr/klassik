@@ -106,7 +106,7 @@ extension DeviceStore.Data {
         notes = try values.decodeIfPresent([String: [ListeningNote]].self, forKey: .notes) ?? [:]
         workIDNotes =
             try values.decodeIfPresent(Set<String>.self, forKey: .workIDNotes)
-            ?? Set(notes.keys.filter { $0.hasPrefix("mbid:") })
+            ?? Set(notes.keys.filter { WorkKind(id: $0) == .musicBrainz })
         recentSearches = try values.decodeIfPresent([RecentSearch].self, forKey: .recentSearches) ?? []
         library = try values.decodeIfPresent(LibrarySetup.self, forKey: .library)
         unplaced = try values.decodeIfPresent([Backup.Recording].self, forKey: .unplaced) ?? []

@@ -11,13 +11,9 @@ struct LibraryView: View {
 
     var body: some View {
         let library = model.library
-        let order = model.recordingOrder
         let rows = model.libraryRows.rows
         let people = model.people.bestKnown(in: library.index)
-        let favourites = LibraryPage.Favourites(
-            composers: order.favouriteComposers, performers: order.favouritePerformers,
-            albums: order.favouriteAlbums, works: order.favouriteWorks, recordings: order.favouriteRecordings,
-            uncredited: order.favouriteUncreditedParts)
+        let favourites = model.recordingOrder.favourites
         let page = pageCache.page(
             for: PageKey(
                 indexVersion: library.indexVersion, filterRevision: library.searchFilters.revision,

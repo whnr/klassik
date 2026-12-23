@@ -3826,6 +3826,7 @@ final class PlaybackScreens: ScreensTestCase {
     @MainActor
     func testGnphUpNextNew() throws { try gnphUpNext(old: false) }
 
+    /// testOfflineQueueStopLine with a pause between the checks of the row and its tap.
     @MainActor
     func gnphUpNext(old: Bool) throws {
         let app = try launchAndConnect()
@@ -3834,30 +3835,18 @@ final class PlaybackScreens: ScreensTestCase {
         app.buttons.matching(identifier: "work").firstMatch.tap()
         app.buttons.matching(identifier: "recording").firstMatch.tap()
         pageMenuItem(app, "Add to Queue").tap()
+        openSettings(app)
+        reveal(app.buttons["server-connection"], in: app).tap()
+        setStayOffline(app, true)
         openPlayer(app)
-        for delay in old ? [9.5] : [0, 3, 6, 7, 8, 9.5, 12] {
-            let next = reveal(app.buttons["up-next"], in: app)
-            RunLoop.current.run(until: Date().addingTimeInterval(delay))
-            if old { next.tap() } else { tapUpNext(app) }
-            let title = app.buttons.matching(identifier: "favourite-recording")
-                .matching(NSPredicate(format: "label CONTAINS 'Symphony No. 5'")).firstMatch
-            XCTAssertTrue(title.waitUntilExists(timeout: 15), "delay \(delay)")
-            print("[DEBUG-gnph] up-next delay \(delay) old=\(old) title=\(title.exists)")
-            if old { return }
-            app.terminate()
-            app.launchArguments = []
-            app.launch()
-            reveal(app.buttons["library-composers"], in: app).tap()
-            XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 20))
-            openRecording(app)
-            playPaused(app)
-            back(app, times: 3)
-            composer(app, "Ludwig van Beethoven").tap()
-            app.buttons.matching(identifier: "work").firstMatch.tap()
-            app.buttons.matching(identifier: "recording").firstMatch.tap()
-            pageMenuItem(app, "Add to Queue").tap()
-            openPlayer(app)
-        }
+        let next = reveal(app.buttons["up-next"], in: app)
+        RunLoop.current.run(until: Date().addingTimeInterval(9.5))
+        print("[DEBUG-gnph] after the pause: row in the list \(next.exists)")
+        snap(app, "gnph-after-pause-\(old)")
+        if old { next.tap() } else { tapUpNext(app) }
+        let line = reveal(app.staticTexts["slow-connection"], in: app)
+        XCTAssertTrue(line.waitUntilExists(timeout: 10))
+        print("[DEBUG-gnph] old=\(old) line \(line.label)")
     }
 
     @MainActor

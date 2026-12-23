@@ -43,6 +43,18 @@ struct LibraryPageTests {
         #expect(page.sections[0].cards.allSatisfy { $0.fact == .works(1) })
     }
 
+    @Test func bestKnownPutsAPersonWithOneMeasureAboveAPersonWithoutData() {
+        let index = WorkIndex(songs: [
+            Self.song("a", composer: "A"), Self.song("b", composer: "B"), Self.song("c", composer: "C"),
+        ])
+        let people = BestKnown.People(composers: [
+            "A": .init(), "B": .init(sitelinks: 1, pageViews: 1), "C": .init(sitelinks: 100),
+        ])
+        let page = LibraryPage(
+            index: index, favourites: .init(), rows: [row(.composers) { $0.sort = .best }], date: .now, people: people)
+        #expect(page.sections[0].cards.map(\.name) == ["C", "B", "A"])
+    }
+
     @Test func bestKnownIsAnOptInChoiceForPeopleOnly() {
         for kind in [LibraryRowKind.composers, .performers] {
             var setup = LibraryRowSetup(kind: kind)

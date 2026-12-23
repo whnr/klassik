@@ -3803,6 +3803,37 @@ final class PlaybackScreens: ScreensTestCase {
     /// The range of the open note shows on the bar while the note is written and while it is edited, as an outline of
     /// the size and place of a saved mark. The screens show a moment, a one-second range and a longer range.
     @MainActor
+    func testGnphRange() throws {
+        let app = try launchAndConnect()
+        openRecording(app)
+        playPaused(app)
+        openPlayer(app)
+        let field = noteField(app)
+        let position = app.sliders["position"]
+        let time = app.staticTexts["note-draft-time"]
+        reveal(app.buttons["add-note"], in: app).tap()
+        XCTAssertTrue(field.waitUntilExists(timeout: 10))
+        field.tap()
+        dismissKeyboardTip(app)
+        field.typeText("Range")
+        for round in 0..<24 {
+            GnphLoad.set(round < 6 ? 0 : round < 15 ? 6 : 14)
+            GnphLoad.note("round \(round) begins")
+            position.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+            app.buttons["start-note"].tap()
+            GnphLoad.note("round \(round) long tap, bar \(position.frame)")
+            position.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+            GnphLoad.note("round \(round) tapped, bar \(position.frame)")
+            app.buttons["end-note"].tap()
+            let good = eventually(timeout: 4) { time.label.contains("–") }
+            GnphLoad.note("round \(round) result \(good ? "ok" : "LOST") \(time.label)")
+            if !good { snap(app, "gnph-range-\(round)") }
+        }
+        GnphLoad.set(0)
+        GnphLoad.dump()
+    }
+
+    @MainActor
     func testNoteRangeOnTheTimeline() throws {
         let app = try launchAndConnect()
         openRecording(app)
@@ -4619,6 +4650,27 @@ final class TimelineScreens: ScreensTestCase {
         snap(app, "15a-stopped")
     }
 
+    @MainActor
+    func testGnphBack() throws {
+        let app = try launchAndConnect(arguments: [backSlideArgument])
+        _ = pausedPlayerInLibrary(app)
+        composer(app, "Felix Mendelssohn").tap()
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+        for round in 0..<18 {
+            GnphLoad.set(0)
+            openPlace(app, "Search")
+            XCTAssertTrue(app.buttons["place-back"].waitUntilExists(timeout: 10))
+            GnphLoad.set(round < 4 ? 0 : round < 11 ? 6 : 14)
+            let number = backSlideNumber(app)
+            GnphLoad.note("round \(round) swipes")
+            swipeFromLeftEdge(app)
+            GnphLoad.note("round \(round) result \(backSlide(app, after: number))")
+            GnphLoad.set(0)
+            if app.buttons["place-back"].exists { tab(app, "Library").tap() }
+        }
+        GnphLoad.dump()
+    }
+
     /// The timeline runs down the right edge into the pill. The pill sits in the tab row beside the tabs.
     @MainActor
     func testTimelineAndPill() throws {
@@ -5339,6 +5391,7 @@ class ScreensTestCase: XCTestCase {
         // console pipe: queries time out, frames read as infinite, and the app does not terminate.
         app.launchEnvironment = [
             "OS_ACTIVITY_DT_MODE": "NO",
+            "KLASSIK_GNPH_LOG": NSTemporaryDirectory() + "gnph.log",
             "KLASSIK_SERVER_URL": server,
             "KLASSIK_USERNAME": env["KLASSIK_USERNAME"] ?? "",
             "KLASSIK_PASSWORD": env["KLASSIK_PASSWORD"] ?? "",
@@ -6916,4 +6969,43 @@ final class LanguageScreens: ScreensTestCase {
             Self.isCut(
                 label: String(repeating: "Playback ", count: 20), frame: CGRect(x: 0, y: 0, width: 300, height: 24)))
     }
+}
+
+/// [DEBUG-gnph] CPU load beside the app, and the shared log.
+enum GnphLoad {
+    nonisolated(unsafe) static var wanted = 0
+    nonisolated(unsafe) static var running = 0
+    static let path = NSTemporaryDirectory() + "gnph.log"
+
+    static func set(_ count: Int) {
+        wanted = count
+        while running < count {
+            let index = running
+            running += 1
+            let thread = Thread {
+                var value = 1.0
+                while true {
+                    if index >= wanted {
+                        Thread.sleep(forTimeInterval: 0.05)
+                        continue
+                    }
+                    for step in 1...200_000 { value = (value + Double(step)).squareRoot() }
+                    if value < 0 { print(value) }
+                }
+            }
+            thread.qualityOfService = .userInteractive
+            thread.start()
+        }
+    }
+
+    static func note(_ text: String) {
+        let line = String(format: "[DEBUG-gnph] %.3f TEST ", ProcessInfo.processInfo.systemUptime) + text + "\n"
+        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+        guard let file = FileHandle(forWritingAtPath: path) else { return }
+        _ = try? file.seekToEnd()
+        try? file.write(contentsOf: Data(line.utf8))
+        try? file.close()
+    }
+
+    static func dump() { print((try? String(contentsOfFile: path, encoding: .utf8)) ?? "no log") }
 }

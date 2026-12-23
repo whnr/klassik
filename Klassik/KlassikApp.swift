@@ -27,6 +27,7 @@ struct KlassikApp: App {
 
     init() {
         Self.resetSettingsForTheWalk()
+        GnphProbe.install()
         let model = AppModel()
         _model = State(initialValue: model)
         PersonSweepBackground.register(model)

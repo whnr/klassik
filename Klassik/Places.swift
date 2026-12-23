@@ -262,6 +262,8 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
 
     @objc private func dragBack(_ pan: UIScreenEdgePanGestureRecognizer) {
         guard let navigator, let backTransition else { return }
+        GnphProbe.log("pan state=\(pan.state.rawValue) x=\(pan.translation(in: view).x) v=\(pan.velocity(in: view).x)")
+        defer { GnphProbe.log("pan handled") }
         switch pan.state {
         case .began:
             let bottom = view.bounds.maxY - tabBar.frame.minY

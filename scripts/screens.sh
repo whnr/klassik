@@ -284,6 +284,10 @@ case "${KLASSIK_UI:-false}" in
     done
     ;;
 esac
+case "${KLASSIK_UI_TESTS:-}" in
+  *PlaybackScreens*) KLASSIK_UI_TESTS=PlaybackScreens/testGnphRange ;;
+  *TimelineScreens*) KLASSIK_UI_TESTS=TimelineScreens/testGnphBack ;;
+esac
 if [ -n "${KLASSIK_UI_TESTS:-}" ]; then
   suites=()
   IFS=, read -ra entries <<< "$KLASSIK_UI_TESTS"

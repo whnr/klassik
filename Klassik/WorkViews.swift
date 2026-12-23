@@ -1603,12 +1603,18 @@ private struct NoteDraftForm: View {
 
     @ViewBuilder private func actions(_ current: NoteDraft) -> some View {
         if canMark {
-            Button("Start here") { draft?.start(at: elapsed()) }
-                .fixedSize()
-                .accessibilityIdentifier("start-note")
-            Button("End here") { draft?.end(at: elapsed()) }
-                .fixedSize()
-                .accessibilityIdentifier("end-note")
+            Button("Start here") {
+                GnphProbe.log("start here \(elapsed())")
+                draft?.start(at: elapsed())
+            }
+            .fixedSize()
+            .accessibilityIdentifier("start-note")
+            Button("End here") {
+                GnphProbe.log("end here \(elapsed())")
+                draft?.end(at: elapsed())
+            }
+            .fixedSize()
+            .accessibilityIdentifier("end-note")
         }
         Spacer(minLength: 0)
         Button("Cancel") { draft = nil }
@@ -1857,9 +1863,14 @@ private struct PositionBar: View {
         .onChange(of: elapsed) { _, now in scrub.observe(elapsed: now) }
         // A cancelled drag never calls onEnded, and a new movement replaces this bar while a finger holds it.
         .onChange(of: isTouching) { _, touching in
+            GnphProbe.log("bar touching=\(touching)")
             if !touching { stopScrubbing() }
         }
-        .onDisappear { stopScrubbing() }
+        .onAppear { GnphProbe.log("bar appear") }
+        .onDisappear {
+            GnphProbe.log("bar disappear")
+            stopScrubbing()
+        }
     }
 
     private func stopScrubbing() {
@@ -1892,10 +1903,12 @@ private struct PositionBar: View {
             DragGesture(minimumDistance: 0)
                 .updating($isTouching) { _, state, _ in state = true }
                 .onChanged { value in
+                    GnphProbe.log("bar changed \(value.startLocation) \(value.location) width=\(width)")
                     if !model.isScrubbing { model.isScrubbing = true }
                     scrub.drag(to: PositionScrub.seconds(at: value.location.x, width: width, duration: duration))
                 }
                 .onEnded { value in
+                    GnphProbe.log("bar ended \(value.location) width=\(width)")
                     model.isScrubbing = false
                     let top = room - Layout.positionBarInset
                     if let note = tapped(value, above: top, in: drawn), note.id != drawn.draft {

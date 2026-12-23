@@ -1,7 +1,7 @@
 {
-  "sha": "b7628b32156e060d730ac365d41c07c251b255f2",
+  "sha": "71e37710a19af417e7aef42363a6051140583a9b",
   "branch": "main",
   "path": "main",
-  "subject": "[sz-ucqp] Accept ADR 0013 (#504)",
-  "ts": 1798029672
+  "subject": "[sz-gnph] Tap the next item inside a new quiet spell (#510)",
+  "ts": 1798030483
 }

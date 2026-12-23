@@ -219,7 +219,9 @@ final class PlaybackHistory {
             do {
                 try await operation()
             } catch {
-                failure = ServerTrouble([error])
+                // A cancelled write says nothing about the server, so the last known trouble stays.
+                guard let trouble = ServerTrouble(error) else { return }
+                failure = trouble
             }
             guard let self else { return }
             switch kind {

@@ -33,28 +33,13 @@ final class AppModel {
     let albumArt = ImageStore.albumArt
     let albumCovers: AlbumCovers
     let playback: PlaybackSession
-    @ObservationIgnored private var dataModes: DataModeMonitor?
-    /// What the network path allows. The offline state reads it.
-    private(set) var dataMode = DataMode.normal
+    /// Every rule about online, offline and server trouble reads it.
+    let connection: ServerConnection
     /// Stay Offline: Klassik does not try the server until the listener turns it off, also after a restart.
     var staysOffline: Bool {
-        didSet {
-            defaults.set(staysOffline, forKey: Self.staysOfflineKey)
-            pullSync.reset()
-            serverAccess.staysOffline = staysOffline
-            playback.dataMode = staysOffline ? .offline : dataMode
-            albumCovers.networkAllowed = !staysOffline
-            if staysOffline {
-                reconnectSync?.cancel()
-            } else if oldValue {
-                synchronizeAfterReconnect()
-                Task { await self.start() }
-            }
-        }
+        get { connection.staysOffline }
+        set { connection.staysOffline = newValue }
     }
-    private let serverAccess = ServerAccess()
-    private(set) var connectionTrouble: ServerTrouble?
-    static let staysOfflineKey = "offline.stay"
     /// What of the library plays without the server. It follows the index and the complete tracks on the device.
     private(set) var onThisIPhone = OnThisIPhone.nothing
     /// The timeline and the mini player show while an item is in playback; the page insets follow them.
@@ -71,7 +56,6 @@ final class AppModel {
     /// The Library rows share the device file too.
     private(set) var libraryRows: LibraryRows
     let chronology = ChronologyPlace()
-    @ObservationIgnored private var reconnect: ConnectionMonitor?
     @ObservationIgnored private var reconnectSync: Task<Void, Never>?
     private let store: CredentialStore
     private let defaults: UserDefaults
@@ -95,7 +79,9 @@ final class AppModel {
             backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
     }
 
-    var client: SubsonicClient? { credentials.map { SubsonicClient(credentials: $0, access: serverAccess) } }
+    var client: SubsonicClient? { credentials.map { SubsonicClient(credentials: $0, connection: connection) } }
+    /// The client for work that starts only while the listener lets Klassik reach the server.
+    private var allowedClient: SubsonicClient? { connection.allowsRequests ? client : nil }
 
     init(
         store: CredentialStore = CredentialStore(), library: Library = Library(),
@@ -107,20 +93,21 @@ final class AppModel {
         self.listener = listener
         self.library = library
         let resetsServer = ProcessInfo.processInfo.arguments.contains("-resetServer")
-        if resetsServer { defaults.removeObject(forKey: Self.staysOfflineKey) }
-        staysOffline = defaults.bool(forKey: Self.staysOfflineKey)
+        if resetsServer { defaults.removeObject(forKey: ServerConnection.staysOfflineKey) }
+        let connection = ServerConnection(defaults: defaults)
+        self.connection = connection
         recordingOrder = RecordingOrder(library: library)
         notes = ListeningNotes(store: nil)
         recentSearches = RecentSearches(store: nil)
         libraryRows = LibraryRows(file: ListenerFile(store: nil), defaults: defaults)
         tracks = trackStore ?? Self.makeTrackStore()
         albumCovers = AlbumCovers(store: ImageStore.albumArt)
-        playback = PlaybackSession(engine: GaplessEngine.forApp(tracks: tracks), store: tracks)
+        playback = PlaybackSession(
+            engine: GaplessEngine.forApp(tracks: tracks), store: tracks, connection: connection)
         enrichment = Enrichment.forLaunch()
         people = PersonFactsStore.forLaunch()
-        let connection = ConnectionMonitor()
         sweep = PersonSweep(
-            store: people, isConnectionGood: { connection.isGood },
+            store: people, isConnectionGood: { connection.suitsLongRuns },
             pictures: { portrait, old in
                 await PortraitLoader.keep(
                     portrait, replacing: old, screen: PortraitLoader.deviceScreen, store: .pictures)
@@ -129,21 +116,7 @@ final class AppModel {
                 await ImageStore.pictures.loaded()
                 return PortraitLoader.isKept(portrait)
             })
-        serverAccess.staysOffline = staysOffline
-        playback.dataMode = staysOffline ? .offline : dataMode
-        albumCovers.networkAllowed = !staysOffline
-        serverAccess.onTrouble = { [weak self] trouble in
-            guard let self else { return }
-            let wasUnreachable =
-                ServerTrouble.worst([self.connectionTrouble, self.playback.playbackTrouble]) == .unreachable
-            self.connectionTrouble = trouble
-            guard trouble != .unreachable else { return }
-            self.playback.serverAnswered()
-            // Only the first answer resumes: a stream that fails beside good answers must not start again at each one.
-            if wasUnreachable, !self.staysOffline, let client = self.client {
-                self.tracks.resumeDownloads(client: client)
-            }
-        }
+        albumCovers.networkAllowed = connection.allowsRequests
         // UI tests start from the connect screen.
         if ProcessInfo.processInfo.arguments.contains("-resetServer") {
             store.clear()
@@ -161,18 +134,6 @@ final class AppModel {
         credentials = store.load()
         serverInfo = savedServerInfo()
         updateServer()
-        dataModes = DataModeMonitor { [weak self] mode, pathChanged in
-            guard let self else { return }
-            self.dataMode = mode
-            self.playback.dataMode = self.staysOffline ? .offline : mode
-            if pathChanged {
-                self.tracks.networkPathChanged()
-                if mode != .offline, !self.staysOffline, let client = self.client {
-                    self.tracks.resumeDownloads(client: client)
-                }
-            }
-        }
-        playback.offlineState = { [weak self] in self?.offline ?? .online }
         followOnThisIPhone()
         tracks.loaded = { [weak self] song, file, playing in
             guard let self else { return }
@@ -188,19 +149,40 @@ final class AppModel {
         playback.coverImage = { song in await covers.playbackImage(for: song) }
         playback.coverKey = { song in covers.candidates(for: song).first }
         followPlayingCover()
-        reconnect = ConnectionMonitor { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self, !self.staysOffline else { return }
-                self.keepAlbumArt()
-                Self.start(self.sweep, over: self.library.index)
-                self.synchronizeAfterReconnect()
-                await self.checkForChanges()
-            }
-        }
+        connection.onAnswer = { [weak self] in self?.resumeDownloads() }
+        connection.onChoice = { [weak self] in self?.offlineChoiceChanged() }
+        connection.onPath = { [weak self] in self?.networkPathChanged() }
+        connection.follow()
         // No build reads the URL cache folder of the pictures, so its space goes back to the device.
         Task.detached(priority: .utility) {
             try? FileManager.default.removeItem(at: .cachesDirectory.appending(path: "Portraits"))
         }
+    }
+
+    /// The track store starts nothing while the data mode is offline.
+    private func resumeDownloads() {
+        if let client { tracks.resumeDownloads(client: client) }
+    }
+
+    private func offlineChoiceChanged() {
+        pullSync.reset()
+        albumCovers.networkAllowed = connection.allowsRequests
+        guard connection.allowsRequests else {
+            reconnectSync?.cancel()
+            return
+        }
+        synchronizeAfterReconnect()
+        Task { await start() }
+    }
+
+    private func networkPathChanged() {
+        tracks.networkPathChanged()
+        guard connection.dataMode != .offline else { return }
+        resumeDownloads()
+        keepAlbumArt()
+        sweepPeople()
+        synchronizeAfterReconnect()
+        Task { await checkForChanges() }
     }
 
     /// The system players show the kept cover of what plays. A cover that arrives or changes for that song
@@ -338,21 +320,17 @@ final class AppModel {
     /// Why changes of the listener wait on this iPhone, or why music stopped loading: favourites, scrobbles, the
     /// play queue and playback together.
     var serverTrouble: ServerTrouble? {
-        ServerTrouble.worst([recordingOrder.serverTrouble, playback.listeningTrouble, playback.playbackTrouble])
+        ServerTrouble.worst([recordingOrder.serverTrouble, playback.listeningTrouble, connection.playbackTrouble])
     }
 
     /// Offline or not, and why (ADR 0061).
-    var offline: OfflineState {
-        OfflineState(
-            dataMode: dataMode, trouble: ServerTrouble.worst([connectionTrouble, playback.playbackTrouble]),
-            staysOffline: staysOffline)
-    }
+    var offline: OfflineState { connection.offline }
 
     func start() async {
         guard let credentials, let client else { return }
         tracks.resumeDownloads(client: client)
         await library.load(for: credentials)
-        guard !staysOffline else { return }
+        guard connection.allowsRequests else { return }
         sweepPeople()
         // The UI walk requires a fresh player on each reset launch.
         if !ProcessInfo.processInfo.arguments.contains("-resetServer") {
@@ -381,7 +359,7 @@ final class AppModel {
 
     /// Starts the background pass over the persons of the library. Nothing runs while it runs already.
     func sweepPeople() {
-        guard !staysOffline else { return }
+        guard connection.allowsRequests else { return }
         Self.start(sweep, over: library.index)
     }
 
@@ -403,7 +381,7 @@ final class AppModel {
     /// Starts the pass that keeps the cover of every classical album disc on the device (ADR 0059). A full sync
     /// fetches every cover again and keeps each old one until its replacement is stored.
     func keepAlbumArt(full: Bool = false) {
-        guard credentials != nil, !staysOffline else { return }
+        guard allowedClient != nil else { return }
         albumCovers.keepAll(full: full)
     }
 
@@ -415,7 +393,7 @@ final class AppModel {
     /// Foreground and reconnect: asks the server whether the library changed, and syncs only if it did.
     /// It runs quietly: a failed check leaves the server status to say so.
     func checkForChanges() async {
-        guard !staysOffline, let client else { return }
+        guard let client = allowedClient else { return }
         let before = library.syncedAt
         await Self.checkForChanges(library: library, client: client)
         if library.syncedAt != before { keepAlbumArt() }
@@ -427,7 +405,7 @@ final class AppModel {
 
     /// Pull to refresh: the full sync of ADR 0059 reads the library again and refreshes every cover.
     func fullSync() async {
-        guard !staysOffline, let client else { return }
+        guard let client = allowedClient else { return }
         await library.sync(with: client)
         keepAlbumArt(full: true)
         sweepRestart = Task {
@@ -448,7 +426,7 @@ final class AppModel {
                 lastCheck = .now
                 // The line goes with this answer, so what waited for it goes to the server now. The answer itself
                 // resumes the downloads.
-                if !staysOffline { synchronizeAfterReconnect() }
+                if connection.allowsRequests { synchronizeAfterReconnect() }
             } catch {
                 serverReached = false
                 record(error)
@@ -470,7 +448,7 @@ final class AppModel {
     }
 
     func check() async {
-        guard !staysOffline, let client, !isChecking else { return }
+        guard let client = allowedClient, !isChecking else { return }
         isChecking = true
         defer { isChecking = false }
         do {

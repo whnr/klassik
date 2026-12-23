@@ -198,7 +198,7 @@ struct SubsonicClient: Sendable {
     static let quickReadTimeout: TimeInterval = 8
 
     var session: URLSession = .shared
-    var access: ServerAccess? = nil
+    var connection: ServerConnection? = nil
 
     /// An offline pull makes one request, without retries or extension discovery. The choice stays in effect.
     func probe() async throws {
@@ -361,7 +361,7 @@ struct SubsonicClient: Sendable {
     func get(_ endpoint: String, _ query: [URLQueryItem] = [], timeout: TimeInterval? = nil) async throws
         -> SubsonicResponse
     {
-        guard access?.allowsRequests != false else { throw URLError(.notConnectedToInternet) }
+        guard connection?.allowsRequests != false else { throw URLError(.notConnectedToInternet) }
         return try await request(endpoint, query, timeout: timeout)
     }
 
@@ -376,10 +376,10 @@ struct SubsonicClient: Sendable {
                 throw SubsonicError.http(status: http.statusCode)
             }
             let result = try Self.decode(data)
-            await access?.report()
+            await connection?.report()
             return result
         } catch {
-            await access?.report(error)
+            await connection?.report(error)
             throw error
         }
     }

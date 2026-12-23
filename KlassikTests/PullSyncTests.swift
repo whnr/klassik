@@ -36,26 +36,24 @@ struct PullSyncTests {
     @Test func anUnreachablePullLeavesOnlyTheOfflineCause() async throws {
         let library = try makeLibrary()
         let pull = PullSync()
-        let access = ServerAccess()
+        let connection = ServerConnection(defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
         var announced: [String] = []
         pull.announce = { announced.append($0) }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [RefusingProtocol.self]
         let client = SubsonicClient(
             credentials: ServerCredentials(url: URL(string: "https://down.test")!, username: "joe", password: "x"),
-            session: URLSession(configuration: configuration), access: access)
+            session: URLSession(configuration: configuration), connection: connection)
 
         await pull.pull(
             library: library, sync: { await library.sync(with: client) },
             background: {
                 Issue.record("An offline pull must not start background work")
                 return true
-            }, offline: { access.trouble == .unreachable })
+            }, offline: { connection.trouble == .unreachable })
 
         #expect(pull.phase == .idle)
-        #expect(
-            OfflineState(dataMode: .normal, trouble: access.trouble, staysOffline: false).line
-                == "The server does not answer.")
+        #expect(connection.offline.line == "The server does not answer.")
         #expect(announced.isEmpty)
     }
 

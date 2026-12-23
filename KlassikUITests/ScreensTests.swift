@@ -2512,7 +2512,7 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "43g-offline-performer")
     }
 
-    /// The key of `AppModel.staysOfflineKey`, which the walk cannot import.
+    /// The key of `ServerConnection.staysOfflineKey`, which the walk cannot import.
     private static let staysOfflineKey = "offline.stay"
 
     /// The Fifth has two recordings in the fixture, so a hairline lies between their rows.

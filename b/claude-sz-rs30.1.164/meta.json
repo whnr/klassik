@@ -1,7 +1,7 @@
 {
-  "sha": "7f19ee51ba6cc14f91a13686d5b3d7be8d39b0a2",
+  "sha": "3ba719bb1aa9dab7cfd2c21b90c3855498d943d1",
   "branch": "claude-sz-rs30.1.164",
   "path": "claude-sz-rs30.1.164",
-  "subject": "Give the walk text helper a String result",
-  "ts": 1798031934
+  "subject": "Match the tests to the larger fixture library",
+  "ts": 1798033588
 }

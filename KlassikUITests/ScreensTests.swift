@@ -1126,7 +1126,7 @@ final class PlacesScreens: ScreensTestCase {
     /// swipe that the app never saw is made again. A full swipe that the app saw must go back the first time.
     @MainActor
     func testEdgeSwipeGoesBack() throws {
-        let app = try launchAndConnect(arguments: [backSlideArgument], openComposers: false)
+        let app = try launchAndConnect(openComposers: false, arguments: [backSlideArgument])
         openPlace(app, "Chronology")
         expectBackArrow(app, to: "Library")
         var summary = ""

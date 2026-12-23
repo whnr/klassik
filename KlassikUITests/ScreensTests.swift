@@ -1122,13 +1122,22 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02n-tab-root")
     }
 
-    /// A swipe from the left edge of a root with an arrow does what the arrow does.
+    /// A swipe from the left edge of a root with an arrow does what the arrow does. The runner can lose a drag, so a
+    /// swipe that the app never saw is made again. A full swipe that the app saw must go back the first time.
     @MainActor
     func testEdgeSwipeGoesBack() throws {
-        let app = try launchAndConnect(openComposers: false)
+        let app = try launchAndConnect(arguments: [backSlideArgument], openComposers: false)
         openPlace(app, "Chronology")
         expectBackArrow(app, to: "Library")
-        swipeBack(app, to: "Library")
+        var summary = ""
+        for _ in 0..<3 {
+            let swipe = backSlideNumber(app)
+            swipeFromLeftEdge(app)
+            summary = backSlide(app, after: swipe)
+            if !summary.hasPrefix("no new trace") { break }
+        }
+        XCTAssertTrue(
+            summary.hasPrefix("slide") || summary.hasPrefix("replace"), "The full swipe did not go back: \(summary)")
         XCTAssertTrue(app.buttons["place-back"].waitUntilGone(timeout: 10), "Library kept the arrow")
         XCTAssertTrue(tab(app, "Library").isSelected)
         XCTAssertTrue(app.buttons["library-composers"].exists)

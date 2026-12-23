@@ -5,15 +5,6 @@ import Observation
 /// facts that can change (ADR 0042). The saved state lives in `PersonFactsStore.Cache.checked`.
 @MainActor @Observable
 final class PersonSweep {
-    /// One person of the library: a composer tag or a performer tag. The lookup reads the name only, so the
-    /// pass needs nothing from the MusicBrainz pass and runs beside it.
-    struct Person: Hashable, Sendable {
-        enum Kind: String, Sendable { case composer, performer }
-        var kind: Kind
-        var tag: String
-        var key: String { "\(kind.rawValue):\(tag)" }
-    }
-
     enum PauseReason: Equatable, Sendable {
         case connection
         case slowDown(until: Date)
@@ -87,17 +78,16 @@ final class PersonSweep {
 
     // MARK: Plan
 
-    /// The persons of the library, composers first, in library order.
+    /// The persons of the library, composers first, in library order. The lookup reads the name only, so the
+    /// pass needs nothing from the MusicBrainz pass and runs beside it.
     static func people(of index: WorkIndex) -> [Person] {
-        let composers = index.composers.filter { $0.name != Song.unknownComposer }.map {
-            Person(kind: .composer, tag: $0.name)
-        }
-        return composers + index.performers.map { Person(kind: .performer, tag: $0.name) }
+        let composers = index.composers.filter { $0.name != Song.unknownComposer }.map { Person.composer($0.name) }
+        return composers + index.performers.map { Person.performer($0.name) }
     }
 
     /// The days after which the person is due again.
     func interval(of person: Person) -> Int {
-        guard let qid = qid(of: person), let facts = store.cache.people[qid] else { return Self.unknownDays }
+        guard let facts = store.facts(of: person) else { return Self.unknownDays }
         return facts.died == nil ? Self.livingDays : Self.deadDays
     }
 
@@ -139,7 +129,7 @@ final class PersonSweep {
     /// Puts the performers of a page in front of the pass, when they were never looked up.
     func prefer(performers tags: [String]) {
         var seen: Set<Person> = []
-        let fresh = tags.map { Person(kind: .performer, tag: $0) }.filter {
+        let fresh = tags.map { Person.performer($0) }.filter {
             store.cache.checked[$0.key] == nil && seen.insert($0).inserted
         }
         guard !fresh.isEmpty else { return }
@@ -309,18 +299,16 @@ final class PersonSweep {
         let before = portrait(of: person)
         let isNew = store.cache.checked[person.key] == nil
         var ok: Bool
-        if let qid = qid(of: person), let facts = store.cache.people[qid], facts.sitelinkCount == nil {
+        let qid = store.qid(of: person)
+        if let qid, let facts = store.cache.people[qid], facts.sitelinkCount == nil {
             // Cached matches need measures even without a completed background check.
             ok = await store.refresh(qid)
-        } else if missesPicture(person), let qid = qid(of: person) {
+        } else if missesPicture(person), let qid {
             ok = await store.retryPicture(qid)
+        } else if !isNew, let qid {
+            ok = await store.refresh(qid)
         } else {
-            switch person.kind {
-            case .composer:
-                ok = await settle(composer: person, isNew: isNew)
-            case .performer:
-                ok = await settle(performer: person, isNew: isNew)
-            }
+            ok = await store.lookUp(person, again: !isNew)
         }
         // Facts without their picture do not settle a person, so the next pass asks Commons again.
         if ok, missesPicture(person) { ok = false }
@@ -336,20 +324,16 @@ final class PersonSweep {
         return ok
     }
 
-    private func qid(of person: Person) -> String? {
-        person.kind == .composer ? store.qid(ofComposer: person.tag) : store.qid(ofPerformer: person.tag)
-    }
-
     private func portrait(of person: Person) -> PersonPortrait? {
-        qid(of: person).flatMap { store.cache.people[$0]?.portrait }
+        store.facts(of: person)?.portrait
     }
 
     private func missesPicture(_ person: Person) -> Bool {
-        qid(of: person).flatMap { store.cache.people[$0]?.pictureUnread } == true
+        store.facts(of: person)?.pictureUnread == true
     }
 
     private func missesPageViews(_ person: Person) -> Bool {
-        qid(of: person).flatMap { store.cache.people[$0]?.pageViewsUnread } == true
+        store.facts(of: person)?.pageViewsUnread == true
     }
 
     private func queuePicture(_ key: String, work: PersonFactsStore.PictureWork) {
@@ -364,16 +348,5 @@ final class PersonSweep {
                 store.finishPicture(key, work: work)
             }
         }
-    }
-
-    private func settle(composer person: Person, isNew: Bool) async -> Bool {
-        if !isNew, let qid = store.qid(ofComposer: person.tag) { return await store.refresh(qid) }
-        return await store.lookUp(composer: person.tag, again: !isNew)
-    }
-
-    private func settle(performer person: Person, isNew: Bool) async -> Bool {
-        if !isNew, let qid = store.qid(ofPerformer: person.tag) { return await store.refresh(qid) }
-        if !isNew { store.reopen(performer: person.tag) }
-        return await store.resolve(performer: person.tag)
     }
 }

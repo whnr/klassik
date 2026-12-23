@@ -21,10 +21,23 @@ struct NoteKeyMoveTests {
 
         /// Writes the device file of a build that groups every track of a work ID: one note on each movement.
         func keepOldNotes(_ key: String, _ texts: [String]) throws {
-            let notes = texts.enumerated().map { movement, text in
-                ["id": UUID().uuidString, "movement": movement, "at": 5, "text": text] as [String: Any]
+            try write(["favouriteWorks": [String](), "notes": [key: Self.notes(texts)]])
+        }
+
+        /// Writes the device file of a build that reads a composer only from the exact role tag.
+        func keepExactRoleNotes(_ texts: [String: [String]]) throws {
+            try write([
+                "favouriteWorks": [String](), "notes": texts.mapValues(Self.notes), "workIDNotes": [String](),
+            ])
+        }
+
+        private static func notes(_ texts: [String]) -> [[String: Any]] {
+            texts.enumerated().map { movement, text in
+                ["id": UUID().uuidString, "movement": movement, "at": 5, "text": text]
             }
-            let object: [String: Any] = ["favouriteWorks": [String](), "notes": [key: notes]]
+        }
+
+        private func write(_ object: [String: Any]) throws {
             try FileManager.default.createDirectory(
                 at: device.url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONSerialization.data(withJSONObject: object).write(to: device.url)
@@ -62,6 +75,14 @@ struct NoteKeyMoveTests {
             id: id, title: "Track \(track)", album: album, albumId: album, track: track, discNumber: 1,
             duration: 300, genres: [.init(name: "Classical")], displayComposer: composer,
             works: [.init(name: "Sonata", musicBrainzId: "sonata-id")])
+    }
+
+    /// A track without a composer text, whose composer has an oddly tagged role.
+    private func oddSong(_ id: String, track: Int, workID: String?) -> Song {
+        var song = song(id, track: track, composer: nil)
+        song.contributors = [RolesTests.who("Composer ", "Franz Schubert")]
+        song.works = [.init(name: "Sonata", musicBrainzId: workID)]
+        return song
     }
 
     private func texts(_ model: AppModel, _ recording: String, _ movement: Int) -> [String] {
@@ -124,5 +145,44 @@ struct NoteKeyMoveTests {
         let model = try await phone.launch([song("a", track: 1, composer: nil)])
         #expect(texts(model, Self.uncreditedKey, 0) == ["one"])
         #expect(texts(model, Self.oldKey, 1) == ["two"])
+    }
+
+    // MARK: Odd role tags
+
+    @Test func notesFollowTheComposerOfAnOddRoleTag() async throws {
+        let phone = Phone()
+        defer { phone.clear() }
+        try phone.keepExactRoleNotes([Self.uncreditedKey: ["one", "two", "no track"]])
+        let model = try await phone.launch([
+            oddSong("a", track: 1, workID: nil), oddSong("b", track: 2, workID: nil),
+        ])
+        #expect(texts(model, "work:Franz Schubert|Sonata|disc", 0) == ["one"])
+        #expect(texts(model, "work:Franz Schubert|Sonata|disc", 1) == ["two"])
+        #expect(texts(model, Self.uncreditedKey, 2) == ["no track"])
+    }
+
+    /// The odd track joins a recording with notes of its own and leaves one that stays. Both keys stay in use, so a
+    /// second launch must not move their notes again.
+    @Test func notesOfAnOddRoleTagJoinAnotherRecordingOnce() async throws {
+        let phone = Phone()
+        defer { phone.clear() }
+        try phone.keepExactRoleNotes([
+            Self.uncreditedKey: ["one", "three"], Self.oldKey: ["two"], "work:Gone|Work|away": ["waits"],
+        ])
+        let songs = [
+            oddSong("a", track: 1, workID: "sonata-id"), song("b", track: 2, composer: "Franz Schubert"),
+            song("c", track: 3, composer: nil),
+        ]
+        let first = try await phone.launch(songs)
+        var draft = NoteDraft(row: 0, at: 60)
+        draft.text = "new"
+        #expect(first.notes.save(draft, at: NotePlace(recording: Self.uncreditedKey, movement: 0)))
+        let second = try await phone.launch(songs)
+        for model in [first, second] {
+            #expect(texts(model, Self.oldKey, 0) == ["one"])
+            #expect(texts(model, Self.oldKey, 1) == ["two"])
+            #expect(texts(model, Self.uncreditedKey, 0) == ["three", "new"])
+            #expect(texts(model, "work:Gone|Work|away", 0) == ["waits"])
+        }
     }
 }

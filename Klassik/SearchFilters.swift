@@ -33,8 +33,24 @@ extension Search {
     /// on "conductor", "lyricist" and "arranger", which the app words.
     struct Term: Hashable, Sendable {
         /// A switch term, such as On this iPhone, has no picker scope.
-        var scope: Scope?
-        var name: String
+        let scope: Scope?
+        let name: String
+        /// What makes two terms equal. A genre is one term in every letter case: a saved row or search keeps its
+        /// spelling, while the tags of the library decide the spelling that the pages show.
+        private let key: String
+
+        init(scope: Scope?, name: String) {
+            self.scope = scope
+            self.name = name
+            key = scope == .genres ? name.lowercased() : name
+        }
+
+        static func == (lhs: Term, rhs: Term) -> Bool { lhs.scope == rhs.scope && lhs.key == rhs.key }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(scope)
+            hasher.combine(key)
+        }
 
         static let onThisIPhone = Term(scope: nil, name: "On this iPhone")
 

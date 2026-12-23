@@ -1,7 +1,7 @@
 {
-  "sha": "512670490eee36f5f18309747069fbd48fbf9445",
+  "sha": "e108d1e7f6bb1d396b64b710ade789a1bf4a88ef",
   "branch": "claude-sz-gnph-probe",
   "path": "claude-sz-gnph-probe",
-  "subject": "[DEBUG-gnph] Probe lost touches in the walk",
-  "ts": 1797999492
+  "subject": "[DEBUG-gnph] Isolate the ticker, time the spell",
+  "ts": 1798000642
 }

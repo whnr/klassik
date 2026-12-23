@@ -36,8 +36,8 @@ final class Library {
         self.onThisIPhone = onThisIPhone
         searchFilters.update(onThisIPhone: onThisIPhone)
     }
-    /// False until the first build of `searchFilters` is done. Before that the terms and counts are empty, and a
-    /// sheet that showed them would say "0 recordings" for a library that holds many.
+    /// Whether `searchFilters` holds the terms of the current index. Until then, a sheet must not say "0 recordings"
+    /// or that a kind has no term: at the launch, the older index is empty.
     private(set) var hasSearchFilters = false
     @ObservationIgnored private var filtersBuild: Task<Void, Never>?
     /// The last real change: the time of the last full sync.
@@ -88,13 +88,16 @@ final class Library {
         Task.detached(priority: .utility) { Search(index: index) }
     }
 
-    /// A build that a newer index overtakes keeps its result out of `searchFilters`.
+    /// A build that a newer index overtakes keeps its result out of `searchFilters`. The build has the priority of a
+    /// tap, because the open sheet and the Library page wait for its terms: a busy device can hold up utility work
+    /// for many seconds.
     private func buildFilters() {
+        hasSearchFilters = false
         let index = index
         let version = indexVersion
         filtersBuild?.cancel()
         filtersBuild = Task { [weak self] in
-            let built = await Task.detached(priority: .utility) { SearchFilters(index: index) }.value
+            let built = await Task.detached(priority: .userInitiated) { SearchFilters(index: index) }.value
             guard let self, !Task.isCancelled, self.indexVersion == version else { return }
             var current = built
             current.update(onThisIPhone: self.onThisIPhone)

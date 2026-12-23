@@ -84,8 +84,11 @@ enum TimelineTouch: Equatable, Sendable {
     case scrub
     case sideways
 
-    /// How far a finger moves before the touch is no longer a tap, in points.
-    static let slop = 8.0
+    /// How far a finger moves down or up before the touch scrubs, in points. A shorter brush of the edge stays a
+    /// tap. The specimen's SCRUB_START in specimen.js.
+    static let scrubStart = 24.0
+    /// How far a finger moves sideways before the touch is no longer a tap, in points.
+    static let sidewaysLimit = 8.0
 
     /// What the timeline does when the finger lifts.
     enum Action: Equatable, Sendable {
@@ -97,13 +100,17 @@ enum TimelineTouch: Equatable, Sendable {
     /// The touch after the finger moved by `dx` and `dy` from where it went down. Once decided, it stays.
     func moved(dx: Double, dy: Double) -> TimelineTouch {
         guard self == .undecided else { return self }
-        if abs(dy) > Self.slop, abs(dy) > abs(dx) { return .scrub }
-        if abs(dx) > Self.slop { return .sideways }
+        if abs(dy) > Self.scrubStart, abs(dy) > abs(dx) { return .scrub }
+        // A slanted drag that moves mostly down or up stays open, so it can still scrub after the scrub start.
+        if abs(dx) > Self.sidewaysLimit, abs(dx) >= abs(dy) { return .sideways }
         return .undecided
     }
 
-    func end(at place: TimelineBar.Place?) -> Action {
+    /// What the timeline does when the finger lifts `dx` points sideways from where it went down.
+    func end(at place: TimelineBar.Place?, dx: Double) -> Action {
         switch self {
+        // A slanted brush that lifts before the scrub start is no tap.
+        case .undecided where abs(dx) > Self.sidewaysLimit: .nothing
         case .undecided: place.map { .play(movement: $0.movement) } ?? .nothing
         case .scrub: place.map { .seek($0) } ?? .nothing
         // The window handles horizontal Back gestures, including their cancellation.

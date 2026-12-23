@@ -1,7 +1,7 @@
 {
-  "sha": "68d7585fa4c716cc8a1af24f9c4b3c6b11595e6a",
+  "sha": "d72a62cc4e2db2e31dbc3e74a7db5e8fb30b1e5f",
   "branch": "claude-sz-gnph-probe",
   "path": "claude-sz-gnph-probe",
-  "subject": "[DEBUG-gnph] Compare keyboard variants, force the spell race",
-  "ts": 1798006159
+  "subject": "[DEBUG-gnph] Keep the server over a relaunch",
+  "ts": 1798006173
 }

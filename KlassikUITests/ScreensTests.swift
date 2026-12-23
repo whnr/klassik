@@ -3840,7 +3840,7 @@ final class PlaybackScreens: ScreensTestCase {
         dismissKeyboardTip(app)
         field.typeText("Range")
         for round in 0..<24 {
-            GnphLoad.set(round < 6 ? 0 : round < 15 ? 6 : 14)
+            GnphLoad.set(0)
             GnphLoad.note("round \(round) begins")
             position.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
             app.buttons["start-note"].tap()
@@ -4675,21 +4675,21 @@ final class TimelineScreens: ScreensTestCase {
 
     @MainActor
     func testGnphBack() throws {
-        let app = try launchAndConnect(arguments: [backSlideArgument])
-        _ = pausedPlayerInLibrary(app)
-        composer(app, "Felix Mendelssohn").tap()
-        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
-        for round in 0..<18 {
-            GnphLoad.set(0)
-            openPlace(app, "Search")
-            XCTAssertTrue(app.buttons["place-back"].waitUntilExists(timeout: 10))
-            GnphLoad.set(round < 4 ? 0 : round < 11 ? 6 : 14)
-            let number = backSlideNumber(app)
-            GnphLoad.note("round \(round) swipes")
-            swipeFromLeftEdge(app)
-            GnphLoad.note("round \(round) result \(backSlide(app, after: number))")
-            GnphLoad.set(0)
-            if app.buttons["place-back"].exists { tab(app, "Library").tap() }
+        for launch in 0..<4 {
+            let app = try launchAndConnect(arguments: [backSlideArgument])
+            if launch < 2 { _ = pausedPlayerInLibrary(app) }
+            composer(app, "Felix Mendelssohn").tap()
+            XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+            for round in 0..<2 {
+                openPlace(app, "Search")
+                XCTAssertTrue(app.buttons["place-back"].waitUntilExists(timeout: 10))
+                let number = backSlideNumber(app)
+                GnphLoad.note("launch \(launch) round \(round) swipes")
+                swipeFromLeftEdge(app)
+                GnphLoad.note("launch \(launch) round \(round) result \(backSlide(app, after: number))")
+                if app.buttons["place-back"].exists { tab(app, "Library").tap() }
+            }
+            app.terminate()
         }
         GnphLoad.dump()
     }
@@ -5414,6 +5414,7 @@ class ScreensTestCase: XCTestCase {
         // console pipe: queries time out, frames read as infinite, and the app does not terminate.
         app.launchEnvironment = [
             "OS_ACTIVITY_DT_MODE": "NO",
+            "KLASSIK_GNPH_STALL": "YES",
             "KLASSIK_GNPH_LOG": NSTemporaryDirectory() + "gnph.log",
             "KLASSIK_SERVER_URL": server,
             "KLASSIK_USERNAME": env["KLASSIK_USERNAME"] ?? "",

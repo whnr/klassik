@@ -60,7 +60,7 @@ final class LibrarySyncTests: XCTestCase {
         // A recording is a favourite only if Navidrome stars all its tracks.
         let reference = try XCTUnwrap(fifth.recordings.last)
         let ids = reference.songs.map(\.id)
-        try await client.star(ids)
+        try await client.setStar(.songs(ids), isSet: true)
         await library.sync(with: client)
         let starred = try XCTUnwrap(library.index.composers.first { $0.name == "Ludwig van Beethoven" }?.works.first)
         XCTAssertEqual(RecordingOrder(library: library).reference(of: starred)?.album, reference.album)
@@ -68,18 +68,19 @@ final class LibrarySyncTests: XCTestCase {
         XCTAssertEqual(starred.recordings.filter { library.isFavourite($0) }.count, 1)
         let stars = try await client.getStarred()
         XCTAssertTrue(Set(stars.song?.map(\.id) ?? []).isSuperset(of: ids))
-        try await client.unstar(ids)
+        try await client.setStar(.songs(ids), isSet: false)
 
         let composer = try XCTUnwrap(
             reference.songs.flatMap { $0.contributors ?? [] }.first { $0.role == "composer" }?.artist)
-        try await client.starArtist(composer.id)
-        try await client.starAlbum(try XCTUnwrap(reference.songs.first?.albumId))
+        let album = FavouriteTarget.album(try XCTUnwrap(reference.songs.first?.albumId))
+        try await client.setStar(.artist(composer), isSet: true)
+        try await client.setStar(album, isSet: true)
         let personAndAlbumStars = try await client.getStarred()
         XCTAssertTrue(personAndAlbumStars.artist?.contains { $0.id == composer.id } == true)
         XCTAssertTrue(personAndAlbumStars.album?.contains { $0.id == reference.songs.first?.albumId } == true)
         XCTAssertFalse(personAndAlbumStars.song?.contains { ids.contains($0.id) } == true)
-        try await client.unstarArtist(composer.id)
-        try await client.unstarAlbum(try XCTUnwrap(reference.songs.first?.albumId))
+        try await client.setStar(.artist(composer), isSet: false)
+        try await client.setStar(album, isSet: false)
 
         let reloaded = Library(cacheURL: cache, defaults: defaults)
         await reloaded.load(for: client.credentials)

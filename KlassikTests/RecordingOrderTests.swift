@@ -48,12 +48,7 @@ actor SilentServer: FavouriteServer {
         waiting = []
     }
 
-    func star(_ ids: [String]) async { await hold() }
-    func unstar(_ ids: [String]) async { await hold() }
-    func starAlbum(_ id: String) async { await hold() }
-    func unstarAlbum(_ id: String) async { await hold() }
-    func starArtist(_ id: String) async { await hold() }
-    func unstarArtist(_ id: String) async { await hold() }
+    func setStar(_ target: FavouriteTarget, isSet: Bool) async { await hold() }
     func getStarred() async -> Starred {
         await hold()
         return Starred()
@@ -80,46 +75,30 @@ actor FavouriteFixture: FavouriteServer {
 
     func dropStars(_ count: Int) { silentStars = count }
 
-    func star(_ ids: [String]) throws {
-        if silentStars > 0 {
-            silentStars -= 1
-            throw Self.offline
+    func setStar(_ target: FavouriteTarget, isSet: Bool) throws {
+        if case .songs(let ids) = target, isSet {
+            if silentStars > 0 {
+                silentStars -= 1
+                throw Self.offline
+            }
+            if let id = ids.first, let failure = failures[id] { throw failure }
         }
-        if let id = ids.first, let failure = failures[id] { throw failure }
         if let failure { throw failure }
-        writes.append(ids)
+        let names =
+            switch target {
+            case .songs(let ids): ids
+            case .album(let id): ["album:" + id]
+            case .artist(let artist): ["artist:" + artist.id]
+            case .work(let id): ["work:" + id]
+            }
+        writes.append(names.map { isSet ? $0 : "-" + $0 })
     }
 
     func fail(_ failures: [String: any Error]) { self.failures = failures }
 
-    func unstar(_ ids: [String]) throws {
-        if let failure { throw failure }
-        writes.append(ids.map { "-" + $0 })
-    }
-
-    func starAlbum(_ id: String) throws {
-        if let failure { throw failure }
-        writes.append(["album:" + id])
-    }
-
-    func unstarAlbum(_ id: String) throws {
-        if let failure { throw failure }
-        writes.append(["-album:" + id])
-    }
-
     func getStarred() throws -> Starred {
         if let failure, readsFail { throw failure }
         return stars
-    }
-
-    func starArtist(_ id: String) throws {
-        if let failure { throw failure }
-        writes.append(["artist:" + id])
-    }
-
-    func unstarArtist(_ id: String) throws {
-        if let failure { throw failure }
-        writes.append(["-artist:" + id])
     }
 }
 
@@ -161,8 +140,8 @@ struct RecordingOrderTests {
         let server = FavouriteFixture()
         await server.configure(Starred(), failure: FavouriteFixture.refusal)
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        await order.toggle(b, of: work)
-        await order.toggle(c, of: work)
+        await order.toggle(order.target(of: b, in: work))
+        await order.toggle(order.target(of: c, in: work))
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [FavouriteLibraryProtocol.self]
         let client = SubsonicClient(credentials: credentials, session: URLSession(configuration: configuration))
@@ -170,8 +149,8 @@ struct RecordingOrderTests {
         #expect(library.syncError == nil)
         await order.refresh()
         #expect(order.refreshError != nil)
-        #expect(order.isFavourite(b, of: work))
-        #expect(!order.isFavourite(c, of: work))
+        #expect(order.isFavourite(order.target(of: b, in: work)))
+        #expect(!order.isFavourite(order.target(of: c, in: work)))
         #expect(order.rows(of: work).map(\.recording.album) == ["b", "a", "c"])
         #expect(order.favouriteRecordings.map(\.recording.album) == ["b"])
         await library.cacheWrite?.value
@@ -184,8 +163,8 @@ struct RecordingOrderTests {
         if loadBeforeOrder { await reloaded.load(for: credentials) }
         let relaunched = RecordingOrder(library: reloaded, store: store(root), server: server)
         if !loadBeforeOrder { await reloaded.load(for: credentials) }
-        #expect(relaunched.isFavourite(b, of: work))
-        #expect(!relaunched.isFavourite(c, of: work))
+        #expect(relaunched.isFavourite(relaunched.target(of: b, in: work)))
+        #expect(!relaunched.isFavourite(relaunched.target(of: c, in: work)))
         #expect(relaunched.favouriteRecordings.map(\.recording.album) == ["b"])
         #expect(relaunched.rows(of: work).map(\.recording.album) == ["b", "a", "c"])
         await reloaded.cacheWrite?.value
@@ -207,10 +186,10 @@ struct RecordingOrderTests {
         let a = try #require(work.recordings.first { $0.album == "a" })
         let b = try #require(work.recordings.first { $0.album == "b" })
         let c = try #require(work.recordings.first { $0.album == "c" })
-        await order.toggle(a, of: work)
+        await order.toggle(order.target(of: a, in: work))
         #expect(order.serverTrouble == .refused)
-        if stopsBeforeTap { _ = order.begin(b, of: work) }
-        await order.toggle(stopsBeforeTap ? c : b, of: work)
+        if stopsBeforeTap { _ = order.begin(order.target(of: b, in: work)) }
+        await order.toggle(order.target(of: stopsBeforeTap ? c : b, in: work))
         #expect(order.serverTrouble == .unreachable)
         #expect(order.error == nil)
         #expect(try store(root).load().pendingFavourites.count == (stopsBeforeTap ? 3 : 2))
@@ -357,14 +336,14 @@ struct RecordingOrderTests {
         let b = try #require(work.recordings.first { $0.album == "b" })
         let server = FavouriteFixture()
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        #expect(!order.isFavourite(b, of: work))
-        await order.toggle(b, of: work)
+        #expect(!order.isFavourite(order.target(of: b, in: work)))
+        await order.toggle(order.target(of: b, in: work))
         #expect(order.rows(of: work).filter(\.isFavourite).count == 2)
         #expect(order.favouriteCount == 2)
-        #expect(order.isFavourite(b, of: work))
+        #expect(order.isFavourite(order.target(of: b, in: work)))
         #expect(await server.writes == [["b-1", "b-2"]])
-        await order.toggle(b, of: work)
-        #expect(!order.isFavourite(b, of: work))
+        await order.toggle(order.target(of: b, in: work))
+        #expect(!order.isFavourite(order.target(of: b, in: work)))
         #expect(order.rows(of: work).filter(\.isFavourite).map(\.recording.album) == ["a"])
         #expect(await server.writes == [["b-1", "b-2"], ["-b-1", "-b-2"]])
     }
@@ -379,15 +358,14 @@ struct RecordingOrderTests {
         let server = FavouriteFixture()
         let order = RecordingOrder(library: library, store: store(root), server: server)
         #expect(order.rows(of: work).map(\.recording.album) == ["a", "b"])
-        let confirm = try #require(order.begin(b, of: work))
-        #expect(order.isFavourite(b, of: work))
+        let confirm = try #require(order.begin(order.target(of: b, in: work)))
+        #expect(order.isFavourite(order.target(of: b, in: work)))
         #expect(order.rows(of: work).map(\.recording.album) == ["b", "a"])
         #expect(await server.writes.isEmpty)
-        #expect(try store(root).load().pendingFavourites.map(\.songs) == [["b-1"]])
+        #expect(try store(root).load().pendingFavourites.map(\.target) == [.songs(["b-1"])])
         await confirm()
         #expect(await server.writes == [["b-1"]])
         #expect(try store(root).load().pendingFavourites.isEmpty)
-        #expect(!order.isSaving)
     }
 
     /// A refusal keeps the mark and the change, and the next changes still go to the server (ADR 0052).
@@ -401,8 +379,8 @@ struct RecordingOrderTests {
         let server = FavouriteFixture()
         await server.configure(Starred(), failure: FavouriteFixture.refusal)
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        await order.toggle(b, of: work)
-        #expect(order.isFavourite(b, of: work))
+        await order.toggle(order.target(of: b, in: work))
+        #expect(order.isFavourite(order.target(of: b, in: work)))
         #expect(order.rows(of: work).map(\.recording.album) == ["b", "a"])
         #expect(order.serverTrouble == .refused)
         #expect(order.error == nil)
@@ -411,13 +389,13 @@ struct RecordingOrderTests {
         #expect(order.error == nil)
 
         await server.configure(Starred(song: [songs[1]]))
-        await order.toggle(album: "a")
+        await order.toggle(.album("a"))
         #expect(await server.writes == [["b-1"], ["album:a"]])
         #expect(order.serverTrouble == nil)
         #expect(order.error == nil)
         #expect(try store(root).load().pendingFavourites.isEmpty)
         await order.refresh()
-        #expect(order.isFavourite(b, of: work))
+        #expect(order.isFavourite(order.target(of: b, in: work)))
     }
 
     /// Offline, every tap keeps its result and shows no notice. One status says the server is not reachable, and
@@ -431,19 +409,19 @@ struct RecordingOrderTests {
         let server = FavouriteFixture()
         await server.configure(Starred(), failure: FavouriteFixture.offline)
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        await order.toggle(b, of: work)
-        #expect(order.isFavourite(b, of: work))
+        await order.toggle(order.target(of: b, in: work))
+        #expect(order.isFavourite(order.target(of: b, in: work)))
         #expect(order.rows(of: work).map(\.recording.album) == ["b", "a"])
         #expect(order.error == nil)
         #expect(order.serverTrouble == .unreachable)
         #expect(order.serverTrouble?.status == nil)
-        await order.toggle(album: "a")
+        await order.toggle(.album("a"))
         #expect(order.isFavourite(album: "a"))
         await order.refresh()
         await order.synchronize()
         #expect(order.error == nil)
         #expect(order.serverTrouble == .unreachable)
-        #expect(order.isFavourite(b, of: work))
+        #expect(order.isFavourite(order.target(of: b, in: work)))
         #expect(order.isFavourite(album: "a"))
         #expect(await server.writes.isEmpty)
 
@@ -453,7 +431,7 @@ struct RecordingOrderTests {
             defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
         await cached.load(for: credentials)
         let relaunched = RecordingOrder(library: cached, store: store(root), server: server)
-        #expect(relaunched.isFavourite(b, of: work))
+        #expect(relaunched.isFavourite(relaunched.target(of: b, in: work)))
         #expect(relaunched.isFavourite(album: "a"))
         #expect(relaunched.reference(of: work)?.id == b.id)
     }
@@ -470,12 +448,12 @@ struct RecordingOrderTests {
         let server = FavouriteFixture()
         await server.configure(Starred(), failure: FavouriteFixture.offline)
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        await order.toggle(a, of: work)
-        await order.toggle(b, of: work)
-        await order.toggle(a, of: work)
-        await order.toggle(album: "b")
-        await order.toggle(album: "b")
-        await order.toggle(album: "b")
+        await order.toggle(order.target(of: a, in: work))
+        await order.toggle(order.target(of: b, in: work))
+        await order.toggle(order.target(of: a, in: work))
+        await order.toggle(.album("b"))
+        await order.toggle(.album("b"))
+        await order.toggle(.album("b"))
         #expect(try store(root).load().pendingFavourites.count == 3)
         #expect(order.serverTrouble == .unreachable)
 
@@ -484,14 +462,14 @@ struct RecordingOrderTests {
         #expect(order.serverTrouble == nil)
         #expect(await server.writes == [["b-1"], ["-a-1"], ["album:b"]])
         #expect(try store(root).load().pendingFavourites.isEmpty)
-        #expect(!order.isFavourite(a, of: work))
-        #expect(order.isFavourite(b, of: work))
+        #expect(!order.isFavourite(order.target(of: a, in: work)))
+        #expect(order.isFavourite(order.target(of: b, in: work)))
         #expect(order.isFavourite(album: "b"))
 
         // After the sync, the server is right again: a star removed elsewhere goes.
         await server.configure(Starred())
         await order.refresh()
-        #expect(!order.isFavourite(b, of: work))
+        #expect(!order.isFavourite(order.target(of: b, in: work)))
         #expect(!order.isFavourite(album: "b"))
         #expect(await server.writes.count == 3)
     }
@@ -507,16 +485,16 @@ struct RecordingOrderTests {
         let server = FavouriteFixture()
         await server.configure(Starred(song: songs), failure: FavouriteFixture.refusal, readsFail: false)
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        await order.toggle(a, of: work)
-        #expect(!order.isFavourite(a, of: work))
+        await order.toggle(order.target(of: a, in: work))
+        #expect(!order.isFavourite(order.target(of: a, in: work)))
         order.error = nil
         await order.refresh()
-        #expect(!order.isFavourite(a, of: work))
+        #expect(!order.isFavourite(order.target(of: a, in: work)))
         #expect(order.error == nil)
         await server.configure(Starred())
         await order.refresh()
         #expect(await server.writes == [["-a-1"]])
-        #expect(!order.isFavourite(a, of: work))
+        #expect(!order.isFavourite(order.target(of: a, in: work)))
     }
 
     @Test func deviceFilesWithoutAQueueStillLoad() throws {
@@ -527,6 +505,103 @@ struct RecordingOrderTests {
             at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(#"{"favouriteWorks":["w"]}"#.utf8).write(to: store.url)
         #expect(try store.load() == DeviceStore.Data(favouriteWorks: ["w"]))
+    }
+
+    /// The device file as release 0.30.0 writes it, with a queue. An update must show the same favourites, send the
+    /// same stars, and write a file that the release still reads.
+    private static let releasedFile = #"""
+        {"favouriteWorks":["mbid:w"],"favouriteAlbums":["a"],
+        "favouriteArtists":[{"id":"person-a","name":"Person a","sortName":"a, Person"}],
+        "pendingFavourites":[
+        {"id":"0E6F1C1B-5D0B-4C43-9A58-0F2B7C3C1A01","songs":["b-1","b-2"],"isSet":true},
+        {"id":"0E6F1C1B-5D0B-4C43-9A58-0F2B7C3C1A02","songs":["c-1"],"isSet":false},
+        {"id":"0E6F1C1B-5D0B-4C43-9A58-0F2B7C3C1A03","songs":[],"album":"a","isSet":true},
+        {"id":"0E6F1C1B-5D0B-4C43-9A58-0F2B7C3C1A04","songs":[],
+        "artist":{"id":"person-b","name":"Person b"},"isSet":false}],
+        "notes":{},"workIDNotes":[],"exactRoleNotes":[],"recentSearches":[],"unplaced":[]}
+        """#
+
+    @Test func theFavouritesOfTheReleasedVersionLoadAndSaveUnchanged() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = store(root)
+        try FileManager.default.createDirectory(
+            at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let released = Data(Self.releasedFile.utf8)
+        try released.write(to: store.url)
+        let data = try store.load()
+        #expect(data.favouriteWorks == ["mbid:w"])
+        #expect(data.favouriteAlbums == ["a"])
+        #expect(data.favouriteArtists == [.init(id: "person-a", name: "Person a", sortName: "a, Person")])
+        #expect(
+            data.pendingFavourites.map(\.target) == [
+                .songs(["b-1", "b-2"]), .songs(["c-1"]), .album("a"), .artist(.init(id: "person-b", name: "Person b")),
+            ])
+        #expect(data.pendingFavourites.map(\.isSet) == [true, false, true, false])
+        #expect(data.pendingFavourites.first?.id == UUID(uuidString: "0E6F1C1B-5D0B-4C43-9A58-0F2B7C3C1A01"))
+
+        try store.save(data)
+        let before = try #require(try JSONSerialization.jsonObject(with: released) as? NSDictionary)
+        let after = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: store.url)) as? NSDictionary)
+        #expect(after == before)
+    }
+
+    @Test func theQueueOfTheReleasedVersionShowsAndGoesToTheServer() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = try await library(
+            [song("a"), song("b"), song("b", track: 2), song("c", starred: true)], root: root)
+        let work = try #require(library.index.composers.first?.works.first)
+        let store = store(root)
+        try FileManager.default.createDirectory(
+            at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(Self.releasedFile.utf8).write(to: store.url)
+        let server = FavouriteFixture()
+        let order = RecordingOrder(library: library, store: store, server: server)
+        #expect(order.rows(of: work).filter(\.isFavourite).map(\.recording.album) == ["b"])
+        #expect(order.isFavourite(.album("a")))
+        #expect(order.isFavourite(.work("mbid:w")))
+        #expect(order.isFavourite(person: "Person a"))
+        #expect(!order.isFavourite(person: "Person b"))
+        #expect(
+            order.pendingChanges.map { order.title(of: $0) }
+                == ["Movement 1, Movement 2", "Movement 1", "a", "Person b"])
+        await order.synchronize()
+        #expect(await server.writes == [["b-1", "b-2"], ["-c-1"], ["album:a"], ["-artist:person-b"]])
+        #expect(try store.load().pendingFavourites.isEmpty)
+    }
+
+    /// A newer choice replaces only what it covers. The other songs of an older choice still wait.
+    @Test func aNewerChoiceReplacesOnlyItsOwnTarget() throws {
+        let artist = Song.Artist(id: "p", name: "Old name")
+        let renamed = Song.Artist(id: "p", name: "New name")
+        var data = DeviceStore.Data()
+        for target: FavouriteTarget in [.songs(["1", "2"]), .album("1"), .artist(artist), .songs(["2"])] {
+            data.queue(try #require(DeviceStore.FavouriteChange(target: target, isSet: true)))
+        }
+        #expect(data.pendingFavourites.map(\.target) == [.songs(["1"]), .album("1"), .artist(artist), .songs(["2"])])
+        for target: FavouriteTarget in [.artist(renamed), .album("1"), .songs(["1", "2"])] {
+            data.queue(try #require(DeviceStore.FavouriteChange(target: target, isSet: false)))
+        }
+        #expect(data.pendingFavourites.map(\.target) == [.artist(renamed), .album("1"), .songs(["1", "2"])])
+        #expect(data.pendingFavourites.allSatisfy { !$0.isSet })
+    }
+
+    /// The server knows no works, and a star needs an ID.
+    @Test func aTargetWithoutAServerIDNeverWaits() {
+        #expect(DeviceStore.FavouriteChange(target: .work("w"), isSet: true) == nil)
+        #expect(DeviceStore.FavouriteChange(target: .songs([]), isSet: true) == nil)
+    }
+
+    /// An album favourite does not star the tracks (ADR 0013), also when the server gave the album no ID.
+    @Test func anAlbumMenuStarsTheAlbumOrNothing() throws {
+        let withID = try #require(WorkIndex.albums(of: [song("a"), song("a", track: 2)]).first)
+        #expect(ItemMenu.album(withID).favourite == .album("a"))
+        var bare = song("b")
+        bare.albumId = nil
+        let withoutID = try #require(WorkIndex.albums(of: [bare]).first)
+        #expect(ItemMenu.album(withoutID).favourite == nil)
     }
 
     /// An older build stored a manual order of recordings. The app does not read it and removes it from the file.
@@ -563,19 +638,19 @@ struct RecordingOrderTests {
         let server = FavouriteFixture()
         let order = RecordingOrder(library: library, store: store(root), server: server)
 
-        let confirm = try #require(order.begin(b, of: work))
-        order.toggle(work)
+        let confirm = try #require(order.begin(order.target(of: b, in: work)))
+        await order.toggle(.work(work.id))
         await confirm()
         #expect(order.isFavourite(work))
         #expect(order.rows(of: work).map(\.recording.album) == ["a", "b", "c"])
         #expect(try store(root).load().favouriteWorks == [work.id])
 
         await server.configure(Starred(), failure: FavouriteFixture.refusal)
-        let refused = try #require(order.begin(c, of: work))
-        order.toggle(work)
+        let refused = try #require(order.begin(order.target(of: c, in: work)))
+        await order.toggle(.work(work.id))
         await refused()
         #expect(!order.isFavourite(work))
-        #expect(order.isFavourite(c, of: work))
+        #expect(order.isFavourite(order.target(of: c, in: work)))
         #expect(order.rows(of: work).map(\.recording.album) == ["a", "b", "c"])
         #expect(try store(root).load().favouriteWorks.isEmpty)
     }
@@ -588,13 +663,13 @@ struct RecordingOrderTests {
         let work = try #require(library.index.composers.first?.works.first)
         let server = FavouriteFixture()
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        let confirm = try #require(order.begin(album: "b"))
+        let confirm = try #require(order.begin(.album("b")))
         #expect(order.isFavourite(album: "b"))
         #expect(order.rows(of: work).first?.reason == "Favourite album: b")
         await confirm()
         #expect(await server.writes == [["album:b"]])
         #expect(order.rows(of: work).allSatisfy { !$0.isFavourite })
-        await order.toggle(album: "b")
+        await order.toggle(.album("b"))
         #expect(!order.isFavourite(album: "b"))
         #expect(await server.writes == [["album:b"], ["-album:b"]])
     }
@@ -606,16 +681,15 @@ struct RecordingOrderTests {
         let server = FavouriteFixture()
         await server.configure(Starred(), failure: FavouriteFixture.offline)
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        await order.toggle(album: "a")
+        await order.toggle(.album("a"))
         #expect(order.isFavourite(album: "a"))
         #expect(order.serverTrouble == .unreachable)
         await server.configure(Starred(), failure: FavouriteFixture.refusal)
-        await order.toggle(album: "a")
+        await order.toggle(.album("a"))
         #expect(!order.isFavourite(album: "a"))
         #expect(order.serverTrouble == .refused)
         #expect(order.error == nil)
         #expect(try store(root).load().pendingFavourites.map(\.isSet) == [false])
-        #expect(!order.isSaving)
     }
 
     @Test func theFavouriteActionOfAFavouriteSaysUnfavourite() {
@@ -630,14 +704,14 @@ struct RecordingOrderTests {
         let work = try #require(library.index.composers.first?.works.first)
         let server = FavouriteFixture()
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        order.toggle(work)
+        await order.toggle(.work(work.id))
         #expect(order.favouriteCount == 1)
         #expect(order.favouriteWorks.map(\.id) == [work.id])
         library.clear()
         let reconnected = RecordingOrder(library: library, store: store(root), server: server)
         #expect(reconnected.isFavourite(work))
         #expect(await server.writes.isEmpty)
-        reconnected.toggle(work)
+        await reconnected.toggle(.work(work.id))
         #expect(!reconnected.isFavourite(work))
     }
 
@@ -737,11 +811,11 @@ struct RecordingOrderTests {
         let server = FavouriteFixture()
         await server.configure(Starred(), failure: FavouriteFixture.offline)
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        let sendComposer = try #require(order.begin(person: "Composer"))
+        let sendComposer = try #require(order.begin(try #require(order.target(person: "Composer"))))
         #expect(order.isFavourite(person: "Composer"))
         #expect(order.favouriteComposers.map(\.name) == ["Composer"])
         await sendComposer()
-        let sendPerformer = try #require(order.begin(person: "Person a"))
+        let sendPerformer = try #require(order.begin(try #require(order.target(person: "Person a"))))
         #expect(order.isFavourite(person: "Person a"))
         await sendPerformer()
         #expect(order.error == nil)
@@ -760,7 +834,7 @@ struct RecordingOrderTests {
         await restored.refresh()
         #expect(!restored.isFavourite(person: "Composer"))
         #expect(!restored.isFavourite(person: "Person a"))
-        #expect(order.begin(person: "No server ID") == nil)
+        #expect(order.target(person: "No server ID") == nil)
     }
 
     @Test func mixedOfflineTargetsKeepOnlyTheNewestChoiceAndTheirOrder() async throws {
@@ -770,17 +844,17 @@ struct RecordingOrderTests {
         let server = FavouriteFixture()
         await server.configure(Starred(), failure: FavouriteFixture.offline, readsFail: false)
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        await order.begin(person: "Person a")?()
-        await order.toggle(album: "a")
+        await order.toggle(try #require(order.target(person: "Person a")))
+        await order.toggle(.album("a"))
         let work = try #require(library.index.composers.first?.works.first)
         let recording = try #require(work.recordings.first)
-        await order.toggle(recording, of: work)
-        await order.begin(person: "Person a")?()
+        await order.toggle(order.target(of: recording, in: work))
+        await order.toggle(try #require(order.target(person: "Person a")))
         await order.refresh()
         #expect(order.pendingChanges.count == 3)
-        #expect(order.pendingChanges[0].album == "a")
-        #expect(order.pendingChanges[1].songs == ["a-1"])
-        #expect(order.pendingChanges[2].artist?.id == "person-a")
+        #expect(order.pendingChanges[0].target == .album("a"))
+        #expect(order.pendingChanges[1].target == .songs(["a-1"]))
+        #expect(order.pendingChanges[2].target == .artist(.init(id: "person-a", name: "Person a")))
         #expect(order.pendingChanges[2].isSet == false)
         #expect(order.isFavourite(album: "a"))
         #expect(!order.isFavourite(person: "Person a"))
@@ -804,7 +878,7 @@ struct RecordingOrderTests {
         #expect(order.favouriteUncreditedParts.flatMap(\.recordings).flatMap(\.songs).map(\.id) == ["a-2"])
         #expect(order.favouriteCount == 1)
         // The star on the album already lists it.
-        await order.toggle(album: "a")
+        await order.toggle(.album("a"))
         #expect(order.favouriteUncreditedParts.isEmpty)
         #expect(order.favouriteCount == 1)
     }
@@ -833,14 +907,14 @@ struct RecordingOrderTests {
         #expect(storage(order.favourites) != nil)
         #expect(readsShareOneBuild())
 
-        await order.toggle(b, of: work)
+        await order.toggle(order.target(of: b, in: work))
         #expect(order.favourites.recordings.map(\.recording.album) == ["a", "b"])
-        order.toggle(work)
+        await order.toggle(.work(work.id))
         #expect(order.favourites.works.map(\.id) == [work.id])
-        await order.toggle(album: "d")
+        await order.toggle(.album("d"))
         #expect(order.favourites.albums.map(\.title) == ["d"])
         #expect(order.favourites.uncredited.isEmpty)
-        await order.begin(person: "Person a")?()
+        await order.toggle(try #require(order.target(person: "Person a")))
         #expect(order.favourites.performers.map(\.name) == ["Person a"])
         #expect(readsShareOneBuild())
         library.clear()
@@ -875,10 +949,10 @@ struct RecordingOrderTests {
         #expect(order.error == nil)
         await order.refresh()
         #expect(order.error == nil)
-        order.toggle(work)
+        await order.toggle(.work(work.id))
         #expect(!order.isFavourite(work))
         #expect(order.error == order.loadError)
-        await order.toggle(recording, of: work)
+        await order.toggle(order.target(of: recording, in: work))
         #expect(await server.writes.isEmpty)
         #expect(try Data(contentsOf: store.url) == bytes)
     }
@@ -921,7 +995,7 @@ struct RecordingOrderTests {
         let server = FavouriteFixture()
         await server.configure(Starred(), failure: FavouriteFixture.offline)
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        await order.toggle(a, of: work)
+        await order.toggle(order.target(of: a, in: work))
         #expect(order.pendingChanges.count == 1)
 
         await server.configure(Starred(song: [song("a")]))
@@ -931,7 +1005,7 @@ struct RecordingOrderTests {
         #expect(order.pendingChanges.isEmpty)
         #expect(order.serverTrouble == nil)
         #expect(await server.writes == [["a-1"]])
-        #expect(order.isFavourite(a, of: work))
+        #expect(order.isFavourite(order.target(of: a, in: work)))
     }
 
     /// Flo's check: offline, one favourite changes twice, and Diagnostics lists only the newest choice. A pull to
@@ -945,8 +1019,8 @@ struct RecordingOrderTests {
         let server = FavouriteFixture()
         await server.configure(Starred(), failure: FavouriteFixture.offline)
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        await order.toggle(a, of: work)
-        await order.toggle(a, of: work)
+        await order.toggle(order.target(of: a, in: work))
+        await order.toggle(order.target(of: a, in: work))
         #expect(order.pendingChanges.count == 1)
         #expect(order.pendingChanges.first?.isSet == false)
 
@@ -961,7 +1035,7 @@ struct RecordingOrderTests {
         #expect(order.pendingChanges.isEmpty)
         #expect(order.serverTrouble == nil)
         #expect(await server.writes == [["-a-1"]])
-        #expect(!order.isFavourite(a, of: work))
+        #expect(!order.isFavourite(order.target(of: a, in: work)))
     }
 
     /// A server that does not answer never keeps the pull spinning. The calls go on and finish later.
@@ -972,7 +1046,7 @@ struct RecordingOrderTests {
         let library = try await library([song("a")], root: root)
         let server = SilentServer()
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        _ = order.begin(album: "a")
+        _ = order.begin(.album("a"))
         #expect(order.pendingChanges.count == 1)
 
         let started = ContinuousClock.now
@@ -1004,13 +1078,13 @@ struct RecordingOrderTests {
             MainActor.assumeIsolated { change.seen = true }
         }
 
-        order.toggleAtOnce(b, of: work)
-        #expect(order.isFavourite(b, of: work))
+        order.toggleAtOnce(order.target(of: b, in: work))
+        #expect(order.isFavourite(order.target(of: b, in: work)))
         #expect(order.rows(of: work).map(\.recording.album) == ["b", "a"])
         #expect(order.favouriteRecordings.map(\.recording.album) == ["b"])
-        order.toggleAtOnce(album: "a")
+        order.toggleAtOnce(.album("a"))
         #expect(order.isFavourite(album: "a"))
-        order.toggleAtOnce(work)
+        order.toggleAtOnce(.work(work.id))
         #expect(order.isFavourite(work))
         #expect(!change.seen)
         #expect(order.serverTrouble == nil)
@@ -1019,7 +1093,7 @@ struct RecordingOrderTests {
         await server.open()
         await order.synchronize()
         #expect(try store(root).load().pendingFavourites.isEmpty)
-        #expect(order.isFavourite(b, of: work))
+        #expect(order.isFavourite(order.target(of: b, in: work)))
         #expect(order.isFavourite(album: "a"))
         await library.cacheWrite?.value
         let cached = try LibraryCache.read(from: root.appending(path: "library.json"))
@@ -1075,17 +1149,16 @@ struct RecordingOrderTests {
         let server = FavouriteFixture()
         await server.configure(Starred(), failure: FavouriteFixture.refusal)
         let order = RecordingOrder(library: library, store: store(root), server: server)
-        await order.toggle(recording, of: work)
+        await order.toggle(order.target(of: recording, in: work))
         #expect(order.serverTrouble == .refused)
         #expect(order.error == nil)
-        #expect(order.isFavourite(recording, of: work))
-        #expect(!order.isSaving)
+        #expect(order.isFavourite(order.target(of: recording, in: work)))
         await server.configure(Starred(song: songs))
         let relaunched = RecordingOrder(library: library, store: store(root), server: server)
         await relaunched.refresh()
         #expect(relaunched.error == nil)
         #expect(await server.writes == [["a-1"]])
-        #expect(relaunched.isFavourite(recording, of: work))
+        #expect(relaunched.isFavourite(relaunched.target(of: recording, in: work)))
         #expect(try store(root).load().pendingFavourites.isEmpty)
     }
 }

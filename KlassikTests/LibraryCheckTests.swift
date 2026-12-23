@@ -287,7 +287,7 @@ struct StalledReadTests {
         let client = client(host)
         _ = try await client.ping()
         #expect(StallOnceProtocol.timeouts(host).allSatisfy { $0 == SubsonicClient.quickReadTimeout })
-        try await client.star(["s1"])
+        try await client.setStar(.songs(["s1"]), isSet: true)
         let defaultTimeout = URLRequest(url: URL(string: "https://x.test")!).timeoutInterval
         #expect(StallOnceProtocol.timeouts(host).last == defaultTimeout)
     }

@@ -2569,13 +2569,11 @@ final class BrowseScreens: ScreensTestCase {
     func testChoosePersonWithoutNetwork() throws {
         let app = try launchAndConnect()
         composer(app, "Ludwig van Beethoven").tap()
-        let tabs = app.descendants(matching: .any)["composer-tabs"].firstMatch
-        XCTAssertTrue(tabs.waitUntilExists(timeout: 10))
-        tabs.buttons["About"].tap()
-        XCTAssertTrue(app.staticTexts["composer-bio"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.buttons["page-menu"].waitUntilExists(timeout: 10))
         app.buttons["page-menu"].tap()
         app.buttons["Choose Another Person"].tap()
         XCTAssertTrue(app.buttons["person-match-Q12368917"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.buttons["person-match-Q255"].isSelected)
         let hint = app.staticTexts["Looking up more people needs the internet."]
         XCTAssertFalse(hint.exists)
 

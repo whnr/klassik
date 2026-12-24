@@ -1,7 +1,7 @@
 {
-  "sha": "d1b1a667ea522fe7b00a27472f689a39b1ed8917",
+  "sha": "5c2667abe3a4defd1c22fe7606b0d9ca5d9613c4",
   "branch": "main",
   "path": "main",
-  "subject": "[sz-8sp3] [sz-bftp] Stop people lookup tries without a network (#526)",
-  "ts": 1798143943
+  "subject": "Back up the listener's match decisions (#524)",
+  "ts": 1798145490
 }

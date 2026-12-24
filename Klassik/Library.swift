@@ -36,9 +36,11 @@ final class Library {
         self.onThisIPhone = onThisIPhone
         searchFilters.update(onThisIPhone: onThisIPhone)
     }
-    /// Whether `searchFilters` holds the terms of the current index. Until then, a sheet must not say "0 recordings"
-    /// or that a kind has no term: at the launch, the older index is empty.
-    private(set) var hasSearchFilters = false
+    /// Whether `searchFilters` holds the terms of a loaded library. Until then, a sheet must not say "0 recordings"
+    /// or that a kind has no term. The index of an account without a finished sync is empty, and so are its terms.
+    var hasSearchFilters: Bool { syncedAt != nil && builtSearchFilters }
+    /// Whether `searchFilters` holds the terms of the current index.
+    private var builtSearchFilters = false
     @ObservationIgnored private var filtersBuild: Task<Void, Never>?
     /// The last real change: the time of the last full sync.
     private(set) var syncedAt: Date?
@@ -92,7 +94,7 @@ final class Library {
     /// tap, because the open sheet and the Library page wait for its terms: a busy device can hold up utility work
     /// for many seconds.
     private func buildFilters() {
-        hasSearchFilters = false
+        builtSearchFilters = false
         let index = index
         let version = indexVersion
         filtersBuild?.cancel()
@@ -102,7 +104,7 @@ final class Library {
             var current = built
             current.update(onThisIPhone: self.onThisIPhone)
             self.searchFilters = current
-            self.hasSearchFilters = true
+            self.builtSearchFilters = true
         }
     }
 

@@ -25,6 +25,13 @@ struct BackgroundDownloadsTests {
         return file
     }
 
+    func answer(_ status: Int, type: String = "audio/flac") throws -> HTTPURLResponse {
+        try #require(
+            HTTPURLResponse(
+                url: URL(string: "https://music.example.org/a")!, statusCode: status, httpVersion: nil,
+                headerFields: ["Content-Type": type]))
+    }
+
     func waitFor(_ downloads: BackgroundDownloads, _ task: URLSessionTask, count: Int) async {
         while downloads.waiterCount(task) < count { await Task.yield() }
     }
@@ -35,7 +42,7 @@ struct BackgroundDownloadsTests {
         let first = Task { try await downloads.join(task, resume: false) }
         let second = Task { try await downloads.join(task, resume: false) }
         await waitFor(downloads, task, count: 2)
-        downloads.received(try makeFile("bytes"), for: task, status: 200)
+        downloads.received(try makeFile("bytes"), for: task, response: try answer(200))
         downloads.finish(task, error: nil)
         let one = try await first.value
         let two = try await second.value
@@ -60,7 +67,7 @@ struct BackgroundDownloadsTests {
         }
         let second = Task { try await downloads.join(task, resume: false) }
         await waitFor(downloads, task, count: 2)
-        downloads.received(try makeFile("bytes"), for: task, status: 200)
+        downloads.received(try makeFile("bytes"), for: task, response: try answer(200))
         downloads.finish(task, error: nil)
         _ = try await first.value
         let copy = try await second.value
@@ -85,11 +92,28 @@ struct BackgroundDownloadsTests {
         let first = Task { try await downloads.join(task, resume: false) }
         let second = Task { try await downloads.join(task, resume: false) }
         await waitFor(downloads, task, count: 2)
-        downloads.received(try makeFile("not found"), for: task, status: 404)
+        downloads.received(try makeFile("not found"), for: task, response: try answer(404))
         downloads.finish(task, error: nil)
         for waiter in [first, second] {
             await #expect(throws: SubsonicError.self) { try await waiter.value }
         }
+    }
+
+    /// A Wi-Fi login page answers with status 200. It is no answer of the server, and the next load finds no file.
+    @Test func aLoginPageFailsEveryWaiterAndLeavesNoFile() async throws {
+        let downloads = makeDownloads()
+        let task = makeTask("a")
+        let first = Task { try await downloads.join(task, resume: false) }
+        let second = Task { try await downloads.join(task, resume: false) }
+        await waitFor(downloads, task, count: 2)
+        let page = try answer(200, type: "text/html; charset=utf-8")
+        downloads.received(try makeFile("<html>Sign in to Wi-Fi</html>"), for: task, response: page)
+        downloads.finish(task, error: nil)
+        for waiter in [first, second] {
+            await #expect(throws: SubsonicError.notSubsonic) { try await waiter.value }
+        }
+        let staged = root.appending(path: "Application Support/incoming/a")
+        #expect(!FileManager.default.fileExists(atPath: staged.path(percentEncoded: false)))
     }
 
     @Test func transportErrorFailsTheWaiter() async throws {
@@ -110,7 +134,7 @@ struct BackgroundDownloadsTests {
         first.cancel()
         await #expect(throws: CancellationError.self) { try await first.value }
         #expect(task.state != .canceling)
-        downloads.received(try makeFile("bytes"), for: task, status: 200)
+        downloads.received(try makeFile("bytes"), for: task, response: try answer(200))
         downloads.finish(task, error: nil)
         #expect(try String(contentsOf: try await second.value, encoding: .utf8) == "bytes")
     }
@@ -129,7 +153,7 @@ struct BackgroundDownloadsTests {
     @Test func fileOfATransferWithoutWaiterStaysForTheNextLoad() async throws {
         let downloads = makeDownloads()
         let task = makeTask("a")
-        downloads.received(try makeFile("bytes"), for: task, status: 200)
+        downloads.received(try makeFile("bytes"), for: task, response: try answer(200))
         downloads.finish(task, error: nil)
         let file = try await downloads.load("a", from: URL(string: "https://music.example.org/a")!)
         #expect(try String(contentsOf: file, encoding: .utf8) == "bytes")

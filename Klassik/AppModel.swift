@@ -44,6 +44,12 @@ final class AppModel {
     private(set) var onThisIPhone = OnThisIPhone.nothing
     /// The timeline and the mini player show while an item is in playback; the page insets follow them.
     var showsTimeline: Bool { playback.item != nil }
+    /// The state of everything that a picture of a place can show.
+    var placeContent: PlacePictures.Content {
+        PlacePictures.Content(
+            indexVersion: library.indexVersion, starredSongs: library.starredSongs,
+            listenerRevision: listener.file.revision)
+    }
     /// The work of the audible track, also inside an album of several composers.
     var playingWork: WorkIndex.Work? { library.index.work(playing: playback.item, song: playback.coverSong) }
     let enrichment: Enrichment
@@ -53,6 +59,8 @@ final class AppModel {
     let people: PersonFactsStore
     let sweep: PersonSweep
     let swipes = SwipeSettings()
+    /// The pictures of the places can show listening data, so they go with it.
+    @ObservationIgnored var listeningDataDeleted: (@MainActor () -> Void)?
     /// The Library rows share the device file too.
     private(set) var libraryRows: LibraryRows
     let chronology = ChronologyPlace()
@@ -503,6 +511,7 @@ final class AppModel {
     /// stay, and a read shows them.
     func deleteListeningData() throws {
         try listener.delete()
+        listeningDataDeleted?()
         openListenerFile()
         Task { await recordingOrder.refresh() }
     }

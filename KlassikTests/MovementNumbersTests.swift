@@ -122,9 +122,44 @@ struct MovementNumbersTests {
             album.labels(numbering: .automatic).map(\.inline) == [
                 "I. Largo", "II. Presto", "Nr. 1, Chor", "Nr. 2, Arie",
             ])
-        // Outside its page an album names each track in full.
+        // Without work headings an album names each track in full.
         #expect(album.recording.labels(numbering: .automatic).map(\.inline).first == "Track 1")
         let sonata = try #require(index.composers.flatMap(\.works).first { $0.title == "Sonata" })
         #expect(sonata.recordings[0].labels(numbering: .arabic).map(\.inline) == ["1. Largo", "2. Presto"])
+    }
+
+    private func album(_ tracks: [Song]) throws -> WorkIndex.Album {
+        try #require(WorkIndex(songs: tracks).album("Box"))
+    }
+
+    /// A sync can remove or reorder tracks of the playing album. The queue keeps its own list, and the player draws it.
+    @Test func thePlayerNamesTheTracksOfTheQueueNotOfTheLibrary() throws {
+        let pieces = ["Nocturne", "Waltz", "Polonaise"].enumerated().map { offset, work in
+            track(offset + 1, work: work, name: work, number: 1, of: 1)
+        }
+        let queued = try album(pieces).recording
+        let titles = ["Track 1", "Track 2", "Track 3"]
+
+        let shorter = try album(Array(pieces.prefix(1)))
+        #expect(!shorter.showsWorkHeadings)
+        #expect(queued.rowLabels(on: shorter, numbering: .automatic).map(\.inline) == titles)
+
+        var moved = pieces
+        moved[0].track = 3
+        moved[2].track = 1
+        let reordered = try album(moved)
+        #expect(reordered.tracks.map(\.title) == ["Track 3", "Track 2", "Track 1"])
+        #expect(queued.rowLabels(on: reordered, numbering: .automatic).map(\.inline) == titles)
+    }
+
+    /// Under work headings the page draws the library album, so its rows take their labels from there.
+    @Test func rowsUnderWorkHeadingsNameTheTracksOfTheLibrary() throws {
+        let tracks = ["Largo", "Presto", "Finale"].enumerated().map { offset, name in
+            track(offset + 1, work: "Sonata", name: name, number: offset + 1, of: 3)
+        }
+        let queued = try album(tracks).recording
+        let shorter = try album(Array(tracks.prefix(2)))
+        #expect(shorter.showsWorkHeadings)
+        #expect(queued.rowLabels(on: shorter, numbering: .automatic).map(\.inline) == ["I. Largo", "II. Presto"])
     }
 }

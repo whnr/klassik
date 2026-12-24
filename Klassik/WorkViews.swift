@@ -712,8 +712,7 @@ struct RecordingView: View {
         let player = model.playback
         let page = PlayerPage(recording: recording)
         let dimmed = model.rowDimming.dimmedTracks(of: recording)
-        let numbering = player.movementNumbering
-        let labels = album?.labels(numbering: numbering) ?? recording.labels(numbering: numbering)
+        let labels = recording.rowLabels(on: album, numbering: player.movementNumbering)
         ScrollViewReader { proxy in
             PageList {
                 Section {

@@ -1035,12 +1035,19 @@ final class PlaybackSession {
         MPRemoteCommandCenter.shared().nextTrackCommand.isEnabled = hasNext
     }
 
+    /// The texts of one track of the playing item. The lock screen and the timeline read the same line here.
+    func nowPlayingText(of movement: Int) -> NowPlayingText? {
+        guard let work, let recording, recording.songs.indices.contains(movement) else { return nil }
+        let labels = MovementNumbers.labels(of: recording.songs, numbering: movementNumbering)
+        return NowPlayingText(song: recording.songs[movement], label: labels[movement], work: work)
+    }
+
     /// Fills the lock screen and Control Center.
     private func updateNowPlaying() {
-        guard let work, let recording, let movement, segments.indices.contains(movement) else { return }
+        guard let recording, let movement, segments.indices.contains(movement),
+            let text = nowPlayingText(of: movement)
+        else { return }
         let song = recording.songs[movement]
-        let labels = MovementNumbers.labels(of: recording.songs, numbering: movementNumbering)
-        let text = NowPlayingText(song: song, label: labels[movement], work: work)
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: text.title,
             MPMediaItemPropertyArtist: text.artist,

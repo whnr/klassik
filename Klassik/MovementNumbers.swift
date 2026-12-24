@@ -95,12 +95,19 @@ enum MovementNumbers {
 }
 
 extension WorkIndex.Recording {
-    /// What each track shows outside an album page. A movement name alone does not say which work of an album it
-    /// belongs to, so a whole album shows its track titles.
+    /// What each row of this recording shows. A movement name alone does not say which work of an album it belongs
+    /// to, so a whole album without work headings shows its track titles.
     func labels(numbering: MovementNumbering) -> [MovementLabel] {
         isAlbum
             ? songs.map { MovementLabel(name: $0.title) }
             : MovementNumbers.labels(of: songs, numbering: numbering)
+    }
+
+    /// What each row of the page shows. With work headings the page lists the tracks of `album`, else the songs of
+    /// this recording. The two can differ: the queue keeps the album that it started, and a sync changes the library.
+    func rowLabels(on album: WorkIndex.Album?, numbering: MovementNumbering) -> [MovementLabel] {
+        guard let album, album.showsWorkHeadings else { return labels(numbering: numbering) }
+        return album.labels(numbering: numbering)
     }
 }
 

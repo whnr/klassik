@@ -748,6 +748,85 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(done.waitUntilGone(timeout: 5), "A tap on the selected Edit leaves the sheet up")
     }
 
+    /// The settings of the link list check, uncheck and reorder its links, and the tab follows.
+    @MainActor
+    func testLinkListSettings() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["edit-done"], timeout: 10))
+        let line = app.buttons.matching(identifier: "edit-line")
+            .matching(NSPredicate(format: "label CONTAINS %@", "Performers, Albums, Genres, Roles")).firstMatch
+        XCTAssertTrue(line.waitUntilExists(timeout: 5), "The sheet has no line for the link list")
+        line.tap()
+        func link(_ id: String) -> XCUIElement { app.buttons["edit-link-\(id)"] }
+        XCTAssertTrue(waitUntilStill(link("performers"), timeout: 5), "The settings show no links")
+        for id in ["performers", "albums", "genres", "roles"] {
+            XCTAssertTrue(link(id).isSelected, "\(id) is not checked")
+        }
+        snap(app, "02w-library-edit-links")
+
+        link("albums").tap()
+        let unchecked = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isSelected == false"), object: link("albums"))
+        XCTAssertEqual(XCTWaiter.wait(for: [unchecked], timeout: 5), .completed, "A tap does not uncheck a link")
+
+        // The handle is at the end of the line, outside the button. A lost first drag repeats, as in the row list.
+        func handle(_ id: String) -> XCUICoordinate {
+            let sheet = app.otherElements["edit-sheet"].frame
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            return origin.withOffset(CGVector(dx: sheet.maxX - 40, dy: link(id).frame.midY))
+        }
+        var isMoved = false
+        for _ in 0..<3 where !isMoved {
+            handle("genres").press(
+                forDuration: 0.5, thenDragTo: handle("performers"), withVelocity: .slow, thenHoldForDuration: 1)
+            isMoved = eventually(timeout: 5) { link("genres").frame.minY < link("performers").frame.minY }
+        }
+        XCTAssertTrue(isMoved, "The handle does not move a link")
+        snap(app, "02w-library-edit-links-changed")
+
+        // The sheet covers the lower lines, and the list draws only the lines near the screen.
+        for _ in 0..<4 where !(link("composers").exists && link("composers").isHittable) {
+            app.otherElements["edit-sheet"].swipeUp()
+        }
+        link("composers").tap()
+        XCTAssertTrue(link("composers").waitForSelection(timeout: 5), "A tap does not check a link")
+        app.buttons["edit-done"].tap()
+        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+
+        let first = reveal(app.buttons["library-link-genres"], in: app)
+        XCTAssertTrue(app.buttons["library-link-composers"].waitUntilExists(timeout: 5), "The tab has no new tile")
+        XCTAssertFalse(app.buttons["library-link-albums"].exists, "The tab keeps the unchecked tile")
+        XCTAssertLessThan(
+            first.frame.minX, app.buttons["library-link-performers"].frame.minX, "The tiles keep the old order")
+        snap(app, "02w-library-links-changed")
+    }
+
+    /// At the largest text size a link name breaks over lines and ends before the handle.
+    @MainActor
+    func testLinkListSettingsAtTheLargestText() throws {
+        let app = try launchAndConnect(
+            openComposers: false,
+            arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        let sheet = app.otherElements["edit-sheet"]
+        XCTAssertTrue(waitUntilStill(sheet, timeout: 10), "The edit sheet does not show")
+        // The new link list opens its settings.
+        app.buttons["edit-add"].tap()
+        XCTAssertTrue(app.buttons["edit-kind-composers"].waitUntilExists(timeout: 5))
+        let kind = app.buttons["edit-kind-links"]
+        for _ in 0..<12 where !(kind.exists && kind.isHittable) { sheet.swipeUp() }
+        kind.tap()
+        let first = app.buttons["edit-link-performers"]
+        XCTAssertTrue(waitUntilStill(first, timeout: 5), "The settings show no links")
+        XCTAssertLessThan(first.frame.maxX, sheet.frame.maxX - 40, "The name runs under the handle")
+        snap(app, "02w-library-edit-links-ax5")
+    }
+
     /// A row title opens its page with the row's filter, and reset filters shows the whole page.
     @MainActor
     func testLibraryRowOpensItsPageFiltered() throws {

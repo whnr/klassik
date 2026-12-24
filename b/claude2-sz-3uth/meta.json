@@ -1,7 +1,7 @@
 {
-  "sha": "9333131e67776cc276a37c9fc273a5833f7c8fbb",
+  "sha": "7304feee003572a4acd9489a2ae6eefe190a7259",
   "branch": "claude2-sz-3uth",
   "path": "claude2-sz-3uth",
-  "subject": "Word engine failures in the app",
-  "ts": 1798099556
+  "subject": "Use the one plural way in the card fact test",
+  "ts": 1798100704
 }

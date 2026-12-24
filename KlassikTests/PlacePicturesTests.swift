@@ -4,8 +4,9 @@ import UIKit
 
 @testable import Klassik
 
-@MainActor private final class Counter {
-    var count = 0
+/// Holds the pictures as the controller of the places does, so that the app can drop them.
+@MainActor private final class Holder {
+    var pictures = PlacePictures()
 }
 
 @MainActor
@@ -25,7 +26,8 @@ struct PlacePicturesTests {
 
     @Test func aPlaceKeepsItsPictureUntilTheLookChanges() throws {
         let page = try page()
-        let content = PlacePictures.Content(indexVersion: 1, starredSongs: [], listenerRevision: UUID())
+        let content = PlacePictures.Content(
+            of: .library, page: nil, indexVersion: 1, starredSongs: [], listener: DeviceStore.Data())
         var pictures = PlacePictures()
         #expect(pictures.picture(of: .library, look: look(), content: content) == nil)
         pictures.take(of: page, place: .library, look: look(), content: content)
@@ -43,8 +45,87 @@ struct PlacePicturesTests {
         #expect(pictures.picture(of: .library, look: look(), content: content) == nil)
     }
 
-    @Test func aContentChangeRefusesThePicture() async throws {
-        let page = try page()
+    @Test func aNewRecentSearchKeepsThePictureOfAPageWithoutSearches() async throws {
+        try await withModel { model, _ in
+            let kept = try keepsPicture(of: .library, in: model) { model.recentSearches.commit(text: "Dvořák") }
+            #expect(kept, "Back from Search to Library shows an empty page")
+            for place in Place.allCases {
+                let kept = try keepsPicture(of: place, page: .composer("Antonín Dvořák"), in: model) {
+                    model.recentSearches.commit(text: "Rusalka \(place)")
+                }
+                #expect(kept, "Back to a composer page in \(place) shows an empty page")
+            }
+            #expect(model.recentSearches.entries.first?.text == "Rusalka search", "The searches were not saved")
+        }
+    }
+
+    @Test func aNewRecentSearchRefusesThePictureOfSearch() async throws {
+        try await withModel { model, _ in
+            let kept = try keepsPicture(of: .search, in: model) { model.recentSearches.commit(text: "Dvořák") }
+            #expect(!kept, "Old recent searches show")
+        }
+    }
+
+    @Test func deleteListeningDataDropsAllPictures() async throws {
+        try await withModel { model, _ in
+            let page = try page()
+            let holder = Holder()
+            model.listeningDataDeleted = { holder.pictures.removeAll() }
+            // The content stays as it was at the picture, so only the removal can drop the pictures.
+            let content = model.placeContent(of: .library, page: nil)
+            for place in Place.allCases {
+                holder.pictures.take(of: page, place: place, look: look(), content: content)
+            }
+            try model.deleteListeningData()
+            for place in Place.allCases {
+                #expect(
+                    holder.pictures.picture(of: place, look: look(), content: content) == nil,
+                    "\(place) keeps a picture of deleted data")
+            }
+        }
+    }
+
+    @Test func aChangeOfShownContentRefusesThePicture() async throws {
+        try await withModel { model, listener in
+            let unchanged = try keepsPicture(of: .library, in: model) {}
+            #expect(unchanged)
+            let starred = try keepsPicture(of: .library, in: model) { model.library.setStarred(["a"], true) }
+            #expect(!starred, "An old star shows")
+            let work = try keepsPicture(of: .library, page: .composer("Antonín Dvořák"), in: model) {
+                try change(listener) { $0.favouriteWorks.insert("work") }
+            }
+            #expect(!work, "An old favourite work shows")
+            let rows = try keepsPicture(of: .library, in: model) {
+                try change(listener) { $0.library = LibrarySetup(rows: []) }
+            }
+            #expect(!rows, "Old Library rows show")
+            let recording = Page.recording(work: "work", recording: "a")
+            let noted = try keepsPicture(of: .library, page: recording, in: model) {
+                try change(listener) { $0.notes["a"] = [ListeningNote(movement: 0, at: 1, text: "Oboe")] }
+            }
+            #expect(!noted, "Old listening notes show")
+            let cleared = try keepsPicture(of: .library, in: model) { model.library.clear() }
+            #expect(!cleared, "An old index shows")
+        }
+    }
+
+    /// Takes a picture, makes the change and tells if the picture still shows.
+    private func keepsPicture(
+        of place: Place, page top: Page? = nil, in model: AppModel, after change: () throws -> Void
+    ) throws -> Bool {
+        var pictures = PlacePictures()
+        pictures.take(of: try page(), place: place, look: look(), content: model.placeContent(of: place, page: top))
+        try change()
+        return pictures.picture(of: place, look: look(), content: model.placeContent(of: place, page: top)) != nil
+    }
+
+    private func change(_ listener: ListenerData, _ edit: (inout DeviceStore.Data) -> Void) throws {
+        var data = listener.file.data
+        edit(&data)
+        try listener.file.save(data)
+    }
+
+    private func withModel(_ body: (AppModel, ListenerData) async throws -> Void) async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let store = CredentialStore(defaults: defaults)
@@ -54,33 +135,7 @@ struct PlacePicturesTests {
         }
         let listener = ListenerData(folder: root.appending(path: "listeners"))
         let model = try await launch(root: root, defaults: defaults, store: store, listener: listener)
-        let removals = Counter()
-        model.listeningDataDeleted = { removals.count += 1 }
-
-        /// Takes a picture, makes the change and tells if the picture still shows.
-        func keepsPicture(after change: () throws -> Void) throws -> Bool {
-            var pictures = PlacePictures()
-            pictures.take(of: page, place: .library, look: look(), content: model.placeContent)
-            try change()
-            return pictures.picture(of: .library, look: look(), content: model.placeContent) != nil
-        }
-
-        let unchanged = try keepsPicture(after: {})
-        #expect(unchanged)
-        let starred = try keepsPicture(after: { model.library.setStarred(["a"], true) })
-        #expect(!starred, "An old star shows")
-        let searched = try keepsPicture(after: {
-            var data = listener.file.data
-            data.recentSearches = [RecentSearch(id: UUID(), text: "Dvořák", conditions: [])]
-            try listener.file.save(data)
-        })
-        #expect(!searched, "Old recent searches show")
-        #expect(removals.count == 0)
-        let deleted = try keepsPicture(after: { try model.deleteListeningData() })
-        #expect(!deleted, "Deleted searches show")
-        #expect(removals.count == 1, "The app keeps pictures of deleted data")
-        let cleared = try keepsPicture(after: { model.library.clear() })
-        #expect(!cleared, "An old index shows")
+        try await body(model, listener)
     }
 
     /// Starts the app on a cached library, without a server.

@@ -128,6 +128,78 @@ class SummaryTests(unittest.TestCase):
             with self.subTest(log=log):
                 self.assertEqual(ci.compare(ci.warnings(log), [])["result"], "failure")
 
+    def rerun_result(self, attempts, ran=2, name="walk (playback-overlay, playback)", log=RUNNER_REPORT, **fields):
+        """The gate result for a runner retry in run attempt `ran`. `attempts` holds the jobs of each earlier one."""
+        retry = ci.clean(RUNNER_RETRY).removeprefix("##[warning]")
+        responses = {
+            "check-runs/9/annotations?per_page=100": [
+                {"annotation_level": "warning", "path": ".github", "start_line": 1, "message": retry}
+            ]
+        }
+        for number, jobs in attempts.items():
+            responses[f"actions/runs/42/attempts/{number}/jobs?per_page=100"] = jobs
+        client = Mock()
+        client.pages.side_effect = lambda path, key: responses[path]
+        job = {"name": name, "run_id": 42, "run_attempt": ran, "check_run_url": "https://api.github.com/check-runs/9"}
+        log = f"{RUNNER_RETRY}\n**Manual rerun: run attempt {ran}.** A manual rerun counts as a retry.\n{log}"
+        return ci.compare(ci.job_warnings(client, {**job, **fields}, log), [])["result"]
+
+    def test_rerun_after_attempts_without_a_runner_is_the_first_try(self):
+        waiting = {"name": "walk (playback-overlay, playback)", "conclusion": "cancelled", "steps": [], "runner_id": 0}
+        # GitHub copies a cancelled job that a rerun leaves out, and gives the copy no runner ID.
+        copied = {**waiting, "runner_id": None}
+        # A matrix job has its bare name while the build that it needs did not pass.
+        skipped = {**waiting, "name": "walk", "conclusion": "skipped", "runner_id": None}
+        other = {"name": "lint", "conclusion": "success", "steps": [{"name": "run"}], "runner_id": 7}
+        for attempts, ran, fields in (
+            ({1: [other, waiting]}, 2, {}),
+            ({1: [other, skipped]}, 2, {}),
+            ({1: [skipped], 2: [waiting], 3: [copied]}, 4, {}),
+            # A later attempt copies the finished job. Its log still names the attempt that ran it.
+            ({1: [skipped]}, 2, {"run_attempt": 3}),
+            ({1: [waiting]}, 2, {"log": LAUNCH_RECOVERED}),
+        ):
+            with self.subTest(attempts=attempts, fields=fields):
+                self.assertEqual(self.rerun_result(attempts, ran, **fields), "success")
+
+    def test_rerun_without_proof_that_no_step_ran_still_fails(self):
+        waiting = {"name": "walk (playback-overlay, playback)", "conclusion": "cancelled", "steps": [], "runner_id": 0}
+        ran = {**waiting, "conclusion": "failure", "steps": [{"name": "Set up job"}], "runner_id": 7}
+        for attempts, number, fields in (
+            ({1: [ran]}, 2, {}),
+            ({1: [{**ran, "conclusion": "cancelled"}]}, 2, {}),
+            ({1: [ran], 2: [waiting]}, 3, {}),
+            ({1: [waiting], 2: [ran]}, 3, {}),
+            ({1: [waiting, ran]}, 2, {}),
+            ({1: [{**waiting, "runner_id": 7}]}, 2, {}),
+            ({1: [{**waiting, "conclusion": "failure"}]}, 2, {}),
+            ({1: [{**waiting, "conclusion": None}]}, 2, {}),
+            ({1: [{k: v for k, v in waiting.items() if k != "steps"}]}, 2, {}),
+            ({1: [{k: v for k, v in waiting.items() if k != "runner_id"}]}, 2, {}),
+            ({1: [{**waiting, "name": "walk (browse-pages, browse)"}]}, 2, {}),
+            ({1: []}, 2, {}),
+            ({1: [waiting]}, 2, {"run_id": None}),
+            ({1: [waiting]}, 2, {"log": "**Manual rerun: run attempt 3.**\n" + RUNNER_REPORT}),
+            ({1: [waiting]}, 2, {"log": RUNNER_REPORT + "| Screens/testTwo | 2 | recovered | assertion failed |"}),
+        ):
+            with self.subTest(attempts=attempts, fields=fields):
+                self.assertEqual(self.rerun_result(attempts, number, **fields), "failure")
+
+    def test_unreadable_earlier_attempt_is_a_report_error(self):
+        client = Mock()
+        client.json.return_value = {"head_sha": "abc", "run_attempt": 2}
+        job = {"id": 1, "name": "walk", "run_id": 42, "conclusion": "success", "steps": []}
+
+        def pages(path, key):
+            if "/attempts/" in path:
+                raise RuntimeError("gh: HTTP 502")
+            return [job] if key == "jobs" else []
+
+        client.pages.side_effect = pages
+        client.log.return_value = f"{RUNNER_RETRY}\n**Manual rerun: run attempt 2.**\n{RUNNER_REPORT}"
+        _, report = ci.collect(client, 42)
+        self.assertEqual(report["errors"], ["Cannot read job walk: gh: HTTP 502"])
+
     def test_source_free_uikit_hierarchy_warning_does_not_fail_gate(self):
         for log in (UIKIT_WARNING, "<unknown>:0: warning: " + UIKIT_MESSAGE):
             with self.subTest(log=log):

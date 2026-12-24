@@ -43,6 +43,8 @@ LAUNCH_RECOVERED = re.compile(
     r"no test ran before it, and the retry passed every requested test\.$",
     re.M,
 )
+# scripts/screen_report.py prints the run attempt that ran the job. A copy of the job in a later attempt keeps this log.
+MANUAL_RERUN = re.compile(r"\*\*Manual rerun: run attempt (\d+)\.")
 UIKIT_GRAVITY_HIERARCHY = re.compile(
     r"-\[[^]\n]+\] : Adding '_UIGravityWellEffectAnchorView' as a subview of "
     r"UIHostingController\.view is not supported and may result in a broken view hierarchy\. "
@@ -57,13 +59,38 @@ def clean(line):
     return ANSI.sub("", STAMP.sub("", line)).strip()
 
 
-def runner_retry_notices(log):
+def ran_no_step(job):
+    """True only when the record of GitHub proves it. A missing field proves nothing."""
+    return (
+        job.get("conclusion") in ("cancelled", "skipped")
+        and job.get("steps") == []
+        and "runner_id" in job
+        and not job["runner_id"]
+    )
+
+
+def first_try(client, job, log):
+    """True if the job ran in a rerun, and no earlier attempt of it got a runner or ran a step."""
+    ran = set(MANUAL_RERUN.findall(log))
+    if not RUNNER_RETRY.search(log) or len(ran) != 1 or not job.get("run_id"):
+        return False
+    # GitHub lists a matrix job under its bare name while the jobs that it needs did not pass.
+    names = (job["name"], job["name"].split(" (")[0])
+    for attempt in range(1, int(ran.pop())):
+        jobs = client.pages(f"actions/runs/{job['run_id']}/attempts/{attempt}/jobs?per_page=100", "jobs")
+        earlier = [other for other in jobs if other["name"] in names]
+        if not earlier or not all(ran_no_step(other) for other in earlier):
+            return False
+    return True
+
+
+def runner_retry_notices(log, first=False):
     text = "\n".join(clean(line).replace("::notice::", "##[notice]") for line in log.splitlines())
     attempts = retry_details(text, required=False)
     # A retry announcement precedes classification. Only confirmed runner errors earn this exception.
     if any(r["kind"] != "runner_error" or r["outcome"] != "recovered" for r in attempts):
         return set()
-    if "**Manual rerun:" in text:
+    if "**Manual rerun:" in text and not first:
         return set()
     recovered = LAUNCH_RECOVERED.findall(text) + (RUNNER_RECOVERED.findall(text) if attempts else [])
     return {f"Simulator or runner failure in {bundle}. Running these tests once more:" for bundle in recovered}
@@ -78,9 +105,9 @@ def ignored_warning(file, message, retry_notices):
     )
 
 
-def warnings(log):
+def warnings(log, first=False):
     found = set()
-    retry_notices = runner_retry_notices(log)
+    retry_notices = runner_retry_notices(log, first)
     for raw in log.splitlines():
         line = clean(raw)
         annotation = line.startswith(("##[warning]", "::warning"))
@@ -137,8 +164,9 @@ def compare(current, previous):
 
 
 def job_warnings(client, job, log):
-    found = warnings(log)
-    retry_notices = runner_retry_notices(log)
+    first = first_try(client, job, log)
+    found = warnings(log, first)
+    retry_notices = runner_retry_notices(log, first)
     if job.get("check_run_url"):
         check = job["check_run_url"].rsplit("/", 1)[1]
         annotations = client.pages(f"check-runs/{check}/annotations?per_page=100", None)

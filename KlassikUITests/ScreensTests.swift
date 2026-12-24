@@ -2564,6 +2564,35 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(app.staticTexts["Wikidata has no facts for this composer. Klassik shows your tags."].exists)
     }
 
+    /// Without a network, Choose Person holds the current match only and says what the search needs.
+    @MainActor
+    func testChoosePersonWithoutNetwork() throws {
+        let app = try launchAndConnect()
+        composer(app, "Ludwig van Beethoven").tap()
+        XCTAssertTrue(app.buttons["page-menu"].waitUntilExists(timeout: 10))
+        app.buttons["page-menu"].tap()
+        app.buttons["Choose Another Person"].tap()
+        XCTAssertTrue(app.buttons["person-match-Q12368917"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.buttons["person-match-Q255"].isSelected)
+        let hint = app.staticTexts["Looking up more people needs the internet."]
+        XCTAssertFalse(hint.exists)
+
+        app.terminate()
+        app.launchArguments = ["-noNetwork"]
+        app.launch()
+        reveal(app.buttons["library-composers"], in: app).tap()
+        XCTAssertTrue(composer(app, "Ludwig van Beethoven").waitUntilExists(timeout: 10))
+        composer(app, "Ludwig van Beethoven").tap()
+        XCTAssertTrue(app.buttons["page-menu"].waitUntilExists(timeout: 10))
+        app.buttons["page-menu"].tap()
+        app.buttons["Choose Another Person"].tap()
+        XCTAssertTrue(hint.waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.buttons["person-match-Q255"].isSelected)
+        XCTAssertFalse(app.buttons["person-match-Q12368917"].exists)
+        XCTAssertTrue(app.buttons["person-match-none"].exists)
+        snap(app, "03p-composer-person-no-network")
+    }
+
     /// A performer can replace a wrong match and clear it without closing the chooser.
     @MainActor
     func testPerformerPersonChoice() throws {

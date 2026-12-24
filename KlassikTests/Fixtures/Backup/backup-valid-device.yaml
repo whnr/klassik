@@ -33,6 +33,18 @@ recentSearches:
   - anyOf:
     - kind: composer
       name: Ludwig van Beethoven
+decisions:
+  composers:
+  - name: Strauss
+    wikidata: Q13894
+  performers:
+  - name: Maria Example
+    wikidata: none
+  works:
+  - key: "work:Frédéric Chopin|Lento con gran espressione"
+    musicBrainz: "71085559-a222-4061-96f6-438bd7cef3b0"
+  - key: "work:Johannes Brahms|Symphony No. 1"
+    musicBrainz: none
 settings:
   accentFamily: Green
   classicalFilter:

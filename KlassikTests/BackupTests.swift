@@ -116,6 +116,11 @@ struct BackupTests {
             ("setting-type", .invalid("settings.player.scrobbles", .form)),
             ("nested-setting-type", .invalid("settings.player.scrobbles", .form)),
             ("library-without-version", .invalid("library.version", .missing)),
+            ("notes-with-decisions", .invalid("decisions", .notInNotesFile)),
+            ("decision-wikidata", .invalid("decisions.composers.0.wikidata", .form)),
+            ("decision-blank-name", .invalid("decisions.composers.0.name", .blank)),
+            ("decision-without-match", .invalid("decisions.performers.0.wikidata", .missing)),
+            ("decision-work-id", .invalid("decisions.works.0.musicBrainz", .notUUID)),
             ("version-3", .unknownVersion(3)),
             ("other-format", .notKlassik),
         ]

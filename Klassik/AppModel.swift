@@ -33,7 +33,15 @@ final class AppModel {
     let albumArt = ImageStore.albumArt
     let albumCovers: AlbumCovers
     let playback: PlaybackSession
-    @ObservationIgnored private var dataModes: DataModeMonitor?
+    /// Every rule about online, offline and server trouble reads it.
+    let connection: ServerConnection
+    /// Stay Offline: Klassik does not try the server until the listener turns it off, also after a restart.
+    var staysOffline: Bool {
+        get { connection.staysOffline }
+        set { connection.staysOffline = newValue }
+    }
+    /// What of the library plays without the server. It follows the index and the complete tracks on the device.
+    private(set) var onThisIPhone = OnThisIPhone.nothing
     /// The timeline and the mini player show while an item is in playback; the page insets follow them.
     var showsTimeline: Bool { playback.item != nil }
     /// The work of the audible track, also inside an album of several composers.
@@ -48,7 +56,6 @@ final class AppModel {
     /// The Library rows share the device file too.
     private(set) var libraryRows: LibraryRows
     let chronology = ChronologyPlace()
-    @ObservationIgnored private var reconnect: ConnectionMonitor?
     @ObservationIgnored private var reconnectSync: Task<Void, Never>?
     private let store: CredentialStore
     private let defaults: UserDefaults
@@ -59,41 +66,48 @@ final class AppModel {
         try await BackgroundDownloads.shared.load(song.id, from: client.streamURL(songID: song.id))
     }
 
-    var client: SubsonicClient? { credentials.map { SubsonicClient(credentials: $0) } }
+    private static func makeTrackStore() -> TrackStore {
+        #if DEBUG
+            if SlowMusic.isOn {
+                return TrackStore(
+                    transport: SlowMusic.transport, background: backgroundLoad,
+                    backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
+            }
+        #endif
+        return TrackStore(
+            background: backgroundLoad,
+            backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
+    }
+
+    var client: SubsonicClient? { credentials.map { SubsonicClient(credentials: $0, connection: connection) } }
+    /// The client for work that starts only while the listener lets Klassik reach the server.
+    private var allowedClient: SubsonicClient? { connection.allowsRequests ? client : nil }
 
     init(
         store: CredentialStore = CredentialStore(), library: Library = Library(),
-        listener: ListenerData = ListenerData(), defaults: UserDefaults = .standard
+        listener: ListenerData = ListenerData(), defaults: UserDefaults = .standard,
+        trackStore: TrackStore? = nil
     ) {
         self.store = store
         self.defaults = defaults
         self.listener = listener
         self.library = library
+        let resetsServer = ProcessInfo.processInfo.arguments.contains("-resetServer")
+        if resetsServer { defaults.removeObject(forKey: ServerConnection.staysOfflineKey) }
+        let connection = ServerConnection(defaults: defaults)
+        self.connection = connection
         recordingOrder = RecordingOrder(library: library)
         notes = ListeningNotes(store: nil)
         recentSearches = RecentSearches(store: nil)
         libraryRows = LibraryRows(file: ListenerFile(store: nil), defaults: defaults)
-        #if DEBUG
-            tracks =
-                SlowMusic.isOn
-                ? TrackStore(
-                    transport: SlowMusic.transport, background: Self.backgroundLoad,
-                    backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
-                : TrackStore(
-                    background: Self.backgroundLoad,
-                    backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
-        #else
-            tracks = TrackStore(
-                background: Self.backgroundLoad,
-                backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
-        #endif
+        tracks = trackStore ?? Self.makeTrackStore()
         albumCovers = AlbumCovers(store: ImageStore.albumArt)
-        playback = PlaybackSession(engine: GaplessEngine.forApp(tracks: tracks), store: tracks)
+        playback = PlaybackSession(
+            engine: GaplessEngine.forApp(tracks: tracks), store: tracks, connection: connection)
         enrichment = Enrichment.forLaunch()
         people = PersonFactsStore.forLaunch()
-        let connection = ConnectionMonitor()
         sweep = PersonSweep(
-            store: people, isConnectionGood: { connection.isGood },
+            store: people, isConnectionGood: { connection.suitsLongRuns },
             pictures: { portrait, old in
                 await PortraitLoader.keep(
                     portrait, replacing: old, screen: PortraitLoader.deviceScreen, store: .pictures)
@@ -102,6 +116,7 @@ final class AppModel {
                 await ImageStore.pictures.loaded()
                 return PortraitLoader.isKept(portrait)
             })
+        albumCovers.networkAllowed = connection.allowsRequests
         // UI tests start from the connect screen.
         if ProcessInfo.processInfo.arguments.contains("-resetServer") {
             store.clear()
@@ -119,35 +134,56 @@ final class AppModel {
         credentials = store.load()
         serverInfo = savedServerInfo()
         updateServer()
-        dataModes = DataModeMonitor { [weak self] mode, pathChanged in
-            guard let self else { return }
-            if pathChanged { self.tracks.networkPathChanged() }
-            self.playback.dataMode = mode
-        }
+        followOnThisIPhone()
         tracks.loaded = { [weak self] song, file, playing in
             guard let self else { return }
             albumCovers.inspect(song, file: file)
             // Playback fetches its cover in Low Data Mode too (ADR 0059).
             if playing { albumCovers.request(song, playback: true) }
         }
-        library.classicalChanged = { [weak self] in self?.planCovers() }
+        library.classicalChanged = { [weak self] in
+            self?.moveNotes()
+            self?.moveDownloads()
+            self?.planCovers()
+        }
         let covers = albumCovers
         playback.coverImage = { song in await covers.playbackImage(for: song) }
         playback.coverKey = { song in covers.candidates(for: song).first }
         followPlayingCover()
-        reconnect = ConnectionMonitor { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.keepAlbumArt()
-                Self.start(self.sweep, over: self.library.index)
-                self.synchronizeAfterReconnect()
-                await self.checkForChanges()
-            }
-        }
+        connection.onAnswer = { [weak self] in self?.resumeDownloads() }
+        connection.onChoice = { [weak self] in self?.offlineChoiceChanged() }
+        connection.onPath = { [weak self] in self?.networkPathChanged() }
+        connection.follow()
         // No build reads the URL cache folder of the pictures, so its space goes back to the device.
         Task.detached(priority: .utility) {
             try? FileManager.default.removeItem(at: .cachesDirectory.appending(path: "Portraits"))
         }
+    }
+
+    /// The track store starts nothing while the data mode is offline.
+    private func resumeDownloads() {
+        if let client { tracks.resumeDownloads(client: client) }
+    }
+
+    private func offlineChoiceChanged() {
+        pullSync.reset()
+        albumCovers.networkAllowed = connection.allowsRequests
+        guard connection.allowsRequests else {
+            reconnectSync?.cancel()
+            return
+        }
+        synchronizeAfterReconnect()
+        Task { await start() }
+    }
+
+    private func networkPathChanged() {
+        tracks.networkPathChanged()
+        guard connection.dataMode != .offline else { return }
+        resumeDownloads()
+        keepAlbumArt()
+        sweepPeople()
+        synchronizeAfterReconnect()
+        Task { await checkForChanges() }
     }
 
     /// The system players show the kept cover of what plays. A cover that arrives or changes for that song
@@ -165,6 +201,16 @@ final class AppModel {
                 self.followPlayingCover()
             }
         }
+    }
+
+    /// The value is built once for each change of the index or of the complete tracks, not once for each row.
+    private func followOnThisIPhone() {
+        onThisIPhone = withObservationTracking {
+            OnThisIPhone(index: library.index, tracks: tracks.offline)
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.followOnThisIPhone() }
+        }
+        library.update(onThisIPhone: onThisIPhone)
     }
 
     /// How long a pull to refresh in Diagnostics waits for the server. The calls go on after it.
@@ -275,16 +321,22 @@ final class AppModel {
     /// Why changes of the listener wait on this iPhone, or why music stopped loading: favourites, scrobbles, the
     /// play queue and playback together.
     var serverTrouble: ServerTrouble? {
-        ServerTrouble.worst([recordingOrder.serverTrouble, playback.listeningTrouble, playback.playbackTrouble])
+        ServerTrouble.worst([recordingOrder.serverTrouble, playback.listeningTrouble, connection.playbackTrouble])
     }
+
+    /// Offline or not, and why (ADR 0061).
+    var offline: OfflineState { connection.offline }
 
     func start() async {
         guard let credentials, let client else { return }
         tracks.resumeDownloads(client: client)
         await library.load(for: credentials)
+        guard connection.allowsRequests else { return }
         sweepPeople()
         // The UI walk requires a fresh player on each reset launch.
-        if !ProcessInfo.processInfo.arguments.contains("-resetServer") { await playback.restoreQueue() }
+        if !ProcessInfo.processInfo.arguments.contains("-resetServer") {
+            await playback.restoreQueue { library.album($0) }
+        }
         await check()
         await library.syncIfChanged(with: client)
         placeUnplacedNotes()
@@ -308,6 +360,7 @@ final class AppModel {
 
     /// Starts the background pass over the persons of the library. Nothing runs while it runs already.
     func sweepPeople() {
+        guard connection.allowsRequests else { return }
         Self.start(sweep, over: library.index)
     }
 
@@ -321,7 +374,7 @@ final class AppModel {
     /// The pass that the system starts while Klassik is in the background. It ends when the pass ends or the
     /// system takes the time away.
     func sweepPeopleInBackground() async {
-        if library.index.composers.isEmpty, let credentials { await library.load(for: credentials) }
+        if library.index.albums.isEmpty, let credentials { await library.load(for: credentials) }
         sweepPeople()
         await sweep.finish()
     }
@@ -329,7 +382,7 @@ final class AppModel {
     /// Starts the pass that keeps the cover of every classical album disc on the device (ADR 0059). A full sync
     /// fetches every cover again and keeps each old one until its replacement is stored.
     func keepAlbumArt(full: Bool = false) {
-        guard credentials != nil else { return }
+        guard allowedClient != nil else { return }
         albumCovers.keepAll(full: full)
     }
 
@@ -341,7 +394,7 @@ final class AppModel {
     /// Foreground and reconnect: asks the server whether the library changed, and syncs only if it did.
     /// It runs quietly: a failed check leaves the server status to say so.
     func checkForChanges() async {
-        guard let client else { return }
+        guard let client = allowedClient else { return }
         let before = library.syncedAt
         await Self.checkForChanges(library: library, client: client)
         if library.syncedAt != before { keepAlbumArt() }
@@ -353,7 +406,7 @@ final class AppModel {
 
     /// Pull to refresh: the full sync of ADR 0059 reads the library again and refreshes every cover.
     func fullSync() async {
-        guard let client else { return }
+        guard let client = allowedClient else { return }
         await library.sync(with: client)
         keepAlbumArt(full: true)
         sweepRestart = Task {
@@ -363,42 +416,44 @@ final class AppModel {
         }
     }
 
-    /// The pull on the Library tab: the full sync, with the line that names its steps and then the passes that go on
-    /// in the background.
+    /// The pull names the foreground steps, then briefly describes any background work.
     func pullToRefresh() async {
-        await pullSync.pull(library: library, sync: { await self.fullSync() }, passes: { self.backgroundPasses() })
+        if offline.isOffline {
+            pullSync.reset()
+            guard let client else { return }
+            do {
+                try await client.probe()
+                serverReached = true
+                lastCheck = .now
+                // The line goes with this answer, so what waited for it goes to the server now. The answer itself
+                // resumes the downloads.
+                if connection.allowsRequests { synchronizeAfterReconnect() }
+            } catch {
+                serverReached = false
+                record(error)
+            }
+            return
+        }
+        await pullSync.pull(
+            library: library, sync: { await self.fullSync() }, background: { await self.backgroundSync() },
+            offline: { self.offline.isOffline })
     }
 
-    /// The passes in the order the line names them. The lookup of works starts here; the other two started in
-    /// `fullSync`.
-    private func backgroundPasses() -> [PullSync.Source] {
+    private func backgroundSync() async -> Bool {
         let index = library.index
         let enrichment = enrichment
-        let works = Task { await enrichment.enrich(index) }
-        return [
-            .init(
-                kind: .covers, isRunning: { self.albumCovers.isFetching }, finish: { await self.albumCovers.idle() }),
-            .init(
-                kind: .people, isRunning: { self.sweepRestart != nil || self.sweep.isRunning },
-                finish: {
-                    await self.sweepRestart?.value
-                    await self.sweep.finish()
-                }),
-            .init(
-                kind: .works, isRunning: { enrichment.isBusy },
-                finish: {
-                    await works.value
-                    await enrichment.idle()
-                }),
-        ]
+        Task { await enrichment.enrich(index) }
+        // Let the work lookup start before checking whether background work remains.
+        await Task.yield()
+        return albumCovers.isFetching || sweepRestart != nil || sweep.isRunning || enrichment.isBusy
     }
 
     func check() async {
-        guard let credentials, !isChecking else { return }
+        guard let client = allowedClient, !isChecking else { return }
         isChecking = true
         defer { isChecking = false }
         do {
-            serverInfo = try await SubsonicClient(credentials: credentials).ping()
+            serverInfo = try await client.ping()
             serverReached = true
             lastCheck = .now
         } catch {
@@ -422,6 +477,7 @@ final class AppModel {
 
     /// The one word of the connection, for Settings and the Server Connection page. Empty before the first check.
     var connectionState: String {
+        if staysOffline { return L("Offline") }
         guard let serverReached else { return isChecking ? L("Checking…") : "" }
         return serverReached ? L("Connected") : L("Not reachable")
     }
@@ -500,9 +556,21 @@ final class AppModel {
         if fallback != Localization.shared.fallbackSetting { Localization.shared.select(fallback: fallback) }
     }
 
+    /// Runs on every new index, before a page can show or save a note on it.
+    private func moveNotes() {
+        var changed = listener.file.data
+        changed.moveNotes(in: library.index)
+        try? listener.file.save(changed)
+    }
+
+    /// Runs on every new index, so that a page shows the download of a recording under its ID.
+    private func moveDownloads() {
+        tracks.moveDownloads(in: library.index)
+    }
+
     /// Notes of a file whose recording a sync brought to this server leave the unplaced list.
     private func placeUnplacedNotes() {
-        guard !listener.file.data.unplaced.isEmpty, !library.index.composers.isEmpty else { return }
+        guard !listener.file.data.unplaced.isEmpty, !library.index.albums.isEmpty else { return }
         var changed = listener.file.data
         Backup.placeUnplaced(in: &changed, recordings: library.index.backupCandidates)
         try? listener.file.save(changed)

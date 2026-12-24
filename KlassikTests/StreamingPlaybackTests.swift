@@ -39,11 +39,11 @@ struct StreamingPlaybackTests {
     /// `url` turns on range requests, which the MP3 decoder needs for its look at the end of the file.
     func transfer(
         _ name: String, length: Int, url: URL? = nil, validator: String? = nil, capacity: Int64? = nil,
-        budget: AudioStorageBudget? = nil
+        budget: AudioStorageBudget? = nil, rangeLoader: TrackTransfer.RangeLoader? = nil
     ) -> TrackTransfer {
         let transfer = TrackTransfer(
             songID: name, partial: root.appending(path: "\(name).partial"), target: root.appending(path: name),
-            url: url, capacity: capacity, budget: budget)
+            url: url, capacity: capacity, budget: budget, rangeLoader: rangeLoader)
         transfer.begin(length: Int64(length), validator: validator)
         return transfer
     }
@@ -206,18 +206,22 @@ struct StreamingPlaybackTests {
 
     /// The early-start gate of ADR 0060 on the production decoder: a resource above 100 MB gives its first PCM from
     /// its first half megabyte, within 500 ms. The MP3 decoder also reads the last 128 bytes, through a range.
+    /// Memory serves that range: the limit is for the decoder, and a busy fixture server can answer seconds late.
     /// The first run also loads the system codec, so the gate takes the faster of two runs and reports both.
     @Test(arguments: ["mp3", "flac"])
     func firstSoundComesBeforeTheFileIsComplete(suffix: String) async throws {
         let (client, songs) = try await Self.album("Early Playback", named: "Early Playback \(suffix.uppercased())")
         let song = try #require(songs.first)
-        let (data, validator) = try await Self.resource(of: song, from: client)
+        let data = try await Self.bytes(of: song, from: client)
         #expect(data.count >= 100_000_000)
+        let server = TrackTransferTests.RangeServer(data: data)
         let head = 512 * 1024
         var times: [Duration] = []
         for run in 0..<2 {
             let url = client.streamURL(songID: song.id)
-            let transfer = self.transfer("early\(run).\(suffix)", length: data.count, url: url, validator: validator)
+            let transfer = self.transfer(
+                "early\(run).\(suffix)", length: data.count, url: url, validator: server.validator,
+                rangeLoader: server.loader)
             transfer.append(data.prefix(head))
             let flag = CancelFlag()
             // A decoder that wants the whole file would wait; the flag ends that wait as a failure.
@@ -445,7 +449,7 @@ struct StreamingPlaybackTests {
         for _ in 0..<200 where !player.isPaused { try await Task.sleep(for: .milliseconds(50)) }
         #expect(player.isPaused)
         #expect(player.error == nil)
-        #expect(player.playbackTrouble == .unreachable)
+        #expect(player.connection.playbackTrouble == .unreachable)
     }
 
     /// A server that stops sending shows no slow-connection line: the line is for a slow transfer only.

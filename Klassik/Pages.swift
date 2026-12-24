@@ -8,6 +8,8 @@ enum Page: Hashable {
     case performers(ListPageStart = .init())
     case favourites(ListPageStart = .init())
     case genres
+    /// The roles of the library under the conditions that the page opens with.
+    case roles(ListPageStart = .init())
     /// Search for one term, pushed by a genre line.
     case results(ResultsStart)
     case composer(String)
@@ -30,10 +32,21 @@ enum Page: Hashable {
     case swipeActions
     case diagnostics
     case licences
+    /// The full text of one bundled licence, by its file.
+    case licence(String)
 
     @MainActor init?(albumPart part: WorkIndex.Album.Part, in library: Library) {
         guard library.index.work(part.workID) != nil else { return nil }
         self = .recording(work: part.workID, recording: part.recordingID)
+    }
+
+    /// The person that a composer or performer page shows.
+    var person: Person? {
+        switch self {
+        case .composer(let name): .composer(name)
+        case .performer(let name): .performer(name)
+        default: nil
+        }
     }
 }
 
@@ -51,16 +64,18 @@ extension Library {
         if let work = index.work(workID), let recording = work.recordings.first(where: { $0.id == recordingID }) {
             return (work, recording)
         }
-        let prefix = "album|"
-        guard recordingID.hasPrefix(prefix) else { return nil }
-        return album(String(recordingID.dropFirst(prefix.count))).map { ($0.work, $0.recording) }
+        return WorkKind.wholeAlbum.value(in: recordingID).flatMap { album($0) }.map { ($0.work, $0.recording) }
     }
 }
 
 extension Page {
     init(playing item: QueueItem) {
-        if let key = item.recording.albumKey {
-            self = .album(key)
+        let songs = item.recording.songs
+        // A track without a composer has an album page only, also when the item holds part of the album.
+        if let first = songs.first,
+            item.recording.isAlbum || songs.contains(where: { $0.composerName == Song.unknownComposer })
+        {
+            self = .album(first.albumKey)
         } else {
             self = .recording(work: item.work.id, recording: item.recording.id)
         }
@@ -75,6 +90,7 @@ extension Page {
         case .performers: return L("Performers")
         case .favourites: return L("Favourites")
         case .genres: return L("Genres")
+        case .roles: return L("Roles")
         case .results(let start): return start.term.name
         case .composer(let name): return name
         case .work(let id): return index.work(id)?.title ?? L("Work")
@@ -96,6 +112,7 @@ extension Page {
         case .swipeActions: return L("Swipe Actions")
         case .diagnostics: return L("Diagnostics")
         case .licences: return L("Licences")
+        case .licence(let file): return BundledLicence.named(file)?.name ?? L("Licence")
         }
     }
 }
@@ -215,17 +232,21 @@ struct DisclosureRow<Label: View>: View {
     }
 }
 
-/// The label wraps in its own column and the value keeps the trailing column, at the first text baseline. The value
+/// The label wraps in its own column and the value keeps the trailing column. The value
 /// wraps under the label only when it does not fit beside a label of `Layout.listCompactNameShare` of the width.
 struct TrailingValue: LabeledContentStyle {
+    var alignment: VerticalAlignment = .firstTextBaseline
+
     func makeBody(configuration: Configuration) -> some View {
-        Columns {
+        Columns(alignment: alignment) {
             configuration.label
             configuration.content.foregroundStyle(.secondary)
         }
     }
 
     private struct Columns: SwiftUI.Layout {
+        let alignment: VerticalAlignment
+
         func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
             frames(width: proposal.width, subviews: subviews).size
         }
@@ -238,7 +259,7 @@ struct TrailingValue: LabeledContentStyle {
             }
         }
 
-        /// The frames of the label and the value, at the first text baseline when they share a line.
+        /// Compact people lines centre their count beside the name, as the disclosure caret does.
         private func frames(width: CGFloat?, subviews: Subviews) -> (size: CGSize, frames: [CGRect]) {
             guard let name = subviews.first else { return (.zero, []) }
             guard subviews.count > 1 else {
@@ -252,12 +273,12 @@ struct TrailingValue: LabeledContentStyle {
             if counted.width + gap <= total * (1 - Layout.listCompactNameShare) {
                 let room = ProposedViewSize(width: total - counted.width - gap, height: nil)
                 let named = name.sizeThatFits(room)
-                let nameBaseline = name.dimensions(in: room)[.firstTextBaseline]
-                let countBaseline = count.dimensions(in: .unspecified)[.firstTextBaseline]
-                let baseline = max(nameBaseline, countBaseline)
-                let nameFrame = CGRect(origin: CGPoint(x: 0, y: baseline - nameBaseline), size: named)
+                let nameGuide = name.dimensions(in: room)[alignment]
+                let countGuide = count.dimensions(in: .unspecified)[alignment]
+                let guide = max(nameGuide, countGuide)
+                let nameFrame = CGRect(origin: CGPoint(x: 0, y: guide - nameGuide), size: named)
                 let countFrame = CGRect(
-                    origin: CGPoint(x: total - counted.width, y: baseline - countBaseline), size: counted)
+                    origin: CGPoint(x: total - counted.width, y: guide - countGuide), size: counted)
                 return (CGSize(width: total, height: max(nameFrame.maxY, countFrame.maxY)), [nameFrame, countFrame])
             }
             let named = name.sizeThatFits(ProposedViewSize(width: total, height: nil))
@@ -275,13 +296,9 @@ struct TrailingValue: LabeledContentStyle {
 extension AppModel {
     /// Only local decoding can delay a push. The first image pass must never block browsing on a network request.
     func preparePortrait(for page: Page) async {
-        let portrait: PersonPortrait?
-        switch page {
-        case .composer(let name): portrait = people.facts(ofComposer: name)?.portrait
-        case .performer(let name): portrait = people.facts(ofPerformer: name)?.portrait
-        default: return
-        }
-        guard let portrait, PortraitLoader.ready(portrait) == nil else { return }
+        guard let person = page.person, let portrait = people.facts(of: person)?.portrait,
+            PortraitLoader.ready(portrait) == nil
+        else { return }
         let local = PortraitLoader.stored({ _ in throw URLError(.notConnectedToInternet) }, in: { .pictures })
         _ = await PortraitLoader.load(portrait, screen: PortraitLoader.deviceScreen, fetch: local, opening: true)
     }
@@ -310,6 +327,8 @@ struct PageView: View {
             ListPageView(kind: .favourites, start: start)
         case .genres:
             ListPageView(kind: .genres)
+        case .roles(let start):
+            ListPageView(kind: .roles, start: start)
         case .results(let start):
             ResultsPageView(start: start)
         case .composer(let name):
@@ -358,6 +377,12 @@ struct PageView: View {
             DiagnosticsView()
         case .licences:
             LicencesView()
+        case .licence(let file):
+            if let licence = BundledLicence.named(file) {
+                LicenceTextView(licence: licence)
+            } else {
+                Gone()
+            }
         }
     }
 }

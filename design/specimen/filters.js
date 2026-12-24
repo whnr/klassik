@@ -14,6 +14,16 @@ window.Filters = (() => {
     role: "Roles",
   };
   const ONE = { genre: "Genre", composer: "Composer", conductor: "Conductor", performer: "Performer", role: "Role" };
+  // ADR 0061: On this iPhone is one term with no kind word and no picker list. A button after the scopes adds it.
+  const IPHONE = "iphone:On this iPhone";
+  // Favourites and Never heard ask about the line itself (a composer, an album), not about one of its recordings.
+  // They join On this iPhone after the scopes where each line is one item of one kind: a list page and a Library row.
+  // A page passes them in `switches` and tests them with itemHit.
+  const FAV = "fav:Favourites";
+  const UNHEARD = "unheard:Never heard";
+  const ITEM_SWITCHES = [FAV, UNHEARD];
+  // The switch terms inside a sentence or a subtitle.
+  const SAY = { [FAV]: "favourites", [UNHEARD]: "never heard" };
   // ---------- Matching: diacritics fold away; "Op. 67" meets "op67", "K. 626" meets "KV 626". ----------
   const fold = (s) =>
     (s || "")
@@ -85,6 +95,7 @@ window.Filters = (() => {
           );
         }
       if (r.composer) terms.add("composer:" + r.composer);
+      if (K.onIPhone(r)) terms.add(IPHONE);
       r.performers
         .filter((p) => p.role === "artist")
         .forEach((p) => {
@@ -129,10 +140,27 @@ window.Filters = (() => {
         )
       );
     });
+  // A line of a page passes when its own favourite and heard state meet the switch terms, and one of its recordings
+  // meets the other terms: recHit(conds) tests those. A condition holds when any one of its terms holds.
+  function itemHit(item, list, recHit) {
+    const rest = [];
+    for (const c of list) {
+      const own = c.filter((t) => ITEM_SWITCHES.includes(t));
+      if (own.some((t) => (t === FAV ? item.fav : !item.heard))) continue;
+      const terms = c.filter((t) => !ITEM_SWITCHES.includes(t));
+      if (!terms.length) return false;
+      rest.push(terms);
+    }
+    return recHit(rest);
+  }
+  const word = (t) => SAY[t] ?? label(t);
   // The conditions read as they work: terms of one condition joined with "or", conditions with "and".
-  const line = (list) => list.map((c) => c.map((t) => `${ONE[kindOf(t)]} ${label(t)}`).join(" or ")).join(" and ");
+  const line = (list) =>
+    list
+      .map((c) => c.map((t) => (ONE[kindOf(t)] ? `${ONE[kindOf(t)]} ${label(t)}` : word(t))).join(" or "))
+      .join(" and ");
   // The same without the kind words, for a subtitle.
-  const short = (list) => list.map((c) => c.map(label).join(" or ")).join(" and ");
+  const short = (list) => list.map((c) => c.map(word).join(" or ")).join(" and ");
 
   function make({
     conds = [],
@@ -142,6 +170,7 @@ window.Filters = (() => {
     onChange = () => {},
     text = (value) => value,
     formatNumber = (value) => String(value),
+    switches = [IPHONE],
   }) {
     const { recs, allTerms } = index();
     const fx = { conds, marked: null, kind, narrowQ: "", clearNarrow: () => {}, condsBox: null, redraw: () => {} };
@@ -164,10 +193,10 @@ window.Filters = (() => {
         "span",
         {
           class: "tchip t-subheadline",
-          "aria-label": `${label(t)}, ${text("remove")}`,
+          "aria-label": `${text(label(t))}, ${text("remove")}`,
           ...press(() => removeTerm(ci, t)),
         },
-        el("span", { class: "in" }, label(t), el("span", { class: "x", "aria-hidden": "true" }, "×")),
+        el("span", { class: "in" }, text(label(t)), el("span", { class: "x", "aria-hidden": "true" }, "×")),
       );
     }
     function removeTerm(ci, t) {
@@ -218,7 +247,8 @@ window.Filters = (() => {
         .filter(({ t, at }) => {
           if (at >= 0 || into == null) return true;
           const f = scope();
-          const others = fx.conds.filter((_, i) => i !== into);
+          // The recording index holds no item switch, so a condition with one does not narrow this test.
+          const others = fx.conds.filter((c, i) => i !== into && !c.some((x) => ITEM_SWITCHES.includes(x)));
           return recs.some((x) => (!f || f.has(x.r)) && passes(x, others) && x.terms.has(t));
         })
         .map(({ t, at }) => ({
@@ -296,7 +326,30 @@ window.Filters = (() => {
           text(KINDS[k]),
         ),
       );
-      seg.append(...buttons);
+      // The switches close the strip. A switch adds its term as a chip, which joins the marked condition
+      // with "or", else starts one with "and". While the term is in use the button shows a check; a tap removes it.
+      const at = (t) => fx.conds.findIndex((c) => c.includes(t));
+      const toggles = switches.map((t) =>
+        el(
+          "button",
+          {
+            class: "toggle-term t-footnote",
+            "aria-pressed": String(at(t) >= 0),
+            onclick: () => {
+              if (at(t) >= 0) return removeTerm(at(t), t);
+              if (fx.marked != null) fx.conds[fx.marked].push(t);
+              else fx.conds.push([t]);
+              onChange();
+            },
+          },
+          el("span", { class: "check-mark", "aria-hidden": "true", html: ICON.check }),
+          text(label(t)),
+        ),
+      );
+      fx.switches = () => {
+        for (const [i, b] of toggles.entries()) b.setAttribute("aria-pressed", String(at(switches[i]) >= 0));
+      };
+      seg.append(...buttons, el("span", { class: "seg-rule", "aria-hidden": "true" }), ...toggles);
       const strip = el("div", { class: "scope-strip" }, seg);
       const edge = () => strip.classList.toggle("at-end", seg.scrollLeft + seg.clientWidth >= seg.scrollWidth - 1);
       seg.addEventListener("scroll", edge, { passive: true });
@@ -353,6 +406,7 @@ window.Filters = (() => {
       const next = condParagraph();
       fx.condsBox.replaceWith(next);
       fx.condsBox = next;
+      fx.switches?.();
       fx.redraw();
     };
     return fx;
@@ -361,6 +415,12 @@ window.Filters = (() => {
   return {
     KINDS,
     ONE,
+    IPHONE,
+    FAV,
+    UNHEARD,
+    ITEM_SWITCHES,
+    SAY,
+    itemHit,
     fold,
     words,
     queryTokens,

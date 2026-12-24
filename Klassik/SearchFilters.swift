@@ -3,7 +3,7 @@ import Foundation
 extension Search {
     /// The kinds of search terms that the filter sheet lists, one kind at a time.
     enum Scope: Int, CaseIterable, Identifiable, Sendable {
-        case genres, composers, conductors, performers
+        case genres, composers, conductors, performers, roles
 
         var id: Int { rawValue }
 
@@ -13,6 +13,7 @@ extension Search {
             case .composers: L("Composers")
             case .conductors: L("Conductors")
             case .performers: L("Performers")
+            case .roles: L("Roles")
             }
         }
 
@@ -23,13 +24,44 @@ extension Search {
             case .composers: L("Find in composers")
             case .conductors: L("Find in conductors")
             case .performers: L("Find in performers")
+            case .roles: L("Find in roles")
             }
         }
     }
 
+    /// A role term names a performer's subRole as tagged, or one of the main roles by its key: the Roles page hands
+    /// on "conductor", "lyricist" and "arranger", which the app words.
     struct Term: Hashable, Sendable {
-        var scope: Scope
-        var name: String
+        /// A switch term, such as On this iPhone, has no picker scope.
+        let scope: Scope?
+        let name: String
+        /// What makes two terms equal. A genre is one term in every letter case: a saved row or search keeps its
+        /// spelling, while the tags of the library decide the spelling that the pages show.
+        private let key: String
+
+        init(scope: Scope?, name: String) {
+            self.scope = scope
+            self.name = name
+            key = scope == .genres ? name.lowercased() : name
+        }
+
+        static func == (lhs: Term, rhs: Term) -> Bool { lhs.scope == rhs.scope && lhs.key == rhs.key }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(scope)
+            hasher.combine(key)
+        }
+
+        static let onThisIPhone = Term(scope: nil, name: "On this iPhone")
+
+        /// The name as a chip and a sentence show it.
+        var label: String {
+            if self == .onThisIPhone { return L("On this iPhone") }
+            if self == .favourites { return L("Favourites") }
+            if self == .neverHeard { return L("Never heard") }
+            guard scope == .roles, RoleTags.mainRoles.contains(name) else { return name }
+            return Roles.word(name)
+        }
     }
 
     /// One row of a search. Its terms join with "or"; the conditions of a search join with "and".
@@ -70,13 +102,24 @@ extension Search {
         fileprivate var members: Set<Int>?
         /// The rows of each recording, by position.
         fileprivate var rowsOf: [Int: [Int]] = [:]
+        /// The recordings of each row.
+        fileprivate var positions: [[Int]] = []
+        /// The performer of each row that stands for one: a role condition asks what that person did.
+        fileprivate var people: [Int: String] = [:]
+        /// The state of each row, or empty for a page without item terms.
+        fileprivate var states: [ItemState] = []
 
         init() {}
 
-        fileprivate init(rows: [[Int]], every: Bool = false) {
+        fileprivate init(
+            rows: [[Int]], people: [Int: String] = [:], states: [ItemState] = [], every: Bool = false
+        ) {
             for (row, positions) in rows.enumerated() {
                 for position in positions { rowsOf[position, default: []].append(row) }
             }
+            positions = rows
+            self.people = people
+            self.states = states
             if !every { members = Set(rowsOf.keys) }
         }
 
@@ -94,10 +137,15 @@ extension Search {
 /// matching of its own: the pool of a text comes from the results of `Search`.
 struct SearchFilters: Sendable {
     /// Invalidates cached Library rows when the prepared index changes.
-    let revision = UUID()
+    private(set) var revision = UUID()
+    private var recordings: [WorkIndex.Recording] = []
+    private var localPositions: Set<Int> = []
     /// The terms of each recording, by its position.
     private var recordingPositions: [String: Int] = [:]
     private var terms: [Set<Search.Term>] = []
+    private var roleTags = RoleTags()
+    /// The recordings of each role key, by position. A role term matches its key, whatever its letter case.
+    private var rolePositions: [String: Set<Int>] = [:]
     /// The recordings of each term, by position.
     private var postings: [Search.Term: [Int]] = [:]
     /// The terms of each scope, by name. A genre that every recording with a genre carries is not here.
@@ -119,12 +167,14 @@ struct SearchFilters: Sendable {
     /// The rows of a search without a text: every tagged work, every person and every album.
     private var everyRow = Search.Pool()
 
-    init(index: WorkIndex) {
+    init(index: WorkIndex, onThisIPhone: OnThisIPhone = .nothing) {
         var positions: [String: Int] = [:]
         let spelling = Self.genreSpelling(index)
         var genreCarriers = 0
         var genreCounts: [String: Int] = [:]
-        for composer in index.composers {
+        // Album-only recordings carry conditions without adding a composer or a work result.
+        let groups = index.composers + [WorkIndex.Composer(name: Song.unknownComposer, works: index.albumOnlyWorks)]
+        for composer in groups {
             let composes = composer.name != Song.unknownComposer
             var byWork: [[Int]] = []
             for work in composer.works {
@@ -134,8 +184,17 @@ struct SearchFilters: Sendable {
                     positions[recording.id] = position
                     mine.append(position)
                     recordingIDs.append(recording.id)
+                    recordings.append(recording)
                     genreWorks.append(work.isTagged ? work.id : recording.id)
                     var own = Set<Search.Term>()
+                    // The picker lists subRoles only; the main roles reach a condition from the Roles page.
+                    for contributor in recording.songs.flatMap({ $0.contributors ?? [] }) {
+                        guard let key = RoleTags.key(of: contributor) else { continue }
+                        rolePositions[key, default: []].insert(position)
+                        if let spelled = index.roleTags.spelling[key] {
+                            own.insert(Search.Term(scope: .roles, name: spelled))
+                        }
+                    }
                     let genres = Set(recording.songs.flatMap(\.allGenres).map { spelling[$0.lowercased()] ?? $0 })
                     if !genres.isEmpty { genreCarriers += 1 }
                     for genre in genres {
@@ -164,15 +223,20 @@ struct SearchFilters: Sendable {
         personRecordings = personRecordings.mapValues { Set($0).sorted() }
         // A genre that every recording with a genre carries filters nothing, such as Classical.
         let everywhere = Set(genreCounts.filter { $0.value == genreCarriers }.keys)
-        scopes = Dictionary(grouping: postings.keys.filter { $0.scope != .genres || !everywhere.contains($0.name) }) {
-            $0.scope
-        }
-        .mapValues { $0.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
+        scopes = Dictionary(
+            uniqueKeysWithValues: Search.Scope.allCases.map { scope in
+                (
+                    scope,
+                    postings.keys.filter { $0.scope == scope && (scope != .genres || !everywhere.contains($0.name)) }
+                        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                )
+            })
         for album in index.albums {
-            let mine = Set(album.tracks.compactMap { positions["\(WorkIndex.workKey($0))|\($0.albumKey)"] })
+            let mine = Set(album.tracks.compactMap { positions[WorkIndex.recordingID(of: $0)] })
             albumRecordings[album.id] = mine.sorted()
         }
         recordingPositions = positions
+        roleTags = index.roleTags
         works = index.composers.flatMap(\.works).filter(\.isTagged)
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         people = Search.people(in: index)
@@ -180,26 +244,28 @@ struct SearchFilters: Sendable {
         everyRow = Search.Pool(
             rows: works.map { workRecordings[$0.id] ?? [] } + people.map { recordings(of: $0) }
                 + albums.map { albumRecordings[$0.id] ?? [] },
-            every: true)
+            people: Self.performers(people, from: works.count), every: true)
+        update(onThisIPhone: onThisIPhone)
     }
 
-    /// Tags that differ only in letter case are one genre, spelled as most songs spell it. A tie keeps the spelling
-    /// that comes first in the index.
+    /// Downloads and cache eviction change this term without rebuilding the tagged search index.
+    mutating func update(onThisIPhone: OnThisIPhone) {
+        let local = recordings.indices.filter { onThisIPhone.isWhole(recordings[$0]) }
+        guard postings[.onThisIPhone] != local else { return }
+        postings[.onThisIPhone] = local
+        localPositions = Set(local)
+        revision = UUID()
+    }
+
+    /// Tags that differ only in letter case are one genre, spelled as most songs spell it.
     private static func genreSpelling(_ index: WorkIndex) -> [String: String] {
-        var counts: [String: [(name: String, count: Int)]] = [:]
-        for song in index.composers.flatMap(\.works).flatMap(\.recordings).flatMap(\.songs) {
+        var counts: [String: [String: Int]] = [:]
+        for song in (index.composers.flatMap(\.works) + index.albumOnlyWorks).flatMap(\.recordings).flatMap(\.songs) {
             for genre in song.allGenres {
-                let key = genre.lowercased()
-                if let at = counts[key]?.firstIndex(where: { $0.name == genre }) {
-                    counts[key]?[at].count += 1
-                } else {
-                    counts[key, default: []].append((genre, 1))
-                }
+                counts[genre.lowercased(), default: [:]][genre, default: 0] += 1
             }
         }
-        return counts.compactMapValues { spellings in
-            spellings.enumerated().max { ($0.element.count, $1.offset) < ($1.element.count, $0.offset) }?.element.name
-        }
+        return counts.compactMapValues(Spelling.mostCommon)
     }
 
     /// Every result row of a search without a text and without conditions: the Results page with no condition left.
@@ -226,13 +292,34 @@ struct SearchFilters: Sendable {
         let rows =
             results.works.map { workRecordings[$0.id] ?? [] } + results.people.map(recordings(of:))
             + results.albums.map { albumRecordings[$0.id] ?? [] }
-        return Search.Pool(rows: rows)
+        return Search.Pool(rows: rows, people: Self.performers(results.people, from: results.works.count))
     }
 
     /// The rows of a page that lists its own items, each by the IDs of its recordings. They bound the terms of the
-    /// sheet and its counts.
-    func pool(rows: [[String]]) -> Search.Pool {
-        Search.Pool(rows: rows.map { $0.compactMap { recordingPositions[$0] } })
+    /// sheet and its counts. `people` names the performer of each row that stands for one. `states` gives the state of
+    /// each row; the counts of Favourites and Never heard need it.
+    func pool(
+        rows: [[String]], people: [Int: String] = [:], states: [Search.ItemState] = []
+    ) -> Search.Pool {
+        Search.Pool(rows: rows.map { $0.compactMap { recordingPositions[$0] } }, people: people, states: states)
+    }
+
+    /// Whether the conditions pass one of the person's recordings, for the person as a performer: a role term asks
+    /// whether the person holds the role there.
+    func passes(_ conditions: [Search.Condition], person: String, recordings: [String]) -> Bool {
+        recordings.contains { id in
+            guard let position = recordingPositions[id] else { return false }
+            return conditions.allSatisfy { passes(position, $0, person: person) }
+        }
+    }
+
+    /// Search rows of people who do not compose: a composer row passes on the recording alone, as search.html does.
+    private static func performers(_ people: [Search.Person], from start: Int) -> [Int: String] {
+        var named: [Int: String] = [:]
+        for (offset, person) in people.enumerated() where !person.roles.contains(where: \.countsWorks) {
+            named[start + offset] = person.name
+        }
+        return named
     }
 
     /// All conditions must pass on the same recording, including for a person or album card.
@@ -243,7 +330,77 @@ struct SearchFilters: Sendable {
 
     /// The rows of the pool that the conditions leave.
     func count(_ conditions: [Search.Condition], in pool: Search.Pool) -> Int {
-        pool.rows(of: remaining(conditions, in: pool)).count
+        slices(of: conditions, joining: nil, in: pool).reduce(0) { $0 + $1.count }
+    }
+
+    /// The rows of one state with the conditions that are left for their recordings. Conditions without an item term
+    /// give one slice for all rows.
+    private struct Slice {
+        /// Nil holds the rows of every state.
+        var state: Search.ItemState?
+        var conditions: [Search.Condition]
+        /// The open condition, or nil when the state already meets it and a term joined with "or" changes nothing.
+        var open: Int?
+        /// The recordings that pass, and those that pass without the open condition.
+        var remain: Set<Int>
+        var others: Set<Int>
+        /// The rows that pass.
+        var count = 0
+    }
+
+    private func slices(of conditions: [Search.Condition], joining: Int?, in pool: Search.Pool) -> [Slice] {
+        let states: [Search.ItemState?] =
+            conditions.askItem && !pool.states.isEmpty ? Set(pool.states).map { $0 } : [nil]
+        return states.map { state in
+            let rest: [(position: Int, condition: Search.Condition)] =
+                state.map { conditions.remaining(for: $0) }
+                ?? conditions.enumerated().map { (position: $0.offset, condition: $0.element) }
+            let own = rest.map(\.condition)
+            let open = joining.flatMap { joining in rest.firstIndex { $0.position == joining } }
+            var slice = Slice(
+                state: state, conditions: own, open: open, remain: remaining(own, in: pool), others: [])
+            if let open {
+                slice.others = remaining(own.enumerated().filter { $0.offset != open }.map(\.element), in: pool)
+            }
+            slice.count = rows(of: slice.remain, in: pool, passing: own, state: state).count
+            return slice
+        }
+    }
+
+    /// The rows of a slice after a tap on a term that joins the open condition, or that starts a condition.
+    private func count(of slice: Slice, adding term: Search.Term, at posted: [Int], joining: Bool, in pool: Search.Pool)
+        -> Int
+    {
+        guard joining else {
+            let kept = Set(posted.filter { slice.remain.contains($0) })
+            let narrowed = slice.conditions + [Search.Condition(terms: [term])]
+            return rows(of: kept, in: pool, passing: narrowed, state: slice.state).count
+        }
+        guard let open = slice.open else { return slice.count }
+        let condition = slice.conditions[open]
+        let added = posted.filter { slice.others.contains($0) && !passes($0, condition) }
+        var widened = slice.conditions
+        widened[open].terms.append(term)
+        return rows(of: slice.remain.union(added), in: pool, passing: widened, state: slice.state).count
+    }
+
+    /// The rows of the recordings. With a role condition a performer row stays only when the person holds the role
+    /// on a recording that passes. `state` keeps the rows of that state only.
+    private func rows(
+        of positions: Set<Int>, in pool: Search.Pool, passing conditions: [Search.Condition],
+        state: Search.ItemState? = nil
+    ) -> Set<Int> {
+        var rows = pool.rows(of: positions)
+        if let state { rows = rows.filter { pool.states[$0] == state } }
+        guard !pool.people.isEmpty, conditions.contains(where: { $0.terms.contains { $0.scope == .roles } }) else {
+            return rows
+        }
+        return rows.filter { row in
+            guard let person = pool.people[row] else { return true }
+            return pool.positions[row].contains { position in
+                positions.contains(position) && conditions.allSatisfy { passes(position, $0, person: person) }
+            }
+        }
     }
 
     /// The terms of one scope that a tap can pick, with the effect of the tap. `joining` is the condition that the
@@ -254,11 +411,13 @@ struct SearchFilters: Sendable {
         pool: Search.Pool
     ) -> [Search.Choice] {
         let joining = joining.flatMap { conditions.indices.contains($0) ? $0 : nil }
-        let remain = remaining(conditions, in: pool)
-        let rows = pool.rows(of: remain)
-        // In "or": the recordings that pass every other condition, and the open condition alone.
-        let others = joining.map { open in
-            remaining(conditions.enumerated().filter { $0.offset != open }.map(\.element), in: pool)
+        let slices = self.slices(of: conditions, joining: joining, in: pool)
+        let left = slices.reduce(0) { $0 + $1.count }
+        // In "or" a term needs a recording that passes every other condition. As in filters.js, a condition with an
+        // item term does not narrow this test.
+        let available = joining.map { open in
+            remaining(
+                conditions.enumerated().filter { $0.offset != open && ![$0.element].askItem }.map(\.element), in: pool)
         }
         let used = Set(conditions.flatMap(\.terms))
         let tokens = Search.words(of: narrowing, unique: false)
@@ -267,21 +426,17 @@ struct SearchFilters: Sendable {
             if !tokens.isEmpty, !Search.matches(tokens, Search.words(of: term.name)) { continue }
             // A term in use shows a check wherever it is used, and a tap on it removes it.
             if used.contains(term) {
-                choices.append(Search.Choice(term: term, effect: .check, count: rows.count))
+                choices.append(Search.Choice(term: term, effect: .check, count: left))
                 continue
             }
-            let posted = postings[term] ?? []
-            let choice: Search.Choice
-            if let open = joining, let others {
-                let condition = conditions[open]
-                // Existing matches must not make an unrelated term available for "or".
-                guard posted.contains(where: { others.contains($0) }) else { continue }
-                let added = posted.filter { others.contains($0) && !passes($0, condition) }
-                choice = Search.Choice(term: term, effect: .or, count: pool.rows(of: added, adding: rows).count)
-            } else {
-                let count = pool.rows(of: posted.filter { remain.contains($0) }).count
-                choice = Search.Choice(term: term, effect: conditions.isEmpty ? .start : .and, count: count)
+            let posted = postings(of: term)
+            // Existing matches must not make an unrelated term available for "or".
+            if let available, !posted.contains(where: { available.contains($0) }) { continue }
+            let count = slices.reduce(0) {
+                $0 + self.count(of: $1, adding: term, at: posted, joining: joining != nil, in: pool)
             }
+            let effect: Search.Choice.Effect = joining != nil ? .or : conditions.isEmpty ? .start : .and
+            let choice = Search.Choice(term: term, effect: effect, count: count)
             if choice.count > 0 || choice.effect == .check { choices.append(choice) }
         }
         return choices.sorted { lhs, rhs in
@@ -307,7 +462,16 @@ struct SearchFilters: Sendable {
             filtered.results.works.append(work)
             filtered.matching[work.id] = count
         }
-        filtered.results.people = found.people.compactMap { person($0, passing: passing) }
+        let roles = conditions.contains { $0.terms.contains { $0.scope == .roles } }
+        filtered.results.people = found.people.compactMap { found in
+            // A performer passes a role condition only where they hold the role themselves.
+            guard roles, !found.roles.contains(where: \.countsWorks) else { return person(found, passing: passing) }
+            return person(
+                found,
+                passing: passing.filter { position in
+                    conditions.allSatisfy { passes(position, $0, person: found.name) }
+                })
+        }
         filtered.results.albums = found.albums.filter {
             (albumRecordings[$0.id] ?? []).contains { passing.contains($0) }
         }
@@ -354,11 +518,21 @@ struct SearchFilters: Sendable {
         }
         guard let first = conditions.first else { return Set(terms.indices) }
         // Every passing recording carries a term of the first condition, so its postings are the candidates.
-        let candidates = Set(first.terms.flatMap { postings[$0] ?? [] })
+        let candidates = Set(first.terms.flatMap(postings(of:)))
         return candidates.filter { position in conditions.dropFirst().allSatisfy { passes(position, $0) } }
     }
 
-    private func passes(_ position: Int, _ condition: Search.Condition) -> Bool {
-        condition.terms.contains { terms[position].contains($0) }
+    private func postings(of term: Search.Term) -> [Int] {
+        term.scope == .roles ? (rolePositions[term.name.lowercased()] ?? []).sorted() : postings[term] ?? []
+    }
+
+    /// Without a person a role term asks whether anybody on the recording holds the role.
+    private func passes(_ position: Int, _ condition: Search.Condition, person: String? = nil) -> Bool {
+        condition.terms.contains { term in
+            if term == .onThisIPhone { return localPositions.contains(position) }
+            guard term.scope == .roles else { return terms[position].contains(term) }
+            guard let person else { return rolePositions[term.name.lowercased()]?.contains(position) == true }
+            return roleTags.holds(person, term.name, on: recordingIDs[position])
+        }
     }
 }

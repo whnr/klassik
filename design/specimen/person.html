@@ -9,10 +9,10 @@
     <link rel="stylesheet" href="specimen.css" />
     <link rel="stylesheet" href="sheet.css" />
     <link rel="stylesheet" href="sheet-settings.css" />
-    <link rel="stylesheet" href="variants/page-menu.css" />
+    <link rel="stylesheet" href="page-menu.css" />
     <script src="specimen.js"></script>
     <script src="sheet.js"></script>
-    <script src="variants/page-menu.js"></script>
+    <script src="page-menu.js"></script>
   </head>
   <body>
     <!--
@@ -20,6 +20,7 @@
   - A tap on the picture opens it whole, with its credit, in the picture viewer that also shows a cover full screen:
     one overlay, one animation and one ground for every picture. ?picture=open opens it on load.
   - Each fact shows once. About holds every credit.
+  - Offline (ADR 0061), a work, a set or an album with nothing on this iPhone dims and stays tappable.
   - When the tags do not decide which person a name is, the page asks the listener. Klassik never splits a tag.
   - The page menu holds Choose Another Person, on composer and performer pages alike.
     The item opens Choose Person on the shared sheet frame: the Wikidata name search
@@ -31,7 +32,7 @@
       /* The fade starts above the name, so the name always reads on the fading bottom of the picture. */
       .hero {
         position: relative;
-        margin-top: calc(-1 * (max(env(safe-area-inset-top), 6px) + var(--pill-space, 34px) + var(--size-hitTarget)));
+        margin-top: calc(-1 * (var(--chrome-top) + var(--size-hitTarget)));
         --fade: calc(var(--title-h, 80px) + 96px);
       }
       .pic {
@@ -137,6 +138,17 @@
         const composer = M.composers.get(name);
         const kind = composer ? "composer" : "performer";
         const { app, nav, scroll } = K.page({ tab: "library", back: { label: "Library", href: "index.html" } });
+        // Specimen only: a composer, a performer and a wrong match, and the review states of the page.
+        K.states([
+          {
+            label: "Person",
+            param: "name",
+            options: { "": "Ludwig van Beethoven", "Karl Böhm": "Karl Böhm", "Kurt Bauer": "Kurt Bauer: wrong match" },
+            also: () => ({ match: null, picture: null }),
+          },
+          { label: "Choose Person open", param: "match", on: "open" },
+          { label: "Picture full screen", param: "picture", on: "open" },
+        ]);
 
         // Choose Another Person lists the Wikidata name search for the tag, the current match first.
         const matches =
@@ -190,7 +202,7 @@
           paint();
           Frame.open(frame);
         }
-        K.pageMenu.attach(nav, "person", { choose: chooser });
+        K.pageMenu.attach(nav, "person", () => ({ choose: chooser }));
 
         // A new match keeps the open tab.
         let tab = null;
@@ -315,7 +327,9 @@
             .sort();
           const picked = new Set();
           const openSets = new Set();
-          function workRow(w, inset) {
+          // ADR 0061: offline, a work with no recording on this iPhone dims.
+          const workRow = (w, inset) => K.swipe(K.dim(workRowNode(w, inset), w.recordings), K.SWIPE_EDGES.work);
+          function workRowNode(w, inset) {
             return el(
               "a",
               {
@@ -359,26 +373,29 @@
               const members = list.filter((x) => x.grouping === w.grouping);
               const open = openSets.has(w.grouping);
               rows.push(
-                el(
-                  "button",
-                  {
-                    class: "row",
-                    onclick: () => {
-                      open ? openSets.delete(w.grouping) : openSets.add(w.grouping);
-                      render();
-                    },
-                  },
+                K.dim(
                   el(
-                    "div",
-                    { class: "main" },
-                    el("div", { class: "t-body" }, w.grouping),
-                    el("div", { class: "t-footnote secondary" }, `${members.length} works`),
+                    "button",
+                    {
+                      class: "row",
+                      onclick: () => {
+                        open ? openSets.delete(w.grouping) : openSets.add(w.grouping);
+                        render();
+                      },
+                    },
+                    el(
+                      "div",
+                      { class: "main" },
+                      el("div", { class: "t-body" }, w.grouping),
+                      el("div", { class: "t-footnote secondary" }, `${members.length} works`),
+                    ),
+                    el("span", {
+                      class: "chevron-box",
+                      html: K.ICON.chevron,
+                      style: `transform: rotate(${open ? 90 : 0}deg); transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing)`,
+                    }),
                   ),
-                  el("span", {
-                    class: "chevron-box",
-                    html: K.ICON.chevron,
-                    style: `transform: rotate(${open ? 90 : 0}deg); transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing)`,
-                  }),
+                  members.flatMap((m) => m.recordings),
                 ),
               );
               if (open)
@@ -449,16 +466,19 @@
                   "div",
                   { class: "albums" },
                   ...albums.map((a) =>
-                    el(
-                      "a",
-                      { href: href("player.html", { album: a.id, back: name }) },
-                      K.coverImage(a, "cover", 500),
+                    K.dim(
                       el(
-                        "div",
-                        { class: "t-subheadline", style: "margin-top: var(--space-xs)" },
-                        K.isFavourite("album:" + a.id) ? K.titled(a.name, K.fermata(true)) : a.name,
+                        "a",
+                        { href: href("player.html", { album: a.id, back: name }) },
+                        K.coverImage(a, "cover", 500),
+                        el(
+                          "div",
+                          { class: "t-subheadline", style: "margin-top: var(--space-xs)" },
+                          K.isFavourite("album:" + a.id) ? K.titled(a.name, K.fermata(true)) : a.name,
+                        ),
+                        el("div", { class: "t-footnote secondary" }, a.year || ""),
                       ),
-                      el("div", { class: "t-footnote secondary" }, a.year || ""),
+                      a.recordings,
                     ),
                   ),
                 ),

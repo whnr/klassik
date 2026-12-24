@@ -27,7 +27,7 @@ struct LibraryChoice: Identifiable, Equatable, Sendable {
 extension LibraryRowSetup {
     /// The kinds that Add row offers, in order. A saved search waits for its own work (Flo 2026-11-27).
     static let addable: [LibraryRowKind] = [
-        .pick, .composers, .performers, .recordings, .albums, .favourites, .added, .heard, .links,
+        .pick, .composers, .performers, .recordings, .albums, .favourites, .added, .heard, .links, .iphone,
     ]
 
     /// These kinds take their kind from Source: the listener turns a Composers row into an Albums row.
@@ -51,7 +51,7 @@ extension LibraryRowSetup {
         case .composers: ListPageKind.composers.forms
         case .performers: ListPageKind.performers.forms
         case .albums, .added: ListPageKind.albums.forms
-        case .recordings, .heard, .saved: ListPageKind.recordings.forms
+        case .recordings, .heard, .saved, .iphone: ListPageKind.recordings.forms
         case .favourites: ListPageKind.favourites.forms
         case .pick, .works, .links: []
         }
@@ -120,7 +120,7 @@ extension LibraryRowSetup {
         case .works, .recordings: [.random, .az, .newest]
         case .albums: [.newest, .random, .az]
         case .favourites: [.random, .az, .newest]
-        case .added: [.newest, .random, .az]
+        case .added, .iphone: [.newest, .random, .az]
         case .heard: [.heard, .random, .az]
         case .pick, .saved, .links: []
         }
@@ -150,13 +150,13 @@ extension LibraryRowSetup {
         case .pick:
             return L("Sentence, from the whole library")
         case .links:
-            guard !links.isEmpty else { return L("No links") }
-            return Self.joined(links.map(Self.linkTitle))
+            let titles = links.compactMap(Self.linkTitle)
+            return titles.isEmpty ? L("No links") : Self.joined(titles)
         default:
             break
         }
         var parts: [String] = []
-        if kind == .added || kind == .heard { parts.append(sourceOptions[0].title) }
+        if [.added, .heard, .iphone].contains(kind) { parts.append(sourceOptions[0].title) }
         if kind != .saved, conditions.flatMap({ $0 }).count > 1 { parts.append(filterSummary) }
         if !LibraryTitles.namesSort(of: self) {
             parts.append(parts.isEmpty ? Self.sortLabel(sort) : LibraryTitles.sortWord(sort))
@@ -177,17 +177,16 @@ extension LibraryRowSetup {
         return parts.dropFirst().reduce(first) { L("\($0), \($1)") }
     }
 
-    private static func linkTitle(_ id: String) -> String {
+    /// Nil for a link that the tab does not draw: a stored setup can still name Works and Playlists.
+    private static func linkTitle(_ id: String) -> String? {
         switch id {
         case "composers": L("Composers")
         case "favourites": L("Favourites")
         case "albums": L("Albums")
         case "performers": L("Performers")
-        case "works": L("Works")
         case "genres": L("Genres")
         case "roles": L("Roles")
-        case "playlists": L("Playlists")
-        default: id
+        default: nil
         }
     }
 

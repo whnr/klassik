@@ -53,6 +53,9 @@ enum Layout {
     static let listGroupIndent = Measure.coverRow + Space.m.points
     /// css: list.css .list-page .empty | padding-top
     static let listEmptyPadding = Space.xl.points
+    /// A subRole stands under Performers; its hairline starts at its text.
+    /// css: list.css .list-page .row.value.sub | padding-left
+    static let listValueIndent = Space.xxl.points
 
     // MARK: Page edges
 
@@ -256,6 +259,18 @@ enum Layout {
     static let filterKindsHeight: CGFloat = 30
     /// css: filters.js "t-footnote" + (k === fx.kind ? " on" : "" | class
     static let filterKindsLabel = TypeStyle.footnote
+    /// When the kinds do not fit at their own width, the strip scrolls and each kind keeps its width.
+    /// css: filters.css .hsheet .seg button | padding-left
+    static let filterKindsInset = Space.m.points
+    /// css: filters.css .seg .seg-rule | height
+    static let filterLocalRuleHeight: CGFloat = 18
+    /// css: filters.css .seg .seg-rule | margin-left
+    static let filterLocalRuleMargin = Space.xs.points
+    /// css: filters.css .seg button.toggle-term | gap
+    static let filterLocalGap: CGFloat = 4
+    /// The fade at the trailing edge of a strip that scrolls on.
+    /// css: filters.css .scope-strip::after | width
+    static let filterKindsFade = Space.l.points
     /// The gap under the field that narrows the terms.
     /// css: filters.css .narrow | margin-bottom
     static let narrowBottom = Space.s.points
@@ -732,8 +747,27 @@ enum Layout {
     /// A row kind that the tab already holds (a second Daily pick) is dimmed.
     /// css: library-edit.css .le-kind.off | opacity
     static let editKindOff = 0.45
+    /// A cover or face of a row with nothing on this iPhone, while Klassik is offline.
+    /// css: specimen.css .off :is(img, .cover, .lib-face, .face) | opacity
+    static let dimmedPicture = 0.4
 
     // MARK: Text
+
+    /// css: specimen.js "offline-line t-footnote secondary" | class
+    static let offlineLine = TypeStyle.footnote
+    /// css: work.html "offline-why t-footnote secondary" | class
+    static let offlineReason = TypeStyle.footnote
+    /// css: specimen.css .hero .t-footnote | font-size
+    static let heroOfflineReason = TypeStyle.subheadline
+    /// css: specimen.css .offline-why | margin-top
+    static let offlineReasonTop = Space.s.points
+    /// css: specimen.css .offline-line | gap
+    static let offlineGap = Space.s.points
+    /// css: specimen.css .offline-line | margin-bottom
+    static let offlineBottom = Space.m.points
+    /// The icon follows the footnote size.
+    /// css: specimen.css .offline-icon | width | 1.2em
+    static let offlineIconEm: CGFloat = 1.2
 
     /// The page title and the name on a person page.
     /// css: specimen.css h1[class] | font

@@ -5,14 +5,15 @@
 # ///
 """Opens every specimen page in headless Chromium, in each room, contrast mode and accent, and fails on a script error.
 
-Usage: uv run --with playwright==1.64.1 design/scripts/specimen_check.py [page.html ...]
+Usage: uv run --with playwright==1.64.1 design/scripts/specimen_check.py [--shard K/N] [page.html ...]
 Page names limit the run to those pages and their URL variants.
+A shard runs every Nth page and mode. Shard 1 also runs the area checks. All N shards together are the full run.
 (once: uv run --with playwright==1.64.1 playwright install chromium)
 It also fails when a page draws nothing, the timeline is missing or a tapped movement row does not open.
 It checks the open note and the Undo toast of the notes page:
 tint on the playing row only, one button size, no wrapped word, a field of the rendered note's size, stacked marks,
 the toast directly above the tab bar.
-It checks the player overlay of the player page: its three poses, the tab bar and the pill above it,
+It checks the player overlay of the player page: open on load, the tab bar and the pill above it,
 a tap on the cover that opens it, and a tap on another tab that closes it.
 It checks the Genres and Roles lists in English and German: A to Z, merged case variants, subRoles under Performers,
 the empty states, a line that opens its page with its count, the Results page on the Library stack, Back, and the
@@ -20,6 +21,10 @@ empty Roles scope.
 It checks the Favourites list: a sentence that names no empty result type, and hairlines that span only the works.
 It checks the sentence of Search, the Results page and the Today people pages: the count of each section after the
 total, and a count that unfolds its section and scrolls it to the top.
+It checks the specimen island: centred with its cog beside it, above the app bar and above an open sheet, and its
+menu: prototypes, a divider and the states, each kept in the URL and carried on by links. A state that needs a reload
+waits for Apply, and every control fits its longest value at every text size. Filters, Closed closes the Search sheet.
+It checks the page menu: always on the work, recording, album and person pages and in the player, each with its items.
 It checks the Composers and Performers lists: one flat list for each sort, Today from a random Library row, facts
 without a gap for a missing one, Composer among the roles of a performer, the three forms, the grid columns of each text
 size category, names and initials that fit at the largest text size, and the person page behind a line.
@@ -37,10 +42,12 @@ It checks Chronology: playing tint during scrubbing, picked dots at focus size, 
 It checks Chronology favourites: the default favourite works, the accent and the top place in their year, on focus
 and contemporary lines, while scrubbing, after cancel and release, under the playing mark, in English and German and at
 AX5, the favourite dots of the overview, and a favourite set on a work page that shows after Back and from a frame.
+It checks the timeline: a vertical brush of less than 24 pt plays the movement as a tap does, and a longer drag scrubs.
 It measures -apple-system text in Liberation Sans (fonts.conf) on Linux, and fails when that font is missing.
 It cannot judge looks or Safari.
 """
 
+import contextlib
 import datetime
 import functools
 import http.server
@@ -50,7 +57,7 @@ import re
 import sys
 import threading
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 DESIGN = Path(__file__).resolve().parents[1]
 FONTS = Path(__file__).with_name("fonts.conf")
@@ -154,19 +161,17 @@ PAGES = (
     "sheet.html",
     "menu.html?for=recording&state=downloading",
     "menu.html?for=work",
-    "work.html?variant=page-menu",
-    "player.html?variant=page-menu&album=3Is4qK0IBSlUYtEHMhh8YH",
     "swipe.html",
-    "index.html?overlay=opening",
+    "index.html?overlay=open",
     "work.html?overlay=open",
-    "chronology.html?overlay=closing",
+    "chronology.html?overlay=open",
 )
-# Each mode: room, contrast, accent, player look, what plays, timeline edge.
+# Each mode: room, contrast, accent, what plays, timeline edge.
 MODES = (
-    ("light", "normal", "claret", "room", "passion", "right"),
-    ("dark", "high", "green", "hall", "sonatas", "left"),
-    ("dark", "normal", "plum", "room", "album", "right"),
-    ("light", "high", "claret", "hall", "recording", "left"),
+    ("light", "normal", "claret", "passion", "right"),
+    ("dark", "high", "green", "sonatas", "left"),
+    ("dark", "normal", "plum", "album", "right"),
+    ("light", "high", "claret", "recording", "left"),
 )
 
 
@@ -181,11 +186,43 @@ def select_pages(names):
     return tuple(page for page in PAGES if page.split("?")[0] in names)
 
 
+def parse_shard(argv):
+    """Split `--shard K/N` from the page names. Without it, the run is the only shard."""
+    if argv[:1] != ["--shard"]:
+        return 1, 1, argv
+    match = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", argv[1] if len(argv) > 1 else "")
+    if not match or int(match[1]) > int(match[2]):
+        raise SystemExit("--shard needs K/N with 1 <= K <= N")
+    return int(match[1]), int(match[2]), argv[2:]
+
+
+def shard_runs(pages, index, count):
+    return [(page, mode) for page in pages for mode in MODES][index - 1 :: count]
+
+
 def serve():
     handler = functools.partial(QuietHandler, directory=str(DESIGN))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
+
+
+def fixture_images(context):
+    """Keep the browser checks independent of remote image servers."""
+
+    def image(route):
+        request = route.request
+        if request.resource_type == "image" and urlsplit(request.url).hostname not in ("127.0.0.1", "localhost", "::1"):
+            route.fulfill(
+                content_type="image/svg+xml",
+                headers={"Access-Control-Allow-Origin": "*"},
+                body='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">'
+                '<rect width="32" height="32" fill="#987654"/></svg>',
+            )
+        else:
+            route.fallback()
+
+    context.route("**/*", image)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -494,13 +531,244 @@ def check_work_capsules(context, base, failures):
     page.close()
 
 
+def open_menu(page):
+    page.locator(".specimen-cog").tap()
+    page.locator("#specimen-menu").wait_for(state="visible")
+
+
+def apply_states(page):
+    """A state that needs a reload waits for Apply."""
+    with page.expect_navigation(wait_until="load"):
+        page.locator("#specimen-menu").get_by_role("button", name="Apply", exact=True).tap()
+    page.wait_for_selector(".specimen-cog")
+
+
+MENU = """() => {
+    const menu = document.querySelector('#specimen-menu');
+    return [...menu.querySelectorAll('section, hr')]
+        .map(c => c.tagName === 'HR' ? '---' : c.querySelector('h2').textContent);
+}"""
+ISLAND = """() => {
+    const box = (s) => document.querySelector(s)?.getBoundingClientRect().toJSON();
+    return { pill: box('.specimen-pill'), cog: box('.specimen-cog'), nav: box('.nav'),
+             back: box('.nav .back, .nav > span'), text: document.querySelector('.specimen-pill')?.textContent };
+}"""
+
+
+def check_menu(context, base, failures):
+    """The island and its cog stand on top; the menu holds prototypes, a divider and the states, all in the URL."""
+    page = context.new_page()
+    page.goto(f"{base}index.html", wait_until="load")
+    page.wait_for_selector(".specimen-cog")
+    shown = page.evaluate(ISLAND)
+    pill, cog = shown["pill"], shown["cog"]
+    if shown["text"] != "Specimen" or abs(pill["x"] + pill["width"] / 2 - 393 / 2) > 1:
+        failures.append(f"island: a centred island must read Specimen: {shown}")
+    if not (cog["x"] > pill["x"] + pill["width"] and abs(cog["y"] - pill["y"]) < 1):
+        failures.append(f"island: the cog must stand beside the island: {shown}")
+    if shown["back"]["y"] < pill["y"] + pill["height"]:
+        failures.append(f"island: the app bar must start below the island: {shown}")
+    if page.locator("#specimen-menu").is_visible():
+        failures.append("island: the menu must start closed")
+    open_menu(page)
+    if page.evaluate(MENU) != ["Every page"]:
+        failures.append(f"menu on index: a page without prototypes has no divider: {page.evaluate(MENU)}")
+    # A live state keeps the menu open and lands in the URL.
+    page.locator("#specimen-menu").get_by_label("Dark", exact=True).tap()
+    if page.evaluate("document.documentElement.dataset.theme") != "dark" or "theme=dark" not in page.url:
+        failures.append(f"menu: Dark must switch the room and keep it in the URL: {page.url}")
+    if not page.locator("#specimen-menu").is_visible():
+        failures.append("menu: a live state must keep the menu open")
+    # The large title holds no link, so the tap only closes the menu.
+    page.touchscreen.tap(20, 120)
+    if page.locator("#specimen-menu").is_visible():
+        failures.append("menu: a tap beside the menu must close it")
+    # The registry can be empty, so a sample prototype checks how the menu shows one.
+    page.route(
+        "**/variants/prototypes.json",
+        lambda route: route.fulfill(json={"sample": {"label": "Sample prototype", "pages": ["work"]}}),
+    )
+    page.goto(f"{base}work.html?theme=dark", wait_until="load")
+    page.wait_for_selector(".specimen-cog")
+    open_menu(page)
+    sections = page.evaluate(MENU)
+    if sections != ["Prototypes on this page", "---", "This page", "Every page"]:
+        failures.append(f"menu on work: prototypes, then a divider, then the states: {sections}")
+    page.locator("#specimen-menu").get_by_label("Sample prototype", exact=True).tap()
+    apply_states(page)
+    marked = page.evaluate("document.documentElement.dataset.sample") == "on"
+    if not marked or "sample=on" not in page.url or "theme=dark" not in page.url:
+        failures.append(f"menu: a prototype must load and keep the other states: {page.url}")
+    # A page state reloads the page in that state, and the links carry the prototype on.
+    open_menu(page)
+    page.locator("#specimen-menu").get_by_label("About not looked up yet", exact=True).tap()
+    apply_states(page)
+    page.wait_for_url("**about=pending**")
+    page.wait_for_selector(".segmented")
+    if "Klassik has not looked this work up yet." not in page.locator(".scroll").inner_text():
+        failures.append(f"menu: About not looked up yet must open that state: {page.url}")
+    link = page.locator(".scroll a[href*='person.html']").first.get_attribute("href")
+    if "sample=on" not in link:
+        failures.append(f"menu: links must carry the prototype on: {link}")
+    page.goto(f"{base}list.html", wait_until="load")
+    page.wait_for_selector(".specimen-cog")
+    open_menu(page)
+    page.locator("#specimen-menu").get_by_label("Review state", exact=True).select_option("empty")
+    apply_states(page)
+    page.wait_for_url("**state=empty**")
+    # The island stays above an open sheet, so the menu can always change the state.
+    page.goto(f"{base}list.html?sheet=filter", wait_until="load")
+    page.wait_for_timeout(800)
+    on_top = page.evaluate(
+        "() => { const b = document.querySelector('.specimen-cog').getBoundingClientRect();"
+        " return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2).closest('.specimen-cog') !== null; }"
+    )
+    if not on_top:
+        failures.append("menu: an open sheet must not cover the cog")
+    page.close()
+
+
+def check_menu_apply(context, base, failures):
+    """States that need a reload wait for Apply and then land together; live states apply at once."""
+    page = context.new_page()
+    menu = page.locator("#specimen-menu")
+    apply_button = menu.get_by_role("button", name="Apply", exact=True)
+    page.goto(f"{base}index.html", wait_until="load")
+    page.wait_for_selector(".specimen-cog")
+    open_menu(page)
+    if not apply_button.is_disabled():
+        failures.append("apply: without a change, Apply must be disabled")
+    labels = menu.locator("[data-section=every] label").all_inner_texts()
+    if {"Player look", "Sample tags"} & set(labels) or "Player open" not in labels:
+        failures.append(f"menu: one Player open switch, no player look and no sample tags: {labels}")
+    page.evaluate("window.sameLoad = true")
+    menu.get_by_label("Accent", exact=True).select_option("green")
+    menu.get_by_label("Player open", exact=True).tap()
+    menu.get_by_label("What plays", exact=True).select_option("album")
+    menu.get_by_label("What plays", exact=True).select_option("")
+    # A live state applies at once and leaves the waiting ones alone.
+    menu.get_by_label("Dark", exact=True).tap()
+    page.wait_for_timeout(300)
+    if not page.evaluate("window.sameLoad === true") or "accent=" in page.url or "theme=dark" not in page.url:
+        failures.append(f"apply: a state that needs a reload must wait for Apply: {page.url}")
+    # A closed menu keeps the waiting changes.
+    page.keyboard.press("Escape")
+    open_menu(page)
+    if menu.get_by_label("Accent", exact=True).input_value() != "green" or apply_button.is_disabled():
+        failures.append("apply: a waiting change must survive a closed menu")
+    apply_states(page)
+    if not all(part in page.url for part in ("accent=green", "overlay=open", "theme=dark")) or "playing=" in page.url:
+        failures.append(f"apply: every waiting change must land in the URL: {page.url}")
+    page.locator(".player-overlay iframe").wait_for()
+    # The chosen value wins over the value that another row brings along, in either order.
+    page.goto(f"{base}list.html?kind=performers", wait_until="load")
+    page.wait_for_selector(".specimen-cog")
+    open_menu(page)
+    menu.get_by_label("Review state", exact=True).select_option("empty")
+    menu.get_by_label("Page", exact=True).select_option("")
+    apply_states(page)
+    if "state=empty" not in page.url or "kind=" in page.url:
+        failures.append(f"apply: Page must not undo a chosen Review state: {page.url}")
+    # A change taken back leaves nothing to apply.
+    open_menu(page)
+    menu.get_by_label("Page", exact=True).select_option("albums")
+    menu.get_by_label("Page", exact=True).select_option("")
+    if not apply_button.is_disabled():
+        failures.append("apply: a change taken back must leave nothing to apply")
+    page.close()
+
+
+# The text of the widest option, measured in the font of the picker, against the room inside the picker.
+MENU_FIT = """() => {
+    const menu = document.querySelector('#specimen-menu');
+    const edge = menu.getBoundingClientRect(), ctx = document.createElement('canvas').getContext('2d');
+    const rows = menu.querySelector('.specimen-rows');
+    const bad = rows.scrollWidth > rows.clientWidth ? ['the menu scrolls sideways'] : [];
+    for (const node of menu.querySelectorAll('label, select, input, button')) {
+        const box = node.getBoundingClientRect(), name = node.getAttribute('aria-label') || node.textContent;
+        if (box.left < edge.left || box.right > edge.right || node.scrollWidth > node.clientWidth + 1)
+            bad.push(name.trim());
+        if (node.tagName !== 'SELECT') continue;
+        const s = getComputedStyle(node);
+        ctx.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+        const room = node.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+        for (const o of node.options) if (ctx.measureText(o.text).width > room + 1) bad.push(o.text);
+    }
+    return bad;
+}"""
+
+
+def check_menu_fit(context, base, failures):
+    """Every control of the menu shows its label and its longest value whole, on every page and at every text size."""
+    page = context.new_page()
+    urls = [f"index.html?size={size}" for size in ("xSmall", "large", "xxxLarge", "AX1", "AX3", "AX5")]
+    urls += sorted({path.split("?")[0] for path in PAGES})
+    urls += ["list.html?kind=albums", "library.html?size=AX5", "lookup.html?size=AX5", "person.html?size=AX5"]
+    for width in (393, 320):
+        page.set_viewport_size({"width": width, "height": 852})
+        for url in urls:
+            page.goto(f"{base}{url}", wait_until="load")
+            page.wait_for_selector(".specimen-cog")
+            page.wait_for_timeout(300)
+            open_menu(page)
+            bad = page.evaluate(MENU_FIT)
+            if bad:
+                failures.append(f"menu fit {url} at {width}: {bad}")
+    page.close()
+
+
+PAGE_MENUS = {
+    "work.html": ["Play Next", "Add to Queue"],
+    "player.html?playing=recording": ["Play Next", "Add to Queue", "Download", "Tags and Grouping"],
+    "player.html?album=3Is4qK0IBSlUYtEHMhh8YH": ["Play Next", "Add to Queue", "Download", "Tags and Grouping"],
+    "person.html?name=Kurt%20Bauer": ["Choose Another Person"],
+    "index.html?overlay=open": ["Download", "Tags and Grouping"],
+    "index.html?overlay=open&side=left": ["Download", "Tags and Grouping"],
+}
+
+
+def check_page_menu(context, base, failures):
+    """The page menu needs no parameter. A tap on its button opens the items of the page, also in the open player."""
+    for url, items in PAGE_MENUS.items():
+        page = context.new_page()
+        page.goto(f"{base}{url}", wait_until="load")
+        page.wait_for_selector(".specimen-cog")
+        top = page.frame_locator(".player-overlay iframe") if "overlay=" in url else page
+        button = top.locator(".nav .menu-button")
+        button.first.wait_for()
+        page.wait_for_timeout(300)
+        # A tap at a point of the screen reaches what lies on top there, such as the handle of the player.
+        box = button.first.bounding_box()
+        page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.wait_for_timeout(300)
+        shown = top.locator(".menu-panel .menu-item .t-body").all_text_contents()
+        if button.count() != 1 or shown != items:
+            failures.append(f"page menu {url}: one button with {items} expected: {button.count()}, {shown}")
+        page.close()
+
+
+def check_search_closed(context, base, failures):
+    """Filters, Closed in the specimen menu closes the Search sheet that Example conditions opened."""
+    page = context.new_page()
+    page.goto(f"{base}search.html?filters=example", wait_until="load")
+    page.wait_for_selector("body.sheet-open .hsheet")
+    open_menu(page)
+    page.locator("#specimen-menu").get_by_label("Filters", exact=True).select_option("")
+    apply_states(page)
+    page.wait_for_timeout(800)
+    if "filters=" in page.url or page.evaluate("document.body.classList.contains('sheet-open')"):
+        failures.append(f"search: Filters, Closed must close the sheet: {page.url}")
+    page.close()
+
+
 def check_slow_start(context, base, failures):
     """The waiting messages share stable space with the times, including when they wrap."""
     for size in ("large", "AX5"):
         page = context.new_page()
         page.goto(f"{base}player.html?size={size}&playing=recording", wait_until="load")
         page.clock.install()
-        page.get_by_role("button", name="▶ Slow start", exact=True).tap()
+        open_menu(page)
+        page.locator("#specimen-menu").get_by_label("Slow start", exact=True).tap()
         page.clock.run_for(900)
         frame = page.frame_locator(".player-overlay iframe")
         status = frame.locator(".mv-state [role=status]")
@@ -529,8 +797,6 @@ def check_slow_start(context, base, failures):
         }
         if seen != expected:
             failures.append(f"slow start {size}: missing startup, recovery or restored times: {seen}")
-        if page.locator("select[aria-label=Variant]").count():
-            failures.append(f"slow start {size}: the comparison menu remains")
         page.close()
 
 
@@ -582,8 +848,8 @@ def check_notes(context, base, failures):
             for plain in page.locator(".row-block:not(.playing)").all():
                 if plain.evaluate("e => getComputedStyle(e).boxShadow") != "none":
                     failures.append(f"{where}: a row that does not play is tinted")
-            swiped = page.locator(".row-block.playing .note-swipe.swiped")
-            if swiped.count() != 1 or not swiped.locator(".delete-action").is_visible():
+            swiped = page.locator('.row-block.playing .note-row[data-swipe="trail"]')
+            if swiped.count() != 1 or not swiped.locator(".swipe-actions.swipe-trail").is_visible():
                 failures.append(f"{where}: the swiped note shows no Delete in the tinted row")
             else:
                 ground = page.locator(".row-block.playing").first.evaluate("e => getComputedStyle(e).backgroundColor")
@@ -801,17 +1067,13 @@ SYNC_STEPS = {
         "Syncing…",
         "Applying the classical rules…",
         "Saving the library",
-        "Synced just now.In the background: loading covers",
-        "Synced just now.In the background: looking up people on Wikidata",
-        "Synced just now.In the background: looking up works on MusicBrainz",
+        "Synced just now.Other info syncs in the background…",
     ),
     "de": (
         "Synchronisiere …",
         "Wende die Klassik-Regeln an …",
         "Speichere die Bibliothek",
-        "Gerade synchronisiert.Im Hintergrund: lade Cover",
-        "Gerade synchronisiert.Im Hintergrund: suche Personen bei Wikidata",
-        "Gerade synchronisiert.Im Hintergrund: suche Werke bei MusicBrainz",
+        "Gerade synchronisiert.Weitere Informationen werden im Hintergrund synchronisiert …",
     ),
 }
 
@@ -831,8 +1093,7 @@ SYNC_PLACE = """() => {
 
 def check_library_sync(context, base, failures):
     """A pull names each sync step in order, centered above the large title, and the refresh control closes when the
-    library is saved. The line then names each background pass in turn and closes after the last. A failed pull keeps
-    its line."""
+    library is saved. The background notice closes after five seconds. A failed pull keeps its line."""
     page = context.new_page()
     for lang, steps in SYNC_STEPS.items():
         where = f"library sync {lang}"
@@ -844,7 +1105,7 @@ def check_library_sync(context, base, failures):
             const note = () => { if (texts.at(-1) !== line.textContent) texts.push(line.textContent); };
             new MutationObserver(note).observe(line, { childList: true, subtree: true });
             LibrarySync.live.run();
-            const wait = () => LibrarySync.live.step() === 'works' ? done(texts) : setTimeout(wait, 50);
+            const wait = () => LibrarySync.live.step() === 'covers' ? done(texts) : setTimeout(wait, 50);
             wait();
         })""")
         order = [next((i for i, text in enumerate(seen) if text.startswith(step)), -1) for step in steps]
@@ -857,9 +1118,12 @@ def check_library_sync(context, base, failures):
             page.wait_for_timeout(500)
         if page.evaluate("() => LibrarySync.live.height()") != 0:
             failures.append(f"{where}: the refresh control stays open during the background passes")
-        page.wait_for_function("() => LibrarySync.live.step() === 'idle'", timeout=5000)
+        page.wait_for_timeout(3500)
+        if not page.locator(".lib-sync").is_visible():
+            failures.append(f"{where}: the background notice closes before five seconds")
+        page.wait_for_function("() => LibrarySync.live.step() === 'idle'", timeout=2000)
         if page.locator(".lib-sync").is_visible():
-            failures.append(f"{where}: the line stays after the last pass")
+            failures.append(f"{where}: the background notice stays beyond five seconds")
         page.evaluate("() => LibrarySync.live.run({ fails: true })")
         page.wait_for_function("() => LibrarySync.live.step() === 'failed'", timeout=10000)
         page.wait_for_timeout(5500)
@@ -1061,6 +1325,36 @@ FORM = """() => ({
         .filter(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1)
         .map(e => e.textContent),
 })"""
+
+
+def check_compact_alignment(context, base, failures):
+    """The count and caret share the row centre beside single-line and wrapped names."""
+    page = context.new_page()
+    for kind in ("composers", "performers"):
+        page.goto(f"{base}list.html?kind={kind}&form=compact", wait_until="load")
+        page.wait_for_selector(".row.compact")
+        for name in ("Robert Wolf", "Berlin Radio Symphony Orchestra and the Fixture Choir"):
+            boxes = page.locator(".row.compact").first.evaluate(
+                """(row, name) => {
+                    row.querySelector('.name').textContent = name;
+                    row.querySelector('.count').textContent = '6\\u00a0recordings';
+                    const box = e => {
+                        const r = e.getBoundingClientRect();
+                        return { mid: r.top + r.height / 2, height: r.height };
+                    };
+                    return {
+                        row: box(row), name: box(row.querySelector('.name')),
+                        count: box(row.querySelector('.count')), caret: box(row.lastElementChild),
+                    };
+                }""",
+                name,
+            )
+            if name.startswith("Berlin") and boxes["name"]["height"] <= boxes["count"]["height"]:
+                failures.append(f"{kind} compact: the long test name does not wrap")
+            for part in ("count", "caret"):
+                if abs(boxes[part]["mid"] - boxes["row"]["mid"]) > 1:
+                    failures.append(f"{kind} compact {name}: {part} is not vertically centred: {boxes}")
+    page.close()
 
 
 def check_people(context, base, failures):
@@ -1381,7 +1675,9 @@ def check_media(context, base, failures):
             failures.append(f"{title}: must open {kind} in its standard settings: {shown['sentence']}")
     # Favourites has its own sorts, so a cover sort stays behind, also one that both pages name.
     read("kind=albums&sort=heard&form=rich")
-    page.select_option("select[aria-label='Review state']", "favourites")
+    open_menu(page)
+    page.locator("#specimen-menu").get_by_label("Review state", exact=True).select_option("favourites")
+    apply_states(page)
     page.wait_for_url("**state=favourites**")
     page.wait_for_selector(".conditions a")
     sentence = page.locator(".conditions").text_content()
@@ -1443,8 +1739,8 @@ def check_chronology(context, base, failures):
     def cancel():
         chronology_cancel(page)
 
-    for theme, contrast, accent, player, _, side in MODES:
-        settings = f"theme={theme}&contrast={contrast}&accent={accent}&player={player}&side={side}"
+    for theme, contrast, accent, _, side in MODES:
+        settings = f"theme={theme}&contrast={contrast}&accent={accent}&side={side}"
         for level in ("composer", "overview"):
             page.goto(
                 f"{base}chronology.html?composer={focus}&level={level}&playing=recording&{settings}",
@@ -1571,10 +1867,10 @@ def check_chronology_favourites(context, base, failures):
         page.wait_for_selector(".chart .line")
         page.wait_for_timeout(600)
 
-    for theme, contrast, accent_name, player, _, side in MODES:
+    for theme, contrast, accent_name, _, side in MODES:
         for lang, size in (("en", "large"), ("de", "AX5")):
             settings = (
-                f"theme={theme}&contrast={contrast}&accent={accent_name}&player={player}&side={side}"
+                f"theme={theme}&contrast={contrast}&accent={accent_name}&side={side}"
                 f"&lang={lang}&size={size}&playing=recording"
             )
             mode = f"{theme}/{contrast}/{accent_name}/{side}/{lang}/{size}"
@@ -1657,25 +1953,57 @@ def check_chronology_favourites(context, base, failures):
     page.close()
 
 
+def check_timeline_scrub(context, base, failures):
+    """A brush of the timeline stays a tap. Only a vertical drag of more than 24 pt scrubs."""
+    page = context.new_page()
+    page.goto(f"{base}player.html?playing=recording", wait_until="load")
+    page.wait_for_selector(".timeline .seg")
+    page.wait_for_timeout(600)
+    # The tallest movement that does not play, so the whole brush stays on it.
+    index, x, y = page.evaluate("""() => {
+        const boxes = [...document.querySelectorAll('.timeline .seg')].map((n, i) => [i, n.getBoundingClientRect()]);
+        const [i, box] = boxes.filter(([i]) => i !== K.P.index).sort((a, b) => b[1].height - a[1].height)[0];
+        return [i, box.x + box.width / 2, box.y + box.height / 2];
+    }""")
+
+    for travel, scrubs in ((0, False), (20, False), (28, True)):
+        page.evaluate("index => K.seek(index, 0)", 0 if index else 1)
+        page.mouse.move(x, y - travel / 2)
+        page.mouse.down()
+        page.mouse.move(x, y + travel / 2, steps=7)
+        if bool(page.locator(".scrub-label.on").count()) != scrubs:
+            failures.append(f"timeline: a drag of {travel} pt must {'scrub' if scrubs else 'not scrub'}")
+        page.mouse.up()
+        played, position = page.evaluate("() => [K.P.index, K.P.pos]")
+        # The clock may tick once or twice between the lift and the reading.
+        if played != index or (position > 3) != scrubs:
+            failures.append(f"timeline: a drag of {travel} pt ended in movement {played} at {position:.0f} s")
+    page.close()
+
+
 def main(argv):
     # Imported here so the page selection runs without Playwright installed.
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
     from playwright.sync_api import sync_playwright
 
-    pages = select_pages(argv)
+    index, count, page_names = parse_shard(argv)
+    pages = select_pages(page_names)
     server = serve()
     base = f"http://127.0.0.1:{server.server_address[1]}/specimen/"
     failures, runs = [], 0
     with sync_playwright() as p:
         browser = p.chromium.launch(env={**os.environ, "FONTCONFIG_FILE": str(FONTS)})
         context = browser.new_context(**PHONE)
+        fixture_images(context)
         if sys.platform == "linux":
             check_font(context, failures)
         # Each extra check belongs to the page it opens.
-        names = {page.split("?")[0] for page in pages}
+        names = {page.split("?")[0] for page in pages} if index == 1 else set()
         if "library.html" in names:
             print("library strips", flush=True)
             # The fixed day holds for every page of a context, so the strip check gets its own.
             fixed_day = browser.new_context(**PHONE)
+            fixture_images(fixed_day)
             check_library(fixed_day, base, failures)
             fixed_day.close()
             print("library sync", flush=True)
@@ -1687,10 +2015,20 @@ def main(argv):
             check_chronology(context, base, failures)
             print("chronology favourites", flush=True)
             check_chronology_favourites(context, base, failures)
+        if names & {"index.html", "work.html", "list.html"}:
+            print("specimen menu", flush=True)
+            check_menu(context, base, failures)
+            check_menu_apply(context, base, failures)
+            check_menu_fit(context, base, failures)
+        if names & {"work.html", "player.html", "person.html"}:
+            print("page menu", flush=True)
+            check_page_menu(context, base, failures)
         if "work.html" in names:
             print("work capsules", flush=True)
             check_work_capsules(context, base, failures)
         if "list.html" in names:
+            print("compact alignment", flush=True)
+            check_compact_alignment(context, base, failures)
             print("favourites", flush=True)
             check_favourites(context, base, failures)
             print("people", flush=True)
@@ -1703,63 +2041,70 @@ def main(argv):
         if "notes.html" in names:
             print("notes", flush=True)
             check_notes(context, base, failures)
+        if "search.html" in names:
+            print("search filters closed", flush=True)
+            check_search_closed(context, base, failures)
         if "values.html" in names:
             print("genres and roles", flush=True)
             check_values(context, base, failures)
         if "player.html" in names:
             print("slow start", flush=True)
             check_slow_start(context, base, failures)
-        for page_path in pages:
-            for theme, contrast, accent, player, playing, side in MODES:
-                sep = "&" if "?" in page_path else "?"
-                settings = (
-                    f"theme={theme}&contrast={contrast}&accent={accent}&player={player}&playing={playing}&side={side}"
-                )
-                url = f"{base}{page_path}{sep}{settings}"
-                before = len(failures)
-                page = context.new_page()
-                errors = []
-                page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
-                page.goto(url, wait_until="load")
-                page.wait_for_timeout(1200)
-                where = f"{page_path} {theme}/{contrast}/{accent}/{player}/{side}"
-                if errors:
-                    failures.append(f"{where}: {' | '.join(errors)}")
-                if not page.locator(".app").count():
-                    failures.append(f"{where}: no app frame")
-                elif re.search(r"\bnull\b", page.locator(".app").inner_text()):
-                    failures.append(f"{where}: app frame shows null text")
-                if page.locator(".timeline .seg").count() == 0:
-                    failures.append(f"{where}: no timeline")
-                if "overlay=" in page_path:
-                    for part in (".player-overlay iframe", ".tabbar", ".edge-pill", ".timeline"):
-                        if page.locator(part).count() != 1:
-                            failures.append(f"{where}: overlay pose lacks {part}")
-                    if not page.locator(".tabbar").is_visible() or not page.locator(".edge-pill .pp").is_visible():
-                        failures.append(f"{where}: the tab bar or the play button is hidden by the overlay")
-                elif page_path in ("index.html", "work.html") and page.locator(".edge-pill .cover-link").count():
-                    check_overlay(page, where, failures)
-                # The picture viewer stands on the top page, also from the player, and its close button closes it.
-                if "cover=open" in page_path or "picture=open" in page_path:
-                    if page.locator(".picture-full.on").count() != 1:
-                        failures.append(f"{where}: the full picture is not open on the top page")
-                    else:
-                        page.locator(".picture-full-close").click()
-                        page.wait_for_timeout(800)
-                        if page.locator(".picture-full").count():
-                            failures.append(f"{where}: the close button did not close the full picture")
-                # A movement row that holds something opens in place on a tap.
-                rows = page.locator(".row-block.track button.row")
-                if rows.count() and "overlay=" not in page_path:
-                    rows.first.tap()
-                    page.wait_for_timeout(200)
-                    if not page.locator(".track .open-body").count():
-                        failures.append(f"{where}: a tapped row did not open")
-                if errors:
-                    failures.append(f"{where} after a tap: {' | '.join(errors)}")
-                runs += 1
-                page.close()
-                print(f"{'FAIL' if len(failures) > before else 'ok'} {where}", flush=True)
+            print("timeline scrub", flush=True)
+            check_timeline_scrub(context, base, failures)
+        for page_path, (theme, contrast, accent, playing, side) in shard_runs(pages, index, count):
+            sep = "&" if "?" in page_path else "?"
+            settings = f"theme={theme}&contrast={contrast}&accent={accent}&playing={playing}&side={side}"
+            url = f"{base}{page_path}{sep}{settings}"
+            before = len(failures)
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
+            page.goto(url, wait_until="load")
+            page.wait_for_timeout(1200)
+            where = f"{page_path} {theme}/{contrast}/{accent}/{side}"
+            if errors:
+                failures.append(f"{where}: {' | '.join(errors)}")
+            if not page.locator(".app").count():
+                failures.append(f"{where}: no app frame")
+            if page.locator(".specimen-island .specimen-cog").count() != 1:
+                failures.append(f"{where}: no specimen island with its cog")
+            elif re.search(r"\bnull\b", page.locator(".app").inner_text()):
+                failures.append(f"{where}: app frame shows null text")
+            if page.locator(".timeline .seg").count() == 0:
+                failures.append(f"{where}: no timeline")
+            if "overlay=" in page_path:
+                for part in (".player-overlay iframe", ".tabbar", ".edge-pill", ".timeline"):
+                    if page.locator(part).count() != 1:
+                        failures.append(f"{where}: overlay pose lacks {part}")
+                if not page.locator(".tabbar").is_visible() or not page.locator(".edge-pill .pp").is_visible():
+                    failures.append(f"{where}: the tab bar or the play button is hidden by the overlay")
+            elif page_path in ("index.html", "work.html") and page.locator(".edge-pill .cover-link").count():
+                check_overlay(page, where, failures)
+            # The picture viewer stands on the top page, also from the player, and its close button closes it.
+            if "cover=open" in page_path or "picture=open" in page_path:
+                # The viewer opens when the remote cover has loaded, which a slow image server delays.
+                with contextlib.suppress(PlaywrightTimeout):
+                    page.locator(".picture-full.on").wait_for(timeout=15000)
+                if page.locator(".picture-full.on").count() != 1:
+                    failures.append(f"{where}: the full picture is not open on the top page")
+                else:
+                    page.locator(".picture-full-close").click()
+                    page.wait_for_timeout(800)
+                    if page.locator(".picture-full").count():
+                        failures.append(f"{where}: the close button did not close the full picture")
+            # A movement row that holds something opens in place on a tap.
+            rows = page.locator(".row-block.track button.row")
+            if rows.count() and "overlay=" not in page_path:
+                rows.first.tap()
+                page.wait_for_timeout(200)
+                if not page.locator(".track .open-body").count():
+                    failures.append(f"{where}: a tapped row did not open")
+            if errors:
+                failures.append(f"{where} after a tap: {' | '.join(errors)}")
+            runs += 1
+            page.close()
+            print(f"{'FAIL' if len(failures) > before else 'ok'} {where}", flush=True)
         browser.close()
     server.shutdown()
     for line in failures:

@@ -150,11 +150,18 @@ struct LabPlayerView: View {
                             + "When it is not on the device, the old place fades out at once and the new one "
                             + "starts when it has loaded.")
                 }
-                Section("MP3 padding") {
+                Section {
+                    Toggle("Stream MP3 at every start", isOn: $player.streamsMP3)
                     Toggle("Trim MP3 padding", isOn: $player.trimMP3Padding)
                     ForEach(Array(player.paddingLines.enumerated()), id: \.offset) { _, line in
                         Text(line).font(.footnote.monospaced()).textSelection(.enabled)
                     }
+                } header: {
+                    Text("MP3 padding")
+                } footer: {
+                    Text(
+                        "Stream on: the trim reads each edge from the arriving audio, as Close MP3 Gaps does in "
+                            + "Klassik. Stream off: the trim waits for the complete files.")
                 }
                 Section("Network") {
                     Picker("Throttle", selection: $player.throttle.mode) {

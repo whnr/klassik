@@ -24,6 +24,7 @@ BUILD_FILES = (
     "scripts/ci_summary.py",
     "scripts/fixture-server.sh",
     "scripts/fixtures.py",
+    "scripts/gapless_scope.py",
     "scripts/install-xcodegen.sh",
     "scripts/name_screenshots.py",
     "scripts/release-launch.sh",
@@ -59,7 +60,31 @@ def plan(base, head, ui="false", release_launch="false", cwd=None):
     return "true" if needs_build(paths) else "false"
 
 
+# Decoder implementation and the measurement harness determine the rendered format results.
+AUDIO_PATHS = ("KlassikEngine/",)
+AUDIO_FILES = (
+    "KlassikTests/GaplessScopeTests.swift",
+    "scripts/gapless_scope.py",
+    "scripts/build_plan.py",
+    "scripts/test_build_plan.py",
+    ".github/workflows/test.yml",
+)
+
+
+def audio_plan(base, head, cwd=None):
+    """Enable format measurements only for changed audio paths or their CI harness."""
+    paths = gate.parse_paths(gate.git("diff", "--name-only", "--no-renames", base, head, cwd=cwd))
+    return "1" if any(path.startswith(AUDIO_PATHS) or path in AUDIO_FILES for path in paths) else "0"
+
+
 def main(args):
+    if args[0] == "audio":
+        line = f"audio={audio_plan(*args[1:3])}"
+        print(line)
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                output.write(line + "\n")
+        return 0
     build = plan(*args[:4])
     line = f"build={build}"
     print(line)

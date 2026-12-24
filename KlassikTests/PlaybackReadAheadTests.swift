@@ -69,7 +69,7 @@ struct PlaybackReadAheadTests {
         let later = ["a-2", "b-0", "b-1"].map { id in
             store.transfer(for: Song(id: id, title: id, duration: 10, suffix: "mp3"), client: client)
         }
-        session.dataMode = .constrained
+        session.connection.networkChanged(to: .cellular)
         for transfer in later { #expect(store.transfers[transfer.songID] == nil, "\(transfer.songID)") }
         #expect(store.wanted.isSuperset(of: ["a-0", "a-1"]))
         #expect(store.wanted.isDisjoint(with: ["a-2", "b-0", "b-1"]))
@@ -78,7 +78,7 @@ struct PlaybackReadAheadTests {
     @Test func lowDataModePreparesOnlyTheNextTrack() async throws {
         let requests = Requests()
         let (session, _) = try makeSession(requests)
-        session.dataMode = .constrained
+        session.connection.networkChanged(to: .cellular)
         session.play(queue: [item("a", movements: 3), item("b", movements: 2)])
         try await settle(requests)
         #expect(requests.ids == ["a-1"])
@@ -89,7 +89,7 @@ struct PlaybackReadAheadTests {
     @Test func theNextWorkIsReadyAcrossTheBoundary() async throws {
         let requests = Requests()
         let (session, engine) = try makeSession(requests)
-        session.dataMode = .constrained
+        session.connection.networkChanged(to: .cellular)
         session.play(queue: [item("a", movements: 2), item("b", movements: 2)])
         try await settle(requests)
         engine.end(0)
@@ -101,7 +101,7 @@ struct PlaybackReadAheadTests {
     @Test func aQueueEditMovesTheNextTrack() async throws {
         let requests = Requests()
         let (session, _) = try makeSession(requests)
-        session.dataMode = .constrained
+        session.connection.networkChanged(to: .cellular)
         session.play(queue: [item("a", movements: 1), item("b", movements: 2)])
         try await settle(requests)
         session.playNext(item("n", movements: 1))
@@ -113,10 +113,10 @@ struct PlaybackReadAheadTests {
     @Test func leavingLowDataModeAddsTheRestOfTheSet() async throws {
         let requests = Requests()
         let (session, _) = try makeSession(requests)
-        session.dataMode = .constrained
+        session.connection.networkChanged(to: .cellular)
         session.play(queue: [item("a", movements: 3), item("b", movements: 1)])
         try await settle(requests)
-        session.dataMode = .normal
+        session.connection.networkChanged(to: .wifi)
         try await settle(requests)
         #expect(requests.ids == ["a-1", "a-2", "b-0"])
         try? FileManager.default.removeItem(at: root)
@@ -125,12 +125,12 @@ struct PlaybackReadAheadTests {
     @Test func pauseAndOfflineStartNoPreparation() async throws {
         let requests = Requests()
         let (session, _) = try makeSession(requests)
-        session.dataMode = .offline
+        session.connection.networkChanged(to: .none)
         session.play(queue: [item("a", movements: 3)])
         try await settle(requests)
         #expect(requests.ids.isEmpty)
         session.pause()
-        session.dataMode = .normal
+        session.connection.networkChanged(to: .wifi)
         try await settle(requests)
         #expect(requests.ids.isEmpty)
         session.resume()
@@ -149,7 +149,7 @@ struct PlaybackReadAheadTests {
         let session = PlaybackSession(engine: engine, store: store, defaults: defaults)
         let client = InMemoryServer()
         session.server = client
-        session.dataMode = .constrained
+        session.connection.networkChanged(to: .cellular)
         let playing = item("a", movements: 3)
         session.play(playing)
         let current = store.transfer(for: playing.recording.songs[0], client: client)
@@ -229,7 +229,7 @@ struct PlaybackReadAheadTests {
             store.clearAll()
             try? FileManager.default.removeItem(at: root)
         }
-        session.dataMode = .constrained
+        session.connection.networkChanged(to: .cellular)
         let playing = item("a", movements: 2)
         session.play(playing)
         #expect(started.ids == ["a-0"])
@@ -266,7 +266,7 @@ struct PlaybackReadAheadTests {
             store.clearAll()
             try? FileManager.default.removeItem(at: root)
         }
-        session.dataMode = .constrained
+        session.connection.networkChanged(to: .cellular)
         session.play(item("a", movements: 2))
         engine.decodedSeconds = 3
         engine.encodedSeconds = 1
@@ -301,7 +301,7 @@ struct PlaybackReadAheadTests {
         await #expect(throws: TrackTransfer.Failure.cancelled) { try await current.finished() }
         #expect(store.transfers.isEmpty)
         #expect(store.cacheBytes == 0)
-        session.dataMode = .constrained
+        session.connection.networkChanged(to: .cellular)
         try await Task.sleep(for: .milliseconds(300))
         #expect(started.ids == ["a-0"])
         #expect(store.transfers.isEmpty)

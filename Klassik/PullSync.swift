@@ -2,33 +2,23 @@ import Observation
 import SwiftUI
 
 /// The line that a pull on the Library tab shows. It names each step of the full
-/// sync while it runs, then says that the sync is done and names the background pass that runs, then closes.
+/// sync while it runs, then briefly says that other info syncs in the background.
 /// Only a pull starts it: a sync that starts on its own stays quiet.
 @MainActor @Observable
 final class PullSync {
-    enum Pass: CaseIterable, Sendable { case covers, people, works }
-
     enum Phase: Equatable {
         case idle
         /// The sync runs. The step and the count come from the library.
         case syncing
-        /// The sync is saved. The pass is the background pass that runs, if one does.
-        case done(Pass?)
+        /// The sync is saved. Other info can continue to sync after the line closes.
+        case done(background: Bool)
         case failed(String)
-    }
-
-    /// A background pass: whether it has work now, and how to wait for its end.
-    struct Source {
-        var kind: Pass
-        var isRunning: @MainActor () -> Bool
-        var finish: @MainActor () async -> Void
     }
 
     private(set) var phase = Phase.idle
 
-    /// The done line stays at least this long after the sync, so that a listener can read it when no pass has work or
-    /// the passes end at once.
-    nonisolated static let doneHold = Duration.seconds(2)
+    /// Keep the result readable without waiting for background work to finish.
+    nonisolated static let doneHold = Duration.seconds(5)
     @ObservationIgnored var hold = PullSync.doneHold
 
     /// VoiceOver hears the done and the failed line, not each count.
@@ -48,16 +38,19 @@ final class PullSync {
             case .applyingRules?: [L("Applying the classical rules…")]
             case .saving?: [L("Saving the library on this iPhone…")]
             }
-        case .done(let pass):
-            [L("Synced just now.")] + (pass.map { [$0.text] } ?? [])
+        case .done(let background):
+            [L("Synced just now.")] + (background ? [L("Other info syncs in the background…")] : [])
         case .failed(let error):
             [L("Sync failed: \(error)"), L("The library on this iPhone stays as it was.")]
         }
     }
 
     /// Runs the sync for a pull and returns when the library is saved, as the system control closes then. The
-    /// background passes go on in a task that a new pull ends.
-    func pull(library: Library, sync: @MainActor () async -> Void, passes: @MainActor () -> [Source]) async {
+    /// background work continues after the line closes.
+    func pull(
+        library: Library, sync: @MainActor () async -> Void, background: @MainActor () async -> Bool,
+        offline: @MainActor () -> Bool = { false }
+    ) async {
         closing?.cancel()
         generation += 1
         let current = generation
@@ -80,41 +73,31 @@ final class PullSync {
             guard !Task.isCancelled, generation == current else { return }
         }
         if let error = library.syncFailure {
+            guard !offline() else {
+                phase = .idle
+                return
+            }
             phase = .failed(error)
             announce(Self.lines(phase, step: nil, received: 0).joined(separator: " "))
             return
         }
-        phase = .done(nil)
-        announce(L("Synced just now."))
-        let passes = passes()
-        closing = Task { await background(passes) }
+        let isRunning = await background()
+        guard !Task.isCancelled, generation == current else { return }
+        phase = .done(background: isRunning)
+        announce(Self.lines(phase, step: nil, received: 0).joined(separator: " "))
+        closing = Task { await close() }
     }
 
-    /// Names each pass that has work, one at a time, then closes the line.
-    private func background(_ passes: [Source]) async {
-        let clock = ContinuousClock()
-        let saved = clock.now
-        await Task.yield()
-        for pass in passes where pass.isRunning() {
-            guard !Task.isCancelled else { return }
-            phase = .done(pass.kind)
-            await pass.finish()
-            guard !Task.isCancelled else { return }
-        }
-        let rest = hold - (clock.now - saved)
-        if rest > .zero { try? await Task.sleep(for: rest) }
+    func reset() {
+        closing?.cancel()
+        generation += 1
+        phase = .idle
+    }
+
+    private func close() async {
+        try? await Task.sleep(for: hold)
         guard !Task.isCancelled else { return }
         withAnimation(Motion.inPlace.animation(reduceMotion: UIAccessibility.isReduceMotionEnabled)) { phase = .idle }
-    }
-}
-
-extension PullSync.Pass {
-    fileprivate var text: String {
-        switch self {
-        case .covers: L("In the background: loading covers…")
-        case .people: L("In the background: looking up people on Wikidata…")
-        case .works: L("In the background: looking up works on MusicBrainz…")
-        }
     }
 }
 

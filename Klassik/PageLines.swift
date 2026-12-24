@@ -13,6 +13,7 @@ struct PageLines<Row: ViewModifier>: View {
     /// menu of its own.
     var menu: (@MainActor (PageLine) -> LinkMenu?)?
     let row: (PageLine) -> Row
+    @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var textSize
     /// The width of a grid row. Every row shares it, so a row that scrolls in draws its words at once.
     @State private var gridWidth: CGFloat?
@@ -55,13 +56,19 @@ struct PageLines<Row: ViewModifier>: View {
                 .listRowSeparator(.hidden)
             }
         } else {
-            ForEach(lines) { line in
+            ForEach(Array(lines.enumerated()), id: \.element.id) { position, line in
+                // The first subRole follows Performers without a hairline, so the group reads as one.
+                let opensGroup =
+                    lines.indices.contains(position + 1) && lines[position + 1].isIndented && !line.isIndented
+                let inGroup = line.isIndented && position > 0 && !lines[position - 1].isIndented
                 link(line) { label(line, compact: form == .compact) }
                     .personActions(line.destination.person)
                     .modifier(row(line))
-                    .padding(.top, form == .grouped && line.id != lines.first?.id ? Layout.listGroupGap : 0)
+                    .padding(.top, form == .grouped && position > 0 ? Layout.listGroupGap : 0)
+                    .valueIndent(line.isIndented)
                     .itemSeparator(
-                        first: line.id == lines.first?.id, last: line.id == lines.last?.id || form == .grouped)
+                        first: position == 0 || inGroup,
+                        last: position == lines.count - 1 || form == .grouped || opensGroup)
                 if form == .grouped, !line.children.isEmpty {
                     ForEach(line.children) { child in
                         member(child)
@@ -117,7 +124,8 @@ struct PageLines<Row: ViewModifier>: View {
                 } label: {
                     name(line)
                 }
-                .labeledContentStyle(TrailingValue())
+                .labeledContentStyle(
+                    TrailingValue(alignment: line.destination.person == nil ? .firstTextBaseline : .center))
             } else {
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
                     name(line)
@@ -161,8 +169,8 @@ struct PageLines<Row: ViewModifier>: View {
         _ line: PageLine, width: CGFloat, coverCorner: CGFloat = Layout.coverCorner
     ) -> some View {
         switch line.picture {
-        case .person(let name, let performer):
-            FaceImage(name: name, isPerformer: performer, initialsSize: width / Layout.listInitialsDivisor)
+        case .person(let person):
+            FaceImage(person: person, initialsSize: width / Layout.listInitialsDivisor)
                 .frame(width: width, height: width)
         case .cover(let song):
             CoverImage(song: song, points: width)
@@ -178,14 +186,15 @@ struct PageLines<Row: ViewModifier>: View {
         _ line: PageLine, menu: LinkMenu? = nil, @ViewBuilder label: () -> Label
     ) -> some View {
         if let page = line.destination.page {
+            let isDimmed = model.rowDimming.dims(page)
             PersonPageLink(
                 page: page, disclosure: false,
                 accessibility: .init(
-                    label: line.name, value: line.spokenValue(in: form),
+                    label: line.name, value: line.spokenValue(in: form, isDimmed: isDimmed),
                     identifier: identifier?(line) ?? line.destination.identifier),
                 menu: menu
             ) {
-                label().foregroundStyle(Palette.textPrimary)
+                label().foregroundStyle(Palette.textPrimary).rowInkDimmed(isDimmed)
             }
         } else {
             Button {
@@ -234,6 +243,23 @@ enum PageGrid {
     nonisolated static func cellWidth(row: CGFloat, columns: Int, gap: CGFloat) -> CGFloat {
         let columns = max(1, columns)
         return max(0, (row - gap * CGFloat(columns - 1)) / CGFloat(columns))
+    }
+}
+
+extension View {
+    /// A subRole stands indented, and its hairline starts at its text, as list.css .row.value.sub::before does. The
+    /// row inset moves the hairline with the text; padding would leave it at the page edge.
+    @ViewBuilder fileprivate func valueIndent(_ isIndented: Bool) -> some View {
+        if isIndented {
+            let edges = Layout.edges(
+                side: .standard, timeline: false, top: Layout.rowPadding, bottom: Layout.rowPadding)
+            listRowInsets(
+                EdgeInsets(
+                    top: edges.top, leading: edges.leading + Layout.listValueIndent, bottom: edges.bottom,
+                    trailing: edges.trailing))
+        } else {
+            self
+        }
     }
 }
 
@@ -294,7 +320,8 @@ extension PageLine.Destination {
         case .work(let id): .work(id)
         case .album(let id): .album(id)
         case .recording(let work, let recording): .recording(work: work, recording: recording)
-        case .genre, .role: nil
+        case .role(let page): page
+        case .genre: nil
         }
     }
 
@@ -314,8 +341,8 @@ extension PageLine.Destination {
         case .work: "work"
         case .album: "album"
         case .recording: "recording"
+        case .role: "role"
         case .genre: "genre"
-        default: "page-line"
         }
     }
 }

@@ -344,15 +344,15 @@ struct PersonFactsStoreTests {
 
     @Test func aFullNameFindsTheComposer() async throws {
         let (store, _, _) = makeStore(PersonStub.bachRules)
-        await store.resolve(composer: "Johann Sebastian Bach", artistIDs: [])
-        #expect(store.resolution(ofComposer: "Johann Sebastian Bach") == .person("Q1339"))
-        #expect(store.facts(ofComposer: "Johann Sebastian Bach")?.born == 1685)
+        await store.resolve(.composer("Johann Sebastian Bach"), artistIDs: [])
+        #expect(store.resolution(of: .composer("Johann Sebastian Bach")) == .person("Q1339"))
+        #expect(store.facts(of: .composer("Johann Sebastian Bach"))?.born == 1685)
     }
 
     @Test func theWorksDecideASurnameTag() async throws {
         let (store, stub, _) = makeStore(PersonStub.bachRules)
-        await store.resolve(composer: "Bach", artistIDs: [PersonStub.artistBach, PersonStub.artistBach])
-        #expect(store.resolution(ofComposer: "Bach") == .person("Q1339"))
+        await store.resolve(.composer("Bach"), artistIDs: [PersonStub.artistBach, PersonStub.artistBach])
+        #expect(store.resolution(of: .composer("Bach")) == .person("Q1339"))
         // The works decided: no name search ran.
         #expect(!stub.requests.contains { $0.contains("haswbstatement:P106") })
     }
@@ -367,9 +367,9 @@ struct PersonFactsStoreTests {
             ),
         ]
         let (store, _, _) = makeStore(rules)
-        await store.resolve(composer: "Strauss", artistIDs: [])
-        guard case .pick(let matches)? = store.resolution(ofComposer: "Strauss") else {
-            Issue.record("expected a pick list, got \(String(describing: store.resolution(ofComposer: "Strauss")))")
+        await store.resolve(.composer("Strauss"), artistIDs: [])
+        guard case .pick(let matches)? = store.resolution(of: .composer("Strauss")) else {
+            Issue.record("expected a pick list, got \(String(describing: store.resolution(of: .composer("Strauss"))))")
             return
         }
         #expect(matches.map(\.name) == ["Richard Strauss", "Johann Strauss II"])
@@ -391,27 +391,27 @@ struct PersonFactsStoreTests {
             ("ids=Q9948", PersonStub.entity("Q9948", label: "Richard Strauss", description: nil)),
         ]
         let (store, _, _) = makeStore(rules)
-        await store.resolve(composer: "Strauss", artistIDs: [PersonStub.artistRichard, PersonStub.artistJohann])
-        #expect(store.resolution(ofComposer: "Strauss") == .mixed(["Johann Strauss II", "Richard Strauss"]))
+        await store.resolve(.composer("Strauss"), artistIDs: [PersonStub.artistRichard, PersonStub.artistJohann])
+        #expect(store.resolution(of: .composer("Strauss")) == .mixed(["Johann Strauss II", "Richard Strauss"]))
     }
 
     @Test func noMatchLeavesTheTagsOnly() async throws {
         let (store, _, _) = makeStore([("list=search", PersonStub.search([]))])
-        await store.resolve(composer: "Nobody Knownby", artistIDs: [])
-        #expect(store.resolution(ofComposer: "Nobody Knownby") == .unknown)
-        #expect(store.facts(ofComposer: "Nobody Knownby") == nil)
+        await store.resolve(.composer("Nobody Knownby"), artistIDs: [])
+        #expect(store.resolution(of: .composer("Nobody Knownby")) == .unknown)
+        #expect(store.facts(of: .composer("Nobody Knownby")) == nil)
     }
 
     @Test func theListenersPickSticks() async throws {
         let (store, _, _) = makeStore(PersonStub.bachRules)
         let match = PersonMatch(qid: "Q1339", name: "Johann Sebastian Bach", description: nil)
-        await store.choose(match, forComposer: "Bach")
-        #expect(store.resolution(ofComposer: "Bach") == .person("Q1339"))
+        await store.choose(match, inPickListOf: "Bach")
+        #expect(store.resolution(of: .composer("Bach")) == .person("Q1339"))
         // A later lookup with works that say otherwise does not override the listener.
-        await store.resolve(composer: "Bach", artistIDs: [PersonStub.artistRichard])
-        #expect(store.resolution(ofComposer: "Bach") == .person("Q1339"))
-        await store.choose(nil, forComposer: "Bach")
-        #expect(store.resolution(ofComposer: "Bach") == .unknown)
+        await store.resolve(.composer("Bach"), artistIDs: [PersonStub.artistRichard])
+        #expect(store.resolution(of: .composer("Bach")) == .person("Q1339"))
+        await store.choose(nil, inPickListOf: "Bach")
+        #expect(store.resolution(of: .composer("Bach")) == .unknown)
     }
 
     /// Fails the facts request on the first run, then answers.
@@ -445,32 +445,32 @@ struct PersonFactsStoreTests {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
         let store = PersonFactsStore(
             service: PersonFactsService(fetch: flaky.fetch, pacer: WikimediaPacer(interval: .zero)), cacheURL: url)
-        await store.resolve(composer: "Johann Sebastian Bach", artistIDs: [])
-        #expect(store.resolution(ofComposer: "Johann Sebastian Bach") == nil)
+        await store.resolve(.composer("Johann Sebastian Bach"), artistIDs: [])
+        #expect(store.resolution(of: .composer("Johann Sebastian Bach")) == nil)
         #expect(store.lastError != nil)
         flaky.recover()
-        await store.resolve(composer: "Johann Sebastian Bach", artistIDs: [])
-        #expect(store.resolution(ofComposer: "Johann Sebastian Bach") == .person("Q1339"))
-        #expect(store.facts(ofComposer: "Johann Sebastian Bach")?.born == 1685)
+        await store.resolve(.composer("Johann Sebastian Bach"), artistIDs: [])
+        #expect(store.resolution(of: .composer("Johann Sebastian Bach")) == .person("Q1339"))
+        #expect(store.facts(of: .composer("Johann Sebastian Bach"))?.born == 1685)
     }
 
     @Test func aPickBeforeTheWorksHaveIDsDoesNotPinTheTag() async throws {
         let (store, _, _) = makeStore(PersonStub.bachRules)
-        await store.resolve(composer: "Bach", artistIDs: [])
+        await store.resolve(.composer("Bach"), artistIDs: [])
         let match = PersonMatch(qid: "Q1339", name: "Johann Sebastian Bach", description: nil)
-        await store.choose(match, forComposer: "Bach")
+        await store.choose(match, inPickListOf: "Bach")
         #expect(!store.cache.chosen.contains("Bach"))
         // The IDs arrive and the works decide.
-        await store.resolve(composer: "Bach", artistIDs: [PersonStub.artistBach])
+        await store.resolve(.composer("Bach"), artistIDs: [PersonStub.artistBach])
         #expect(store.cache.inputs["Bach"] == [PersonStub.artistBach])
-        #expect(store.resolution(ofComposer: "Bach") == .person("Q1339"))
+        #expect(store.resolution(of: .composer("Bach")) == .person("Q1339"))
     }
 
     @Test func choosingAgainOffersThePickListAgain() async throws {
         let (store, _, _) = makeStore(PersonStub.bachRules)
-        await store.resolve(composer: "Johann Sebastian Bach", artistIDs: [PersonStub.artistBach])
+        await store.resolve(.composer("Johann Sebastian Bach"), artistIDs: [PersonStub.artistBach])
         await store.chooseAgain(composer: "Johann Sebastian Bach")
-        guard case .pick(let matches)? = store.resolution(ofComposer: "Johann Sebastian Bach") else {
+        guard case .pick(let matches)? = store.resolution(of: .composer("Johann Sebastian Bach")) else {
             Issue.record("expected a pick list")
             return
         }
@@ -482,29 +482,29 @@ struct PersonFactsStoreTests {
         let service = PersonFactsService(
             fetch: { _ in throw URLError(.notConnectedToInternet) }, pacer: WikimediaPacer(interval: .zero))
         let store = PersonFactsStore(service: service, cacheURL: url)
-        await store.resolve(composer: "Johann Sebastian Bach", artistIDs: [])
-        #expect(store.resolution(ofComposer: "Johann Sebastian Bach") == nil)
+        await store.resolve(.composer("Johann Sebastian Bach"), artistIDs: [])
+        #expect(store.resolution(of: .composer("Johann Sebastian Bach")) == nil)
         #expect(store.lastError != nil)
     }
 
     @Test func anHttpErrorIsNotCached() async throws {
         let (store, _, _) = makeStore([])
-        await store.resolve(composer: "Johann Sebastian Bach", artistIDs: [])
-        #expect(store.resolution(ofComposer: "Johann Sebastian Bach") == nil)
+        await store.resolve(.composer("Johann Sebastian Bach"), artistIDs: [])
+        #expect(store.resolution(of: .composer("Johann Sebastian Bach")) == nil)
         #expect(store.lastError != nil)
     }
 
     @Test func factsComeFromTheDeviceCacheNextTime() async throws {
         let (first, _, url) = makeStore(PersonStub.bachRules)
-        await first.resolve(composer: "Johann Sebastian Bach", artistIDs: [])
+        await first.resolve(.composer("Johann Sebastian Bach"), artistIDs: [])
         // The write runs on its own task: wait for the file.
         for _ in 0..<100 where !FileManager.default.fileExists(atPath: url.path) {
             try await Task.sleep(for: .milliseconds(20))
         }
         let offline = PersonStub([])
         let second = PersonFactsStore(service: offline.service, cacheURL: url)
-        await second.resolve(composer: "Johann Sebastian Bach", artistIDs: [])
-        #expect(second.facts(ofComposer: "Johann Sebastian Bach")?.name == "Johann Sebastian Bach")
+        await second.resolve(.composer("Johann Sebastian Bach"), artistIDs: [])
+        #expect(second.facts(of: .composer("Johann Sebastian Bach"))?.name == "Johann Sebastian Bach")
         #expect(offline.requests.isEmpty)
     }
 
@@ -524,21 +524,21 @@ struct PersonFactsStoreTests {
         let url = try oldPinnedCacheURL()
         let stub = PersonStub(PersonStub.bachRules)
         let store = PersonFactsStore(service: stub.service, cacheURL: url)
-        #expect(store.facts(ofComposer: "Bach") == nil)
-        await store.resolve(composer: "Bach", artistIDs: [PersonStub.artistRichard])
-        let facts = try #require(store.facts(ofComposer: "Bach"))
+        #expect(store.facts(of: .composer("Bach")) == nil)
+        await store.resolve(.composer("Bach"), artistIDs: [PersonStub.artistRichard])
+        let facts = try #require(store.facts(of: .composer("Bach")))
         #expect(facts.born == 1685 && facts.died == 1750)
         #expect(facts.bio == "Johann Sebastian Bach was a German composer.")
         #expect(facts.portrait?.url.host == "thumb.wikimedia.org")
         #expect(Set(facts.credits.map(\.kind)) == [.facts, .text, .picture])
-        #expect(store.resolution(ofComposer: "Bach") == .person("Q1339"))
+        #expect(store.resolution(of: .composer("Bach")) == .person("Q1339"))
         #expect(store.cache.chosen == ["Bach", "Nobody"])
         #expect(store.cache.inputs["Bach"] == ["saved-artist-id"])
         #expect(store.lastError == nil)
         let requests = stub.requests.count
-        await store.resolve(composer: "Bach", artistIDs: [])
-        await store.resolve(composer: "Nobody", artistIDs: [PersonStub.artistBach])
-        #expect(store.resolution(ofComposer: "Nobody") == .unknown)
+        await store.resolve(.composer("Bach"), artistIDs: [])
+        await store.resolve(.composer("Nobody"), artistIDs: [PersonStub.artistBach])
+        #expect(store.resolution(of: .composer("Nobody")) == .unknown)
         #expect(stub.requests.count == requests)
         #expect(!stub.requests.contains { $0.contains("list=search") })
     }
@@ -549,16 +549,16 @@ struct PersonFactsStoreTests {
         let flaky = FlakyStub(missing: missing)
         let store = PersonFactsStore(
             service: PersonFactsService(fetch: flaky.fetch, pacer: WikimediaPacer(interval: .zero)), cacheURL: url)
-        await store.resolve(composer: "Bach", artistIDs: [PersonStub.artistRichard])
-        #expect(store.facts(ofComposer: "Bach") == nil)
-        #expect(store.resolution(ofComposer: "Bach") == .person("Q1339"))
+        await store.resolve(.composer("Bach"), artistIDs: [PersonStub.artistRichard])
+        #expect(store.facts(of: .composer("Bach")) == nil)
+        #expect(store.resolution(of: .composer("Bach")) == .person("Q1339"))
         #expect(store.cache.chosen == ["Bach", "Nobody"])
         #expect(store.loading.isEmpty)
         #expect((store.lastError != nil) == !missing)
         flaky.recover()
-        await store.resolve(composer: "Bach", artistIDs: [PersonStub.artistRichard])
-        #expect(store.facts(ofComposer: "Bach")?.portrait?.url.host == "thumb.wikimedia.org")
-        #expect(store.resolution(ofComposer: "Bach") == .person("Q1339"))
+        await store.resolve(.composer("Bach"), artistIDs: [PersonStub.artistRichard])
+        #expect(store.facts(of: .composer("Bach"))?.portrait?.url.host == "thumb.wikimedia.org")
+        #expect(store.resolution(of: .composer("Bach")) == .person("Q1339"))
         #expect(store.cache.chosen == ["Bach", "Nobody"])
         #expect(store.cache.inputs["Bach"] == ["saved-artist-id"])
         #expect(store.lastError == nil)
@@ -567,15 +567,15 @@ struct PersonFactsStoreTests {
 
     @Test func aFullNameTakesTheComposerOverHisRelatives() async throws {
         let (store, _, _) = makeStore(PersonStub.beethovenRules)
-        await store.resolve(composer: "Ludwig van Beethoven", artistIDs: [])
-        #expect(store.resolution(ofComposer: "Ludwig van Beethoven") == .person("Q255"))
-        #expect(store.facts(ofComposer: "Ludwig van Beethoven")?.born == 1770)
+        await store.resolve(.composer("Ludwig van Beethoven"), artistIDs: [])
+        #expect(store.resolution(of: .composer("Ludwig van Beethoven")) == .person("Q255"))
+        #expect(store.facts(of: .composer("Ludwig van Beethoven"))?.born == 1770)
     }
 
     @Test func theBackgroundPassTakesTheComposerOverHisRelatives() async throws {
         let (store, _, _) = makeStore(PersonStub.beethovenRules)
-        #expect(await store.lookUp(composer: "Ludwig van Beethoven"))
-        #expect(store.resolution(ofComposer: "Ludwig van Beethoven") == .person("Q255"))
+        #expect(await store.lookUp(.composer("Ludwig van Beethoven")))
+        #expect(store.resolution(of: .composer("Ludwig van Beethoven")) == .person("Q255"))
     }
 
     @Test func theWorksDecideBetweenNamesakes() async throws {
@@ -588,8 +588,8 @@ struct PersonFactsStoreTests {
                 ("ids=Q12368917&props=labels|descriptions&", grandfather),
             ] + PersonStub.beethovenRules
         let (store, _, _) = makeStore(rules)
-        await store.resolve(composer: "Ludwig van Beethoven", artistIDs: [artist])
-        #expect(store.resolution(ofComposer: "Ludwig van Beethoven") == .person("Q12368917"))
+        await store.resolve(.composer("Ludwig van Beethoven"), artistIDs: [artist])
+        #expect(store.resolution(of: .composer("Ludwig van Beethoven")) == .person("Q12368917"))
     }
 
     @Test func otherNamesNeverCountForAFullName() {
@@ -631,25 +631,25 @@ struct PersonFactsStoreTests {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
         try JSONEncoder().encode(cache).write(to: url)
         let store = PersonFactsStore(service: PersonStub([]).service, cacheURL: url)
-        #expect(store.resolution(ofComposer: "Ludwig van Beethoven") == .person("Q255"))
+        #expect(store.resolution(of: .composer("Ludwig van Beethoven")) == .person("Q255"))
         // The background pass takes the tag again, to load the facts and the picture.
         #expect(store.cache.checked["composer:Ludwig van Beethoven"] == nil)
-        #expect(store.resolution(ofComposer: "Beethoven") == .pick(PersonStub.beethovenHits))
-        #expect(store.resolution(ofComposer: "Johann van Beethoven") == .pick(PersonStub.beethovenHits))
+        #expect(store.resolution(of: .composer("Beethoven")) == .pick(PersonStub.beethovenHits))
+        #expect(store.resolution(of: .composer("Johann van Beethoven")) == .pick(PersonStub.beethovenHits))
     }
 
     @Test func aReopenedPickerWithoutWorkIDsSurvivesRelaunch() async throws {
         let (store, _, url) = makeStore(PersonStub.beethovenRules)
         let tag = "Ludwig van Beethoven"
-        await store.resolve(composer: tag, artistIDs: [])
-        #expect(store.resolution(ofComposer: tag) == .person("Q255"))
+        await store.resolve(.composer(tag), artistIDs: [])
+        #expect(store.resolution(of: .composer(tag)) == .person("Q255"))
         await store.chooseAgain(composer: tag)
-        #expect(store.resolution(ofComposer: tag) == .pick(PersonStub.beethovenHits))
+        #expect(store.resolution(of: .composer(tag)) == .pick(PersonStub.beethovenHits))
         #expect(!store.cache.chosen.contains(tag))
         await store.saved()
 
         let relaunched = PersonFactsStore(service: PersonStub([]).service, cacheURL: url)
-        #expect(relaunched.resolution(ofComposer: tag) == .pick(PersonStub.beethovenHits))
+        #expect(relaunched.resolution(of: .composer(tag)) == .pick(PersonStub.beethovenHits))
     }
 
     @Test func aFailedSelectionKeepsTheReopenedPickerAfterRelaunch() async throws {
@@ -666,18 +666,18 @@ struct PersonFactsStoreTests {
         defer { try? FileManager.default.removeItem(at: url) }
         let store = PersonFactsStore(service: service, cacheURL: url)
         let tag = "Ludwig van Beethoven"
-        await store.resolve(composer: tag, artistIDs: [])
-        #expect(store.resolution(ofComposer: tag) == .person("Q255"))
+        await store.resolve(.composer(tag), artistIDs: [])
+        #expect(store.resolution(of: .composer(tag)) == .person("Q255"))
         await store.chooseAgain(composer: tag)
-        await store.choose(PersonStub.beethovenHits[1], forComposer: tag)
+        await store.choose(PersonStub.beethovenHits[1], inPickListOf: tag)
         #expect(store.lastError != nil)
-        #expect(store.resolution(ofComposer: tag) == .pick(PersonStub.beethovenHits))
+        #expect(store.resolution(of: .composer(tag)) == .pick(PersonStub.beethovenHits))
         #expect(store.cache.reopenedPickers.contains(tag))
         #expect(!store.cache.chosen.contains(tag))
         await store.saved()
 
         let relaunched = PersonFactsStore(service: PersonStub([]).service, cacheURL: url)
-        #expect(relaunched.resolution(ofComposer: tag) == .pick(PersonStub.beethovenHits))
+        #expect(relaunched.resolution(of: .composer(tag)) == .pick(PersonStub.beethovenHits))
     }
 
     @Test(arguments: [false, true])
@@ -685,15 +685,15 @@ struct PersonFactsStoreTests {
         let (store, _, url) = makeStore(PersonStub.beethovenRules)
         defer { try? FileManager.default.removeItem(at: url) }
         let tag = "Ludwig van Beethoven"
-        await store.resolve(composer: tag, artistIDs: [])
+        await store.resolve(.composer(tag), artistIDs: [])
         await store.chooseAgain(composer: tag)
-        await store.choose(none ? nil : PersonStub.beethovenHits[1], forComposer: tag)
+        await store.choose(none ? nil : PersonStub.beethovenHits[1], inPickListOf: tag)
         #expect(store.lastError == nil)
         #expect(!store.cache.reopenedPickers.contains(tag))
         await store.saved()
 
         let relaunched = PersonFactsStore(service: PersonStub([]).service, cacheURL: url)
-        #expect(relaunched.resolution(ofComposer: tag) == (none ? .unknown : .person("Q12368917")))
+        #expect(relaunched.resolution(of: .composer(tag)) == (none ? .unknown : .person("Q12368917")))
     }
 
     @Test func surnameOnlyMeansOneWord() {
@@ -729,8 +729,8 @@ struct PerformerFactsTests {
 
     @Test func theSearchFiltersByP434First() async throws {
         let (store, stub) = makeStore(Self.rules(filtered: [Self.carl], unfiltered: []))
-        await store.resolve(performer: "Carl Fixture")
-        #expect(store.facts(ofPerformer: "Carl Fixture")?.born == 1950)
+        await store.resolve(.performer("Carl Fixture"))
+        #expect(store.facts(of: .performer("Carl Fixture"))?.born == 1950)
         #expect(stub.requests.first?.contains("srsearch=\"Carl Fixture\" haswbstatement:P434") == true)
         // The filtered search found the item: no unfiltered search ran.
         #expect(stub.requests.filter { $0.contains("list=search") }.count == 1)
@@ -738,8 +738,8 @@ struct PerformerFactsTests {
 
     @Test func withoutP434TheSearchRunsAgainUnfiltered() async throws {
         let (store, stub) = makeStore(Self.rules(filtered: [], unfiltered: [Self.carl]))
-        await store.resolve(performer: "Carl Fixture")
-        #expect(store.facts(ofPerformer: "Carl Fixture")?.qid == Self.carl)
+        await store.resolve(.performer("Carl Fixture"))
+        #expect(store.facts(of: .performer("Carl Fixture"))?.qid == Self.carl)
         let searches = stub.requests.filter { $0.contains("list=search") }
         #expect(searches.count == 2)
         #expect(searches.last?.contains("haswbstatement") == false)
@@ -747,25 +747,25 @@ struct PerformerFactsTests {
 
     @Test func noMatchLeavesTheTagsOnlyAndIsRememberedWithoutAskingAgain() async throws {
         let (store, stub) = makeStore(Self.rules(filtered: [], unfiltered: []))
-        await store.resolve(performer: "Nobody Knownby")
-        #expect(store.facts(ofPerformer: "Nobody Knownby") == nil)
-        #expect(store.hasResolved(performer: "Nobody Knownby"))
+        await store.resolve(.performer("Nobody Knownby"))
+        #expect(store.facts(of: .performer("Nobody Knownby")) == nil)
+        #expect(store.hasResolved(.performer("Nobody Knownby")))
         let asked = stub.requests.count
-        await store.resolve(performer: "Nobody Knownby")
+        await store.resolve(.performer("Nobody Knownby"))
         #expect(stub.requests.count == asked)
     }
 
     @Test func anUnfilteredHitWithAnotherNameIsNoMatch() async throws {
         let (store, _) = makeStore(Self.rules(filtered: [], unfiltered: [Self.carl], label: "Carl Fixture Hall"))
-        await store.resolve(performer: "Carl Fixture")
-        #expect(store.facts(ofPerformer: "Carl Fixture") == nil)
-        #expect(store.hasResolved(performer: "Carl Fixture"))
+        await store.resolve(.performer("Carl Fixture"))
+        #expect(store.facts(of: .performer("Carl Fixture")) == nil)
+        #expect(store.hasResolved(.performer("Carl Fixture")))
     }
 
     @Test func aFailedLookupLeavesTheTagOpen() async throws {
         let (store, _) = makeStore([])
-        await store.resolve(performer: "Carl Fixture")
-        #expect(!store.hasResolved(performer: "Carl Fixture"))
+        await store.resolve(.performer("Carl Fixture"))
+        #expect(!store.hasResolved(.performer("Carl Fixture")))
         #expect(store.lastError != nil)
     }
 
@@ -773,6 +773,35 @@ struct PerformerFactsTests {
         let old = Data(#"{"people":{},"composers":{},"artists":{},"chosen":[],"inputs":{}}"#.utf8)
         let cache = try JSONDecoder().decode(PersonFactsStore.Cache.self, from: old)
         #expect(cache.performers.isEmpty)
+    }
+
+    @Test func aCacheWithPerformerItemsReadsThemAsResolutions() throws {
+        let old = Data(
+            (#"{"people":{},"composers":{},"artists":{},"chosen":[],"inputs":{},"#
+                + #""performers":{"Carl Fixture":"Q100","Nobody Knownby":""},"chosenPerformers":["Nobody Knownby"]}"#)
+                .utf8)
+        let cache = try JSONDecoder().decode(PersonFactsStore.Cache.self, from: old)
+        #expect(cache.performers == ["Carl Fixture": .person("Q100"), "Nobody Knownby": .unknown])
+        #expect(cache.chosenPerformers == ["Nobody Knownby"])
+        let saved = try JSONDecoder().decode(PersonFactsStore.Cache.self, from: JSONEncoder().encode(cache))
+        #expect(saved.performers == cache.performers)
+    }
+
+    @Test func nobodyFoundIsOneStateForComposersAndPerformers() async throws {
+        let (store, _) = makeStore(Self.rules(filtered: [], unfiltered: []))
+        await store.resolve(.performer("Nobody Knownby"))
+        await store.resolve(.composer("Nobody Knownby"))
+        #expect(store.resolution(of: .performer("Nobody Knownby")) == .unknown)
+        #expect(store.resolution(of: .composer("Nobody Knownby")) == .unknown)
+    }
+
+    @Test func aPersonKeyGivesBackItsPerson() {
+        let person = Person.performer("Ensemble: Live")
+        #expect(person.key == "performer:Ensemble: Live")
+        #expect(Person(key: person.key) == person)
+        #expect(Person(key: Person.composer("Bach").key) == .composer("Bach"))
+        #expect(Person(key: "conductor:Bach") == nil)
+        #expect(Person(key: "Bach") == nil)
     }
 
     @Test func factsFromAnOlderCacheAreDroppedAndTheTagsStay() throws {

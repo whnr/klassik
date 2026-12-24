@@ -316,6 +316,7 @@ struct WorkRow: View {
                         .typeStyle(.footnote)
                         .foregroundStyle(Palette.textSecondary)
                 }
+                .rowDimmed(model.rowDimming.dims(.album(album.id)))
             }
             .itemActions(album.item, downloads: true, favouriteAlbum: true)
             .accessibilityIdentifier("album")
@@ -328,6 +329,7 @@ struct WorkRow: View {
                         .typeStyle(.footnote)
                         .foregroundStyle(Palette.textSecondary)
                 }
+                .rowDimmed(model.rowDimming.dims(.work(work.id)))
             }
             .workActions(work, order: model.recordingOrder)
             .accessibilityIdentifier("work")
@@ -356,7 +358,9 @@ struct WorkView: View {
     }
 
     private var reference: WorkIndex.Recording? {
-        model.recordingOrder.reference(of: work, separatingPartial: separatesPartial)
+        model.recordingOrder.reference(
+            of: work, separatingPartial: separatesPartial,
+            onThisIPhone: model.offline.isOffline ? model.onThisIPhone : nil)
     }
 
     var body: some View {
@@ -392,9 +396,16 @@ struct WorkView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("play-work")
+                    .disabled(!playsThisWork && model.rowDimming.dims(.work(work.id)))
+                    .accessibilityHint(model.rowDimming.dims(.work(work.id)) ? RowDimming.spoken : "")
                 }
                 .listRowSeparator(.hidden)
                 .pageEdges(top: Layout.buttonRowTop)
+                if model.rowDimming.dims(.work(work.id)) {
+                    OfflinePlaybackReason()
+                        .listRowSeparator(.hidden)
+                        .pageEdges(top: Layout.offlineReasonTop)
+                }
             }
 
             let lists = lists
@@ -432,15 +443,19 @@ struct WorkView: View {
     @ViewBuilder private func recordingsSection(_ title: String, rows: [RecordingOrder.Row], footnote: Bool)
         -> some View
     {
+        let dimming = model.rowDimming
         Section {
             CountedHeading(title, count: rows.count)
             ForEach(rows) { row in
                 let recording = row.recording
                 let isPlaying = plays(recording)
-                NavigationLink(value: Page.recording(work: work.id, recording: recording.id)) {
+                let page = Page.recording(work: work.id, recording: recording.id)
+                NavigationLink(value: page) {
                     RecordingRow(
                         recording: recording, isFavourite: row.isFavourite, reason: row.reason,
-                        isPlaying: isPlaying)
+                        isPlaying: isPlaying
+                    )
+                    .rowDimmed(dimming.dims(page))
                 }
                 // The row draws its own trailing control on the top edge (specimen `.row.top`).
                 .navigationLinkIndicatorVisibility(.hidden)
@@ -468,11 +483,16 @@ struct CountedHeading: View {
     let title: String
     let count: Int
     let fold: (isFolded: Bool, toggle: () -> Void)?
+    let top: CGFloat
 
-    init(_ title: String, count: Int, fold: (isFolded: Bool, toggle: () -> Void)? = nil) {
+    init(
+        _ title: String, count: Int, fold: (isFolded: Bool, toggle: () -> Void)? = nil,
+        top: CGFloat = Layout.sectionTop
+    ) {
         self.title = title
         self.count = count
         self.fold = fold
+        self.top = top
     }
 
     var body: some View {
@@ -497,7 +517,7 @@ struct CountedHeading: View {
                 heading
             }
         }
-        .pageSectionHeader(isPageList)
+        .pageSectionHeader(isPageList, top: top)
     }
 
     private var heading: some View {
@@ -678,6 +698,8 @@ struct RecordingView: View {
 
     private var isPlayingThis: Bool { model.playback.recording?.id == recording.id }
 
+    private var cannotPlay: Bool { model.offline.isOffline && !model.onThisIPhone.hasAny(recording) }
+
     /// The whole album, if it holds more than this recording.
     private var wholeAlbum: QueueItem? {
         guard !recording.isAlbum, let key = recording.songs.first?.albumKey,
@@ -689,6 +711,7 @@ struct RecordingView: View {
     var body: some View {
         let player = model.playback
         let page = PlayerPage(recording: recording)
+        let dimmed = model.rowDimming.dimmedTracks(of: recording)
         ScrollViewReader { proxy in
             PageList {
                 Section {
@@ -710,7 +733,7 @@ struct RecordingView: View {
                             ForEach(Array(block.tracks.enumerated()), id: \.element.id) { offset, song in
                                 movementRow(
                                     song, at: block.start + offset, page: page,
-                                    title: album.title(of: song, in: block),
+                                    title: album.title(of: song, in: block), isDimmed: dimmed.contains(song.id),
                                     first: offset == 0, last: offset == block.tracks.count - 1
                                 )
                             }
@@ -722,6 +745,7 @@ struct RecordingView: View {
                         ForEach(Array(recording.songs.enumerated()), id: \.element.id) { index, song in
                             movementRow(
                                 song, at: index, page: page, title: recording.title(of: song),
+                                isDimmed: dimmed.contains(song.id),
                                 first: index == 0, last: index == recording.songs.count - 1)
                         }
                     }
@@ -852,6 +876,7 @@ struct RecordingView: View {
                         player.nextItem()
                     } label: {
                         NextItemRow(item: next)
+                            .rowDimmed(model.offline.isOffline && !model.onThisIPhone.hasAny(next.recording))
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -975,6 +1000,8 @@ struct RecordingView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("play-recording")
+                .disabled(cannotPlay)
+                .accessibilityHint(cannotPlay ? RowDimming.spoken : "")
                 if let wholeAlbum {
                     // The playing album pauses and resumes, so the button says that.
                     let playsAlbum = player.recording?.id == wholeAlbum.recording.id
@@ -990,9 +1017,15 @@ struct RecordingView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("play-album")
+                    .disabled(
+                        !playsAlbum && model.offline.isOffline && !model.onThisIPhone.hasAny(wholeAlbum.recording))
                 }
             }
             .padding(.top, Layout.buttonRowTop)
+            if cannotPlay {
+                OfflinePlaybackReason(style: Layout.heroOfflineReason)
+                    .padding(.top, Layout.offlineReasonTop)
+            }
         } else if !isOverlay {
             Button {
                 navigator.openPlayer()
@@ -1048,7 +1081,7 @@ struct RecordingView: View {
     /// note, then, in the playing row, the control that adds a note.
     @ViewBuilder
     private func movementRow(
-        _ song: Song, at index: Int, page: PlayerPage, title: String, first: Bool, last: Bool
+        _ song: Song, at index: Int, page: PlayerPage, title: String, isDimmed: Bool, first: Bool, last: Bool
     ) -> some View {
         let place = places.indices.contains(index) ? places[index] : nil
         let notes = place.map { model.notes.notes(at: $0) } ?? []
@@ -1065,6 +1098,7 @@ struct RecordingView: View {
             isPlaying: isPlaying,
             isCurrent: isCurrent,
             isOpen: opened.contains(index),
+            isDimmed: isDimmed,
             toggle: {
                 spell.touch()
                 if opened.contains(index) { opened.remove(index) } else { opened.insert(index) }
@@ -1148,6 +1182,8 @@ private struct MovementRow: View {
     /// The movement that plays while the page shows the recording: it keeps its row and its button pauses it.
     let isCurrent: Bool
     let isOpen: Bool
+    /// Offline, the recording of the movement is not on this iPhone.
+    let isDimmed: Bool
     let toggle: () -> Void
     let play: () -> Void
     let touch: () -> Void
@@ -1157,6 +1193,7 @@ private struct MovementRow: View {
 
     private var hasNames: Bool { names.contains { !$0.names.isEmpty } }
     private var opens: Bool { hasNames || !notes.isEmpty }
+    private var spokenTitle: String { isDimmed ? "\(title), \(RowDimming.spoken)" : title }
 
     var body: some View {
         if isPlaying {
@@ -1164,13 +1201,14 @@ private struct MovementRow: View {
         } else {
             VStack(alignment: .leading, spacing: gap) {
                 HStack {
-                    head
+                    head.rowInkDimmed(isDimmed)
                     playButton
                 }
                 if opens && isOpen {
                     if hasNames {
                         RoleLines(lines: names, style: .subheadline, link: link)
                             .ink()
+                            .rowInkDimmed(isDimmed)
                     }
                 }
             }
@@ -1202,6 +1240,7 @@ private struct MovementRow: View {
     private var label: some View {
         HStack {
             MovementTitle(title: title, style: .body)
+                .accessibilityLabel(spokenTitle)
             if let duration = song.duration {
                 Text(Duration.seconds(duration).localizedTime(.minuteSecond))
                     .foregroundStyle(Palette.textSecondary)
@@ -1237,6 +1276,8 @@ private struct MovementRow: View {
         .buttonStyle(.borderless)
         .accessibilityLabel(isCurrent ? (player.isPaused ? "Resume" : "Pause") : "Play from here")
         .accessibilityIdentifier(isCurrent ? "movement-slot" : "play-movement")
+        .disabled(isDimmed && !isCurrent)
+        .accessibilityHint(isDimmed ? RowDimming.spoken : "")
     }
 
     /// The playing row: its title, the names that differ, the playback bar with the note marks and the controls.
@@ -1246,7 +1287,8 @@ private struct MovementRow: View {
         return VStack(alignment: .leading, spacing: gap) {
             // The bold title marks the playing row. VoiceOver hears it too.
             MovementTitle(title: title, style: .headline)
-                .accessibilityLabel("Now playing, \(title)")
+                .rowInkDimmed(isDimmed)
+                .accessibilityLabel("Now playing, \(spokenTitle)")
             RoleLines(lines: names, style: .subheadline, link: link)
                 .ink()
             PlaybackProgress(player: player, notes: notes, draft: draft, jump: { jump($0, false) })
@@ -1756,10 +1798,11 @@ struct PlaybackProgress: View {
 
     /// The times, or the slow-connection line in their place (ADR 0060). Hidden copies of both messages reserve
     /// their wrapped height at every width and text size, so the controls never move when the line appears.
-    static func under(_ elapsed: Double, of duration: Double, line: String?) -> some View {
+    static func under(_ elapsed: Double, of duration: Double, line: String?, offlineLine: String? = nil) -> some View {
         ZStack {
             Text(SlowConnectionLine.startText).hidden()
             Text(SlowConnectionLine.resumeText).hidden()
+            if let offlineLine { Text(offlineLine).hidden() }
             times(elapsed, of: duration)
                 .opacity(line == nil ? 1 : 0)
                 .accessibilityHidden(line != nil)
@@ -1801,7 +1844,7 @@ private struct PositionBar: View {
         let shown = min(scrub.shown(elapsed: elapsed), duration)
         VStack(alignment: .leading, spacing: lineGap) {
             bar(shown)
-            PlaybackProgress.under(shown, of: duration, line: player.slowLine)
+            PlaybackProgress.under(shown, of: duration, line: player.slowLine, offlineLine: model.offline.stopLine)
             if let quality = player.qualityLine {
                 Text(quality)
                     .typeStyle(.caption1)
@@ -2014,8 +2057,22 @@ private struct NextItemRow: View {
     }
 }
 
+/// The disabled Play control names its cause, as work.html and player.html require.
+private struct OfflinePlaybackReason: View {
+    var style = Layout.offlineReason
+
+    var body: some View {
+        Text("Not on this iPhone")
+            .typeStyle(style)
+            .foregroundStyle(Palette.textSecondary)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("offline-why")
+    }
+}
+
 /// A capsule button face: filled in the accent, or muted on the quiet fill.
 struct CapsuleLabel: View {
+    @Environment(\.isEnabled) private var isEnabled
     let title: String
     let systemImage: String?
     let filled: Bool
@@ -2031,10 +2088,10 @@ struct CapsuleLabel: View {
         }
         .typeStyle(Layout.capsuleLabel)
         .multilineTextAlignment(.center)
-        .foregroundStyle(filled ? Palette.onAccent : Palette.tint)
+        .foregroundStyle(isEnabled ? (filled ? Palette.onAccent : Palette.tint) : Palette.textTertiary)
         .padding(.horizontal, Layout.capsuleInset)
         .frame(maxWidth: .infinity, minHeight: Layout.capsuleHeight)
-        .background(filled ? Palette.accentFill : Palette.fillQuiet, in: .capsule)
+        .background(filled && isEnabled ? Palette.accentFill : Palette.fillQuiet, in: .capsule)
         .contentShape(.capsule)
     }
 }

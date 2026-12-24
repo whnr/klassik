@@ -61,7 +61,9 @@ struct ListPageFrame: View {
                                     folded.insert(section.id)
                                 }
                             }
-                        )
+                        ),
+                        // The summary already supplies the first section's gap, as list.css draws it.
+                        top: page.kind == .favourites && section.id == page.sections.first?.id ? 0 : Layout.sectionTop
                     )
                     .id(section.id)
                 }
@@ -136,6 +138,7 @@ struct ListPageFrame: View {
         case (.library, .performers): "No performers yet"
         case (.library, .albums): "No albums yet"
         case (.library, .recordings): "No recordings yet"
+        case (.library, .roles): "No roles yet"
         case (.library, .genres): "No genres yet"
         case (.library, _): "No composers yet"
         }
@@ -147,6 +150,7 @@ struct ListPageFrame: View {
         case (.library, .performers): "Performers in your library appear here."
         case (.library, .albums): "Albums in your library appear here."
         case (.library, .recordings): "Recordings in your library appear here."
+        case (.library, .roles): "Roles in your library appear here."
         case (.library, .genres): "Genres in your library appear here."
         case (.library, _): "Composers in your library appear here."
         }
@@ -154,7 +158,10 @@ struct ListPageFrame: View {
 
     /// Picker counts follow find text but leave the current conditions for the picker to apply. Each item is one
     /// row, as the page counts them.
-    private var pool: Search.Pool { model.library.searchFilters.pool(rows: page.findRows) }
+    private var pool: Search.Pool {
+        model.library.searchFilters.pool(
+            rows: page.findRows, people: page.findPeople, states: page.findStates)
+    }
 }
 
 /// The actions of a Favourites line. A work and its recordings share one list row, so each takes its own menu and
@@ -242,7 +249,7 @@ private struct ListPageFilters: View {
             FilterSheet(
                 conditions: $visit.conditions, joining: $joining, pool: pool, results: page.count,
                 done: {}, title: settings ? "Filter" : "Filters", back: settings ? { level = .settings } : nil,
-                noun: page.noun)
+                noun: page.noun, switches: page.kind.filterSwitches)
         } else {
             SheetFrame(
                 title: title, count: page.resultsCount,
@@ -294,7 +301,7 @@ private struct ListPageFilters: View {
     private var filterLabel: String {
         let terms = visit.conditions.flatMap(\.terms)
         guard let first = terms.first else { return L("None") }
-        return terms.count == 1 ? first.name : L("\(terms.count) terms")
+        return terms.count == 1 ? first.label : L("\(terms.count) terms")
     }
 
     private func setting(_ key: String, value: String, level: Level) -> some View {

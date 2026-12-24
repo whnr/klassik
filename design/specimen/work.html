@@ -7,11 +7,15 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="../tokens.css" />
     <link rel="stylesheet" href="specimen.css" />
+    <link rel="stylesheet" href="page-menu.css" />
     <script src="specimen.js"></script>
+    <script src="page-menu.js"></script>
   </head>
   <body>
     <!--
   A work page has no album art and no Play Album. Play plays the reference recording.
+  Offline (ADR 0061): Play plays the first recording on this iPhone. With none there, Play is disabled and
+  "Not on this iPhone" stands under it. A recording row with nothing on this iPhone dims and stays tappable.
   - Recordings and About are the tabs of the person page, with the same control. ?tab=about opens About.
   - About is the Wikipedia lead of the work. The match is strict: the work's MusicBrainz ID
     names one Wikidata item, and that item links the article. Klassik never searches by title, so no wrong article shows.
@@ -26,11 +30,35 @@
         const { el, href, ICON, M } = K;
         const id = K.params.get("work") || "Ludwig van Beethoven|Symphony No. 5 in C minor, Op. 67";
         const work = M.works.get(id);
-        const { scroll } = K.page({
+        const { nav, scroll } = K.page({
           tab: "library",
           title: work.name,
           back: { label: work.composer, href: "index.html" },
         });
+        // The menu queues the top recording of the list, which the favourites order.
+        K.pageMenu.attach(nav, "work", () => {
+          const top = K.orderedRecordings(work)[0];
+          return K.resolveItem(["recording", top.album.id, top.work]);
+        });
+        // Specimen only: works that show each About case, and About before the background pass.
+        K.states([
+          {
+            label: "Work",
+            param: "work",
+            options: {
+              "": "Symphony No. 5, Beethoven",
+              "Igor Stravinsky|The Rite of Spring": "The Rite of Spring: a long lead",
+              "Ralph Vaughan Williams|Fantasia on Greensleeves": "Greensleeves: no MusicBrainz ID",
+              'Antonio Vivaldi|Violin Concerto in E major, Op. 8 No. 1, RV 269 "Spring"': "Spring: no article",
+            },
+          },
+          {
+            label: "About not looked up yet",
+            param: "about",
+            on: "pending",
+            also: (value) => (value ? { tab: "about" } : {}),
+          },
+        ]);
 
         const head = el("div", { class: "page-head" });
         const workFav = "work:" + work.id;
@@ -65,6 +93,7 @@
           return Boolean(playing && work.recordings.some((r) => r.id === playing.id));
         };
         const pill = () => {
+          playBtn.disabled = !playsWork() && K.dims(work.recordings);
           const pause = playsWork() && !K.P.paused;
           const label = playsWork() ? (K.P.paused ? "Resume" : "Pause") : "Play top recording";
           playBtn.innerHTML =
@@ -76,6 +105,10 @@
           K.playItem(K.resolveItem(["recording", rec.album.id, rec.work]));
         });
         const buttons = el("div", { class: "button-row" }, playBtn);
+        const why = K.dims(work.recordings)
+          ? el("p", { class: "offline-why t-footnote secondary", id: "offline-why" }, "Not on this iPhone")
+          : null;
+        if (why) playBtn.setAttribute("aria-describedby", "offline-why");
 
         const listBox = el("div", { class: "list" });
         const partialBox = el("div", { class: "list" });
@@ -130,7 +163,7 @@
                   },
                 })
               : el("span", { html: ICON.chevron });
-            return el(
+            const node = el(
               "a",
               {
                 class: "row top" + (isPlaying ? " playing" : ""),
@@ -154,6 +187,7 @@
               ),
               el("div", { class: "trail" }, slot),
             );
+            return K.swipe(K.dim(node, [r]), K.SWIPE_EDGES.item);
           };
           listBox.replaceChildren(...lists.recordings.map(rowOf));
           partialBox.replaceChildren(...lists.partial.map(rowOf));
@@ -232,7 +266,7 @@
         }
         showTab();
 
-        scroll.append(head, buttons, seg, body);
+        scroll.append(head, buttons, why || "", seg, body);
       });
     </script>
   </body>

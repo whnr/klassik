@@ -160,6 +160,7 @@ struct CoverImage: View {
                 picture(visible)
             }
         }
+        .rowPicture()
         .task(id: load) { await show(load) }
         .fullScreenCover(item: $whole) { picture in
             WholePicture(

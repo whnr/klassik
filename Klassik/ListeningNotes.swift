@@ -25,15 +25,58 @@ struct NotePlace: Hashable, Sendable {
         guard recording.isAlbum else {
             return recording.songs.indices.map { NotePlace(recording: recording.id, movement: $0) }
         }
-        let ids = recording.songs.map { "\(WorkIndex.workKey($0))|\($0.albumKey)" }
+        let ids = recording.songs.map(WorkIndex.recordingID(of:))
         let wanted = Set(ids)
         var own: [String: WorkIndex.Recording] = [:]
-        for work in index.composers.lazy.flatMap(\.works) {
+        for work in index.composers.flatMap(\.works) + index.albumOnlyWorks {
             for candidate in work.recordings where wanted.contains(candidate.id) { own[candidate.id] = candidate }
         }
         return zip(recording.songs, ids).map { song, id -> NotePlace? in
             guard let movement = own[id]?.songs.firstIndex(where: { $0.id == song.id }) else { return nil }
             return NotePlace(recording: id, movement: movement)
+        }
+    }
+}
+
+extension DeviceStore.Data {
+    /// Moves the notes of `workIDNotes` and `exactRoleNotes` to the recording and the movement that hold their track
+    /// now. Notes of a recording that the index does not hold wait. A note without a track keeps its place, so no
+    /// note is lost.
+    mutating func moveNotes(in index: WorkIndex) {
+        guard !workIDNotes.isEmpty || !exactRoleNotes.isEmpty else { return }
+        var tracks: [String: [Song]] = [:]
+        var places: [String: NotePlace] = [:]
+        for recording in (index.composers.flatMap(\.works) + index.albumOnlyWorks).flatMap(\.recordings) {
+            for (movement, song) in recording.songs.enumerated() {
+                var keys: [String] = []
+                if let id = song.works?.first?.musicBrainzId {
+                    let key = WorkIndex.recordingID(work: WorkKind.musicBrainz.id(id), album: song.albumKey)
+                    if workIDNotes.contains(key) { keys.append(key) }
+                }
+                let key = WorkIndex.exactRoleRecordingID(of: song) ?? recording.id
+                if exactRoleNotes.contains(key) { keys.append(key) }
+                guard !keys.isEmpty else { continue }
+                for key in keys { tracks[key, default: []].append(song) }
+                places[song.id] = NotePlace(recording: recording.id, movement: movement)
+            }
+        }
+        // Notes can move to a key that moves its own notes too, so every key gives up its notes before one is placed.
+        var taken: [String: [ListeningNote]] = [:]
+        for key in tracks.keys {
+            workIDNotes.remove(key)
+            exactRoleNotes.remove(key)
+            taken[key] = notes.removeValue(forKey: key)
+        }
+        for (key, own) in taken {
+            let movements = WorkIndex.movements(tracks[key] ?? [])
+            for var note in own {
+                var recording = key
+                if movements.indices.contains(note.movement), let place = places[movements[note.movement].id] {
+                    recording = place.recording
+                    note.movement = place.movement
+                }
+                notes[recording, default: []].append(note)
+            }
         }
     }
 }

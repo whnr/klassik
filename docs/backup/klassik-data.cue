@@ -139,7 +139,7 @@ import "time"
 #Condition: {anyOf: [...#Term], ...} | [...#Term]
 
 #Term: {
-	kind: "genre" | "composer" | "conductor" | "performer"
+	kind: "genre" | "composer" | "conductor" | "performer" | "role" | "iphone" | "favourite" | "unheard"
 	name: string
 	...
 }

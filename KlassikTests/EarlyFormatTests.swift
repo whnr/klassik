@@ -34,8 +34,8 @@ struct EarlyFormatTests {
     /// The first decoded frames of a stream, and the frames that the decoder declares for the recording. The
     /// watchdog turns a decoder that waits for the whole file into a failure.
     static func first(
-        _ transfer: TrackTransfer, suffix: String
-    ) async throws -> (frames: Int, playable: Range<Int64>?) {
+        _ transfer: TrackTransfer, suffix: String, paddingTrim: Bool = false
+    ) async throws -> (frames: Int, playable: Range<Int64>?, gate: GaplessGate?) {
         let flag = CancelFlag()
         let watchdog = Task.detached {
             try? await Task.sleep(for: .seconds(10))
@@ -43,9 +43,10 @@ struct EarlyFormatTests {
         }
         defer { watchdog.cancel() }
         return try await Task.detached {
-            let decoder = try StreamDecoder(transfer: transfer, suffix: suffix, cancelled: flag)
+            let decoder = try StreamDecoder(
+                transfer: transfer, suffix: suffix, cancelled: flag, paddingTrim: paddingTrim)
             let buffer = try decoder.read(frames: 1024)
-            return (Int(buffer?.frameLength ?? 0), decoder.playable)
+            return (Int(buffer?.frameLength ?? 0), decoder.playable, decoder.gate)
         }.value
     }
 
@@ -125,6 +126,31 @@ struct EarlyFormatTests {
             } catch { return error as? TrackTransfer.Failure }
         }.value
         #expect(failure == .requiresCompleteFile)
+    }
+
+    @Test(arguments: [false, true])
+    func mp3PaddingEvidenceFollowsTheTrimState(paddingTrim: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let audio = try Data(contentsOf: FormatFixtures.url("mp3-bare-1", "mp3"))
+        let audioStart = MP3GaplessInfo.id3Size(Array(audio.prefix(10)))
+        let picture = [UInt8](repeating: 0, count: 2 << 20)
+        var tag = ITunesSMPBTests.tag(frame: "APIC", body: picture)
+        tag += ITunesSMPBTests.tag(frame: "TIT2", body: [3, 65]).dropFirst(10)
+        tag += ITunesSMPBTests.tag(frame: "APIC", body: picture).dropFirst(10)
+        let size = tag.count - 10
+        tag.replaceSubrange(6..<10, with: [21, 14, 7, 0].map { UInt8(size >> $0 & 0x7F) })
+        var data = Data(tag)
+        data.append(audio.dropFirst(audioStart))
+        // The metadata path needs an MP3 without usable LAME data.
+        #expect(MP3GaplessInfo.parse(data) == nil)
+        let server = TrackTransferTests.RangeServer(data: data)
+        let transfer = try transfer("mp3-picture", length: data.count, ranges: server)
+        transfer.append(data.prefix(8192))
+        defer { transfer.cancel() }
+        let first = try await Self.first(transfer, suffix: "mp3", paddingTrim: paddingTrim)
+        #expect(first.frames > 0)
+        #expect(!transfer.snapshot.complete)
+        #expect(first.gate == (paddingTrim ? .workaround : nil))
     }
 
     /// The M4A file with a free box of `padding` bytes before its audio. The chunk offsets move by the same amount.

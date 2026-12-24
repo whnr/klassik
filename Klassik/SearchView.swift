@@ -42,6 +42,7 @@ struct SearchView: View {
         // While a search runs, the page keeps the last results; an empty result is no match only when it is current.
         let settled = !typed || live.isShowing(text)
         PageList {
+            OfflineLine()
             // A search of conditions only shows results; the recent list belongs to an empty search.
             if !typed && conditions.isEmpty {
                 // Klassik shows no suggestions: it knows no content that the listener does not.
@@ -372,8 +373,8 @@ struct SearchResults: View {
             (name, .init(years: facts?.years, isFavourite: order.isFavourite(person: name)))
         }
         let people =
-            results.composers.map { person($0.name, facts: model.people.facts(ofComposer: $0.name)) }
-            + results.performers.map { person($0.name, facts: model.people.facts(ofPerformer: $0.name)) }
+            results.composers.map { person($0.name, facts: model.people.facts(of: .composer($0.name))) }
+            + results.performers.map { person($0.name, facts: model.people.facts(of: .performer($0.name))) }
         return ListPage.Listener(
             people: Dictionary(people, uniquingKeysWith: { first, _ in first }),
             albums: Set(results.albums.map(\.id).filter { order.isFavourite(album: $0) }))

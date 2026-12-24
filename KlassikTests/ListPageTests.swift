@@ -198,9 +198,12 @@ struct ListPageTests {
         #expect(value.count == .works(4))
         #expect(value.picture == .none)
         #expect(value.destination == .genre("Piano"))
-        let role = PageLine.value("Piano", count: .people(2), destination: .role("Piano"))
+        let piano = ListPageStart(conditions: [.init(terms: [.init(scope: .roles, name: "Piano")])])
+        let role = PageLine.value("Piano", count: .people(2), destination: .role(.performers(piano)))
         #expect(role.count == .people(2))
-        #expect(role.destination == .role("Piano"))
+        #expect(role.count?.text == "2")
+        #expect(role.count?.spoken == L("\(2) people"))
+        #expect(role.destination.page == .performers(piano))
     }
 
     @Test func nameOrderUsesTaggedSortNamesBeforeTheSurnameFallback() {
@@ -866,6 +869,65 @@ struct ListPageTests {
         #expect(filtered.sections[2].lines.map(\.name) == ["Maria João Pires"])
         #expect(filtered.count == 5)
         #expect(filtered.resultsCount == "5\u{00A0}results")
+    }
+
+    /// The part without a composer has no recording page, so its album stands for it, also for conditions. The mark
+    /// stays the album's own, because the swipe of the line changes that star.
+    @Test @MainActor func favouritesListTheAlbumOfAFavouriteUncreditedPartOnce() throws {
+        let songs = [("c", "Frédéric Chopin"), ("u1", ""), ("u2", "")].enumerated().map { position, track in
+            LibraryPageTests.song(
+                track.0, composer: track.1, work: "Work \(track.0)", album: "Recital", conductor: "Lead",
+                track: position + 1)
+        }
+        let index = WorkIndex(songs: songs)
+        let album = try #require(index.albums.first)
+        func page(
+            starred: Set<String>, albums: Set<String> = [], find: String = "", composer: String? = nil
+        ) -> ListPage {
+            let terms = composer.map { [Search.Term(scope: .composers, name: $0)] } ?? []
+            let conditions = terms.isEmpty ? [] : [Search.Condition(terms: terms)]
+            return ListPage(
+                index: index,
+                listener: .init(albums: albums, isFavouriteRecording: { $0.isFavourite(starred: starred) }),
+                visit: .init(kind: .favourites, conditions: conditions, findText: find), date: date)
+        }
+        let both = page(starred: ["u1", "u2"])
+        #expect(both.sections.map(\.id) == [.albums])
+        #expect(both.sections.first?.lines.map(\.destination) == [.album(album.id)])
+        #expect(both.sections.first?.lines.map(\.isFavourite) == [false])
+        #expect(both.count == 1)
+        #expect(both.sentence == "1\u{00A0}favourite shown: 1\u{00A0}Album; sorted by name")
+        #expect(page(starred: ["u1"], find: "recital").count == 1)
+        #expect(page(starred: ["u1"], find: "zzzz").count == 0)
+        #expect(page(starred: ["u1"], composer: "Frédéric Chopin").count == 0)
+        let starredAlbum = page(starred: ["u1"], albums: [album.id])
+        #expect(starredAlbum.sections.first?.lines.map(\.isFavourite) == [true])
+        #expect(starredAlbum.count == 1)
+        #expect(page(starred: ["c"]).sections.map(\.id) == [.composers])
+        #expect(page(starred: []).count == 0)
+    }
+
+    @Test func aRoleOnFavouritesKeepsOnlyThePerformersWhoHoldIt() {
+        let listener = ListPage.Listener(
+            people: ["Carl Composer": .init(isFavourite: true)],
+            performers: ["Anna Probe": .init(isFavourite: true), "Bert Test": .init(isFavourite: true)])
+        func page(_ conditions: [Search.Condition]) -> ListPage {
+            ListPage(
+                index: performerIndex, listener: listener, visit: .init(kind: .favourites, conditions: conditions),
+                date: date)
+        }
+        let role = Search.Term(scope: .roles, name: "Piano")
+        let piano = page([.init(terms: [role])])
+        // Bert plays the violin on a recording that Anna plays the piano on. A composer passes on the recording.
+        #expect(piano.sections.map { $0.lines.map(\.name) } == [["Carl Composer"], ["Anna Probe"]])
+        #expect(piano.count == 2)
+        // The sheet offers the role with the count that the page then shows.
+        let all = page([])
+        #expect(all.count == 3)
+        let filters = SearchFilters(index: performerIndex)
+        let choices = filters.choices(
+            in: .roles, conditions: [], pool: filters.pool(rows: all.findRows, people: all.findPeople))
+        #expect(choices.first { $0.term == role }?.count == 2)
     }
 
     @Test func oneSectionCountLinksWhenThePageLinksIt() {

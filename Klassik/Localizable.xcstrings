@@ -351,6 +351,16 @@
         }
       }
     },
+    "Code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code"
+          }
+        }
+      }
+    },
     "Favourite works, listening notes, recent searches and the changes that wait stay on this iPhone, for this server and user. Sign-out keeps them.": {
       "localizations": {
         "de": {
@@ -641,6 +651,26 @@
         }
       }
     },
+    "Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften"
+          }
+        }
+      }
+    },
+    "Licence": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lizenz"
+          }
+        }
+      }
+    },
     "Newest added": {
       "localizations": {
         "de": {
@@ -677,6 +707,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufnahmen aus deiner Bibliothek erscheinen hier."
+          }
+        }
+      }
+    },
+    "The licences of texts, data and pictures are shown where they are used. Pictures may be shown cropped.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Lizenzen von Texten, Daten und Bildern stehen dort, wo sie verwendet werden. Bilder können zugeschnitten angezeigt werden."
           }
         }
       }
@@ -1261,12 +1301,22 @@
         }
       }
     },
-    "Downloading, waits for the server": {
+    "Continues when connected to the server": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lädt, wartet auf den Server"
+            "value": "Wird fortgesetzt, sobald die Verbindung zum Server besteht"
+          }
+        }
+      }
+    },
+    "Starts when connected to the server": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startet, sobald die Verbindung zum Server besteht"
           }
         }
       }
@@ -2061,16 +2111,6 @@
         }
       }
     },
-    "Needs the server": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Braucht den Server"
-          }
-        }
-      }
-    },
     "New": {
       "localizations": {
         "de": {
@@ -2317,6 +2357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht dieses Werk"
+          }
+        }
+      }
+    },
+    "Not on this iPhone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht auf diesem iPhone"
           }
         }
       }
@@ -3157,16 +3207,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Server-URL"
-          }
-        }
-      }
-    },
-    "Server not reachable. Changes wait on this iPhone.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server nicht erreichbar. Änderungen warten auf diesem iPhone."
           }
         }
       }
@@ -6091,7 +6131,7 @@
         }
       }
     },
-    "%lld notes wait until their recording is on this server.": {
+    "%lld notes wait until their track is on this server.": {
       "localizations": {
         "de": {
           "variations": {
@@ -6099,13 +6139,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Notiz wartet, bis ihre Aufnahme auf diesem Server ist."
+                  "value": "%lld Notiz wartet, bis ihr Titel auf diesem Server ist."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Notizen warten, bis ihre Aufnahme auf diesem Server ist."
+                  "value": "%lld Notizen warten, bis ihr Titel auf diesem Server ist."
                 }
               }
             }
@@ -6117,13 +6157,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld note waits until its recording is on this server."
+                  "value": "%lld note waits until its track is on this server."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld notes wait until their recording is on this server."
+                  "value": "%lld notes wait until their track is on this server."
                 }
               }
             }
@@ -6321,32 +6361,12 @@
         }
       }
     },
-    "In the background: loading covers…": {
+    "Other info syncs in the background…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Hintergrund: lade Cover …"
-          }
-        }
-      }
-    },
-    "In the background: looking up people on Wikidata…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Hintergrund: suche Personen bei Wikidata …"
-          }
-        }
-      }
-    },
-    "In the background: looking up works on MusicBrainz…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Hintergrund: suche Werke bei MusicBrainz …"
+            "value": "Weitere Informationen werden im Hintergrund synchronisiert …"
           }
         }
       }
@@ -6407,6 +6427,126 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wikidata-Ergebnisse für „%@“. Deine Auswahl bleibt für diesen Tag bestehen. Die Hintergrundabfrage ändert sie nie."
+          }
+        }
+      }
+    },
+    "%lld Roles": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Role"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Roles"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Rolle"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Rollen"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Role": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rolle"
+          }
+        }
+      }
+    },
+    "Find in roles": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Rollen suchen"
+          }
+        }
+      }
+    },
+    "Arrangers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrangeure"
+          }
+        }
+      }
+    },
+    "Lyricists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Textdichter"
+          }
+        }
+      }
+    },
+    "Role is %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rolle ist %@"
+          }
+        }
+      }
+    },
+    "No recording tags the role of a performer.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Aufnahme nennt die Rolle eines Interpreten."
+          }
+        }
+      }
+    },
+    "No roles yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Rollen"
+          }
+        }
+      }
+    },
+    "Roles in your library appear here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rollen aus deiner Bibliothek erscheinen hier."
           }
         }
       }
@@ -6477,6 +6617,300 @@
           "stringUnit": {
             "state": "translated",
             "value": "In Ergebnissen suchen"
+          }
+        }
+      }
+    },
+    "On this iPhone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem iPhone"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this iPhone"
+          }
+        }
+      }
+    },
+    "on this iPhone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auf diesem iPhone"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "on this iPhone"
+          }
+        }
+      }
+    },
+    "%@; on this iPhone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@; auf diesem iPhone"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@; on this iPhone"
+          }
+        }
+      }
+    },
+    "Recordings that you download or play show here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufnahmen, die du lädst oder abspielst, erscheinen hier."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings that you download or play show here."
+          }
+        }
+      }
+    },
+    "Go Online": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online gehen"
+          }
+        }
+      }
+    },
+    "Klassik does not contact the server. Changes wait on this iPhone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik kontaktiert den Server nicht. Änderungen warten auf diesem iPhone."
+          }
+        }
+      }
+    },
+    "Offline": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline"
+          }
+        }
+      }
+    },
+    "Offline, as you chose.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline, wie gewählt."
+          }
+        }
+      }
+    },
+    "Stay Offline": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline bleiben"
+          }
+        }
+      }
+    },
+    "The server does not answer.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server antwortet nicht."
+          }
+        }
+      }
+    },
+    "This iPhone has no network.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses iPhone hat kein Netz."
+          }
+        }
+      }
+    },
+    "No network. The rest of the queue is not on this iPhone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Netzwerk. Der Rest der Warteschlange ist nicht auf diesem iPhone."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No network. The rest of the queue is not on this iPhone."
+          }
+        }
+      }
+    },
+    "The server does not answer. The rest of the queue is not on this iPhone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server antwortet nicht. Der Rest der Warteschlange ist nicht auf diesem iPhone."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server does not answer. The rest of the queue is not on this iPhone."
+          }
+        }
+      }
+    },
+    "Offline, as you chose. The rest of the queue is not on this iPhone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline, wie gewählt. Der Rest der Warteschlange ist nicht auf diesem iPhone."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline, as you chose. The rest of the queue is not on this iPhone."
+          }
+        }
+      }
+    },
+    "Favourite composers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lieblingskomponisten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favourite composers"
+          }
+        }
+      }
+    },
+    "Favourite performers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lieblingsinterpreten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favourite performers"
+          }
+        }
+      }
+    },
+    "Favourite recordings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lieblingsaufnahmen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favourite recordings"
+          }
+        }
+      }
+    },
+    "Favourite albums": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lieblingsalben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favourite albums"
+          }
+        }
+      }
+    },
+    "favourites": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favoriten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "favourites"
+          }
+        }
+      }
+    },
+    "Never heard": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie gehört"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never heard"
+          }
+        }
+      }
+    },
+    "never heard": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nie gehört"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "never heard"
           }
         }
       }

@@ -1,20 +1,10 @@
 import Foundation
-import Network
 import Observation
 
 /// Looks up every composer and performer of the library on Wikidata, in the background, and asks again for
 /// facts that can change (ADR 0042). The saved state lives in `PersonFactsStore.Cache.checked`.
 @MainActor @Observable
 final class PersonSweep {
-    /// One person of the library: a composer tag or a performer tag. The lookup reads the name only, so the
-    /// pass needs nothing from the MusicBrainz pass and runs beside it.
-    struct Person: Hashable, Sendable {
-        enum Kind: String, Sendable { case composer, performer }
-        var kind: Kind
-        var tag: String
-        var key: String { "\(kind.rawValue):\(tag)" }
-    }
-
     enum PauseReason: Equatable, Sendable {
         case connection
         case slowDown(until: Date)
@@ -41,6 +31,9 @@ final class PersonSweep {
     /// because a short loss of the connection can fail both tries of a pass.
     static let pictureWaitHours = 1.0
     static let pictureWaitMaxHours = 24.0
+    /// Page views that Wikimedia did not answer make the person due again after this many days, not after the
+    /// interval of the facts, so that Best known does not sort the person last for a month or a year.
+    static let pageViewsWaitDays = 1.0
     /// The most shown performers that the pass keeps in front. A long scroll through the performers adds more.
     static let shownLimit = 100
 
@@ -50,7 +43,7 @@ final class PersonSweep {
     private(set) var dueCount = 0
 
     private let store: PersonFactsStore
-    private let isConnectionGood: @Sendable () -> Bool
+    private let isConnectionGood: @MainActor @Sendable () -> Bool
     private let now: @Sendable () -> Date
     private let sleep: @Sendable (Duration) async -> Void
     private let jitter: @Sendable () -> Double
@@ -65,7 +58,7 @@ final class PersonSweep {
     @ObservationIgnored private(set) var shown: [Person] = []
 
     init(
-        store: PersonFactsStore, isConnectionGood: @escaping @Sendable () -> Bool = { true },
+        store: PersonFactsStore, isConnectionGood: @escaping @MainActor @Sendable () -> Bool = { true },
         now: @escaping @Sendable () -> Date = { .now },
         sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
         jitter: @escaping @Sendable () -> Double = {
@@ -85,17 +78,16 @@ final class PersonSweep {
 
     // MARK: Plan
 
-    /// The persons of the library, composers first, in library order.
+    /// The persons of the library, composers first, in library order. The lookup reads the name only, so the
+    /// pass needs nothing from the MusicBrainz pass and runs beside it.
     static func people(of index: WorkIndex) -> [Person] {
-        let composers = index.composers.filter { $0.name != Song.unknownComposer }.map {
-            Person(kind: .composer, tag: $0.name)
-        }
-        return composers + index.performers.map { Person(kind: .performer, tag: $0.name) }
+        let composers = index.composers.filter { $0.name != Song.unknownComposer }.map { Person.composer($0.name) }
+        return composers + index.performers.map { Person.performer($0.name) }
     }
 
     /// The days after which the person is due again.
     func interval(of person: Person) -> Int {
-        guard let qid = qid(of: person), let facts = store.cache.people[qid] else { return Self.unknownDays }
+        guard let facts = store.facts(of: person) else { return Self.unknownDays }
         return facts.died == nil ? Self.livingDays : Self.deadDays
     }
 
@@ -137,7 +129,7 @@ final class PersonSweep {
     /// Puts the performers of a page in front of the pass, when they were never looked up.
     func prefer(performers tags: [String]) {
         var seen: Set<Person> = []
-        let fresh = tags.map { Person(kind: .performer, tag: $0) }.filter {
+        let fresh = tags.map { Person.performer($0) }.filter {
             store.cache.checked[$0.key] == nil && seen.insert($0).inserted
         }
         guard !fresh.isEmpty else { return }
@@ -307,22 +299,23 @@ final class PersonSweep {
         let before = portrait(of: person)
         let isNew = store.cache.checked[person.key] == nil
         var ok: Bool
-        if let qid = qid(of: person), let facts = store.cache.people[qid], facts.sitelinkCount == nil {
+        let qid = store.qid(of: person)
+        if let qid, let facts = store.cache.people[qid], facts.sitelinkCount == nil {
             // Cached matches need measures even without a completed background check.
             ok = await store.refresh(qid)
-        } else if missesPicture(person), let qid = qid(of: person) {
+        } else if missesPicture(person), let qid {
             ok = await store.retryPicture(qid)
+        } else if !isNew, let qid {
+            ok = await store.refresh(qid)
         } else {
-            switch person.kind {
-            case .composer:
-                ok = await settle(composer: person, isNew: isNew)
-            case .performer:
-                ok = await settle(performer: person, isNew: isNew)
-            }
+            ok = await store.lookUp(person, again: !isNew)
         }
         // Facts without their picture do not settle a person, so the next pass asks Commons again.
         if ok, missesPicture(person) { ok = false }
-        if ok { store.markChecked(person.key, at: now(), due: dueDate(of: person)) }
+        if ok {
+            let soon = now().addingTimeInterval(Self.pageViewsWaitDays * 86_400)
+            store.markChecked(person.key, at: now(), due: missesPageViews(person) ? soon : dueDate(of: person))
+        }
         // Each lookup fetches the picture, so a page never waits for it and a changed one replaces the old (ADR 0059).
         if ok, let found = portrait(of: person) {
             store.queuePicture(person.key, portrait: found, old: before)
@@ -331,16 +324,16 @@ final class PersonSweep {
         return ok
     }
 
-    private func qid(of person: Person) -> String? {
-        person.kind == .composer ? store.qid(ofComposer: person.tag) : store.qid(ofPerformer: person.tag)
-    }
-
     private func portrait(of person: Person) -> PersonPortrait? {
-        qid(of: person).flatMap { store.cache.people[$0]?.portrait }
+        store.facts(of: person)?.portrait
     }
 
     private func missesPicture(_ person: Person) -> Bool {
-        qid(of: person).flatMap { store.cache.people[$0]?.pictureUnread } == true
+        store.facts(of: person)?.pictureUnread == true
+    }
+
+    private func missesPageViews(_ person: Person) -> Bool {
+        store.facts(of: person)?.pageViewsUnread == true
     }
 
     private func queuePicture(_ key: String, work: PersonFactsStore.PictureWork) {
@@ -356,37 +349,4 @@ final class PersonSweep {
             }
         }
     }
-
-    private func settle(composer person: Person, isNew: Bool) async -> Bool {
-        if !isNew, let qid = store.qid(ofComposer: person.tag) { return await store.refresh(qid) }
-        return await store.lookUp(composer: person.tag, again: !isNew)
-    }
-
-    private func settle(performer person: Person, isNew: Bool) async -> Bool {
-        if !isNew, let qid = store.qid(ofPerformer: person.tag) { return await store.refresh(qid) }
-        if !isNew { store.reopen(performer: person.tag) }
-        return await store.resolve(performer: person.tag)
-    }
-}
-
-/// Tells whether the connection suits a long run of small requests: it works and it is not metered. Low Data
-/// Mode alone does not stop people pictures; mobile data keeps the limit of ADR 0042.
-final class ConnectionMonitor: @unchecked Sendable {
-    private let monitor = NWPathMonitor()
-    private let lock = NSLock()
-    private var good = true
-
-    /// `onConnect` also accepts mobile data and Low Data Mode for small queued writes.
-    init(onConnect: @escaping @Sendable () -> Void = {}) {
-        monitor.pathUpdateHandler = { [weak self] path in
-            let usable = path.status == .satisfied && !path.isExpensive
-            self?.lock.withLock { self?.good = usable }
-            if path.status == .satisfied { onConnect() }
-        }
-        monitor.start(queue: DispatchQueue(label: "de.whnr.klassik.connection"))
-    }
-
-    var isGood: Bool { lock.withLock { good } }
-
-    deinit { monitor.cancel() }
 }

@@ -9,6 +9,7 @@ enum LibraryRow: String, CaseIterable, Identifiable, Sendable {
     case links
     case added
     case heard
+    case iphone
 
     var id: Self { self }
 
@@ -20,6 +21,7 @@ enum LibraryRow: String, CaseIterable, Identifiable, Sendable {
         case .links: .links
         case .added: .added
         case .heard: .heard
+        case .iphone: .iphone
         }
     }
 }
@@ -27,7 +29,7 @@ enum LibraryRow: String, CaseIterable, Identifiable, Sendable {
 /// What a row of the Library shows. The raw value is the stored name; a build that does not know a name lets the
 /// row fall away.
 enum LibraryRowKind: String, Codable, CaseIterable, Sendable {
-    case pick, composers, performers, works, recordings, albums, favourites, added, heard, saved, links
+    case pick, composers, performers, works, recordings, albums, favourites, added, heard, saved, links, iphone
 }
 
 /// The kind of item that a row lists, or the whole library for the rows that mix kinds.
@@ -45,8 +47,8 @@ enum LibraryForm: String, Codable, Sendable {
 
 /// One configured row of the Library: what it lists, which conditions narrow it, and how it looks.
 struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
-    /// The links of a new link list, in order.
-    nonisolated static let defaultLinks = ["performers", "works", "albums", "genres", "roles", "playlists"]
+    /// The links of a new link list, in order. Composers and Favourites are rows of the default Library already.
+    nonisolated static let defaultLinks = ["performers", "albums", "genres", "roles"]
 
     var id: String
     var kind: LibraryRowKind
@@ -77,7 +79,7 @@ struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
         searchText = ""
         conditions = []
         switch kind {
-        case .albums, .added: sort = .newest
+        case .albums, .added, .iphone: sort = .newest
         case .heard: sort = .heard
         default: sort = .random
         }
@@ -108,7 +110,7 @@ struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
         self.init(kind: kind, id: id)
         source = try values.decodeIfPresent(LibrarySource.self, forKey: .source) ?? source
         searchText = try values.decodeIfPresent(String.self, forKey: .searchText) ?? searchText
-        conditions = try values.decodeIfPresent([[RecentSearch.Term]].self, forKey: .conditions) ?? conditions
+        conditions = try values.decodeIfPresent([Condition].self, forKey: .conditions)?.map(\.terms) ?? conditions
         sort = try values.decodeIfPresent(LibrarySort.self, forKey: .sort) ?? sort
         form = try values.decodeIfPresent(LibraryForm.self, forKey: .form) ?? form
         count = try values.decodeIfPresent(Int.self, forKey: .count) ?? count
@@ -117,13 +119,31 @@ struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
         let page = try values.decodeIfPresent(ListPageForm.self, forKey: .page)
         self.page = page.flatMap { pageForms.contains($0) ? $0 : nil }
     }
+
+    /// A backup writes a condition as a map with `anyOf`. A build that does not know the version of a setup imports
+    /// it as read, so the map can reach the device file.
+    private struct Condition: Decodable {
+        var terms: [RecentSearch.Term]
+
+        private enum CodingKeys: String, CodingKey { case anyOf }
+
+        init(from decoder: any Decoder) throws {
+            if let map = try? decoder.container(keyedBy: CodingKeys.self) {
+                terms = try map.decode([RecentSearch.Term].self, forKey: .anyOf)
+            } else {
+                terms = try [RecentSearch.Term](from: decoder)
+            }
+        }
+    }
 }
 
 /// The stored form of the Library setup: a version and the rows. It is plain data, so that the sync of the device
 /// file can carry it. A setup of a newer version, or one that this build cannot read at all, is kept as read and
 /// written back unchanged, so that a save by another module never damages it and never fails the rest of the file.
 struct LibrarySetup: Codable, Equatable, Sendable {
-    nonisolated static let version = 1
+    /// The newest version that this build reads. Version 2 adds role terms to the conditions of a row, version 3 adds
+    /// Favourites and Never heard.
+    nonisolated static let version = 3
 
     var version: Int
     var rows: [LibraryRowSetup]
@@ -131,8 +151,11 @@ struct LibrarySetup: Codable, Equatable, Sendable {
     /// the known one.
     private var kept: JSONValue?
 
-    init(version: Int = LibrarySetup.version, rows: [LibraryRowSetup]) {
-        self.version = version
+    /// Takes the lowest version that holds the rows. A build drops a row with a term that it does not know, but keeps
+    /// the whole setup of a newer version as read. Without a newer term, every build still shows the rows.
+    init(rows: [LibraryRowSetup]) {
+        let kinds = Set(rows.flatMap(\.conditions).joined().map(\.kind))
+        version = !kinds.isDisjoint(with: [.favourite, .unheard]) ? 3 : kinds.contains(.role) ? 2 : 1
         self.rows = rows
     }
 
@@ -178,7 +201,8 @@ struct LibrarySetup: Codable, Equatable, Sendable {
     }
 
     private static func unreadable(_ raw: JSONValue, version: Int) -> LibrarySetup {
-        var setup = LibrarySetup(version: version, rows: [])
+        var setup = LibrarySetup(rows: [])
+        setup.version = version
         setup.kept = raw
         return setup
     }

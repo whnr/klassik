@@ -43,6 +43,18 @@ struct LibraryPageTests {
         #expect(page.sections[0].cards.allSatisfy { $0.fact == .works(1) })
     }
 
+    @Test func bestKnownPutsAPersonWithOneMeasureAboveAPersonWithoutData() {
+        let index = WorkIndex(songs: [
+            Self.song("a", composer: "A"), Self.song("b", composer: "B"), Self.song("c", composer: "C"),
+        ])
+        let people = BestKnown.People(composers: [
+            "A": .init(), "B": .init(sitelinks: 1, pageViews: 1), "C": .init(sitelinks: 100),
+        ])
+        let page = LibraryPage(
+            index: index, favourites: .init(), rows: [row(.composers) { $0.sort = .best }], date: .now, people: people)
+        #expect(page.sections[0].cards.map(\.name) == ["C", "B", "A"])
+    }
+
     @Test func bestKnownIsAnOptInChoiceForPeopleOnly() {
         for kind in [LibraryRowKind.composers, .performers] {
             var setup = LibraryRowSetup(kind: kind)
@@ -102,7 +114,10 @@ struct LibraryPageTests {
         let index = Self.index
         let favourites = LibraryPage.Favourites(composers: [index.composers[0]])
         let page = Self.page(favourites: favourites)
-        #expect(page.sections.map(\.title) == [nil, L("Composers"), L("Favourites"), nil, L("Recently added")])
+        #expect(
+            page.sections.map(\.title) == [
+                nil, L("Composers"), L("Favourites"), nil, L("Recently added"), L("On this iPhone"),
+            ])
         #expect(page.sections.first?.pick != nil)
     }
 
@@ -110,10 +125,10 @@ struct LibraryPageTests {
         let page = Self.page()
         #expect(!page.sections.contains { $0.title == L("Favourites") })
         let bare = Self.page(index: WorkIndex(songs: [Self.song("x")]))
-        // No track has a date, so Recently added has nothing; the link list still has Albums.
-        #expect(bare.sections.map(\.title) == [nil, L("Composers"), nil])
-        // Only the link list stays: it is not empty while it has tiles.
-        #expect(Self.page(index: WorkIndex()).sections.map(\.title) == [nil])
+        // No track has a date, so Recently added has nothing; the link list still has its tiles.
+        #expect(bare.sections.map(\.title) == [nil, L("Composers"), nil, L("On this iPhone")])
+        // The link list has tiles, and the empty local music row supplies its hint.
+        #expect(Self.page(index: WorkIndex()).sections.map(\.title) == [nil, L("On this iPhone")])
     }
 
     @Test func composerCardsShowWorkCountAndTheNineLimit() throws {
@@ -150,6 +165,38 @@ struct LibraryPageTests {
         let cards = try #require(page.sections.first?.cards)
         #expect(Set(cards.map(\.fact)) == [.label(L("Composer")), .label(L("Album")), .label(L("Recording"))])
         #expect(page.sections.first?.look == .mixed)
+    }
+
+    @Test func aFavouriteUncreditedPartShowsItsAlbumAndCounts() throws {
+        let index = WorkIndex(songs: [
+            Self.song("c", work: "Nocturnes", album: "Recital", track: 1),
+            Self.song("u", composer: "", work: "Lost Piece", album: "Recital", track: 2),
+        ])
+        let album = try #require(index.albums.first)
+        let favourites = LibraryPage.Favourites(uncredited: index.uncreditedParts { $0.songs.map(\.id) == ["u"] })
+        let links = row(.links) { $0.links = ["favourites"] }
+        let page = Self.page(rows: [row(.favourites), links], favourites: favourites, index: index)
+        let cards = try #require(page.sections.first?.cards)
+        #expect(cards.map(\.name) == ["Recital"])
+        #expect(cards.map(\.fact) == [.label(L("Album"))])
+        #expect(cards.first?.page == .album(album.id))
+        #expect(page.sections.last?.links.map(\.count) == [1])
+        // The card stands for the part, so the composer of another part does not match it.
+        let chopin = RecentSearch.terms(of: [.init(terms: [.init(scope: .composers, name: "Frédéric Chopin")])])
+        let filtered = row(.favourites) { $0.conditions = chopin }
+        #expect(LibraryPage.matchingCount(filtered, index: index, favourites: favourites) == 0)
+    }
+
+    @Test func theRecordingsOfAnUncreditedPartKeepOneOrder() {
+        let index = WorkIndex(
+            songs: (1...8).map {
+                Self.song("u\($0)", composer: "", work: "Lost Piece \($0)", album: "Recital", track: $0)
+            })
+        let parts = index.uncreditedParts { _ in true }
+        let ids = parts.flatMap(\.recordings).map(\.id)
+        #expect(parts.count == 1)
+        #expect(ids.count == 8)
+        #expect(ids == ids.sorted())
     }
 
     @Test func randomOrderHoldsForADayAndChangesWithTheDate() throws {
@@ -221,11 +268,9 @@ struct LibraryPageTests {
         #expect(try (11...14).map { try today(day: $0) }.contains { $0 != first })
     }
 
-    @Test func aPerformersRowTitleOpensPerformersWhileTheTileStaysFlagged() throws {
+    @Test func aPerformersRowTitleOpensPerformersInTheSortOfTheRow() throws {
         let az = try #require(Self.page(rows: [row(.performers) { $0.sort = .az }]).sections.first)
         #expect(az.titlePage == .performers(ListPageStart(sort: .az)))
-        let tiles = Self.page(rows: [row(.links) { $0.links = ["performers", "composers"] }])
-        #expect(try #require(tiles.sections.first?.links).map(\.id) == ["composers"])
     }
 
     @Test func recentlyAddedListsAlbumsNewestFirstAndSkipsUndated() throws {
@@ -283,6 +328,16 @@ struct LibraryPageTests {
         #expect(page.sections.first?.title == L("Recently heard"))
     }
 
+    @Test func recentlyHeardKeepsComposerlessTracksOnTheirAlbum() throws {
+        let song = Self.song(
+            "u", composer: "", work: "Lost Piece", album: "Mystery", playCount: 1,
+            played: "2026-10-12T08:00:00Z")
+        let page = Self.page(rows: [row(.heard)], index: WorkIndex(songs: [song]))
+        let card = try #require(page.sections.first?.cards.first)
+        #expect(card.name == "Mystery")
+        #expect(card.page == .album("album-Mystery"))
+    }
+
     @Test func recentlyHeardOpensRecordingsLastHeardFirst() throws {
         let index = Self.heardIndex([3, 12, 7])
         let section = try #require(Self.page(rows: [row(.heard)], index: index).sections.first)
@@ -309,7 +364,8 @@ struct LibraryPageTests {
     }
 
     @Test func noLinkTileOpensRecordings() throws {
-        let page = Self.page(rows: [row(.links)], unbuiltLinks: true)
+        let list = row(.links) { $0.links = LibraryRowSetup.defaultLinks + ["recordings"] }
+        let page = Self.page(rows: [list], unbuiltLinks: true)
         let links = try #require(page.sections.first?.links)
         #expect(!links.contains { if case .recordings = $0.page { true } else { false } })
     }
@@ -388,13 +444,37 @@ struct LibraryPageTests {
         #expect(!cards.contains { if case .album = $0.page { true } else { false } })
     }
 
-    @Test func recentlyHeardFollowsTheCountAndIsDefaultAndLast() throws {
+    /// A heard part without a composer has no recording page, so its album stands in for it. The heard recordings with
+    /// a composer keep their own cards while the album is heard half or less.
+    @Test(arguments: [
+        (Set<Int>(), ["Recital"]), (Set([1]), ["Recital", "Album work 1"]),
+        (Set([1, 2]), ["Recital"]),
+    ])
+    func recentlyHeardShowsTheAlbumOfAHeardUncreditedPart(credited: Set<Int>, names: [String]) throws {
+        let part = Self.song(
+            "u", composer: "", work: "Lost Piece", album: "Recital", conductor: "Album lead", track: 9, playCount: 1,
+            played: "2026-10-20T08:00:00Z")
+        let index = WorkIndex(songs: Self.albumSongs(works: 3, heard: credited) + [part])
+        let album = try #require(index.albums.first)
+        let cards = try #require(Self.page(rows: [row(.heard)], index: index).sections.first?.cards)
+        #expect(cards.map(\.name) == names)
+        #expect(cards.first?.page == .album(album.id))
+    }
+
+    @Test func recentlyHeardLeavesOutTheAlbumOfAnUnheardUncreditedPart() throws {
+        let part = Self.song("u", composer: "", work: "Lost Piece", album: "Recital", conductor: "Album lead", track: 9)
+        let index = WorkIndex(songs: Self.albumSongs(works: 3, heard: [1]) + [part])
+        let cards = try #require(Self.page(rows: [row(.heard)], index: index).sections.first?.cards)
+        #expect(cards.map(\.name) == ["Album work 1"])
+    }
+
+    @Test func recentlyHeardFollowsTheCountAndPrecedesLocalMusic() throws {
         let page = Self.page(rows: [row(.heard) { $0.count = 6 }], index: Self.heardIndex(Array(1...9)))
         #expect(try #require(page.sections.first?.cards).count == 6)
-        #expect(LibraryRows.standard.last?.kind == .heard)
+        #expect(LibraryRows.standard.dropLast().last?.kind == .heard)
         let index = Self.heardIndex([2])
         let all = Self.page(rows: LibraryRows.standard, index: index)
-        #expect(all.sections.last?.title == L("Recently heard"))
+        #expect(all.sections.dropLast().last?.title == L("Recently heard"))
     }
 
     @Test func titleIsOneWholeStringPerKindAndSort() {
@@ -406,15 +486,59 @@ struct LibraryPageTests {
         #expect(composersAZ.sections.first?.title == L("Composers A to Z"))
     }
 
-    @Test func linkListShowsOnlyBuiltPagesUntilFlagged() throws {
-        let page = Self.page(rows: [row(.links)])
-        let links = try #require(page.sections.first?.links)
-        #expect(links.map(\.title) == [L("Albums"), L("Genres")])
-        #expect(links.first?.count == Self.index.albums.count)
-        #expect(links.first?.page == .albums())
-        #expect(links.last?.page == .genres)
-        let flagged = Self.page(rows: [row(.links)], unbuiltLinks: true)
-        #expect(try #require(flagged.sections.first?.links).count == LibraryRowSetup.defaultLinks.count)
+    @Test func aNewLinkListShowsPerformersAlbumsGenresAndRoles() throws {
+        let links = try #require(Self.page(rows: [row(.links)]).sections.first?.links)
+        #expect(links.map(\.title) == [L("Performers"), L("Albums"), L("Genres"), L("Roles")])
+        #expect(links[0].count == Self.index.performers.count)
+        #expect(links[1].count == Self.index.albums.count)
+        // Composers, Conductors and Performers: every conductor is a performer.
+        #expect(links[3].count == 3)
+        let rows = Set(LibraryRows.standard.map(\.kind.rawValue))
+        #expect(rows.isDisjoint(with: links.map(\.id)), "A default link repeats a default row")
+    }
+
+    @Test func aTileOpensItsWholePageInStandardSettings() throws {
+        // A start without conditions, sort, form and Today items, so the page takes its own standards.
+        let expected: [(id: String, page: Page)] = [
+            ("composers", .composers()), ("performers", .performers()), ("albums", .albums()),
+            ("favourites", .favourites()), ("genres", .genres), ("roles", .roles()),
+        ]
+        for tile in expected {
+            let page = Self.page(rows: [row(.links) { $0.links = [tile.id] }])
+            #expect(try #require(page.sections.first?.links).map(\.page) == [tile.page], "\(tile.id)")
+        }
+    }
+
+    @Test func thePageStandardsAreFixed() {
+        let expected: [(ListPageKind, ListPageSort)] = [
+            (.composers, .az), (.performers, .az), (.albums, .newest), (.favourites, .az), (.genres, .az),
+            (.roles, .az),
+        ]
+        for (kind, sort) in expected {
+            let visit = ListPageVisit(kind: kind, start: ListPageStart())
+            #expect(visit.sort == sort)
+            #expect(visit.conditions.isEmpty && visit.today.isEmpty && visit.findText.isEmpty)
+        }
+    }
+
+    @Test(arguments: ["works", "playlists"])
+    func aLinkWithoutAPageStaysFlagged(id: String) throws {
+        let list = row(.links) { $0.links = [id, "performers"] }
+        #expect(try #require(Self.page(rows: [list]).sections.first?.links).map(\.id) == ["performers"])
+        let flagged = Self.page(rows: [list], unbuiltLinks: true)
+        #expect(try #require(flagged.sections.first?.links).map(\.id) == [id, "performers"])
+        #expect(Self.page(rows: [row(.links) { $0.links = [id] }]).sections.isEmpty)
+    }
+
+    @Test func aSecondLinkListRepeatsTilesAndRows() {
+        let rows = [
+            row(.composers, id: "faces"), row(.links, id: "first"),
+            row(.links, id: "second") { $0.links = ["composers", "albums"] },
+        ]
+        let page = Self.page(rows: rows)
+        #expect(page.sections.map(\.id) == ["faces", "first", "second"])
+        #expect(page.sections[1].links.map(\.id) == ["performers", "albums", "genres", "roles"])
+        #expect(page.sections[2].links.map(\.id) == ["composers", "albums"])
     }
 
     @Test func countCutsTheRowAndTilesUseTheirOwnCounts() throws {

@@ -14,9 +14,9 @@ private final class FavouriteLibraryProtocol: URLProtocol {
     override func startLoading() {
         let json = #"""
             {"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"song":[
-            {"id":"a-1","title":"Movement 1","album":"a","albumId":"a","year":2020,"genre":"Classical","works":[{"name":"Work"}]},
-            {"id":"b-1","title":"Movement 1","album":"b","albumId":"b","year":1990,"genre":"Classical","works":[{"name":"Work"}]},
-            {"id":"c-1","title":"Movement 1","album":"c","albumId":"c","year":2000,"genre":"Classical","works":[{"name":"Work"}],"starred":"2026-11-16"}
+            {"id":"a-1","title":"Movement 1","album":"a","albumId":"a","year":2020,"genre":"Classical","displayComposer":"Fixture","works":[{"name":"Work"}]},
+            {"id":"b-1","title":"Movement 1","album":"b","albumId":"b","year":1990,"genre":"Classical","displayComposer":"Fixture","works":[{"name":"Work"}]},
+            {"id":"c-1","title":"Movement 1","album":"c","albumId":"c","year":2000,"genre":"Classical","displayComposer":"Fixture","works":[{"name":"Work"}],"starred":"2026-11-16"}
             ]}}}
             """#
         let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
@@ -26,10 +26,6 @@ private final class FavouriteLibraryProtocol: URLProtocol {
     }
     override func stopLoading() {}
 }
-
-#if !canImport(FoundationNetworking)
-    extension FavouriteLibraryProtocol: @unchecked Sendable {}
-#endif
 
 @MainActor private final class IndexChange {
     var seen = false
@@ -135,7 +131,7 @@ struct RecordingOrderTests {
     private func song(_ album: String, year: Int? = nil, starred: Bool = false, track: Int = 1) -> Song {
         Song(
             id: "\(album)-\(track)", title: "Movement \(track)", album: album, albumId: album,
-            track: track, year: year, genres: [.init(name: "Classical")],
+            track: track, year: year, genres: [.init(name: "Classical")], displayComposer: "Fixture",
             contributors: [.init(role: "conductor", artist: .init(id: "person-\(album)", name: "Person \(album)"))],
             works: [.init(name: "Work")], starred: starred ? "2026-11-16" : nil)
     }
@@ -267,6 +263,22 @@ struct RecordingOrderTests {
         #expect(reconnected.reference(of: work)?.id == rows[0].id)
     }
 
+    @Test func offlineReferenceUsesTheFirstWholeRecordingOnThisIPhone() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let songs = [
+            song("favourite", year: 2020, starred: true),
+            song("incomplete", year: 2010), song("incomplete", year: 2010, track: 2),
+            song("local-new", year: 2000), song("local-old", year: 1990),
+        ]
+        let library = try await library(songs, root: root)
+        let work = try #require(library.index.composers.first?.works.first)
+        let order = RecordingOrder(library: library, store: store(root))
+        let local = OnThisIPhone(index: library.index, tracks: ["incomplete-1", "local-new-1", "local-old-1"])
+        #expect(order.reference(of: work, onThisIPhone: local)?.album == "local-new")
+        #expect(order.reference(of: work)?.album == "favourite")
+    }
+
     /// Two lists, each in the order of the tiers. The reference recording comes from the complete list.
     @Test func partialRecordingsFormTheirOwnListAndNeverLeadThePlay() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -288,10 +300,15 @@ struct RecordingOrderTests {
         #expect(lists.partial.map(\.recording.album) == ["part-fav", "part-new"])
         #expect(lists.partial.first?.recording.completeness == "1 of 4 movements")
         #expect(order.reference(of: work, separatingPartial: true)?.album == "whole-new")
+        let local = OnThisIPhone(index: library.index, tracks: ["part-fav-1", "whole-old-1"])
+        #expect(order.reference(of: work, separatingPartial: true, onThisIPhone: local)?.album == "whole-old")
+        let onlyPartial = OnThisIPhone(index: library.index, tracks: ["part-fav-1"])
+        #expect(order.reference(of: work, separatingPartial: true, onThisIPhone: onlyPartial)?.album == "part-fav")
         let single = order.lists(of: work, separatingPartial: false)
         #expect(single.partial.isEmpty)
         #expect(single.recordings.map(\.recording.album) == ["part-fav", "whole-new", "part-new", "whole-old"])
         #expect(order.reference(of: work, separatingPartial: false)?.album == "part-fav")
+        #expect(order.reference(of: work, separatingPartial: false, onThisIPhone: local)?.album == "part-fav")
     }
 
     /// The page draws `recordings`, then `partial`. A gap in the numbers makes a recording partial, and a recording
@@ -419,7 +436,7 @@ struct RecordingOrderTests {
         #expect(order.rows(of: work).map(\.recording.album) == ["b", "a"])
         #expect(order.error == nil)
         #expect(order.serverTrouble == .unreachable)
-        #expect(order.serverTrouble?.status == "Server not reachable. Changes wait on this iPhone.")
+        #expect(order.serverTrouble?.status == nil)
         await order.toggle(album: "a")
         #expect(order.isFavourite(album: "a"))
         await order.refresh()
@@ -714,6 +731,7 @@ struct RecordingOrderTests {
         defer { try? FileManager.default.removeItem(at: root) }
         var track = song("a")
         let composer = Song.Artist(id: "composer", name: "Composer")
+        track.displayComposer = composer.name
         track.contributors?.append(.init(role: "composer", artist: composer))
         let library = try await library([track, song("b", year: 2020)], root: root)
         let server = FavouriteFixture()
@@ -772,6 +790,63 @@ struct RecordingOrderTests {
         await order.synchronize()
         #expect(await server.writes == [["album:a"], ["a-1"], ["-artist:person-a"]])
         #expect(order.pendingChanges.isEmpty)
+    }
+
+    @Test func aStarredUncreditedRecordingStaysAFavouriteThroughItsAlbum() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var uncredited = song("a", starred: true, track: 2)
+        uncredited.displayComposer = nil
+        let library = try await library([song("a"), uncredited], root: root)
+        let order = RecordingOrder(library: library, store: store(root), server: FavouriteFixture())
+        #expect(order.favouriteRecordings.isEmpty)
+        #expect(order.favouriteUncreditedParts.map(\.album.title) == ["a"])
+        #expect(order.favouriteUncreditedParts.flatMap(\.recordings).flatMap(\.songs).map(\.id) == ["a-2"])
+        #expect(order.favouriteCount == 1)
+        // The star on the album already lists it.
+        await order.toggle(album: "a")
+        #expect(order.favouriteUncreditedParts.isEmpty)
+        #expect(order.favouriteCount == 1)
+    }
+
+    /// Library reads its favourites on each draw. Reads without a change share one build, and each kind of change
+    /// makes a new one.
+    @Test func libraryFavouritesAreBuiltOnceForEachChange() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var uncredited = song("d", starred: true)
+        uncredited.displayComposer = nil
+        let library = try await library([song("a", starred: true), song("b"), uncredited], root: root)
+        let order = RecordingOrder(library: library, store: store(root), server: FavouriteFixture())
+        func storage(_ favourites: LibraryPage.Favourites) -> UnsafePointer<RecordingOrder.Favourite>? {
+            favourites.recordings.withUnsafeBufferPointer { $0.baseAddress }
+        }
+        // The first value stays alive during the second read, so a second build cannot take its address.
+        func readsShareOneBuild() -> Bool {
+            let first = order.favourites
+            return withExtendedLifetime(first) { storage(first) == storage(order.favourites) }
+        }
+        let work = try #require(library.index.composers.first?.works.first)
+        let b = try #require(work.recordings.first { $0.album == "b" })
+        #expect(order.favourites.recordings.map(\.recording.album) == ["a"])
+        #expect(order.favourites.uncredited.map(\.album.title) == ["d"])
+        #expect(storage(order.favourites) != nil)
+        #expect(readsShareOneBuild())
+
+        await order.toggle(b, of: work)
+        #expect(order.favourites.recordings.map(\.recording.album) == ["a", "b"])
+        order.toggle(work)
+        #expect(order.favourites.works.map(\.id) == [work.id])
+        await order.toggle(album: "d")
+        #expect(order.favourites.albums.map(\.title) == ["d"])
+        #expect(order.favourites.uncredited.isEmpty)
+        await order.begin(person: "Person a")?()
+        #expect(order.favourites.performers.map(\.name) == ["Person a"])
+        #expect(readsShareOneBuild())
+        library.clear()
+        #expect(order.favourites.recordings.isEmpty)
+        #expect(order.favourites.works.isEmpty)
+        #expect(order.favourites.performers.isEmpty)
     }
 
     @Test func newestIsReferenceWithoutFavourites() async throws {
@@ -952,12 +1027,8 @@ struct RecordingOrderTests {
     }
 
     @Test func troublesJoinIntoOneStatus() {
-        let timeout: [any Error] = [URLError(.timedOut)]
-        #expect(ServerTrouble(timeout) == .unreachable)
-        #expect(ServerTrouble([FavouriteFixture.refusal, URLError(.cannotConnectToHost)]) == .unreachable)
-        let refusal: [any Error] = [FavouriteFixture.refusal]
-        #expect(ServerTrouble(refusal) == .refused)
-        #expect(ServerTrouble([any Error]()) == nil)
+        #expect(ServerTrouble(URLError(.timedOut)) == .unreachable)
+        #expect(ServerTrouble(FavouriteFixture.refusal) == .refused)
         #expect(ServerTrouble.worst([nil, .refused]) == .refused)
         #expect(ServerTrouble.worst([.refused, .unreachable]) == .unreachable)
         #expect(ServerTrouble.worst([nil, nil]) == nil)

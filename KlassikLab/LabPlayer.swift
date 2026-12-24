@@ -49,14 +49,12 @@ final class LabPlayer {
         didSet { engine?.fadeOptions = fade.options }
     }
     var trimMP3Padding = false {
-        didSet {
-            if oldValue != trimMP3Padding {
-                paddingReady = false
-                paddingRanges = [:]
-                paddingLines = []
-                restart()
-            }
-        }
+        didSet { if oldValue != trimMP3Padding { restartPadding() } }
+    }
+    /// On streams an MP3 again at every start, as the app does for a track that is not on the device. Off plays the
+    /// kept file, and the trim then waits for complete files.
+    var streamsMP3 = false {
+        didSet { if oldValue != streamsMP3 { restartPadding() } }
     }
     private(set) var paddingLines: [String] = []
     private var paddingReady = false
@@ -277,6 +275,13 @@ final class LabPlayer {
 
     private var lastIndex: Int { (selected?.songs.count ?? 1) - 1 }
 
+    private func restartPadding() {
+        paddingReady = false
+        paddingRanges = [:]
+        paddingLines = []
+        restart()
+    }
+
     /// A switch that changes the signal path or the network takes effect at the place where it was.
     private func restart() {
         switch Self.switchAction(isPlaying: isPlaying, hasEngine: engine != nil) {
@@ -343,6 +348,8 @@ final class LabPlayer {
                 "Boundary \($0 + 1) → \($0 + 2): gate off; padding not scanned; cut 0 samples"
             }
         }
+        active.usePaddingTrim(
+            trimMP3Padding && streamsMP3 ? PaddingTrimHooks(files: { _ in nil }, joins: { _, _ in true }) : nil)
         active.load(selected.tracks, from: movement, offset: offset) { [weak self] track in
             guard let self else { throw CancellationError() }
             return try await self.source(for: track, throttle: throttle)
@@ -362,7 +369,9 @@ final class LabPlayer {
         engine.fadeOptions = fade.options
         engine.fileRange = { [weak self] url, original in self?.paddingRanges[url] ?? original }
         engine.onEvent = { [weak self] event in self?.handle(event) }
-        engine.isOnDisk = { FileManager.default.fileExists(atPath: Self.cached($0).path) }
+        engine.isOnDisk = { [weak self] track in
+            self?.streams(track) != true && FileManager.default.fileExists(atPath: Self.cached(track).path)
+        }
         if let recorder { engine.setOutputTap { recorder.makeSource(startSeconds: $0) } }
         self.engine = engine
         return engine
@@ -370,8 +379,26 @@ final class LabPlayer {
 
     /// Streams a track through the throttle. A format that cannot start early plays from the whole file.
     private func source(for track: PlaybackTrack, throttle: LabThrottle) async throws -> PlaybackSource {
-        if trimMP3Padding, !paddingReady { try await preparePadding(throttle: throttle) }
+        if streams(track) { return stream(track, throttle: throttle) }
+        if trimMP3Padding, !streamsMP3, !paddingReady { try await preparePadding(throttle: throttle) }
         return try await download(track, throttle: throttle, complete: paddingRanges[Self.cached(track)] != nil)
+    }
+
+    private func streams(_ track: PlaybackTrack) -> Bool { streamsMP3 && track.suffix?.lowercased() == "mp3" }
+
+    /// Streams a track into a file of its own, so that the kept file stays and no later start plays this one.
+    private func stream(_ track: PlaybackTrack, throttle: LabThrottle) -> PlaybackSource {
+        .stream(transfer(track, to: Self.folder.appending(path: "stream-\(track.id).mp3"), throttle: throttle))
+    }
+
+    private func transfer(_ track: PlaybackTrack, to target: URL, throttle: LabThrottle) -> TrackTransfer {
+        let transfer = TrackTransfer(
+            songID: track.id, partial: Self.folder.appending(path: UUID().uuidString + ".partial"),
+            target: target, url: nil)
+        let feeder = LabFeeder(transfer: transfer, throttle: throttle)
+        feeders.append(feeder)
+        feeder.start(client.streamRequest(songID: track.id))
+        return transfer
     }
 
     private func preparePadding(throttle: LabThrottle) async throws {
@@ -415,12 +442,7 @@ final class LabPlayer {
     {
         let target = Self.cached(track)
         if FileManager.default.fileExists(atPath: target.path) { return .file(target) }
-        let transfer = TrackTransfer(
-            songID: track.id, partial: Self.folder.appending(path: UUID().uuidString + ".partial"),
-            target: target, url: nil)
-        let feeder = LabFeeder(transfer: transfer, throttle: throttle)
-        feeders.append(feeder)
-        feeder.start(client.streamRequest(songID: track.id))
+        let transfer = self.transfer(track, to: target, throttle: throttle)
         if track.canStartEarly, !complete { return .stream(transfer) }
         return .file(try await transfer.finished())
     }
@@ -473,6 +495,9 @@ final class LabPlayer {
 
     private func tick() {
         refreshRoute()
+        if trimMP3Padding, streamsMP3, let engine, let selected {
+            paddingLines = LabPadding.streamedLines(count: selected.songs.count, cuts: engine.paddingCuts)
+        }
         guard let engine, let selected, let place = engine.position(from: 0) else { return }
         movement = place.movement
         elapsed = place.elapsed

@@ -13,33 +13,26 @@ struct PersonChoiceTests {
         #expect(matches.map(\.qid) == PersonStub.beethovenHits.map(\.qid))
     }
 
-    @Test(arguments: [true, false], [true, false])
-    func aManualChoiceAppliesAtOnceAndSurvivesLaunchAndLookup(composer: Bool, none: Bool) async throws {
+    @Test(arguments: [Person.Kind.composer, .performer], [true, false])
+    func aManualChoiceAppliesAtOnceAndSurvivesLaunchAndLookup(kind: Person.Kind, none: Bool) async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let service = PersonStub(PersonStub.bachRules).service
         let store = PersonFactsStore(service: service, cacheURL: url)
-        let tag = "Johann Sebastian Bach"
+        let person = Person(kind: kind, tag: "Johann Sebastian Bach")
         let match = PersonMatch(qid: "Q255", name: "Another person", description: "Fixture namesake")
-        store.choosePerson(none ? nil : match, tag: tag, composer: composer)
-        let facts = composer ? store.facts(ofComposer: tag) : store.facts(ofPerformer: tag)
-        #expect(facts?.description == (none ? nil : "Fixture namesake"))
+        store.choose(none ? nil : match, for: person)
+        #expect(store.facts(of: person)?.description == (none ? nil : "Fixture namesake"))
         await store.saved()
         let relaunched = PersonFactsStore(service: service, cacheURL: url)
-        if composer {
-            await relaunched.resolve(composer: tag, artistIDs: [PersonStub.artistBach])
-            await relaunched.lookUp(composer: tag, again: true)
-            #expect(relaunched.resolution(ofComposer: tag) == (none ? .unknown : .person("Q255")))
-        } else {
-            relaunched.reopen(performer: tag)
-            await relaunched.resolve(performer: tag)
-            #expect(relaunched.qid(ofPerformer: tag) == (none ? nil : "Q255"))
-            #expect(relaunched.hasResolved(performer: tag))
-        }
+        await relaunched.resolve(person, artistIDs: [PersonStub.artistBach])
+        await relaunched.lookUp(person, again: true)
+        #expect(relaunched.resolution(of: person) == (none ? .unknown : .person("Q255")))
+        #expect(relaunched.hasResolved(person))
     }
 
-    @Test(arguments: [true, false])
-    func anAutomaticLookupCannotReplaceAChoiceMadeWhileItWaits(composer: Bool) async throws {
+    @Test(arguments: [Person.Kind.composer, .performer])
+    func anAutomaticLookupCannotReplaceAChoiceMadeWhileItWaits(kind: Person.Kind) async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let stub = PersonStub(PersonStub.bachRules)
@@ -50,24 +43,14 @@ struct PersonChoiceTests {
                 return try await stub.fetch(request)
             }, pacer: WikimediaPacer(interval: .zero))
         let store = PersonFactsStore(service: service, cacheURL: url)
-        let tag = "Johann Sebastian Bach"
-        let lookup = Task {
-            if composer {
-                await store.resolve(composer: tag, artistIDs: [])
-            } else {
-                await store.resolve(performer: tag)
-            }
-        }
+        let person = Person(kind: kind, tag: "Johann Sebastian Bach")
+        let lookup = Task { await store.resolve(person) }
         await gate.waitUntilEntered()
-        store.choosePerson(nil, tag: tag, composer: composer)
+        store.choose(nil, for: person)
         await gate.release()
         _ = await lookup.value
-        if composer {
-            #expect(store.resolution(ofComposer: tag) == .unknown)
-        } else {
-            #expect(store.qid(ofPerformer: tag) == nil)
-            #expect(store.hasResolved(performer: tag))
-        }
+        #expect(store.resolution(of: person) == .unknown)
+        #expect(store.hasResolved(person))
     }
 }
 

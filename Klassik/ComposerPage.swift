@@ -20,18 +20,18 @@ struct ComposerPage: View {
     var body: some View {
         let people = model.people
         let artistIDs = composer.works.compactMap { model.enrichment.facts(of: $0)?.composerID }
-        let facts = people.facts(ofComposer: composer.name)
+        let facts = people.facts(of: .composer(composer.name))
         let catalogue = ComposerWorks(composer)
         PersonPageList { proxy in
             content(proxy: proxy, facts: facts, catalogue: catalogue)
         }
         .navigationTitle(composer.name)
         .navigationBarTitleDisplayMode(.inline)
-        .personMatchMenu(tag: composer.name, composer: true)
+        .personMatchMenu(.composer(composer.name))
         // A person page puts all its covers in front of the cover queue (ADR 0059).
         .onAppear { model.albumCovers.prefer(composer.works.flatMap { $0.recordings.compactMap(\.songs.first) }) }
         .task(id: artistIDs + [Localization.shared.textLanguages.key]) {
-            await people.resolve(composer: composer.name, artistIDs: artistIDs)
+            await people.resolve(.composer(composer.name), artistIDs: artistIDs)
         }
     }
 
@@ -39,7 +39,7 @@ struct ComposerPage: View {
         proxy: GeometryProxy, facts: PersonFacts?, catalogue: ComposerWorks
     ) -> some View {
         PersonHero(
-            name: composer.name, facts: facts, line: facts?.descriptionLine, kind: "composer",
+            name: composer.name, facts: facts, line: facts?.descriptionLine, kind: .composer,
             topInset: proxy.safeAreaInsets.top, width: proxy.size.width, spacesChronology: true
         )
         .listRowInsets(EdgeInsets())
@@ -147,6 +147,7 @@ struct ComposerPage: View {
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
                     .accessibilityHidden(true)
             }
+            .rowDimmed(model.rowDimming.dims(works))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -165,7 +166,7 @@ struct ComposerPage: View {
     }
 
     private func aboutTab(_ facts: PersonFacts?) -> some View {
-        return PersonAbout(facts: facts, kind: "composer") {
+        return PersonAbout(facts: facts, kind: .composer) {
             LabeledContent("Name in your tags", value: composer.name)
                 .ink()
                 .itemSeparator(first: true, last: false)
@@ -246,13 +247,13 @@ struct ResolutionNotice: View {
 
     var body: some View {
         let people = model.people
-        switch people.resolution(ofComposer: tag) {
+        switch people.resolution(of: .composer(tag)) {
         case .pick(let matches):
             Section {
                 SectionHeading("Which composer is this?")
                 ForEach(matches) { match in
                     Button {
-                        Task { await people.choose(match, forComposer: tag) }
+                        Task { await people.choose(match, inPickListOf: tag) }
                     } label: {
                         // The whole row, title included, is the target: a tap anywhere on it picks the person.
                         VStack(alignment: .leading) {
@@ -269,7 +270,7 @@ struct ResolutionNotice: View {
                     .buttonStyle(FlatPress())
                     .accessibilityIdentifier("composer-match")
                 }
-                Button("None of These") { Task { await people.choose(nil, forComposer: tag) } }
+                Button("None of These") { Task { await people.choose(nil, inPickListOf: tag) } }
             } footer: {
                 if let note = Self.pickNote(tag: tag, matches: matches) { Text(note) }
             }
@@ -284,7 +285,7 @@ struct ResolutionNotice: View {
                 .accessibilityIdentifier("composer-mixed")
             }
         case .person:
-            if !people.loading.contains(tag), people.facts(ofComposer: tag) == nil, people.lastError != nil {
+            if !people.loading.contains(tag), people.facts(of: .composer(tag)) == nil, people.lastError != nil {
                 Section {
                     Text("Facts from Wikidata are not available now. Klassik tries again when you open this page.")
                         .foregroundStyle(Palette.textSecondary)
@@ -322,7 +323,7 @@ struct PersonHero: View {
     let name: String
     let facts: PersonFacts?
     let line: String?
-    let kind: String
+    let kind: Person.Kind
     let topInset: CGFloat
     let width: CGFloat
     /// True when the Chronology button follows. The hero then keeps the specimen gap below it.
@@ -359,7 +360,7 @@ struct PersonHero: View {
             if hasPicture {
                 let framing = portrait.map {
                     PortraitFraming.rect(
-                        image: $0.image.size, frame: frame, face: $0.framingFace(performer: kind == "performer"))
+                        image: $0.image.size, frame: frame, face: $0.framingFace(for: kind))
                 }
                 ZStack(alignment: .bottomLeading) {
                     if let portrait, let framing {
@@ -413,7 +414,7 @@ struct PersonHero: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("\(kind)-name")
+            .accessibilityIdentifier("\(kind.rawValue)-name")
     }
 
     /// The name and the line, as wide as the longer of the two.
@@ -422,12 +423,13 @@ struct PersonHero: View {
             if showsFavourite {
                 FavouriteTitle(
                     title: shownName, isSet: model.recordingOrder.isFavourite(person: name),
-                    action: { model.recordingOrder.toggleAtOnce(person: name) }, textIdentifier: "\(kind)-title",
+                    action: { model.recordingOrder.toggleAtOnce(person: name) },
+                    textIdentifier: "\(kind.rawValue)-title",
                     ink: portrait == nil ? Palette.textPrimary.color : paper, minimumHeight: nil
                 )
                 // The portrait scrim uses the dark room's ink and favourite colours.
                 .environment(\.colorScheme, portrait == nil ? scheme : .dark)
-                .accessibilityIdentifier("favourite-\(kind)")
+                .accessibilityIdentifier("favourite-\(kind.rawValue)")
             } else {
                 Text(shownName)
                     .typeStyle(Layout.pageTitle)
@@ -437,7 +439,7 @@ struct PersonHero: View {
                 Text(line)
                     .typeStyle(Layout.metaLine)
                     .foregroundStyle(portrait == nil ? Palette.textSecondary.color : paper)
-                    .accessibilityIdentifier("\(kind)-description")
+                    .accessibilityIdentifier("\(kind.rawValue)-description")
             }
         }
     }
@@ -586,7 +588,7 @@ struct PersonHero: View {
         .accessibilityLabel("Picture of \(name)")
         .accessibilityValue(density(portrait, framing: framing))
         .accessibilityHint("Shows the whole picture with its credit.")
-        .accessibilityIdentifier("\(kind)-picture")
+        .accessibilityIdentifier("\(kind.rawValue)-picture")
     }
 
     /// Full beside the text, then a fade to nothing: the picture stays sharp and bright where no text is.

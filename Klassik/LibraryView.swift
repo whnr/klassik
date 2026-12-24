@@ -11,26 +11,24 @@ struct LibraryView: View {
 
     var body: some View {
         let library = model.library
-        let order = model.recordingOrder
         let rows = model.libraryRows.rows
         let people = model.people.bestKnown(in: library.index)
-        let favourites = LibraryPage.Favourites(
-            composers: order.favouriteComposers, performers: order.favouritePerformers,
-            albums: order.favouriteAlbums, works: order.favouriteWorks, recordings: order.favouriteRecordings)
+        let favourites = model.recordingOrder.favourites
         let page = pageCache.page(
             for: PageKey(
                 indexVersion: library.indexVersion, filterRevision: library.searchFilters.revision,
                 favourites: favourites.signature, rows: rows,
-                day: Calendar.current.startOfDay(for: .now), people: people)
+                day: Calendar.current.startOfDay(for: .now), people: people, onThisIPhone: model.onThisIPhone)
         ) {
             LibraryPage(
                 index: library.index, favourites: favourites, rows: rows, date: .now, pickDefaults: .standard,
-                searchFilters: library.searchFilters, people: people)
+                searchFilters: library.searchFilters, people: people, onThisIPhone: model.onThisIPhone)
         }
         ScrollViewReader { proxy in
             PageList {
-                PullSyncLine(status: model.pullSync, library: library)
+                if !model.offline.isOffline { PullSyncLine(status: model.pullSync, library: library) }
             } content: {
+                OfflineLine()
                 ForEach(page.sections) { section in
                     LibrarySectionView(
                         section: section, isSelected: editor?.selected == section.id,
@@ -77,7 +75,7 @@ struct LibraryView: View {
         ) {
             if let editor { LibraryEditSheet(editor: editor, rows: rows, page: page) }
         }
-        // The pull ends when the library is saved. The line goes on with the passes in the background.
+        // The pull ends when the library is saved. Background work must not hold the line open.
         .refreshable { await model.pullToRefresh() }
     }
 }
@@ -115,6 +113,7 @@ private struct PageKey: Equatable {
     var rows: [LibraryRowSetup]
     var day: Date
     var people: BestKnown.People
+    var onThisIPhone: OnThisIPhone
 }
 
 /// Holds the last page, so that a body pass without a change does not build it again. It is not observed: a view
@@ -180,6 +179,13 @@ private struct LibrarySectionView: View {
             } else if !section.links.isEmpty {
                 links
                     .padding(.top, Layout.libraryLinksTop)
+            } else if let hint = section.hint {
+                Text(hint)
+                    .typeStyle(.subheadline)
+                    .foregroundStyle(Palette.textSecondary)
+                    .padding(.leading, edges.leading)
+                    .padding(.trailing, edges.trailing)
+                    .accessibilityIdentifier("library-iphone-hint")
             } else if section.isTiles {
                 LazyVGrid(
                     columns: Array(
@@ -288,6 +294,7 @@ private struct LibrarySectionView: View {
 
 /// A card: a face or a cover, the full name in up to three lines, then its fact.
 private struct LibraryCardView: View {
+    @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
     let card: LibraryPage.Card
     let look: LibraryPage.Look
@@ -321,6 +328,7 @@ private struct LibraryCardView: View {
     }
 
     var body: some View {
+        let content = self.content(isDimmed: model.rowDimming.dims(card.page))
         switch card.page {
         case .composer, .performer:
             PersonPageLink(page: card.page, disclosure: false) { content }
@@ -336,7 +344,7 @@ private struct LibraryCardView: View {
         }
     }
 
-    private var content: some View {
+    private func content(isDimmed: Bool) -> some View {
         VStack(alignment: isFace && look == .faces ? .center : .leading, spacing: 0) {
             picture
                 .aspectRatio(1, contentMode: .fit)
@@ -359,6 +367,7 @@ private struct LibraryCardView: View {
         } action: {
             tileWidth = $0
         }
+        .rowDimmed(isDimmed)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("library-card")
     }
@@ -366,8 +375,8 @@ private struct LibraryCardView: View {
     @ViewBuilder
     private var picture: some View {
         switch card.picture {
-        case .composer(let name): FaceImage(name: name, isPerformer: false, initialsSize: initialsSize)
-        case .performer(let name): FaceImage(name: name, isPerformer: true, initialsSize: initialsSize)
+        case .composer(let name): FaceImage(person: .composer(name), initialsSize: initialsSize)
+        case .performer(let name): FaceImage(person: .performer(name), initialsSize: initialsSize)
         case .cover(let song):
             CoverImage(song: song, points: pictureWidth)
                 .clipShape(RoundedRectangle(cornerRadius: Layout.albumCorner))
@@ -399,14 +408,11 @@ struct LibraryCardFact: View {
 /// network (ADR 0059).
 struct FaceImage: View {
     @Environment(AppModel.self) private var model
-    let name: String
-    let isPerformer: Bool
+    let person: Person
     var initialsSize: CGFloat? = nil
     @State private var loaded: UIImage?
 
-    private var portrait: PersonPortrait? {
-        isPerformer ? model.people.facts(ofPerformer: name)?.portrait : model.people.facts(ofComposer: name)?.portrait
-    }
+    private var portrait: PersonPortrait? { model.people.facts(of: person)?.portrait }
 
     var body: some View {
         let portrait = portrait
@@ -421,7 +427,7 @@ struct FaceImage: View {
                 } else {
                     // A drawn text, not a Text view: UI tests list every Text of a scroll strip, also in hidden
                     // views, and the initials of a card beyond the strip edge are no screen text.
-                    let initials = Text(verbatim: Self.initials(of: name))
+                    let initials = Text(verbatim: Self.initials(of: person.tag))
                         .font(initialsSize.map { .system(size: $0) } ?? .footnote)
                         .foregroundStyle(Palette.textSecondary)
                     Canvas { context, size in
@@ -430,6 +436,7 @@ struct FaceImage: View {
                 }
             }
             .clipShape(Circle())
+            .rowPicture()
             .accessibilityHidden(true)
             .task(id: portrait.map { "\(PortraitLoader.smallRevision($0)) \($0.url.absoluteString)" }) {
                 guard let portrait, let found = await PortraitLoader.small(portrait), !Task.isCancelled else { return }
@@ -474,11 +481,10 @@ struct ListPageView: View {
 
     /// Best known divides by the median of one kind of person, so each kind reads only its own facts.
     private func people(of kind: ListPageKind) -> [String: ListPage.Listener.Person] {
-        let performers = kind == .performers
+        let personKind: Person.Kind = kind == .performers ? .performer : .composer
         return Dictionary(
             ListPage.people(of: kind, in: model.library.index).map {
-                let facts =
-                    performers ? model.people.facts(ofPerformer: $0.name) : model.people.facts(ofComposer: $0.name)
+                let facts = model.people.facts(of: Person(kind: personKind, tag: $0.name))
                 return (
                     $0.name,
                     ListPage.Listener.Person(
@@ -501,5 +507,6 @@ extension LibraryPage.Favourites {
     /// The ids of every favourite, in order: the page changes when one of them does.
     fileprivate var signature: [String] {
         composers.map(\.id) + performers.map(\.id) + albums.map(\.id) + works.map(\.id) + recordings.map(\.id)
+            + uncredited.flatMap(\.recordings).map(\.id)
     }
 }

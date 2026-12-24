@@ -244,7 +244,7 @@ private struct AddRow: View {
         case .performers: L("Faces, with their number of recordings")
         case .works: L("Covers, with their composer")
         case .recordings: L("Covers, with their lead performer")
-        case .albums: L("Covers, newest first")
+        case .albums, .iphone: L("Covers, newest first")
         case .favourites: L("Faces and covers, mixed")
         case .added: L("Covers of what you added last")
         case .heard: L("Covers of what you played last")
@@ -359,7 +359,7 @@ private struct RowSettings: View {
     private var filterLabel: String {
         let terms = row.conditions.flatMap { $0 }
         guard let first = terms.first else { return L("None") }
-        return terms.count == 1 ? first.name : L("\(terms.count) terms")
+        return terms.count == 1 ? first.searchTerm.label : L("\(terms.count) terms")
     }
 
     @ViewBuilder
@@ -449,17 +449,17 @@ private struct LibraryRowFilterSheet: View {
     @State private var joining: Int?
 
     var body: some View {
-        let order = model.recordingOrder
-        let favourites = LibraryPage.Favourites(
-            composers: order.favouriteComposers, performers: order.favouritePerformers,
-            albums: order.favouriteAlbums, works: order.favouriteWorks, recordings: order.favouriteRecordings)
+        let favourites = model.recordingOrder.favourites
         FilterSheet(
             conditions: Binding(get: { row.searchConditions }, set: { editor.filter($0, ofRow: row.id) }),
             joining: $joining,
             pool: LibraryPage.filterPool(
-                row, index: model.library.index, favourites: favourites, filters: model.library.searchFilters),
+                row, index: model.library.index, favourites: favourites, filters: model.library.searchFilters,
+                onThisIPhone: model.onThisIPhone),
             results: LibraryPage.matchingCount(
-                row, index: model.library.index, favourites: favourites, filters: model.library.searchFilters),
-            done: {}, title: "Filter", back: { editor.back() }, editsLibrary: true)
+                row, index: model.library.index, favourites: favourites, filters: model.library.searchFilters,
+                onThisIPhone: model.onThisIPhone),
+            done: {}, title: "Filter", back: { editor.back() }, editsLibrary: true,
+            switches: row.filterSwitches)
     }
 }

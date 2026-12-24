@@ -56,6 +56,14 @@ final class RecordingOrder {
         library.index.albums.filter { $0.tracks.first?.albumId.map(albums.contains) == true }
     }
 
+    /// Favourite recordings without a composer, by album. A favourite album already stands for its own.
+    var favouriteUncreditedParts: [WorkIndex.UncreditedPart] {
+        let starred = library.starredSongs
+        let favourites = Set(favouriteAlbums.map(\.id))
+        return library.index.uncreditedParts { $0.isFavourite(starred: starred) }
+            .filter { !favourites.contains($0.id) }
+    }
+
     var favouriteComposers: [WorkIndex.Composer] {
         library.index.composers.filter { isFavourite(person: $0.name) }
     }
@@ -64,9 +72,33 @@ final class RecordingOrder {
         library.index.performers.filter { isFavourite(person: $0.name) }
     }
 
+    /// What the favourites come from. Every read compares it, so a view that reads them follows each part.
+    private struct FavouritesKey: Equatable {
+        var indexVersion: Int
+        var starredSongs: Set<String>
+        var works: Set<String>
+        var albums: Set<String>
+        var artists: [Song.Artist]
+    }
+
+    @ObservationIgnored private var builtFavourites: (key: FavouritesKey, value: LibraryPage.Favourites)?
+
+    /// Every favourite for Library. Library reads them on each draw, so they are built once for each change.
+    var favourites: LibraryPage.Favourites {
+        let key = FavouritesKey(
+            indexVersion: library.indexVersion, starredSongs: library.starredSongs, works: data.favouriteWorks,
+            albums: albums, artists: artists)
+        if let builtFavourites, builtFavourites.key == key { return builtFavourites.value }
+        let value = LibraryPage.Favourites(
+            composers: favouriteComposers, performers: favouritePerformers, albums: favouriteAlbums,
+            works: favouriteWorks, recordings: favouriteRecordings, uncredited: favouriteUncreditedParts)
+        builtFavourites = (key, value)
+        return value
+    }
+
     var favouriteCount: Int {
         favouriteWorks.count + favouriteRecordings.count + favouriteAlbums.count
-            + favouriteComposers.count + favouritePerformers.count
+            + favouriteUncreditedParts.count + favouriteComposers.count + favouritePerformers.count
     }
 
     var pendingChanges: [DeviceStore.FavouriteChange] { data.pendingFavourites }
@@ -123,9 +155,7 @@ final class RecordingOrder {
             if !isFavourite {
                 let names = recording.performerNames.filter { name in artists.contains { $0.name == name } }
                 let ids = recording.songs.flatMap { $0.contributors ?? [] }
-                    .filter {
-                        ["conductor", "performer"].contains($0.role.trimmingCharacters(in: .whitespaces).lowercased())
-                    }
+                    .filter { [.conductor, .performer].contains($0.typedRole) }
                     .map(\.artist.id)
                 let performer = artists.first { ids.contains($0.id) }?.name ?? names.first
                 if let performer {
@@ -162,11 +192,19 @@ final class RecordingOrder {
         return (all.filter { !$0.recording.isPartial }, all.filter(\.recording.isPartial))
     }
 
-    /// The first recording of the main list, else the first partial one.
-    func reference(of work: WorkIndex.Work, separatingPartial: Bool = ComposerWorks.separatesPartial)
+    /// The first recording of the main list, else the first partial one. Offline, prefer one on this iPhone.
+    func reference(
+        of work: WorkIndex.Work, separatingPartial: Bool = ComposerWorks.separatesPartial,
+        onThisIPhone: OnThisIPhone? = nil
+    )
         -> WorkIndex.Recording?
     {
         let lists = lists(of: work, separatingPartial: separatingPartial)
+        if let onThisIPhone,
+            let local = (lists.recordings + lists.partial).first(where: { onThisIPhone.isWhole($0.recording) })
+        {
+            return local.recording
+        }
         return (lists.recordings.first ?? lists.partial.first)?.recording
     }
 
@@ -251,7 +289,7 @@ final class RecordingOrder {
     /// Sends the changes that wait, then reads all stars. The server is right, except for a change that still waits.
     func refresh() async {
         await serially {
-            _ = await self.sendQueue()
+            await self.sendQueue()
             await self.readStars()
         }
     }
@@ -259,7 +297,7 @@ final class RecordingOrder {
     /// Sends the changes that wait. A tap calls it, and so does the app when the connection comes back. A failure
     /// shows no notice: the changes wait, and `serverTrouble` says why.
     func synchronize() async {
-        await serially { _ = await self.sendQueue() }
+        await serially { await self.sendQueue() }
     }
 
     /// One run at a time, so that a star read cannot overtake a newer change of the listener.
@@ -274,11 +312,10 @@ final class RecordingOrder {
     }
 
     /// A refused change waits while other targets proceed. A connection failure also applies to all unreached changes.
-    private func sendQueue() async -> [UUID: any Error] {
-        guard loadError == nil, let server else { return [:] }
-        var failures: [UUID: any Error] = [:]
-        defer { serverTrouble = ServerTrouble(Array(failures.values)) }
-        queue: for change in data.pendingFavourites {
+    private func sendQueue() async {
+        guard loadError == nil, let server else { return }
+        var trouble: ServerTrouble?
+        for change in data.pendingFavourites {
             // A later tap on the same target replaces a change while an earlier one is on its way.
             guard data.pendingFavourites.contains(where: { $0.id == change.id }) else { continue }
             do {
@@ -300,16 +337,13 @@ final class RecordingOrder {
                 changed.pendingFavourites.removeAll { $0.id == change.id }
                 save(changed, quietly: true)
             } catch {
-                failures[change.id] = error
-                if error is URLError {
-                    for pending in data.pendingFavourites where failures[pending.id] == nil {
-                        failures[pending.id] = error
-                    }
-                    break queue
-                }
+                // A cancelled send says nothing about the server, so the last known trouble stays.
+                guard let failure = ServerTrouble(error) else { return }
+                trouble = failure
+                if failure == .unreachable { break }
             }
         }
-        return failures
+        serverTrouble = trouble
     }
 
     private func readStars() async {

@@ -44,7 +44,7 @@ struct ClassicalFilter: Codable, Equatable, Sendable {
                 return song.movements?.isEmpty == false
             case .hasComposer:
                 return song.displayComposer?.isEmpty == false
-                    || song.contributors?.contains { $0.role == "composer" } == true
+                    || song.contributors?.contains { $0.typedRole == .composer } == true
             }
         }
 

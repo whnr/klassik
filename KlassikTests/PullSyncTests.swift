@@ -7,7 +7,7 @@ import Testing
     import FoundationNetworking
 #endif
 
-/// The line of the pull to refresh: its texts, its failed state and the order of the background passes.
+/// The line of the pull to refresh: its texts, its failed state and its bounded background notice.
 @MainActor
 struct PullSyncTests {
     @MainActor private final class Gate {
@@ -33,11 +33,35 @@ struct PullSyncTests {
         #expect(PullSync.lines(.syncing, step: .saving, received: 9) == ["Saving the library on this iPhone…"])
     }
 
-    @Test func theDoneLineNamesThePassAndNoCount() {
-        #expect(PullSync.lines(.done(nil), step: nil, received: 0) == ["Synced just now."])
+    @Test func anUnreachablePullLeavesOnlyTheOfflineCause() async throws {
+        let library = try makeLibrary()
+        let pull = PullSync()
+        let connection = ServerConnection(defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
+        var announced: [String] = []
+        pull.announce = { announced.append($0) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [RefusingProtocol.self]
+        let client = SubsonicClient(
+            credentials: ServerCredentials(url: URL(string: "https://down.test")!, username: "joe", password: "x"),
+            session: URLSession(configuration: configuration), connection: connection)
+
+        await pull.pull(
+            library: library, sync: { await library.sync(with: client) },
+            background: {
+                Issue.record("An offline pull must not start background work")
+                return true
+            }, offline: { connection.trouble == .unreachable })
+
+        #expect(pull.phase == .idle)
+        #expect(connection.offline.line == "The server does not answer.")
+        #expect(announced.isEmpty)
+    }
+
+    @Test func theDoneLineDescribesBackgroundWorkWithoutNamingAPass() {
+        #expect(PullSync.lines(.done(background: false), step: nil, received: 0) == ["Synced just now."])
         #expect(
-            PullSync.lines(.done(.works), step: nil, received: 0)
-                == ["Synced just now.", "In the background: looking up works on MusicBrainz…"])
+            PullSync.lines(.done(background: true), step: nil, received: 0)
+                == ["Synced just now.", "Other info syncs in the background…"])
     }
 
     @Test func aFailedSyncStaysAndSaysTheLibraryIsKept() async throws {
@@ -51,7 +75,7 @@ struct PullSyncTests {
             credentials: ServerCredentials(url: URL(string: "https://down.test")!, username: "joe", password: "x"),
             session: URLSession(configuration: configuration))
 
-        await pull.pull(library: library, sync: { await library.sync(with: client) }, passes: { [] })
+        await pull.pull(library: library, sync: { await library.sync(with: client) }, background: { false })
 
         guard case .failed(let error) = pull.phase else {
             Issue.record("Expected a failed phase, got \(pull.phase)")
@@ -75,7 +99,7 @@ struct PullSyncTests {
         let offline = SubsonicClient(
             credentials: ServerCredentials(url: URL(string: "https://down.test")!, username: "joe", password: "x"),
             session: URLSession(configuration: configuration))
-        await pull.pull(library: library, sync: { await library.sync(with: offline) }, passes: { [] })
+        await pull.pull(library: library, sync: { await library.sync(with: offline) }, background: { false })
         guard case .failed = pull.phase else {
             Issue.record("Expected the offline pull to fail")
             return
@@ -116,44 +140,37 @@ struct PullSyncTests {
             credentials: ServerCredentials(url: URL(string: "https://up.test")!, username: "joe", password: "x"),
             session: URLSession(configuration: configuration))
 
-        await pull.pull(library: library, sync: { await library.sync(with: client) }, passes: { [] })
+        await pull.pull(library: library, sync: { await library.sync(with: client) }, background: { false })
 
         #expect(library.songs.map(\.id) == ["a-1"])
         #expect(library.syncedAt != nil)
         #expect(library.syncError != nil, "The cache path must reject the write")
-        #expect(pull.phase == .done(nil))
+        #expect(pull.phase == .done(background: false))
         #expect(announced == ["Synced just now."])
     }
 
-    @Test func thePassesAreNamedOneByOneAndAPassWithNoWorkIsSkipped() async throws {
+    @Test func theLineClosesWhileBackgroundWorkStillRuns() async throws {
         let library = try makeLibrary()
         let pull = PullSync()
         var announced: [String] = []
         pull.announce = { announced.append($0) }
         pull.hold = .zero
-        let covers = Gate()
-        let works = Gate()
-        let passes = [
-            PullSync.Source(kind: .covers, isRunning: { true }, finish: { await covers.wait() }),
-            PullSync.Source(kind: .people, isRunning: { false }, finish: {}),
-            PullSync.Source(kind: .works, isRunning: { true }, finish: { await works.wait() }),
-        ]
-
-        await pull.pull(library: library, sync: {}, passes: { passes })
-        // The pull ends with the saved library, and the line goes on.
-        #expect(pull.phase == .done(nil) || pull.phase == .done(.covers))
-        await settle { pull.phase == .done(.covers) }
-        #expect(pull.phase == .done(.covers))
-
-        covers.isOpen = true
-        await settle { pull.phase == .done(.works) }
-        #expect(pull.phase == .done(.works))
-
-        works.isOpen = true
+        let gate = Gate()
+        var finished = false
+        let work = Task {
+            await gate.wait()
+            finished = true
+        }
+        await pull.pull(library: library, sync: {}, background: { !finished })
+        #expect(pull.phase == .done(background: true))
         await settle { pull.phase == .idle }
         #expect(pull.phase == .idle)
-        // Only the done line is announced, never a pass.
-        #expect(announced == ["Synced just now."])
+        #expect(!finished)
+        #expect(announced == ["Synced just now. Other info syncs in the background…"])
+        gate.isOpen = true
+        await work.value
+        #expect(finished)
+        #expect(pull.phase == .idle)
     }
 
     @Test func cancellingAPullStopsWaitingForAnAutomaticSync() async throws {
@@ -168,7 +185,7 @@ struct PullSyncTests {
         #expect(library.isSyncing)
         var returned = false
         let waiting = Task {
-            await pull.pull(library: library, sync: {}, passes: { [] })
+            await pull.pull(library: library, sync: {}, background: { false })
             returned = true
         }
         await settle { pull.phase == .syncing }
@@ -196,13 +213,13 @@ struct PullSyncTests {
         await settle { library.isSyncing }
         var returned = false
         let waiting = Task {
-            await pull.pull(library: library, sync: {}, passes: { [] })
+            await pull.pull(library: library, sync: {}, background: { false })
             returned = true
         }
         await settle { pull.phase == .syncing }
         var newerStarted = false
         let newer = Task {
-            await pull.pull(library: library, sync: { newerStarted = true }, passes: { [] })
+            await pull.pull(library: library, sync: { newerStarted = true }, background: { false })
         }
         await settle { newerStarted }
         #expect(newerStarted)
@@ -216,54 +233,7 @@ struct PullSyncTests {
         await automatic.value
         await newer.value
         await waiting.value
-        #expect(pull.phase == .done(nil))
-    }
-
-    @Test func aNewPullEndsTheEnrichmentWaitAndKeepsItsOwnLine() async throws {
-        let library = try makeLibrary()
-        let pull = PullSync()
-        pull.announce = { _ in }
-        let gate = Gate()
-        let enrichment = Enrichment(
-            musicBrainz: MusicBrainz(
-                fetch: { _ in
-                    await gate.wait()
-                    return (Data(), 404)
-                }, pacer: Pacer(interval: 0)),
-            cacheURL: FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json"))
-        let index = WorkIndex(songs: [
-            Song(id: "1", title: "Work", album: "Album", albumId: "a", displayComposer: "Composer")
-        ])
-        let running = Task { await enrichment.enrich(index) }
-        await settle { enrichment.isBusy }
-        #expect(enrichment.isBusy)
-        // A queued pass returns before the earlier pass ends, as it does during a repeated pull.
-        await enrichment.enrich(index)
-        var returned = false
-        await pull.pull(
-            library: library, sync: {},
-            passes: {
-                [
-                    PullSync.Source(
-                        kind: .works, isRunning: { enrichment.isBusy },
-                        finish: {
-                            await enrichment.idle()
-                            returned = true
-                        })
-                ]
-            })
-        await settle { pull.phase == .done(.works) }
-        #expect(pull.phase == .done(.works))
-
-        pull.hold = .seconds(30)
-        await pull.pull(library: library, sync: {}, passes: { [] })
-        await settle { returned }
-        #expect(returned)
-        #expect(enrichment.isBusy)
-        #expect(pull.phase == .done(nil))
-
-        gate.isOpen = true
-        await running.value
+        #expect(pull.phase == .done(background: false))
     }
 
     private func server(_ host: String) -> SubsonicClient {
@@ -279,18 +249,13 @@ struct PullSyncTests {
         let pull = PullSync()
         pull.announce = { _ in }
         pull.hold = .zero
-        let hold = Gate()
-        let slow = [PullSync.Source(kind: .covers, isRunning: { true }, finish: { await hold.wait() })]
-        await pull.pull(library: library, sync: {}, passes: { slow })
-        await settle { pull.phase == .done(.covers) }
-
+        await pull.pull(library: library, sync: {}, background: { true })
         pull.hold = .seconds(30)
-        await pull.pull(library: library, sync: {}, passes: { [] })
-        hold.isOpen = true
+        await pull.pull(library: library, sync: {}, background: { false })
         await settle { pull.phase == .idle }
 
         // The ended line must not close the new one; the new line holds for the hold time.
-        #expect(pull.phase == .done(nil))
+        #expect(pull.phase == .done(background: false))
     }
 }
 
@@ -346,8 +311,3 @@ private final class PullServerProtocol: URLProtocol {
     }
     override func stopLoading() {}
 }
-
-#if !canImport(FoundationNetworking)
-    extension RefusingProtocol: @unchecked Sendable {}
-    extension PullServerProtocol: @unchecked Sendable {}
-#endif

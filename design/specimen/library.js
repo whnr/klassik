@@ -21,11 +21,12 @@
     heard: { label: "Recently heard", unit: "heard" },
     saved: { label: "Saved search", unit: "recordings" },
     links: { label: "Link list" },
+    iphone: { label: "On this iPhone", unit: "iphone" },
   };
   // A row of one of these kinds takes its kind from Source. The other kinds have a fixed source.
   const UNIT_KINDS = ["composers", "performers", "recordings", "albums"];
   const PEOPLE = ["composers", "performers"];
-  const SOURCE_NAME = { favourites: "Favourites", added: "Albums", heard: "Recordings" };
+  const SOURCE_NAME = { favourites: "Favourites", added: "Albums", heard: "Recordings", iphone: "On this iPhone" };
   // What each kind starts with. Strips hold 6, 9 or 12 cards, tiles 3, 6 or 9.
   const START = {
     pick: { sort: "random" },
@@ -38,6 +39,7 @@
     heard: { sort: "heard" },
     saved: { source: "Baroque", sort: "random" },
     links: {},
+    iphone: { sort: "newest" },
   };
   // Lower case, for titles and subtitles. Code never changes letter case, so the settings list has its own labels.
   const SORTS = {
@@ -64,10 +66,14 @@
     added: ["newest", "random", "az"],
     heard: ["heard", "random", "az"],
     saved: ["random", "az", "newest", "heard"],
+    iphone: ["newest", "random", "az"],
   };
   const COUNTS = { strip: [6, 9, 12], tiles: [3, 6, 9] };
   // The list page that the title of a row opens, and the forms of that page, its default first.
-  const pageOf = (kind) => ({ added: "albums", heard: "recordings", saved: "recordings" })[kind] || kind;
+  const pageOf = (kind) =>
+    ({ added: "albums", heard: "recordings", saved: "recordings", iphone: "recordings" })[kind] || kind;
+  // ADR 0061: the On this iPhone row opens Recordings with the On this iPhone term.
+  const IPHONE = "iphone:On this iPhone";
   const PAGE_FORMS = {
     composers: { rich: "Rich list", compact: "Compact list", grid: "Grid" },
     performers: { rich: "Rich list", compact: "Compact list", grid: "Grid" },
@@ -116,7 +122,9 @@
       ...extra,
     });
   const defaults = () =>
-    ["pick", "composers", "favourites", "links", "added", "heard"].map((kind) => make(kind, { id: `d-${kind}` }));
+    ["pick", "composers", "favourites", "links", "added", "heard", "iphone"].map((kind) =>
+      make(kind, { id: `d-${kind}` }),
+    );
 
   // ?rows=composers,albums, or ?rows=all for every kind.
   function fromParam(text) {
@@ -140,16 +148,27 @@
     "favourites/az": "Favourites A to Z",
     "favourites/newest": "Newest favourites",
   };
+  // The Favourites term alone names the row as one whole string. Never heard is a qualifier: "Composers, never heard".
+  const FAVOURITE_TITLE = {
+    composers: "Favourite composers",
+    performers: "Favourite performers",
+    recordings: "Favourite recordings",
+    albums: "Favourite albums",
+  };
   function titleParts(row) {
     const base = KINDS[row.kind].label;
     if (row.kind === "pick" || row.kind === "links") return { head: base, namesSort: false };
     const sorted = row.kind !== "saved" && row.sort !== START[row.kind].sort;
-    const natural = sorted ? NATURAL[`${row.kind}/${row.sort}`] : null;
-    const parts = { head: natural || base, namesSort: Boolean(natural) };
-    // One term names itself. Two or more terms make the row "filtered".
     const terms = row.conds?.flat() ?? [];
+    const favourite = terms.length === 1 && terms[0] === Filters.FAV ? FAVOURITE_TITLE[row.kind] : null;
+    const natural = favourite || (sorted ? NATURAL[`${row.kind}/${row.sort}`] : null);
+    const parts = { head: natural || base, namesSort: Boolean(natural) && !favourite };
+    // One term names itself. Two or more terms make the row "filtered".
     if (row.kind === "saved") parts.qualifier = row.source;
-    else if (terms.length) parts.qualifier = terms.length === 1 ? Filters.label(terms[0]) : "filtered";
+    else if (favourite) {
+      if (sorted) Object.assign(parts, { qualifier: SORTS[row.sort], namesSort: true });
+    } else if (terms.length)
+      parts.qualifier = terms.length === 1 ? Filters.SAY[terms[0]] || Filters.label(terms[0]) : "filtered";
     else if (FILTERS[row.filter] && row.kind !== "favourites") parts.qualifier = FILTERS[row.filter];
     else if (sorted && !natural) Object.assign(parts, { qualifier: SORTS[row.sort], namesSort: true });
     return parts;
@@ -282,6 +301,12 @@
       album.recordings.length > 1 &&
       album.recordings.filter((r) => sample.heard[r.id]).length * 2 > album.recordings.length;
     const heard = [...albums.filter((x) => albumHeard(x.album)), ...recordings.filter((x) => !albumHeard(x.album))];
+    // On this iPhone: an album of several recordings when all of it is on this iPhone, else each recording.
+    const whole = (album) => album.recordings.length > 1 && album.recordings.every(K.onIPhone);
+    const iphone = [
+      ...albums.filter((x) => whole(x.album)),
+      ...recordings.filter((x) => K.onIPhone(x.rec) && !whole(x.album)),
+    ];
     const counts = {
       composers: composers.length,
       performers: performers.length,
@@ -290,7 +315,7 @@
       playlists: sample.playlists,
       favourites: mixed.length,
     };
-    return { composers, performers, works, recordings, albums, mixed, heard, counts };
+    return { composers, performers, works, recordings, albums, mixed, heard, iphone, counts };
   }
   const library = () => {
     if (data) return data;
@@ -309,7 +334,9 @@
     if (row.sort === "heard") list = list.filter((x) => x.heard);
     if (conds?.length)
       list = list.filter((x) =>
-        x.type === "performer" ? Filters.personHit(x.name, x.recs, conds) : Filters.hit(x.recs, conds),
+        Filters.itemHit(x, conds, (rest) =>
+          x.type === "performer" ? Filters.personHit(x.name, x.recs, rest) : Filters.hit(x.recs, rest),
+        ),
       );
     return list;
   }
@@ -333,6 +360,7 @@
   function empty(row) {
     if (row.kind === "pick") return !pickOf(row);
     if (row.kind === "links") return !row.links.length;
+    if (row.kind === "iphone") return false;
     return !pool(row).length;
   }
 
@@ -442,7 +470,7 @@
     return faces === list.length ? "faces" : faces ? "mixed" : "covers";
   }
   function card(x, look) {
-    return el(
+    const node = el(
       "a",
       { class: `lib-card ${look}`, href: x.href },
       el("div", { class: "lib-img" }, picture(x)),
@@ -453,6 +481,7 @@
         el("div", { class: "lib-fact t-footnote secondary" }, x.fact),
       ),
     );
+    return K.dim(node, x.recs);
   }
   // A row opens its page in the sort, conditions and page form of the row. A link tile opens the standard page.
   function destination(kind, row = null) {
@@ -464,7 +493,12 @@
     const today = row?.sort === "random" && PEOPLE.includes(page);
     return K.href("list.html", {
       kind: page,
-      conds: row?.conds.length ? JSON.stringify(row.conds) : null,
+      conds:
+        kind === "iphone"
+          ? JSON.stringify([[IPHONE], ...(row?.conds || [])])
+          : row?.conds.length
+            ? JSON.stringify(row.conds)
+            : null,
       sort: row && ["az", "best", "heard"].includes(row.sort) ? row.sort : null,
       form: row?.page ?? null,
       today: today ? JSON.stringify(items(row).map((x) => x.name)) : null,
@@ -532,6 +566,14 @@
   }
   function strip(row) {
     const list = items(row);
+    // The On this iPhone row stays when it is empty, with one hint line.
+    if (!list.length && row.kind === "iphone")
+      return el(
+        "div",
+        {},
+        head(row),
+        el("p", { class: "lib-hint t-subheadline secondary" }, "Recordings that you download or play show here."),
+      );
     if (!list.length) return null;
     const look = shape(list);
     const body =
@@ -578,7 +620,7 @@
     const composer = x.rec?.composer && M.people[x.rec.composer] ? x.rec.composer : null;
     const l = x.rec ? lead(x.rec) : x.fact;
     const leadLink = l && M.people[l] ? who(l) : null;
-    const title = el("a", { class: "title link", href: open }, x.name);
+    const title = K.dim(el("a", { class: "title link", href: open }, x.name), x.recs);
     // The app localises one whole string for each case (title only, with composer, with lead, with both), never parts.
     const sentence = el(
       "p",
@@ -589,7 +631,10 @@
       leadLink ? [", with ", leadLink] : null,
       ".",
     );
-    const art = el("a", { class: "art", href: open, "aria-label": x.name }, K.coverImage(x.album, "cover", 250));
+    const art = K.dim(
+      el("a", { class: "art", href: open, "aria-label": x.name }, K.coverImage(x.album, "cover", 250)),
+      x.recs,
+    );
     return el("div", { class: "lib-pick" }, art, sentence);
   }
 

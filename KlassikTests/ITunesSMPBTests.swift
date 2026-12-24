@@ -61,6 +61,21 @@ struct ITunesSMPBTests {
         #expect(ITunesSMPB.parse(tag: tag) == ITunesSMPB(delay: 576, padding: 755, count: 134_029))
     }
 
+    /// A stream supplies the tag in parts, and a large picture must not enter a rolling window.
+    @Test func skipsAPictureWithoutReadingIt() {
+        func frame(_ id: String, _ body: [UInt8]) -> [UInt8] { Array(Self.tag(frame: id, body: body).dropFirst(10)) }
+        let picture = [UInt8](repeating: 7, count: 100_000)
+        let tag =
+            Self.tag(frame: "TIT2", body: [3, 65]) + frame("APIC", picture) + frame("COMM", Self.comment())
+        var longest = 0
+        let found = ITunesSMPB.parse(tagLength: tag.count) { offset, count in
+            longest = max(longest, count)
+            return Array(tag[offset..<offset + count])
+        }
+        #expect(found?.delay == 576)
+        #expect(longest < 1000)
+    }
+
     @Test func ignoresOtherComment() {
         let other: [UInt8] = [3] + Array("eng".utf8) + [0] + Array("hello".utf8)
         #expect(ITunesSMPB.parse(tag: Self.tag(frame: "COMM", body: other)) == nil)

@@ -1,17 +1,11 @@
-Klassik 0.28.0
+Klassik 0.30.0
 
-- Browse Composers and Performers as detailed lists, compact lists or face grids.
-- Albums and Recently added offer cover grids, detailed lists, sorting and filters.
-- Recently heard and Recordings rows open recordings with list and grid views.
-- Search results show the same pictures and facts as list pages.
-- Tap section counts to unfold and reach those sections.
-- Find in lists matches visible names and facts.
-- New notes stay aligned when typing; spacing matches the credits.
-- Library row settings have short headings at every text size.
-- Chronology shows more individual works and fewer neighbouring composers.
-- Increase Contrast underlines text links.
-- Daily pick names break at syllables.
-- Cancelled timeline gestures leave the next touch ready.
-- Downloads share track loads with playback.
-- More MP3 gapless tags are recognised.
-- Server Connection shows its heading above the fields.
+- Downloaded and fully cached music plays offline; waiting downloads resume when connected.
+- Find local music through On this iPhone in Library and Search.
+- Offline pages dim unavailable music and explain disabled Play.
+- Offline queues skip missing music; with nothing local left, the player pauses and says why.
+- Library and Search explain offline causes; Stay Offline persists.
+- AAC keeps complete endings; Close MP3 Gaps shortens headerless MP3 gaps.
+- Favourites spacing tightens; compact people counts align with carets.
+- Background sync notices hide after five seconds.
+- Licences starts with the media note.

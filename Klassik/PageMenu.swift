@@ -57,11 +57,15 @@ struct PageMenu: Equatable, Sendable {
 
     /// - Parameters:
     ///   - download: Ignored for a work.
-    ///   - needsServer: True when the server is out of reach. Download then is dimmed and says why.
+    ///   - needsServer: True when the server is out of reach. Missing tracks then wait for the server.
+    ///   - onThisIPhone: Every track is complete locally, so Download needs no server.
     ///   - play: Only the long-press menu of a row has it, on top. A page has its own Play button.
     ///   - notes: Only the page menu of a recording has the notes file, at the bottom. Notes sit on a recording,
     ///     never on a whole album.
-    init(kind: Kind, download: Download, needsServer: Bool, play: Item? = nil, notes: Bool = false) {
+    init(
+        kind: Kind, download: Download, needsServer: Bool, onThisIPhone: Bool = false,
+        play: Item? = nil, notes: Bool = false
+    ) {
         sections = []
         if kind != .player {
             var queue = [
@@ -75,7 +79,7 @@ struct PageMenu: Equatable, Sendable {
             sections.append(queue)
         }
         guard kind != .work else { return }
-        sections.append([Self.item(for: download, needsServer: needsServer)])
+        sections.append([Self.item(for: download, needsServer: needsServer, onThisIPhone: onThisIPhone)])
         sections.append([Item(action: .tags, title: L("Tags and Grouping"), systemImage: "tag")])
         guard kind == .recording, notes else { return }
         sections.append([
@@ -91,7 +95,7 @@ struct PageMenu: Equatable, Sendable {
             systemImage: isPlaying && !isPaused ? "pause" : "play")
     }
 
-    private static func item(for download: Download, needsServer: Bool) -> Item {
+    private static func item(for download: Download, needsServer: Bool, onThisIPhone: Bool) -> Item {
         switch download {
         case .downloaded(let bytes):
             return Item(
@@ -101,16 +105,17 @@ struct PageMenu: Equatable, Sendable {
             let percent = "\(Int((share * 100).rounded(.down)))\u{00A0}%"
             return Item(
                 action: .cancelDownload, title: L("Cancel Download"),
-                subtitle: needsServer ? L("Downloading, waits for the server") : L("Downloading, \(percent)"),
+                subtitle: needsServer ? L("Continues when connected to the server") : L("Downloading, \(percent)"),
                 systemImage: "xmark.circle")
         case .failed(let reason):
             return Item(
-                action: .download, title: L("Download Again"), subtitle: L("Failed: \(reason)"),
-                systemImage: "arrow.clockwise.circle", isDisabled: needsServer)
+                action: .download, title: L("Download Again"),
+                subtitle: needsServer ? L("Starts when connected to the server") : L("Failed: \(reason)"),
+                systemImage: "arrow.clockwise.circle")
         case .notDownloaded, .partly:
             let line: String?
-            if needsServer {
-                line = L("Needs the server")
+            if needsServer && !onThisIPhone {
+                line = L("Starts when connected to the server")
             } else if case .partly(let done, let total) = download {
                 line = L("\(done) of \(total) recordings downloaded")
             } else if case .notDownloaded(let bytes?) = download {
@@ -119,8 +124,7 @@ struct PageMenu: Equatable, Sendable {
                 line = nil
             }
             return Item(
-                action: .download, title: L("Download"), subtitle: line, systemImage: "arrow.down.circle",
-                isDisabled: needsServer)
+                action: .download, title: L("Download"), subtitle: line, systemImage: "arrow.down.circle")
         }
     }
 
@@ -132,10 +136,11 @@ struct PageMenu: Equatable, Sendable {
     /// - Parameter parts: The recordings of an album, by ID. Empty for a recording.
     static func download(
         of recording: WorkIndex.Recording, parts: [String], downloads: [TrackStore.Download],
-        progress: [String: Double], failures: [String: String] = [:]
+        progress: [String: Double], failures: [String: String] = [:], localBytes: Int64? = nil
     ) -> Download {
         if let stored = downloads.first(where: { $0.id == recording.id }) { return .downloaded(bytes: stored.bytes) }
         if let share = progress[recording.id] { return .downloading(share: share) }
+        if let localBytes { return .notDownloaded(bytes: localBytes) }
         if let reason = failures[recording.id] { return .failed(reason: reason) }
         let stored = Set(downloads.map(\.id))
         let done = parts.filter(stored.contains).count
@@ -181,11 +186,15 @@ struct PageMenuTarget {
 
     @MainActor func menu(_ model: AppModel, play: PageMenu.Item? = nil, notes: Bool = false) -> PageMenu {
         let tracks = model.tracks
-        let needsServer = model.client == nil || !tracks.networkAllowed || model.serverTrouble == .unreachable
+        let needsServer = model.client == nil || model.offline.isOffline
+        let onThisIPhone = model.onThisIPhone.isWhole(item.recording)
         let download = PageMenu.download(
             of: item.recording, parts: album?.parts.map(\.recordingID) ?? [], downloads: tracks.downloads,
-            progress: tracks.progress, failures: tracks.failures)
-        return PageMenu(kind: kind, download: download, needsServer: needsServer, play: play, notes: notes)
+            progress: tracks.progress, failures: tracks.failures,
+            localBytes: needsServer && onThisIPhone ? tracks.completeBytes(of: item.recording) : nil)
+        return PageMenu(
+            kind: kind, download: download, needsServer: needsServer, onThisIPhone: onThisIPhone,
+            play: play, notes: notes)
     }
 
     /// Each action changes the state at once; the server work runs in the background.

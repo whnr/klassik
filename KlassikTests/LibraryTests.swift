@@ -71,6 +71,19 @@ struct LibraryTests {
         #expect(ClassicalFilter().classical(songs).map(\.id) == ["c1", "c2", "c3"])
     }
 
+    @Test func nonClassicalSinglesNeedAnAlbumThatPassesTheRules() {
+        let songs = [
+            Self.song("single", album: "Singles", genre: "Pop"),
+            Self.song("a", album: "Recital", genre: "Classical"),
+            Self.song("b", album: "Recital", genre: "Classical"),
+            Self.song("encore", album: "Recital", genre: "Pop"),
+        ]
+        let filter = ClassicalFilter()
+        #expect(filter.classical(songs).map(\.id) == ["a", "b", "encore"])
+        let pop = ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: "Pop"))])
+        #expect(pop.classical(songs).map(\.id) == ["single"])
+    }
+
     /// The tags of the fixture concerto as Navidrome 0.64.2 returns them.
     @Test func decodesOpenSubsonicClassicalFields() throws {
         let json = #"""
@@ -268,5 +281,48 @@ struct LibraryTests {
 
         try await settle(on: ["Verdi"])
         #expect(composers() == ["Verdi"])
+    }
+
+    /// The app starts with an empty library, so the first terms belong to no recording. The sheet must not claim
+    /// that a kind has no term while the terms of the real library still build.
+    @MainActor @Test func theTermsOfAnOlderIndexDoNotCountAsBuilt() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let credentials = ServerCredentials(
+            url: URL(string: "https://music.example.org")!, username: "joe", password: "test")
+        let url = directory.appending(path: "library.json")
+        try LibraryCache(
+            server: credentials.url, username: credentials.username, syncedAt: .now, songs: RolesPageTests.songs
+        )
+        .write(to: url)
+        let library = Library(cacheURL: url, defaults: defaults)
+        func roles() -> [String] {
+            let filters = library.searchFilters
+            return filters.choices(in: .roles, conditions: [], pool: filters.pool(of: nil)).map(\.term.name).sorted()
+        }
+        func settle() async throws {
+            var waits = 0
+            while !library.hasSearchFilters, waits < 500 {
+                try await Task.sleep(for: .milliseconds(10))
+                waits += 1
+            }
+        }
+
+        library.filter = ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: "No such genre"))])
+        await library.load(for: credentials)
+        try await settle()
+        #expect(library.hasSearchFilters)
+        #expect(roles().isEmpty)
+
+        // The build hands its terms over on the main actor, so it cannot end before the next suspension.
+        library.filter = ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: "Piano"))])
+        #expect(!library.hasSearchFilters)
+
+        try await settle()
+        #expect(library.hasSearchFilters)
+        #expect(roles() == ["piano"])
     }
 }

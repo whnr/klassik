@@ -129,19 +129,20 @@ struct Search: Sendable {
 
         people = Self.people(in: index).map { Entry(item: $0, words: Self.words(of: $0.name)) }
 
-        // A tagged track belongs to its work, so only a track without a WORK tag finds its album.
+        // A track without a composer has no work route, so its title finds the album too.
         albums = index.albums.map { album in
             Tracked(
                 item: album, words: Self.words(of: [album.title, Self.artist(of: album) ?? ""].joined(separator: " ")),
-                titles: album.tracks.filter { $0.works?.first == nil }.map(\.title))
+                titles: album.tracks.filter {
+                    $0.works?.first == nil || $0.composerName == Song.unknownComposer
+                }.map(\.title))
         }
     }
 
     /// Every composer and performer of the index, people who are in more of the library first. Conditions without a
     /// text start from all of them.
     static func people(in index: WorkIndex) -> [Person] {
-        // A work without a composer tag is found by its title. The stand-in name finds nothing.
-        let composers = index.composers.filter { $0.name != Song.unknownComposer }
+        let composers = index.composers
         // The composer role sorts before every role kind when two counts are equal.
         var roles: [String: [String: (count: Int, order: Int)]] = [:]
         var recordings: [String: Set<String>] = [:]
@@ -149,7 +150,7 @@ struct Search: Sendable {
             roles[composer.name, default: [:]]["composer"] = (composer.works.count, -1)
             recordings[composer.name, default: []].formUnion(composer.works.flatMap(\.recordings).map(\.id))
         }
-        for work in index.composers.flatMap(\.works) {
+        for work in index.composers.flatMap(\.works) + index.albumOnlyWorks {
             for recording in work.recordings {
                 for line in recording.principalNames {
                     for name in line.names {

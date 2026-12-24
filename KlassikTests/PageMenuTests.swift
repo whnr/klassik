@@ -103,15 +103,33 @@ struct PageMenuTests {
         for menu in [none, running, done] { #expect(menu.sections.map(\.count) == [2, 1, 1]) }
     }
 
-    @Test func withoutTheServerDownloadIsDimmedAndSaysWhy() throws {
+    @Test func offlineDownloadStaysEnabledAndExplainsTheWait() throws {
         let menu = PageMenu(kind: .album, download: .notDownloaded(bytes: 10), needsServer: true)
         let download = try item(menu, .download)
-        #expect(download.isDisabled)
-        #expect(download.subtitle == "Needs the server")
+        #expect(!download.isDisabled)
+        #expect(download.subtitle == "Starts when connected to the server")
         let running = PageMenu(kind: .album, download: .downloading(share: 0.5), needsServer: true)
-        #expect(try item(running, .cancelDownload).subtitle == "Downloading, waits for the server")
-        // Only Download needs the server: the queue and the tags still work.
-        #expect(menu.sections.joined().filter(\.isDisabled).map(\.action) == [.download])
+        #expect(try item(running, .cancelDownload).subtitle == "Continues when connected to the server")
+        #expect(menu.sections.joined().allSatisfy { !$0.isDisabled })
+        let retry = PageMenu(kind: .recording, download: .failed(reason: "Timeout"), needsServer: true)
+        #expect(try item(retry, .download).isDisabled == false)
+        #expect(try item(retry, .download).subtitle == "Starts when connected to the server")
+    }
+
+    @Test func offlineCachedRecordingShowsItsSize() throws {
+        let menu = PageMenu(
+            kind: .recording, download: .notDownloaded(bytes: 250), needsServer: true, onThisIPhone: true)
+        #expect(try item(menu, .download).subtitle == PageMenu.size(250))
+        #expect(try item(menu, .download).isDisabled == false)
+    }
+
+    @Test func offlineCachedAlbumUsesItsFilesWhenTheServerGaveNoSize() throws {
+        let album = recording(sizes: [nil, nil], id: "album|a")
+        let state = PageMenu.download(
+            of: album, parts: ["p1", "p2"], downloads: [stored("p1")], progress: [:], localBytes: 250)
+        #expect(state == .notDownloaded(bytes: 250))
+        let menu = PageMenu(kind: .album, download: state, needsServer: true, onThisIPhone: true)
+        #expect(try item(menu, .download).subtitle == PageMenu.size(250))
     }
 
     @Test func partlyDownloadedAlbumCountsItsRecordings() throws {

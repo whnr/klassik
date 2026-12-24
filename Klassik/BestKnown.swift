@@ -12,15 +12,15 @@ enum BestKnown {
         var performers: [String: Measures] = [:]
     }
 
+    /// One missing measure counts as zero. A person without any measure gets no score.
     static func scores(_ people: [String: Measures]) -> [String: Double] {
-        let complete = people.filter {
-            guard let sites = $0.value.sitelinks, let views = $0.value.pageViews else { return false }
-            return sites >= 0 && views >= 0
-        }
-        let sites = median(people.values.compactMap(\.sitelinks).filter { $0 >= 0 })
-        let views = median(people.values.compactMap(\.pageViews).filter { $0 >= 0 })
-        return complete.mapValues {
-            0.6 * sqrt(Double($0.sitelinks ?? 0) / sites) + 0.4 * sqrt(Double($0.pageViews ?? 0) / views)
+        func known(_ value: Int?) -> Int? { value.flatMap { $0 >= 0 ? $0 : nil } }
+        let sites = median(people.values.compactMap { known($0.sitelinks) })
+        let views = median(people.values.compactMap { known($0.pageViews) })
+        return people.compactMapValues {
+            let (personSites, personViews) = (known($0.sitelinks), known($0.pageViews))
+            guard personSites != nil || personViews != nil else { return nil }
+            return 0.6 * sqrt(Double(personSites ?? 0) / sites) + 0.4 * sqrt(Double(personViews ?? 0) / views)
         }
     }
 

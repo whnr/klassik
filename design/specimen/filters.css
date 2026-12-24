@@ -149,3 +149,31 @@
 .scope-strip.at-end::after {
   display: none;
 }
+/* ADR 0061: the switches after the scopes, On this iPhone first. A hairline sets them apart; they are not scopes. */
+.seg .seg-rule {
+  flex: none;
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  margin: 0 var(--space-xs);
+  background: var(--color-separator);
+}
+.seg button.toggle-term {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--color-tint);
+}
+.seg button.toggle-term .check-mark {
+  display: none;
+}
+.seg button.toggle-term[aria-pressed="true"] {
+  font-weight: 600;
+}
+.seg button.toggle-term[aria-pressed="true"] .check-mark {
+  display: inline-flex;
+}
+.seg button.toggle-term .check-mark svg {
+  width: 12px;
+  height: 12px;
+}

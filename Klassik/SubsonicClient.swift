@@ -1,4 +1,5 @@
 import Foundation
+import KlassikEngine
 
 #if canImport(CryptoKit)
     import CryptoKit
@@ -48,6 +49,15 @@ enum SubsonicError: LocalizedError, Equatable {
         case .http(let status): L("The server answered with HTTP \(status).")
         case .notSubsonic: L("The server did not answer like a Subsonic server.")
         }
+    }
+
+    /// Why the answer to a track download holds no audio. Nil when its body is the track.
+    static func refusal(of response: URLResponse?) -> SubsonicError? {
+        guard let response else { return nil }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            return .http(status: http.statusCode)
+        }
+        return response.isWebPage ? .notSubsonic : nil
     }
 }
 
@@ -198,6 +208,12 @@ struct SubsonicClient: Sendable {
     static let quickReadTimeout: TimeInterval = 8
 
     var session: URLSession = .shared
+    var connection: ServerConnection? = nil
+
+    /// An offline pull makes one request, without retries or extension discovery. The choice stays in effect.
+    func probe() async throws {
+        _ = try await request("ping", timeout: Self.quickReadTimeout)
+    }
 
     func ping() async throws -> ServerInfo {
         let response = try await retried { try await get("ping", timeout: Self.quickReadTimeout) }
@@ -355,13 +371,27 @@ struct SubsonicClient: Sendable {
     func get(_ endpoint: String, _ query: [URLQueryItem] = [], timeout: TimeInterval? = nil) async throws
         -> SubsonicResponse
     {
+        guard connection?.allowsRequests != false else { throw URLError(.notConnectedToInternet) }
+        return try await request(endpoint, query, timeout: timeout)
+    }
+
+    private func request(_ endpoint: String, _ query: [URLQueryItem] = [], timeout: TimeInterval? = nil) async throws
+        -> SubsonicResponse
+    {
         var request = URLRequest(url: url(endpoint, query))
         if let timeout { request.timeoutInterval = timeout }
-        let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw SubsonicError.http(status: http.statusCode)
+        do {
+            let (data, response) = try await session.data(for: request)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw SubsonicError.http(status: http.statusCode)
+            }
+            let result = try Self.decode(data)
+            await connection?.report()
+            return result
+        } catch {
+            await connection?.report(error)
+            throw error
         }
-        return try Self.decode(data)
     }
 
     /// Token authentication: the password itself never goes over the wire.

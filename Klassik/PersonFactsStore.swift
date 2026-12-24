@@ -1,13 +1,13 @@
 import Foundation
 import Observation
 
-/// How a composer tag turns into a Wikidata person.
-enum ComposerResolution: Codable, Equatable, Sendable {
-    /// The Wikidata item of the composer.
+/// How a tag turns into a Wikidata person.
+enum PersonResolution: Codable, Equatable, Sendable {
+    /// The Wikidata item of the person.
     case person(String)
-    /// The works do not decide: the listener picks.
+    /// The works do not decide: the listener picks. Only a composer tag gets a pick list.
     case pick([PersonMatch])
-    /// One surname tag holds works of several composers, here with their names.
+    /// One surname tag holds works of several composers, here with their names. Only a composer tag is mixed.
     case mixed([String])
     /// Wikidata knows nobody, or the listener picked "None of these".
     case unknown
@@ -28,7 +28,7 @@ final class PersonFactsStore {
         var version = Cache.version
         var people: [String: PersonFacts] = [:]
         /// The resolution of each composer tag.
-        var composers: [String: ComposerResolution] = [:]
+        var composers: [String: PersonResolution] = [:]
         /// The Wikidata item of each MusicBrainz artist ID. An empty text means that Wikidata has none.
         var artists: [String: String] = [:]
         /// The tags that the listener decided by hand. No lookup changes them.
@@ -37,8 +37,8 @@ final class PersonFactsStore {
         var reopenedPickers: Set<String> = []
         /// The MusicBrainz artist IDs that each resolution used, so that a lookup runs again only for new IDs.
         var inputs: [String: [String]] = [:]
-        /// The Wikidata item of each performer tag. An empty text means that Wikidata has none.
-        var performers: [String: String] = [:]
+        /// The resolution of each performer tag: a person or unknown.
+        var performers: [String: PersonResolution] = [:]
         /// Manual performer choices, including no match, must survive the background pass.
         var chosenPerformers: Set<String> = []
         /// When the background pass last settled each person: "composer:<tag>" or "performer:<tag>" (ADR 0042).
@@ -57,13 +57,21 @@ final class PersonFactsStore {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 0
             people = try container.decode([String: PersonFacts].self, forKey: .people)
-            composers = try container.decode([String: ComposerResolution].self, forKey: .composers)
+            composers = try container.decode([String: PersonResolution].self, forKey: .composers)
             artists = try container.decode([String: String].self, forKey: .artists)
             chosen = try container.decode(Set<String>.self, forKey: .chosen)
             reopenedPickers = try container.decodeIfPresent(Set<String>.self, forKey: .reopenedPickers) ?? []
             inputs = try container.decode([String: [String]].self, forKey: .inputs)
-            // Performer mappings are optional for caches that hold composers only.
-            performers = try container.decodeIfPresent([String: String].self, forKey: .performers) ?? [:]
+            // Performer mappings are optional for caches that hold composers only. Older builds saved each
+            // performer as a Wikidata item, with an empty text for nobody. A failed read of the resolutions is
+            // harmless: it means that older form, which the next read takes.
+            if let resolutions = try? container.decodeIfPresent([String: PersonResolution].self, forKey: .performers) {
+                performers = resolutions
+            } else {
+                performers =
+                    try container.decodeIfPresent([String: String].self, forKey: .performers)?
+                    .mapValues { $0.isEmpty ? PersonResolution.unknown : .person($0) } ?? [:]
+            }
             chosenPerformers = try container.decodeIfPresent(Set<String>.self, forKey: .chosenPerformers) ?? []
             checked = try container.decodeIfPresent([String: Date].self, forKey: .checked) ?? [:]
             due = try container.decodeIfPresent([String: Date].self, forKey: .due) ?? [:]
@@ -77,8 +85,8 @@ final class PersonFactsStore {
                     case .person(let qid) = PersonFactsStore.settle(tag, found: found)
                 else { continue }
                 composers[tag] = .person(qid)
-                checked["composer:\(tag)"] = nil
-                due["composer:\(tag)"] = nil
+                checked[Person.composer(tag).key] = nil
+                due[Person.composer(tag).key] = nil
             }
             // Resolutions and listener choices must survive facts invalidation.
             if version < 1 { people = [:] }
@@ -89,15 +97,14 @@ final class PersonFactsStore {
             }
             // Best known needs one background refresh of matched facts from caches without its measures.
             if version < 3 {
-                var keys = composers.compactMap { tag, resolution -> String? in
-                    guard case .person(let qid) = resolution, people[qid]?.sitelinkCount == nil else { return nil }
-                    return "composer:\(tag)"
-                }
-                keys += performers.compactMap { tag, qid in
-                    !qid.isEmpty && people[qid]?.sitelinkCount == nil ? "performer:\(tag)" : nil
-                }
-                for key in keys {
-                    due[key] = .distantPast
+                let groups: [(Person.Kind, [String: PersonResolution])] = [
+                    (.composer, composers), (.performer, performers),
+                ]
+                for (kind, resolutions) in groups {
+                    for (tag, resolution) in resolutions {
+                        guard case .person(let qid) = resolution, people[qid]?.sitelinkCount == nil else { continue }
+                        due[Person(kind: kind, tag: tag).key] = .distantPast
+                    }
                 }
             }
             version = Cache.version
@@ -133,28 +140,28 @@ final class PersonFactsStore {
         return BestKnown.People(
             composers: Dictionary(
                 uniqueKeysWithValues: index.composers.map {
-                    ($0.name, measures(facts(ofComposer: $0.name)))
+                    ($0.name, measures(facts(of: .composer($0.name))))
                 }),
             performers: Dictionary(
                 uniqueKeysWithValues: index.performers.map {
-                    ($0.name, measures(facts(ofPerformer: $0.name)))
+                    ($0.name, measures(facts(of: .performer($0.name))))
                 }))
     }
 
-    func resolution(ofComposer tag: String) -> ComposerResolution? {
-        cache.composers[tag]
+    /// What the lookup found for the person. Nil before the first lookup ends.
+    func resolution(of person: Person) -> PersonResolution? {
+        cache[keyPath: Self.resolutions(person.kind)][person.tag]
     }
 
-    /// The facts of the composer that the tag stands for, if it stands for one.
-    func facts(ofComposer tag: String) -> PersonFacts? {
-        guard case .person(let qid)? = cache.composers[tag] else { return nil }
-        return cache.people[qid]
+    /// The Wikidata item that the person stands for now, if it has one.
+    func qid(of person: Person) -> String? {
+        if case .person(let qid)? = resolution(of: person) { return qid }
+        return nil
     }
 
-    /// The facts of the performer that the tag stands for. Nil when Wikidata knows nobody, or not yet.
-    func facts(ofPerformer tag: String) -> PersonFacts? {
-        guard let qid = cache.performers[tag], !qid.isEmpty else { return nil }
-        return cache.people[qid]
+    /// The facts of the person. Nil when Wikidata knows nobody, or not yet.
+    func facts(of person: Person) -> PersonFacts? {
+        qid(of: person).flatMap { cache.people[$0] }
     }
 
     /// True when the saved facts of the item hold texts of other languages than the app asks for now.
@@ -162,22 +169,32 @@ final class PersonFactsStore {
         cache.people[qid]?.needsTexts(for: service.textLanguages()) ?? false
     }
 
-    /// True when a lookup for the tag has finished, with or without a match.
-    func hasResolved(performer tag: String) -> Bool {
-        guard let qid = cache.performers[tag] else { return false }
-        return qid.isEmpty || cache.people[qid] != nil
+    /// True when a lookup for the person has finished, with or without a match.
+    func hasResolved(_ person: Person) -> Bool {
+        guard let resolution = resolution(of: person) else { return false }
+        guard case .person(let qid) = resolution else { return true }
+        return cache.people[qid] != nil
     }
 
     // MARK: Lookup
 
-    /// Finds the performer of a tag. A failed lookup leaves nothing in the cache, so the next visit asks again.
+    /// Finds the person of a tag, for a page. `artistIDs` are the MusicBrainz composer IDs of the works under a
+    /// composer tag: when they all lead to one Wikidata person, the works decide. A performer has none.
     /// The result is false for a failed request only: a tag that needs no lookup counts as done.
     @discardableResult
-    func resolve(performer tag: String) async -> Bool {
+    func resolve(_ person: Person, artistIDs: [String] = []) async -> Bool {
+        switch person.kind {
+        case .composer: return await resolve(composer: person.tag, artistIDs: artistIDs)
+        case .performer: return await resolve(performer: person.tag)
+        }
+    }
+
+    /// A failed lookup leaves nothing in the cache, so the next visit asks again.
+    private func resolve(performer tag: String) async -> Bool {
         guard !loading.contains(tag) else { return true }
-        if hasResolved(performer: tag) {
+        if hasResolved(.performer(tag)) {
             // The old texts stay on the page until the new ones arrive.
-            guard let qid = qid(ofPerformer: tag), hasStaleTexts(qid) else { return true }
+            guard let qid = qid(of: .performer(tag)), hasStaleTexts(qid) else { return true }
             return await refresh(qid)
         }
         loading.insert(tag)
@@ -187,10 +204,10 @@ final class PersonFactsStore {
                 // The item is saved only with its facts, as for a composer.
                 let loaded = try await load(qid)
                 guard !cache.chosenPerformers.contains(tag) else { return true }
-                cache.performers[tag] = loaded ? qid : ""
+                cache.performers[tag] = loaded ? .person(qid) : .unknown
             } else {
                 guard !cache.chosenPerformers.contains(tag) else { return true }
-                cache.performers[tag] = ""
+                cache.performers[tag] = .unknown
             }
             lastError = nil
             save()
@@ -202,10 +219,7 @@ final class PersonFactsStore {
         }
     }
 
-    /// Finds the composer of a tag. `artistIDs` are the MusicBrainz composer IDs of the works under the tag:
-    /// when they all lead to one Wikidata person, the works decide.
-    @discardableResult
-    func resolve(composer tag: String, artistIDs: [String]) async -> Bool {
+    private func resolve(composer tag: String, artistIDs: [String]) async -> Bool {
         let inputs = Set(artistIDs).sorted()
         let chosen = cache.chosen.contains(tag)
         guard !loading.contains(tag), tag != Song.unknownComposer,
@@ -238,16 +252,6 @@ final class PersonFactsStore {
 
     // MARK: Background pass
 
-    /// The Wikidata item that a tag stands for now, if it has one.
-    func qid(ofComposer tag: String) -> String? {
-        if case .person(let qid)? = cache.composers[tag] { return qid }
-        return nil
-    }
-
-    func qid(ofPerformer tag: String) -> String? {
-        cache.performers[tag].flatMap { $0.isEmpty ? nil : $0 }
-    }
-
     /// The seconds until Wikimedia lets the next person request go, after a throttle, or 0.
     func throttleHold() async -> Double {
         await service.pacer.hold
@@ -264,6 +268,10 @@ final class PersonFactsStore {
                     facts.credits += old.credits.filter { $0.kind == .picture }
                 }
                 if let old = cache.people[qid] { facts.keepTexts(of: old, wanted: service.textLanguages().wanted) }
+                // Views of an older month sort the person better than no views until the retry answers.
+                if facts.pageViewsUnread == true, facts.pageViews == nil {
+                    facts.pageViews = cache.people[qid]?.pageViews
+                }
                 cache.people[qid] = facts
             } else {
                 // The item answered without facts: there is no picture to read.
@@ -300,23 +308,25 @@ final class PersonFactsStore {
         }
     }
 
-    /// Finds the composer of a tag by the tag alone, for the background pass (ADR 0042). It uses no MusicBrainz
+    /// Finds the person of a tag by the tag alone, for the background pass (ADR 0042). It uses no MusicBrainz
     /// ID. A tag with a resolution keeps it, unless `again` asks Wikidata again. The listener's choice stays.
     /// Returns false on a failed request.
     @discardableResult
-    func lookUp(composer tag: String, again: Bool = false) async -> Bool {
-        if !again, case .person(let qid)? = cache.composers[tag] {
-            return cache.people[qid] != nil && !hasStaleTexts(qid) ? true : await refresh(qid)
+    func lookUp(_ person: Person, again: Bool = false) async -> Bool {
+        let tag = person.tag
+        switch person.kind {
+        case .composer:
+            if !again, case .person(let qid)? = cache.composers[tag] {
+                return cache.people[qid] != nil && !hasStaleTexts(qid) ? true : await refresh(qid)
+            }
+            guard again || cache.composers[tag] == nil, !cache.chosen.contains(tag) else { return true }
+            // `resolve` asks again only when the saved inputs differ from the new ones.
+            cache.inputs[tag] = nil
+            return await resolve(composer: tag, artistIDs: [])
+        case .performer:
+            if again, !cache.chosenPerformers.contains(tag) { cache.performers[tag] = nil }
+            return await resolve(performer: tag)
         }
-        guard again || cache.composers[tag] == nil, !cache.chosen.contains(tag) else { return true }
-        // `resolve` asks again only when the saved inputs differ from the new ones.
-        cache.inputs[tag] = nil
-        return await resolve(composer: tag, artistIDs: [])
-    }
-
-    func reopen(performer tag: String) {
-        guard !cache.chosenPerformers.contains(tag) else { return }
-        cache.performers[tag] = nil
     }
 
     /// Marks each person whose texts have other languages than the app asks for as unchecked, so that the next pass
@@ -324,13 +334,7 @@ final class PersonFactsStore {
     func invalidateTexts() {
         var changed = false
         for key in Array(cache.checked.keys) {
-            let qid: String?
-            if key.hasPrefix("composer:") {
-                qid = self.qid(ofComposer: String(key.dropFirst("composer:".count)))
-            } else {
-                qid = self.qid(ofPerformer: String(key.dropFirst("performer:".count)))
-            }
-            guard let qid, hasStaleTexts(qid) else { continue }
+            guard let person = Person(key: key), let qid = qid(of: person), hasStaleTexts(qid) else { continue }
             cache.checked[key] = nil
             cache.due[key] = nil
             changed = true
@@ -385,16 +389,12 @@ final class PersonFactsStore {
         }
     }
 
-    /// The name and description apply before the facts request. A failed request keeps the manual choice.
-    func choosePerson(_ match: PersonMatch?, tag: String, composer: Bool) {
-        if composer {
-            cache.chosen.insert(tag)
-            cache.composers[tag] = match.map { .person($0.qid) } ?? .unknown
-            cache.reopenedPickers.remove(tag)
-        } else {
-            cache.chosenPerformers.insert(tag)
-            cache.performers[tag] = match?.qid ?? ""
-        }
+    /// The listener's choice from the page menu. Nil is "None of these". The name and description apply before
+    /// the facts request. A failed request keeps the manual choice.
+    func choose(_ match: PersonMatch?, for person: Person) {
+        cache[keyPath: Self.choices(person.kind)].insert(person.tag)
+        cache[keyPath: Self.resolutions(person.kind)][person.tag] = match.map { .person($0.qid) } ?? .unknown
+        if person.kind == .composer { cache.reopenedPickers.remove(person.tag) }
         if let match, cache.people[match.qid] == nil {
             cache.people[match.qid] = PersonFacts(
                 qid: match.qid, name: match.name, description: match.description, textKey: "")
@@ -405,8 +405,9 @@ final class PersonFactsStore {
         }
     }
 
-    /// The listener's choice from a pick list. Nil is "None of these".
-    func choose(_ match: PersonMatch?, forComposer tag: String) async {
+    /// The listener's answer to the pick list of a composer tag. Nil is "None of these". Unlike a choice from the
+    /// menu, it waits for the facts, and it stays open while the works have no MusicBrainz IDs (`pin`).
+    func choose(_ match: PersonMatch?, inPickListOf tag: String) async {
         pin(tag)
         guard let match else {
             cache.composers[tag] = .unknown
@@ -464,7 +465,22 @@ final class PersonFactsStore {
         if cache.inputs[tag]?.isEmpty != true { cache.chosen.insert(tag) }
     }
 
-    private func decide(_ tag: String, artistIDs: [String]) async throws -> ComposerResolution {
+    private static func resolutions(_ kind: Person.Kind) -> WritableKeyPath<Cache, [String: PersonResolution]> {
+        switch kind {
+        case .composer: \.composers
+        case .performer: \.performers
+        }
+    }
+
+    /// The tags whose resolution the listener decided by hand.
+    private static func choices(_ kind: Person.Kind) -> WritableKeyPath<Cache, Set<String>> {
+        switch kind {
+        case .composer: \.chosen
+        case .performer: \.chosenPerformers
+        }
+    }
+
+    private func decide(_ tag: String, artistIDs: [String]) async throws -> PersonResolution {
         var persons: [String] = []
         for id in Set(artistIDs).sorted() {
             let qid = try await person(ofArtist: id)
@@ -489,7 +505,7 @@ final class PersonFactsStore {
     /// alone does not decide. A full-name tag takes the one hit with that name. Hits with another name never
     /// count. A namesake whose description names the tag is described through the composer.
     /// For example, "grandfather of composer Ludwig van Beethoven" describes a relative. The composer wins over that namesake.
-    nonisolated static func settle(_ tag: String, found: [PersonMatch]) -> ComposerResolution {
+    nonisolated static func settle(_ tag: String, found: [PersonMatch]) -> PersonResolution {
         if found.isEmpty { return .unknown }
         if isSurnameOnly(tag) { return .pick(found) }
         let name = fold(tag)

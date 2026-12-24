@@ -148,13 +148,19 @@ struct LibraryEditingTests {
     @Test func subtitleSaysWhatTheRowShowsWithCommas() {
         #expect(LibraryRowSetup(kind: .composers).subtitle == "Random, 9 faces")
         #expect(LibraryRowSetup(kind: .added).subtitle == "Albums, newest first, 9 covers")
+        #expect(LibraryRowSetup(kind: .iphone).subtitle == "On this iPhone, newest first, 9 covers")
         var albums = LibraryRowSetup(kind: .albums)
         albums.choose("tiles", for: .form)
         albums.choose("6", for: .count)
         #expect(albums.subtitle == "Newest first, 6 tiles")
         #expect(LibraryRowSetup(kind: .favourites).subtitle == "Random, 9 faces and covers")
         #expect(LibraryRowSetup(kind: .pick).subtitle == "Sentence, from the whole library")
-        #expect(LibraryRowSetup(kind: .links).subtitle == "Performers, Works, Albums, Genres, Roles, Playlists")
+        #expect(LibraryRowSetup(kind: .links).subtitle == "Performers, Albums, Genres, Roles")
+        var stored = LibraryRowSetup(kind: .links)
+        stored.links = ["works", "favourites", "playlists", "composers"]
+        #expect(stored.subtitle == "Favourites, Composers")
+        stored.links = ["works"]
+        #expect(stored.subtitle == "No links")
     }
 
     @Test func aSortThatTheTitleNamesIsNotRepeated() {
@@ -172,7 +178,7 @@ struct LibraryEditingTests {
         let editor = LibraryEditor(rows: rows)
         editor.select(rows.rows[1].id)
         editor.add(.albums)
-        #expect(kinds(rows) == [.pick, .composers, .albums, .favourites, .links, .added, .heard])
+        #expect(kinds(rows) == [.pick, .composers, .albums, .favourites, .links, .added, .heard, .iphone])
         #expect(editor.selected == rows.rows[2].id)
         #expect(editor.level == .row(rows.rows[2].id))
     }
@@ -182,7 +188,7 @@ struct LibraryEditingTests {
         let rows = try rows()
         let editor = LibraryEditor(rows: rows)
         editor.add(.performers)
-        #expect(kinds(rows) == [.performers, .pick, .composers, .favourites, .links, .added, .heard])
+        #expect(kinds(rows) == [.performers, .pick, .composers, .favourites, .links, .added, .heard, .iphone])
     }
 
     @Test func worksAreNotOfferedOrAdded() throws {
@@ -218,7 +224,7 @@ struct LibraryEditingTests {
         editor.delete(id)
         #expect(editor.selected == nil)
         #expect(editor.level == .list)
-        #expect(kinds(rows) == [.pick, .composers, .links, .added, .heard])
+        #expect(kinds(rows) == [.pick, .composers, .links, .added, .heard, .iphone])
     }
 
     @Test func deletingAnotherRowKeepsTheSelection() throws {
@@ -272,7 +278,7 @@ struct LibraryEditingTests {
         let page = LibraryPageTests.page(rows: standard)
         let shown = standard.filter { page.shows($0.id) }.map(\.kind)
         // No favourites are marked, so the Favourites row has nothing to show.
-        #expect(shown == [.pick, .composers, .links, .added])
+        #expect(shown == [.pick, .composers, .links, .added, .iphone])
         #expect(!page.shows("no such row"))
         #expect(!LibraryPageTests.page(rows: [LibraryRowSetup(kind: .heard, id: "h")]).shows("h"))
     }

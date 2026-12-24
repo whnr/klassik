@@ -1,7 +1,6 @@
 // The pull to refresh of the Library tab. The system refresh control turns above the large title, and one status line,
 // centered under the control and above the title, names each step of the full sync while it runs. The pull ends when
-// the library is saved; the line then goes on with the background passes that run, one at a time, and closes when
-// the last one ends.
+// the library is saved; a short background notice then stays for five seconds.
 // LibrarySync.mount(scroll) adds both parts to the top of the page. `?sync=` opens a review state: pull, tracks,
 // rules, saving, covers, people, works or failed. `?lang=de` shows the German texts of the line.
 
@@ -15,10 +14,7 @@
       rules: "Applying the classical rules…",
       saving: "Saving the library on this iPhone…",
       done: "Synced just now.",
-      // The passes of the background sync, in the order they run. The line names the running pass and shows no count.
-      covers: "In the background: loading covers…",
-      people: "In the background: looking up people on Wikidata…",
-      works: "In the background: looking up works on MusicBrainz…",
+      background: "Other info syncs in the background…",
       failed: (error) => `Sync failed: ${error}`,
       kept: "The library on this iPhone stays as it was.",
     },
@@ -27,9 +23,7 @@
       rules: "Wende die Klassik-Regeln an …",
       saving: "Speichere die Bibliothek auf diesem iPhone …",
       done: "Gerade synchronisiert.",
-      covers: "Im Hintergrund: lade Cover …",
-      people: "Im Hintergrund: suche Personen bei Wikidata …",
-      works: "Im Hintergrund: suche Werke bei MusicBrainz …",
+      background: "Weitere Informationen werden im Hintergrund synchronisiert …",
       failed: (error) => `Synchronisierung fehlgeschlagen: ${error}`,
       kept: "Die Bibliothek auf diesem iPhone bleibt, wie sie war.",
     },
@@ -50,10 +44,7 @@
   const THRESHOLD = 80;
   // The height of the control while the sync runs. iOS sets it.
   const HOLD = 56;
-  // Specimen only: each background pass takes this long. The app shows a pass as long as it runs, and the last
-  // pass closes the line when it ends. The specimen has no live counts, so the line names the pass only.
-  const PASS_FOR = 1800;
-  const PASSES = ["covers", "people", "works"];
+  const BACKGROUND_FOR = 5000;
   const SYNC = ["tracks", "rules", "saving"];
 
   function spinner() {
@@ -103,6 +94,7 @@
     function show(next, value) {
       step = next;
       clearTimeout(closing);
+      line.classList.remove("closing");
       spin.classList.toggle("turning", SYNC.includes(next));
       if (SYNC.includes(next)) pull(HOLD);
       else if (next !== "pull") pull(0);
@@ -112,9 +104,9 @@
         tracks: [t.tracks(number(value ?? 0))],
         rules: [t.rules],
         saving: [t.saving],
-        covers: [t.done, t.covers],
-        people: [t.done, t.people],
-        works: [t.done, t.works],
+        covers: [t.done, t.background],
+        people: [t.done, t.background],
+        works: [t.done, t.background],
         failed: [t.failed(ERROR[lang]), t.kept],
       }[next];
       line.replaceChildren(...lines.map((text) => el("span", {}, text)));
@@ -137,23 +129,22 @@
         show("rules");
         timer = setTimeout(() => {
           show("saving");
-          timer = setTimeout(() => background(0), 600);
+          timer = setTimeout(() => background(), 600);
         }, 700);
       };
       timer = setTimeout(count, 90);
     }
 
-    // The pull has ended. The line goes on with each background pass, then closes. A new pull ends it at once.
-    function background(i) {
-      if (i === PASSES.length) return close();
-      show(PASSES[i]);
-      closing = setTimeout(() => background(i + 1), PASS_FOR);
+    // Background work must not hold the notice open for its full duration.
+    function background() {
+      show("covers");
+      closing = setTimeout(close, BACKGROUND_FOR);
     }
 
-    // The line closes on its own, with the in-place fade, when the last pass ends. A failed line stays until the next sync.
+    // A failed line stays until the next sync.
     function close() {
       line.classList.add("closing");
-      setTimeout(() => {
+      closing = setTimeout(() => {
         line.classList.remove("closing");
         show("idle");
       }, 150);
@@ -213,65 +204,32 @@
     addEventListener("mousemove", (e) => move(e.clientX, e.clientY, e));
     addEventListener("mouseup", end);
 
-    // Specimen only: the review state of the link, and the controls of the specimen bar.
+    // Specimen only: the review state of the link, and its states in the specimen menu.
     const state = K.params.get("sync");
     if (state === "pull") pull(THRESHOLD * 0.6);
     else if (state === "tracks") show("tracks", 6500);
     else if (["rules", "saving", "covers", "people", "works", "failed"].includes(state)) show(state);
     else show("idle");
 
-    const bar = document.querySelector(".specimen-bar");
-    bar?.append(
-      el(
-        "button",
-        {
-          onclick: () => {
-            failNext = false;
-            run();
-          },
+    const states = ["pull", "tracks", "rules", "saving", "covers", "people", "works", "failed"];
+    K.states([
+      {
+        label: "Pull",
+        run: () => {
+          failNext = false;
+          run();
         },
-        "Pull",
-      ),
-      el(
-        "button",
-        {
-          onclick: () => {
-            failNext = true;
-            run({ fails: true });
-          },
+      },
+      {
+        label: "Pull, fails",
+        run: () => {
+          failNext = true;
+          run({ fails: true });
         },
-        "Pull, fails",
-      ),
-      el(
-        "select",
-        {
-          "aria-label": "Sync state",
-          onchange: (e) =>
-            (location.href = K.href("library.html", {
-              sync: e.target.value === "idle" ? null : e.target.value,
-              lang: K.params.get("lang"),
-              rows: K.params.get("rows"),
-            })),
-        },
-        ...["idle", "pull", "tracks", "rules", "saving", "covers", "people", "works", "failed"].map((value) =>
-          el("option", { value, selected: (state || "idle") === value }, value),
-        ),
-      ),
-      el(
-        "select",
-        {
-          "aria-label": "Language",
-          onchange: (e) =>
-            (location.href = K.href("library.html", {
-              sync: state,
-              lang: e.target.value === "en" ? null : e.target.value,
-              rows: K.params.get("rows"),
-            })),
-        },
-        el("option", { value: "en", selected: lang === "en" }, "English"),
-        el("option", { value: "de", selected: lang === "de" }, "Deutsch"),
-      ),
-    );
+      },
+      { label: "Sync line", param: "sync", options: { "": "Idle", ...Object.fromEntries(states.map((v) => [v, v])) } },
+      { label: "Language", param: "lang", options: { "": "English", de: "Deutsch" } },
+    ]);
 
     const api = {
       run,

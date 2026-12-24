@@ -52,7 +52,7 @@ final class TrackStore {
         var errorDescription: String? { L("This iPhone has no network for music now.") }
     }
     @ObservationIgnored private var downloadTracks: [String: Set<String>] = [:]
-    /// Downloads asked for again while their cancelled task still ends. Each starts when its old task ended.
+    /// Downloads requested during task cleanup. Each starts after that task releases its files.
     @ObservationIgnored private var restarts: [String: @MainActor () -> Void] = [:]
     private var generation = 0
 
@@ -135,11 +135,17 @@ final class TrackStore {
         for item in pending where !isDownloaded(item.recording) { progress[item.recording.id] = 0 }
     }
 
-    /// Starts the downloads that an earlier run left unfinished.
+    /// Starts pending downloads after a relaunch, on a new network path, or when the server answers again.
     func resumeDownloads(client: any ServerPort) {
-        for item in pending where tasks[item.recording.id] == nil {
+        guard networkAllowed else { return }
+        for item in pending {
             if isDownloaded(item.recording) {
                 forget(item.recording.id)
+            } else if tasks[item.recording.id] != nil {
+                // The path can recover before a failed task releases its files.
+                restarts[item.recording.id] = { [weak self] in
+                    self?.download(item.recording, title: item.title, client: client)
+                }
             } else {
                 download(item.recording, title: item.title, client: client)
             }
@@ -319,6 +325,13 @@ final class TrackStore {
             .first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
     }
 
+    /// Local files supply the size even when the server omitted track sizes.
+    func completeBytes(of recording: WorkIndex.Recording) -> Int64? {
+        let files = recording.songs.compactMap { completeFile($0.playbackTrack) }
+        guard !files.isEmpty, files.count == recording.songs.count else { return nil }
+        return files.reduce(0) { $0 + Self.size(of: $1) }
+    }
+
     private func localFile(_ song: Song) -> URL? {
         let name = Self.fileName(song)
         let kept = downloadFolder.appending(path: name)
@@ -369,7 +382,21 @@ final class TrackStore {
                 }
             }
             defer { meter.cancel() }
+            var waitsForNetwork = false
             do {
+                // Local tracks must stay downloaded even when an earlier missing track cannot reach the server.
+                for song in recording.songs {
+                    try Task.checkCancellation()
+                    let target = downloadFolder.appending(path: Self.fileName(song))
+                    let cached = cacheFolder.appending(path: Self.fileName(song))
+                    if !FileManager.default.fileExists(atPath: target.path(percentEncoded: false)),
+                        FileManager.default.fileExists(atPath: cached.path(percentEncoded: false))
+                    {
+                        try FileManager.default.createDirectory(at: downloadFolder, withIntermediateDirectories: true)
+                        try FileManager.default.copyItem(at: cached, to: target)
+                    }
+                }
+                rescan()
                 var bytes: Int64 = 0
                 for (index, song) in recording.songs.enumerated() {
                     try Task.checkCancellation()
@@ -444,23 +471,22 @@ final class TrackStore {
             } catch {
                 guard generation == self.generation else { return }
                 let error = ahead.failure ?? error
+                let cancelled = Task.isCancelled || error.isCancellation
+                waitsForNetwork = !cancelled && ServerTrouble(error) == .unreachable
                 // Failed recordings release their tracks only when no other explicit download owns them.
                 let kept = Set(downloads.flatMap(\.songIDs)).union(
-                    downloadTracks.filter { $0.key != recording.id }.values.flatMap { $0 })
-                for song in recording.songs where !kept.contains(song.id) {
+                    pending.filter { $0.recording.id != recording.id }.flatMap { $0.recording.songs.map(\.id) })
+                for song in recording.songs where !waitsForNetwork && !kept.contains(song.id) {
                     removeFiles(of: song.id, in: downloadFolder)
                 }
-                // URLSession ends a cancelled wait with URLError.cancelled, not CancellationError.
-                let cancelled =
-                    Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
                 if !cancelled {
                     DownloadFailure.record(error, song: recording.id)
                     failures[recording.id] = DownloadFailure.text(for: error)
                 }
             }
             guard generation == self.generation else { return }
-            forget(recording.id)
-            progress[recording.id] = nil
+            if !waitsForNetwork { forget(recording.id) }
+            progress[recording.id] = waitsForNetwork ? 0 : nil
             tasks[recording.id] = nil
             downloadTracks[recording.id] = nil
             // A promoted transfer that playback still needs stays outside the limit until it ends.
@@ -495,15 +521,62 @@ final class TrackStore {
     func cancelDownload(_ id: String) {
         restarts[id] = nil
         progress[id] = nil
+        failures[id] = nil
+        let waiting = pending.first { $0.recording.id == id }
         forget(id)
         aheadLoads[id]?.cancel()
         tasks[id]?.cancel()
+        if tasks[id] == nil, let waiting {
+            let kept = Set(downloads.flatMap(\.songIDs)).union(pending.flatMap { $0.recording.songs.map(\.id) })
+            for song in waiting.recording.songs where !kept.contains(song.id) {
+                removeFiles(of: song.id, in: downloadFolder)
+            }
+            rescan()
+        }
+    }
+
+    /// Gives a download under the ID of `WorkIndex.exactRoleRecordingID(of:)` the ID of the recording that holds its
+    /// tracks now. A track stays with its old download until downloads hold the whole new recording, so no recording
+    /// shows as downloaded in part. A running download keeps its ID; the next index moves it.
+    func moveDownloads(in index: WorkIndex) {
+        guard !downloads.isEmpty else { return }
+        let stored = Set(downloads.map(\.id))
+        var changed = downloads
+        var touched = Set<String>()
+        for recording in (index.composers.flatMap(\.works) + index.albumOnlyWorks).flatMap(\.recordings) {
+            let old = Set(recording.songs.compactMap(WorkIndex.exactRoleRecordingID(of:))).intersection(stored)
+            guard !old.isEmpty, tasks[recording.id] == nil else { continue }
+            let sources = changed.filter { old.contains($0.id) || $0.id == recording.id }
+            let songs = recording.songs.map(\.id)
+            // An old download can stay with other tracks. It then holds none of these.
+            guard var moved = sources.first(where: { old.contains($0.id) && !Set($0.songIDs).isDisjoint(with: songs) }),
+                Set(sources.flatMap(\.songIDs)).isSuperset(of: songs)
+            else { continue }
+            moved.songIDs =
+                songs + sources.filter { $0.id == recording.id }.flatMap(\.songIDs).filter { !songs.contains($0) }
+            moved.id = recording.id
+            moved.detail = recording.summary
+            changed.removeAll { $0.id == recording.id }
+            for position in changed.indices where old.contains(changed[position].id) {
+                changed[position].songIDs.removeAll { songs.contains($0) }
+            }
+            changed.removeAll { old.contains($0.id) && $0.songIDs.isEmpty }
+            changed.append(moved)
+            touched.formUnion(old.union([recording.id]))
+        }
+        guard !touched.isEmpty else { return }
+        let sizes = Dictionary(Self.files(in: downloadFolder).map { ($0.id, $0.size) }, uniquingKeysWith: +)
+        for position in changed.indices where touched.contains(changed[position].id) {
+            changed[position].bytes = changed[position].songIDs.reduce(0) { $0 + (sizes[$1] ?? 0) }
+        }
+        downloads = changed
+        saveManifest()
     }
 
     /// Removes a download. A track that another download also holds stays.
     func remove(_ download: Download) {
         downloads.removeAll { $0.id == download.id }
-        let kept = Set(downloads.flatMap(\.songIDs))
+        let kept = Set(downloads.flatMap(\.songIDs)).union(pending.flatMap { $0.recording.songs.map(\.id) })
         for id in download.songIDs where !kept.contains(id) { removeFiles(of: id, in: downloadFolder) }
         saveManifest()
         rescan()
@@ -549,7 +622,9 @@ final class TrackStore {
         // Partial bytes count under Music, but only a complete file plays offline (ADR 0060).
         cacheBytes = cached.reduce(0) { $0 + $1.size }
         downloadBytes = kept.reduce(0) { $0 + $1.size }
-        offline = Set((cached + kept).filter { !$0.isPartial }.map(\.id))
+        let complete = Set((cached + kept).filter { !$0.isPartial }.map(\.id))
+        // Each transfer ends with a scan, and a new set would rebuild what reads it.
+        if complete != offline { offline = complete }
         budget.synchronize(Dictionary(cached.map { ($0.url, $0.size) }, uniquingKeysWith: { $1 }))
     }
 
@@ -573,6 +648,7 @@ final class TrackStore {
     private func fetch(
         _ song: Song, to target: URL, client: any ServerPort, session: BackgroundSessionState = .init()
     ) async throws {
+        guard networkAllowed else { throw Failure.offline }
         let temporary: URL
         if let background, !session.failed {
             do {
@@ -580,8 +656,7 @@ final class TrackStore {
             } catch {
                 // The system session ends a transfer at once on some devices and servers, while the app's own
                 // session loads the same URL. A server answer and a cancel are no session fault.
-                let cancelled = Task.isCancelled || error is CancellationError
-                if cancelled || error is SubsonicError || (error as? URLError)?.code == .cancelled { throw error }
+                if Task.isCancelled || error.isCancellation || error is SubsonicError { throw error }
                 DownloadFailure.record(error, song: song.id)
                 session.failed = true
                 temporary = try await reload(song, client)
@@ -609,6 +684,7 @@ final class TrackStore {
     }
 
     private func loadTrack(_ song: Song, _ client: any ServerPort) async throws -> URL {
+        guard networkAllowed else { throw Failure.offline }
         if let load { return try await load(song, client) }
         let meter = DownloadProgress(songID: song.id)
         incoming[song.id] = meter
@@ -619,9 +695,7 @@ final class TrackStore {
         }
         let (temporary, response) = try await session.download(
             from: client.streamURL(songID: song.id), delegate: meter)
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw SubsonicError.http(status: http.statusCode)
-        }
+        if let refusal = SubsonicError.refusal(of: response) { throw refusal }
         return temporary
     }
 
@@ -717,7 +791,7 @@ final class BackgroundSessionState {
 
     /// A failed track ends the download, so the other loads stop at once instead of filling Downloads.
     func fail(with error: any Error) {
-        if failure == nil, !(error is CancellationError), (error as? URLError)?.code != .cancelled { failure = error }
+        if failure == nil, !error.isCancellation { failure = error }
         cancel()
     }
 }

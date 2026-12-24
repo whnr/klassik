@@ -413,7 +413,7 @@ final class Enrichment {
     }
 
     private static func taggedID(of work: WorkIndex.Work) -> String? {
-        work.id.hasPrefix("mbid:") ? String(work.id.dropFirst(5)) : nil
+        WorkKind.musicBrainz.value(in: work.id)
     }
 }
 

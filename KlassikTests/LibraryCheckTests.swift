@@ -8,7 +8,7 @@ import Testing
 #endif
 
 /// A server by host name: `changed` answers with a new change marker, `rescanned` with a new scan date, `down`
-/// refuses every call, and a host that contains `scanfail` times out on the scan status.
+/// refuses every call, `empty` holds no song, and a host that contains `scanfail` times out on the scan status.
 private final class CheckServerProtocol: URLProtocol {
     private static let lock = NSLock()
     private nonisolated(unsafe) static var calls: [String: Int] = [:]
@@ -48,6 +48,8 @@ private final class CheckServerProtocol: URLProtocol {
         case "getScanStatus":
             let day = host.hasPrefix("rescanned") ? 19 : 18
             body = #""scanStatus":{"scanning":false,"lastScan":"2026-10-\#(day)T01:29:20Z"}"#
+        case "search3" where host.hasPrefix("empty"):
+            body = #""searchResult3":{}"#
         default:
             body = #""searchResult3":{"song":[{"id":"a-1","title":"Movement 1","album":"a","albumId":"a"}]}"#
         }
@@ -79,6 +81,60 @@ struct LibraryCheckTests {
         return Library(
             cacheURL: FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json"),
             defaults: defaults)
+    }
+
+    private func roles(_ library: Library) -> [String] {
+        let filters = library.searchFilters
+        return filters.choices(in: .roles, conditions: [], pool: filters.pool(of: nil)).map(\.term.name)
+    }
+
+    private func settle(_ done: () -> Bool) async throws {
+        var waits = 0
+        while !done(), waits < 500 {
+            try await Task.sleep(for: .milliseconds(10))
+            waits += 1
+        }
+    }
+
+    /// After a sign out, the library is empty until the first sync of the next account ends. The filter sheet must
+    /// not say that a kind has no term in that time.
+    @Test func aClearedLibraryDoesNotCountItsTermsAsReady() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let server = client("cleared.test")
+        try LibraryCache(
+            server: server.credentials.url, username: server.credentials.username, syncedAt: .now,
+            songs: RolesPageTests.songs
+        )
+        .write(to: url)
+        let library = Library(cacheURL: url, defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
+        library.filter = ClassicalFilter(rules: [LibraryTests.rule(.init(kind: .genreContains, text: "Piano"))])
+        await library.load(for: server.credentials)
+        try await settle { library.hasSearchFilters }
+        #expect(library.hasSearchFilters)
+        #expect(!roles(library).isEmpty)
+
+        library.clear()
+        #expect(!library.hasSearchFilters)
+
+        // The terms of the empty index arrive in the same turn that ends their build.
+        try await settle { roles(library).isEmpty }
+        #expect(roles(library).isEmpty)
+        #expect(!library.hasSearchFilters)
+    }
+
+    /// A finished sync that found no song is an answer, so the sheet may say that a kind has no term.
+    @Test func anEmptyLibraryCountsItsTermsAsReadyAfterTheSync() async throws {
+        let library = try makeLibrary()
+        library.clear()
+
+        await library.sync(with: client("empty-\(UUID().uuidString.prefix(8)).test"))
+        try await settle { library.hasSearchFilters }
+
+        #expect(library.syncError == nil)
+        #expect(library.songs.isEmpty)
+        #expect(library.hasSearchFilters)
+        #expect(roles(library).isEmpty)
     }
 
     @Test func aCheckWithoutChangeKeepsTheLastChangeAndShowsTheCheck() async throws {

@@ -18,6 +18,13 @@ struct DeviceStore {
         var pendingFavourites: [FavouriteChange] = []
         /// Listening notes by recording ID (ADR 0013). The server never sees them.
         var notes: [String: [ListeningNote]] = [:]
+        /// The keys of `notes` whose movements still count the tracks without a composer. A key leaves the set when
+        /// `moveNotes(in:)` places its notes. The key of the credited tracks stays the same, so without this set a
+        /// second pass would move their notes again.
+        var workIDNotes: Set<String> = []
+        /// The keys of `notes` whose composer and movements still follow the exact role tag `composer`. A key is in
+        /// one of the two sets at most, and it leaves this one in the same way.
+        var exactRoleNotes: Set<String> = []
         /// Recent searches, newest first. The server never sees them.
         var recentSearches: [RecentSearch] = []
         /// The rows of the Library tab. Nil until the listener sets them up; the tab then shows its default rows.
@@ -91,7 +98,8 @@ struct DeviceStore {
 
 extension DeviceStore.Data {
     /// A file from an older build has no album stars, no queue, no notes, no recent searches, no Library rows and no
-    /// unplaced notes.
+    /// unplaced notes. Without `workIDNotes`, every note under a work ID can count tracks without a composer. Without
+    /// `exactRoleNotes`, every other note can be under the ID of the exact role tag.
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         favouriteWorks = try values.decode(Set<String>.self, forKey: .favouriteWorks)
@@ -100,6 +108,12 @@ extension DeviceStore.Data {
         pendingFavourites =
             try values.decodeIfPresent([DeviceStore.FavouriteChange].self, forKey: .pendingFavourites) ?? []
         notes = try values.decodeIfPresent([String: [ListeningNote]].self, forKey: .notes) ?? [:]
+        workIDNotes =
+            try values.decodeIfPresent(Set<String>.self, forKey: .workIDNotes)
+            ?? Set(notes.keys.filter { WorkKind(id: $0) == .musicBrainz })
+        exactRoleNotes =
+            try values.decodeIfPresent(Set<String>.self, forKey: .exactRoleNotes)
+            ?? Set(notes.keys).subtracting(workIDNotes)
         recentSearches = try values.decodeIfPresent([RecentSearch].self, forKey: .recentSearches) ?? []
         library = try values.decodeIfPresent(LibrarySetup.self, forKey: .library)
         unplaced = try values.decodeIfPresent([Backup.Recording].self, forKey: .unplaced) ?? []

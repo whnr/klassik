@@ -131,8 +131,8 @@ struct GaplessEngineSkipTests {
         #expect(await Self.eventually { !engine.isRunning })
         #expect(player.isRunning)
         try player.start(node)
-        #expect(engine.isRunning)
-        #expect(node.isPlaying)
+        // The engine reads as stopped before the output queue is idle. A start in that gap waits for the queue.
+        #expect(await Self.eventually { engine.isRunning && node.isPlaying })
         player.discard()
     }
 
@@ -307,6 +307,28 @@ struct GaplessEngineSkipTests {
         player.discard()
     }
 
+    /// The fade-out of a stall is held back until it can end with the audio, so the gain is still 1 here. A stop at
+    /// once would cut the wave.
+    @Test func aDiscardDuringAStarvationStopFadesOutThenStopsTheEngine() async throws {
+        let (engine, node) = try Self.graph()
+        defer { engine.stop() }
+        let fade = FadeControl()
+        let player = GaplessEngine(manualRendering: true, fadeSeconds: 0.05)
+        // A little more audio is left than the fade-out needs.
+        player.adopt(
+            engine, node, started: true, fade: fade, scheduledEnd: Int64(Self.rate / 20 + 100), decoding: true)
+        try player.start(node)
+        var waits: [PlaybackWait?] = []
+        player.onEvent = { if case .waiting(let wait) = $0 { waits.append(wait) } }
+        player.checkStarvation()
+        #expect(waits.last??.kind == .resume)
+        #expect(fade.last?.target == 1)
+        player.discard()
+        #expect(fade.last == .init(from: nil, target: 0, frames: Self.rate / 20))
+        #expect(engine.isRunning)
+        #expect(await Self.eventually { !engine.isRunning })
+    }
+
     /// The fade-out of a stall ends at the audio that is left. Audio that arrives before the node pauses plays at once,
     /// so it must neither stay muted nor be cut by the pause.
     @Test func audioThatArrivesDuringAStarvationStopPlaysAndKeepsTheNodeRunning() async throws {
@@ -451,7 +473,8 @@ struct GaplessEngineSkipTests {
         #expect(oldCommand.after == trigger)
         try? await Task.sleep(for: .milliseconds(200))
         #expect(old.isRunning)
-        #expect(trigger.fire())
+        // The main-actor test waits for the flag lock; the render caller retries a busy lock on its next frame.
+        trigger.force()
         #expect(await Self.eventually { !old.isRunning })
         player.discard()
     }
@@ -529,7 +552,7 @@ struct GaplessEngineSkipTests {
         #expect(oldCommand.after == trigger)
         try? await Task.sleep(for: .milliseconds(200))
         #expect(old.isRunning)
-        #expect(trigger.fire())
+        trigger.force()
         #expect(await Self.eventually { !old.isRunning })
         player.discard()
     }
@@ -591,7 +614,7 @@ struct GaplessEngineSkipTests {
         player.adopt(third, thirdNode, started: false, fade: thirdFade)
         try player.start(thirdNode)
         #expect(try #require(thirdFade.last).fires == trigger)
-        #expect(trigger.fire())
+        trigger.force()
         #expect(await Self.eventually { !old.isRunning })
         player.discard()
     }
@@ -671,7 +694,7 @@ struct GaplessEngineSkipTests {
         try player.start(secondNode)
         #expect(first.isRunning)
         // The first old graph fades out with the first sound of the second one.
-        #expect(try #require(secondFade.last?.fires).fire())
+        try #require(secondFade.last?.fires).force()
         Self.load(player, old: second, probe: Probe())
 
         #expect(await Self.eventually { !first.isRunning })
@@ -685,7 +708,7 @@ struct GaplessEngineSkipTests {
         try player.start(thirdNode)
         let parked = try #require(secondFade.last)
         #expect(parked.target == 0 && parked.frames == Self.rate / 20 && parked.curve == .raisedCosine)
-        #expect(try #require(thirdFade.last?.fires).fire())
+        try #require(thirdFade.last?.fires).force()
         #expect(await Self.eventually { !second.isRunning })
         player.discard()
     }

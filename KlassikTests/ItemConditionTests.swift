@@ -1,0 +1,217 @@
+import Foundation
+import Testing
+
+@testable import Klassik
+
+/// Favourites and Never heard test the item of a list page or a Library row itself, not one of its recordings.
+@MainActor
+struct ItemConditionTests {
+    private typealias Term = Search.Term
+    private typealias Condition = Search.Condition
+
+    private static let bach = "Johann Sebastian Bach"
+    private static let brahms = "Johannes Brahms"
+    private static let chopin = "Frédéric Chopin"
+
+    /// Bach is heard. The Chopin album holds a heard ballade and two works never heard. Brahms is never heard.
+    private static let index = WorkIndex(songs: [
+        song("suite", composer: bach, album: "Suites", conductor: "Pierre", heard: true),
+        song("ballade", composer: chopin, album: "Chopin", conductor: "Maria", track: 1, heard: true),
+        song("nocturne", composer: chopin, album: "Chopin", conductor: "Maria", track: 2),
+        song("waltz", composer: chopin, album: "Chopin", conductor: "Maria", track: 3),
+        song("symphony", composer: brahms, album: "Symphonies", conductor: "Claudio"),
+    ])
+
+    private static func song(
+        _ id: String, composer: String, album: String, conductor: String, track: Int = 1, heard: Bool = false
+    ) -> Song {
+        LibraryPageTests.song(
+            id, composer: composer, work: id, album: album, conductor: conductor, track: track,
+            playCount: heard ? 1 : nil, played: heard ? "2026-10-05T08:00:00Z" : nil)
+    }
+
+    private static func composer(_ name: String) -> Term { Term(scope: .composers, name: name) }
+
+    private static func row(_ kind: LibraryRowKind, _ conditions: [Condition]) -> LibraryRowSetup {
+        var row = LibraryRowSetup(kind: kind)
+        row.conditions = RecentSearch.terms(of: conditions)
+        return row
+    }
+
+    private static func names(
+        _ row: LibraryRowSetup, favourites: LibraryPage.Favourites = .init(),
+        index: WorkIndex = ItemConditionTests.index
+    ) -> Set<String> {
+        let page = LibraryPageTests.page(rows: [row], favourites: favourites, index: index)
+        let names = Set(page.sections.flatMap(\.cards).map(\.name))
+        #expect(LibraryPage.matchingCount(row, index: index, favourites: favourites) == names.count)
+        return names
+    }
+
+    private static var favourites: LibraryPage.Favourites {
+        .init(
+            composers: index.composers.filter { $0.name == chopin },
+            performers: index.performers.filter { $0.name == "Pierre" },
+            albums: index.albums.filter { $0.title == "Symphonies" },
+            recordings: index.composers.flatMap(\.works).filter { $0.title == "nocturne" }
+                .map { .init(work: $0, recording: $0.recordings[0]) })
+    }
+
+    // MARK: Library rows
+
+    @Test func favouritesKeepsTheFavouriteItemsOfARow() {
+        let favourite = [Condition(terms: [.favourites])]
+        #expect(Self.names(Self.row(.composers, favourite), favourites: Self.favourites) == [Self.chopin])
+        #expect(Self.names(Self.row(.performers, favourite), favourites: Self.favourites) == ["Pierre"])
+        #expect(Self.names(Self.row(.albums, favourite), favourites: Self.favourites) == ["Symphonies"])
+        #expect(Self.names(Self.row(.recordings, favourite), favourites: Self.favourites) == ["nocturne"])
+        #expect(Self.names(Self.row(.composers, favourite)).isEmpty)
+    }
+
+    /// One heard work makes its composer, performer and album heard, also when most of the album is not.
+    @Test func neverHeardKeepsTheItemsWithoutAHeardRecording() {
+        let unheard = [Condition(terms: [.neverHeard])]
+        #expect(Self.names(Self.row(.composers, unheard)) == [Self.brahms])
+        #expect(Self.names(Self.row(.performers, unheard)) == ["Claudio"])
+        #expect(Self.names(Self.row(.albums, unheard)) == ["Symphonies"])
+        #expect(Self.names(Self.row(.recordings, unheard)) == ["nocturne", "waltz", "symphony"])
+    }
+
+    @Test func itemTermsJoinOtherTermsWithOrAndWithAnd() {
+        let bach = Self.composer(Self.bach)
+        let chopin = Self.composer(Self.chopin)
+        func names(_ conditions: [Condition]) -> Set<String> {
+            Self.names(Self.row(.composers, conditions), favourites: Self.favourites)
+        }
+        #expect(names([.init(terms: [.favourites, bach])]) == [Self.chopin, Self.bach])
+        #expect(names([.init(terms: [.favourites, .neverHeard])]) == [Self.chopin, Self.brahms])
+        #expect(names([.init(terms: [.favourites]), .init(terms: [.neverHeard])]).isEmpty)
+        #expect(names([.init(terms: [.favourites]), .init(terms: [chopin])]) == [Self.chopin])
+        #expect(names([.init(terms: [.favourites]), .init(terms: [bach])]).isEmpty)
+    }
+
+    /// The card of an uncredited part stands for the favourite recordings of that part.
+    @Test func theAlbumOfAFavouriteUncreditedPartCountsAsFavourite() {
+        let index = WorkIndex(songs: [
+            Self.song("lost", composer: "", album: "Mystery", conductor: "Maria", heard: true)
+        ])
+        let favourites = LibraryPage.Favourites(uncredited: index.uncreditedParts { _ in true })
+        let heard = Self.row(.heard, [.init(terms: [.favourites])])
+        #expect(Self.names(heard, favourites: favourites, index: index) == ["Mystery"])
+        #expect(Self.names(heard, index: index).isEmpty)
+    }
+
+    /// Each term counts the items that a tap on it leaves, next to a switch term and joined with one.
+    @Test(arguments: [LibraryRowKind.composers, .performers, .albums, .recordings])
+    func theSheetCountsFollowTheItemTerms(kind: LibraryRowKind) {
+        let filters = SearchFilters(index: Self.index)
+        let starts: [[Condition]] = [
+            [.init(terms: [.favourites])], [.init(terms: [.neverHeard])], [.init(terms: [.favourites, .neverHeard])],
+            [.init(terms: [.neverHeard]), .init(terms: [Self.composer(Self.brahms)])],
+            [.init(terms: [.favourites, Self.composer(Self.bach)]), .init(terms: [Self.composer(Self.chopin)])],
+        ]
+        for conditions in starts {
+            let row = Self.row(kind, conditions)
+            let pool = LibraryPage.filterPool(
+                row, index: Self.index, favourites: Self.favourites, filters: filters)
+            for joining in [nil] + Array(conditions.indices) {
+                for choice in filters.choices(in: .composers, conditions: conditions, joining: joining, pool: pool) {
+                    var after = conditions
+                    switch choice.effect {
+                    case .start, .and: after.append(.init(terms: [choice.term]))
+                    case .or: after[joining!].terms.append(choice.term)
+                    case .check: break
+                    }
+                    let left = LibraryPage.matchingCount(
+                        Self.row(kind, after), index: Self.index, favourites: Self.favourites, filters: filters)
+                    #expect(choice.count == left, "\(choice.term.name) after \(conditions)")
+                }
+            }
+        }
+    }
+
+    @Test func aRowOffersNoSwitchThatEveryItemMeetsOrNone() {
+        #expect(LibraryRowSetup(kind: .composers).filterSwitches == [.onThisIPhone, .favourites, .neverHeard])
+        #expect(LibraryRowSetup(kind: .favourites).filterSwitches == [.onThisIPhone, .neverHeard])
+        #expect(LibraryRowSetup(kind: .heard).filterSwitches == [.onThisIPhone, .favourites])
+        // A row sorted by last heard holds heard items only.
+        var sorted = LibraryRowSetup(kind: .composers)
+        sorted.sort = .heard
+        #expect(sorted.filterSwitches == [.onThisIPhone, .favourites])
+    }
+
+    // MARK: List pages
+
+    private func page(
+        _ kind: ListPageKind, _ conditions: [Condition], listener: ListPage.Listener = .init()
+    ) -> ListPage {
+        ListPage(
+            index: Self.index, listener: listener,
+            visit: ListPageVisit(kind: kind, conditions: conditions, sort: .az), date: .now)
+    }
+
+    private func names(_ page: ListPage) -> Set<String> { Set(page.sections.flatMap(\.lines).map(\.name)) }
+
+    @Test func aListPageTestsTheLineItself() throws {
+        let album = try #require(Self.index.albums.first { $0.title == "Symphonies" })
+        let person = [Self.chopin: ListPage.Listener.Person(isFavourite: true), "Pierre": .init(isFavourite: true)]
+        let favourite = [Condition(terms: [.favourites])]
+        #expect(names(page(.composers, favourite, listener: .init(people: person))) == [Self.chopin])
+        #expect(names(page(.performers, favourite, listener: .init(people: person))) == ["Pierre"])
+        #expect(names(page(.albums, favourite, listener: .init(albums: [album.id]))) == ["Symphonies"])
+        let starred = ListPage.Listener(isFavouriteRecording: { $0.songs.first?.id == "waltz" })
+        #expect(names(page(.recordings, favourite, listener: starred)) == ["waltz"])
+
+        let unheard = [Condition(terms: [.neverHeard])]
+        #expect(names(page(.composers, unheard)) == [Self.brahms])
+        #expect(names(page(.performers, unheard)) == ["Claudio"])
+        #expect(names(page(.albums, unheard)) == ["Symphonies"])
+        #expect(names(page(.recordings, unheard)) == ["nocturne", "waltz", "symphony"])
+    }
+
+    @Test func theFavouritesPageTestsWhetherEachFavouriteIsHeard() {
+        let people = [Self.chopin, Self.brahms].map { ($0, ListPage.Listener.Person(isFavourite: true)) }
+        let listener = ListPage.Listener(people: Dictionary(uniqueKeysWithValues: people))
+        let unheard = page(.favourites, [.init(terms: [.neverHeard])], listener: listener)
+        #expect(names(unheard) == [Self.brahms])
+        #expect(unheard.count == 1)
+    }
+
+    @Test func thePickerOfAListPageCountsItsLines() {
+        let filters = SearchFilters(index: Self.index)
+        let conditions = [Condition(terms: [.neverHeard])]
+        let shown = page(.recordings, conditions)
+        let pool = filters.pool(rows: shown.findRows, people: shown.findPeople, states: shown.findStates)
+        let choices = filters.choices(in: .composers, conditions: conditions, pool: pool)
+        #expect(choices.map(\.term.name) == [Self.chopin, Self.brahms])
+        #expect(choices.map(\.count) == [2, 1])
+    }
+
+    @Test func theSentenceNamesTheSwitchTerms() {
+        #expect(
+            page(.composers, [.init(terms: [.neverHeard])]).sentence
+                == "1\u{00A0}Composer; sorted by name; filtered by never heard")
+        let either = page(.composers, [.init(terms: [.favourites, Self.composer(Self.bach)])])
+        #expect(either.sentence.hasSuffix("filtered by favourites or Composer is Johann Sebastian Bach"))
+    }
+
+    @Test func aPageOffersTheSwitchesThatItsLinesCanMeet() {
+        for kind in [ListPageKind.composers, .performers, .albums, .recordings] {
+            #expect(kind.filterSwitches == [.onThisIPhone, .favourites, .neverHeard])
+        }
+        #expect(ListPageKind.favourites.filterSwitches == [.onThisIPhone, .neverHeard])
+        // A genre or a role has no favourite or heard state.
+        #expect(ListPageKind.genres.filterSwitches == [.onThisIPhone])
+        #expect(ListPageKind.roles.filterSwitches == [.onThisIPhone])
+    }
+
+    @Test func aRowTitleHandsItsSwitchTermsToThePage() throws {
+        let row = Self.row(.composers, [.init(terms: [.neverHeard])])
+        let section = try #require(LibraryPageTests.page(rows: [row], index: Self.index).sections.first)
+        guard case .composers(let start) = section.titlePage else {
+            Issue.record("The Composers row must open Composers")
+            return
+        }
+        #expect(start.conditions == [.init(terms: [.neverHeard])])
+    }
+}

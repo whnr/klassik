@@ -17,6 +17,11 @@ struct TrackStoreTests {
         var failing: Set<String> = []
     }
 
+    @MainActor private final class Connection {
+        var connected = false
+        var release: CheckedContinuation<Void, Never>?
+    }
+
     func makeStore(_ requests: Requests = Requests(), limit: Int64? = nil) throws -> TrackStore {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         if let limit { defaults.set(limit, forKey: "store.cacheLimit") }
@@ -34,13 +39,30 @@ struct TrackStoreTests {
 
     func song(_ id: String) -> Song { Song(id: id, title: "Track \(id)", suffix: "mp3") }
 
+    @Test func anOfflineDownloadWaitsWithoutContactingTheServer() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let requests = Requests()
+        let store = try makeStore(requests)
+        let recording = recording("offline", ["a"])
+        store.networkAllowed = false
+        store.download(recording, title: "Offline", client: client)
+        await settle(store)
+        #expect(requests.ids.isEmpty)
+        #expect(!store.isOffline(recording))
+        store.networkAllowed = true
+        store.resumeDownloads(client: client)
+        await settle(store)
+        #expect(requests.ids == ["a"])
+        #expect(store.isOffline(recording))
+    }
+
     func recording(_ id: String, _ songIDs: [String]) -> WorkIndex.Recording {
         WorkIndex.Recording(id: id, album: "Album", songs: songIDs.map(song))
     }
 
     /// Waits until no download runs.
     func settle(_ store: TrackStore) async {
-        for _ in 0..<500 where !store.progress.isEmpty || store.isRunning {
+        for _ in 0..<500 where store.isRunning {
             try? await Task.sleep(for: .milliseconds(10))
         }
     }
@@ -307,6 +329,62 @@ struct TrackStoreTests {
         #expect(store.downloadBytes == 300)
         #expect(store.failures.isEmpty)
         #expect(exists("a", in: "support/downloads") && exists("c", in: "support/downloads"))
+    }
+
+    // MARK: Odd role tags
+
+    /// A track of one sonata. `role` is the role tag of its only composer, without a composer text.
+    private func sonata(_ id: String, track: Int, role: String?) -> Song {
+        Song(
+            id: id, title: "Track \(track)", album: "disc", albumId: "disc", track: track, discNumber: 1, suffix: "mp3",
+            contributors: role.map { [RolesTests.who($0, "Clara Fixture")] }, works: [.init(name: "Sonata")])
+    }
+
+    private func sonataRecording(_ id: String, _ songs: [Song]) -> WorkIndex.Recording {
+        WorkIndex.Recording(id: id, album: "disc", songs: songs)
+    }
+
+    private static let uncredited = "work:Unknown Composer|Sonata|disc"
+    private static let credited = "work:Clara Fixture|Sonata|disc"
+
+    @Test func aDownloadFollowsTheComposerOfAnOddRoleTag() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let songs = [
+            sonata("a", track: 1, role: "Composer "), sonata("b", track: 2, role: "composer"),
+            sonata("c", track: 3, role: nil),
+        ]
+        let store = try makeStore()
+        store.download(sonataRecording(Self.uncredited, [songs[0], songs[2]]), title: "Sonata", client: client)
+        store.download(sonataRecording(Self.credited, [songs[1]]), title: "Sonata", client: client)
+        await settle(store)
+        let index = WorkIndex(songs: songs)
+        store.moveDownloads(in: index)
+        let moved = store.downloads
+        #expect(Set(moved.map(\.id)) == [Self.uncredited, Self.credited])
+        #expect(moved.first { $0.id == Self.credited }?.songIDs == ["a", "b"])
+        #expect(moved.first { $0.id == Self.credited }?.bytes == 200)
+        #expect(moved.first { $0.id == Self.uncredited }?.songIDs == ["c"])
+        #expect(moved.first { $0.id == Self.uncredited }?.bytes == 100)
+        store.moveDownloads(in: index)
+        #expect(store.downloads == moved)
+        #expect(try makeStore().downloads == moved)
+    }
+
+    /// A recording with a track that no download holds must not show as downloaded.
+    @Test func aDownloadWaitsUntilDownloadsHoldTheWholeRecording() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let songs = [sonata("a", track: 1, role: "Composer "), sonata("b", track: 2, role: "composer")]
+        let store = try makeStore()
+        store.download(sonataRecording(Self.uncredited, [songs[0]]), title: "Sonata", client: client)
+        await settle(store)
+        let index = WorkIndex(songs: songs)
+        store.moveDownloads(in: index)
+        #expect(store.downloads.map(\.id) == [Self.uncredited])
+        store.download(sonataRecording(Self.credited, [songs[1]]), title: "Sonata", client: client)
+        await settle(store)
+        store.moveDownloads(in: index)
+        #expect(store.downloads.map(\.id) == [Self.credited])
+        #expect(store.downloads.first?.songIDs == ["a", "b"])
     }
 
     @Test func downloadListSurvivesARestart() async throws {
@@ -638,6 +716,61 @@ struct TrackStoreTests {
         #expect(store.failures["r1"] == "-1001 timed out")
     }
 
+    @Test func networkReturnResumesADownloadThatLostItsConnection() async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let connection = Connection()
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults,
+            fetch: { _, _ in
+                guard connection.connected else { throw URLError(.notConnectedToInternet) }
+                let file = root.appending(path: "incoming")
+                try Data(count: 10).write(to: file)
+                return file
+            })
+        let work = recording("r1", ["a"])
+        store.download(work, title: "Work", client: client)
+        for _ in 0..<500 where store.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!store.isDownloaded(work))
+        #expect(store.progress[work.id] == 0)
+        connection.connected = true
+        store.networkPathChanged()
+        store.resumeDownloads(client: client)
+        await settle(store)
+        #expect(store.isDownloaded(work))
+        #expect(store.failures.isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func networkReturnDuringDownloadCleanupHonoursCancellation(cancelled: Bool) async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let connection = Connection()
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults,
+            fetch: { _, _ in
+                if !connection.connected {
+                    await withCheckedContinuation { connection.release = $0 }
+                    throw URLError(.notConnectedToInternet)
+                }
+                let file = root.appending(path: "incoming")
+                try Data(count: 10).write(to: file)
+                return file
+            })
+        let work = recording("r1", ["a"])
+        store.download(work, title: "Work", client: client)
+        for _ in 0..<500 where connection.release == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let continuation = try #require(connection.release)
+        connection.connected = true
+        store.networkPathChanged()
+        store.resumeDownloads(client: client)
+        if cancelled { store.cancelDownload(work.id) }
+        continuation.resume()
+        await settle(store)
+        #expect(store.isDownloaded(work) == !cancelled)
+        #expect(store.progress.isEmpty)
+    }
+
     @Test func unfinishedDownloadShowsAsRunningAfterARelaunchAndFinishes() async throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let first = makeBackgroundStore(defaults, loads: Requests(), hold: true)
@@ -681,6 +814,59 @@ struct TrackStoreTests {
         let third = makeBackgroundStore(defaults, loads: Requests())
         #expect(third.progress.isEmpty)
         first.cancelDownload("r1")
+    }
+
+    @Test func offlineDownloadKeepsCachedMusicWithoutTheServer() async throws {
+        try write("a", in: "cache", bytes: 40)
+        let requests = Requests()
+        let store = try makeStore(requests)
+        defer { store.clearAll() }
+        store.networkAllowed = false
+        let work = recording("r1", ["a"])
+        #expect(store.completeBytes(of: work) == 40)
+        store.download(work, title: "Work", client: client)
+        await settle(store)
+        #expect(store.isDownloaded(work))
+        #expect(requests.ids.isEmpty)
+    }
+
+    @Test func offlineDownloadKeepsCachedTracksAroundAMissingTrackUntilRecovery() async throws {
+        try write("a", in: "cache", bytes: 40)
+        try write("c", in: "cache", bytes: 60)
+        let requests = Requests()
+        let store = try makeStore(requests)
+        defer { store.clearAll() }
+        let work = recording("r1", ["a", "b", "c"])
+        store.networkAllowed = false
+        store.download(work, title: "Work", client: client)
+        await settle(store)
+        #expect(requests.ids.isEmpty)
+        #expect(store.downloadBytes == 100)
+        #expect(!store.isDownloaded(work))
+        #expect(store.progress["r1"] != nil)
+        store.clearCache()
+        #expect(store.offline == ["a", "c"])
+        store.networkAllowed = true
+        store.resumeDownloads(client: client)
+        await settle(store)
+        #expect(requests.ids == ["b"])
+        #expect(store.isDownloaded(work))
+        #expect(store.downloads.first?.bytes == 200)
+    }
+
+    @Test func cancellingAWaitingDownloadReleasesItsCopiedTracks() async throws {
+        try write("a", in: "cache", bytes: 40)
+        let store = try makeStore()
+        defer { store.clearAll() }
+        store.networkAllowed = false
+        store.download(recording("r1", ["a", "b"]), title: "Work", client: client)
+        await settle(store)
+        #expect(store.downloadBytes == 40)
+        store.cancelDownload("r1")
+        #expect(store.downloadBytes == 0)
+        #expect(store.progress.isEmpty)
+        #expect(store.failures.isEmpty)
+        #expect(store.isOffline(song("a")))
     }
 
     @Test func downloadCopiesCachedTracksInsteadOfFetchingThemAgain() async throws {

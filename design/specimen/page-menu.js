@@ -1,9 +1,7 @@
 // The page menu: one ⋯ button at the top right of a page. It holds the actions of the
 // one thing that the page shows: a recording, an album, a work or a person. A page without such a thing has no button.
 (() => {
-  // menu.html loads this file itself; ?variant=page-menu there must not load it twice.
-  if (K.pageMenu) return;
-  const { el, params, store, M } = K;
+  const { el, params, store } = K;
   const SYMBOL = {
     more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
     download:
@@ -38,7 +36,7 @@
     const share = (Date.now() - started) / DOWNLOAD_MS;
     return share >= 1 ? { state: "downloaded" } : { state: "downloading", share };
   }
-  const offline = () => params.get("state") === "offline" || params.get("offline") === "on";
+  const offline = () => params.get("state") === "offline" || Boolean(K.offline());
 
   // Every state shows below its item, never above it as a header.
   function downloadSection(item) {
@@ -62,7 +60,9 @@
           {
             label: "Cancel Download",
             icon: "cancel",
-            sub: offline() ? "Downloading, waits for the server" : `Downloading, ${Math.floor(d.share * 100)}${K.NB}%`,
+            sub: offline()
+              ? "Continues when connected to the server"
+              : `Downloading, ${Math.floor(d.share * 100)}${K.NB}%`,
             run: clear,
           },
         ],
@@ -72,8 +72,11 @@
         {
           label: "Download",
           icon: "download",
-          sub: offline() ? "Needs the server" : size(bytesOf(item)),
-          disabled: offline(),
+          // ADR 0061: Download stays offline. What is on this iPhone becomes the download at once; the rest waits.
+          sub:
+            offline() && !(item.recordings || []).every(K.onIPhone)
+              ? "Starts when connected to the server"
+              : size(bytesOf(item)),
           run: () => store("menu.download." + item.id, Date.now()),
         },
       ],
@@ -214,7 +217,8 @@
     return [];
   }
 
-  /** Puts the ⋯ button into a page bar. It returns open(), which the menu pages use to draw it open. */
+  /** Puts the ⋯ button into a page bar. item() names the thing of the page when the menu opens, because the player
+   * moves on to the next item. It returns open(), which the menu pages use to draw it open. */
   function attach(nav, kind, item) {
     // The player draws its ⋯ as a flat disc with a hairline, as the app does. The other bars keep glass.
     const button = el("button", {
@@ -239,7 +243,7 @@
       // A tap beside the open menu closes it and reaches nothing below, as on iOS.
       scrim = el("div", { class: "menu-scrim", onclick: () => close() });
       panel = el("div", { class: "menu-panel glass", role: "menu", "aria-label": "More" });
-      for (const section of sections(kind, item)) {
+      for (const section of sections(kind, item())) {
         const group = el("div", { class: "menu-section", role: "group" });
         for (const it of section.items)
           group.append(
@@ -281,32 +285,5 @@
     return { open, close };
   }
 
-  /** What a specimen page shows, and so which menu it gets. */
-  function pageThing() {
-    const page = document.documentElement.dataset.page;
-    if (page === "work") {
-      const work = M.works.get(params.get("work") || "Ludwig van Beethoven|Symphony No. 5 in C minor, Op. 67");
-      const top = K.orderedRecordings(work)[0];
-      return { kind: "work", item: K.resolveItem(["recording", top.album.id, top.work]) };
-    }
-    if (page !== "player") return null;
-    if (params.get("album")) return { kind: "album", item: K.resolveItem(["album", params.get("album")]) };
-    const r = params.get("recording") && M.recordings.get(params.get("recording"));
-    const item =
-      (r && K.resolveItem(["recording", r.album.id, r.work])) ||
-      K.current() ||
-      K.resolveItem(["recording", "640qawSbxRzx7BX6z3M2wM", "Symphony No. 5 in C minor, Op. 67"]);
-    if (K.embedded) return { kind: "player", item };
-    return { kind: item.kind === "album" ? "album" : "recording", item };
-  }
-
-  K.pageMenu = { attach, sections };
-  // On the decided pages, the variant adds the button to the bar. menu.html draws each variant itself.
-  const page = K.page;
-  K.page = (options) => {
-    const made = page(options);
-    const thing = document.documentElement.dataset.page === "menu" ? null : pageThing();
-    if (thing) attach(made.nav, thing.kind, thing.item);
-    return made;
-  };
+  K.pageMenu = { attach };
 })();

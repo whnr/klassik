@@ -19,6 +19,8 @@ struct FilterSheet: View {
     var editsLibrary = false
     /// What the count names; a list page counts its own items.
     var noun = "result"
+    /// Search mixes kinds of items, so it keeps On this iPhone only.
+    var switches: [Search.Term] = [.onThisIPhone]
     @State private var scope: Search.Scope = .composers
     @State private var narrowing = ""
     @FocusState private var narrowFocused: Bool
@@ -39,11 +41,16 @@ struct FilterSheet: View {
             }
             Section {
                 if choices.isEmpty && model.library.hasSearchFilters {
-                    Text("No term of this kind is left.")
-                        .typeStyle(.subheadline)
-                        .foregroundStyle(Palette.textSecondary)
-                        .frame(minHeight: Measure.hitTarget)
-                        .accessibilityIdentifier("filter-none")
+                    // The Roles scope stays when the library tags no subRole, and says so; another kind can be empty
+                    // because conditions hide its terms, so it claims nothing about the library.
+                    Text(
+                        scope == .roles && model.library.index.roleTags.spelling.isEmpty
+                            ? "No recording tags the role of a performer." : "No term of this kind is left."
+                    )
+                    .typeStyle(.subheadline)
+                    .foregroundStyle(Palette.textSecondary)
+                    .frame(minHeight: Measure.hitTarget)
+                    .accessibilityIdentifier("filter-none")
                 }
                 ForEach(choices) { choice in
                     TermRow(choice: choice) { pick(choice) }
@@ -51,9 +58,12 @@ struct FilterSheet: View {
                 }
             } header: {
                 VStack(spacing: 0) {
-                    PageTabs(tabs: Search.Scope.allCases, title: \.title, selection: $scope, style: .kinds)
-                        .accessibilityIdentifier("filter-scopes")
-                        .padding(.bottom, Layout.filterKindsBottom)
+                    PageTabs(
+                        tabs: Search.Scope.allCases, title: \.title, selection: $scope, style: .kinds,
+                        trailing: AnyView(switchButtons)
+                    )
+                    .accessibilityIdentifier("filter-scopes")
+                    .padding(.bottom, Layout.filterKindsBottom)
                     NarrowField(text: $narrowing, scope: scope, focused: $narrowFocused)
                 }
                 .padding(.top, Layout.frameStickTop)
@@ -65,6 +75,44 @@ struct FilterSheet: View {
         .onChange(of: scope) { narrowing = "" }
         .sheetFrame()
         .presentationBackgroundInteraction(editsLibrary ? .enabled : .disabled)
+    }
+
+    /// The switches close the strip after a hairline, because they are not scopes.
+    private var switchButtons: some View {
+        HStack(spacing: 0) {
+            Divider()
+                .frame(height: Layout.filterLocalRuleHeight)
+                .padding(.horizontal, Layout.filterLocalRuleMargin)
+                .accessibilityHidden(true)
+            ForEach(switches, id: \.self) { switchButton($0) }
+        }
+    }
+
+    private func switchButton(_ term: Search.Term) -> some View {
+        let selected = conditions.contains { $0.terms.contains(term) }
+        return Button {
+            if let at = conditions.firstIndex(where: { $0.terms.contains(term) }) {
+                remove(term, from: at)
+            } else if let joining, conditions.indices.contains(joining) {
+                conditions[joining].terms.append(term)
+            } else {
+                conditions.append(.init(terms: [term]))
+            }
+        } label: {
+            HStack(spacing: Layout.filterLocalGap) {
+                if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                Text(verbatim: term.label)
+            }
+            .typeStyle(Layout.filterKindsLabel)
+            .fontWeight(selected ? .semibold : nil)
+            .foregroundStyle(Palette.tint)
+            .padding(.horizontal, Layout.filterKindsInset)
+            .frame(minHeight: Layout.filterKindsHeight)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(
+            term == .favourites ? "filter-favourites" : term == .neverHeard ? "filter-unheard" : "filter-iphone")
     }
 
     private var count: String {

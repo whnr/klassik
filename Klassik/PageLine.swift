@@ -3,7 +3,7 @@ import Foundation
 /// A line keeps its identity and facts when a page changes form.
 struct PageLine: Identifiable, Equatable {
     enum Picture: Equatable {
-        case person(String, performer: Bool)
+        case person(Person)
         case cover(Song?)
         case none
     }
@@ -21,7 +21,16 @@ struct PageLine: Identifiable, Equatable {
             case .recordings(let count): WorkIndex.Recording.count(count, "recording")
             case .matching(let count, let total):
                 L("\(count) of \(WorkIndex.Recording.count(total, "recording")) match")
-            case .people(let count): L("\(count) people").replacing(" ", with: "\u{00A0}", maxReplacements: 1)
+            // A value line shows its number alone, as values.js draws it.
+            case .people(let count): count.localized()
+            }
+        }
+
+        /// VoiceOver names what a bare number counts.
+        var spoken: String {
+            switch self {
+            case .people(let count): L("\(count) people")
+            default: text
             }
         }
 
@@ -39,7 +48,8 @@ struct PageLine: Identifiable, Equatable {
         case album(String)
         case recording(work: String, recording: String)
         case genre(String)
-        case role(String)
+        /// A role line opens the people page that it names, with its conditions.
+        case role(Page)
     }
 
     var id: String
@@ -53,6 +63,8 @@ struct PageLine: Identifiable, Equatable {
     var note: String?
     /// Grouped lists draw children at the text column of their head.
     var children: [PageLine] = []
+    /// A subRole stands indented under Performers.
+    var isIndented = false
 
     var factsText: String { (facts + [count?.text].compactMap { $0 }).joined(separator: ", ") }
 
@@ -71,35 +83,37 @@ struct PageLine: Identifiable, Equatable {
     }
 
     /// VoiceOver reads what the form shows. A grid face shows only the name; a grid cover also shows its facts.
-    func spokenValue(in form: ListPageForm) -> String {
+    /// A dimmed line says last that nothing of it is on this iPhone.
+    func spokenValue(in form: ListPageForm, isDimmed: Bool = false) -> String {
         // values.js reads a value line as its name and the count with its unit.
-        if isValue { return count?.text ?? "" }
+        if isValue { return count?.spoken ?? "" }
         let state = isFavourite ? L("Favourite") : L("Not a favourite")
         let shown: String
         switch (form, picture) {
         case (.grid, .cover): shown = factsText
         case (.grid, _): shown = ""
-        case (.compact, _): shown = count?.text ?? ""
+        case (.compact, _): shown = count?.spoken ?? ""
         default: shown = [factsText, note ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
         }
-        return [state, shown].filter { !$0.isEmpty }.joined(separator: ", ")
+        return [state, shown, isDimmed ? RowDimming.spoken : ""].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     static func composer(_ composer: WorkIndex.Composer, listener: ListPage.Listener = .init()) -> PageLine {
         let person = listener.people[composer.name]
         return PageLine(
-            id: "composer|\(composer.name)", picture: .person(composer.name, performer: false), name: composer.name,
+            id: "composer|\(composer.name)", picture: .person(.composer(composer.name)), name: composer.name,
             facts: [person?.years].compactMap { $0?.replacing(" ", with: "\u{00A0}", maxReplacements: 1) },
             count: .works(composer.works.count),
             isFavourite: person?.isFavourite == true, destination: .composer(composer.name))
     }
 
+    /// The app's own role words read as names in the facts, "Composer, Conductor". Tagged roles keep their spelling.
     static func performer(_ performer: WorkIndex.Performer, listener: ListPage.Listener = .init()) -> PageLine {
         let person = listener.people[performer.name]
         return PageLine(
-            id: "performer|\(performer.name)", picture: .person(performer.name, performer: true), name: performer.name,
+            id: "performer|\(performer.name)", picture: .person(.performer(performer.name)), name: performer.name,
             facts: [person?.years].compactMap { $0?.replacing(" ", with: "\u{00A0}", maxReplacements: 1) }
-                + performer.roles.map { $0.isAppWord ? roleWord($0.label) : $0.label },
+                + performer.roles.map { $0.isAppWord ? Roles.word($0.label) : $0.label },
             count: .recordings(Set(performer.entries.map(\.id)).count),
             isFavourite: person?.isFavourite == true, destination: .performer(performer.name))
     }
@@ -161,12 +175,5 @@ struct PageLine: Identifiable, Equatable {
     private static func lead(of recording: WorkIndex.Recording) -> String {
         recording.performerNames.first ?? recording.songs.first?.displayAlbumArtist ?? recording.songs.first?.artist
             ?? L("Various artists")
-    }
-
-    /// The app's own role words read as names in a facts line, "Composer, Conductor", while tagged roles keep their
-    /// spelling. The catalog keeps them lower case for use inside sentences.
-    private static func roleWord(_ role: String) -> String {
-        let word = Roles.displayLabel(role)
-        return word.prefix(1).uppercased(with: Localization.shared.locale) + word.dropFirst()
     }
 }

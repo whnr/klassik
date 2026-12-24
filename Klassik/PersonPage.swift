@@ -73,7 +73,7 @@ private struct PersonMatchSheet: View {
                     PersonMatch(qid: $0.qid, name: $0.name, description: $0.description)
                 }
             }
-            let found = await model.people.personMatches(named: person.tag)
+            let found = await model.people.personMatches(named: person.tag, on: model.connection.network)
             guard !Task.isCancelled else { return }
             matches.found = found
         }

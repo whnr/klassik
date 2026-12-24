@@ -378,9 +378,13 @@ final class PersonFactsStore {
     }
 
     /// The live name search. Without an answer it runs again after each wait of `retries`, because the first search
-    /// after a reconnect can fail. Nil: no answer, so the sheet keeps the page's match only.
-    func personMatches(named tag: String, retries: [Duration] = AppModel.reconnectRetries) async -> [PersonMatch]? {
+    /// after a reconnect can fail. Without a network it runs once: the caller searches again when the network returns.
+    /// Nil: no answer, so the sheet keeps the page's match only.
+    func personMatches(
+        named tag: String, on network: ServerConnection.Network, retries: [Duration] = AppModel.reconnectRetries
+    ) async -> [PersonMatch]? {
         var found = await searchOnce(named: tag)
+        guard network.satisfied else { return found }
         for wait in retries where found == nil {
             do { try await Task.sleep(for: wait) } catch { return nil }
             found = await searchOnce(named: tag)

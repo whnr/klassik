@@ -686,21 +686,23 @@ const K = (() => {
   function offlineLine(text = (value) => value) {
     const cause = offline();
     if (!cause) return null;
+    return offlineHint(
+      text(OFFLINE_LINE[cause]),
+      " ",
+      el(
+        "button",
+        { class: "tint", onclick: () => stayOffline(cause !== "stay") },
+        text(cause === "stay" ? "Go Online" : "Stay Offline"),
+      ),
+    );
+  }
+  // The same quiet line with other words, for a sheet that cannot load something.
+  function offlineHint(...words) {
     return el(
       "p",
       { class: "offline-line t-footnote secondary", "data-id": "offline-line" },
       el("span", { class: "offline-icon", "aria-hidden": "true", html: ICON.offline }),
-      el(
-        "span",
-        {},
-        text(OFFLINE_LINE[cause]),
-        " ",
-        el(
-          "button",
-          { class: "tint", onclick: () => stayOffline(cause !== "stay") },
-          text(cause === "stay" ? "Go Online" : "Stay Offline"),
-        ),
-      ),
+      el("span", {}, ...words),
     );
   }
 
@@ -1852,6 +1854,7 @@ const K = (() => {
     SWIPE_EDGES,
     recordingsOf,
     offlineLine,
+    offlineHint,
     OFFLINE_STOP,
     songOn,
     completeness,

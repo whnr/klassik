@@ -13,6 +13,10 @@
 .hsheet.settings-sheet .row + .row::before {
   left: var(--space-l);
 }
+/* The quiet offline line above the first list of a sheet, at the text of its rows. */
+.hsheet.settings-sheet .offline-line {
+  margin: var(--space-s) var(--space-l) 0;
+}
 /* A long value shrinks and ends in an ellipsis before it reaches its label. */
 .row .trail.le-trail {
   flex: 0 1 auto;

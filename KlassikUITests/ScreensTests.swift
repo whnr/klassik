@@ -804,9 +804,12 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02w-library-links-changed")
     }
 
-    /// At the largest text size a link name breaks over lines and ends before the handle.
+    /// At the largest text size every link name ends before its handle, and a listener can check, uncheck and drag
+    /// the links in the small part of the half sheet that its head leaves.
     @MainActor
     func testLinkListSettingsAtTheLargestText() throws {
+        // The home indicator area of an iPhone without a Home button.
+        let homeIndicator: CGFloat = 34
         let app = try launchAndConnect(
             openComposers: false,
             arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
@@ -815,16 +818,87 @@ final class PlacesScreens: ScreensTestCase {
         edit.tap()
         let sheet = app.otherElements["edit-sheet"]
         XCTAssertTrue(waitUntilStill(sheet, timeout: 10), "The edit sheet does not show")
-        // The new link list opens its settings.
-        app.buttons["edit-add"].tap()
-        XCTAssertTrue(app.buttons["edit-kind-composers"].waitUntilExists(timeout: 5))
-        let kind = app.buttons["edit-kind-links"]
-        for _ in 0..<12 where !(kind.exists && kind.isHittable) { sheet.swipeUp() }
-        kind.tap()
-        let first = app.buttons["edit-link-performers"]
-        XCTAssertTrue(waitUntilStill(first, timeout: 5), "The settings show no links")
-        XCTAssertLessThan(first.frame.maxX, sheet.frame.maxX - 40, "The name runs under the handle")
+
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { origin.withOffset(CGVector(dx: x, dy: y)) }
+        /// The part of the screen where the list of the sheet shows its lines.
+        func area() -> CGRect {
+            let list = sheet.collectionViews.firstMatch.frame
+            let floor = min(list.maxY, app.frame.maxY - homeIndicator)
+            return CGRect(x: list.minX, y: list.minY, width: list.width, height: max(0, floor - list.minY))
+        }
+        /// Scrolls down to the line and returns its visible part. A swipe on the sheet could start on its head, which
+        /// does not scroll, and a drag down at the top could close the sheet.
+        func show(_ line: XCUIElement) -> CGRect {
+            for _ in 0..<14 {
+                if line.exists, waitUntilStill(line, timeout: 3) {
+                    let part = line.frame.intersection(area())
+                    if !part.isEmpty, part.height >= min(line.frame.height, Measure.hitTarget) { return part }
+                }
+                let list = area()
+                let from = list.maxY - 12
+                point(list.minX + list.width * 0.3, from).press(
+                    forDuration: 0.05, thenDragTo: point(list.minX + list.width * 0.3, from - list.height * 0.6))
+            }
+            XCTFail("The sheet does not scroll to \(line)")
+            return .null
+        }
+        func link(_ id: String) -> XCUIElement { app.buttons["edit-link-\(id)"] }
+        let lines = app.buttons.matching(identifier: "edit-line")
+        func openSettings() {
+            XCTAssertTrue(waitUntilStill(app.buttons["edit-add"], timeout: 5), "The sheet shows no rows")
+            let links = NSPredicate(format: "label CONTAINS %@", "Performers, Albums, Genres, Roles")
+            let part = show(lines.matching(links).firstMatch)
+            guard !part.isNull else { return }
+            point(part.midX, part.midY).tap()
+            XCTAssertTrue(waitUntilStill(link("performers"), timeout: 5), "The settings show no links")
+        }
+
+        openSettings()
         snap(app, "02w-library-edit-links-ax5")
+        let checked = ["performers", "albums", "genres", "roles"]
+        for id in checked + ["composers", "favourites"] {
+            let part = show(link(id))
+            guard !part.isNull else { return }
+            XCTAssertGreaterThan(link(id).frame.minX, sheet.frame.minX, "\(id) starts outside the sheet")
+            XCTAssertLessThan(link(id).frame.maxX, sheet.frame.maxX - 40, "\(id) runs under the handle")
+            let before = link(id).isSelected
+            XCTAssertEqual(before, checked.contains(id), "\(id) starts with the wrong check mark")
+            for wanted in [!before, before] {
+                point(part.midX, part.midY).tap()
+                XCTAssertTrue(
+                    eventually(timeout: 5) { link(id).isSelected == wanted }, "A tap does not change \(id)")
+            }
+        }
+
+        // The settings open at the first link again.
+        app.buttons["edit-back"].tap()
+        openSettings()
+        let first = link("performers")
+        let drawn = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "edit-link-"))
+        // The handle is at the end of the line, outside the button. A lost first drag repeats, as in the row list.
+        var isMoved = false
+        for _ in 0..<3 where !isMoved {
+            let part = show(first)
+            guard !part.isNull else { return }
+            let x = sheet.frame.maxX - 40
+            point(x, part.midY).press(
+                forDuration: 0.5, thenDragTo: point(x, area().maxY - 8), withVelocity: .slow, thenHoldForDuration: 2)
+            // The list draws only the lines near the screen, so any link above the dragged one shows the move.
+            isMoved = eventually(timeout: 5) {
+                first.exists
+                    && drawn.allElementsBoundByIndex.contains { $0.exists && $0.frame.minY < first.frame.minY }
+            }
+        }
+        XCTAssertTrue(isMoved, "The handle does not move a link")
+
+        // The line of the row names its links in their new order.
+        app.buttons["edit-back"].tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["edit-add"], timeout: 5), "The sheet shows no rows")
+        let moved = NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@ AND NOT label CONTAINS %@", "Albums, ", "Performers",
+            "Performers, Albums")
+        XCTAssertFalse(show(lines.matching(moved).firstMatch).isNull, "The row keeps the old order of its links")
     }
 
     /// A row title opens its page with the row's filter, and reset filters shows the whole page.
@@ -5596,7 +5670,10 @@ class ScreensTestCase: XCTestCase {
         app.launch()
 
         let connect = app.buttons["connect"]
-        XCTAssertTrue(connect.waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.staticTexts["page-heading"].waitUntilExists(timeout: 10), "The connect page does not show")
+        // At the largest text size the page is taller than the screen, and its form draws Connect only near the screen.
+        if !connect.exists { reveal(connect, in: app) }
+        XCTAssertTrue(connect.exists, "The connect page has no Connect")
         if snapConnect {
             // As on every page, the form draws the heading and the bar stays empty.
             XCTAssertTrue(app.staticTexts["page-heading"].exists, "The connect page shows no heading")
@@ -5605,6 +5682,9 @@ class ScreensTestCase: XCTestCase {
         }
         // The Library place lists its rows at once. The composers fill in while the first sync runs.
         let composers = app.buttons["library-composers"]
+        // At the largest text size the Daily pick above the Composers row can fill the screen.
+        let rows = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier IN %@", ["library-composers", "library-pick-text"])).firstMatch
         // On a loaded runner the fixture server can answer a ping after the app's 10 second read limit. The
         // connect screen then shows the timeout, and the listener taps Connect again, as the test does. Any other
         // state is a real failure and ends the wait at once.
@@ -5612,18 +5692,20 @@ class ScreensTestCase: XCTestCase {
         var listed = false
         for attempt in 1...3 {
             if connect.exists { connect.tap() }
-            listed = composers.waitUntilExists(timeout: 30)
+            listed = rows.waitUntilExists(timeout: 30)
             if listed { break }
             // Connected, and the first sync still runs. The server that answered slowly enough to time out a ping
             // also slows the sync, so the sync gets its own time. A library that never lists still fails here.
             if !connect.exists {
-                listed = composers.waitUntilExists(timeout: 60)
+                listed = rows.waitUntilExists(timeout: 60)
                 break
             }
             guard connect.exists, timeout.firstMatch.exists, attempt < 3 else { break }
             print("launchAndConnect: connect timed out, tapping Connect again (attempt \(attempt + 1) of 3)")
         }
         XCTAssertTrue(listed, "No library after connect. On screen: \(visibleTexts(app))")
+        if listed, !composers.waitUntilExists(timeout: 3) { reveal(composers, in: app) }
+        XCTAssertTrue(composers.exists, "The library lists no composers. On screen: \(visibleTexts(app))")
         if openComposers {
             composers.tap()
             XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 30))

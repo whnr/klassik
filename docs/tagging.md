@@ -53,7 +53,8 @@ The other movements differ only in title, track number, movement name and moveme
 
 ## Traps
 
-- **Movement number and total in MP3 and M4A**: Navidrome ignores the standard fields. Use those in the table below. Write `1`, not `1/4`.
+- **Movement number and total in MP3 and M4A**: Navidrome ignores the standard fields. Use those in the table below. In every format, write `1`, not `1/4`.
+- **Several performers in FLAC and M4A**: write one field for each performer.
 - **Work names that differ**: `Symphony No. 5` and `Symphony no. 5` are two works. Use one spelling on every track and album, also for composers.
 - **Two composers in one tag**: Klassik lists the pair as one more composer. For an arrangement, put the arranger into the arranger tag.
 - **MusicBrainz work ID**: it wins over the work name. Give every track the ID of the whole work, or none. A movement ID makes the movement a work of its own.
@@ -66,7 +67,7 @@ We checked these names with Navidrome 0.64.2.
 | Tag | MP3 (ID3v2.4) | FLAC | M4A |
 | --- | --- | --- | --- |
 | Composer | `TCOM` | `COMPOSER` | `©wrt` |
-| Work | `TIT1` | `WORK` | `©wrk` |
+| Work | `TIT1` or `TXXX:WORK` | `WORK` | `©wrk` |
 | Movement name | `MVNM` | `MOVEMENTNAME` | `©mvn` |
 | Movement number | `TXXX:MOVEMENT` | `MOVEMENT` | custom `MOVEMENT` |
 | Movement total | `TXXX:MOVEMENTTOTAL` | `MOVEMENTTOTAL` | custom `MOVEMENTTOTAL` |

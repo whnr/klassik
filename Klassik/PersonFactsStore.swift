@@ -377,8 +377,18 @@ final class PersonFactsStore {
         save()
     }
 
-    /// The live name search. Nil: no answer, so the sheet keeps the page's match only.
-    func personMatches(named tag: String) async -> [PersonMatch]? {
+    /// The live name search. Without an answer it runs again after each wait of `retries`, because the first search
+    /// after a reconnect can fail. Nil: no answer, so the sheet keeps the page's match only.
+    func personMatches(named tag: String, retries: [Duration] = AppModel.reconnectRetries) async -> [PersonMatch]? {
+        var found = await searchOnce(named: tag)
+        for wait in retries where found == nil {
+            do { try await Task.sleep(for: wait) } catch { return nil }
+            found = await searchOnce(named: tag)
+        }
+        return found
+    }
+
+    private func searchOnce(named tag: String) async -> [PersonMatch]? {
         do {
             let found = try await service.people(named: tag)
             lastError = nil

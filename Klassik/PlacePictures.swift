@@ -44,11 +44,11 @@ struct PlacePictures {
             case .composers, .performers, .favourites, .genres, .roles, .results, .composer, .work, .performer,
                 .albums, .recordings, .ruleAlbums, .worksToConfirm, .worksWithoutMatch:
                 break
-            case .settings, .diagnostics:
+            case .settings, .diagnostics, .serverConnection:
                 drawsFavourites = false
                 listener.pendingFavourites = data.pendingFavourites
-            case .rawTags, .sources, .dataEnrichment, .classicalRules, .localStorage, .serverConnection,
-                .swipeActions, .licences, .licence:
+            case .rawTags, .sources, .dataEnrichment, .classicalRules, .localStorage, .swipeActions,
+                .licences, .licence:
                 drawsFavourites = false
             }
             guard drawsFavourites else { return }

@@ -110,7 +110,7 @@ struct LabPaddingPlaybackTests {
         let engine = GaplessEngine(manualRendering: true, watchesStarvation: false, renderOnDemand: true)
         defer { engine.discard() }
         engine.fileRange = { url, original in ranges[url] ?? original }
-        var failure: String?
+        var failure: PlaybackFailure?
         engine.onEvent = { if case .failed(let reason) = $0 { failure = reason } }
         let tracks = [PlaybackTrack(id: "a", suffix: "wav"), PlaybackTrack(id: "b", suffix: "wav")]
         engine.load(tracks, from: 0, offset: 0.5) { .file($0.id == "a" ? first : second) }

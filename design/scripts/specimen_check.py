@@ -1180,8 +1180,8 @@ def check_library_swipe(context, base, failures):
 
 
 def check_favourites(context, base, failures):
-    """The sentence counts only types with results. Composers and their works are rows of one list: every row has the
-    same spacing and hairline, and only the works are indented."""
+    """The sentence counts only types with results. Composers and their works are rows of one list with the
+    same spacing. The hairline above a composer spans the page, and the hairline above a work spans only the works."""
     views = (
         "kind=favourites",
         "state=favourites",
@@ -1212,14 +1212,17 @@ def check_favourites(context, base, failures):
                 return [...list.querySelectorAll('.row')].map((row, i) => {
                     const css = getComputedStyle(row), line = getComputedStyle(row, '::before');
                     const box = row.getBoundingClientRect(), gap = box.top - above;
+                    const work = row.matches('.favorite-work');
+                    const start = work ? row.querySelector('.main').getBoundingClientRect().left : page.left;
                     above = box.bottom;
                     return {
                         first: i === 0,
-                        work: row.matches('.favorite-work'),
+                        work,
+                        indent: start - page.left,
                         gap,
                         padding: [css.paddingTop, css.paddingBottom].join(' '),
                         drawn: line.content !== 'none',
-                        start: box.left + parseFloat(line.left) - page.left,
+                        start: box.left + parseFloat(line.left) - start,
                         end: box.right - parseFloat(line.right) - page.right,
                     };
                 });
@@ -1227,6 +1230,8 @@ def check_favourites(context, base, failures):
             pairs = {(a["work"], b["work"]) for a, b in zip(lines, lines[1:])}
             if not find and "conds" not in view and not {(False, True), (True, True), (True, False)} <= pairs:
                 failures.append(f"{where}: the list does not show each pair of rows, so the spacing stays unchecked")
+            if any((line["indent"] > 0) != line["work"] for line in lines):
+                failures.append(f"{where}: only the works must be indented")
             if len({line["padding"] for line in lines}) > 1:
                 failures.append(f"{where}: composers and works have different row padding")
             for line in lines:
@@ -1235,7 +1240,7 @@ def check_favourites(context, base, failures):
                 if line["drawn"] == line["first"]:
                     failures.append(f"{where}: a hairline must separate every two rows: {line}")
                 elif line["drawn"] and (abs(line["start"]) > 0.1 or abs(line["end"]) > 0.1):
-                    failures.append(f"{where}: a hairline does not span the row: {line}")
+                    failures.append(f"{where}: a hairline does not span the column of its row: {line}")
             page.close()
 
 

@@ -73,10 +73,13 @@
   content: none;
 }
 
-/* Composers and works are rows of one list, so a work changes only its indent: the standard row spacing and
-   hairline show no groups. */
+/* Composers and works are rows of one list with the standard row spacing. The hairline above a work starts at the
+   work names, so only the hairline above a composer spans the page. */
 .list-page .section .row.favorite-work {
   padding-left: calc(var(--size-coverRow) + var(--space-m));
+}
+.list-page .section .row.favorite-work::before {
+  left: calc(var(--size-coverRow) + var(--space-m));
 }
 .list-page .favorite-recording {
   display: block;

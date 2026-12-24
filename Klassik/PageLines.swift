@@ -69,11 +69,14 @@ struct PageLines<Row: ViewModifier>: View {
                     .valueIndent(line.isIndented)
                     .itemSeparator(
                         first: position == 0 || inGroup, last: (isLast && members.isEmpty) || opensGroup)
-                // Members are rows of the same list: only their indent shows the head that they belong to.
+                    .hairlineStart(members.isEmpty ? 0 : Layout.listGroupLineStart)
+                // Members are rows of the same list. The system draws a hairline as the edge of its upper row, so
+                // each row above a member starts its hairline at the member names.
                 ForEach(members) { child in
                     member(child)
                         .padding(.leading, Layout.listGroupIndent)
                         .itemSeparator(first: false, last: isLast && child.id == members.last?.id)
+                        .hairlineStart(child.id == members.last?.id ? 0 : Layout.listGroupLineStart)
                 }
             }
         }

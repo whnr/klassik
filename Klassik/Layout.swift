@@ -49,6 +49,8 @@ enum Layout {
     static let listCoverLargestColumns = 1
     /// css: list.css .list-page .section .row.favorite-work | padding-left
     static let listGroupIndent = Measure.coverRow + Space.m.points
+    /// css: list.css .list-page .section .row.favorite-work::before | left
+    static let listGroupLineStart = Measure.coverRow + Space.m.points
     /// css: list.css .list-page .empty | padding-top
     static let listEmptyPadding = Space.xl.points
     /// A subRole stands under Performers; its hairline starts at its text.

@@ -358,8 +358,19 @@ extension Layout {
     }
 }
 
+extension HorizontalAlignment {
+    private enum HairlineStart: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.leading] }
+    }
+
+    /// The page row sets the system separator guide outside the row content, so a guide of the content would lose.
+    /// A row names another start through this guide, and the page row reads it.
+    fileprivate static let hairlineStart = HorizontalAlignment(HairlineStart.self)
+}
+
 /// Keeps list row insets fixed. The page transform accounts for the timeline side.
-/// The hairline spans the content, from the leading to the trailing page edge, as in the specimen.
+/// The hairline spans the content, from the leading to the trailing page edge, as in the specimen. A row moves its
+/// start with `hairlineStart(_:)`.
 private struct PageEdges: ViewModifier {
     let top: CGFloat
     let bottom: CGFloat
@@ -367,7 +378,7 @@ private struct PageEdges: ViewModifier {
     func body(content: Content) -> some View {
         content
             .listRowInsets(Layout.edges(side: .standard, timeline: false, top: top, bottom: bottom))
-            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[explicit: .hairlineStart] ?? 0 }
             .alignmentGuide(.listRowSeparatorTrailing) { $0.width }
     }
 }
@@ -424,6 +435,11 @@ extension View {
     func itemSeparator(first: Bool, last: Bool) -> some View {
         listRowSeparator(first ? .hidden : .automatic, edges: .top)
             .listRowSeparator(last ? .hidden : .visible, edges: .bottom)
+    }
+
+    /// The start of the hairline under a page row, from the leading page edge.
+    func hairlineStart(_ start: CGFloat) -> some View {
+        alignmentGuide(.hairlineStart) { _ in start }
     }
 
     /// The row of a section heading on a content page. A grouped list keeps the system insets.

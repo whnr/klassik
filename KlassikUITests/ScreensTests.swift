@@ -4646,8 +4646,9 @@ final class PlaybackScreens: ScreensTestCase {
     @MainActor
     func testFavouriteRecordingOrderIgnoresDrag() throws {
         let app = try launchAndConnect()
-        // The Favourites list needs a composer row after the work of another composer.
+        // The Favourites list needs a composer row after the work of another composer, and two works of one composer.
         favouriteComposer(app, "Frédéric Chopin")
+        for title in ["Nocturne No. 4", "Nocturne No. 20"] { favouriteWork(app, title) }
         back(app)
         favouriteComposer(app, "Ludwig van Beethoven")
         app.buttons.matching(identifier: "work").firstMatch.tap()
@@ -6146,6 +6147,26 @@ class ScreensTestCase: XCTestCase {
             side == .right ? Int(scale) : width - 1 - Int(scale)
         }
 
+        /// The left and right ends of the longest line between two heights, in points. Nil when none takes most of
+        /// the content width.
+        func rule(from top: CGFloat, to bottom: CGFloat, side: PillEdge) -> (left: CGFloat, right: CGFloat)? {
+            let ground = groundColumn(side: side)
+            let columns = contentColumns(side: side)
+            var longest = 0..<0
+            for y in pixels(top...bottom).clamped(to: 0..<height) {
+                var start = columns.lowerBound
+                for x in columns {
+                    if !differs(x, y, from: ground) {
+                        start = x + 1
+                    } else if x + 1 - start > longest.count {
+                        longest = start..<(x + 1)
+                    }
+                }
+            }
+            guard longest.count >= Int(Double(columns.count) * 0.6) else { return nil }
+            return (CGFloat(longest.lowerBound) / scale, CGFloat(longest.upperBound) / scale)
+        }
+
         /// True when two pixels differ in colour.
         func differs(_ a: (x: Int, y: Int), _ b: (x: Int, y: Int)) -> Bool {
             let (first, second) = ((a.y * width + a.x) * 4, (b.y * width + b.x) * 4)
@@ -6248,19 +6269,8 @@ class ScreensTestCase: XCTestCase {
         file: StaticString = #filePath, line: UInt = #line
     ) {
         guard let screen = ScreenPixels(app) else { return XCTFail("\(name): no screenshot", file: file, line: line) }
-        let ground = screen.groundColumn(side: side)
-        let columns = screen.contentColumns(side: side)
-        let wanted = Int(Double(columns.count) * 0.6)
-        let found = screen.pixels((top - app.frame.minY)...(bottom - app.frame.minY)).contains { y in
-            var run = 0
-            var longest = 0
-            for x in columns {
-                run = screen.differs(x, y, from: ground) ? run + 1 : 0
-                longest = max(longest, run)
-            }
-            return longest >= wanted
-        }
-        XCTAssertTrue(found, "\(name): no hairline between \(top) and \(bottom)", file: file, line: line)
+        let rule = screen.rule(from: top - app.frame.minY, to: bottom - app.frame.minY, side: side)
+        XCTAssertNotNil(rule, "\(name): no hairline between \(top) and \(bottom)", file: file, line: line)
     }
 
     /// The left and right page insets of Layout.swift for the timeline that the app shows now, if any.
@@ -6359,27 +6369,60 @@ class ScreensTestCase: XCTestCase {
         XCTAssertTrue(eventually(timeout: 5) { mark.value as? String == "Favourite" })
     }
 
-    /// Composers and their works are rows of one list: the same spacing and a hairline between every two rows.
+    /// Opens a work from its composer page, sets the favourite and goes back.
+    @MainActor
+    func favouriteWork(_ app: XCUIApplication, _ title: String) {
+        let row = app.buttons.matching(identifier: "work")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        reveal(row, in: app).tap()
+        let mark = app.buttons["favourite-work"]
+        XCTAssertTrue(mark.waitUntilExists(timeout: 10), "\(title) opens no work page")
+        if mark.value as? String != "Favourite" { mark.tap() }
+        XCTAssertTrue(eventually(timeout: 5) { mark.value as? String == "Favourite" })
+        back(app)
+        XCTAssertTrue(row.waitUntilExists(timeout: 10))
+    }
+
+    /// Composers and their works are rows of one list with the same spacing. The hairline above a composer spans the
+    /// page, the hairline above a work starts at the work names, and none follows the last row.
     @MainActor
     func checkFavouritesRows(_ app: XCUIApplication) {
         let composers = app.buttons.matching(identifier: "favourite-composer-row")
-        let (head, next) = (composers.element(boundBy: 0), composers.element(boundBy: 1))
-        XCTAssertTrue(next.waitUntilExists(timeout: 10), "Favourites has no two composers")
-        XCTAssertTrue(waitUntilStill(next), "The Favourites page does not settle")
-        let work = app.buttons.matching(identifier: "work").firstMatch
-        let lines = app.buttons.matching(identifier: "favourite")
-        let last = lines.element(boundBy: lines.count - 1)
+        XCTAssertTrue(composers.element(boundBy: 1).waitUntilExists(timeout: 10), "Favourites has no two composers")
+        XCTAssertTrue(waitUntilStill(composers.element(boundBy: 1)), "The Favourites page does not settle")
         // The frame of a button that fills its list cell holds the row padding too.
         func content(_ element: XCUIElement) -> CGRect {
             let frame = element.frame
             return frame.width >= app.frame.width - 1 ? frame.insetBy(dx: 0, dy: Layout.rowPadding) : frame
         }
+        let heads = composers.allElementsBoundByIndex.map { content($0) }
+        let works = app.buttons.matching(identifier: "work").allElementsBoundByIndex.map { content($0) }
+        let recordings = app.buttons.matching(identifier: "favourite").allElementsBoundByIndex.map { content($0) }
+        XCTAssertEqual(heads.count, 2, "Composer rows")
+        XCTAssertEqual(works.count, 3, "Work rows")
         // A margin inside the cell of the second composer would make its row taller than the first.
-        XCTAssertEqual(next.frame.height, head.frame.height, accuracy: 1, "The composer rows differ in height")
-        for (upper, lower, name) in [(head, work, "Composer to work"), (last, next, "Work to next composer")] {
-            let (upper, lower) = (content(upper), content(lower))
+        XCTAssertEqual(heads[1].height, heads[0].height, accuracy: 1, "The composer rows differ in height")
+        guard let screen = ScreenPixels(app) else { return XCTFail("Favourites: no screenshot") }
+        let insets = pageInsets(app, side: .right)
+        let lines = (heads + works + recordings).sorted { $0.minY < $1.minY }
+        for (upper, lower) in zip(lines, lines.dropFirst()) where !recordings.contains(lower) {
+            let isWork = works.contains(lower)
+            let name = "\(isWork ? "Work" : "Composer") row at \(lower.minY)"
             expectGap(from: upper, to: lower, 2 * Layout.rowPadding, name)
-            expectRule(from: upper.maxY, to: lower.minY, in: app, name)
+            let (top, bottom) = (upper.maxY - app.frame.minY, lower.minY - app.frame.minY)
+            guard let rule = screen.rule(from: top, to: bottom, side: .right) else {
+                XCTFail("\(name): no hairline above it")
+                continue
+            }
+            let start = insets.left + (isWork ? Layout.listGroupLineStart : 0)
+            XCTAssertEqual(rule.left, start, accuracy: 1, "\(name): start of the hairline above it")
+            XCTAssertEqual(rule.right, app.frame.width - insets.right, accuracy: 1, "\(name): end of its hairline")
+        }
+        if let last = lines.last {
+            let bottom = last.maxY - app.frame.minY
+            XCTAssertNil(
+                screen.rule(from: bottom, to: bottom + 2 * Layout.rowPadding, side: .right),
+                "A hairline follows the last row")
         }
     }
 

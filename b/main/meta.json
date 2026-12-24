@@ -1,7 +1,7 @@
 {
-  "sha": "4614115e6c6341de67f10562c40a8fd09f9b8165",
+  "sha": "18939c39ad90cbae4743ce91f05934c8ab5f7877",
   "branch": "main",
   "path": "main",
-  "subject": "[sz-1uke.6] Give favourites one target type (#512)",
-  "ts": 1798130799
+  "subject": "Ask if note export and sync change ADR 0013 (#523)",
+  "ts": 1798136155
 }

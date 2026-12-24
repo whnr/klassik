@@ -282,4 +282,47 @@ struct LibraryTests {
         try await settle(on: ["Verdi"])
         #expect(composers() == ["Verdi"])
     }
+
+    /// The app starts with an empty library, so the first terms belong to no recording. The sheet must not claim
+    /// that a kind has no term while the terms of the real library still build.
+    @MainActor @Test func theTermsOfAnOlderIndexDoNotCountAsBuilt() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let credentials = ServerCredentials(
+            url: URL(string: "https://music.example.org")!, username: "joe", password: "test")
+        let url = directory.appending(path: "library.json")
+        try LibraryCache(
+            server: credentials.url, username: credentials.username, syncedAt: .now, songs: RolesPageTests.songs
+        )
+        .write(to: url)
+        let library = Library(cacheURL: url, defaults: defaults)
+        func roles() -> [String] {
+            let filters = library.searchFilters
+            return filters.choices(in: .roles, conditions: [], pool: filters.pool(of: nil)).map(\.term.name).sorted()
+        }
+        func settle() async throws {
+            var waits = 0
+            while !library.hasSearchFilters, waits < 500 {
+                try await Task.sleep(for: .milliseconds(10))
+                waits += 1
+            }
+        }
+
+        library.filter = ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: "No such genre"))])
+        await library.load(for: credentials)
+        try await settle()
+        #expect(library.hasSearchFilters)
+        #expect(roles().isEmpty)
+
+        // The build hands its terms over on the main actor, so it cannot end before the next suspension.
+        library.filter = ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: "Piano"))])
+        #expect(!library.hasSearchFilters)
+
+        try await settle()
+        #expect(library.hasSearchFilters)
+        #expect(roles() == ["piano"])
+    }
 }

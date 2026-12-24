@@ -438,6 +438,9 @@ enum Layout {
     static let playerControlIcon: CGFloat = 22
     /// css: player.html .mv-controls .main-btn svg | width
     static let playerMainIcon: CGFloat = 30
+    /// The gap from the movement number to the movement name.
+    /// css: specimen.css .mv-title | column-gap
+    static let movementNumberGap = Space.m.points
     /// The gap between the parts of an open movement row.
     /// css: player.html .open-body | row-gap
     static let openGap = Space.s.points

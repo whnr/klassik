@@ -89,6 +89,8 @@ private struct SystemPlaces: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> PlacesController {
         let controller = PlacesController()
+        controller.model = model
+        model.listeningDataDeleted = { [weak controller] in controller?.removePictures() }
         controller.delegate = context.coordinator
         controller.tabBar.accessibilityIdentifier = "tab-row"
         controller.tabs = Place.allCases.map { place in
@@ -117,7 +119,10 @@ private struct SystemPlaces: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: PlacesController, context: Context) {
         let selected = Place.allCases.firstIndex(of: selection) ?? 0
-        if controller.selectedIndex != selected { controller.selectedIndex = selected }
+        if controller.selectedIndex != selected {
+            controller.takePicture()
+            controller.selectedIndex = selected
+        }
         controller.playerHost?.view.isUserInteractionEnabled = playerOpen
         controller.navigator = navigator
         controller.backTransition = backTransition
@@ -141,6 +146,7 @@ private struct SystemPlaces: UIViewControllerRepresentable {
             guard let index = controller.tabs.firstIndex(where: { $0 === tab }) else { return false }
             let place = Place.allCases[index]
             let dismissesCurrent = navigator.isPlayerOpen && navigator.selection == place
+            if navigator.selection != place { (controller as? PlacesController)?.takePicture() }
             navigator.selectTab(place)
             // UIKit must not pop the selected stack when its tab dismisses the player.
             return !dismissesCurrent
@@ -149,6 +155,7 @@ private struct SystemPlaces: UIViewControllerRepresentable {
 }
 
 private final class PlacesController: UITabBarController, UIGestureRecognizerDelegate {
+    var model: AppModel?
     var navigator: AppNavigator?
     var backTransition: PlaceBackTransition?
     private var edgePan: UIScreenEdgePanGestureRecognizer?
@@ -171,6 +178,7 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
     private var barRepairs = 0
     private(set) var playerHost: UIHostingController<AnyView>?
     let playerLayout = PlayerOverlayLayout()
+    private var pictures = PlacePictures()
 
     func installPlayer(_ root: AnyView) {
         let host = UIHostingController(rootView: root)
@@ -260,14 +268,60 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
         return nil
     }
 
+    private func look(of model: AppModel) -> PlacePictures.Look {
+        PlacePictures.Look(
+            style: traitCollection.userInterfaceStyle, contrast: traitCollection.accessibilityContrast,
+            textSize: traitCollection.preferredContentSizeCategory, side: side, accent: AccentChoice.shared.family,
+            showsTimeline: model.showsTimeline, boldText: traitCollection.legibilityWeight == .bold)
+    }
+
+    /// Keeps a picture of the place that shows, for a later Back swipe to it. Call it before the tab changes.
+    func takePicture() {
+        guard let model, Place.allCases.indices.contains(selectedIndex),
+            let page = selectedViewController?.viewIfLoaded
+        else { return }
+        pictures.take(
+            of: page, place: Place.allCases[selectedIndex], look: look(of: model), content: model.placeContent)
+    }
+
+    func removePictures() {
+        pictures.removeAll()
+    }
+
+    /// Covers the page with the picture of another place, below the player and the tab bar.
+    private func showPicture(of place: Place) -> UIView {
+        let picture: UIView
+        if let model,
+            let taken = pictures.picture(of: place, look: look(of: model), content: model.placeContent)
+        {
+            picture = taken
+        } else {
+            // An empty page is better than a picture with the wrong look or old content.
+            picture = UIView(frame: view.bounds)
+            picture.backgroundColor = Palette.backgroundPage.uiColor
+        }
+        // A touch during the settling animation must reach the page below.
+        picture.isUserInteractionEnabled = false
+        picture.accessibilityElementsHidden = true
+        if let player = playerHost?.view {
+            view.insertSubview(picture, belowSubview: player)
+        } else {
+            view.addSubview(picture)
+        }
+        return picture
+    }
+
     @objc private func dragBack(_ pan: UIScreenEdgePanGestureRecognizer) {
         guard let navigator, let backTransition else { return }
         switch pan.state {
         case .began:
+            let place = navigator.selection
+            guard let target = navigator.backTarget(for: place) else { return }
             let bottom = view.bounds.maxY - tabBar.frame.minY
-            backTransition.beginDrag(pageWidth: view.bounds.width, bottom: bottom) {
-                navigator.previewBack(from: navigator.selection)
-            }
+            backTransition.beginDrag(
+                pageWidth: view.bounds.width, bottom: bottom,
+                showPrevious: { showPicture(of: target.place) },
+                goBack: { navigator.goBack(from: place) })
         case .changed:
             backTransition.update(distance: pan.translation(in: view).x)
         case .ended, .cancelled, .failed:

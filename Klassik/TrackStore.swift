@@ -695,9 +695,7 @@ final class TrackStore {
         }
         let (temporary, response) = try await session.download(
             from: client.streamURL(songID: song.id), delegate: meter)
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw SubsonicError.http(status: http.statusCode)
-        }
+        if let refusal = SubsonicError.refusal(of: response) { throw refusal }
         return temporary
     }
 

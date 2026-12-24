@@ -22,6 +22,8 @@ Usage:
         Prints the failed tests that are not an infrastructure failure. Any error exits 2, so a caller fails closed.
     python3 scripts/screen_report.py runner-errors <tests.json> [<attachments>]
         Prints a Markdown line with the reason for each failed test that only a runner error in its crash report failed.
+    python3 scripts/screen_report.py launch-failure <expected.txt> <tests.json>
+        Prints "yes" when the simulator could not launch the UI test runner, so no expected test ran. Else nothing.
     python3 scripts/screen_report.py expected-tests <enumeration.json>
         Prints the tests of `xcodebuild -enumerate-tests` output, one Class/method per line.
     python3 scripts/screen_report.py unrun <expected.txt> <target> <tests.json>
@@ -99,6 +101,8 @@ SHARDS = {
         "playback": {
             "testEditAndDeleteListeningNote",
             "testFavouriteRecordingOrderIgnoresDrag",
+            "testMovementNumbersOfALongWork",
+            "testMovementNumbersOfAShortWork",
             "testOverlayLeavesThroughChronology",
             "testQueue",
             "testRecording",
@@ -385,6 +389,11 @@ RUNNER_ERRORS = (
 )
 
 
+# The simulator refused to open the UI test runner. The name must be the runner's: an app that does not launch can be
+# a fault of the app.
+LAUNCH_FAILURE = re.compile(r"Simulator device failed to launch \S+\.xctrunner\b")
+
+
 def crash_causes(raw):
     """Class/method to a runner-error message for each test whose crash report shows a known runner error. `raw` is
     the folder of `xcresulttool export attachments`. A missing or unreadable report proves nothing."""
@@ -509,6 +518,14 @@ def runner_errors(tests, causes):
     failure message accompanies it. The log report names every other runner error."""
     found = [(name, runner_error_reason(messages)) for name, messages in failed_cases(tests, causes)]
     return [f"- `{name}`: {reason}" for name, reason in found if reason and test_key(name) in causes]
+
+
+def launch_failure(expected, tests):
+    """True when the simulator could not launch the UI test runner, so no expected test has a result. Xcode records
+    the runner itself as the only failed case."""
+    failures = [messages for _, messages in failed_cases(tests)]
+    launches = [any(LAUNCH_FAILURE.search(message) for message in messages) for messages in failures]
+    return bool(launches) and all(launches) and not recorded_results(tests).keys() & set(expected)
 
 
 def test_key(identifier):
@@ -718,7 +735,15 @@ def main(args):
         attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "1")
         print(retry_report(pathlib.Path(args[1]).read_text(), int(attempt) if attempt.isdigit() else 1))
         return
-    if command in ("retry-plan", "assertion-failures", "runner-errors", "expected-tests", "unrun", "unfinished"):
+    if command in (
+        "retry-plan",
+        "assertion-failures",
+        "runner-errors",
+        "launch-failure",
+        "expected-tests",
+        "unrun",
+        "unfinished",
+    ):
         # Exit 0 whatever the answer, and 2 on any error: a traceback exits 1, which a caller could read as "none".
         try:
 
@@ -737,6 +762,8 @@ def main(args):
                 found = assertion_failures(read(args[1]), causes())
             elif command == "runner-errors":
                 found = runner_errors(read(args[1]), causes())
+            elif command == "launch-failure":
+                found = ["yes"] if launch_failure(lines(args[1]), read(args[2])) else []
             elif command == "expected-tests":
                 found = enumerated_tests(read(args[1]))
                 if not found:

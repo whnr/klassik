@@ -83,6 +83,8 @@ PAGES = (
     "work.html?tab=about&work=Ralph%20Vaughan%20Williams%7CFantasia%20on%20Greensleeves",
     "player.html",
     "player.html?album=3Is4qK0IBSlUYtEHMhh8YH",
+    "player.html?album=4PYXmm1vLt0jIG465BRRWP",
+    "player.html?playing=rite&overlay=open&size=AX5",
     "player.html?playing=recording&overlay=open&note=create",
     "player.html?playing=recording&overlay=open&note=edit",
     "player.html?cover=open",

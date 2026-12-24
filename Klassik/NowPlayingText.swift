@@ -8,10 +8,10 @@ struct NowPlayingText {
     let artist: String
     let album: String
 
-    init(song: Song, work: WorkIndex.Work) {
+    init(song: Song, label: MovementLabel, work: WorkIndex.Work) {
         let workName = song.works?.first?.name ?? (work.isTagged ? work.title : "")
         // A movement name alone does not name the work, so an untagged work keeps the full track title.
-        title = workName.isEmpty ? song.title : song.movementTitle
+        title = workName.isEmpty ? song.title : label.inline
         let composer = song.composerName == Song.unknownComposer ? work.composer : song.composerName
         let composerName = composer == Song.unknownComposer ? "" : composer
         album = [composerName, workName].filter { !$0.isEmpty }.joined(separator: ", ")

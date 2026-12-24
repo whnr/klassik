@@ -588,7 +588,8 @@ def unfinished_tests(expected, bundles):
 
 def retry_report(log, run_attempt=1):
     """Read completion records before xcbeautify hides failed attempts. A manual job rerun (run_attempt above 1)
-    counts as a retry, so the report says so."""
+    counts as a retry, so the report says so. scripts/ci_summary.py reads the attempt number and decides if the job
+    ran a step before."""
     attempts, issues = {}, {}
     active = None
     for number, line in enumerate(log.splitlines(), 1):
@@ -608,7 +609,11 @@ def retry_report(log, run_attempt=1):
                 active = None
     lines = ["### Failed-test attempts", ""]
     if run_attempt > 1:
-        lines += [f"**Manual rerun: run attempt {run_attempt}.** A manual rerun counts as a retry.", ""]
+        lines += [
+            f"**Manual rerun: run attempt {run_attempt}.** A manual rerun counts as a retry, "
+            "unless no earlier attempt of the job ran a step.",
+            "",
+        ]
     failed = {name: runs for name, runs in attempts.items() if any(run[0] == "failed" for run in runs)}
     if not attempts:
         return "\n".join(lines + ["No completed test attempts recorded. Inspect the raw log and result bundle.", ""])

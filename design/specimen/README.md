@@ -28,7 +28,7 @@ The specimen is the design reference of Klassik: what is decided, in light, dark
 - `?library=`, a link parameter for the checks, changes the sample tags on every page and every link carries it: `tagged` adds the real lyricists and the arranger of four works (the Library, list and Roles pages start with it), `case` also writes a genre and a subRole in lower case, `plain` removes every subRole. `search.html?library=plain&filters=roles` shows the empty Roles scope.
 - `settings.html`, `lookup.html`, `storage.html`, `server.html`, `rules.html`, `swipe.html`: Settings and its pages.
 - The swipe of a list row is one shared mock in `specimen.js` and `specimen.css`, marked `MOCK`. iOS draws the real swipe. Every list row with swipe actions uses it: drag a row sideways. `?swipe=lead` or `?swipe=trail` opens the first row of a page that has that edge.
-- `tokens.html`: the token sheet: every colour in the four themes, contrast, type scale, spacing, radius, size and motion.
+- `tokens.html`: the token sheet: every colour in the four themes, contrast, type scale, spacing, radius, size and motion. `?section=motion` opens it on the four motion types.
 - `sheet.html`: the shared sheet frame at its two levels, and its rules. `sheet.css` and `sheet.js` hold the frame. `filters.js` and `filters.css` hold the filter sheet that Search and the Library edit sheet share.
 - `menu.html`: the page menu, one page per variant, drawn open. `?for=recording`, `album`, `work`, `player` or `person`; `?state=none`, `downloading`, `downloaded` or `offline`.
 
@@ -48,6 +48,7 @@ The island at the top belongs to the specimen, not to the app: a fake Dynamic Is
 
 ## Conventions
 
+- Every motion runs on one of the four types of the token file: `inPlace`, `open`, `rise` or `glide`. All four are the standard iOS spring without bounce. `design/scripts/check.py` refuses a motion with its own time or curve. Only an endless loop, such as the marquee, has its own time.
 - A comment names the shared part, such as "the shared sheet frame", never a file name. In every tracked file except Markdown, `design/scripts/check.py` refuses a comment (`//`, `#`, `/* */`, `<!-- -->`) with a file name of type `.html`, `.css` or `.js` in parentheses.
 - To check a theme by script, open the page with `?theme=dark` or `?theme=light`. The URL parameter survives every look control. Setting `data-theme` on the root element after load also works, but a look control resets it. `emulateMedia` alone does not switch the pages.
 

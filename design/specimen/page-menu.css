@@ -42,7 +42,7 @@
   border-radius: var(--radius-l);
   overflow: hidden;
   transform-origin: top right;
-  animation: menu-in var(--motion-duration-quick) var(--motion-easing-out);
+  animation: menu-in var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
 }
 @keyframes menu-in {
   from {

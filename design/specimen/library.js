@@ -441,7 +441,7 @@
     document.querySelector(".toast")?.remove();
     const t = K.toast(text);
     document.body.append(t);
-    setTimeout(() => t.remove(), 1600);
+    setTimeout(() => K.leaveInPlace(t), 1600);
   };
   const stub = (a, text) =>
     a.addEventListener("click", (e) => {
@@ -697,7 +697,7 @@
           // The page pads its top for the status bar and the navigation bar. The row stops below that.
           const chrome = parseFloat(getComputedStyle(page).paddingTop) || 0;
           const top = wrap.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop - chrome;
-          page.scrollTo({ top, behavior: "smooth" });
+          K.glideTo(page, top);
         }
       },
       // Brings a row into view with the smallest move, clear of the top chrome and of the sheet.
@@ -711,8 +711,8 @@
         const sheet = window.Frame && state.selecting ? Frame.height() : 0;
         const above = box.top - view.top - chrome;
         const below = box.bottom - (view.bottom - sheet);
-        if (above < 0) page.scrollTo({ top: page.scrollTop + above, behavior: "smooth" });
-        else if (below > 0) page.scrollTo({ top: page.scrollTop + below, behavior: "smooth" });
+        if (above < 0) K.glideTo(page, page.scrollTop + above);
+        else if (below > 0) K.glideTo(page, page.scrollTop + below);
       },
       // In select mode a tap on a row selects it and opens nothing.
       selecting(on) {

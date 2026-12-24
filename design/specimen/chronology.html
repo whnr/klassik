@@ -99,7 +99,7 @@
       .line.picked,
       .dot.picked {
         z-index: 2;
-        transition-duration: 0s;
+        transition: none;
       }
       .line.playing,
       .dot.playing {
@@ -463,7 +463,7 @@
             if (!keys.has(key)) {
               node.style.opacity = 0;
               live.delete(key);
-              setTimeout(() => node.remove(), 450);
+              setTimeout(() => node.remove(), K.motion("glide").duration);
             }
           for (const s of next) {
             let node = live.get(s.key);

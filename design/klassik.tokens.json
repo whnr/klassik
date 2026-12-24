@@ -581,79 +581,75 @@
         "$value": {
           "value": 150,
           "unit": "ms"
-        }
+        },
+        "$description": "The cross-fade of Reduce Motion."
       },
-      "standard": {
+      "spring": {
         "$value": {
-          "value": 250,
+          "value": 500,
           "unit": "ms"
-        }
-      },
-      "slow": {
-        "$value": {
-          "value": 400,
-          "unit": "ms"
-        }
+        },
+        "$description": "The perceptual duration of the SwiftUI animation smooth, as Apple sets it."
       }
     },
     "easing": {
       "$type": "cubicBezier",
-      "standard": {
-        "$value": [0.25, 0.1, 0.25, 1]
-      },
-      "out": {
-        "$value": [0, 0, 0.58, 1]
-      },
-      "inOut": {
-        "$value": [0.42, 0, 0.58, 1]
+      "spring": {
+        "$value": [0.3, 0.55, 0.05, 1],
+        "$description": "The standard iOS spring without bounce. DTCG has no spring type: the extension names the SwiftUI animation, and the value is the nearest curve for other tools.",
+        "$extensions": {
+          "de.whnr.klassik": {
+            "animation": "smooth"
+          }
+        }
       }
     },
     "transition": {
       "$type": "transition",
-      "$description": "Reduce Motion replaces each with a cross-fade of motion.duration.quick.",
+      "$description": "Four jobs with one character. A motion that a finger starts goes on at the speed of the finger; a motion that a tap starts begins at rest. Reduce Motion replaces each with a cross-fade of motion.duration.quick.",
       "inPlace": {
         "$value": {
-          "duration": "{motion.duration.quick}",
+          "duration": "{motion.duration.spring}",
           "delay": {
             "value": 0,
             "unit": "ms"
           },
-          "timingFunction": "{motion.easing.out}"
+          "timingFunction": "{motion.easing.spring}"
         },
-        "$description": "A value that changes in place: a count, a label, a tint."
+        "$description": "Something changes where it is: a count, a label, a tint, a mark."
       },
       "open": {
         "$value": {
-          "duration": "{motion.duration.standard}",
+          "duration": "{motion.duration.spring}",
           "delay": {
             "value": 0,
             "unit": "ms"
           },
-          "timingFunction": "{motion.easing.inOut}"
+          "timingFunction": "{motion.easing.spring}"
         },
-        "$description": "A row that opens in place."
+        "$description": "A row unfolds or folds. What lies under it makes room."
       },
       "rise": {
         "$value": {
-          "duration": "{motion.duration.slow}",
+          "duration": "{motion.duration.spring}",
           "delay": {
             "value": 0,
             "unit": "ms"
           },
-          "timingFunction": "{motion.easing.inOut}"
+          "timingFunction": "{motion.easing.spring}"
         },
-        "$description": "The next queue item rises into the player."
+        "$description": "A view slides up over the page, or down again: the player, a picture, the next item in the player."
       },
       "glide": {
         "$value": {
-          "duration": "{motion.duration.slow}",
+          "duration": "{motion.duration.spring}",
           "delay": {
             "value": 0,
             "unit": "ms"
           },
-          "timingFunction": "{motion.easing.standard}"
+          "timingFunction": "{motion.easing.spring}"
         },
-        "$description": "The Chronology glides to another composer."
+        "$description": "The view goes to a place: the Chronology to a composer, a list to a row."
       }
     }
   }

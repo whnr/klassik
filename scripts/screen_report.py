@@ -101,6 +101,8 @@ SHARDS = {
         "playback": {
             "testEditAndDeleteListeningNote",
             "testFavouriteRecordingOrderIgnoresDrag",
+            "testMovementNumbersOfALongWork",
+            "testMovementNumbersOfAShortWork",
             "testOverlayLeavesThroughChronology",
             "testQueue",
             "testRecording",

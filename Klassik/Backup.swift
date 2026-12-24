@@ -878,6 +878,7 @@ enum BackupSettings {
         PlaybackSession.levelingKey: .string,
         PlaybackSession.showsAudioQualityKey: .bool,
         PlaybackSession.closesMP3GapsKey: .bool,
+        PlaybackSession.movementNumberingKey: .string,
         Localization.fallbackKey: .string,
         Library.filterKey: .json,
     ]

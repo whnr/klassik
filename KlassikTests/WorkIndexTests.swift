@@ -404,7 +404,7 @@ struct WorkIndexTests {
         #expect(!album.showsWorkHeadings)
         let block = try #require(album.blocks.first)
         #expect(album.blocks.count == 1 && block.part == nil && block.start == 0)
-        #expect(block.tracks.map { album.title(of: $0, in: block) } == ["Track 1", "Track 2", "Track 3"])
+        #expect(album.labels(numbering: .automatic).map(\.inline) == ["Track 1", "Track 2", "Track 3"])
         // The works stay in the index in disc order, whatever the page shows.
         #expect(album.parts.map(\.title) == ["Nocturne", "Waltz", "Polonaise"])
     }

@@ -17,10 +17,10 @@ struct PageLine: Identifiable, Equatable {
 
         var text: String {
             switch self {
-            case .works(let count): WorkIndex.Recording.count(count, "work")
-            case .recordings(let count): WorkIndex.Recording.count(count, "recording")
+            case .works(let count): WorkIndex.Recording.count(count, .work)
+            case .recordings(let count): WorkIndex.Recording.count(count, .recording)
             case .matching(let count, let total):
-                L("\(count) of \(WorkIndex.Recording.count(total, "recording")) match")
+                L("\(count) of \(WorkIndex.Recording.count(total, .recording)) match")
             // A value line shows its number alone, as values.js draws it.
             case .people(let count): count.localized()
             }

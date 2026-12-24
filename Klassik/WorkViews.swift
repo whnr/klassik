@@ -281,7 +281,7 @@ struct WorkRow: View {
                 VStack(alignment: .leading, spacing: gap) {
                     MarkedTitle(title: album.title, isFavourite: model.recordingOrder.isFavourite(album: album.id))
                         .ink()
-                    Text(WorkIndex.Recording.count(album.tracks.count, "track"))
+                    Text(WorkIndex.Recording.count(album.tracks.count, .track))
                         .typeStyle(.footnote)
                         .foregroundStyle(Palette.textSecondary)
                 }
@@ -309,7 +309,7 @@ struct WorkRow: View {
     /// "Composed 1844, 1 recording". The track titles stay on the work page: in a list they
     /// repeat the title or name one movement.
     nonisolated static func detail(of work: WorkIndex.Work, composed: String?) -> String {
-        let recordings = WorkIndex.Recording.count(work.recordings.count, "recording")
+        let recordings = WorkIndex.Recording.count(work.recordings.count, .recording)
         guard let composed else { return recordings }
         return L("Composed\u{00A0}\(composed), \(recordings)")
     }

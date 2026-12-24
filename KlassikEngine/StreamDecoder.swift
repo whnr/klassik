@@ -386,16 +386,6 @@ final class StreamDecoder: PCMSource, @unchecked Sendable {
     }
 }
 
-extension StreamDecoder.Failure: LocalizedError {
-    var errorDescription: String? {
-        switch self {
-        case .unsupported, .unknownLength, .status: "This iPhone could not decode the track."
-        case .allocation: "This iPhone cannot allocate an audio buffer."
-        case .prematureEnd: "The track ended before its declared length."
-        }
-    }
-}
-
 /// The STREAMINFO block at the start of a native FLAC file.
 struct FLACStreamInfo: Equatable, Sendable {
     var sampleRate: Int

@@ -7080,14 +7080,15 @@ final class LanguageScreens: ScreensTestCase {
     }
 
     /// The walk language at twice its length on the same screens. Nothing may leave the screen sideways.
+    /// iOS draws a plural text as raw format markers in this mode, so testScreensInTheAppLanguage checks the counts.
     @MainActor
     func testDoubledLanguageStaysInside() throws {
         let walk = try catalog()
         let app = try launchAndConnect(openComposers: false, arguments: Self.doubled)
-        let quantity = walk.text("%lld works", form: "one").replacingOccurrences(of: "%lld", with: "1")
-        XCTAssertTrue(
-            app.staticTexts["\(quantity) \(quantity)"].firstMatch.waitUntilExists(timeout: 5),
-            "The doubled work count is unresolved")
+        let composers = walk.text("Composers")
+        XCTAssertEqual(app.buttons["library-composers"].label, "\(composers) \(composers)", "The texts are not doubled")
+        let card = app.buttons.matching(identifier: "library-card").firstMatch
+        XCTAssertTrue(card.waitUntilExists(timeout: 5), "The Library shows no card")
         expectInside(app, "Library, doubled")
         snap(app, "22a-library-doubled")
         app.buttons["library-settings"].tap()

@@ -50,7 +50,7 @@ struct GenresPageTests {
     @Test func aValueLineShowsTheBareCountAndReadsItsUnit() throws {
         let line = try #require(page().sections.first?.lines.first)
         #expect(line.shownCount == 2.localized())
-        #expect(line.spokenValue(in: .compact) == WorkIndex.Recording.count(2, "work"))
+        #expect(line.spokenValue(in: .compact) == WorkIndex.Recording.count(2, .work))
     }
 
     @Test func caseVariantsMergeToTheMostCommonSpellingInTermsAndLines() {
@@ -77,7 +77,7 @@ struct GenresPageTests {
         let page = page(visit)
         #expect(page.sections.first?.lines.map(\.name) == ["Romantic"])
         #expect(page.findRows.count == 1)
-        #expect(page.resultsCount == WorkIndex.Recording.count(1, "Genre"))
+        #expect(page.resultsCount == WorkIndex.Recording.count(1, .genreTitle))
         visit.findText = "zzzz"
         let none = self.page(visit)
         #expect(none.sections.isEmpty)

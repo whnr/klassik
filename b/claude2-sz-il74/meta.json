@@ -1,7 +1,7 @@
 {
-  "sha": "221ee12e649084897027f28016df17b113aff9aa",
+  "sha": "390e87ab02bb8ff1163319313dbe93b95128c9bc",
   "branch": "claude2-sz-il74",
   "path": "claude2-sz-il74",
-  "subject": "[sz-il74] Build filter terms at tap priority",
-  "ts": 1798061896
+  "subject": "[sz-il74] Claim no empty filter before a sync",
+  "ts": 1798070772
 }

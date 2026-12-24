@@ -202,7 +202,7 @@ final class GaplessScopeTests: XCTestCase {
         engine.onEvent = { event in
             switch event {
             case .movementEnded(1): ended = true
-            case .failed(let text), .problem(let text): failure = text
+            case .failed(let reason), .problem(let reason): failure = String(describing: reason)
             case .serverFailed(let trouble): failure = String(describing: trouble)
             default: break
             }

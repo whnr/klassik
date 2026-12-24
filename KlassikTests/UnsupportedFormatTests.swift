@@ -7,9 +7,9 @@ import Testing
 struct UnsupportedFormatTests {
     @Test func opusFailsWithItsName() async throws {
         let engine = GaplessEngine(manualRendering: true, watchesStarvation: false)
-        var failures: [String] = []
+        var failures: [PlaybackFailure] = []
         engine.onEvent = { event in
-            if case .failed(let text) = event { failures.append(text) }
+            if case .failed(let failure) = event { failures.append(failure) }
         }
         defer { engine.discard() }
         engine.load([PlaybackTrack(id: "o", duration: 1, suffix: "opus")], from: 0, offset: 0) { _ in
@@ -18,12 +18,12 @@ struct UnsupportedFormatTests {
         for _ in 0..<500 where failures.isEmpty {
             try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(failures == ["Opus is not supported on iOS."])
+        #expect(failures == [.unsupportedFormat(.opus)])
     }
 
     @Test func onlyOpusAndOggAreUnsupported() {
-        #expect(PlaybackTrack(id: "a", suffix: "OPUS").unsupportedFormat == "Opus is not supported on iOS.")
-        #expect(PlaybackTrack(id: "a", suffix: "ogg").unsupportedFormat == "Ogg is not supported on iOS.")
+        #expect(PlaybackTrack(id: "a", suffix: "OPUS").unsupportedFormat == .opus)
+        #expect(PlaybackTrack(id: "a", suffix: "ogg").unsupportedFormat == .ogg)
         #expect(PlaybackTrack(id: "a", suffix: "flac").unsupportedFormat == nil)
         #expect(PlaybackTrack(id: "a").unsupportedFormat == nil)
     }

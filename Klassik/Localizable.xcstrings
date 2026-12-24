@@ -274,9 +274,39 @@
     "%lld others": {
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld weitere"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weiterer"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weitere"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld other"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld others"
+                }
+              }
+            }
           }
         }
       }
@@ -307,16 +337,6 @@
           "stringUnit": {
             "state": "translated",
             "value": ", komponiert %@"
-          }
-        }
-      }
-    },
-    "1 other": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 weiterer"
           }
         }
       }
@@ -897,16 +917,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Prüfe …"
-          }
-        }
-      }
-    },
-    "Choose Composer Again": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Komponist neu wählen"
           }
         }
       }
@@ -3531,16 +3541,6 @@
         }
       }
     },
-    "Technical Details": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Technische Details"
-          }
-        }
-      }
-    },
     "Text": {
       "localizations": {
         "de": {
@@ -3577,6 +3577,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Audioformat lässt sich nicht abspielen."
+          }
+        }
+      }
+    },
+    "Opus is not supported on iOS.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opus wird von iOS nicht unterstützt."
+          }
+        }
+      }
+    },
+    "Ogg is not supported on iOS.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ogg wird von iOS nicht unterstützt."
+          }
+        }
+      }
+    },
+    "Audio reading ended after %lld of %lld frames.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Lesen der Audiodaten endete nach %lld von %lld Frames."
           }
         }
       }

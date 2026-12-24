@@ -265,21 +265,16 @@ extension Search {
 
         /// The sections with results, in Search's order, as the sentence names them. A section of one reads singular.
         var sectionCounts: [SectionCount] {
-            func named(
-                _ count: Int, _ one: String.LocalizationValue, _ many: String.LocalizationValue, key: String
-            ) -> SectionCount? {
-                count > 0 ? SectionCount(label: "\(count.localized()) \(count == 1 ? L(one) : L(many))", key: key) : nil
-            }
-            return [
-                named(composers.count, "Composer", "Composers", key: "Composers"),
-                named(works.count, "Work", "Works", key: "Works"),
-                named(albums.count, "Album", "Albums", key: "Albums"),
-                named(performers.count, "Performer", "Performers", key: "Performers"),
-            ].compactMap { $0 }
+            [
+                (composers.count, L("\(composers.count) Composers"), "Composers"),
+                (works.count, L("\(works.count) Works"), "Works"),
+                (albums.count, L("\(albums.count) Albums"), "Albums"),
+                (performers.count, L("\(performers.count) Performers"), "Performers"),
+            ].filter { $0.0 > 0 }.map { SectionCount(label: $0.1, key: $0.2) }
         }
 
         /// "13 results: 9 Works, 4 Albums". One section names none.
-        var sentence: String { L("%lld results", count: total) + SectionSentence.list(sectionCounts) }
+        var sentence: String { L("\(total) results") + SectionSentence.list(sectionCounts) }
     }
 }
 

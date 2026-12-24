@@ -1,4 +1,5 @@
 import Foundation
+import KlassikEngine
 import Testing
 
 @testable import Klassik
@@ -16,6 +17,12 @@ struct DownloadFailureTests {
 
     @Test func aServerAnswerShowsTheStatus() {
         #expect(DownloadFailure.text(for: SubsonicError.http(status: 503)) == "HTTP 503")
+    }
+
+    /// A download can share the transfer that plays, so it can end with a failure of the engine.
+    @Test func anEngineFailureShowsItsWords() {
+        #expect(DownloadFailure.text(for: TrackTransfer.Failure.http(503)) == "HTTP 503")
+        #expect(DownloadFailure.text(for: TrackTransfer.Failure.truncated) == "The server stopped sending this track.")
     }
 
     @Test func aLoginPageShowsAShortText() {

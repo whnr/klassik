@@ -212,7 +212,7 @@ struct FiltersButton: View {
                     .accessibilityHidden(true)
             }
         }
-        .accessibilityValue(conditions > 0 ? WorkIndex.Recording.count(conditions, "condition") : "")
+        .accessibilityValue(conditions > 0 ? WorkIndex.Recording.count(conditions, .condition) : "")
     }
 }
 

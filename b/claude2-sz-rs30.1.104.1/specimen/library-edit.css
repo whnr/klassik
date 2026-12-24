@@ -52,6 +52,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The name of a link never truncates: at the largest text sizes it breaks before the handle. */
+.le-link .le-main {
+  hyphens: auto;
+  overflow-wrap: break-word;
+}
 /* The handle is always visible, in the tertiary colour of the system handle. */
 .le-handle {
   display: grid;

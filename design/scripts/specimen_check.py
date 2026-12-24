@@ -137,6 +137,7 @@ PAGES = (
     "search.html?filters=example&size=AX5",
     "person.html?name=Ludwig%20van%20Beethoven",
     "person.html?name=Karl%20B%C3%B6hm",
+    "person.html?name=Kurt%20Bauer&match=open&offline=network",
     "values.html?kind=genres",
     "values.html?kind=genres&lang=de&state=filtered",
     "values.html?kind=genres&library=case",

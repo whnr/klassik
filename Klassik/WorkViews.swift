@@ -11,12 +11,8 @@ struct ItemMenu {
     let item: QueueItem
     /// Only recordings and albums download, never a whole work.
     var downloads = false
-    var favourite = false
-    var favouriteWork = false
-    var favouriteAlbum = false
-
-    var hasFavourite: Bool { favourite || favouriteWork || favouriteAlbum }
-    var albumID: String? { favouriteAlbum ? item.recording.songs.first?.albumId : nil }
+    /// Nil when the server cannot star the item: the menu then offers no favourite.
+    var favourite: FavouriteTarget?
 
     /// Only recordings and albums download and show tags; a work row queues its top recording.
     var kind: PageMenu.Kind {
@@ -27,8 +23,22 @@ struct ItemMenu {
     /// The menu of a work. Its queue actions take the reference recording.
     @MainActor static func work(_ work: WorkIndex.Work?, order: RecordingOrder) -> ItemMenu? {
         work.flatMap { work in
-            order.reference(of: work).map { ItemMenu(item: QueueItem(work: work, recording: $0), favouriteWork: true) }
+            order.reference(of: work).map {
+                ItemMenu(item: QueueItem(work: work, recording: $0), favourite: .work(work.id))
+            }
         }
+    }
+
+    static func album(_ album: WorkIndex.Album) -> ItemMenu {
+        ItemMenu(item: album.item, downloads: true, favourite: album.recording.albumTarget)
+    }
+
+    @MainActor static func recording(
+        _ recording: WorkIndex.Recording, of work: WorkIndex.Work, order: RecordingOrder
+    ) -> ItemMenu {
+        ItemMenu(
+            item: QueueItem(work: work, recording: recording), downloads: true,
+            favourite: order.target(of: recording, in: work))
     }
 }
 
@@ -47,7 +57,7 @@ struct ItemMenuItems: View {
             target.run($0, model: model, navigator: navigator)
         }
         // Rows have no fermata of their own to tap, so the favourite stays in their menu.
-        if menu.hasFavourite { Section { ItemFavouriteButton(menu: menu) } }
+        if let favourite = menu.favourite { Section { ItemFavouriteButton(target: favourite) } }
     }
 
     /// The album of an album row: its menu says how many recordings of it are downloaded.
@@ -60,27 +70,13 @@ struct ItemMenuItems: View {
 /// Favourite or Unfavourite for the item of a menu, in a swipe or a menu.
 private struct ItemFavouriteButton: View {
     @Environment(AppModel.self) private var model
-    let menu: ItemMenu
+    let target: FavouriteTarget
 
     var body: some View {
         let order = model.recordingOrder
-        let item = menu.item
-        let isSet: Bool
-        if let albumID = menu.albumID {
-            isSet = order.isFavourite(album: albumID)
-        } else if menu.favouriteWork {
-            isSet = order.isFavourite(item.work)
-        } else {
-            isSet = order.isFavourite(item.recording, of: item.work)
-        }
+        let isSet = order.isFavourite(target)
         return Button {
-            if let albumID = menu.albumID {
-                order.toggleAtOnce(album: albumID)
-            } else if menu.favouriteWork {
-                order.toggleAtOnce(item.work)
-            } else {
-                order.toggleAtOnce(item.recording, of: item.work)
-            }
+            order.toggleAtOnce(target)
         } label: {
             Label {
                 Text(FavouriteAction.title(isSet: isSet))
@@ -90,7 +86,6 @@ private struct ItemFavouriteButton: View {
         }
         .accessibilityIdentifier("favourite-action")
         .accessibilityValue(isSet ? "Favourite" : "Not a favourite")
-        .disabled(order.isSaving)
     }
 }
 
@@ -141,7 +136,9 @@ private struct ItemActions: ViewModifier {
         case .download:
             if menu.downloads { downloadButton.tint(Palette.swipeDownload.color) }
         case .favourite:
-            if menu.hasFavourite { ItemFavouriteButton(menu: menu).tint(Palette.swipeFavourite.color) }
+            if let favourite = menu.favourite {
+                ItemFavouriteButton(target: favourite).tint(Palette.swipeFavourite.color)
+            }
         }
     }
 
@@ -172,18 +169,6 @@ private struct ItemActions: ViewModifier {
 }
 
 extension View {
-    @ViewBuilder func itemActions(
-        _ item: QueueItem?, downloads: Bool = false, favourite: Bool = false, favouriteWork: Bool = false,
-        favouriteAlbum: Bool = false, swipes: Bool = true
-    ) -> some View {
-        itemActions(
-            item.map {
-                ItemMenu(
-                    item: $0, downloads: downloads, favourite: favourite, favouriteWork: favouriteWork,
-                    favouriteAlbum: favouriteAlbum)
-            }, swipes: swipes)
-    }
-
     /// With `contextMenu` false the row keeps only the swipes.
     @ViewBuilder func itemActions(_ menu: ItemMenu?, swipes: Bool = true, contextMenu: Bool = true) -> some View {
         if let menu {
@@ -205,7 +190,7 @@ extension View {
     let name: String
     let order: RecordingOrder
 
-    var actions: [SwipeAction] { order.artist(named: name) == nil ? [] : [.favourite] }
+    var actions: [SwipeAction] { order.target(person: name) == nil ? [] : [.favourite] }
     var isSet: Bool { order.isFavourite(person: name) }
 
     func title(of action: SwipeAction) -> String {
@@ -213,7 +198,7 @@ extension View {
     }
 
     func run(_ action: SwipeAction) {
-        if action == .favourite { order.toggleAtOnce(person: name) }
+        if action == .favourite, let target = order.target(person: name) { order.toggleAtOnce(target) }
     }
 }
 
@@ -234,7 +219,6 @@ private struct PersonRowActions: ViewModifier {
 
 /// One button for each person action, in a swipe or a menu.
 struct PersonActionButtons: View {
-    @Environment(AppModel.self) private var model
     let actions: PersonActions
     var tint: Color?
 
@@ -251,7 +235,6 @@ struct PersonActionButtons: View {
             }
             .accessibilityIdentifier("favourite-action")
             .accessibilityValue(actions.isSet ? "Favourite" : "Not a favourite")
-            .disabled(model.recordingOrder.isSaving)
             if let tint {
                 button.tint(tint)
             } else {
@@ -274,22 +257,8 @@ extension View {
 
 extension RecordingOrder {
     /// A favourite changes its mark and its place in the list at once, with no animation. The server call follows.
-    func toggleAtOnce(_ recording: WorkIndex.Recording, of work: WorkIndex.Work) {
-        guard let confirm = withoutAnimation({ begin(recording, of: work) }) else { return }
-        Task { await confirm() }
-    }
-
-    func toggleAtOnce(_ work: WorkIndex.Work) {
-        withoutAnimation { toggle(work) }
-    }
-
-    func toggleAtOnce(album id: String) {
-        guard let confirm = withoutAnimation({ begin(album: id) }) else { return }
-        Task { await confirm() }
-    }
-
-    func toggleAtOnce(person name: String) {
-        guard let confirm = withoutAnimation({ begin(person: name) }) else { return }
+    func toggleAtOnce(_ target: FavouriteTarget) {
+        guard let confirm = withoutAnimation({ begin(target) }) else { return }
         Task { await confirm() }
     }
 }
@@ -318,7 +287,7 @@ struct WorkRow: View {
                 }
                 .rowDimmed(model.rowDimming.dims(.album(album.id)))
             }
-            .itemActions(album.item, downloads: true, favouriteAlbum: true)
+            .itemActions(.album(album))
             .accessibilityIdentifier("album")
         } else {
             NavigationLink(value: Page.work(work.id)) {
@@ -367,9 +336,8 @@ struct WorkView: View {
         PageList {
             FavouriteTitle(
                 title: work.title, isSet: model.recordingOrder.isFavourite(work),
-                action: { model.recordingOrder.toggleAtOnce(work) }
+                action: { model.recordingOrder.toggleAtOnce(.work(work.id)) }
             )
-            .disabled(model.recordingOrder.isSaving)
             .typeStyle(Layout.pageTitle)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("favourite-work")
@@ -461,7 +429,7 @@ struct WorkView: View {
                 .navigationLinkIndicatorVisibility(.hidden)
                 // Tint identifies the playing recording while the listener browses.
                 .playingRow(isPlaying)
-                .itemActions(QueueItem(work: work, recording: recording), downloads: true, favourite: true)
+                .itemActions(.recording(recording, of: work, order: model.recordingOrder))
                 .accessibilityIdentifier("recording")
                 .itemSeparator(first: row.id == rows.first?.id, last: row.id == rows.last?.id)
             }
@@ -845,15 +813,11 @@ struct RecordingView: View {
     /// The favourite of the page: the album on an album page, else the recording (ADR 0013).
     private var favourite: FavouriteHeading? {
         let order = model.recordingOrder
-        if recording.isAlbum {
-            guard let id = recording.songs.first?.albumId else { return nil }
-            return FavouriteHeading(
-                isSet: order.isFavourite(album: id), action: { order.toggleAtOnce(album: id) },
-                identifier: "favourite-album", isDisabled: order.isSaving)
-        }
+        guard let target = recording.isAlbum ? recording.albumTarget : order.target(of: recording, in: work)
+        else { return nil }
         return FavouriteHeading(
-            isSet: order.isFavourite(recording, of: work), action: { order.toggleAtOnce(recording, of: work) },
-            identifier: "favourite-recording", isDisabled: order.isSaving)
+            isSet: order.isFavourite(target), action: { order.toggleAtOnce(target) },
+            identifier: recording.isAlbum ? "favourite-album" : "favourite-recording")
     }
 
     @ViewBuilder private var heroTitle: some View {
@@ -861,7 +825,6 @@ struct RecordingView: View {
             FavouriteTitle(
                 title: work.title, isSet: favourite.isSet, action: favourite.action, textIdentifier: "player-title"
             )
-            .disabled(model.recordingOrder.isSaving)
             .accessibilityIdentifier(favourite.identifier)
         } else {
             Text(work.title).typeStyle(Layout.pageTitle).ink()

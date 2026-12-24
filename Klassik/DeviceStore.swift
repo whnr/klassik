@@ -180,7 +180,11 @@ extension DeviceStore.Data {
 /// module writes an old copy over the data of another.
 @MainActor @Observable
 final class ListenerFile {
-    private(set) var data = DeviceStore.Data()
+    private(set) var data = DeviceStore.Data() {
+        didSet { revision = UUID() }
+    }
+    /// Names the current state of `data`. It is an ID and no count, so the states of two files never look equal.
+    @ObservationIgnored private(set) var revision = UUID()
     /// A file that does not load refuses every write, so a damaged file is never replaced.
     private(set) var loadError: String?
     private let store: DeviceStore?

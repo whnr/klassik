@@ -5,19 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Player</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=a297a4286f446dc72db21c55bdb919789cead0c0" />
-    <link rel="stylesheet" href="specimen.css?v=a297a4286f446dc72db21c55bdb919789cead0c0" />
-    <link rel="stylesheet" href="page-menu.css?v=a297a4286f446dc72db21c55bdb919789cead0c0" />
-    <link rel="stylesheet" href="notes.css?v=a297a4286f446dc72db21c55bdb919789cead0c0" />
-    <script src="specimen.js?v=a297a4286f446dc72db21c55bdb919789cead0c0"></script>
-    <script src="page-menu.js?v=a297a4286f446dc72db21c55bdb919789cead0c0"></script>
-    <script src="notes.js?v=a297a4286f446dc72db21c55bdb919789cead0c0"></script>
+    <link rel="stylesheet" href="../tokens.css?v=df36431c26b114c26d138c1f7ccc81e045d0ebcb" />
+    <link rel="stylesheet" href="specimen.css?v=df36431c26b114c26d138c1f7ccc81e045d0ebcb" />
+    <link rel="stylesheet" href="page-menu.css?v=df36431c26b114c26d138c1f7ccc81e045d0ebcb" />
+    <link rel="stylesheet" href="notes.css?v=df36431c26b114c26d138c1f7ccc81e045d0ebcb" />
+    <script src="specimen.js?v=df36431c26b114c26d138c1f7ccc81e045d0ebcb"></script>
+    <script src="page-menu.js?v=df36431c26b114c26d138c1f7ccc81e045d0ebcb"></script>
+    <script src="notes.js?v=df36431c26b114c26d138c1f7ccc81e045d0ebcb"></script>
   </head>
   <body>
     <!--
   - A queue item is one recording of a work, or one album. Two items never join without a gap. No Shuffle before 1.0.
   - The player is an overlay above every tab, never a page on a stack.
   - No rule shortens a title or a name. A row opens only when it holds something.
+  - A movement row shows the movement number in a column of its own, on the recording page, under a work heading of the
+    album page and in the player. A track outside a work heading shows its title as tagged, with no number.
   - A tapped row does not move. The view scrolls back to the playing row only after a quiet spell.
   - A note is written in the playing row, never in a modal.
   - The timeline shows the whole work or album and never opens the player.
@@ -307,7 +309,11 @@
           {
             label: "Page shows",
             param: "album",
-            options: { "": "What plays", "3Is4qK0IBSlUYtEHMhh8YH": "Chopin sonatas album" },
+            options: {
+              "": "What plays",
+              "3Is4qK0IBSlUYtEHMhh8YH": "Chopin sonatas album",
+              "4PYXmm1vLt0jIG465BRRWP": "Stravinsky album",
+            },
             also: () => ({ recording: null }),
           },
           // A note is added and edited in the player, on the recording that plays.
@@ -550,7 +556,7 @@
           });
 
         // The row head keeps one height whether open or not, so a tapped row never moves.
-        function trackRow(s, i, work) {
+        function trackRow(s, i, work, number = null, numbers = []) {
           const isPlaying = asPlayer() && K.P.index === i;
           // A row opens only when it holds something: performers that differ from the page, or notes.
           const opens = !isPlaying && hasContent(s, i);
@@ -567,7 +573,7 @@
             open.has(i) ? open.delete(i) : open.add(i);
             render();
           };
-          const title = K.movementTitle(s, work);
+          const title = K.numbered(K.movementTitle(s, work), number, numbers);
           // The disclosure chevron of a SwiftUI DisclosureGroup in a List: trailing, tinted, it turns down when the row opens.
           const chevron = opens
             ? el("span", {
@@ -904,12 +910,13 @@
             );
           const groups = !headed ? [] : item.kind === "album" ? item.recordings : [item.recordings[0]];
           for (const r of groups) {
+            const numbers = r.work ? K.movementNumbers(r.songs) : [];
             const list = el(
               "div",
               { class: "list" },
-              ...r.songs.map((s) => {
+              ...r.songs.map((s, n) => {
                 const i = item.songs.indexOf(s);
-                return trackRow(s, i, r.work);
+                return trackRow(s, i, r.work, numbers[n], numbers);
               }),
             );
             sections.push(

@@ -68,7 +68,8 @@ struct PageLines<Row: ViewModifier>: View {
                     .modifier(row(line))
                     .valueIndent(line.isIndented)
                     .itemSeparator(
-                        first: position == 0 || inGroup, last: (isLast && members.isEmpty) || opensGroup)
+                        first: position == 0 || inGroup, last: (isLast && members.isEmpty) || opensGroup
+                    )
                     .hairlineStart(members.isEmpty ? 0 : Layout.listGroupLineStart)
                 // Members are rows of the same list. The system draws a hairline as the edge of its upper row, so
                 // each row above a member starts its hairline at the member names.

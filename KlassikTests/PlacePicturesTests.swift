@@ -95,6 +95,14 @@ struct PlacePicturesTests {
                 try change(listener) { $0.favouriteWorks.insert("work") }
             }
             #expect(!work, "An old favourite work shows")
+            let album = try keepsPicture(of: .library, page: .albums(), in: model) {
+                try change(listener) { $0.favouriteAlbums.insert("disc") }
+            }
+            #expect(!album, "An old favourite album shows")
+            let person = try keepsPicture(of: .library, page: .performers(), in: model) {
+                try change(listener) { $0.favouriteArtists.append(Song.Artist(id: "artist", name: "Rafael Kubelík")) }
+            }
+            #expect(!person, "An old favourite person shows")
             let rows = try keepsPicture(of: .library, in: model) {
                 try change(listener) { $0.library = LibrarySetup(rows: []) }
             }
@@ -106,6 +114,22 @@ struct PlacePicturesTests {
             #expect(!noted, "Old listening notes show")
             let cleared = try keepsPicture(of: .library, in: model) { model.library.clear() }
             #expect(!cleared, "An old index shows")
+        }
+    }
+
+    @Test func aWaitingChangeRefusesThePictureOfAPageThatShowsIt() async throws {
+        let star = try #require(DeviceStore.FavouriteChange(target: .songs(["a"]), isSet: true))
+        try await withModel { model, listener in
+            for page in [Page.settings, .diagnostics, .serverConnection] {
+                let queued = try keepsPicture(of: .library, page: page, in: model) {
+                    try change(listener) { $0.queue(star) }
+                }
+                #expect(!queued, "The picture of \(page) does not say that a change waits")
+                let sent = try keepsPicture(of: .library, page: page, in: model) {
+                    try change(listener) { $0.pendingFavourites = [] }
+                }
+                #expect(!sent, "The picture of \(page) says that a sent change waits")
+            }
         }
     }
 

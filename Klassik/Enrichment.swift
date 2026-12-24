@@ -25,6 +25,8 @@ final class Enrichment {
         var askedWikidata: Set<String> = []
         /// Klassik work IDs whose match the listener turned down. They are never looked up again.
         var rejected: Set<String> = []
+        /// Klassik work IDs whose link the listener chose. A backup carries only these links.
+        var confirmed: Set<String> = []
 
         init() {}
 
@@ -41,6 +43,7 @@ final class Enrichment {
             unknownComposers = try values.decodeIfPresent(Set<String>.self, forKey: .unknownComposers) ?? []
             askedWikidata = try values.decodeIfPresent(Set<String>.self, forKey: .askedWikidata) ?? []
             rejected = try values.decodeIfPresent(Set<String>.self, forKey: .rejected) ?? []
+            confirmed = try values.decodeIfPresent(Set<String>.self, forKey: .confirmed) ?? []
         }
     }
 
@@ -178,10 +181,7 @@ final class Enrichment {
     // MARK: Listener
 
     func confirm(_ candidate: WorkCandidate, for work: WorkIndex.Work) async {
-        cache.candidates[work.id] = nil
-        cache.unmatched.remove(work.id)
-        cache.rejected.remove(work.id)
-        cache.links[work.id] = candidate.id
+        accept(candidate.id, for: work.id)
         save()
         await run {
             try await self.lookUp(work, in: [:], complete: false)
@@ -191,11 +191,35 @@ final class Enrichment {
     }
 
     func reject(_ work: WorkIndex.Work) {
-        cache.candidates[work.id] = nil
-        cache.links[work.id] = nil
-        cache.unmatched.insert(work.id)
-        cache.rejected.insert(work.id)
+        turnDown(work.id)
         save()
+    }
+
+    /// Takes the decisions of a backup. The next pass loads the facts of the works.
+    func restore(_ decisions: [Backup.Decisions.WorkDecision]) {
+        for decision in decisions {
+            switch decision.musicBrainz {
+            case .item(let id): accept(id, for: decision.key)
+            case .noMatch: turnDown(decision.key)
+            }
+        }
+        save()
+    }
+
+    private func accept(_ id: String, for key: String) {
+        cache.candidates[key] = nil
+        cache.unmatched.remove(key)
+        cache.rejected.remove(key)
+        cache.links[key] = id
+        cache.confirmed.insert(key)
+    }
+
+    private func turnDown(_ key: String) {
+        cache.candidates[key] = nil
+        cache.links[key] = nil
+        cache.confirmed.remove(key)
+        cache.unmatched.insert(key)
+        cache.rejected.insert(key)
     }
 
     /// Forgets what Klassik knows about the work and asks again, for example after a fix in MusicBrainz.
@@ -319,6 +343,9 @@ final class Enrichment {
             found = try await musicBrainz.candidates(composer: work.composer, catalogue: catalogue)
             byCatalogue = true
         }
+        // A restore can bring the listener's decision while the search runs. The decision wins.
+        guard !cache.rejected.contains(work.id) else { return }
+        guard cache.links[work.id] == nil else { return try await lookUp(work, in: known, complete: complete) }
         // Two works with the same words but no shared catalogue number are two works, not two spellings.
         let best = byCatalogue ? MusicBrainz.confident(found, for: work.title) : (found.count == 1 ? found.first : nil)
         if let best {

@@ -535,10 +535,11 @@ final class AppModel {
         return report
     }
 
-    /// The full backup of this server and user: listener data and settings.
+    /// The full backup of this server and user: listener data, settings and decisions about matches.
     func backupFile() -> Backup {
         Backup.device(
-            listener.file.data, settings: BackupSettings.read(defaults), listener: credentials,
+            listener.file.data, settings: BackupSettings.read(defaults),
+            decisions: Backup.Decisions(people: people, enrichment: enrichment), listener: credentials,
             describe: library.index.backupRecording, exported: .now, app: SettingsView.version)
     }
 
@@ -549,7 +550,8 @@ final class AppModel {
         return file
     }
 
-    /// Restores a full backup: the device file first, then the settings, which every module then reads again.
+    /// Restores a full backup: the device file first, then the settings, which every module then reads again, then
+    /// the decisions about matches, whose facts load in the background.
     func restore(_ file: Backup) throws -> Backup.Report {
         var changed = listener.file.data
         let report = try file.restore(into: &changed, recordings: library.index.backupCandidates)
@@ -557,6 +559,12 @@ final class AppModel {
         if let settings = file.settings {
             BackupSettings.replace(in: defaults, with: settings)
             reloadSettings()
+        }
+        if let decisions = file.decisions {
+            decisions.restore(into: people, enrichment: enrichment)
+            if connection.allowsRequests {
+                Task { await Self.enrich(library.index, enrichment: enrichment, sweep: sweep) }
+            }
         }
         openListenerFile()
         Task { await recordingOrder.refresh() }

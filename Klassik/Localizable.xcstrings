@@ -6051,12 +6051,12 @@
         }
       }
     },
-    "The backup from %@ adds its listening notes, favourite works and recent searches, and replaces the Library rows and the settings.": {
+    "The backup from %@ adds its listening notes, favourite works and recent searches, and replaces the Library rows, the settings and your choices for matching people and works.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sicherung vom %@ fügt ihre Hörnotizen, Favoriten und letzten Suchen hinzu und ersetzt die Zeilen der Mediathek und die Einstellungen."
+            "value": "Die Sicherung vom %@ fügt ihre Hörnotizen, Favoriten und letzten Suchen hinzu und ersetzt die Zeilen der Mediathek, die Einstellungen und deine Auswahl bei den Treffern zu Personen und Werken."
           }
         }
       }

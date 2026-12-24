@@ -33,6 +33,9 @@ final class PersonFactsStore {
         var artists: [String: String] = [:]
         /// The tags that the listener decided by hand. No lookup changes them.
         var chosen: Set<String> = []
+        /// Answers to a pick list while the works had no MusicBrainz IDs. A lookup can still replace them. A backup
+        /// carries them, because the listener decided.
+        var openChoices: Set<String> = []
         /// Explicit pickers must survive launch even when the works have no MusicBrainz IDs.
         var reopenedPickers: Set<String> = []
         /// The MusicBrainz artist IDs that each resolution used, so that a lookup runs again only for new IDs.
@@ -60,6 +63,7 @@ final class PersonFactsStore {
             composers = try container.decode([String: PersonResolution].self, forKey: .composers)
             artists = try container.decode([String: String].self, forKey: .artists)
             chosen = try container.decode(Set<String>.self, forKey: .chosen)
+            openChoices = try container.decodeIfPresent(Set<String>.self, forKey: .openChoices) ?? []
             reopenedPickers = try container.decodeIfPresent(Set<String>.self, forKey: .reopenedPickers) ?? []
             inputs = try container.decode([String: [String]].self, forKey: .inputs)
             // Performer mappings are optional for caches that hold composers only. Older builds saved each
@@ -200,7 +204,10 @@ final class PersonFactsStore {
         loading.insert(tag)
         defer { loading.remove(tag) }
         do {
-            if let qid = try await service.performer(named: tag)?.qid {
+            if cache.chosenPerformers.contains(tag), let qid = qid(of: .performer(tag)) {
+                // A restored choice comes without facts. A missing item must not replace the choice.
+                _ = try await load(qid)
+            } else if let qid = try await service.performer(named: tag)?.qid {
                 // The item is saved only with its facts, as for a composer.
                 let loaded = try await load(qid)
                 guard !cache.chosenPerformers.contains(tag) else { return true }
@@ -237,6 +244,7 @@ final class PersonFactsStore {
                 if case .person(let qid) = resolution, try await load(qid) == false { resolution = .unknown }
                 guard !cache.chosen.contains(tag) else { return true }
                 cache.composers[tag] = resolution
+                cache.openChoices.remove(tag)
                 cache.reopenedPickers.remove(tag)
                 cache.inputs[tag] = inputs
             }
@@ -441,6 +449,22 @@ final class PersonFactsStore {
         save()
     }
 
+    /// Takes the decisions of a backup. A person without facts on the device gets them on the next visit or pass.
+    func restore(_ decisions: [Backup.Decisions.PersonDecision], for kind: Person.Kind) {
+        for decision in decisions {
+            let person = Person(kind: kind, tag: decision.name)
+            let resolution = PersonResolution(decision.wikidata)
+            cache[keyPath: Self.choices(kind)].insert(person.tag)
+            if kind == .composer { cache.reopenedPickers.remove(person.tag) }
+            guard cache[keyPath: Self.resolutions(kind)][person.tag] != resolution else { continue }
+            cache[keyPath: Self.resolutions(kind)][person.tag] = resolution
+            // The check belongs to the replaced person. Without it, the pass takes this person as a new one.
+            cache.checked[person.key] = nil
+            cache.due[person.key] = nil
+        }
+        save()
+    }
+
     /// Lets the listener choose again, from the composers that Wikidata finds for the tag.
     func chooseAgain(composer tag: String) async {
         loading.insert(tag)
@@ -476,7 +500,11 @@ final class PersonFactsStore {
     /// Keeps the listener's decision against later lookups. A decision made while the works had no
     /// MusicBrainz IDs yet stays open: the works may settle it when the IDs arrive.
     private func pin(_ tag: String) {
-        if cache.inputs[tag]?.isEmpty != true { cache.chosen.insert(tag) }
+        if cache.inputs[tag]?.isEmpty == true {
+            cache.openChoices.insert(tag)
+        } else {
+            cache.chosen.insert(tag)
+        }
     }
 
     private static func resolutions(_ kind: Person.Kind) -> WritableKeyPath<Cache, [String: PersonResolution]> {

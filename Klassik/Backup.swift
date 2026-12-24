@@ -79,6 +79,7 @@ struct Backup: Codable, Equatable, Sendable {
     var library: LibrarySetup?
     /// By stored key, such as `player.tintStrength`. The file nests one map for each dot.
     var settings: [String: JSONValue]?
+    var decisions: Decisions?
 }
 
 /// The encoding of the data files, in one place. A file is YAML, so that a person can read it and fill in notes.
@@ -90,8 +91,8 @@ enum BackupCoding {
     /// Keys in reading order: what the file is, what it describes, then its lists. Other keys follow alphabetically.
     private static let keyOrder = [
         "format", "version", "schema", "scope", "exported", "app", "listener", "server", "username", "key",
-        "position", "work", "composer", "title", "album", "year", "performers", "duration", "musicBrainz", "at", "end",
-        "text", "id", "recordings", "movements", "notes",
+        "position", "work", "composer", "title", "album", "year", "composers", "performers", "duration", "musicBrainz",
+        "at", "end", "text", "id", "recordings", "movements", "notes",
     ]
 
     /// The YAML 1.2 core schema, as `cue vet` reads YAML. `yes` and a date stay text, so the app and the schema agree.
@@ -447,6 +448,7 @@ extension Backup {
             let others: [(String, Bool)] = [
                 ("listener", listener != nil), ("favouriteWorks", favouriteWorks != nil),
                 ("recentSearches", recentSearches != nil), ("library", library != nil), ("settings", settings != nil),
+                ("decisions", decisions != nil),
             ]
             if let field = others.first(where: { $0.1 })?.0 { throw BackupError.invalid(field, .notInNotesFile) }
             guard recordings?.count == 1 else { throw BackupError.invalid("recordings", .oneRecording) }
@@ -458,6 +460,7 @@ extension Backup {
         for (index, work) in (favouriteWorks ?? []).enumerated() { try Self.text(work, at: "favouriteWorks.\(index)") }
         if let raw { try Self.validateLibrary(raw) }
         if let settings { try BackupSettings.validate(settings) }
+        try decisions?.validate(at: "decisions")
         for (index, recording) in (recordings ?? []).enumerated() { try recording.validate(at: "recordings.\(index)") }
     }
 
@@ -470,11 +473,13 @@ extension Backup {
     }
 
     /// CUE's `=~"\S"`: at least one character that is not a space, tab, line feed, form feed or carriage return.
-    static func text(_ text: String, at field: String) throws {
+    static func isText(_ text: String) -> Bool {
         let blank: Set<Unicode.Scalar> = [" ", "\t", "\n", "\u{0C}", "\r"]
-        guard text.unicodeScalars.contains(where: { !blank.contains($0) }) else {
-            throw BackupError.invalid(field, .blank)
-        }
+        return text.unicodeScalars.contains { !blank.contains($0) }
+    }
+
+    static func text(_ text: String, at field: String) throws {
+        guard isText(text) else { throw BackupError.invalid(field, .blank) }
     }
 
     static func uuid(_ text: String, at field: String) throws {
@@ -535,11 +540,11 @@ extension Backup {
         Backup(exported: exported, app: app, scope: .notes, recordings: [recording.filled(with: notes)])
     }
 
-    /// A full backup of the listener's device file and settings. Notes that wait unplaced go out with their own
-    /// description, so that the next device can place them.
+    /// A full backup of the listener's device file, settings and decisions. Notes that wait unplaced go out
+    /// with their own description, so that the next device can place them.
     static func device(
-        _ data: DeviceStore.Data, settings: [String: JSONValue], listener: ServerCredentials?,
-        describe: (String) -> Recording, exported: Date, app: String
+        _ data: DeviceStore.Data, settings: [String: JSONValue], decisions: Decisions? = nil,
+        listener: ServerCredentials?, describe: (String) -> Recording, exported: Date, app: String
     ) -> Backup {
         let placed = data.notes.keys.sorted().compactMap { key -> Recording? in
             guard let notes = data.notes[key], !notes.isEmpty else { return nil }
@@ -548,7 +553,8 @@ extension Backup {
         return Backup(
             exported: exported, app: app, scope: .device, listener: listener.map { Listener($0) },
             recordings: placed + data.unplaced, favouriteWorks: data.favouriteWorks.sorted(),
-            recentSearches: data.recentSearches, library: data.library, settings: settings)
+            recentSearches: data.recentSearches, library: data.library, settings: settings,
+            decisions: decisions)
     }
 
     /// A MusicBrainz ID from the tags, or nil when the tag holds no UUID: a file never breaks the schema.
@@ -652,8 +658,9 @@ extension Backup {
     }
 
     /// A full restore: adds notes, favourite works and recent searches, and replaces the Library rows when the file
-    /// holds them. The caller replaces the settings after it saved the data. Pending star changes and the scrobble
-    /// queue are never in a file. The recordings must come from a loaded library; an empty list places nothing.
+    /// holds them. The caller replaces the settings and restores the decisions after it saved the data. Pending star
+    /// changes and the scrobble queue are never in a file. The recordings must come from a loaded library; an empty
+    /// list places nothing.
     @discardableResult
     func restore(into data: inout DeviceStore.Data, recordings: [Candidate]) throws -> Report {
         guard scope == .device else { throw BackupError.wrongScope(scope) }

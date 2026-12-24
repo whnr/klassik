@@ -4338,7 +4338,7 @@ final class PlaybackScreens: ScreensTestCase {
     }
 
     /// The ⋯ menu of the work, recording and album pages and the long-press menu of a recording row keep the order of
-    /// The specimen menu: queue, download, tags. The row menu has Play on top.
+    /// The specimen menu: queue, download, tags, notes file. The row menu has Play on top and no notes file.
     @MainActor
     func testPageMenus() throws {
         let app = try launchAndConnect()
@@ -4353,6 +4353,7 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertFalse(menuItem(app, "Download").exists, "The work menu offers a download")
         XCTAssertFalse(menuItem(app, "Tags and Grouping").exists, "The work menu offers the tags")
         XCTAssertEqual(menuItem(app, "Play Next").label, "Play Next", "The work menu names the top recording")
+        expectOrder(app, ["Play Next", "Add to Queue", "Export Notes", "Import Notes"], "work menu")
         snap(app, "05k-work-menu")
         closeMenuOnEmptyPage(app)
         // A press while the work menu still fades out opens nothing, so the row waits for the menu to be gone.
@@ -4393,25 +4394,38 @@ final class PlaybackScreens: ScreensTestCase {
         closeMenu(app)
     }
 
-    /// Export Notes of the recording page opens the share sheet with the notes file. Import Notes opens the system
-    /// dialog that picks a file.
+    /// Export Notes of the work page and of the recording page opens the share sheet with the notes file. Import Notes
+    /// opens the system dialog that picks a file.
     @MainActor
     func testNotesFileDialogs() throws {
         let app = try launchAndConnect()
         openRecording(app)
-        let export = pageMenuItem(app, "Export Notes")
-        XCTAssertTrue(export.exists, "The recording menu has no Export Notes")
-        export.tap()
-        let save = systemDialogCancel(app)
+        openNotesDialog(app, "Export Notes", page: "recording")
         snap(app, "05x-export-notes")
-        closeSystemDialog(save, in: app)
-        let open = pageMenuItem(app, "Import Notes")
-        XCTAssertTrue(open.exists, "The recording menu has no Import Notes")
-        open.tap()
-        let pick = systemDialogCancel(app)
+        closeSystemDialog(systemDialogCancel(app), in: app)
+        openNotesDialog(app, "Import Notes", page: "recording")
         snap(app, "05y-import-notes")
-        closeSystemDialog(pick, in: app)
+        closeSystemDialog(systemDialogCancel(app), in: app)
         XCTAssertTrue(app.buttons["play-recording"].exists, "The dialogs left the recording page")
+
+        back(app, times: 1)
+        XCTAssertTrue(app.buttons["play-work"].waitUntilExists(timeout: 10), "Back does not show the work page")
+        openNotesDialog(app, "Export Notes", page: "work")
+        snap(app, "05x-export-work-notes")
+        closeSystemDialog(systemDialogCancel(app), in: app)
+        openNotesDialog(app, "Import Notes", page: "work")
+        snap(app, "05y-import-work-notes")
+        closeSystemDialog(systemDialogCancel(app), in: app)
+        XCTAssertTrue(app.buttons["play-work"].exists, "The dialogs left the work page")
+    }
+
+    /// Picks an item of the notes file in the page menu and waits until its system dialog has settled.
+    @MainActor
+    private func openNotesDialog(_ app: XCUIApplication, _ title: String, page: String) {
+        let item = pageMenuItem(app, title)
+        XCTAssertTrue(item.exists, "The \(page) menu has no \(title)")
+        item.tap()
+        _ = systemDialogCancel(app)
     }
 
     /// The ⋯ menu of the player opens in every scroll state: at the top, scrolled down and after a bounce. The

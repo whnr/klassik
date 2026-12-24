@@ -17,6 +17,10 @@
     person:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M6.2 18.6c1.3-2.3 3.4-3.5 5.8-3.5s4.5 1.2 5.8 3.5"/></svg>',
     tags: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1 1 0 0 1 0 1.4l-7.1 7.1a1 1 0 0 1-1.4 0z"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/></svg>',
+    exportNotes:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M8 9.5H5.5v11h13v-11H16"/></svg>',
+    importNotes:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M8 9.5H5.5v11h13v-11H16"/></svg>',
   };
   // A fake download takes this long, so the Downloading state can be seen.
   const DOWNLOAD_MS = 9000;
@@ -206,12 +210,79 @@
     return { items: [{ label: "Tags and Grouping", icon: "tags", run: () => K.sheet("Tags", body) }] };
   }
 
-  /** The sections of a page's menu, top to bottom: queue, download, tags. The order never changes with the state. */
+  // iOS draws the share sheet, the file dialog and the result alert. The specimen draws each with its one sheet, with
+  // invented files and counts. A new sheet waits for the one before it to slide out, as iOS does.
+  const SHEET_OUT_MS = 400;
+
+  /** The steps of the notes file of a work or a recording page: export, import, imported and refused. */
+  function notesSteps(kind, item) {
+    const { composer, work, album } = item.recording;
+    const isWork = kind === "work";
+    const own = ["Notes", composer, work, isWork ? null : album.name];
+    // The refused file never names the composer of the page.
+    const [foreign] = [
+      ["Igor Stravinsky", "The Rite of Spring", "Le Sacre du printemps"],
+      ["Ludwig van Beethoven", "Symphony No. 5 in C minor, Op. 67", "The Nine Symphonies"],
+    ].filter(([name]) => name !== composer);
+    const other = isWork ? foreign.slice(0, 2) : foreign;
+    const fileName = (parts) => `${parts.filter(Boolean).join(" – ")}.yaml`;
+    const list = (...rows) => el("div", { class: "section" }, el("div", { class: "list" }, ...rows));
+    const button = (label, run) =>
+      el("button", { class: "row", onclick: run }, el("div", { class: "main t-body" }, label));
+    const text = (line) => el("div", { class: "row t-body" }, line);
+    const result = (title, lines) => K.sheet(title, list(...lines.map(text)));
+    const steps = {
+      export: () => {
+        const actions = ["AirDrop", "Messages", "Mail", "Save to Files"];
+        const close = K.sheet(
+          "Export Notes",
+          list(text(fileName(own)), ...actions.map((label) => button(label, () => close()))),
+        );
+      },
+      import: () => {
+        const pick = (parts, next) =>
+          button(fileName(parts), () => {
+            close();
+            setTimeout(next, SHEET_OUT_MS);
+          });
+        const close = K.sheet("Files", list(pick(own, steps.imported), pick(["Notes", ...other], steps.refused)));
+      },
+      imported: () =>
+        result(
+          "Notes Imported",
+          [
+            "3 notes added.",
+            "1 note was already here.",
+            isWork ? "2 notes wait until their track is on this server." : null,
+          ].filter(Boolean),
+        ),
+      refused: () =>
+        result("Notes Not Imported", [
+          `This file holds the notes of another ${isWork ? "work" : "recording"}: ${other.join(", ")}.`,
+        ]),
+    };
+    return steps;
+  }
+
+  function notesSection(kind, item) {
+    const steps = notesSteps(kind, item);
+    return {
+      items: [
+        { label: "Export Notes", icon: "exportNotes", run: steps.export },
+        { label: "Import Notes", icon: "importNotes", run: steps.import },
+      ],
+    };
+  }
+
+  /** The sections of a page's menu, top to bottom: queue, download, tags, notes. The order never changes with the state. */
   function sections(kind, item) {
-    if (kind === "recording" || kind === "album") return [queueSection(item), downloadSection(item), tagsSection(item)];
+    if (kind === "recording")
+      return [queueSection(item), downloadSection(item), tagsSection(item), notesSection(kind, item)];
+    // Notes sit on a recording, never on a whole album.
+    if (kind === "album") return [queueSection(item), downloadSection(item), tagsSection(item)];
     if (kind === "player") return [downloadSection(item), tagsSection(item)];
-    // The work page queues its top recording; the items carry no line that names it.
-    if (kind === "work") return [queueSection(item)];
+    // The work page queues its top recording; the items carry no line that names it. Its notes file holds every recording.
+    if (kind === "work") return [queueSection(item), notesSection(kind, item)];
     // A person has nothing to queue or download. The one item fixes which person the tag names.
     if (kind === "person") return [{ items: [{ label: "Choose Another Person", icon: "person", run: item.choose }] }];
     return [];
@@ -272,6 +343,8 @@
       }
       const box = button.getBoundingClientRect();
       panel.style.top = `${box.bottom + 8}px`;
+      // A menu taller than the screen scrolls, as on iOS.
+      panel.style.maxHeight = `${innerHeight - box.bottom - 16}px`;
       panel.style.right = `${Math.max(8, innerWidth - box.right)}px`;
       document.body.append(scrim, panel);
       button.setAttribute("aria-expanded", "true");
@@ -285,5 +358,5 @@
     return { open, close };
   }
 
-  K.pageMenu = { attach };
+  K.pageMenu = { attach, notesSteps };
 })();

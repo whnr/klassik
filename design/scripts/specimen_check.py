@@ -25,6 +25,7 @@ It checks the specimen island: centred with its cog beside it, above the app bar
 menu: prototypes, a divider and the states, each kept in the URL and carried on by links. A state that needs a reload
 waits for Apply, and every control fits its longest value at every text size. Filters, Closed closes the Search sheet.
 It checks the page menu: always on the work, recording, album and person pages and in the player, each with its items.
+It checks the notes file of the work page: the share sheet, the file dialog and both results.
 It checks the Composers and Performers lists: one flat list for each sort, Today from a random Library row, facts
 without a gap for a missing one, Composer among the roles of a performer, the three forms, the grid columns of each text
 size category, names and initials that fit at the largest text size, and the person page behind a line.
@@ -79,6 +80,10 @@ PAGES = (
     "library.html?sync=works&size=AX5",
     "library.html?sync=failed",
     "work.html",
+    "work.html?notes=export",
+    "work.html?notes=import&size=AX5",
+    "work.html?notes=imported",
+    "work.html?notes=refused",
     "work.html?tab=about",
     "work.html?tab=about&about=pending",
     "work.html?tab=about&work=Igor%20Stravinsky%7CThe%20Rite%20of%20Spring&size=AX5",
@@ -165,6 +170,7 @@ PAGES = (
     "menu.html",
     "sheet.html",
     "menu.html?for=recording&state=downloading",
+    "menu.html?for=recording&size=AX5",
     "menu.html?for=work",
     "swipe.html",
     "index.html?overlay=open",
@@ -723,8 +729,15 @@ def check_menu_fit(context, base, failures):
 
 
 PAGE_MENUS = {
-    "work.html": ["Play Next", "Add to Queue"],
-    "player.html?playing=recording": ["Play Next", "Add to Queue", "Download", "Tags and Grouping"],
+    "work.html": ["Play Next", "Add to Queue", "Export Notes", "Import Notes"],
+    "player.html?playing=recording": [
+        "Play Next",
+        "Add to Queue",
+        "Download",
+        "Tags and Grouping",
+        "Export Notes",
+        "Import Notes",
+    ],
     "player.html?album=3Is4qK0IBSlUYtEHMhh8YH": ["Play Next", "Add to Queue", "Download", "Tags and Grouping"],
     "person.html?name=Kurt%20Bauer": ["Choose Another Person"],
     "index.html?overlay=open": ["Download", "Tags and Grouping"],
@@ -750,6 +763,40 @@ def check_page_menu(context, base, failures):
         if button.count() != 1 or shown != items:
             failures.append(f"page menu {url}: one button with {items} expected: {button.count()}, {shown}")
         page.close()
+
+
+def check_notes_file(context, base, failures):
+    """The work page menu exports and imports the notes: each item opens its step, and a picked file its result."""
+    page = context.new_page()
+    page.goto(f"{base}work.html", wait_until="load")
+    sheet = page.locator(".sheet.on")
+
+    def step(item, title):
+        page.locator(".nav .menu-button").tap()
+        page.locator(".menu-item", has_text=item).tap()
+        expect_title(title)
+
+    def expect_title(title):
+        page.wait_for_timeout(1000)
+        shown = sheet.locator("h2").all_text_contents()
+        if shown != [title]:
+            failures.append(f"notes file: the sheet {title!r} expected: {shown}")
+
+    def done():
+        sheet.get_by_role("button", name="Done", exact=True).tap()
+        page.wait_for_timeout(600)
+
+    step("Export Notes", "Export Notes")
+    name = sheet.locator(".row").first.text_content()
+    if name != "Notes – Ludwig van Beethoven – Symphony No. 5 in C minor, Op. 67.yaml":
+        failures.append(f"notes file: the file must have the name of the work: {name!r}")
+    done()
+    for index, title in enumerate(("Notes Imported", "Notes Not Imported")):
+        step("Import Notes", "Files")
+        sheet.locator(".row").nth(index).tap()
+        expect_title(title)
+        done()
+    page.close()
 
 
 def check_search_closed(context, base, failures):
@@ -2081,6 +2128,7 @@ def main(argv):
         if names & {"work.html", "player.html", "person.html"}:
             print("page menu", flush=True)
             check_page_menu(context, base, failures)
+            check_notes_file(context, base, failures)
         if "work.html" in names:
             print("work capsules", flush=True)
             check_work_capsules(context, base, failures)

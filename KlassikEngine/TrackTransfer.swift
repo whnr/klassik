@@ -602,7 +602,7 @@ public final class TrackTransfer: NSObject, @unchecked Sendable {
     }
 
     /// The response head of a range. Only a 200 answer or another representation refuses ranges for good; a
-    /// failed or busy server leaves them on for the next read.
+    /// failed or busy server, or a web page in its place, leaves them on for the next read.
     func rangeHead(_ start: Int64, _ response: URLResponse) -> Bool {
         condition.lock()
         defer { condition.unlock() }
@@ -614,7 +614,7 @@ public final class TrackTransfer: NSObject, @unchecked Sendable {
             return true
         }
         chunks[start] = nil
-        if http.statusCode == 200 || http.statusCode == 206 {
+        if !http.isWebPage, http.statusCode == 200 || http.statusCode == 206 {
             rangesRefused = true
         } else {
             rangeRetryAt = Self.now + Self.rangeRetry
@@ -749,6 +749,11 @@ extension TrackTransfer {
         guard let http = response as? HTTPURLResponse else { return .allow }
         guard http.statusCode == 200 else {
             finish(.http(http.statusCode))
+            return .cancel
+        }
+        // The page is no answer of the server, so it ends the transfer as a lost connection does.
+        guard !http.isWebPage else {
+            finish(.truncated)
             return .cancel
         }
         // A compressed body has another length than the file, so it gives no length to check.

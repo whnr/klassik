@@ -10,7 +10,7 @@ for source in PlaybackHistory ServerTrouble QueueItem ServerPort SubsonicClient 
   cp "Klassik/$source.swift" "$package/Sources/Klassik/"
 done
 # The engine files that the fake engine and the transfer need. The AVFoundation files stay out.
-for source in PlaybackEngine PlaybackTrack TrackTransfer PartialAudioFile AudioStorageBudget; do
+for source in PlaybackEngine PlaybackTrack TrackTransfer WebPageAnswer PartialAudioFile AudioStorageBudget; do
   cp "KlassikEngine/$source.swift" "$package/Sources/KlassikEngine/"
 done
 for source in PlaybackHistoryTests PlaybackHistoryFixtureTests PlaybackFakes SubsonicClientTests; do

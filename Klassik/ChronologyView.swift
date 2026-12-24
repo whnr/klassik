@@ -128,12 +128,12 @@ private struct ChronologyHead: View {
     private var line: String {
         guard let focus else {
             guard let years = chronology.overviewYears else { return "" }
-            let count = WorkIndex.Recording.count(chronology.composers.count, "composer")
+            let count = WorkIndex.Recording.count(chronology.composers.count, .composer)
             return "\(count), \(years.lowerBound + 10)–\(years.upperBound - 5)"
         }
         let life = Chronology.life(born: focus.born, died: focus.died)
         let active = focus.activeFrom.map { L("active from \(String($0))") }
-        return [life, WorkIndex.Recording.count(focus.works.count, "work"), active].compactMap(\.self)
+        return [life, WorkIndex.Recording.count(focus.works.count, .work), active].compactMap(\.self)
             .joined(separator: ", ")
     }
 }

@@ -1,36 +1,51 @@
 import SwiftUI
 
-/// Library and Search share one cause and one persisted choice (ADR 0061).
+/// The quiet line of an offline state. Library and Search share one cause and one persisted choice (ADR 0061). A
+/// sheet gives its own hint, which has no choice.
 struct OfflineLine: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorSchemeContrast) private var contrast
     @ScaledMetric(relativeTo: .footnote) private var iconSize = Layout.offlineIconEm * TypeStyle.footnote.size
+    /// The text of a sheet. Nil: the cause and the choice of the app.
+    private let hint: String?
+
+    init(hint: String? = nil) { self.hint = hint }
 
     var body: some View {
         let offline = model.offline
-        if let cause = offline.line {
-            HStack(alignment: .firstTextBaseline, spacing: Layout.offlineGap) {
-                Image(systemName: "wifi.slash")
-                    .frame(width: iconSize)
-                    .accessibilityHidden(true)
+        if let hint {
+            line(Text(verbatim: hint))
+                .accessibilityIdentifier("offline-hint")
+        } else if let cause = offline.line {
+            line(
                 Text(
                     AttributedString(cause + " ")
                         + LinkStyle(contrast: contrast).link(AttributedString(offline.action), to: Self.choice)
                 )
-                .environment(
-                    \.openURL,
-                    OpenURLAction { _ in
-                        model.staysOffline.toggle()
-                        return .handled
-                    })
-            }
-            .typeStyle(Layout.offlineLine)
-            .foregroundStyle(Palette.textSecondary)
-            .keepsEveryLine()
+            )
+            .environment(
+                \.openURL,
+                OpenURLAction { _ in
+                    model.staysOffline.toggle()
+                    return .handled
+                }
+            )
             .listRowSeparator(.hidden)
             .pageEdges(bottom: Layout.offlineBottom)
             .accessibilityIdentifier("offline-line")
         }
+    }
+
+    private func line(_ text: Text) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Layout.offlineGap) {
+            Image(systemName: "wifi.slash")
+                .frame(width: iconSize)
+                .accessibilityHidden(true)
+            text
+        }
+        .typeStyle(Layout.offlineLine)
+        .foregroundStyle(Palette.textSecondary)
+        .keepsEveryLine()
     }
 
     private static let choice = URL(string: "klassik://offline-choice")!

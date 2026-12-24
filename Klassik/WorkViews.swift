@@ -11,12 +11,8 @@ struct ItemMenu {
     let item: QueueItem
     /// Only recordings and albums download, never a whole work.
     var downloads = false
-    var favourite = false
-    var favouriteWork = false
-    var favouriteAlbum = false
-
-    var hasFavourite: Bool { favourite || favouriteWork || favouriteAlbum }
-    var albumID: String? { favouriteAlbum ? item.recording.songs.first?.albumId : nil }
+    /// Nil when the server cannot star the item: the menu then offers no favourite.
+    var favourite: FavouriteTarget?
 
     /// Only recordings and albums download and show tags; a work row queues its top recording.
     var kind: PageMenu.Kind {
@@ -27,8 +23,22 @@ struct ItemMenu {
     /// The menu of a work. Its queue actions take the reference recording.
     @MainActor static func work(_ work: WorkIndex.Work?, order: RecordingOrder) -> ItemMenu? {
         work.flatMap { work in
-            order.reference(of: work).map { ItemMenu(item: QueueItem(work: work, recording: $0), favouriteWork: true) }
+            order.reference(of: work).map {
+                ItemMenu(item: QueueItem(work: work, recording: $0), favourite: .work(work.id))
+            }
         }
+    }
+
+    static func album(_ album: WorkIndex.Album) -> ItemMenu {
+        ItemMenu(item: album.item, downloads: true, favourite: album.recording.albumTarget)
+    }
+
+    @MainActor static func recording(
+        _ recording: WorkIndex.Recording, of work: WorkIndex.Work, order: RecordingOrder
+    ) -> ItemMenu {
+        ItemMenu(
+            item: QueueItem(work: work, recording: recording), downloads: true,
+            favourite: order.target(of: recording, in: work))
     }
 }
 
@@ -47,7 +57,7 @@ struct ItemMenuItems: View {
             target.run($0, model: model, navigator: navigator)
         }
         // Rows have no fermata of their own to tap, so the favourite stays in their menu.
-        if menu.hasFavourite { Section { ItemFavouriteButton(menu: menu) } }
+        if let favourite = menu.favourite { Section { ItemFavouriteButton(target: favourite) } }
     }
 
     /// The album of an album row: its menu says how many recordings of it are downloaded.
@@ -60,27 +70,13 @@ struct ItemMenuItems: View {
 /// Favourite or Unfavourite for the item of a menu, in a swipe or a menu.
 private struct ItemFavouriteButton: View {
     @Environment(AppModel.self) private var model
-    let menu: ItemMenu
+    let target: FavouriteTarget
 
     var body: some View {
         let order = model.recordingOrder
-        let item = menu.item
-        let isSet: Bool
-        if let albumID = menu.albumID {
-            isSet = order.isFavourite(album: albumID)
-        } else if menu.favouriteWork {
-            isSet = order.isFavourite(item.work)
-        } else {
-            isSet = order.isFavourite(item.recording, of: item.work)
-        }
+        let isSet = order.isFavourite(target)
         return Button {
-            if let albumID = menu.albumID {
-                order.toggleAtOnce(album: albumID)
-            } else if menu.favouriteWork {
-                order.toggleAtOnce(item.work)
-            } else {
-                order.toggleAtOnce(item.recording, of: item.work)
-            }
+            order.toggleAtOnce(target)
         } label: {
             Label {
                 Text(FavouriteAction.title(isSet: isSet))
@@ -90,7 +86,6 @@ private struct ItemFavouriteButton: View {
         }
         .accessibilityIdentifier("favourite-action")
         .accessibilityValue(isSet ? "Favourite" : "Not a favourite")
-        .disabled(order.isSaving)
     }
 }
 
@@ -141,7 +136,9 @@ private struct ItemActions: ViewModifier {
         case .download:
             if menu.downloads { downloadButton.tint(Palette.swipeDownload.color) }
         case .favourite:
-            if menu.hasFavourite { ItemFavouriteButton(menu: menu).tint(Palette.swipeFavourite.color) }
+            if let favourite = menu.favourite {
+                ItemFavouriteButton(target: favourite).tint(Palette.swipeFavourite.color)
+            }
         }
     }
 
@@ -172,18 +169,6 @@ private struct ItemActions: ViewModifier {
 }
 
 extension View {
-    @ViewBuilder func itemActions(
-        _ item: QueueItem?, downloads: Bool = false, favourite: Bool = false, favouriteWork: Bool = false,
-        favouriteAlbum: Bool = false, swipes: Bool = true
-    ) -> some View {
-        itemActions(
-            item.map {
-                ItemMenu(
-                    item: $0, downloads: downloads, favourite: favourite, favouriteWork: favouriteWork,
-                    favouriteAlbum: favouriteAlbum)
-            }, swipes: swipes)
-    }
-
     /// With `contextMenu` false the row keeps only the swipes.
     @ViewBuilder func itemActions(_ menu: ItemMenu?, swipes: Bool = true, contextMenu: Bool = true) -> some View {
         if let menu {
@@ -205,7 +190,7 @@ extension View {
     let name: String
     let order: RecordingOrder
 
-    var actions: [SwipeAction] { order.artist(named: name) == nil ? [] : [.favourite] }
+    var actions: [SwipeAction] { order.target(person: name) == nil ? [] : [.favourite] }
     var isSet: Bool { order.isFavourite(person: name) }
 
     func title(of action: SwipeAction) -> String {
@@ -213,7 +198,7 @@ extension View {
     }
 
     func run(_ action: SwipeAction) {
-        if action == .favourite { order.toggleAtOnce(person: name) }
+        if action == .favourite, let target = order.target(person: name) { order.toggleAtOnce(target) }
     }
 }
 
@@ -234,7 +219,6 @@ private struct PersonRowActions: ViewModifier {
 
 /// One button for each person action, in a swipe or a menu.
 struct PersonActionButtons: View {
-    @Environment(AppModel.self) private var model
     let actions: PersonActions
     var tint: Color?
 
@@ -251,7 +235,6 @@ struct PersonActionButtons: View {
             }
             .accessibilityIdentifier("favourite-action")
             .accessibilityValue(actions.isSet ? "Favourite" : "Not a favourite")
-            .disabled(model.recordingOrder.isSaving)
             if let tint {
                 button.tint(tint)
             } else {
@@ -274,22 +257,8 @@ extension View {
 
 extension RecordingOrder {
     /// A favourite changes its mark and its place in the list at once, with no animation. The server call follows.
-    func toggleAtOnce(_ recording: WorkIndex.Recording, of work: WorkIndex.Work) {
-        guard let confirm = withoutAnimation({ begin(recording, of: work) }) else { return }
-        Task { await confirm() }
-    }
-
-    func toggleAtOnce(_ work: WorkIndex.Work) {
-        withoutAnimation { toggle(work) }
-    }
-
-    func toggleAtOnce(album id: String) {
-        guard let confirm = withoutAnimation({ begin(album: id) }) else { return }
-        Task { await confirm() }
-    }
-
-    func toggleAtOnce(person name: String) {
-        guard let confirm = withoutAnimation({ begin(person: name) }) else { return }
+    func toggleAtOnce(_ target: FavouriteTarget) {
+        guard let confirm = withoutAnimation({ begin(target) }) else { return }
         Task { await confirm() }
     }
 }
@@ -312,13 +281,13 @@ struct WorkRow: View {
                 VStack(alignment: .leading, spacing: gap) {
                     MarkedTitle(title: album.title, isFavourite: model.recordingOrder.isFavourite(album: album.id))
                         .ink()
-                    Text(WorkIndex.Recording.count(album.tracks.count, "track"))
+                    Text(WorkIndex.Recording.count(album.tracks.count, .track))
                         .typeStyle(.footnote)
                         .foregroundStyle(Palette.textSecondary)
                 }
                 .rowDimmed(model.rowDimming.dims(.album(album.id)))
             }
-            .itemActions(album.item, downloads: true, favouriteAlbum: true)
+            .itemActions(.album(album))
             .accessibilityIdentifier("album")
         } else {
             NavigationLink(value: Page.work(work.id)) {
@@ -340,7 +309,7 @@ struct WorkRow: View {
     /// "Composed 1844, 1 recording". The track titles stay on the work page: in a list they
     /// repeat the title or name one movement.
     nonisolated static func detail(of work: WorkIndex.Work, composed: String?) -> String {
-        let recordings = WorkIndex.Recording.count(work.recordings.count, "recording")
+        let recordings = WorkIndex.Recording.count(work.recordings.count, .recording)
         guard let composed else { return recordings }
         return L("Composed\u{00A0}\(composed), \(recordings)")
     }
@@ -367,9 +336,8 @@ struct WorkView: View {
         PageList {
             FavouriteTitle(
                 title: work.title, isSet: model.recordingOrder.isFavourite(work),
-                action: { model.recordingOrder.toggleAtOnce(work) }
+                action: { model.recordingOrder.toggleAtOnce(.work(work.id)) }
             )
-            .disabled(model.recordingOrder.isSaving)
             .typeStyle(Layout.pageTitle)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("favourite-work")
@@ -461,7 +429,7 @@ struct WorkView: View {
                 .navigationLinkIndicatorVisibility(.hidden)
                 // Tint identifies the playing recording while the listener browses.
                 .playingRow(isPlaying)
-                .itemActions(QueueItem(work: work, recording: recording), downloads: true, favourite: true)
+                .itemActions(.recording(recording, of: work, order: model.recordingOrder))
                 .accessibilityIdentifier("recording")
                 .itemSeparator(first: row.id == rows.first?.id, last: row.id == rows.last?.id)
             }
@@ -712,6 +680,7 @@ struct RecordingView: View {
         let player = model.playback
         let page = PlayerPage(recording: recording)
         let dimmed = model.rowDimming.dimmedTracks(of: recording)
+        let labels = recording.rowLabels(on: album, numbering: player.movementNumbering)
         ScrollViewReader { proxy in
             PageList {
                 Section {
@@ -727,13 +696,16 @@ struct RecordingView: View {
 
                 if let album, album.showsWorkHeadings {
                     ForEach(album.blocks) { block in
+                        let range = block.start..<block.start + block.tracks.count
+                        let widest = MovementTitle.widestNumber(of: labels[range])
                         Section {
                             heading(of: block)
                                 .pageSectionHeader(true)
                             ForEach(Array(block.tracks.enumerated()), id: \.element.id) { offset, song in
                                 movementRow(
                                     song, at: block.start + offset, page: page,
-                                    title: album.title(of: song, in: block), isDimmed: dimmed.contains(song.id),
+                                    label: labels[block.start + offset], widestNumber: widest,
+                                    isDimmed: dimmed.contains(song.id),
                                     first: offset == 0, last: offset == block.tracks.count - 1
                                 )
                             }
@@ -741,10 +713,11 @@ struct RecordingView: View {
                     }
                 } else {
                     // The rows follow the header with no heading.
+                    let widest = MovementTitle.widestNumber(of: labels)
                     Section {
                         ForEach(Array(recording.songs.enumerated()), id: \.element.id) { index, song in
                             movementRow(
-                                song, at: index, page: page, title: recording.title(of: song),
+                                song, at: index, page: page, label: labels[index], widestNumber: widest,
                                 isDimmed: dimmed.contains(song.id),
                                 first: index == 0, last: index == recording.songs.count - 1)
                         }
@@ -840,15 +813,11 @@ struct RecordingView: View {
     /// The favourite of the page: the album on an album page, else the recording (ADR 0013).
     private var favourite: FavouriteHeading? {
         let order = model.recordingOrder
-        if recording.isAlbum {
-            guard let id = recording.songs.first?.albumId else { return nil }
-            return FavouriteHeading(
-                isSet: order.isFavourite(album: id), action: { order.toggleAtOnce(album: id) },
-                identifier: "favourite-album", isDisabled: order.isSaving)
-        }
+        guard let target = recording.isAlbum ? recording.albumTarget : order.target(of: recording, in: work)
+        else { return nil }
         return FavouriteHeading(
-            isSet: order.isFavourite(recording, of: work), action: { order.toggleAtOnce(recording, of: work) },
-            identifier: "favourite-recording", isDisabled: order.isSaving)
+            isSet: order.isFavourite(target), action: { order.toggleAtOnce(target) },
+            identifier: recording.isAlbum ? "favourite-album" : "favourite-recording")
     }
 
     @ViewBuilder private var heroTitle: some View {
@@ -856,7 +825,6 @@ struct RecordingView: View {
             FavouriteTitle(
                 title: work.title, isSet: favourite.isSet, action: favourite.action, textIdentifier: "player-title"
             )
-            .disabled(model.recordingOrder.isSaving)
             .accessibilityIdentifier(favourite.identifier)
         } else {
             Text(work.title).typeStyle(Layout.pageTitle).ink()
@@ -1081,7 +1049,8 @@ struct RecordingView: View {
     /// note, then, in the playing row, the control that adds a note.
     @ViewBuilder
     private func movementRow(
-        _ song: Song, at index: Int, page: PlayerPage, title: String, isDimmed: Bool, first: Bool, last: Bool
+        _ song: Song, at index: Int, page: PlayerPage, label: MovementLabel, widestNumber: String?, isDimmed: Bool,
+        first: Bool, last: Bool
     ) -> some View {
         let place = places.indices.contains(index) ? places[index] : nil
         let notes = place.map { model.notes.notes(at: $0) } ?? []
@@ -1090,7 +1059,7 @@ struct RecordingView: View {
         let shown = isPlaying || opened.contains(index) ? notes : []
         let adds = isPlaying && place != nil
         MovementRow(
-            song: song, title: title,
+            song: song, movement: label, widestNumber: widestNumber,
             names: page.differing.indices.contains(index) ? page.differing[index] : [],
             link: rowLink,
             notes: notes,
@@ -1170,7 +1139,9 @@ struct RecordingView: View {
 private struct MovementRow: View {
     @Environment(AppModel.self) private var model
     let song: Song
-    let title: String
+    let movement: MovementLabel
+    /// The widest movement number of the work, which sets the width of the number column.
+    let widestNumber: String?
     /// The names that differ from the header.
     let names: [Roles.Line]
     /// The page of a name, if it has one.
@@ -1193,7 +1164,7 @@ private struct MovementRow: View {
 
     private var hasNames: Bool { names.contains { !$0.names.isEmpty } }
     private var opens: Bool { hasNames || !notes.isEmpty }
-    private var spokenTitle: String { isDimmed ? "\(title), \(RowDimming.spoken)" : title }
+    private var spokenTitle: String { isDimmed ? "\(movement.inline), \(RowDimming.spoken)" : movement.inline }
 
     var body: some View {
         if isPlaying {
@@ -1239,8 +1210,7 @@ private struct MovementRow: View {
 
     private var label: some View {
         HStack {
-            MovementTitle(title: title, style: .body)
-                .accessibilityLabel(spokenTitle)
+            MovementTitle(label: movement, widestNumber: widestNumber, style: .body, spoken: spokenTitle)
             if let duration = song.duration {
                 Text(Duration.seconds(duration).localizedTime(.minuteSecond))
                     .foregroundStyle(Palette.textSecondary)
@@ -1286,9 +1256,10 @@ private struct MovementRow: View {
         let player = model.playback
         return VStack(alignment: .leading, spacing: gap) {
             // The bold title marks the playing row. VoiceOver hears it too.
-            MovementTitle(title: title, style: .headline)
-                .rowInkDimmed(isDimmed)
-                .accessibilityLabel("Now playing, \(spokenTitle)")
+            MovementTitle(
+                label: movement, widestNumber: widestNumber, style: .headline, spoken: L("Now playing, \(spokenTitle)")
+            )
+            .rowInkDimmed(isDimmed)
             RoleLines(lines: names, style: .subheadline, link: link)
                 .ink()
             PlaybackProgress(player: player, notes: notes, draft: draft, jump: { jump($0, false) })
@@ -1735,17 +1706,55 @@ private struct NoteKeyboard: UIViewRepresentable {
 
 /// The title of a movement row. A long title wraps into plain left-aligned lines and never ends in an ellipsis, also
 /// while the row opens or starts to play.
+///
+/// The movement number stands in a column of its own before the name, so a long name wraps under the name. Only the
+/// name makes room for the column. Everything else in the row keeps its full width.
 private struct MovementTitle: View {
-    let title: String
+    let label: MovementLabel
+    /// The widest movement number of the work. Nil when no row of the work has a number: then no column shows.
+    let widestNumber: String?
     let style: TypeStyle
+    /// The number and the name are one element, so VoiceOver reads them together and its focus covers both.
+    let spoken: String
 
     var body: some View {
-        Text(title)
+        if let widestNumber {
+            HStack(alignment: .firstTextBaseline, spacing: Layout.movementNumberGap) {
+                Text(verbatim: widestNumber)
+                    .hidden()
+                    .overlay(alignment: .trailingFirstTextBaseline) { Text(verbatim: label.number ?? "") }
+                    .monospacedDigit()
+                    // One weight for every row, so the column keeps its width when a movement starts to play.
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize()
+                name
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken)
+            .accessibilityAddTraits(.isStaticText)
+        } else {
+            // A container around a single text shows that text twice in the accessibility tree.
+            name.accessibilityLabel(spoken)
+        }
+    }
+
+    private var name: some View {
+        Text(label.name)
             .typeStyle(style)
             .ink()
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The number that takes the most room. "VIII" is wider than "XII", so the count of letters does not tell.
+    static func widestNumber(of labels: some Sequence<MovementLabel>) -> String? {
+        let font = UIFont.monospacedDigitSystemFont(ofSize: TypeStyle.body.size, weight: .regular)
+        let widths = Set(labels.compactMap(\.number)).map { number in
+            (number: number, width: (number as NSString).size(withAttributes: [.font: font]).width)
+        }
+        return widths.max { $0.width < $1.width }?.number
     }
 }
 

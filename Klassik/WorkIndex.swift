@@ -273,11 +273,6 @@ struct WorkIndex: Sendable {
             return blocks
         }
 
-        /// A track under a work heading shows its movement name. Otherwise it shows its title as tagged.
-        func title(of song: Song, in block: Block) -> String {
-            block.part == nil ? song.title : song.movementTitle
-        }
-
         init?(tracks: [Song]) {
             let albumKeys = Set(tracks.map(\.albumKey)).sorted()
             guard let first = albumKeys.first, let whole = WorkIndex.album(tracks, key: first) else { return nil }
@@ -621,7 +616,7 @@ extension WorkIndex.Recording {
         }
         var measures: [String] = []
         if let minutes = Self.duration(songs.compactMap(\.duration).reduce(0, +)) { measures.append(minutes) }
-        measures.append(completeness ?? Self.count(songs.count, isAlbum ? "track" : "movement"))
+        measures.append(completeness ?? Self.count(songs.count, isAlbum ? .track : .movement))
         sentences.append(measures.joined(separator: ", ") + ".")
         return sentences.joined(separator: " ")
     }
@@ -630,35 +625,40 @@ extension WorkIndex.Recording {
     static func duration(_ seconds: Int) -> String? {
         guard seconds > 0 else { return nil }
         let minutes = max(1, Int((Double(seconds) / 60).rounded()))
-        guard minutes >= 60 else { return count(minutes, "minute") }
-        let hours = count(minutes / 60, "hour")
-        return minutes % 60 == 0 ? hours : L("\(hours) \(count(minutes % 60, "minute"))")
+        guard minutes >= 60 else { return count(minutes, .minute) }
+        let hours = count(minutes / 60, .hour)
+        return minutes % 60 == 0 ? hours : L("\(hours) \(count(minutes % 60, .minute))")
+    }
+
+    /// What a count names. A title noun begins with a capital, because a cover page names its items as its title does,
+    /// as list.js resultsCount does.
+    enum Noun {
+        case work, composer, performer, recording, track, movement, minute, hour, condition, result
+        case albumTitle, recordingTitle, genreTitle, roleTitle
     }
 
     /// A number and its noun, such as "3 movements", in the app language.
-    static func counted(_ number: Int, _ noun: String) -> String {
+    static func counted(_ number: Int, _ noun: Noun) -> String {
         switch noun {
-        case "work": L("\(number) works")
-        case "composer": L("\(number) composers")
-        case "performer": L("\(number) performers")
-        // A cover page names its items as its title does, as list.js resultsCount does.
-        case "Album": L("\(number) Albums")
-        case "Recording": L("\(number) Recordings")
-        case "Genre": L("\(number) Genres")
-        case "recording": L("\(number) recordings")
-        case "track": L("\(number) tracks")
-        case "movement": L("\(number) movements")
-        case "minute": L("\(number) minutes")
-        case "hour": L("\(number) hours")
-        case "condition": L("\(number) conditions")
-        case "result": L("\(number) results")
-        case "Role": L("\(number) Roles")
-        default: "\(number) \(noun)\(number == 1 ? "" : "s")"
+        case .work: L("\(number) works")
+        case .composer: L("\(number) composers")
+        case .performer: L("\(number) performers")
+        case .albumTitle: L("\(number) Albums")
+        case .recordingTitle: L("\(number) Recordings")
+        case .genreTitle: L("\(number) Genres")
+        case .recording: L("\(number) recordings")
+        case .track: L("\(number) tracks")
+        case .movement: L("\(number) movements")
+        case .minute: L("\(number) minutes")
+        case .hour: L("\(number) hours")
+        case .condition: L("\(number) conditions")
+        case .result: L("\(number) results")
+        case .roleTitle: L("\(number) Roles")
         }
     }
 
     /// A number never wraps away from its word.
-    static func count(_ number: Int, _ noun: String) -> String {
+    static func count(_ number: Int, _ noun: Noun) -> String {
         counted(number, noun).replacing(" ", with: "\u{00A0}", maxReplacements: 1)
     }
 }

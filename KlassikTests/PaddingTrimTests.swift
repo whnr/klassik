@@ -59,7 +59,7 @@ struct PaddingTrimTests {
                     files: { track in onDevice(track.id) ? (track.id == "a" ? first : second) : nil },
                     joins: { joins($0.id, $1.id) }))
         }
-        var failure: String?
+        var failure: PlaybackFailure?
         engine.onEvent = { if case .failed(let reason) = $0 { failure = reason } }
         let tracks = [PlaybackTrack(id: "a", suffix: suffix), PlaybackTrack(id: "b", suffix: suffix)]
         engine.load(tracks, from: 0, offset: 0) { .file($0.id == "a" ? first : second) }
@@ -162,7 +162,7 @@ struct PaddingTrimTests {
                     return urls[track.id]
                 },
                 joins: { joins && $0.id == "b" && $1.id == "c" }))
-        var failure: String?
+        var failure: PlaybackFailure?
         engine.onEvent = { if case .failed(let reason) = $0 { failure = reason } }
         engine.load(tracks("a", "b", "c"), from: 0, offset: 0) { .file(urls[$0.id] ?? files[0]) }
         for _ in 0..<200 where !engine.hasScheduled(movement: 1) && failure == nil {

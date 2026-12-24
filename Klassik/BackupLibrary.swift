@@ -31,7 +31,7 @@ extension Backup.Recording {
                 musicBrainz: Backup.musicBrainz(song.musicBrainzId), notes: [])
         }
         let durations = recording.songs.compactMap(\.duration)
-        let hasWork = Self.isText(work.composer) && Self.isText(work.title)
+        let hasWork = Backup.isText(work.composer) && Backup.isText(work.title)
         self.init(
             key: recording.id,
             work: hasWork
@@ -41,17 +41,13 @@ extension Backup.Recording {
                 : nil,
             album: recording.album.isEmpty ? nil : recording.album,
             year: recording.year.flatMap { (1...9999).contains($0) ? $0 : nil },
-            performers: recording.performerNames.filter(Self.isText),
+            performers: recording.performerNames.filter(Backup.isText),
             duration: durations.count == recording.songs.count ? Double(durations.reduce(0, +)) : nil,
             movements: movements)
     }
 
     static func workMusicBrainz(of recording: WorkIndex.Recording) -> String? {
         recording.songs.lazy.compactMap { $0.works?.first?.musicBrainzId }.first { !$0.isEmpty }
-    }
-
-    private static func isText(_ text: String) -> Bool {
-        (try? Backup.text(text, at: "")) != nil
     }
 }
 

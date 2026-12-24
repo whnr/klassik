@@ -113,6 +113,15 @@ final class PlaybackSession {
             refreshQuality()
         }
     }
+
+    /// How the pages, the timeline and the lock screen write movement numbers.
+    var movementNumbering: MovementNumbering {
+        didSet {
+            defaults.set(movementNumbering.rawValue, forKey: Self.movementNumberingKey)
+            updateNowPlaying()
+        }
+    }
+
     /// The quality line of the playing movement, or nil when the setting is off or nothing plays (sz-u8f4).
     private(set) var qualityLine: String?
 
@@ -232,6 +241,7 @@ final class PlaybackSession {
     private let gainStage: (any GainStage)?
     nonisolated static let levelingKey = "player.volumeLeveling"
     nonisolated static let showsAudioQualityKey = "player.showsAudioQuality"
+    nonisolated static let movementNumberingKey = "player.movementNumbers"
     nonisolated static let closesMP3GapsKey = "player.closesMP3Gaps"
     private static let log = Logger(subsystem: "de.whnr.klassik", category: "playback")
 
@@ -249,6 +259,7 @@ final class PlaybackSession {
         scrobblesEnabled = defaults.object(forKey: Self.scrobblesKey) as? Bool ?? true
         leveling = defaults.string(forKey: Self.levelingKey).flatMap(VolumeLeveling.init) ?? .work
         showsAudioQuality = defaults.bool(forKey: Self.showsAudioQualityKey)
+        movementNumbering = Self.storedNumbering(defaults)
         closesMP3Gaps = defaults.bool(forKey: Self.closesMP3GapsKey)
         engine.useGainStage(Self.wantsGainStage(leveling, gainStage))
         engine.onEvent = { [weak self] event in self?.engineEvent(event) }
@@ -275,10 +286,16 @@ final class PlaybackSession {
         let leveling = defaults.string(forKey: Self.levelingKey).flatMap(VolumeLeveling.init) ?? .work
         let quality = defaults.bool(forKey: Self.showsAudioQualityKey)
         let gaps = defaults.bool(forKey: Self.closesMP3GapsKey)
+        let numbering = Self.storedNumbering(defaults)
         if scrobbles != scrobblesEnabled { scrobblesEnabled = scrobbles }
         if leveling != self.leveling { self.leveling = leveling }
         if quality != showsAudioQuality { showsAudioQuality = quality }
         if gaps != closesMP3Gaps { closesMP3Gaps = gaps }
+        if numbering != movementNumbering { movementNumbering = numbering }
+    }
+
+    private static func storedNumbering(_ defaults: UserDefaults) -> MovementNumbering {
+        defaults.string(forKey: movementNumberingKey).flatMap(MovementNumbering.init) ?? .automatic
     }
 
     // MARK: Server history
@@ -524,7 +541,7 @@ final class PlaybackSession {
             rebuild()
         case .resume:
             if engine.isRunning {
-                do { try engine.resume() } catch { playbackFailed(error.localizedDescription) }
+                do { try engine.resume() } catch { playbackFailed(PlaybackFailure(error)) }
             } else {
                 rebuild()
             }
@@ -558,8 +575,8 @@ final class PlaybackSession {
             // drops the engine, so that Resume builds the graph for that movement.
             if playback.shouldPlay { rebuild() } else { discardEngine() }
         case .configurationChanged: handle(.configurationChanged)
-        case .problem(let text): error = text
-        case .failed(let text): playbackFailed(text)
+        case .problem(let failure): error = failure.text
+        case .failed(let failure): playbackFailed(failure)
         case .serverFailed(let failure): playbackFailed(nil, trouble: ServerTrouble(engine: failure))
         }
     }
@@ -612,7 +629,7 @@ final class PlaybackSession {
             if let item { history?.begin(item: item, movement: 0, position: 0) }
             // A final completion can arrive after Pause. Keep the same node and its scheduled successor.
             if resuming {
-                do { try engine.resume() } catch { playbackFailed(error.localizedDescription) }
+                do { try engine.resume() } catch { playbackFailed(PlaybackFailure(error)) }
             }
             updateNowPlaying()
             persistQueue()
@@ -770,19 +787,20 @@ final class PlaybackSession {
     }
 
     /// A server failure pauses quietly: the Library shows its cause in the one server status (ADR 0060).
-    private func playbackFailed(_ text: String?, trouble: ServerTrouble? = nil) {
+    private func playbackFailed(_ failure: PlaybackFailure?, trouble: ServerTrouble? = nil) {
         if let trouble { connection.reportPlayback(trouble) }
         savePosition()
         if offline.isOffline, let item, let checkpoint, !store.isOffline(item.recording.songs[checkpoint.movement]) {
             start(item, from: checkpoint.movement, offset: checkpoint.elapsed, preserveListen: true)
             return
         }
+        let text = failure?.text
         // An error text can carry a server URL or a file path, so it stays private.
         Self.log.error(
             "Paused by a failure: \(Self.failureCause(trouble), privacy: .public) \(text ?? "", privacy: .private)")
         _ = playback.handle(.pause)
         discardEngine()
-        error = text.map(Localization.shared.translated)
+        error = text
         updateNowPlaying()
         persistQueue()
     }
@@ -1018,11 +1036,19 @@ final class PlaybackSession {
         MPRemoteCommandCenter.shared().nextTrackCommand.isEnabled = hasNext
     }
 
+    /// The texts of one track of the playing item. The lock screen and the timeline read the same line here.
+    func nowPlayingText(of movement: Int) -> NowPlayingText? {
+        guard let work, let recording, recording.songs.indices.contains(movement) else { return nil }
+        let labels = MovementNumbers.labels(of: recording.songs, numbering: movementNumbering)
+        return NowPlayingText(song: recording.songs[movement], label: labels[movement], work: work)
+    }
+
     /// Fills the lock screen and Control Center.
     private func updateNowPlaying() {
-        guard let work, let recording, let movement, segments.indices.contains(movement) else { return }
+        guard let recording, let movement, segments.indices.contains(movement),
+            let text = nowPlayingText(of: movement)
+        else { return }
         let song = recording.songs[movement]
-        let text = NowPlayingText(song: song, work: work)
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: text.title,
             MPMediaItemPropertyArtist: text.artist,

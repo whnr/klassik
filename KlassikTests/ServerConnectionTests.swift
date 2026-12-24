@@ -138,7 +138,7 @@ struct ServerConnectionTests {
         let store = DeviceStore(server: url, username: "joe", folder: root.appending(path: "listeners"))
         let order = RecordingOrder(library: library, store: store, server: server)
         await server.configure(Starred(), failure: URLError(.cancelled))
-        await order.toggle(album: "a")
+        await order.toggle(.album("a"))
         #expect(order.serverTrouble == nil)
         await server.configure(Starred(), failure: SubsonicError.notSubsonic)
         await order.synchronize()

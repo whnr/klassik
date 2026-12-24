@@ -315,7 +315,7 @@ public final class GaplessEngine: PlaybackEngine {
                 try start(node)
             } catch {
                 guard generation == self.generation, !Task.isCancelled else { return }
-                onEvent?(.failed(error.localizedDescription))
+                onEvent?(.failed(PlaybackFailure(error)))
             }
         }
     }
@@ -496,7 +496,7 @@ public final class GaplessEngine: PlaybackEngine {
                 decoding = true
                 requested = position
                 let song = songs[position]
-                if let reason = song.unsupportedFormat { throw UnsupportedFormat(reason: reason) }
+                if let refused = song.unsupportedFormat { throw PlaybackFailure.unsupportedFormat(refused) }
                 let seconds = position == index ? offset : 0
                 report()
                 let track: PlaybackSource
@@ -542,7 +542,7 @@ public final class GaplessEngine: PlaybackEngine {
             if let failure = failureMapper.serverFailure(for: error) {
                 onEvent?(.serverFailed(failure))
             } else {
-                onEvent?(.failed(error.localizedDescription))
+                onEvent?(.failed(PlaybackFailure(error)))
             }
         }
     }
@@ -762,7 +762,7 @@ public final class GaplessEngine: PlaybackEngine {
                 // timeout.
                 let status: AVAudioEngineManualRenderingStatus
                 do { status = try engine.renderOffline(frames, to: buffer) } catch {
-                    self.onEvent?(.failed(error.localizedDescription))
+                    self.onEvent?(.failed(PlaybackFailure(error)))
                     return
                 }
                 let moved = engine.manualRenderingSampleTime - before
@@ -778,7 +778,7 @@ public final class GaplessEngine: PlaybackEngine {
                     try? await Task.sleep(for: .milliseconds(1))
                     continue
                 case .fail(let message):
-                    self.onEvent?(.failed(message))
+                    self.onEvent?(.failed(.other(message)))
                     return
                 }
                 await Task.yield()
@@ -1168,7 +1168,7 @@ public final class GaplessEngine: PlaybackEngine {
                 try self.start(node)
                 self.report()
             } catch {
-                self.onEvent?(.failed(error.localizedDescription))
+                self.onEvent?(.failed(PlaybackFailure(error)))
             }
         }
     }
@@ -1222,7 +1222,7 @@ public final class GaplessEngine: PlaybackEngine {
                 try start(node)
                 report()
             } catch {
-                onEvent?(.failed(error.localizedDescription))
+                onEvent?(.failed(PlaybackFailure(error)))
             }
         }
     }

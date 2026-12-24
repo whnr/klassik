@@ -41,6 +41,17 @@ struct SubsonicClientTests {
         #expect(!url.absoluteString.contains("sesame"))
     }
 
+    @Test func aStarNamesTheKindOfItsTarget() {
+        #expect(
+            SubsonicClient.starQuery(.songs(["1", "2"]))
+                == [URLQueryItem(name: "id", value: "1"), URLQueryItem(name: "id", value: "2")])
+        #expect(SubsonicClient.starQuery(.album("a")) == [URLQueryItem(name: "albumId", value: "a")])
+        #expect(
+            SubsonicClient.starQuery(.artist(.init(id: "p", name: "Person")))
+                == [URLQueryItem(name: "artistId", value: "p")])
+        #expect(SubsonicClient.starQuery(.work("w")).isEmpty)
+    }
+
     @Test func decodesNavidromePing() throws {
         let json =
             #"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome","serverVersion":"0.64.2 (10114574)","openSubsonic":true}}"#

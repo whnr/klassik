@@ -44,6 +44,12 @@ final class AppModel {
     private(set) var onThisIPhone = OnThisIPhone.nothing
     /// The timeline and the mini player show while an item is in playback; the page insets follow them.
     var showsTimeline: Bool { playback.item != nil }
+    /// The state of everything that a picture of this place can show, with `page` on top of its stack.
+    func placeContent(of place: Place, page: Page?) -> PlacePictures.Content {
+        PlacePictures.Content(
+            of: place, page: page, indexVersion: library.indexVersion, starredSongs: library.starredSongs,
+            listener: listener.file.data)
+    }
     /// The work of the audible track, also inside an album of several composers.
     var playingWork: WorkIndex.Work? { library.index.work(playing: playback.item, song: playback.coverSong) }
     let enrichment: Enrichment
@@ -53,6 +59,8 @@ final class AppModel {
     let people: PersonFactsStore
     let sweep: PersonSweep
     let swipes = SwipeSettings()
+    /// The pictures of the places can show listening data, so they go with it.
+    @ObservationIgnored var listeningDataDeleted: (@MainActor () -> Void)?
     /// The Library rows share the device file too.
     private(set) var libraryRows: LibraryRows
     let chronology = ChronologyPlace()
@@ -153,7 +161,15 @@ final class AppModel {
         connection.onAnswer = { [weak self] in self?.resumeDownloads() }
         connection.onChoice = { [weak self] in self?.offlineChoiceChanged() }
         connection.onPath = { [weak self] in self?.networkPathChanged() }
-        connection.follow()
+        #if DEBUG
+            if PersonLaunchStub.hasNoNetwork {
+                connection.networkChanged(to: ServerConnection.Network(satisfied: false))
+            } else {
+                connection.follow()
+            }
+        #else
+            connection.follow()
+        #endif
         // No build reads the URL cache folder of the pictures, so its space goes back to the device.
         Task.detached(priority: .utility) {
             try? FileManager.default.removeItem(at: .cachesDirectory.appending(path: "Portraits"))
@@ -495,6 +511,7 @@ final class AppModel {
     /// stay, and a read shows them.
     func deleteListeningData() throws {
         try listener.delete()
+        listeningDataDeleted?()
         openListenerFile()
         Task { await recordingOrder.refresh() }
     }
@@ -518,10 +535,11 @@ final class AppModel {
         return report
     }
 
-    /// The full backup of this server and user: listener data and settings.
+    /// The full backup of this server and user: listener data, settings and decisions about matches.
     func backupFile() -> Backup {
         Backup.device(
-            listener.file.data, settings: BackupSettings.read(defaults), listener: credentials,
+            listener.file.data, settings: BackupSettings.read(defaults),
+            decisions: Backup.Decisions(people: people, enrichment: enrichment), listener: credentials,
             describe: library.index.backupRecording, exported: .now, app: SettingsView.version)
     }
 
@@ -532,7 +550,8 @@ final class AppModel {
         return file
     }
 
-    /// Restores a full backup: the device file first, then the settings, which every module then reads again.
+    /// Restores a full backup: the device file first, then the settings, which every module then reads again, then
+    /// the decisions about matches, whose facts load in the background.
     func restore(_ file: Backup) throws -> Backup.Report {
         var changed = listener.file.data
         let report = try file.restore(into: &changed, recordings: library.index.backupCandidates)
@@ -540,6 +559,12 @@ final class AppModel {
         if let settings = file.settings {
             BackupSettings.replace(in: defaults, with: settings)
             reloadSettings()
+        }
+        if let decisions = file.decisions {
+            decisions.restore(into: people, enrichment: enrichment)
+            if connection.allowsRequests {
+                Task { await Self.enrich(library.index, enrichment: enrichment, sweep: sweep) }
+            }
         }
         openListenerFile()
         Task { await recordingOrder.refresh() }

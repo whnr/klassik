@@ -20,15 +20,20 @@ final class LibrarySyncTests: XCTestCase {
         await library.sync(with: client)
 
         XCTAssertNil(library.syncError)
-        XCTAssertEqual(library.songs.count, 33)
-        XCTAssertEqual(library.albumCount, 11)
-        XCTAssertEqual(library.classical.count, 26, "Jazz, FLAC and decoder probes remain outside the classical filter")
-        XCTAssertEqual(library.classicalAlbumCount, 7)
+        XCTAssertEqual(library.songs.count, 48)
+        XCTAssertEqual(library.albumCount, 12)
+        XCTAssertEqual(library.classical.count, 41, "Jazz, FLAC and decoder probes remain outside the classical filter")
+        XCTAssertEqual(library.classicalAlbumCount, 8)
         XCTAssertEqual(library.otherTrackCount, 7)
         let finale = try XCTUnwrap(
             library.songs.first { $0.movements?.first?.number == 3 && $0.album == "Mendelssohn: Violin Concerto" })
         XCTAssertEqual(finale.works?.first?.name, "Violin Concerto in E minor, Op. 64")
         XCTAssertEqual(finale.movements?.first?.count, 3)
+        // Navidrome sends what the movement numbers need: twelve movements count in Arabic, and names with their own
+        // numbers get none.
+        let magnificat = try XCTUnwrap(library.index.albums.first { $0.title == "Bach: Magnificat" })
+        let arabic: [String?] = (1...12).map { $0.localized() }
+        XCTAssertEqual(magnificat.labels(numbering: .automatic).map(\.number), arabic + [nil, nil, nil])
 
         let composers = library.index.composers.map(\.name)
         XCTAssertEqual(
@@ -60,7 +65,7 @@ final class LibrarySyncTests: XCTestCase {
         // A recording is a favourite only if Navidrome stars all its tracks.
         let reference = try XCTUnwrap(fifth.recordings.last)
         let ids = reference.songs.map(\.id)
-        try await client.star(ids)
+        try await client.setStar(.songs(ids), isSet: true)
         await library.sync(with: client)
         let starred = try XCTUnwrap(library.index.composers.first { $0.name == "Ludwig van Beethoven" }?.works.first)
         XCTAssertEqual(RecordingOrder(library: library).reference(of: starred)?.album, reference.album)
@@ -68,22 +73,23 @@ final class LibrarySyncTests: XCTestCase {
         XCTAssertEqual(starred.recordings.filter { library.isFavourite($0) }.count, 1)
         let stars = try await client.getStarred()
         XCTAssertTrue(Set(stars.song?.map(\.id) ?? []).isSuperset(of: ids))
-        try await client.unstar(ids)
+        try await client.setStar(.songs(ids), isSet: false)
 
         let composer = try XCTUnwrap(
             reference.songs.flatMap { $0.contributors ?? [] }.first { $0.role == "composer" }?.artist)
-        try await client.starArtist(composer.id)
-        try await client.starAlbum(try XCTUnwrap(reference.songs.first?.albumId))
+        let album = FavouriteTarget.album(try XCTUnwrap(reference.songs.first?.albumId))
+        try await client.setStar(.artist(composer), isSet: true)
+        try await client.setStar(album, isSet: true)
         let personAndAlbumStars = try await client.getStarred()
         XCTAssertTrue(personAndAlbumStars.artist?.contains { $0.id == composer.id } == true)
         XCTAssertTrue(personAndAlbumStars.album?.contains { $0.id == reference.songs.first?.albumId } == true)
         XCTAssertFalse(personAndAlbumStars.song?.contains { ids.contains($0.id) } == true)
-        try await client.unstarArtist(composer.id)
-        try await client.unstarAlbum(try XCTUnwrap(reference.songs.first?.albumId))
+        try await client.setStar(.artist(composer), isSet: false)
+        try await client.setStar(album, isSet: false)
 
         let reloaded = Library(cacheURL: cache, defaults: defaults)
         await reloaded.load(for: client.credentials)
-        XCTAssertEqual(reloaded.songs.count, 33)
+        XCTAssertEqual(reloaded.songs.count, 48)
 
         // Nothing changed on the server, so the next start keeps the cache and does not fetch again.
         let cachedAt = try XCTUnwrap(reloaded.syncedAt)

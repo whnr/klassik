@@ -22,6 +22,9 @@ _Avoid_: Movement title, track title
 The position of a movement in its work, a separate tag beside the movement name. It is never part of the name.
 _Avoid_: Track number
 
+**Numbered work**:
+A work where at least half of the movement names begin with their own number, such as "Nr. 1, Chor" or "III. Allegro". Klassik adds no movement number to it.
+
 **Recording**:
 One performance of a work, as the tracks of that work on one album.
 _Avoid_: Performance, version

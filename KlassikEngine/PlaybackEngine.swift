@@ -15,9 +15,9 @@ public enum PlaybackEngineEvent: Sendable {
     /// The audio hardware changed and the engine stopped.
     case configurationChanged
     /// Playback goes on, but something is wrong.
-    case problem(String)
+    case problem(PlaybackFailure)
     /// Playback cannot go on.
-    case failed(String)
+    case failed(PlaybackFailure)
     /// Playback cannot go on because the server or the network failed. It shows as the one quiet status.
     case serverFailed(PlaybackServerFailure)
 }
@@ -95,12 +95,6 @@ extension PlaybackEngine {
     public var signalPath: PlaybackSignalPath? { nil }
     public func useGainStage(_ on: Bool) {}
     public func usePaddingTrim(_ hooks: PaddingTrimHooks?) {}
-}
-
-/// An engine failure for a format that iOS cannot decode.
-struct UnsupportedFormat: LocalizedError {
-    let reason: String
-    var errorDescription: String? { reason }
 }
 
 /// What the engine knows of the path from the file to the output: its own graph and the formats that iOS reports.

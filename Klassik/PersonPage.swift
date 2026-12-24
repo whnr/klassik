@@ -33,17 +33,22 @@ private struct PersonMatchSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let person: Person
-    @State private var matches: [PersonMatch] = []
+    @State private var matches = PersonMatches()
 
     private var selected: String? { model.people.qid(of: person) }
 
     var body: some View {
         SheetFrame(
-            title: "Choose Person", count: L("\(matches.count) results"),
+            title: "Choose Person", count: L("\(matches.offered.count) results"),
             done: { dismiss() }, identifier: "person-match"
         ) {
+            if matches.needsInternet(on: model.connection.network) {
+                OfflineLine(hint: L("Looking up more people needs the internet."))
+                    .padding(.horizontal, Layout.offlineSheetInset)
+                    .padding(.top, Layout.offlineSheetTop)
+            }
             EditCard {
-                ForEach(matches) { match in
+                ForEach(matches.offered) { match in
                     choice(match, title: match.name, description: match.description)
                     LineSeparator()
                 }
@@ -60,20 +65,17 @@ private struct PersonMatchSheet: View {
             .padding(.top, Layout.editSectionTop)
         }
         .sheetFrame()
-        .task {
-            let current = model.people.facts(of: person).map {
-                PersonMatch(qid: $0.qid, name: $0.name, description: $0.description)
+        // A search that got no answer runs again when the network returns.
+        .task(id: model.connection.network.satisfied) {
+            guard matches.found == nil else { return }
+            if matches.current == nil {
+                matches.current = model.people.facts(of: person).map {
+                    PersonMatch(qid: $0.qid, name: $0.name, description: $0.description)
+                }
             }
-            matches = current.map { [$0] } ?? []
-            let found = await model.people.personMatches(named: person.tag)
+            let found = await model.people.personMatches(named: person.tag, on: model.connection.network)
             guard !Task.isCancelled else { return }
-            if let current {
-                matches =
-                    [found.first { $0.qid == current.qid } ?? current]
-                    + found.filter { $0.qid != current.qid }
-            } else {
-                matches = found
-            }
+            matches.found = found
         }
     }
 

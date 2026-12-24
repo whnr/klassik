@@ -240,6 +240,12 @@ Trade-offs:
 7. For the iPad version: file in iCloud Drive (C) or CloudKit (D)? This can wait until that version starts.
 8. File name and type: `.klassik` with its own type, or a plain `.json` that any app opens?
 9. Do you want the optional LLM prompt text for editing settings in this version, shipped with the format?
+10. Does [ADR 0013](../adr/0013-favourites-are-stars-and-order-recordings.md) need a change for export and sync of notes? It says that a listening note "stays on the device". It also expects an export of listener data. Export exists in the app: the listener saves a file and chooses the place. Sync does not exist yet: it would copy notes to the listener's iCloud without a tap for each note.
+    - **A. No change, and no sync of notes.** Notes leave the phone only in an exported file or in the iPhone's own backup. The listener who loses the phone and has neither loses the notes. Notes do not appear on an iPad by themselves.
+    - **B. Export needs no change. Sync gets a new, short ADR when it is built.** Export works as it does today. Later, notes also reach the listener's iCloud and other devices, and survive a lost phone. The new ADR replaces only the words "stays on the device", and it also records the answer to decision 7.
+    - **C. A new ADR now, for export and sync together.** The listener gets the same as in B. The rule is clear earlier, but it comes before the choice between iCloud Drive and CloudKit. That choice may need another ADR.
+
+    Recommendation: B. An export is a copy that the listener makes, and the note itself stays on the device. Sync changes where notes live, so sync must not ship while ADR 0013 says the opposite.
 
 ## Sources
 

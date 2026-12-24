@@ -138,14 +138,14 @@ extension Backup {
 extension Backup.Report {
     /// The result of an import, one plain sentence for each kind of note.
     var lines: String {
-        var lines = [L("%lld notes added.", count: added)]
-        if updated > 0 { lines.append(L("%lld notes updated.", count: updated)) }
-        if skipped > 0 { lines.append(L("%lld notes were already here.", count: skipped)) }
+        var lines = [L("\(added) notes added.")]
+        if updated > 0 { lines.append(L("\(updated) notes updated.")) }
+        if skipped > 0 { lines.append(L("\(skipped) notes were already here.")) }
         if unplaced > 0 {
-            lines.append(L("%lld notes wait until their track is on this server.", count: unplaced))
+            lines.append(L("\(unplaced) notes wait until their track is on this server."))
         }
         if dropped > 0 {
-            lines.append(L("%lld notes were left out: their movement is not on the recording.", count: dropped))
+            lines.append(L("\(dropped) notes were left out: their movement is not on the recording."))
         }
         return lines.joined(separator: "\n")
     }
@@ -180,7 +180,7 @@ struct BackupRows: View {
             Button("Restore Backup", role: .destructive) { restore(file) }
         } message: { file in
             Text(
-                "The backup from \(file.exported.localized(date: .long, time: .shortened)) adds its listening notes, favourite works and recent searches, and replaces the Library rows and the settings."
+                "The backup from \(file.exported.localized(date: .long, time: .shortened)) adds its listening notes, favourite works and recent searches, and replaces the Library rows, the settings and your choices for matching people and works."
             )
         }
         .dataFileTransfer($transfer, failure: L("Backup Not Restored")) { data in

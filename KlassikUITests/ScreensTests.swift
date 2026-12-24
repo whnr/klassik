@@ -2486,7 +2486,7 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertFalse(app.buttons["play-recording"].isEnabled)
         XCTAssertTrue(app.staticTexts["offline-why"].exists)
         let movement = app.staticTexts.matching(
-            NSPredicate(format: "label BEGINSWITH 'Andante con moto' AND label ENDSWITH 'Not on this iPhone'")
+            NSPredicate(format: "label BEGINSWITH 'II. Andante con moto' AND label ENDSWITH 'Not on this iPhone'")
         ).firstMatch
         XCTAssertTrue(reveal(movement, in: app).exists, "The movement does not say why it is dim")
         let playMovement = app.buttons.matching(identifier: "play-movement").firstMatch
@@ -2562,6 +2562,35 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(app.buttons["person-match-none"].isSelected)
         app.buttons["person-match-done"].tap()
         XCTAssertTrue(app.staticTexts["Wikidata has no facts for this composer. Klassik shows your tags."].exists)
+    }
+
+    /// Without a network, Choose Person holds the current match only and says what the search needs.
+    @MainActor
+    func testChoosePersonWithoutNetwork() throws {
+        let app = try launchAndConnect()
+        composer(app, "Ludwig van Beethoven").tap()
+        XCTAssertTrue(app.buttons["page-menu"].waitUntilExists(timeout: 10))
+        app.buttons["page-menu"].tap()
+        app.buttons["Choose Another Person"].tap()
+        XCTAssertTrue(app.buttons["person-match-Q12368917"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.buttons["person-match-Q255"].isSelected)
+        let hint = app.staticTexts["Looking up more people needs the internet."]
+        XCTAssertFalse(hint.exists)
+
+        app.terminate()
+        app.launchArguments = ["-noNetwork"]
+        app.launch()
+        reveal(app.buttons["library-composers"], in: app).tap()
+        XCTAssertTrue(composer(app, "Ludwig van Beethoven").waitUntilExists(timeout: 10))
+        composer(app, "Ludwig van Beethoven").tap()
+        XCTAssertTrue(app.buttons["page-menu"].waitUntilExists(timeout: 10))
+        app.buttons["page-menu"].tap()
+        app.buttons["Choose Another Person"].tap()
+        XCTAssertTrue(hint.waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.buttons["person-match-Q255"].isSelected)
+        XCTAssertFalse(app.buttons["person-match-Q12368917"].exists)
+        XCTAssertTrue(app.buttons["person-match-none"].exists)
+        snap(app, "03p-composer-person-no-network")
     }
 
     /// A performer can replace a wrong match and clear it without closing the chooser.
@@ -3744,7 +3773,7 @@ final class PlaybackScreens: ScreensTestCase {
         // waits until that return is over, or it lands on the row that moves in under it.
         guard awaitQuietSpellReturn(app, bar: position) else { return }
         XCTAssertFalse(app.buttons["note-text"].exists, "A closed row shows its note")
-        let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Allegro molto appassionato'"))
+        let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'I. Allegro molto appassionato'"))
             .firstMatch
         tapVisible(first, in: app)
         let note = app.buttons["note-time"].firstMatch
@@ -4235,17 +4264,77 @@ final class PlaybackScreens: ScreensTestCase {
         guard awaitQuietSpellReturn(app, bar: position) else { return }
         tapVisible(next, in: app)
         XCTAssertTrue(
-            app.staticTexts["Now playing, Andante"].waitUntilExists(timeout: 5),
+            app.staticTexts["Now playing, II. Andante"].waitUntilExists(timeout: 5),
             "Next did not reach the second movement")
         guard awaitQuietSpellReturn(app, bar: position) else { return }
         tapVisible(next, in: app)
         XCTAssertTrue(
-            app.staticTexts["Now playing, Allegretto non troppo – Allegro molto vivace"].waitUntilExists(timeout: 5),
+            app.staticTexts["Now playing, III. Allegretto non troppo – Allegro molto vivace"].waitUntilExists(
+                timeout: 5),
             "Next did not reach the last movement")
         XCTAssertTrue(eventually(timeout: 10) { !next.isEnabled }, "Next stays on at the last movement")
         pause(app)
         XCTAssertFalse(next.isEnabled, "Next turned on again after the pause")
         snap(app, "05d-next-ends")
+    }
+
+    /// The movement numbers of a short work are Roman and stand in a column before the names, on the recording page
+    /// and in the player. The playback bar keeps the full width of the row.
+    @MainActor
+    func testMovementNumbersOfAShortWork() throws {
+        for dark in [false, true] {
+            let app = try launchAndConnect(arguments: dark ? ["-darkRoom"] : [])
+            openRecording(app)
+            let last = reveal(app.staticTexts["III. Allegretto non troppo – Allegro molto vivace"], in: app)
+            XCTAssertTrue(last.exists, "The last movement has no Roman number")
+            XCTAssertTrue(app.staticTexts["II. Andante"].exists, "The second movement has no Roman number")
+            snap(app, dark ? "05u-numbers-recording-short-dark" : "05u-numbers-recording-short-light")
+            for _ in 0..<4 where !app.buttons["play-recording"].isHittable { app.swipeDown() }
+            playPaused(app)
+            openPlayer(app)
+            let bar = reveal(app.sliders["position"], in: app)
+            let playing = app.staticTexts["Now playing, I. Allegro molto appassionato"]
+            XCTAssertTrue(playing.exists, "The playing row does not speak its number")
+            XCTAssertLessThan(bar.frame.minX, playing.frame.minX + 1, "The number column moves the playback bar")
+            snap(app, dark ? "05v-numbers-player-short-dark" : "05v-numbers-player-short-light")
+            app.terminate()
+        }
+    }
+
+    /// Above ten movements the numbers are Arabic. On the album page each work decides for itself: names that bring
+    /// their own numbers get none.
+    @MainActor
+    func testMovementNumbersOfALongWork() throws {
+        for dark in [false, true] {
+            let app = try launchAndConnect(arguments: dark ? ["-darkRoom"] : [])
+            openClassicalAlbums(app)
+            let album = app.buttons.matching(identifier: "album")
+                .matching(NSPredicate(format: "label CONTAINS 'Bach: Magnificat'")).firstMatch
+            reveal(album, in: app).tap()
+            XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
+            // The album has two works, and a query for the first one changes its answer when the page scrolls.
+            let work = reveal(
+                app.buttons.matching(identifier: "album-work")
+                    .matching(NSPredicate(format: "label CONTAINS 'Magnificat'")).firstMatch, in: app)
+            XCTAssertTrue(work.isHittable, "The album page has no work heading")
+            let own = reveal(app.staticTexts["Nr. 1, Jauchzet, frohlocket"], in: app)
+            XCTAssertTrue(own.exists, "A name with its own number got a second one")
+            let last = app.staticTexts["12. Gloria Patri"]
+            XCTAssertTrue(last.exists, "The last movement has no Arabic number")
+            snap(app, dark ? "05w-numbers-album-dark" : "05w-numbers-album-light")
+
+            for _ in 0..<6 where !work.isHittable { app.swipeDown() }
+            work.tap()
+            XCTAssertTrue(app.buttons["favourite-recording"].waitUntilExists(timeout: 10))
+            XCTAssertTrue(reveal(app.staticTexts["12. Gloria Patri"], in: app).exists)
+            snap(app, dark ? "05x-numbers-recording-long-dark" : "05x-numbers-recording-long-light")
+            for _ in 0..<6 where !app.buttons["play-recording"].isHittable { app.swipeDown() }
+            playPaused(app)
+            openPlayer(app)
+            XCTAssertTrue(reveal(app.staticTexts["6. Et misericordia"], in: app).exists)
+            snap(app, dark ? "05y-numbers-player-long-dark" : "05y-numbers-player-long-light")
+            app.terminate()
+        }
     }
 
     /// The ⋯ menu of the work, recording and album pages and the long-press menu of a recording row keep the order of
@@ -4642,7 +4731,7 @@ final class PlaybackScreens: ScreensTestCase {
         let target = rows.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
         source.press(forDuration: 0.6, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
         // The menu closes when the finger lifts after a drag, so the lift cannot be observed here.
-        // The press that opens the menu is checked above.
+        // A drag that never starts is not detected: the order stays then too.
         XCTAssertTrue(rows.firstMatch.label.contains("Carl Fixture"), "A drag changed the order")
         snap(app, "05d-drag-keeps-order")
         app.buttons["play-work"].tap()
@@ -4910,7 +4999,7 @@ final class SettingsScreens: ScreensTestCase {
         // Flo's groups: Playback, Library, Colour, Advanced settings, About. Each row follows the one before it.
         let order = [
             "timeline-side", "replaygain", "audio-quality-setting", "scrobbles", "close-mp3-gaps", "classical-rules",
-            "partial-works", "swipe-actions",
+            "movement-numbers", "partial-works", "swipe-actions",
             "local-storage", "export-backup", "restore-backup", "delete-listening-data", "accent",
             "player-tint-strength",
             "data-enrichment", "server-connection", "diagnostics", "licences", "source-code",
@@ -5497,11 +5586,14 @@ class ScreensTestCase: XCTestCase {
         openPlace(app, "Search")
         let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.001, dy: 0.4))
         let short = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.4))
+        // Search focuses its field on arrival.
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilExists(timeout: 10), "Search shows no keyboard")
         let shortBack = backSlideNumber(app)
         origin.press(forDuration: 0.05, thenDragTo: short, withVelocity: .slow, thenHoldForDuration: 1)
         XCTAssertTrue(eventually(timeout: 5) { tab(app, "Search").isSelected })
         let cancelled = backSlide(app, after: shortBack)
         XCTAssertTrue(cancelled.hasPrefix("cancel"), "The short drag did not return: \(cancelled)")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "The cancelled drag closed the keyboard")
         expectBackArrow(app, to: "Mendelssohn")
         let swipe = backSlideNumber(app)
         swipeBack(app, to: "Felix Mendelssohn")
@@ -6719,12 +6811,11 @@ final class LanguageScreens: ScreensTestCase {
         return ["\(own)@ \(own)", own, source]
     }
 
-    /// The label without a spoken prefix: the text that the screen draws.
+    /// The label without a spoken prefix: the text that the screen draws. A movement number is spoken with the name
+    /// but drawn in a column of its own.
     static func drawn(_ label: String) -> String {
-        for prefix in spokenPrefixes where !prefix.isEmpty && label.hasPrefix(prefix) {
-            return String(label.dropFirst(prefix.count))
-        }
-        return label
+        let prefix = spokenPrefixes.first { !$0.isEmpty && label.hasPrefix($0) } ?? ""
+        return String(label.dropFirst(prefix.count)).replacing(#/^(?:[IVXL]+|[0-9]+)\. /#, with: "")
     }
 
     /// True when the text ends in an ellipsis, or needs more lines than its frame shows. The label of a cut text
@@ -6910,14 +7001,15 @@ final class LanguageScreens: ScreensTestCase {
     }
 
     /// The walk language at twice its length on the same screens. Nothing may leave the screen sideways.
+    /// iOS draws a plural text as raw format markers in this mode, so testScreensInTheAppLanguage checks the counts.
     @MainActor
     func testDoubledLanguageStaysInside() throws {
         let walk = try catalog()
         let app = try launchAndConnect(openComposers: false, arguments: Self.doubled)
-        let quantity = walk.text("%lld works", form: "one").replacingOccurrences(of: "%lld", with: "1")
-        XCTAssertTrue(
-            app.staticTexts["\(quantity) \(quantity)"].firstMatch.waitUntilExists(timeout: 5),
-            "The doubled work count is unresolved")
+        let composers = walk.text("Composers")
+        XCTAssertEqual(app.buttons["library-composers"].label, "\(composers) \(composers)", "The texts are not doubled")
+        let card = app.buttons.matching(identifier: "library-card").firstMatch
+        XCTAssertTrue(card.waitUntilExists(timeout: 5), "The Library shows no card")
         expectInside(app, "Library, doubled")
         snap(app, "22a-library-doubled")
         app.buttons["library-settings"].tap()
@@ -6982,6 +7074,7 @@ final class LanguageScreens: ScreensTestCase {
         // The spoken words of the playing title are not on the screen: the title fits its frame.
         if let prefix = Self.spokenPrefixes.first {
             XCTAssertEqual(Self.drawn("\(prefix)Allegro molto appassionato"), "Allegro molto appassionato")
+            XCTAssertEqual(Self.drawn("\(prefix)I. Allegro molto appassionato"), "Allegro molto appassionato")
             XCTAssertFalse(
                 Self.isCut(
                     label: Self.drawn("\(prefix)Allegro molto appassionato"),

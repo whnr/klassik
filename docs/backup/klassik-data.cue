@@ -46,6 +46,9 @@ import "time"
 	}
 	// The settings that the listener changed.
 	settings?: #Settings
+	// The matches of people and works that the listener decided by hand. An import replaces a decision about the
+	// same name or work, and keeps the others.
+	decisions?: #Decisions
 
 	if scope == "device" {
 		listener: #Listener
@@ -57,6 +60,7 @@ import "time"
 		recentSearches?: _|_
 		library?:        _|_
 		settings?:       _|_
+		decisions?:      _|_
 	}
 	...
 }
@@ -144,6 +148,30 @@ import "time"
 	...
 }
 
+#Decisions: {
+	composers?: [...#PersonDecision]
+	performers?: [...#PersonDecision]
+	works?: [...#WorkDecision]
+	...
+}
+
+// "none": the listener said that no offered match is right.
+#PersonDecision: {
+	// The name as tagged.
+	name: #Text
+	// The Wikidata item.
+	wikidata: =~"^Q[1-9][0-9]*$" | "none"
+	...
+}
+
+#WorkDecision: {
+	// The work key, as in `favouriteWorks`.
+	key: #Text
+	// The MusicBrainz work ID.
+	musicBrainz: #UUID | "none"
+	...
+}
+
 // Only these keys travel. Klassik ignores any other key.
 #Settings: {
 	accentFamily?: string
@@ -166,6 +194,7 @@ import "time"
 		volumeLeveling?:    string
 		showsAudioQuality?: bool
 		closesMP3Gaps?:     bool
+		movementNumbers?:   string
 		...
 	}
 	textFallback?: string
@@ -194,6 +223,7 @@ import "time"
 	"player.volumeLeveling"?:    string
 	"player.showsAudioQuality"?: bool
 	"player.closesMP3Gaps"?:     bool
+	"player.movementNumbers"?:   string
 	"settings.textFallback"?:    string
 	"library.filter.rules"?: {...}
 	...

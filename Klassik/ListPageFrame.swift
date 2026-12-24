@@ -187,8 +187,7 @@ private struct FavouriteLine: ViewModifier {
         case .recording(let workID, let recordingID):
             guard let work = index.work(workID), let recording = work.recordings.first(where: { $0.id == recordingID })
             else { return nil }
-            return .item(
-                ItemMenu(item: QueueItem(work: work, recording: recording), downloads: true, favourite: true))
+            return .item(.recording(recording, of: work, order: order))
         default:
             return nil
         }
@@ -198,8 +197,7 @@ private struct FavouriteLine: ViewModifier {
         let index = model.library.index
         switch line.destination {
         case .album(let id):
-            content.itemActions(
-                index.albums.first { $0.id == id }?.item, downloads: true, favouriteAlbum: true)
+            content.itemActions(index.albums.first { $0.id == id }.map(ItemMenu.album))
         case .work(let id):
             content.itemActions(ItemMenu.work(index.work(id), order: model.recordingOrder), contextMenu: false)
         default:

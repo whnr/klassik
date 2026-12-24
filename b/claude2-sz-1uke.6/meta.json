@@ -1,7 +1,7 @@
 {
-  "sha": "ec1c7f2219558da36b16cd3c38dd42b99fdd280d",
+  "sha": "721a7ac96b8739ef1857ac47a22bc6ac9bb2988b",
   "branch": "claude2-sz-1uke.6",
   "path": "claude2-sz-1uke.6",
-  "subject": "[sz-1uke.6] Unwrap test targets before the tap",
-  "ts": 1798049608
+  "subject": "Merge main into claude2-sz-1uke.6",
+  "ts": 1798075476
 }

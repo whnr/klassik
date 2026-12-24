@@ -17,6 +17,7 @@ enum DownloadFailure {
 
     static func text(for error: any Error) -> String {
         if case SubsonicError.http(let code) = error { return "HTTP \(code)" }
+        if case SubsonicError.notSubsonic = error { return "bad response" }
         let ns = error as NSError
         guard ns.domain == NSURLErrorDomain else { return "\(ns.domain) \(ns.code)" }
         return "\(ns.code) \(names[ns.code] ?? "network error")"

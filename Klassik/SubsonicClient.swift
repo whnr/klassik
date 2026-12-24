@@ -1,4 +1,5 @@
 import Foundation
+import KlassikEngine
 
 #if canImport(CryptoKit)
     import CryptoKit
@@ -48,6 +49,15 @@ enum SubsonicError: LocalizedError, Equatable {
         case .http(let status): L("The server answered with HTTP \(status).")
         case .notSubsonic: L("The server did not answer like a Subsonic server.")
         }
+    }
+
+    /// Why the answer to a track download holds no audio. Nil when its body is the track.
+    static func refusal(of response: URLResponse?) -> SubsonicError? {
+        guard let response else { return nil }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            return .http(status: http.statusCode)
+        }
+        return response.isWebPage ? .notSubsonic : nil
     }
 }
 

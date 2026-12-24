@@ -37,6 +37,12 @@ RUNNER_RECOVERED = re.compile(
     r"^##\[notice\]Runner error in (\S+), retried: the simulator or runner failed, not a test\. Not a failed test\.$",
     re.M,
 )
+# scripts/screens.sh prints this notice when the test runner did not launch. No test ran, so no retry record names one.
+LAUNCH_RECOVERED = re.compile(
+    r"^##\[notice\]Runner launch failure in (\S+), retried: "
+    r"no test ran before it, and the retry passed every requested test\.$",
+    re.M,
+)
 UIKIT_GRAVITY_HIERARCHY = re.compile(
     r"-\[[^]\n]+\] : Adding '_UIGravityWellEffectAnchorView' as a subview of "
     r"UIHostingController\.view is not supported and may result in a broken view hierarchy\. "
@@ -55,14 +61,12 @@ def runner_retry_notices(log):
     text = "\n".join(clean(line).replace("::notice::", "##[notice]") for line in log.splitlines())
     attempts = retry_details(text, required=False)
     # A retry announcement precedes classification. Only confirmed runner errors earn this exception.
-    if not attempts or any(r["kind"] != "runner_error" or r["outcome"] != "recovered" for r in attempts):
+    if any(r["kind"] != "runner_error" or r["outcome"] != "recovered" for r in attempts):
         return set()
     if "**Manual rerun:" in text:
         return set()
-    return {
-        f"Simulator or runner failure in {bundle}. Running these tests once more:"
-        for bundle in RUNNER_RECOVERED.findall(text)
-    }
+    recovered = LAUNCH_RECOVERED.findall(text) + (RUNNER_RECOVERED.findall(text) if attempts else [])
+    return {f"Simulator or runner failure in {bundle}. Running these tests once more:" for bundle in recovered}
 
 
 def ignored_warning(file, message, retry_notices):

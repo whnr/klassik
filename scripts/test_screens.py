@@ -12,6 +12,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
+import ci_summary  # noqa: E402
 import screen_baseline  # noqa: E402
 import screen_report  # noqa: E402
 
@@ -101,6 +102,28 @@ def attachments(directory, stack, test="PlayTests/testPlay()"):
     ]
     (folder / "manifest.json").write_text(json.dumps(manifest))
     return folder
+
+
+LAUNCH_FAILURE = (
+    "Failed to install or launch the test runner. (Underlying Error: Simulator device failed to launch "
+    "de.whnr.KlassikUITests.xctrunner. The request was denied by service delegate (SBMainWorkspace) for reason: "
+    'NotFound ("Application "de.whnr.KlassikUITests.xctrunner" is unknown to FrontBoard").)'
+)
+
+
+def launch_failure_tree(message=LAUNCH_FAILURE):
+    """The bundle of run 51482144632: no test ran, and Xcode records the runner itself as one failed case."""
+    name = "KlassikUITests-Runner encountered an error"
+    case = {
+        "nodeType": "Test Case",
+        "name": name,
+        "nodeIdentifier": name,
+        "result": "Failed",
+        "children": [{"nodeType": "Failure Message", "name": message}],
+    }
+    suite = {"nodeType": "Test Suite", "name": "System Failures", "children": [case]}
+    bundle = {"nodeType": "UI test bundle", "name": "KlassikUITests", "children": [suite]}
+    return {"testNodes": [{"nodeType": "Test Plan", "name": "Klassik", "children": [bundle]}]}
 
 
 def run(run_id, branch="main"):
@@ -223,6 +246,7 @@ class RetryReportTests(unittest.TestCase):
             '[ "$1" != build-for-testing ] || { echo "SwiftDriver Klassik"; exit 0; }\n'
             'while [ $# -gt 0 ]; do [ "$1" != -resultBundlePath ] || mkdir -p "$2"; shift; done\n'
             'n=$(grep -c "^test-without-building" "$TEST_COMMANDS")\n'
+            'if [ "$n" = 1 ] && [ "$LAUNCH_FAILS" = 1 ]; then echo "Testing failed:"; exit 65; fi\n'
             'if [ "$n" = 1 ] || [ "$ALWAYS_FAIL" = 1 ]; then state=failed; code=65; else state=passed; code=0; fi\n'
             "echo \"Test Case '-[Tests testPlay]' $state (1.0 seconds).\"\n"
             'exit "$code"\n'
@@ -241,6 +265,7 @@ class RetryReportTests(unittest.TestCase):
             "ENUMERATION": str(temporary / "enumeration.json"),
             "ENUMERATE_FAILS": "0" if expected is not None else "1",
             "ALWAYS_FAIL": "1" if always_fail else "0",
+            "LAUNCH_FAILS": "0",
             "GITHUB_STEP_SUMMARY": str(temporary / "summary"),
             **(extra_env or {}),
         }
@@ -354,6 +379,49 @@ class RetryReportTests(unittest.TestCase):
         self.assertIn("**Runner error, retried**", report)
         self.assertIn("`KlassikTests/PlayTests/testPlay`: the simulator audio service", report)
         self.assertIn("::notice::Runner error in unit", run.stdout)
+
+    def run_walk(self, tests, **options):
+        """Runs the walk phase of scripts/screens.sh for one class. The log of the first run names no test, as after a
+        launch failure. Returns (result, warnings of the CI summary)."""
+        env = {"KLASSIK_UI": "play", "KLASSIK_UI_TESTS": "PlayTests", "GITHUB_RUN_ATTEMPT": "1"}
+        env |= {"UI_TESTS_REQUIRED": "true", "LAUNCH_FAILS": "1"}
+        run, _, _ = self.run_screens(tests, phase="ui", extra_env=env, **options)
+        return run, [warning["message"] for warning in ci_summary.warnings(run.stdout)]
+
+    def test_recovered_launch_failure_passes_the_warning_gate(self):
+        run, warnings = self.run_walk(launch_failure_tree())
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("::warning::Simulator or runner failure in screens.", run.stdout)
+        self.assertIn("::notice::Runner launch failure in screens, retried", run.stdout)
+        self.assertEqual(warnings, [])
+
+    def test_launch_failure_that_is_not_recovered_gets_no_notice(self):
+        for options in ({"always_fail": True}, {"expected": ("PlayTests/testPlay", "PlayTests/testOther")}):
+            with self.subTest(options=options):
+                run, warnings = self.run_walk(launch_failure_tree(), **options)
+                self.assertNotEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertNotIn("::notice::Runner launch failure", run.stdout)
+                self.assertTrue(warnings)
+
+    def test_other_recovered_runner_failures_get_no_launch_notice(self):
+        exited = "Early unexpected exit, operation never finished bootstrapping"
+        for tests in (launch_failure_tree(exited), case_tree("Failed", [LAUNCH_FAILURE]), {"testNodes": []}):
+            with self.subTest(tests=tests):
+                run, warnings = self.run_walk(tests)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertNotIn("::notice::Runner launch failure", run.stdout)
+                self.assertTrue(warnings)
+
+    def test_launch_failure_needs_a_run_without_any_test(self):
+        expected = ["PlayTests/testPlay"]
+        self.assertTrue(screen_report.launch_failure(expected, launch_failure_tree()))
+        ran = launch_failure_tree()
+        ran["testNodes"] += case_tree("Passed", [])["testNodes"]
+        self.assertFalse(screen_report.launch_failure(expected, ran))
+        # A host app that does not launch can be a fault of the app.
+        app = "Simulator device failed to launch de.whnr.klassik."
+        self.assertFalse(screen_report.launch_failure(expected, launch_failure_tree(app)))
+        self.assertFalse(screen_report.launch_failure(expected, {"testNodes": []}))
 
     def test_runner_crash_that_fails_again_fails_the_run(self):
         tests = case_tree("Failed", ["Test runner crashed: lost connection to the test host"])

@@ -89,6 +89,8 @@ private struct SystemPlaces: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> PlacesController {
         let controller = PlacesController()
+        controller.model = model
+        model.listeningDataDeleted = { [weak controller] in controller?.removePictures() }
         controller.delegate = context.coordinator
         controller.tabBar.accessibilityIdentifier = "tab-row"
         controller.tabs = Place.allCases.map { place in
@@ -153,6 +155,7 @@ private struct SystemPlaces: UIViewControllerRepresentable {
 }
 
 private final class PlacesController: UITabBarController, UIGestureRecognizerDelegate {
+    var model: AppModel?
     var navigator: AppNavigator?
     var backTransition: PlaceBackTransition?
     private var edgePan: UIScreenEdgePanGestureRecognizer?
@@ -265,27 +268,35 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
         return nil
     }
 
-    private var look: PlacePictures.Look {
+    private func look(of model: AppModel) -> PlacePictures.Look {
         PlacePictures.Look(
             style: traitCollection.userInterfaceStyle, contrast: traitCollection.accessibilityContrast,
-            textSize: traitCollection.preferredContentSizeCategory, side: side, accent: AccentChoice.shared.family)
+            textSize: traitCollection.preferredContentSizeCategory, side: side, accent: AccentChoice.shared.family,
+            showsTimeline: model.showsTimeline, boldText: traitCollection.legibilityWeight == .bold)
     }
 
     /// Keeps a picture of the place that shows, for a later Back swipe to it. Call it before the tab changes.
     func takePicture() {
-        guard Place.allCases.indices.contains(selectedIndex), let page = selectedViewController?.viewIfLoaded else {
-            return
-        }
-        pictures.take(of: page, place: Place.allCases[selectedIndex], look: look)
+        guard let model, Place.allCases.indices.contains(selectedIndex),
+            let page = selectedViewController?.viewIfLoaded
+        else { return }
+        pictures.take(
+            of: page, place: Place.allCases[selectedIndex], look: look(of: model), content: model.placeContent)
+    }
+
+    func removePictures() {
+        pictures.removeAll()
     }
 
     /// Covers the page with the picture of another place, below the player and the tab bar.
     private func showPicture(of place: Place) -> UIView {
         let picture: UIView
-        if let taken = pictures.picture(of: place, look: look) {
+        if let model,
+            let taken = pictures.picture(of: place, look: look(of: model), content: model.placeContent)
+        {
             picture = taken
         } else {
-            // An empty page is better than a picture in the wrong appearance.
+            // An empty page is better than a picture with the wrong look or old content.
             picture = UIView(frame: view.bounds)
             picture.backgroundColor = Palette.backgroundPage.uiColor
         }

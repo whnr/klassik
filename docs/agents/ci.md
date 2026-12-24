@@ -11,8 +11,8 @@ Repeated output counts once. Separate source locations count separately.
 The report combines logs with warning annotations, so a shortened build report loses no warnings.
 It also names the `screens` artifact and lists failed or recovered walk attempts, with their required flag.
 Known runner errors retain their classification. They do not fail the warning gate.
-A UI test runner that did not launch leaves no named test. When the retry passes every requested test, `scripts/screens.sh` prints the notice "Runner launch failure in <group>, retried".
-The gate ignores the retry warning of that group only with this notice. A manual rerun or a flaky test in the same log still fails the gate.
+A UI test runner that did not launch leaves no named test. When the retry passes every requested test, `scripts/screens.sh` prints the notice "Runner launch failure in <bundle>, retried".
+The gate ignores the retry warning of that bundle only with this notice. A manual rerun or a flaky test in the same log still fails the gate.
 The report records manual run attempts separately.
 A GitHub annotation with no source file whose text starts `Failed to restore:` or `Failed to save:` comes from actions/cache. The gate ignores it. A compiler line or a log line with that text still counts.
 The report lists at most 50 warnings per list. Each count stays whole.

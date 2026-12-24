@@ -12,19 +12,10 @@ final class PCMReader: @unchecked Sendable {
         case end
     }
 
-    enum Failure: LocalizedError, Equatable {
+    enum Failure: Error, Equatable {
         case format
         case allocation
         case prematureEnd(expected: Int64, actual: Int64)
-
-        var errorDescription: String? {
-            switch self {
-            case .format: "The audio format cannot be played."
-            case .allocation: "This iPhone cannot allocate an audio buffer."
-            case .prematureEnd(let expected, let actual):
-                "Audio reading ended after \(actual) of \(expected) frames."
-            }
-        }
     }
 
     let format: AVAudioFormat

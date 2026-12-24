@@ -185,15 +185,15 @@ struct ListPage {
     /// The items that the page shows. A Favourites group counts its works and recordings too.
     var count = 0
     /// The sheet names what the page lists, as list.js resultsCount does.
-    var noun: String {
+    var noun: WorkIndex.Recording.Noun {
         switch kind {
-        case .performers: "performer"
-        case .albums: "Album"
-        case .recordings: "Recording"
-        case .favourites: "result"
-        case .roles: "Role"
-        case .genres: "Genre"
-        default: "composer"
+        case .performers: .performer
+        case .albums: .albumTitle
+        case .recordings: .recordingTitle
+        case .favourites: .result
+        case .roles: .roleTitle
+        case .genres: .genreTitle
+        default: .composer
         }
     }
     var resultsCount: String { WorkIndex.Recording.count(count, noun) }

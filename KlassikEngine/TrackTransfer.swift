@@ -725,23 +725,6 @@ public final class TrackTransfer: NSObject, @unchecked Sendable {
     private static var now: Double { ProcessInfo.processInfo.systemUptime }
 }
 
-extension TrackTransfer.Failure: LocalizedError {
-    /// Storage failures are the listener's to fix, so they name Local Storage (ADR 0060).
-    public var errorDescription: String? {
-        switch self {
-        case .storage: "The device could not store this track. Free some space and play again."
-        case .exceedsStorage: "This track is larger than the Music limit. Raise the limit in Local Storage."
-        // Playback meets this only when a rolling window cannot serve a decoder that needs the whole file.
-        case .requiresCompleteFile:
-            "This track must load whole, and it is larger than the Music limit. Raise the limit in Local Storage."
-        case .timedOut, .truncated: "The server stopped sending this track."
-        case .http(let status): "The server answered with HTTP \(status)."
-        case .cancelled: "Loading this track stopped."
-        case .invalidRead: "This iPhone could not read the track."
-        }
-    }
-}
-
 extension TrackTransfer {
     public func urlSession(
         _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse

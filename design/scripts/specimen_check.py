@@ -71,6 +71,8 @@ PAGES = (
     "library.html?rows=all&size=AX5",
     "library.html?edit=1",
     "library.html?edit=row",
+    "library.html?edit=links",
+    "library.html?edit=links&size=AX5",
     "library.html?edit=empty",
     "library.html?sync=pull",
     "library.html?sync=tracks",
@@ -1059,6 +1061,57 @@ def check_row_page_form(context, base, failures):
     page.wait_for_selector(".conditions")
     if (got := page.evaluate(shown_form)) != "rich":
         failures.append(f"row page form: a link tile must open Performers as rich, not {got}")
+    page.evaluate("() => Library.keep(null)")
+    page.close()
+
+
+def check_link_list(context, base, failures):
+    """The settings of a link list check, uncheck and reorder its links. The tiles follow at once."""
+    page = context.new_page()
+
+    def expect(what, tiles, checked, order):
+        shown = page.evaluate("""() => ({
+            tiles: [...document.querySelectorAll('.lib-links a > :last-child')].map(e => e.textContent),
+            checked: [...document.querySelectorAll('.le-sheet [aria-checked=true]')].map(e => e.textContent),
+            order: [...document.querySelectorAll('.le-sheet [role=checkbox]')].map(e => e.textContent),
+        })""")
+        if shown != (wanted := {"tiles": tiles, "checked": checked, "order": order}):
+            failures.append(f"link list {what}: {shown}, not {wanted}")
+
+    def tap(name):
+        page.locator(".le-sheet [role=checkbox]", has_text=name).tap()
+
+    # At the largest text size every name ends before its handle.
+    page.goto(f"{base}library.html?edit=links&size=AX5", wait_until="load")
+    page.wait_for_selector(".le-sheet [role=checkbox]")
+    wide = page.evaluate("""() => [...document.querySelectorAll('.le-sheet [role=checkbox]')]
+        .filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent)""")
+    if wide:
+        failures.append(f"link list AX5: names run under the handle: {wide}")
+    page.goto(f"{base}library.html?edit=links", wait_until="load")
+    page.wait_for_selector(".le-sheet [role=checkbox]")
+    default = ["Performers", "Albums", "Genres", "Roles"]
+    every = [*default, "Composers", "Favourites"]
+    expect("start", default, default, every)
+    tap("Albums")
+    tap("Favourites")
+    chosen = ["Performers", "Genres", "Roles", "Favourites"]
+    expect("check and uncheck", chosen, chosen, every)
+    # The sheet slides in, so the handle has its place only when the slide ends.
+    page.evaluate("() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {})))")
+    line = page.locator(".le-sheet .le-line", has_text="Roles")
+    box, height = line.locator(".le-handle").bounding_box(), line.bounding_box()["height"]
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y - 3 * height, steps=30)
+    page.mouse.up()
+    moved = ["Roles", "Performers", "Genres", "Favourites"]
+    expect("reorder", moved, moved, ["Roles", "Performers", "Albums", "Genres", "Composers", "Favourites"])
+    for name in moved:
+        tap(name)
+    if page.locator(".lib-links").count() or "Nothing to show yet" not in page.locator(".le-sheet").inner_text():
+        failures.append("link list: without a checked link the row must hide and the sheet must say so")
     page.evaluate("() => Library.keep(null)")
     page.close()
 
@@ -2060,6 +2113,8 @@ def main(argv):
             check_library_sync(context, base, failures)
             print("row page form", flush=True)
             check_row_page_form(context, base, failures)
+            print("link list", flush=True)
+            check_link_list(context, base, failures)
         if "chronology.html" in names:
             print("chronology", flush=True)
             check_chronology(context, base, failures)

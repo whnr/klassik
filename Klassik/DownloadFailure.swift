@@ -1,4 +1,5 @@
 import Foundation
+import KlassikEngine
 import os
 
 /// The one-line text of a failed download. The menu row has room for one short line, so the text gives the code
@@ -18,6 +19,9 @@ enum DownloadFailure {
     static func text(for error: any Error) -> String {
         if case SubsonicError.http(let code) = error { return "HTTP \(code)" }
         if case SubsonicError.notSubsonic = error { return "bad response" }
+        // A download can share the transfer of the engine, so an engine failure can end it.
+        if case TrackTransfer.Failure.http(let code) = error { return "HTTP \(code)" }
+        if let failure = error as? TrackTransfer.Failure { return failure.text }
         let ns = error as NSError
         guard ns.domain == NSURLErrorDomain else { return "\(ns.domain) \(ns.code)" }
         return "\(ns.code) \(names[ns.code] ?? "network error")"

@@ -254,7 +254,8 @@ window.LibraryEdit = (() => {
       });
     }
 
-    // The links of a link list: check to show, drag the handle to reorder.
+    // The links of a link list: check to show, drag the handle to reorder. An unchecked link keeps its place.
+    // The app uses a system List in edit mode with onMove, as for the rows. A tap on a line checks or unchecks it.
     function linksBody(row) {
       const list = el("div", { class: "list" });
       const sync = () => {
@@ -376,8 +377,8 @@ window.LibraryEdit = (() => {
       },
     });
     show();
-    if (start === "row") {
-      const first = rows.find((r) => r.kind === "composers") || rows[0];
+    if (start) {
+      const first = rows.find((r) => r.kind === start) || rows[0];
       if (first) select(first.id);
     }
     return { select, close: handle.close };

@@ -377,15 +377,15 @@ final class PersonFactsStore {
         save()
     }
 
-    /// Opening the sheet keeps the page's match while the search runs.
-    func personMatches(named tag: String) async -> [PersonMatch] {
+    /// The live name search. Nil: no answer, so the sheet keeps the page's match only.
+    func personMatches(named tag: String) async -> [PersonMatch]? {
         do {
             let found = try await service.people(named: tag)
             lastError = nil
             return found
         } catch {
             lastError = error.localizedDescription
-            return []
+            return nil
         }
     }
 

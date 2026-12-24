@@ -6825,6 +6825,16 @@
         }
       }
     },
+    "Looking up more people needs the internet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Suche nach weiteren Personen braucht Internet."
+          }
+        }
+      }
+    },
     "This iPhone has no network.": {
       "localizations": {
         "de": {

@@ -44,11 +44,11 @@ final class AppModel {
     private(set) var onThisIPhone = OnThisIPhone.nothing
     /// The timeline and the mini player show while an item is in playback; the page insets follow them.
     var showsTimeline: Bool { playback.item != nil }
-    /// The state of everything that a picture of a place can show.
-    var placeContent: PlacePictures.Content {
+    /// The state of everything that a picture of this place can show, with `page` on top of its stack.
+    func placeContent(of place: Place, page: Page?) -> PlacePictures.Content {
         PlacePictures.Content(
-            indexVersion: library.indexVersion, starredSongs: library.starredSongs,
-            listenerRevision: listener.file.revision)
+            of: place, page: page, indexVersion: library.indexVersion, starredSongs: library.starredSongs,
+            listener: listener.file.data)
     }
     /// The work of the audible track, also inside an album of several composers.
     var playingWork: WorkIndex.Work? { library.index.work(playing: playback.item, song: playback.coverSong) }
@@ -161,7 +161,15 @@ final class AppModel {
         connection.onAnswer = { [weak self] in self?.resumeDownloads() }
         connection.onChoice = { [weak self] in self?.offlineChoiceChanged() }
         connection.onPath = { [weak self] in self?.networkPathChanged() }
-        connection.follow()
+        #if DEBUG
+            if PersonLaunchStub.hasNoNetwork {
+                connection.networkChanged(to: ServerConnection.Network(satisfied: false))
+            } else {
+                connection.follow()
+            }
+        #else
+            connection.follow()
+        #endif
         // No build reads the URL cache folder of the pictures, so its space goes back to the device.
         Task.detached(priority: .utility) {
             try? FileManager.default.removeItem(at: .cachesDirectory.appending(path: "Portraits"))

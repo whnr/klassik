@@ -17,12 +17,46 @@ struct PlacePictures {
         let boldText: Bool
     }
 
-    /// What the pages show. A picture must never show content that the listener changed or deleted.
+    /// What one page shows. A picture must never show content that the listener changed or deleted, but a change that
+    /// its page does not show must not refuse it.
     struct Content: Equatable {
-        let indexVersion: Int
-        /// A star change does not rebuild the index.
-        let starredSongs: Set<String>
-        let listenerRevision: UUID
+        private let indexVersion: Int
+        /// A star change does not rebuild the index. Empty on a page that draws no favourites.
+        private var starredSongs: Set<String> = []
+        /// The listener data that the page draws. Every other field keeps its default.
+        private var listener = DeviceStore.Data()
+
+        /// `page` is the top of the stack of `place`, or nil at its root.
+        init(
+            of place: Place, page: Page?, indexVersion: Int, starredSongs: Set<String>, listener data: DeviceStore.Data
+        ) {
+            self.indexVersion = indexVersion
+            var drawsFavourites = true
+            switch page {
+            case nil:
+                switch place {
+                case .library: listener.library = data.library
+                case .chronology: break
+                case .search: listener.recentSearches = data.recentSearches
+                }
+            case .recording, .album:
+                listener.notes = data.notes
+            case .composers, .performers, .favourites, .genres, .roles, .results, .composer, .work, .performer,
+                .albums, .recordings, .ruleAlbums, .worksToConfirm, .worksWithoutMatch:
+                break
+            case .settings, .diagnostics:
+                drawsFavourites = false
+                listener.pendingFavourites = data.pendingFavourites
+            case .rawTags, .sources, .dataEnrichment, .classicalRules, .localStorage, .serverConnection,
+                .swipeActions, .licences, .licence:
+                drawsFavourites = false
+            }
+            guard drawsFavourites else { return }
+            self.starredSongs = starredSongs
+            listener.favouriteWorks = data.favouriteWorks
+            listener.favouriteAlbums = data.favouriteAlbums
+            listener.favouriteArtists = data.favouriteArtists
+        }
     }
 
     private var pictures: [Place: (view: UIView, look: Look, content: Content)] = [:]

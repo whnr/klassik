@@ -147,7 +147,7 @@ Matt Pocock's skills (`mattpocock/skills`, pinned `abeeaf9`) are installed for a
 
 - Reviews: `code-review`. Review inline, with no sub-agents. One review, then one fix.
 - Review standards: `CODING_STANDARDS.md`.
-- ADRs: `domain-modeling`. Write the ADR short, as Proposed, until Flo accepts it.
+- ADRs: `domain-modeling`. Write the ADR short, as Accepted. Only Flo merges its PR, and his merge is the acceptance.
 - Code: `tdd`, `diagnosing-bugs`, `codebase-design`.
 - Plans and facts: `grilling`, `research`.
 - PR bodies: `pr`.

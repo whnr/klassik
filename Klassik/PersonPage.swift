@@ -1,14 +1,13 @@
 import SwiftUI
 
 extension View {
-    func personMatchMenu(tag: String, composer: Bool) -> some View {
-        modifier(PersonMatchMenu(tag: tag, composer: composer))
+    func personMatchMenu(_ person: Person) -> some View {
+        modifier(PersonMatchMenu(person: person))
     }
 }
 
 private struct PersonMatchMenu: ViewModifier {
-    let tag: String
-    let composer: Bool
+    let person: Person
     @State private var choosing = false
 
     func body(content: Content) -> some View {
@@ -25,7 +24,7 @@ private struct PersonMatchMenu: ViewModifier {
                 }
             }
             .sheet(isPresented: $choosing) {
-                PersonMatchSheet(tag: tag, composer: composer)
+                PersonMatchSheet(person: person)
             }
     }
 }
@@ -33,21 +32,23 @@ private struct PersonMatchMenu: ViewModifier {
 private struct PersonMatchSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let tag: String
-    let composer: Bool
-    @State private var matches: [PersonMatch] = []
+    let person: Person
+    @State private var matches = PersonMatches()
 
-    private var selected: String? {
-        composer ? model.people.qid(ofComposer: tag) : model.people.qid(ofPerformer: tag)
-    }
+    private var selected: String? { model.people.qid(of: person) }
 
     var body: some View {
         SheetFrame(
-            title: "Choose Person", count: L("\(matches.count) results"),
+            title: "Choose Person", count: L("\(matches.offered.count) results"),
             done: { dismiss() }, identifier: "person-match"
         ) {
+            if matches.needsInternet(on: model.connection.network) {
+                OfflineLine(hint: L("Looking up more people needs the internet."))
+                    .padding(.horizontal, Layout.offlineSheetInset)
+                    .padding(.top, Layout.offlineSheetTop)
+            }
             EditCard {
-                ForEach(matches) { match in
+                ForEach(matches.offered) { match in
                     choice(match, title: match.name, description: match.description)
                     LineSeparator()
                 }
@@ -55,7 +56,7 @@ private struct PersonMatchSheet: View {
             }
             Text(
                 L(
-                    "Wikidata results for “\(tag)”. Your choice stays for this tag. The background pass never changes it."
+                    "Wikidata results for “\(person.tag)”. Your choice stays for this tag. The background pass never changes it."
                 )
             )
             .typeStyle(.footnote)
@@ -64,26 +65,24 @@ private struct PersonMatchSheet: View {
             .padding(.top, Layout.editSectionTop)
         }
         .sheetFrame()
-        .task {
-            let facts = composer ? model.people.facts(ofComposer: tag) : model.people.facts(ofPerformer: tag)
-            let current = facts.map { PersonMatch(qid: $0.qid, name: $0.name, description: $0.description) }
-            matches = current.map { [$0] } ?? []
-            let found = await model.people.personMatches(named: tag)
-            guard !Task.isCancelled else { return }
-            if let current {
-                matches =
-                    [found.first { $0.qid == current.qid } ?? current]
-                    + found.filter { $0.qid != current.qid }
-            } else {
-                matches = found
+        // A search that got no answer runs again when the network returns.
+        .task(id: model.connection.network.satisfied) {
+            guard matches.found == nil else { return }
+            if matches.current == nil {
+                matches.current = model.people.facts(of: person).map {
+                    PersonMatch(qid: $0.qid, name: $0.name, description: $0.description)
+                }
             }
+            let found = await model.people.personMatches(named: person.tag, on: model.connection.network)
+            guard !Task.isCancelled else { return }
+            matches.found = found
         }
     }
 
     private func choice(_ match: PersonMatch?, title: String, description: String?) -> some View {
         let isSelected = selected == match?.qid
         return Button {
-            model.people.choosePerson(match, tag: tag, composer: composer)
+            model.people.choose(match, for: person)
         } label: {
             HStack(spacing: Layout.editLineGap) {
                 Image(systemName: "checkmark")
@@ -145,7 +144,7 @@ struct PersonPageList<Content: View>: View {
 /// text and prefixes the accessibility identifiers.
 struct PersonAbout<Tags: View>: View {
     let facts: PersonFacts?
-    let kind: String
+    let kind: Person.Kind
     @ViewBuilder let tags: Tags
 
     var body: some View {
@@ -155,7 +154,7 @@ struct PersonAbout<Tags: View>: View {
                     SectionHeading("Biography")
                     Text(bio)
                         .ink()
-                        .accessibilityIdentifier("\(kind)-bio")
+                        .accessibilityIdentifier("\(kind.rawValue)-bio")
                         .listRowSeparator(.hidden)
                 }
             }
@@ -170,18 +169,21 @@ struct PersonAbout<Tags: View>: View {
             }
         } else {
             Section {
-                Text(
-                    kind == "composer"
-                        ? L("Wikidata has no facts for this composer. Klassik shows your tags.")
-                        : L("Wikidata has no facts for this performer. Klassik shows your tags.")
-                )
-                .foregroundStyle(Palette.textSecondary)
-                .listRowSeparator(.hidden)
+                Text(noFacts)
+                    .foregroundStyle(Palette.textSecondary)
+                    .listRowSeparator(.hidden)
             }
         }
         Section {
             SectionHeading("Your tags")
             tags
+        }
+    }
+
+    private var noFacts: String {
+        switch kind {
+        case .composer: L("Wikidata has no facts for this composer. Klassik shows your tags.")
+        case .performer: L("Wikidata has no facts for this performer. Klassik shows your tags.")
         }
     }
 }

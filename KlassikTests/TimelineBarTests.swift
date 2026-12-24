@@ -95,12 +95,36 @@ struct TimelineBarTests {
         #expect(TimelineTouch.undecided.moved(dx: 3, dy: 5) == .undecided)
     }
 
-    @Test func aVerticalMoveScrubs() {
-        #expect(TimelineTouch.undecided.moved(dx: 4, dy: -12) == .scrub)
+    @Test func aVerticalBrushOf20PointsPlaysTheMovementUnderTheFinger() {
+        let touch = TimelineTouch.undecided.moved(dx: 0, dy: 20)
+        #expect(touch == .undecided)
+        #expect(touch.end(at: bar.place(at: 74), dx: 0) == .play(movement: 2))
+    }
+
+    @Test func aVerticalMoveOf25PointsScrubs() {
+        #expect(TimelineTouch.undecided.moved(dx: 4, dy: -25) == .scrub)
+    }
+
+    @Test func aSlantedVerticalDragStillScrubs() {
+        let brush = TimelineTouch.undecided.moved(dx: 9, dy: 20)
+        #expect(brush == .undecided)
+        #expect(brush.moved(dx: 12, dy: 30) == .scrub)
+    }
+
+    @Test func aSlantedBrushThatLiftsBeforeTheScrubStartDoesNothing() {
+        let brush = TimelineTouch.undecided.moved(dx: 15, dy: 20)
+        #expect(brush == .undecided)
+        #expect(brush.end(at: bar.place(at: 74), dx: 15) == .nothing)
     }
 
     @Test func aSidewaysMoveDoesNotScrub() {
         #expect(TimelineTouch.undecided.moved(dx: 14, dy: 9) == .sideways)
+    }
+
+    @Test func aSidewaysSwipeDoesNothing() {
+        let swipe = TimelineTouch.undecided.moved(dx: 40, dy: 3)
+        #expect(swipe == .sideways)
+        #expect(swipe.end(at: bar.place(at: 74), dx: 40) == .nothing)
     }
 
     @Test func aScrubStaysAScrubWhenTheFingerDriftsSideways() {
@@ -113,21 +137,21 @@ struct TimelineBarTests {
 
     @Test func aTapPlaysTheMovementUnderTheFingerFromItsStart() {
         let place = bar.place(at: 74)
-        #expect(TimelineTouch.undecided.end(at: place) == .play(movement: 2))
+        #expect(TimelineTouch.undecided.end(at: place, dx: 0) == .play(movement: 2))
     }
 
     @Test func aScrubMovesToThePlaceUnderTheFinger() {
         let place = bar.place(at: 32)
-        #expect(TimelineTouch.scrub.end(at: place) == .seek(.init(movement: 1, seconds: 5)))
+        #expect(TimelineTouch.scrub.end(at: place, dx: 0) == .seek(.init(movement: 1, seconds: 5)))
     }
 
     @Test func aHorizontalBackGestureCannotSeekOrStartPlayback() {
-        #expect(TimelineTouch.sideways.end(at: bar.place(at: 10)) == .nothing)
+        #expect(TimelineTouch.sideways.end(at: bar.place(at: 10), dx: 20) == .nothing)
     }
 
     @Test func aTouchWithNothingPlayingDoesNothing() {
-        #expect(TimelineTouch.undecided.end(at: nil) == .nothing)
-        #expect(TimelineTouch.scrub.end(at: nil) == .nothing)
+        #expect(TimelineTouch.undecided.end(at: nil, dx: 0) == .nothing)
+        #expect(TimelineTouch.scrub.end(at: nil, dx: 0) == .nothing)
     }
 
     // MARK: Side

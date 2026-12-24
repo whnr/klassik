@@ -9,54 +9,59 @@ import Testing
 
 @MainActor
 struct OfflineConnectionTests {
-    private func client(_ access: ServerAccess, host: String) -> SubsonicClient {
+    private func client(_ connection: ServerConnection, host: String) -> SubsonicClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [OfflineProbeProtocol.self]
         return SubsonicClient(
             credentials: ServerCredentials(url: URL(string: "https://\(host)")!, username: "joe", password: "x"),
-            session: URLSession(configuration: configuration), access: access)
+            session: URLSession(configuration: configuration), connection: connection)
+    }
+
+    /// Its own settings, so that Stay Offline of one test never reaches another.
+    private func connection() throws -> ServerConnection {
+        ServerConnection(defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
     }
 
     @Test func stayOfflineBlocksExistingClientsUntilTheChoiceEnds() async throws {
-        let access = ServerAccess()
+        let connection = try self.connection()
         let host = "\(UUID().uuidString).test"
-        let client = client(access, host: host)
-        access.staysOffline = true
+        let client = client(connection, host: host)
+        connection.staysOffline = true
         await #expect(throws: URLError.self) { try await client.get("ping") }
         #expect(OfflineProbeProtocol.count(host) == 0)
-        access.staysOffline = false
+        connection.staysOffline = false
         _ = try await client.get("ping")
         #expect(OfflineProbeProtocol.count(host) == 1)
-        #expect(access.trouble == nil)
+        #expect(connection.trouble == nil)
     }
 
     @Test func aPullMakesOneAttemptAndKeepsTheOfflineChoice() async throws {
-        let access = ServerAccess()
-        access.staysOffline = true
+        let connection = try self.connection()
+        connection.staysOffline = true
         let host = "timeout-\(UUID().uuidString).test"
-        let client = client(access, host: host)
+        let client = client(connection, host: host)
         await #expect(throws: URLError.self) { try await client.probe() }
         #expect(OfflineProbeProtocol.count(host) == 1)
-        #expect(access.staysOffline)
-        #expect(access.trouble == .unreachable)
+        #expect(connection.staysOffline)
+        #expect(connection.trouble == .unreachable)
     }
 
     @Test func theLineGoesWhenTheServerAnswers() async throws {
-        let access = ServerAccess()
+        let connection = try self.connection()
         await #expect(throws: URLError.self) {
-            try await client(access, host: "timeout-\(UUID().uuidString).test").probe()
+            try await client(connection, host: "timeout-\(UUID().uuidString).test").probe()
         }
-        #expect(OfflineState(dataMode: .normal, trouble: access.trouble, staysOffline: false).isOffline)
-        try await client(access, host: "\(UUID().uuidString).test").probe()
-        #expect(OfflineState(dataMode: .normal, trouble: access.trouble, staysOffline: false) == .online)
+        #expect(connection.offline.isOffline)
+        try await client(connection, host: "\(UUID().uuidString).test").probe()
+        #expect(connection.offline == .online)
     }
 
-    @Test func aLoginPageIsNotAServerAnswer() async {
-        let access = ServerAccess()
+    @Test func aLoginPageIsNotAServerAnswer() async throws {
+        let connection = try self.connection()
         await #expect(throws: SubsonicError.notSubsonic) {
-            try await client(access, host: "login-\(UUID().uuidString).test").probe()
+            try await client(connection, host: "login-\(UUID().uuidString).test").probe()
         }
-        #expect(access.trouble == .unreachable)
+        #expect(connection.trouble == .unreachable)
     }
 
     @Test func aWaitingDownloadFinishesWhenTheServerAnswersAgain() async throws {

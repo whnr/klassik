@@ -157,7 +157,7 @@ struct TimelineBarView: View {
             }
             .onEnded { value in
                 let action = touch.moved(dx: value.translation.width, dy: value.translation.height)
-                    .end(at: bar.place(at: value.location.y))
+                    .end(at: bar.place(at: value.location.y), dx: value.translation.width)
                 touch = .undecided
                 perform(action)
                 scrubbed = nil
@@ -190,8 +190,7 @@ struct TimelineBarView: View {
     }
 
     private func title(of movement: Int) -> String {
-        guard let recording = model.playback.recording, recording.songs.indices.contains(movement) else { return "" }
-        return recording.title(of: recording.songs[movement])
+        model.playback.nowPlayingText(of: movement)?.title ?? ""
     }
 
     private var accessibilityValue: String {

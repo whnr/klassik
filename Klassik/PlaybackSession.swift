@@ -83,23 +83,9 @@ final class PlaybackSession {
     private var offlineStopped = false
     /// The engine took the current track. Offline, that track plays on even when its recording is not whole.
     private var currentStarted = false
-    /// AppModel supplies the same offline value that the library and search read.
-    @ObservationIgnored var offlineState: (@MainActor () -> OfflineState)?
-    private var offline: OfflineState {
-        offlineState?() ?? OfflineState(dataMode: dataMode, trouble: playbackTrouble, staysOffline: false)
-    }
-    /// What the app may prepare without a request. AppModel follows the network path and Low Power Mode.
-    var dataMode = DataMode.normal {
-        didSet {
-            store.networkAllowed = dataMode != .offline
-            // A failure without a network says nothing about the server after the network returns.
-            if oldValue == .offline, dataMode != .offline { playbackTrouble = nil }
-            if dataMode != oldValue {
-                if dataMode == .offline || oldValue == .offline { queueChanged() }
-                prepareAhead()
-            }
-        }
-    }
+    /// The library and search read the same connection.
+    let connection: ServerConnection
+    private var offline: OfflineState { connection.offline }
     private(set) var queueEnded = false
     private(set) var error: String?
     /// The kept cover of a song, or nil. AppModel reads it from the cover store, so the system players never
@@ -127,6 +113,15 @@ final class PlaybackSession {
             refreshQuality()
         }
     }
+
+    /// How the pages, the timeline and the lock screen write movement numbers.
+    var movementNumbering: MovementNumbering {
+        didSet {
+            defaults.set(movementNumbering.rawValue, forKey: Self.movementNumberingKey)
+            updateNowPlaying()
+        }
+    }
+
     /// The quality line of the playing movement, or nil when the setting is off or nothing plays (sz-u8f4).
     private(set) var qualityLine: String?
 
@@ -144,9 +139,6 @@ final class PlaybackSession {
     }
     /// Why listening data waits on the device. The Library shows it in the one server status.
     private(set) var listeningTrouble: ServerTrouble?
-    /// Why music stopped loading from the server. It joins the one server status and goes with the next sound
-    /// (ADR 0060).
-    private(set) var playbackTrouble: ServerTrouble?
 
     /// A different login must never receive the queue of this login.
     @ObservationIgnored var server: (any ServerPort)? {
@@ -171,7 +163,7 @@ final class PlaybackSession {
                 return created
             }
             listeningTrouble = nil
-            playbackTrouble = nil
+            connection.reportPlayback(nil)
             let currentHistory = history
             history?.onTrouble = { [weak self, weak currentHistory] trouble in
                 guard let self, self.history === currentHistory else { return }
@@ -249,14 +241,17 @@ final class PlaybackSession {
     private let gainStage: (any GainStage)?
     nonisolated static let levelingKey = "player.volumeLeveling"
     nonisolated static let showsAudioQualityKey = "player.showsAudioQuality"
+    nonisolated static let movementNumberingKey = "player.movementNumbers"
     nonisolated static let closesMP3GapsKey = "player.closesMP3Gaps"
     private static let log = Logger(subsystem: "de.whnr.klassik", category: "playback")
 
     init(
         engine: any PlaybackEngine, store: TrackStore, defaults: UserDefaults = .standard,
-        gainStage: (any GainStage)? = nil, nowPlaying: any NowPlayingCenter = MPNowPlayingInfoCenter.default()
+        connection: ServerConnection? = nil, gainStage: (any GainStage)? = nil,
+        nowPlaying: any NowPlayingCenter = MPNowPlayingInfoCenter.default()
     ) {
         self.engine = engine
+        self.connection = connection ?? ServerConnection(defaults: defaults)
         self.store = store
         self.defaults = defaults
         self.nowPlaying = nowPlaying
@@ -264,14 +259,25 @@ final class PlaybackSession {
         scrobblesEnabled = defaults.object(forKey: Self.scrobblesKey) as? Bool ?? true
         leveling = defaults.string(forKey: Self.levelingKey).flatMap(VolumeLeveling.init) ?? .work
         showsAudioQuality = defaults.bool(forKey: Self.showsAudioQualityKey)
+        movementNumbering = Self.storedNumbering(defaults)
         closesMP3Gaps = defaults.bool(forKey: Self.closesMP3GapsKey)
         engine.useGainStage(Self.wantsGainStage(leveling, gainStage))
         engine.onEvent = { [weak self] event in self?.engineEvent(event) }
+        store.networkAllowed = self.connection.dataMode != .offline
+        self.connection.onDataMode = { [weak self] old in self?.dataModeChanged(from: old) }
         store.willClearMusic = { [weak self] in self?.musicCleared() }
         applyPaddingTrim()
         observeAudioSession()
         registerRemoteCommands()
         updateNextCommand()
+    }
+
+    private func dataModeChanged(from old: DataMode) {
+        let mode = connection.dataMode
+        store.networkAllowed = mode != .offline
+        guard mode != old else { return }
+        if mode == .offline || old == .offline { queueChanged() }
+        prepareAhead()
     }
 
     /// Reads the playback settings again after a restore wrote them. A setting that stays the same keeps its state.
@@ -280,10 +286,16 @@ final class PlaybackSession {
         let leveling = defaults.string(forKey: Self.levelingKey).flatMap(VolumeLeveling.init) ?? .work
         let quality = defaults.bool(forKey: Self.showsAudioQualityKey)
         let gaps = defaults.bool(forKey: Self.closesMP3GapsKey)
+        let numbering = Self.storedNumbering(defaults)
         if scrobbles != scrobblesEnabled { scrobblesEnabled = scrobbles }
         if leveling != self.leveling { self.leveling = leveling }
         if quality != showsAudioQuality { showsAudioQuality = quality }
         if gaps != closesMP3Gaps { closesMP3Gaps = gaps }
+        if numbering != movementNumbering { movementNumbering = numbering }
+    }
+
+    private static func storedNumbering(_ defaults: UserDefaults) -> MovementNumbering {
+        defaults.string(forKey: movementNumberingKey).flatMap(MovementNumbering.init) ?? .automatic
     }
 
     // MARK: Server history
@@ -302,7 +314,7 @@ final class PlaybackSession {
             start(first, from: saved.movement, offset: saved.position, paused: true, save: false)
         } catch {
             if self.history === history, queueRevision == revision {
-                listeningTrouble = ServerTrouble([error])
+                listeningTrouble = ServerTrouble(error) ?? listeningTrouble
             }
         }
     }
@@ -310,11 +322,6 @@ final class PlaybackSession {
     func synchronizeListeningData() async {
         history?.retryScrobbles()
         await history?.flush()
-    }
-
-    /// A server answer ends the unreachable playback cause, even before another track starts.
-    func serverAnswered() {
-        if playbackTrouble == .unreachable { playbackTrouble = nil }
     }
 
     /// Saves before the app enters the background, where iOS can suspend a paused session.
@@ -781,7 +788,7 @@ final class PlaybackSession {
 
     /// A server failure pauses quietly: the Library shows its cause in the one server status (ADR 0060).
     private func playbackFailed(_ text: String?, trouble: ServerTrouble? = nil) {
-        if let trouble { playbackTrouble = trouble }
+        if let trouble { connection.reportPlayback(trouble) }
         savePosition()
         if offline.isOffline, let item, let checkpoint, !store.isOffline(item.recording.songs[checkpoint.movement]) {
             start(item, from: checkpoint.movement, offset: checkpoint.elapsed, preserveListen: true)
@@ -900,7 +907,7 @@ final class PlaybackSession {
 
     /// The engine waits for bytes, or sound started. The line follows after one second (ADR 0060).
     private func waited(_ wait: PlaybackWait?) {
-        if wait == nil { playbackTrouble = nil }
+        if wait == nil { connection.reportPlayback(nil) }
         if wait == nil, let requested = soundRequested {
             soundRequested = nil
             if let song = coverSong, store.transfers[song.id] != nil {
@@ -960,7 +967,7 @@ final class PlaybackSession {
             return
         }
         let current = item.recording.songs[movement]
-        let mode = offline.isOffline ? DataMode.offline : dataMode
+        let mode = connection.readAheadMode
         let preparing = playback.wantsPlayback && mode != .offline
         let next = preparing ? ReadAhead.plan(item, movement: movement, upNext: upNext, mode: .constrained) : []
         let plan =
@@ -1028,11 +1035,19 @@ final class PlaybackSession {
         MPRemoteCommandCenter.shared().nextTrackCommand.isEnabled = hasNext
     }
 
+    /// The texts of one track of the playing item. The lock screen and the timeline read the same line here.
+    func nowPlayingText(of movement: Int) -> NowPlayingText? {
+        guard let work, let recording, recording.songs.indices.contains(movement) else { return nil }
+        let labels = MovementNumbers.labels(of: recording.songs, numbering: movementNumbering)
+        return NowPlayingText(song: recording.songs[movement], label: labels[movement], work: work)
+    }
+
     /// Fills the lock screen and Control Center.
     private func updateNowPlaying() {
-        guard let work, let recording, let movement, segments.indices.contains(movement) else { return }
+        guard let recording, let movement, segments.indices.contains(movement),
+            let text = nowPlayingText(of: movement)
+        else { return }
         let song = recording.songs[movement]
-        let text = NowPlayingText(song: song, work: work)
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: text.title,
             MPMediaItemPropertyArtist: text.artist,

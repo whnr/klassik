@@ -15,17 +15,26 @@ struct BestKnownTests {
         #expect(abs(try #require(scores["readers"]) - 1.4) < 0.000001)
     }
 
-    @Test func missingMeasuresDoNotBecomeZeroScores() {
+    @Test func oneMissingMeasureCountsAsZeroAndKeepsTheKnownPart() throws {
         let scores = BestKnown.scores([
-            "missing": .init(sitelinks: nil, pageViews: nil),
+            "both": .init(sitelinks: 10, pageViews: 100),
             "languages": .init(sitelinks: 10, pageViews: nil),
             "readers": .init(sitelinks: nil, pageViews: 100),
+        ])
+        // The missing measure stays out of the median, so the known part keeps its full weight.
+        #expect(abs(try #require(scores["both"]) - 1) < 0.000001)
+        #expect(abs(try #require(scores["languages"]) - 0.6) < 0.000001)
+        #expect(abs(try #require(scores["readers"]) - 0.4) < 0.000001)
+    }
+
+    @Test func aPersonWithoutAnyMeasureHasNoScore() {
+        let scores = BestKnown.scores([
+            "missing": .init(sitelinks: nil, pageViews: nil),
+            "invalid": .init(sitelinks: -1, pageViews: nil),
             "zero": .init(sitelinks: 0, pageViews: 0),
         ])
         #expect(scores["missing"] == nil)
-        #expect(scores["languages"] == nil)
-        #expect(scores["readers"] == nil)
+        #expect(scores["invalid"] == nil)
         #expect(scores["zero"] == 0)
-        #expect(BestKnown.scores(["zero": .init(sitelinks: 0, pageViews: 0)])["zero"] == 0)
     }
 }

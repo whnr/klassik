@@ -40,6 +40,23 @@ notes:
 The `id` names a note. Change the text, the times or the movement of a note with an `id`, and the import updates
 that note on the device.
 
+## Decisions about matches
+
+A full backup holds the matches that the listener decided by hand, in the optional `decisions` section. A match that
+Klassik found by itself stays out, because a lookup finds it again. `none` means that no offered match is right:
+
+```yaml
+decisions:
+  composers:
+    - name: Strauss
+      wikidata: Q13894
+  performers:
+    - name: Maria Example
+      wikidata: none
+```
+
+Restore Backup replaces a decision about the same name or work. It keeps the other decisions on the device.
+
 ## Version 1
 
 Version 1 wrote a condition as a bare list of terms (`- - kind: genre`) and a setting under its key with dots

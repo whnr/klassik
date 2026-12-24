@@ -286,6 +286,61 @@ struct LibraryRowsTests {
         #expect(decoded == setup)
     }
 
+    /// The default links of an older build are the listener's setup once a row changed, so no load or edit rewrites them.
+    @Test func aStoredLinkListKeepsItsLinks() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let json = """
+            {"favouriteWorks":[],"library":{"version":1,"rows":[
+              {"id":"a","kind":"links","links":["performers","works","albums","genres","roles","playlists"]},
+              {"id":"b","kind":"links","links":["favourites","albums","composers"]},
+              {"id":"c","kind":"links","links":[]},
+              {"id":"d","kind":"albums"}]}}
+            """
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: store().url)
+        let suite = try defaults()
+        let links = [
+            ["performers", "works", "albums", "genres", "roles", "playlists"], ["favourites", "albums", "composers"],
+            [], [],
+        ]
+        let rows = open(suite).rows
+        #expect(rows.rows.map(\.links) == links)
+        rows.update("d") { $0.count = 6 }
+        #expect(open(suite).rows.rows.map(\.links) == links)
+    }
+
+    /// The device file as 0.30.0 writes it: setup version 1, conditions as arrays, the six default links of that build
+    /// and a recent search for a role. The first row carries a role, as version 2 stores it.
+    @Test func rowsAndRoleFiltersOfVersion0300StillWork() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let json = """
+            {"favouriteWorks":[],
+             "recentSearches":[{"id":"7E0D8D2B-5C0B-4E0E-9B0E-3B1B1B1B1B1B","text":"",
+               "conditions":[[{"kind":"role","name":"Piano"}]]}],
+             "library":{"version":VERSION,"rows":[
+              {"id":"a","kind":"composers","source":"composers","searchText":"","sort":"random","form":"faces","count":9,
+               "links":[],"conditions":[[{"kind":"KIND","name":"Piano"}]]},
+              {"id":"b","kind":"composers","source":"composers","searchText":"","sort":"random","form":"faces","count":9,
+               "links":[],"conditions":[[{"kind":"conductor","name":"Karl Böhm"}]]},
+              {"id":"c","kind":"links","source":"library","searchText":"","sort":"random","form":"tiles","count":9,
+               "links":["performers","works","albums","genres","roles","playlists"],"conditions":[]}]}}
+            """
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        for (version, kind) in [("1", "genre"), ("2", "role")] {
+            let file = json.replacing("VERSION", with: version).replacing("KIND", with: kind)
+            try Data(file.utf8).write(to: store().url)
+            let opened = open(try defaults())
+            let page = LibraryPageTests.page(rows: opened.rows.rows, index: RolesPageTests.index)
+            #expect(
+                page.sections.map { $0.cards.map(\.name) } == [[RolesPageTests.schubert], [RolesPageTests.mozart], []])
+            #expect(page.sections.last?.links.map(\.id) == ["performers", "albums", "genres", "roles"])
+
+            let search = try #require(opened.file.data.recentSearches.first)
+            let conditions = search.conditions.map { Search.Condition(terms: $0.map(\.searchTerm)) }
+            #expect(RolesPageTests.filters.recordings(matching: conditions).count == 3)
+        }
+    }
+
     @Test func aRowWithoutAPageFormOpensTheStandardForm() throws {
         let json = #"{"version":1,"rows":[{"id":"a","kind":"albums"},{"id":"b","kind":"composers","page":"grouped"}]}"#
         let setup = try JSONDecoder().decode(LibrarySetup.self, from: Data(json.utf8))

@@ -49,6 +49,31 @@ struct LibraryRowFilterTests {
         #expect(LibraryPageTests.page(rows: [row], index: index).sections.isEmpty)
     }
 
+    /// `piano` and `Piano` are tied in the first library, and a later sync can make either the common one.
+    @Test(arguments: [["piano", "Piano"], ["Piano", "Piano"], ["piano", "piano"]], ["piano", "Piano", "PIANO"])
+    func aSavedGenreKeepsWorkingWhenItsSpellingChanges(tags: [String], saved: String) throws {
+        let genres = tags + ["Organ"]
+        let index = WorkIndex(
+            songs: genres.enumerated().map { position, genre in
+                var song = LibraryPageTests.song("\(position)", work: "Work \(position)")
+                song.genres = [Song.Genre(name: genre)]
+                return song
+            })
+        let row = row(.recordings, [[RecentSearch.Term(kind: .genre, name: saved)]])
+        #expect(LibraryPage.matchingCount(row, index: index, favourites: .init()) == 2)
+
+        let recent = RecentSearch(text: "", conditions: row.conditions)
+        let filters = SearchFilters(index: index)
+        #expect(filters.narrow(nil, by: recent.searchConditions).results.works.count == 2)
+
+        let choices = filters.choices(in: .genres, conditions: recent.searchConditions, pool: filters.pool(of: nil))
+        let choice = try #require(choices.first)
+        #expect(choice.effect == .check)
+        #expect(choices.count(where: { $0.term.name.lowercased() == "piano" }) == 1)
+        // The sheet finds the condition of a tapped check by its term.
+        #expect(recent.searchConditions.first?.terms.contains(choice.term) == true)
+    }
+
     @Test func countUsesRowItemsBeforeTheDisplayLimit() {
         var row = LibraryRowSetup(kind: .composers)
         row.count = 6

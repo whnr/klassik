@@ -150,8 +150,8 @@ extension LibraryRowSetup {
         case .pick:
             return L("Sentence, from the whole library")
         case .links:
-            guard !links.isEmpty else { return L("No links") }
-            return Self.joined(links.map(Self.linkTitle))
+            let titles = links.compactMap(Self.linkTitle)
+            return titles.isEmpty ? L("No links") : Self.joined(titles)
         default:
             break
         }
@@ -177,17 +177,16 @@ extension LibraryRowSetup {
         return parts.dropFirst().reduce(first) { L("\($0), \($1)") }
     }
 
-    private static func linkTitle(_ id: String) -> String {
+    /// Nil for a link that the tab does not draw: a stored setup can still name Works and Playlists.
+    private static func linkTitle(_ id: String) -> String? {
         switch id {
         case "composers": L("Composers")
         case "favourites": L("Favourites")
         case "albums": L("Albums")
         case "performers": L("Performers")
-        case "works": L("Works")
         case "genres": L("Genres")
         case "roles": L("Roles")
-        case "playlists": L("Playlists")
-        default: id
+        default: nil
         }
     }
 

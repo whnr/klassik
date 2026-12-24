@@ -39,6 +39,15 @@ enum Page: Hashable {
         guard library.index.work(part.workID) != nil else { return nil }
         self = .recording(work: part.workID, recording: part.recordingID)
     }
+
+    /// The person that a composer or performer page shows.
+    var person: Person? {
+        switch self {
+        case .composer(let name): .composer(name)
+        case .performer(let name): .performer(name)
+        default: nil
+        }
+    }
 }
 
 typealias AppNavigator = Navigator<Page>
@@ -55,9 +64,7 @@ extension Library {
         if let work = index.work(workID), let recording = work.recordings.first(where: { $0.id == recordingID }) {
             return (work, recording)
         }
-        let prefix = "album|"
-        guard recordingID.hasPrefix(prefix) else { return nil }
-        return album(String(recordingID.dropFirst(prefix.count))).map { ($0.work, $0.recording) }
+        return WorkKind.wholeAlbum.value(in: recordingID).flatMap { album($0) }.map { ($0.work, $0.recording) }
     }
 }
 
@@ -289,13 +296,9 @@ struct TrailingValue: LabeledContentStyle {
 extension AppModel {
     /// Only local decoding can delay a push. The first image pass must never block browsing on a network request.
     func preparePortrait(for page: Page) async {
-        let portrait: PersonPortrait?
-        switch page {
-        case .composer(let name): portrait = people.facts(ofComposer: name)?.portrait
-        case .performer(let name): portrait = people.facts(ofPerformer: name)?.portrait
-        default: return
-        }
-        guard let portrait, PortraitLoader.ready(portrait) == nil else { return }
+        guard let person = page.person, let portrait = people.facts(of: person)?.portrait,
+            PortraitLoader.ready(portrait) == nil
+        else { return }
         let local = PortraitLoader.stored({ _ in throw URLError(.notConnectedToInternet) }, in: { .pictures })
         _ = await PortraitLoader.load(portrait, screen: PortraitLoader.deviceScreen, fetch: local, opening: true)
     }

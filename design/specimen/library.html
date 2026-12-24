@@ -44,8 +44,12 @@
     the card itself: a favourite composer, an album never heard. The Favourites term alone names the row Favourite
     composers, Favourite performers, Favourite recordings or Favourite albums; Never heard alone reads Composers, never
     heard. A Favourites row offers no Favourites switch and a Recently heard row no Never heard switch.
+  - A new link list shows Performers, Albums, Genres and Roles. Its settings list every link, the checked ones first:
+    also Composers and Favourites, which are rows of the default Library already. A tap checks or unchecks a link, and
+    the handle reorders it. The tiles follow at once, in the order of the list. An unchecked link keeps its place.
+    Without a checked link the row hides on the tab, and the sheet says Nothing to show yet.
   - The settings of a row take the name of the row kind as their heading, such as Composers: one short line at every text size. The Filter and Sort lines name the rest.
-  - ?edit=1 opens the sheet on load; ?edit=row opens the settings of the Composers row; ?edit=empty adds a row with nothing to show.
+  - ?edit=1 opens the sheet on load; ?edit=row opens the settings of the Composers row; ?edit=links opens those of the link list; ?edit=empty adds a row with nothing to show.
   - The rows stay for the browser session, except with ?rows=. Reset rows in the specimen menu clears them.
   The pull to refresh:
   - A pull from the top of the tab starts the full sync. The system refresh control turns above the large title; the look and the threshold are those of iOS.
@@ -129,7 +133,7 @@
             },
           });
         }
-        if (startEdit) openEdit(startEdit === "row" ? "row" : null);
+        if (startEdit) openEdit({ row: "composers", links: "links" }[startEdit]);
         LibrarySync.mount(scroll);
         // Specimen only: the row lists, the edit sheet states and a reset for the kept rows.
         K.states([
@@ -137,7 +141,13 @@
           {
             label: "Edit sheet",
             param: "edit",
-            options: { "": "Closed", 1: "Open", row: "Composers row", empty: "A row with nothing to show" },
+            options: {
+              "": "Closed",
+              1: "Open",
+              row: "Composers row",
+              links: "Link list",
+              empty: "A row with nothing to show",
+            },
           },
           {
             label: "Reset rows",

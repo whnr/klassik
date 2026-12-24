@@ -22,6 +22,9 @@ struct DeviceStore {
         /// `moveNotes(in:)` places its notes. The key of the credited tracks stays the same, so without this set a
         /// second pass would move their notes again.
         var workIDNotes: Set<String> = []
+        /// The keys of `notes` whose composer and movements still follow the exact role tag `composer`. A key is in
+        /// one of the two sets at most, and it leaves this one in the same way.
+        var exactRoleNotes: Set<String> = []
         /// Recent searches, newest first. The server never sees them.
         var recentSearches: [RecentSearch] = []
         /// The rows of the Library tab. Nil until the listener sets them up; the tab then shows its default rows.
@@ -32,28 +35,50 @@ struct DeviceStore {
 
         /// Keeps one change for each target: the server must get the newest choice.
         mutating func queue(_ change: FavouriteChange) {
-            if let artist = change.artist {
-                pendingFavourites.removeAll { $0.artist?.id == artist.id }
-            } else if let album = change.album {
-                pendingFavourites.removeAll { $0.album == album }
-            } else {
-                for index in pendingFavourites.indices
-                where pendingFavourites[index].album == nil && pendingFavourites[index].artist == nil {
-                    pendingFavourites[index].songs.removeAll { change.songs.contains($0) }
-                }
-                pendingFavourites.removeAll { $0.album == nil && $0.artist == nil && $0.songs.isEmpty }
-            }
+            pendingFavourites = pendingFavourites.compactMap { $0.remainder(after: change) }
             pendingFavourites.append(change)
+        }
+
+        /// Marks or unmarks a target on the device. Song stars live in the library, which reads them from the queue.
+        mutating func mark(_ target: FavouriteTarget, isSet: Bool) {
+            switch target {
+            case .songs: break
+            case .album(let id):
+                if isSet { favouriteAlbums.insert(id) } else { favouriteAlbums.remove(id) }
+            case .artist(let artist):
+                favouriteArtists.removeAll { $0.id == artist.id }
+                if isSet { favouriteArtists.append(artist) }
+            case .work(let id):
+                if isSet { favouriteWorks.insert(id) } else { favouriteWorks.remove(id) }
+            }
         }
     }
 
-    /// A star or unstar of songs, one album, or one artist.
-    struct FavouriteChange: Codable, Equatable, Identifiable {
-        var id = UUID()
-        var songs: [String] = []
-        var album: String?
-        var artist: Song.Artist?
-        var isSet: Bool
+    /// A star or unstar that waits for the server.
+    struct FavouriteChange: Equatable, Identifiable {
+        let id: UUID
+        private(set) var target: FavouriteTarget
+        let isSet: Bool
+
+        /// Nil when the server has nothing to star: a work, or a recording without songs.
+        init?(target: FavouriteTarget, isSet: Bool) {
+            switch target {
+            case .songs(let ids): guard !ids.isEmpty else { return nil }
+            case .album, .artist: break
+            case .work: return nil
+            }
+            id = UUID()
+            self.target = target
+            self.isSet = isSet
+        }
+
+        /// What still waits after a newer change. Nil when the newer change covers all of it.
+        func remainder(after newer: FavouriteChange) -> FavouriteChange? {
+            guard let rest = target.remainder(after: newer.target) else { return nil }
+            var change = self
+            change.target = rest
+            return change
+        }
     }
 
     let url: URL
@@ -93,9 +118,44 @@ struct DeviceStore {
     }
 }
 
+/// Released builds store this form, with `songs` in every change, so a new case must not change it.
+extension DeviceStore.FavouriteChange: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case id, songs, album, artist, isSet
+    }
+
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        isSet = try values.decode(Bool.self, forKey: .isSet)
+        if let artist = try values.decodeIfPresent(Song.Artist.self, forKey: .artist) {
+            target = .artist(artist)
+        } else if let album = try values.decodeIfPresent(String.self, forKey: .album) {
+            target = .album(album)
+        } else {
+            target = .songs(try values.decode([String].self, forKey: .songs))
+        }
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(id, forKey: .id)
+        try values.encode(isSet, forKey: .isSet)
+        var songs: [String] = []
+        switch target {
+        case .songs(let ids): songs = ids
+        case .album(let album): try values.encode(album, forKey: .album)
+        case .artist(let artist): try values.encode(artist, forKey: .artist)
+        case .work: break  // `init(target:isSet:)` refuses a work.
+        }
+        try values.encode(songs, forKey: .songs)
+    }
+}
+
 extension DeviceStore.Data {
     /// A file from an older build has no album stars, no queue, no notes, no recent searches, no Library rows and no
-    /// unplaced notes. Without `workIDNotes`, every note under a work ID can count tracks without a composer.
+    /// unplaced notes. Without `workIDNotes`, every note under a work ID can count tracks without a composer. Without
+    /// `exactRoleNotes`, every other note can be under the ID of the exact role tag.
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         favouriteWorks = try values.decode(Set<String>.self, forKey: .favouriteWorks)
@@ -106,7 +166,10 @@ extension DeviceStore.Data {
         notes = try values.decodeIfPresent([String: [ListeningNote]].self, forKey: .notes) ?? [:]
         workIDNotes =
             try values.decodeIfPresent(Set<String>.self, forKey: .workIDNotes)
-            ?? Set(notes.keys.filter { $0.hasPrefix("mbid:") })
+            ?? Set(notes.keys.filter { WorkKind(id: $0) == .musicBrainz })
+        exactRoleNotes =
+            try values.decodeIfPresent(Set<String>.self, forKey: .exactRoleNotes)
+            ?? Set(notes.keys).subtracting(workIDNotes)
         recentSearches = try values.decodeIfPresent([RecentSearch].self, forKey: .recentSearches) ?? []
         library = try values.decodeIfPresent(LibrarySetup.self, forKey: .library)
         unplaced = try values.decodeIfPresent([Backup.Recording].self, forKey: .unplaced) ?? []

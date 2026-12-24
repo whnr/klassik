@@ -4,13 +4,20 @@ import Testing
 @testable import Klassik
 
 struct NowPlayingTextTests {
+    private static func text(
+        _ song: Song, _ work: WorkIndex.Work, numbering: MovementNumbering = .automatic
+    ) -> NowPlayingText {
+        let labels = MovementNumbers.labels(of: [song], numbering: numbering)
+        return NowPlayingText(song: song, label: labels[0], work: work)
+    }
+
     private func text(_ people: [Song.Contributor], artist: String? = nil) -> NowPlayingText {
         let song = Song(
             id: "one", title: "Symphony: I. Allegro", artist: artist, displayComposer: "Composer",
             contributors: people, works: [.init(name: "Symphony")], movements: [.init(name: "I. Allegro")])
         let work = WorkIndex.Work(
             id: "work", title: "Album", composer: "Another Composer", isTagged: false, recordings: [])
-        return NowPlayingText(song: song, work: work)
+        return Self.text(song, work)
     }
 
     @Test func conductorAndTaggedOrchestraTakeTheArtistField() {
@@ -65,14 +72,23 @@ struct NowPlayingTextTests {
     @Test func albumMovementKeepsItsOwnComposerAndWork() {
         let song = Song(id: "a", title: "Allegro", displayComposer: "Bach", works: [.init(name: "Concerto")])
         let work = WorkIndex.Work(id: "album", title: "Recital", composer: "Mozart", isTagged: false, recordings: [])
-        #expect(NowPlayingText(song: song, work: work).album == "Bach, Concerto")
+        #expect(Self.text(song, work).album == "Bach, Concerto")
+    }
+
+    @Test func theMovementNumberStandsBeforeTheName() {
+        let song = Song(
+            id: "c", title: "Concerto: Adagio", displayComposer: "Bach", works: [.init(name: "Concerto")],
+            movements: [.init(name: "Adagio", number: 3, count: 4)])
+        let work = WorkIndex.Work(id: "work", title: "Concerto", composer: "Bach", isTagged: true, recordings: [])
+        #expect(Self.text(song, work).title == "III. Adagio")
+        #expect(Self.text(song, work, numbering: .off).title == "Adagio")
     }
 
     @Test func albumTrackWithoutWorkTagKeepsItsFullTitle() {
         let song = Song(
             id: "b", title: "Sonata in A: I. Allegro", displayComposer: "Bach", movements: [.init(name: "I. Allegro")])
         let work = WorkIndex.Work(id: "album", title: "Recital", composer: "Bach", isTagged: false, recordings: [])
-        let result = NowPlayingText(song: song, work: work)
+        let result = Self.text(song, work)
         #expect(result.title == "Sonata in A: I. Allegro")
         #expect(result.album == "Bach")
     }

@@ -81,17 +81,17 @@
     recordings: { rich: "Rich list", grid: "Grid" },
   };
   const FILTERS = { favourites: "favourites" };
+  // A link opens a list page. Works, Recordings and Playlists have no link.
   const LINKS = {
     composers: "Composers",
     performers: "Performers",
-    works: "Works",
     albums: "Albums",
     genres: "Genres",
     roles: "Roles",
-    playlists: "Playlists",
     favourites: "Favourites",
   };
-  const DEFAULT_LINKS = ["performers", "works", "albums", "genres", "roles", "playlists"];
+  // Composers and Favourites are rows of the default Library, so a new link list leaves them unchecked.
+  const DEFAULT_LINKS = ["performers", "albums", "genres", "roles"];
   // The order of all links of a link list, the checked ones first, as the edit sheet shows them.
   const linkOrder = (checked) => [...checked, ...Object.keys(LINKS).filter((k) => !checked.includes(k))];
   // Saved searches of the specimen library: a name and the recordings that match it.
@@ -100,7 +100,7 @@
     Symphonies: (r) => /symphon/i.test(r.work || ""),
   };
 
-  let sample = { favourites: [], added: {}, heard: {}, known: {}, playlists: 0 };
+  let sample = { favourites: [], added: {}, heard: {}, known: {} };
   let data = null;
 
   const load = async () => {
@@ -310,9 +310,7 @@
     const counts = {
       composers: composers.length,
       performers: performers.length,
-      works: works.length,
       albums: albums.length,
-      playlists: sample.playlists,
       favourites: mixed.length,
     };
     return { composers, performers, works, recordings, albums, mixed, heard, iphone, counts };
@@ -384,8 +382,12 @@
   // The forms of the page that the title opens. Favourites has one form, so its row has no Page line.
   const pageOptions = (row) => PAGE_FORMS[pageOf(row.kind)] || {};
   const countOptions = (row) => Object.fromEntries(COUNTS[row.form].map((n) => [n, String(n)]));
-  // Keeps sort, form, count and page form valid for the kind after any change.
+  // Keeps sort, form, count, page form and links valid for the kind after any change.
   function fit(row) {
+    if (row.kind === "links") {
+      row.links = row.links.filter((k) => LINKS[k]);
+      row.order = row.order.filter((k) => LINKS[k]);
+    }
     if (SORT_KINDS[row.kind] && !SORT_KINDS[row.kind].includes(row.sort)) row.sort = START[row.kind].sort;
     if (!formOptions(row)[row.form]) row.form = "strip";
     if (!COUNTS[row.form].includes(row.count)) row.count = 9;
@@ -588,16 +590,14 @@
     return el(
       "div",
       { class: "lib-links" },
-      ...row.links.map((k) => {
-        const a = el(
+      ...row.links.map((k) =>
+        el(
           "a",
-          { href: destination(k) || "#" },
+          { href: destination(k) },
           el("span", { class: "num t-headline" }, String(counts[k])),
           el("span", { class: "t-footnote secondary" }, LINKS[k]),
-        );
-        if (!destination(k)) stub(a, "This page has no frame yet");
-        return a;
-      }),
+        ),
+      ),
     );
   }
 

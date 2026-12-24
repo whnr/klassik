@@ -16,7 +16,7 @@ struct LoadedPortrait: @unchecked Sendable {
 
     /// The face that the frame centres on. A composer picture centres on its largest face. A performer group or
     /// hall has none: it fills the frame from its centre.
-    func framingFace(performer: Bool) -> CGRect? { performer && !isPortrait ? nil : face }
+    func framingFace(for kind: Person.Kind) -> CGRect? { kind == .performer && !isPortrait ? nil : face }
 
     /// The brightest quarter of a region of the picture, as one colour. A region is in the unit square of the
     /// picture. The brightest part decides, because the scrim must lift the text over the lightest spot.

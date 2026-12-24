@@ -1,4 +1,5 @@
 import Foundation
+import KlassikEngine
 
 #if canImport(CryptoKit)
     import CryptoKit
@@ -48,6 +49,15 @@ enum SubsonicError: LocalizedError, Equatable {
         case .http(let status): L("The server answered with HTTP \(status).")
         case .notSubsonic: L("The server did not answer like a Subsonic server.")
         }
+    }
+
+    /// Why the answer to a track download holds no audio. Nil when its body is the track.
+    static func refusal(of response: URLResponse?) -> SubsonicError? {
+        guard let response else { return nil }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            return .http(status: http.statusCode)
+        }
+        return response.isWebPage ? .notSubsonic : nil
     }
 }
 
@@ -198,7 +208,7 @@ struct SubsonicClient: Sendable {
     static let quickReadTimeout: TimeInterval = 8
 
     var session: URLSession = .shared
-    var access: ServerAccess? = nil
+    var connection: ServerConnection? = nil
 
     /// An offline pull makes one request, without retries or extension discovery. The choice stays in effect.
     func probe() async throws {
@@ -309,28 +319,21 @@ struct SubsonicClient: Sendable {
             ])
     }
 
-    func star(_ ids: [String]) async throws {
-        _ = try await get("star", ids.map { URLQueryItem(name: "id", value: $0) })
+    func setStar(_ target: FavouriteTarget, isSet: Bool) async throws {
+        let query = Self.starQuery(target)
+        // Without an ID the server refuses the request.
+        guard !query.isEmpty else { return }
+        _ = try await get(isSet ? "star" : "unstar", query)
     }
 
-    func unstar(_ ids: [String]) async throws {
-        _ = try await get("unstar", ids.map { URLQueryItem(name: "id", value: $0) })
-    }
-
-    func starAlbum(_ id: String) async throws {
-        _ = try await get("star", [URLQueryItem(name: "albumId", value: id)])
-    }
-
-    func unstarAlbum(_ id: String) async throws {
-        _ = try await get("unstar", [URLQueryItem(name: "albumId", value: id)])
-    }
-
-    func starArtist(_ id: String) async throws {
-        _ = try await get("star", [URLQueryItem(name: "artistId", value: id)])
-    }
-
-    func unstarArtist(_ id: String) async throws {
-        _ = try await get("unstar", [URLQueryItem(name: "artistId", value: id)])
+    /// The IDs that star a target. Empty for a work, which has no ID on the server.
+    static func starQuery(_ target: FavouriteTarget) -> [URLQueryItem] {
+        switch target {
+        case .songs(let ids): ids.map { URLQueryItem(name: "id", value: $0) }
+        case .album(let id): [URLQueryItem(name: "albumId", value: id)]
+        case .artist(let artist): [URLQueryItem(name: "artistId", value: artist.id)]
+        case .work: []
+        }
     }
 
     /// The address of a cover, scaled by the server to `size` pixels on its longer side.
@@ -361,7 +364,7 @@ struct SubsonicClient: Sendable {
     func get(_ endpoint: String, _ query: [URLQueryItem] = [], timeout: TimeInterval? = nil) async throws
         -> SubsonicResponse
     {
-        guard access?.allowsRequests != false else { throw URLError(.notConnectedToInternet) }
+        guard connection?.allowsRequests != false else { throw URLError(.notConnectedToInternet) }
         return try await request(endpoint, query, timeout: timeout)
     }
 
@@ -376,10 +379,10 @@ struct SubsonicClient: Sendable {
                 throw SubsonicError.http(status: http.statusCode)
             }
             let result = try Self.decode(data)
-            await access?.report()
+            await connection?.report()
             return result
         } catch {
-            await access?.report(error)
+            await connection?.report(error)
             throw error
         }
     }

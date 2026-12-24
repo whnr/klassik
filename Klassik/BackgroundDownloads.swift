@@ -12,8 +12,8 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
     private var waiters: [Int: [(id: UUID, continuation: CheckedContinuation<URL, any Error>)]] = [:]
     /// The system's call that ends a relaunch for background events, held until the session has delivered them.
     private var completion: (() -> Void)?
-    /// Tasks whose answer was no success, by task identifier.
-    private var refused: [Int: Int] = [:]
+    /// Why the answer of a task holds no audio, by task identifier.
+    private var refused: [Int: SubsonicError] = [:]
     private let staging: URL
     /// Copies the staged file for a later waiter; a test replaces it.
     var copyFile: @Sendable (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
@@ -105,7 +105,7 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
     func finish(_ task: URLSessionTask, error: (any Error)?) {
         lock.lock()
         let joined = waiters.removeValue(forKey: task.taskIdentifier) ?? []
-        let status = refused.removeValue(forKey: task.taskIdentifier)
+        let refusal = refused.removeValue(forKey: task.taskIdentifier)
         lock.unlock()
         if let id = task.taskDescription { progress.remove(id) }
         guard !joined.isEmpty else { return }
@@ -114,8 +114,8 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
         // before any waiter resumes: the first consumer can move the staged file at once.
         var results: [Result<URL, any Error>] = []
         for index in joined.indices {
-            if let status {
-                results.append(.failure(SubsonicError.http(status: status)))
+            if let refusal {
+                results.append(.failure(refusal))
             } else if let error {
                 results.append(.failure(error))
             } else if let staged {
@@ -149,16 +149,15 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        let status = (downloadTask.response as? HTTPURLResponse)?.statusCode
-        received(location, for: downloadTask, status: status)
+        received(location, for: downloadTask, response: downloadTask.response)
     }
 
     /// Takes the file of a finished transfer. The system deletes `location` when the delegate call returns, so the
     /// file moves now, also when no download waits.
-    func received(_ location: URL, for task: URLSessionTask, status: Int?) {
-        if let status, !(200..<300).contains(status) {
+    func received(_ location: URL, for task: URLSessionTask, response: URLResponse?) {
+        if let refusal = SubsonicError.refusal(of: response) {
             lock.lock()
-            refused[task.taskIdentifier] = status
+            refused[task.taskIdentifier] = refusal
             lock.unlock()
             return
         }

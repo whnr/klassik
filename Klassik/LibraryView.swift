@@ -11,13 +11,9 @@ struct LibraryView: View {
 
     var body: some View {
         let library = model.library
-        let order = model.recordingOrder
         let rows = model.libraryRows.rows
         let people = model.people.bestKnown(in: library.index)
-        let favourites = LibraryPage.Favourites(
-            composers: order.favouriteComposers, performers: order.favouritePerformers,
-            albums: order.favouriteAlbums, works: order.favouriteWorks, recordings: order.favouriteRecordings,
-            uncredited: order.favouriteUncreditedParts)
+        let favourites = model.recordingOrder.favourites
         let page = pageCache.page(
             for: PageKey(
                 indexVersion: library.indexVersion, filterRevision: library.searchFilters.revision,
@@ -379,8 +375,8 @@ private struct LibraryCardView: View {
     @ViewBuilder
     private var picture: some View {
         switch card.picture {
-        case .composer(let name): FaceImage(name: name, isPerformer: false, initialsSize: initialsSize)
-        case .performer(let name): FaceImage(name: name, isPerformer: true, initialsSize: initialsSize)
+        case .composer(let name): FaceImage(person: .composer(name), initialsSize: initialsSize)
+        case .performer(let name): FaceImage(person: .performer(name), initialsSize: initialsSize)
         case .cover(let song):
             CoverImage(song: song, points: pictureWidth)
                 .clipShape(RoundedRectangle(cornerRadius: Layout.albumCorner))
@@ -412,14 +408,11 @@ struct LibraryCardFact: View {
 /// network (ADR 0059).
 struct FaceImage: View {
     @Environment(AppModel.self) private var model
-    let name: String
-    let isPerformer: Bool
+    let person: Person
     var initialsSize: CGFloat? = nil
     @State private var loaded: UIImage?
 
-    private var portrait: PersonPortrait? {
-        isPerformer ? model.people.facts(ofPerformer: name)?.portrait : model.people.facts(ofComposer: name)?.portrait
-    }
+    private var portrait: PersonPortrait? { model.people.facts(of: person)?.portrait }
 
     var body: some View {
         let portrait = portrait
@@ -434,7 +427,7 @@ struct FaceImage: View {
                 } else {
                     // A drawn text, not a Text view: UI tests list every Text of a scroll strip, also in hidden
                     // views, and the initials of a card beyond the strip edge are no screen text.
-                    let initials = Text(verbatim: Self.initials(of: name))
+                    let initials = Text(verbatim: Self.initials(of: person.tag))
                         .font(initialsSize.map { .system(size: $0) } ?? .footnote)
                         .foregroundStyle(Palette.textSecondary)
                     Canvas { context, size in
@@ -488,11 +481,10 @@ struct ListPageView: View {
 
     /// Best known divides by the median of one kind of person, so each kind reads only its own facts.
     private func people(of kind: ListPageKind) -> [String: ListPage.Listener.Person] {
-        let performers = kind == .performers
+        let personKind: Person.Kind = kind == .performers ? .performer : .composer
         return Dictionary(
             ListPage.people(of: kind, in: model.library.index).map {
-                let facts =
-                    performers ? model.people.facts(ofPerformer: $0.name) : model.people.facts(ofComposer: $0.name)
+                let facts = model.people.facts(of: Person(kind: personKind, tag: $0.name))
                 return (
                     $0.name,
                     ListPage.Listener.Person(

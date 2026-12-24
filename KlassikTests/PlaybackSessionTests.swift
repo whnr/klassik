@@ -29,12 +29,6 @@ struct PlaybackSessionTests {
         var urls: [URL] = []
     }
 
-    @MainActor private final class Connection {
-        var offline: OfflineState
-
-        init(_ offline: OfflineState) { self.offline = offline }
-    }
-
     private func makeSession(
         _ requests: Requests = Requests(), server: (any ServerPort)? = InMemoryServer(),
         gainStage: (any GainStage)? = nil, defaults: UserDefaults? = nil,
@@ -106,7 +100,7 @@ struct PlaybackSessionTests {
         let requests = Requests()
         let (session, engine) = try makeSession(requests)
         defer { session.stop() }
-        session.dataMode = .offline
+        session.connection.networkChanged(to: .none)
         session.play(item("a"))
         let source = try #require(engine.file)
         guard case .file(let url) = try await source(item("a").recording.songs[0].playbackTrack) else {
@@ -124,7 +118,7 @@ struct PlaybackSessionTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let (session, engine) = try makeSession()
         defer { session.stop() }
-        session.dataMode = .offline
+        session.connection.networkChanged(to: .none)
         session.play(queue: [album("a", recordings: 3), item("b", movements: 2), item("c"), item("d")])
         #expect(session.slowLine == nil)
         engine.end(0)
@@ -142,7 +136,7 @@ struct PlaybackSessionTests {
         #expect(session.slowLine == "No network. The rest of the queue is not on this iPhone.")
         #expect(session.error == nil)
         #expect(!session.queueEnded)
-        session.dataMode = .normal
+        session.connection.networkChanged(to: .wifi)
         #expect(session.slowLine == nil)
         session.resume()
         #expect(!session.isPaused)
@@ -154,7 +148,7 @@ struct PlaybackSessionTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let (session, _) = try makeSession()
         defer { session.stop() }
-        session.dataMode = .offline
+        session.connection.networkChanged(to: .none)
         session.play(queue: [item("a"), item("b", movements: 2), album("c", recordings: 2)])
         session.next()
         #expect(session.item?.recording.id == "c")
@@ -169,7 +163,7 @@ struct PlaybackSessionTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let (session, engine) = try makeSession()
         defer { session.stop() }
-        session.dataMode = .offline
+        session.connection.networkChanged(to: .none)
         session.play(queue: [item("a"), item("b", movements: 2)])
         #expect(engine.loads.last == load("a"))
         engine.end(0)
@@ -192,7 +186,7 @@ struct PlaybackSessionTests {
         session.play(queue: [item("a"), item("b"), item("c")])
         engine.playing = (0, 4)
         engine.requested = requested
-        session.dataMode = .offline
+        session.connection.networkChanged(to: .none)
         #expect(!session.isPaused)
         #expect(session.item?.recording.id == "a")
         #expect(session.upNext.map(\.recording.id) == ["b", "c"])
@@ -202,7 +196,7 @@ struct PlaybackSessionTests {
         #expect(engine.loads.count == 1)
         switch outcome {
         case "recovers":
-            session.dataMode = .normal
+            session.connection.networkChanged(to: .wifi)
             engine.end(0)
             #expect(session.item?.recording.id == "b")
             #expect(engine.loads.count == 1)
@@ -225,7 +219,7 @@ struct PlaybackSessionTests {
         let (session, engine) = try makeSession()
         defer { session.stop() }
         session.play(item("a", movements: 2))
-        session.dataMode = .offline
+        session.connection.networkChanged(to: .none)
         session.seek(to: 5)
         #expect(!session.isPaused)
         #expect(engine.loads.last == FakeEngine.Load(songs: ["a-0"], movement: 0, offset: 5))
@@ -240,7 +234,7 @@ struct PlaybackSessionTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let (session, engine) = try makeSession()
         defer { session.stop() }
-        session.dataMode = .offline
+        session.connection.networkChanged(to: .none)
         session.play(queue: [item("a"), item("b")])
         engine.signalPath = path(gainStage: false)
         session.showsAudioQuality = true
@@ -251,19 +245,25 @@ struct PlaybackSessionTests {
     }
 
     @Test func offlineStopNamesEachSharedCause() throws {
-        let causes: [(OfflineState, String)] = [
-            (.offline(.noNetwork), "No network. The rest of the queue is not on this iPhone."),
+        typealias Change = @MainActor (ServerConnection) -> Void
+        let causes: [(start: Change, end: Change, text: String)] = [
             (
-                .offline(.serverDoesNotAnswer),
+                { $0.networkChanged(to: .none) }, { $0.networkChanged(to: .wifi) },
+                "No network. The rest of the queue is not on this iPhone."
+            ),
+            (
+                { $0.report(URLError(.timedOut)) }, { $0.report() },
                 "The server does not answer. The rest of the queue is not on this iPhone."
             ),
-            (.offline(.chosen), "Offline, as you chose. The rest of the queue is not on this iPhone."),
+            (
+                { $0.staysOffline = true }, { $0.staysOffline = false },
+                "Offline, as you chose. The rest of the queue is not on this iPhone."
+            ),
         ]
-        for (cause, text) in causes {
+        for (start, end, text) in causes {
             let (session, _) = try makeSession()
             defer { session.stop() }
-            let connection = Connection(cause)
-            session.offlineState = { connection.offline }
+            start(session.connection)
             session.play(item("missing"))
             #expect(session.isPaused)
             #expect(session.slowLine == text)
@@ -271,7 +271,7 @@ struct PlaybackSessionTests {
             session.resume()
             #expect(session.isPaused)
             #expect(session.slowLine == text)
-            connection.offline = .online
+            end(session.connection)
             #expect(session.slowLine == nil)
             session.resume()
             #expect(!session.isPaused)
@@ -287,7 +287,7 @@ struct PlaybackSessionTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let (session, engine) = try makeSession()
         defer { session.stop() }
-        session.dataMode = .offline
+        session.connection.networkChanged(to: .none)
         session.play(queue: [item("a"), item("b")])
         engine.end(0)
         #expect(session.item?.recording.id == "b")
@@ -310,7 +310,7 @@ struct PlaybackSessionTests {
         #expect(session.slowLine == "The server does not answer. The rest of the queue is not on this iPhone.")
         session.resume()
         #expect(session.position == 3)
-        session.serverAnswered()
+        session.connection.report()
         #expect(session.slowLine == nil)
         session.resume()
         #expect(engine.loads.last == load("a", movements: 2, from: 1, at: 3))
@@ -327,10 +327,8 @@ struct PlaybackSessionTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let (session, engine) = try makeSession()
         defer { session.stop() }
-        let connection = Connection(.online)
-        session.offlineState = { connection.offline }
         session.play(queue: [item("a"), item("b"), item("c"), item("d")])
-        connection.offline = .offline(.serverDoesNotAnswer)
+        session.connection.report(URLError(.timedOut))
         if completed {
             engine.end(0)
         } else {
@@ -350,7 +348,7 @@ struct PlaybackSessionTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let (session, _) = try makeSession()
         defer { session.stop() }
-        session.dataMode = .offline
+        session.connection.networkChanged(to: .none)
         session.play(item("a"))
         #expect(session.slowLine == "No network. The rest of the queue is not on this iPhone.")
         session.addToQueue(item("b"))
@@ -368,11 +366,9 @@ struct PlaybackSessionTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let (session, engine) = try makeSession()
         defer { session.stop() }
-        let connection = Connection(.offline(.serverDoesNotAnswer))
-        session.offlineState = { connection.offline }
+        session.connection.report(URLError(.timedOut))
         session.play(queue: queued ? [item("a"), item("b")] : [album("a", recordings: 2)])
-        connection.offline = .online
-        session.serverAnswered()
+        session.connection.report()
         engine.end(0)
         #expect(!session.isPaused)
         #expect(session.slowLine == nil)
@@ -994,32 +990,32 @@ struct PlaybackSessionTests {
         engine.report(.serverFailed(.unreachable))
         #expect(session.state.isPaused)
         #expect(session.state.error == nil)
-        #expect(session.playbackTrouble == .unreachable)
+        #expect(session.connection.playbackTrouble == .unreachable)
         session.resume()
-        #expect(session.playbackTrouble == .unreachable)
+        #expect(session.connection.playbackTrouble == .unreachable)
         engine.report(.waiting(nil))
-        #expect(session.playbackTrouble == nil)
+        #expect(session.connection.playbackTrouble == nil)
     }
 
     @Test func networkRecoveryClearsAnOfflinePlaybackFailure() throws {
         let (session, engine) = try makeSession()
-        session.dataMode = .offline
+        session.connection.networkChanged(to: .none)
         session.play(item("a"))
         engine.report(.serverFailed(.unreachable))
-        #expect(session.playbackTrouble == .unreachable)
-        session.dataMode = .normal
-        #expect(session.playbackTrouble == nil)
+        #expect(session.connection.playbackTrouble == .unreachable)
+        session.connection.networkChanged(to: .wifi)
+        #expect(session.connection.playbackTrouble == nil)
         #expect(session.error == nil)
     }
 
     @Test func playbackFailuresMapToTheQuietStatus() {
-        #expect(ServerTrouble(playback: URLError(.notConnectedToInternet)) == .unreachable)
-        #expect(ServerTrouble(playback: TrackTransfer.Failure.timedOut) == .unreachable)
-        #expect(ServerTrouble(playback: TrackTransfer.Failure.truncated) == .unreachable)
-        #expect(ServerTrouble(playback: TrackStore.Failure.offline) == .unreachable)
-        #expect(ServerTrouble(playback: TrackTransfer.Failure.http(404)) == .refused)
-        #expect(ServerTrouble(playback: TrackTransfer.Failure.storage) == nil)
-        #expect(ServerTrouble(playback: StreamDecoder.Failure.status(-1)) == nil)
+        #expect(ServerTrouble(URLError(.notConnectedToInternet)) == .unreachable)
+        #expect(ServerTrouble(TrackTransfer.Failure.timedOut) == .unreachable)
+        #expect(ServerTrouble(TrackTransfer.Failure.truncated) == .unreachable)
+        #expect(ServerTrouble(TrackStore.Failure.offline) == .unreachable)
+        #expect(ServerTrouble(TrackTransfer.Failure.http(404)) == .refused)
+        #expect(ServerTrouble(TrackTransfer.Failure.storage) == nil)
+        #expect(ServerTrouble(StreamDecoder.Failure.status(-1)) == nil)
         // A device failure still explains itself; no failure shows a type name.
         let failures: [any Error] = [
             TrackTransfer.Failure.cancelled, TrackTransfer.Failure.invalidRead, StreamDecoder.Failure.unsupported,
@@ -1064,6 +1060,51 @@ struct PlaybackSessionTests {
         #expect(engine.gain == -6)
         session.leveling = .off
         #expect(engine.gain == 0)
+    }
+
+    /// The lock screen follows the setting at once, and a restored backup changes both.
+    @Test func theLockScreenFollowsTheMovementNumbering() throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let center = RecordingNowPlaying()
+        let session = try makeSession(defaults: defaults, nowPlaying: center).session
+        defer { session.stop() }
+        func title() -> String? { center.nowPlayingInfo?[MPMediaItemPropertyTitle] as? String }
+        let songs = (1...3).map { (number: Int) in
+            Song(
+                id: "\(number)", title: "Track", duration: 60, works: [.init(name: "Sonata")],
+                movements: [.init(name: "Adagio", number: number, count: 3)])
+        }
+        let recording = WorkIndex.Recording(id: "r", album: "Album", songs: songs)
+        let work = WorkIndex.Work(
+            id: "w", title: "Sonata", composer: "Fixture", isTagged: true, recordings: [recording])
+        #expect(session.movementNumbering == .automatic)
+        session.play(QueueItem(work: work, recording: recording), from: 2)
+        #expect(title() == "III. Adagio")
+        session.movementNumbering = .arabic
+        #expect(title() == "3. Adagio")
+        defaults.set(MovementNumbering.off.rawValue, forKey: PlaybackSession.movementNumberingKey)
+        session.reloadSettings()
+        #expect(title() == "Adagio")
+    }
+
+    /// The timeline names each track of an album as the lock screen does.
+    @Test func theTimelineOfAnAlbumShowsTheLineOfTheLockScreen() throws {
+        let center = RecordingNowPlaying()
+        let session = try makeSession(nowPlaying: center).session
+        defer { session.stop() }
+        var songs = (1...2).map { (number: Int) in
+            Song(
+                id: "\(number)", title: "Track \(number)", duration: 60, works: [.init(name: "Sonata")],
+                movements: [.init(name: "Adagio", number: number, count: 2)])
+        }
+        songs.append(Song(id: "3", title: "Track 3", duration: 60))
+        let recording = WorkIndex.Recording(id: "album", album: "Album", songs: songs, isAlbum: true)
+        let work = WorkIndex.Work(
+            id: "w", title: "Album", composer: "Fixture", isTagged: false, recordings: [recording])
+        session.play(QueueItem(work: work, recording: recording), from: 1)
+        #expect(center.nowPlayingInfo?[MPMediaItemPropertyTitle] as? String == "II. Adagio")
+        #expect(
+            (0...3).map { session.nowPlayingText(of: $0)?.title } == ["I. Adagio", "II. Adagio", "Track 3", nil])
     }
 
     /// A listener who never chose a setting gets Work. A saved choice, Album included, stays.

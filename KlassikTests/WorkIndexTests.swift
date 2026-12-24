@@ -74,6 +74,67 @@ struct WorkIndexTests {
         #expect(index.backupCandidates.map(\.id) == [key])
     }
 
+    @Test func findsEveryComposerWorkAndPerformerByID() {
+        let index = WorkIndex(songs: [
+            Self.song("a", album: "One", track: 1, work: "Op. 67", performers: [("conductor", "Kleiber")]),
+            Self.song("b", album: "One", track: 2, work: "Op. 60", performers: [("conductor", "Kleiber")]),
+            Self.song("c", album: "Two", track: 1, composer: "Bach", work: "BWV 1007", performers: [("cello", "Ma")]),
+            Self.song("d", album: "Two", track: 2, composer: "Bach", performers: [("conductor", "Karajan")]),
+        ])
+        #expect(index.composers.count == 2)
+        #expect(index.composers.flatMap(\.works).count == 4)
+        #expect(!index.performers.isEmpty)
+        for composer in index.composers {
+            #expect(index.composer(named: composer.name)?.works.map(\.id) == composer.works.map(\.id))
+            for work in composer.works {
+                #expect(index.work(work.id)?.title == work.title)
+                #expect(index.work(work.id)?.composer == composer.name)
+            }
+        }
+        for performer in index.performers {
+            #expect(index.performer(named: performer.name)?.entries.map(\.id) == performer.entries.map(\.id))
+        }
+        #expect(index.composer(named: "Nobody") == nil)
+        #expect(index.work("work:Nobody|Nothing") == nil)
+        #expect(index.performer(named: "Nobody") == nil)
+    }
+
+    /// A work without a composer has no page, so a lookup by ID must not open one.
+    @Test func aWorkWithoutAComposerIsNotFoundByID() throws {
+        let index = WorkIndex(songs: [Self.song("u", album: "Mystery", track: 1, composer: "", work: "Lost Piece")])
+        let work = try #require(index.albumOnlyWorks.first)
+        #expect(index.work(work.id) == nil)
+        #expect(index.composer(named: Song.unknownComposer) == nil)
+    }
+
+    /// Notes, favourites and downloads on the device store these texts.
+    @Test func idsKeepTheirStoredText() throws {
+        let named = Self.song("a", album: "One", track: 1, work: "Op. 67")
+        var tagged = named
+        tagged.works = [Song.Work(name: "Op. 67", musicBrainzId: "fifth")]
+        let untagged = Self.song("b", album: "One", track: 2)
+        let texts: [(Song, String, WorkKind)] = [
+            (named, "work:Ludwig van Beethoven|Op. 67", .named),
+            (tagged, "mbid:fifth", .musicBrainz),
+            (untagged, "album:Ludwig van Beethoven|One", .untagged),
+        ]
+        for (song, text, kind) in texts {
+            #expect(WorkIndex.workKey(song) == text)
+            #expect(WorkKind(id: text) == kind)
+            #expect(WorkIndex.recordingID(of: song) == "\(text)|One")
+            #expect(WorkKind(id: "\(text)|One") == kind)
+            let recordings = WorkIndex(songs: [song]).composers.flatMap(\.works).flatMap(\.recordings)
+            #expect(recordings.map(\.id) == ["\(text)|One"])
+        }
+        let whole = try #require(WorkIndex.album([named, untagged]))
+        #expect(whole.work.id == "album|One")
+        #expect(whole.recording.id == "album|One")
+        #expect(WorkKind(id: whole.work.id) == .wholeAlbum)
+        #expect(WorkKind.wholeAlbum.value(in: whole.work.id) == "One")
+        #expect(WorkKind.wholeAlbum.value(in: "album:Bach|One") == nil)
+        #expect(WorkKind(id: "w") == nil)
+    }
+
     @Test func setsFollowTheGroupingTagInNaturalOrder() throws {
         func piece(_ id: String, _ work: String, _ grouping: String?) -> Song {
             Self.song(id, album: "Edition", track: 1, composer: "Frédéric Chopin", work: work, grouping: grouping)
@@ -343,7 +404,7 @@ struct WorkIndexTests {
         #expect(!album.showsWorkHeadings)
         let block = try #require(album.blocks.first)
         #expect(album.blocks.count == 1 && block.part == nil && block.start == 0)
-        #expect(block.tracks.map { album.title(of: $0, in: block) } == ["Track 1", "Track 2", "Track 3"])
+        #expect(album.labels(numbering: .automatic).map(\.inline) == ["Track 1", "Track 2", "Track 3"])
         // The works stay in the index in disc order, whatever the page shows.
         #expect(album.parts.map(\.title) == ["Nocturne", "Waltz", "Polonaise"])
     }

@@ -1,5 +1,30 @@
 import Foundation
 
+/// What a work ID stands for. The start of the ID names it, and so does the start of the ID of its recordings.
+/// Favourites and notes on the device store these texts, so a prefix never changes.
+enum WorkKind: String, CaseIterable, Sendable {
+    /// The MusicBrainz work ID of the tags.
+    case musicBrainz = "mbid:"
+    /// Composer and WORK tag.
+    case named = "work:"
+    /// Composer and album of tracks without a WORK tag.
+    case untagged = "album:"
+    /// A whole album played as one work. Its recording has the same ID.
+    case wholeAlbum = "album|"
+
+    init?(id: String) {
+        guard let kind = Self.allCases.first(where: { id.hasPrefix($0.rawValue) }) else { return nil }
+        self = kind
+    }
+
+    func id(_ value: String) -> String { rawValue + value }
+
+    /// The text after the prefix, or nil for an ID of another kind.
+    func value(in id: String) -> String? {
+        id.hasPrefix(rawValue) ? String(id.dropFirst(rawValue.count)) : nil
+    }
+}
+
 /// The classical tracks ordered by composer, work and recording. Klassik builds it on the device from the tags.
 struct WorkIndex: Sendable {
     struct Composer: Identifiable, Sendable {
@@ -223,7 +248,7 @@ struct WorkIndex: Sendable {
         var tracks: [Song] { recording.songs }
         var item: QueueItem { QueueItem(work: work, recording: recording) }
         /// The IDs of the index recordings that its tracks belong to, which search conditions match.
-        var recordingIDs: [String] { Array(Set(tracks.map { "\(WorkIndex.workKey($0))|\($0.albumKey)" })) }
+        var recordingIDs: [String] { Array(Set(tracks.map(WorkIndex.recordingID(of:)))) }
         /// The newest `created` of its tracks, or nil when the server gave none. The server writes one ISO 8601 form,
         /// so the text compares as the date does.
         var added: String? { tracks.compactMap(\.created).max() }
@@ -248,11 +273,6 @@ struct WorkIndex: Sendable {
             return blocks
         }
 
-        /// A track under a work heading shows its movement name. Otherwise it shows its title as tagged.
-        func title(of song: Song, in block: Block) -> String {
-            block.part == nil ? song.title : song.movementTitle
-        }
-
         init?(tracks: [Song]) {
             let albumKeys = Set(tracks.map(\.albumKey)).sorted()
             guard let first = albumKeys.first, let whole = WorkIndex.album(tracks, key: first) else { return nil }
@@ -267,7 +287,7 @@ struct WorkIndex: Sendable {
                 guard let key, let tag = song.works?.first, !parts.contains(where: { $0.workID == key }) else {
                     continue
                 }
-                parts.append(Part(workID: key, title: tag.name, recordingID: "\(key)|\(song.albumKey)"))
+                parts.append(Part(workID: key, title: tag.name, recordingID: WorkIndex.recordingID(of: song)))
             }
             self.parts = parts
         }
@@ -278,10 +298,13 @@ struct WorkIndex: Sendable {
         }
     }
 
-    var composers: [Composer] = []
+    private(set) var composers: [Composer] = []
+    private var composerPositions: [String: Int] = [:]
+    private var workPositions: [String: (composer: Int, work: Int)] = [:]
     /// Composerless tracks have album routes only. Their recordings still supply search conditions and tagged performers.
     private(set) var albumOnlyWorks: [Work] = []
-    var performers: [Performer] = []
+    private(set) var performers: [Performer] = []
+    private var performerPositions: [String: Int] = [:]
     /// The tagged roles of every person on every recording.
     private(set) var roleTags = RoleTags()
     /// Server identities for person favourites. A page reads this without scanning the library in a tap.
@@ -372,7 +395,7 @@ struct WorkIndex: Sendable {
             let first = tracks[0]
             let tag = first.works?.first
             let recordings = Dictionary(grouping: tracks, by: \.albumKey).map { album, tracks in
-                Self.recording(id: "\(key)|\(album)", tracks)
+                Self.recording(id: Self.recordingID(work: key, album: album), tracks)
             }
             works[key] = Work(
                 id: key, title: tag?.name ?? first.album ?? first.title, composer: first.composerName,
@@ -389,6 +412,10 @@ struct WorkIndex: Sendable {
             .sorted { Self.sortName($0.name).localizedStandardCompare(Self.sortName($1.name)) == .orderedAscending }
         composers = groups.filter { $0.name != Song.unknownComposer }
         albumOnlyWorks = groups.first { $0.name == Song.unknownComposer }?.works ?? []
+        for (position, composer) in composers.enumerated() {
+            composerPositions[composer.id] = position
+            for (place, work) in composer.works.enumerated() { workPositions[work.id] = (position, place) }
+        }
 
         var entries: [String: [Performer.Entry]] = [:]
         for work in groups.flatMap(\.works) {
@@ -402,6 +429,7 @@ struct WorkIndex: Sendable {
         roleTags = RoleTags(composers: groups)
         performers = entries.map { Performer(name: $0.key, entries: $0.value, roles: roles[$0.key] ?? []) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        for (position, performer) in performers.enumerated() { performerPositions[performer.id] = position }
     }
 
     /// The tagged roles of every person in one pass, so a people page never walks the library per person. Counts
@@ -413,22 +441,17 @@ struct WorkIndex: Sendable {
         for recording in composers.flatMap(\.works).flatMap(\.recordings) {
             for contributor in recording.songs.flatMap({ $0.contributors ?? [] }) {
                 let name = contributor.artist.name
-                let role = contributor.role.lowercased()
-                let label = role == "performer" ? contributor.subRole ?? "" : role
+                let role = contributor.typedRole
+                let label = role == .performer ? contributor.instrument ?? "" : role.key
                 guard !label.isEmpty else { continue }
-                if role != "performer" { appWords[name, default: []].insert(label.lowercased()) }
+                if role != .performer { appWords[name, default: []].insert(label.lowercased()) }
                 tagged[name, default: [:]][label.lowercased(), default: [:]][label, default: []].insert(recording.id)
             }
         }
         return Dictionary(
             uniqueKeysWithValues: tagged.map { name, roles in
                 let counted = roles.map { key, spellings in
-                    let label =
-                        spellings.keys.sorted {
-                            let a = spellings[$0]?.count ?? 0
-                            let b = spellings[$1]?.count ?? 0
-                            return a == b ? $0 < $1 : a > b
-                        }.first ?? key
+                    let label = Spelling.mostCommon(spellings.mapValues(\.count)) ?? key
                     return (key: key, label: label, count: Set(spellings.values.flatMap { $0 }).count)
                 }
                 let ordered = counted.sorted { $0.count == $1.count ? $0.key < $1.key : $0.count > $1.count }
@@ -452,15 +475,32 @@ struct WorkIndex: Sendable {
     }
 
     /// The MusicBrainz work ID if there is one, then composer and work name, then composer and album.
-    static func workKey(_ song: Song) -> String {
+    static func workKey(_ song: Song) -> String { workKey(song, composer: song.composerName) }
+
+    private static func workKey(_ song: Song, composer: String) -> String {
         if let work = song.works?.first {
             // A work ID must not attach an uncredited track to another track's composer.
-            if let id = work.musicBrainzId, !id.isEmpty, song.composerName != Song.unknownComposer {
-                return "mbid:\(id)"
+            if let id = work.musicBrainzId, !id.isEmpty, composer != Song.unknownComposer {
+                return WorkKind.musicBrainz.id(id)
             }
-            return "work:\(song.composerName)|\(work.name)"
+            return WorkKind.named.id("\(composer)|\(work.name)")
         }
-        return "album:\(song.composerName)|\(song.albumKey)"
+        return WorkKind.untagged.id("\(composer)|\(song.albumKey)")
+    }
+
+    /// Notes and downloads on the device store this text, so its form never changes.
+    static func recordingID(work: String, album: String) -> String { "\(work)|\(album)" }
+
+    /// The recording that holds the track: its work on its server album.
+    static func recordingID(of song: Song) -> String { recordingID(work: workKey(song), album: song.albumKey) }
+
+    /// The recording ID of the track when only the exact role tag `composer` names a composer. Notes and downloads of
+    /// older device files are under this ID. Nil when it is the ID of the recording that holds the track.
+    static func exactRoleRecordingID(of song: Song) -> String? {
+        let composer = song.exactRoleComposerName
+        guard composer != song.composerName else { return nil }
+        let id = recordingID(work: workKey(song, composer: composer), album: song.albumKey)
+        return id == recordingID(of: song) ? nil : id
     }
 
     /// The tracks of a recording in disc and track order. Notes store a position in this order.
@@ -483,7 +523,7 @@ struct WorkIndex: Sendable {
     /// A whole album as one work with one recording, to play it from start to end.
     static func album(_ tracks: [Song], key: String? = nil) -> (work: Work, recording: Recording)? {
         guard let first = tracks.first else { return nil }
-        var whole = Self.recording(id: "album|\(key ?? first.albumKey)", tracks)
+        var whole = Self.recording(id: WorkKind.wholeAlbum.id(key ?? first.albumKey), tracks)
         whole.isAlbum = true
         let work = Work(
             id: whole.id, title: whole.album.isEmpty ? first.title : whole.album,
@@ -544,9 +584,14 @@ struct WorkIndex: Sendable {
 extension Song {
     static let unknownComposer = "Unknown Composer"
 
-    var composerName: String {
+    var composerName: String { joinedComposers { $0.typedRole == .composer } }
+
+    /// The composer name that the recording IDs of older device files hold.
+    fileprivate var exactRoleComposerName: String { joinedComposers { $0.role == "composer" } }
+
+    private func joinedComposers(where isComposer: (Contributor) -> Bool) -> String {
         if let name = displayComposer, !name.isEmpty { return name }
-        let names = (contributors ?? []).filter { $0.role == "composer" }.map(\.artist.name)
+        let names = (contributors ?? []).filter(isComposer).map(\.artist.name)
         return names.isEmpty ? Self.unknownComposer : names.joined(separator: ", ")
     }
 
@@ -615,11 +660,11 @@ extension WorkIndex.Recording {
 
 extension WorkIndex {
     func composer(named name: String) -> Composer? {
-        composers.first { $0.id == name }
+        composerPositions[name].map { composers[$0] }
     }
 
     func work(_ id: String) -> Work? {
-        composers.lazy.flatMap(\.works).first { $0.id == id }
+        workPositions[id].map { composers[$0.composer].works[$0.work] }
     }
 
     /// The work that sounds while `song` of `item` plays. A whole album can hold works of several composers, and
@@ -631,6 +676,6 @@ extension WorkIndex {
     }
 
     func performer(named name: String) -> Performer? {
-        performers.first { $0.id == name }
+        performerPositions[name].map { performers[$0] }
     }
 }

@@ -18,6 +18,10 @@ struct DownloadFailureTests {
         #expect(DownloadFailure.text(for: SubsonicError.http(status: 503)) == "HTTP 503")
     }
 
+    @Test func aLoginPageShowsAShortText() {
+        #expect(DownloadFailure.text(for: SubsonicError.notSubsonic) == "bad response")
+    }
+
     @Test func theTextIsShortEnoughForOneLine() {
         #expect(DownloadFailure.text(for: URLError(.serverCertificateUntrusted)).count <= 30)
     }

@@ -373,8 +373,8 @@ struct SearchResults: View {
             (name, .init(years: facts?.years, isFavourite: order.isFavourite(person: name)))
         }
         let people =
-            results.composers.map { person($0.name, facts: model.people.facts(ofComposer: $0.name)) }
-            + results.performers.map { person($0.name, facts: model.people.facts(ofPerformer: $0.name)) }
+            results.composers.map { person($0.name, facts: model.people.facts(of: .composer($0.name))) }
+            + results.performers.map { person($0.name, facts: model.people.facts(of: .performer($0.name))) }
         return ListPage.Listener(
             people: Dictionary(people, uniquingKeysWith: { first, _ in first }),
             albums: Set(results.albums.map(\.id).filter { order.isFavourite(album: $0) }))
@@ -481,7 +481,7 @@ private struct SearchRow: ViewModifier {
         } else if let album {
             content
                 .playingRow(playing?.recording.albumKey.map { album.keys.contains($0) } ?? false)
-                .itemActions(album.item, downloads: true, favouriteAlbum: true)
+                .itemActions(.album(album))
         } else {
             content
         }

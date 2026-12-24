@@ -351,6 +351,36 @@
         }
       }
     },
+    "Arabic (1, 2, 3)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arabisch (1, 2, 3)"
+          }
+        }
+      }
+    },
+    "Automatic": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch"
+          }
+        }
+      }
+    },
+    "Automatic writes I, II, III for a work with up to 10 movements and 1, 2, 3 for a longer work. A work whose movement names have their own numbers stays as tagged.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Automatisch“ schreibt I, II, III bei einem Werk mit bis zu 10 Sätzen und 1, 2, 3 bei einem längeren Werk. Ein Werk, dessen Satznamen eigene Nummern haben, bleibt wie getaggt."
+          }
+        }
+      }
+    },
     "Code": {
       "localizations": {
         "de": {
@@ -671,6 +701,16 @@
         }
       }
     },
+    "Movement Numbers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Satznummern"
+          }
+        }
+      }
+    },
     "Newest added": {
       "localizations": {
         "de": {
@@ -707,6 +747,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufnahmen aus deiner Bibliothek erscheinen hier."
+          }
+        }
+      }
+    },
+    "Roman (I, II, III)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Römisch (I, II, III)"
           }
         }
       }
@@ -6001,12 +6051,12 @@
         }
       }
     },
-    "The backup from %@ adds its listening notes, favourite works and recent searches, and replaces the Library rows and the settings.": {
+    "The backup from %@ adds its listening notes, favourite works and recent searches, and replaces the Library rows, the settings and your choices for matching people and works.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sicherung vom %@ fügt ihre Hörnotizen, Favoriten und letzten Suchen hinzu und ersetzt die Zeilen der Mediathek und die Einstellungen."
+            "value": "Die Sicherung vom %@ fügt ihre Hörnotizen, Favoriten und letzten Suchen hinzu und ersetzt die Zeilen der Mediathek, die Einstellungen und deine Auswahl bei den Treffern zu Personen und Werken."
           }
         }
       }
@@ -6741,6 +6791,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Server antwortet nicht."
+          }
+        }
+      }
+    },
+    "Looking up more people needs the internet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Suche nach weiteren Personen braucht Internet."
           }
         }
       }

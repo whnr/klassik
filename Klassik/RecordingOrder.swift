@@ -2,12 +2,8 @@ import Foundation
 import Observation
 
 protocol FavouriteServer: Sendable {
-    func star(_ ids: [String]) async throws
-    func unstar(_ ids: [String]) async throws
-    func starAlbum(_ id: String) async throws
-    func unstarAlbum(_ id: String) async throws
-    func starArtist(_ id: String) async throws
-    func unstarArtist(_ id: String) async throws
+    /// Stars or unstars one target.
+    func setStar(_ target: FavouriteTarget, isSet: Bool) async throws
     func getStarred() async throws -> Starred
 }
 
@@ -72,6 +68,30 @@ final class RecordingOrder {
         library.index.performers.filter { isFavourite(person: $0.name) }
     }
 
+    /// What the favourites come from. Every read compares it, so a view that reads them follows each part.
+    private struct FavouritesKey: Equatable {
+        var indexVersion: Int
+        var starredSongs: Set<String>
+        var works: Set<String>
+        var albums: Set<String>
+        var artists: [Song.Artist]
+    }
+
+    @ObservationIgnored private var builtFavourites: (key: FavouritesKey, value: LibraryPage.Favourites)?
+
+    /// Every favourite for Library. Library reads them on each draw, so they are built once for each change.
+    var favourites: LibraryPage.Favourites {
+        let key = FavouritesKey(
+            indexVersion: library.indexVersion, starredSongs: library.starredSongs, works: data.favouriteWorks,
+            albums: albums, artists: artists)
+        if let builtFavourites, builtFavourites.key == key { return builtFavourites.value }
+        let value = LibraryPage.Favourites(
+            composers: favouriteComposers, performers: favouritePerformers, albums: favouriteAlbums,
+            works: favouriteWorks, recordings: favouriteRecordings, uncredited: favouriteUncreditedParts)
+        builtFavourites = (key, value)
+        return value
+    }
+
     var favouriteCount: Int {
         favouriteWorks.count + favouriteRecordings.count + favouriteAlbums.count
             + favouriteUncreditedParts.count + favouriteComposers.count + favouritePerformers.count
@@ -80,11 +100,13 @@ final class RecordingOrder {
     var pendingChanges: [DeviceStore.FavouriteChange] { data.pendingFavourites }
 
     func title(of change: DeviceStore.FavouriteChange) -> String {
-        if let artist = change.artist { return artist.name }
-        if let album = change.album {
-            return library.index.albums.first { $0.tracks.first?.albumId == album }?.title ?? album
+        switch change.target {
+        case .songs(let ids):
+            return ids.map { id in library.songs.first { $0.id == id }?.title ?? id }.joined(separator: ", ")
+        case .album(let id): return library.index.albums.first { $0.tracks.first?.albumId == id }?.title ?? id
+        case .artist(let artist): return artist.name
+        case .work(let id): return library.index.work(id)?.title ?? id
         }
-        return change.songs.map { id in library.songs.first { $0.id == id }?.title ?? id }.joined(separator: ", ")
     }
 
     private let library: Library
@@ -93,8 +115,6 @@ final class RecordingOrder {
     private var data: DeviceStore.Data { file.data }
     private var artists: [Song.Artist] = []
     private var albums: Set<String> = []
-    /// A tap never waits for the server (ADR 0052), so no favourite control is ever disabled.
-    let isSaving = false
     /// A failure of the device file. Server failures never show here: they set `serverTrouble`.
     var error: String?
     var loadError: String? { file.loadError }
@@ -116,10 +136,31 @@ final class RecordingOrder {
         library.project(data.pendingFavourites)
     }
 
-    func isFavourite(_ work: WorkIndex.Work) -> Bool { data.favouriteWorks.contains(work.id) }
+    func isFavourite(_ target: FavouriteTarget) -> Bool {
+        switch target {
+        case .songs(let ids): !ids.isEmpty && ids.allSatisfy(library.starredSongs.contains)
+        case .album(let id): isFavourite(album: id)
+        case .artist(let artist): isFavourite(person: artist.name)
+        case .work(let id): data.favouriteWorks.contains(id)
+        }
+    }
 
-    func isFavourite(_ recording: WorkIndex.Recording, of work: WorkIndex.Work) -> Bool {
-        library.isFavourite(library.current(work: work, recording: recording).recording)
+    func isFavourite(_ work: WorkIndex.Work) -> Bool { isFavourite(.work(work.id)) }
+
+    func isFavourite(album id: String) -> Bool { albums.contains(id) }
+
+    /// A composer or performer is a favourite when the server stars the artist of that name (ADR 0013).
+    func isFavourite(person name: String) -> Bool { artists.contains { $0.name == name } }
+
+    /// The songs of a recording as the library holds them now.
+    func target(of recording: WorkIndex.Recording, in work: WorkIndex.Work) -> FavouriteTarget {
+        .songs(library.current(work: work, recording: recording).recording.songs.map(\.id))
+    }
+
+    /// The artist of a composer or performer. Nil without an ID from the server: a Wikidata ID cannot be starred.
+    func target(person name: String) -> FavouriteTarget? {
+        let artist = library.index.artists[name] ?? artists.first { $0.name == name && !$0.id.isEmpty }
+        return artist.map(FavouriteTarget.artist)
     }
 
     func rows(of work: WorkIndex.Work) -> [Row] {
@@ -131,9 +172,7 @@ final class RecordingOrder {
             if !isFavourite {
                 let names = recording.performerNames.filter { name in artists.contains { $0.name == name } }
                 let ids = recording.songs.flatMap { $0.contributors ?? [] }
-                    .filter {
-                        ["conductor", "performer"].contains($0.role.trimmingCharacters(in: .whitespaces).lowercased())
-                    }
+                    .filter { [.conductor, .performer].contains($0.typedRole) }
                     .map(\.artist.id)
                 let performer = artists.first { ids.contains($0.id) }?.name ?? names.first
                 if let performer {
@@ -186,88 +225,33 @@ final class RecordingOrder {
         return (lists.recordings.first ?? lists.partial.first)?.recording
     }
 
-    func toggle(_ work: WorkIndex.Work) {
+    func toggle(_ target: FavouriteTarget) async {
+        await begin(target)?()
+    }
+
+    /// Changes a favourite at once. The device keeps the change before the server hears of it, and a failed server
+    /// call never takes it back (ADR 0052). The returned call sends it. It is nil when nothing goes to the server.
+    func begin(_ target: FavouriteTarget) -> (@MainActor () async -> Void)? {
+        let isSet = !isFavourite(target)
+        let change = DeviceStore.FavouriteChange(target: target, isSet: isSet)
+        guard change == nil || server != nil else { return nil }
         var changed = data
-        if !changed.favouriteWorks.insert(work.id).inserted { changed.favouriteWorks.remove(work.id) }
-        save(changed)
-    }
-
-    func toggle(_ recording: WorkIndex.Recording, of work: WorkIndex.Work) async {
-        await begin(recording, of: work)?()
-    }
-
-    /// Changes the favourite of a recording at once. The device keeps the change before the server hears of it, and a
-    /// failed server call never takes it back (ADR 0052). The returned call sends it.
-    func begin(_ recording: WorkIndex.Recording, of work: WorkIndex.Work) -> (@MainActor () async -> Void)? {
-        guard server != nil else { return nil }
-        guard loadError == nil else {
-            error = loadError
-            return nil
-        }
-        let live = library.current(work: work, recording: recording).recording
-        let ids = live.songs.map(\.id)
-        guard !ids.isEmpty else { return nil }
-        let isSet = !library.isFavourite(live)
-        var changed = data
-        let change = DeviceStore.FavouriteChange(songs: ids, isSet: isSet)
-        changed.queue(change)
-        guard save(changed) else { return nil }
-        return { [self] in await synchronize() }
-    }
-
-    func isFavourite(album id: String) -> Bool { albums.contains(id) }
-
-    /// A composer or performer is a favourite when the server stars the artist of that name (ADR 0013).
-    func isFavourite(person name: String) -> Bool { artists.contains { $0.name == name } }
-
-    /// A person can be starred only through an ID supplied by the server, never a Wikidata ID.
-    func artist(named name: String) -> Song.Artist? {
-        library.index.artists[name]
-            ?? artists.first { $0.name == name && !$0.id.isEmpty }
-    }
-
-    func begin(person name: String) -> (@MainActor () async -> Void)? {
-        guard server != nil, let artist = artist(named: name) else { return nil }
-        guard loadError == nil else {
-            error = loadError
-            return nil
-        }
-        let isSet = !isFavourite(person: name)
-        var changed = data
-        changed.favouriteArtists.removeAll { $0.id == artist.id }
-        if isSet { changed.favouriteArtists.append(artist) }
-        changed.queue(DeviceStore.FavouriteChange(artist: artist, isSet: isSet))
-        guard save(changed) else { return nil }
-        artists = changed.favouriteArtists
-        return { [self] in await synchronize() }
-    }
-
-    func toggle(album id: String) async {
-        await begin(album: id)?()
-    }
-
-    /// Changes the favourite of an album at once. It is a star on the album, not on its tracks (ADR 0013). The
-    /// device keeps it like a recording favourite (ADR 0052). The returned call sends it.
-    func begin(album id: String) -> (@MainActor () async -> Void)? {
-        guard server != nil else { return nil }
-        guard loadError == nil else {
-            error = loadError
-            return nil
-        }
-        let isSet = !albums.contains(id)
-        var changed = data
-        if isSet { changed.favouriteAlbums.insert(id) } else { changed.favouriteAlbums.remove(id) }
-        let change = DeviceStore.FavouriteChange(album: id, isSet: isSet)
-        changed.queue(change)
+        // Stars from a read that the device could not write are only in memory.
+        changed.favouriteAlbums = albums
+        changed.favouriteArtists = artists
+        changed.mark(target, isSet: isSet)
+        if let change { changed.queue(change) }
         guard save(changed) else { return nil }
         albums = changed.favouriteAlbums
+        artists = changed.favouriteArtists
+        guard change != nil else { return nil }
         return { [self] in await synchronize() }
     }
 
     /// Sends the changes that wait, then reads all stars. The server is right, except for a change that still waits.
     func refresh() async {
         await serially {
-            _ = await self.sendQueue()
+            await self.sendQueue()
             await self.readStars()
         }
     }
@@ -275,7 +259,7 @@ final class RecordingOrder {
     /// Sends the changes that wait. A tap calls it, and so does the app when the connection comes back. A failure
     /// shows no notice: the changes wait, and `serverTrouble` says why.
     func synchronize() async {
-        await serially { _ = await self.sendQueue() }
+        await serially { await self.sendQueue() }
     }
 
     /// One run at a time, so that a star read cannot overtake a newer change of the listener.
@@ -290,42 +274,25 @@ final class RecordingOrder {
     }
 
     /// A refused change waits while other targets proceed. A connection failure also applies to all unreached changes.
-    private func sendQueue() async -> [UUID: any Error] {
-        guard loadError == nil, let server else { return [:] }
-        var failures: [UUID: any Error] = [:]
-        defer { serverTrouble = ServerTrouble(Array(failures.values)) }
-        queue: for change in data.pendingFavourites {
+    private func sendQueue() async {
+        guard loadError == nil, let server else { return }
+        var trouble: ServerTrouble?
+        for change in data.pendingFavourites {
             // A later tap on the same target replaces a change while an earlier one is on its way.
             guard data.pendingFavourites.contains(where: { $0.id == change.id }) else { continue }
             do {
-                if let artist = change.artist {
-                    if change.isSet {
-                        try await server.starArtist(artist.id)
-                    } else {
-                        try await server.unstarArtist(artist.id)
-                    }
-                } else {
-                    switch (change.album, change.isSet) {
-                    case (let album?, true): try await server.starAlbum(album)
-                    case (let album?, false): try await server.unstarAlbum(album)
-                    case (nil, true): try await server.star(change.songs)
-                    case (nil, false): try await server.unstar(change.songs)
-                    }
-                }
+                try await server.setStar(change.target, isSet: change.isSet)
                 var changed = data
                 changed.pendingFavourites.removeAll { $0.id == change.id }
                 save(changed, quietly: true)
             } catch {
-                failures[change.id] = error
-                if error is URLError {
-                    for pending in data.pendingFavourites where failures[pending.id] == nil {
-                        failures[pending.id] = error
-                    }
-                    break queue
-                }
+                // A cancelled send says nothing about the server, so the last known trouble stays.
+                guard let failure = ServerTrouble(error) else { return }
+                trouble = failure
+                if failure == .unreachable { break }
             }
         }
-        return failures
+        serverTrouble = trouble
     }
 
     private func readStars() async {
@@ -333,27 +300,14 @@ final class RecordingOrder {
         do {
             let stars = try await server.getStarred()
             refreshError = nil
-            artists = stars.artist ?? []
-            var songs = Set((stars.song ?? []).map(\.id))
-            var albums = Set((stars.album ?? []).map(\.id))
-            for change in data.pendingFavourites {
-                if let artist = change.artist {
-                    artists.removeAll { $0.id == artist.id }
-                    if change.isSet { artists.append(artist) }
-                    continue
-                }
-                switch (change.album, change.isSet) {
-                case (let album?, true): albums.insert(album)
-                case (let album?, false): albums.remove(album)
-                case (nil, true): songs.formUnion(change.songs)
-                case (nil, false): songs.subtract(change.songs)
-                }
-            }
-            self.albums = albums
-            library.replaceStars(songs)
+            // The library keeps the songs of changes that wait (`project`).
+            library.replaceStars(Set((stars.song ?? []).map(\.id)))
             var changed = data
-            changed.favouriteAlbums = albums
-            changed.favouriteArtists = artists
+            changed.favouriteAlbums = Set((stars.album ?? []).map(\.id))
+            changed.favouriteArtists = stars.artist ?? []
+            for change in data.pendingFavourites { changed.mark(change.target, isSet: change.isSet) }
+            albums = changed.favouriteAlbums
+            artists = changed.favouriteArtists
             if loadError == nil { save(changed, quietly: true) }
         } catch { refreshError = error.localizedDescription }
     }
@@ -381,12 +335,9 @@ final class RecordingOrder {
     struct OfflineFavourites: FavouriteServer {
         let client: SubsonicClient
 
-        func star(_ ids: [String]) async throws { throw URLError(.notConnectedToInternet) }
-        func unstar(_ ids: [String]) async throws { throw URLError(.notConnectedToInternet) }
-        func starAlbum(_ id: String) async throws { throw URLError(.notConnectedToInternet) }
-        func unstarAlbum(_ id: String) async throws { throw URLError(.notConnectedToInternet) }
-        func starArtist(_ id: String) async throws { throw URLError(.notConnectedToInternet) }
-        func unstarArtist(_ id: String) async throws { throw URLError(.notConnectedToInternet) }
+        func setStar(_ target: FavouriteTarget, isSet: Bool) async throws {
+            throw URLError(.notConnectedToInternet)
+        }
         func getStarred() async throws -> Starred { try await client.getStarred() }
     }
 #endif

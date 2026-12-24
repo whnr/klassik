@@ -169,8 +169,8 @@ struct PageLines<Row: ViewModifier>: View {
         _ line: PageLine, width: CGFloat, coverCorner: CGFloat = Layout.coverCorner
     ) -> some View {
         switch line.picture {
-        case .person(let name, let performer):
-            FaceImage(name: name, isPerformer: performer, initialsSize: width / Layout.listInitialsDivisor)
+        case .person(let person):
+            FaceImage(person: person, initialsSize: width / Layout.listInitialsDivisor)
                 .frame(width: width, height: width)
         case .cover(let song):
             CoverImage(song: song, points: width)

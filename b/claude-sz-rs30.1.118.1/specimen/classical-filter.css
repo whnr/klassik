@@ -3,8 +3,9 @@
 .cf-head {
   padding: 0 var(--pad-right) 0 var(--pad-left);
 }
-.cf-totals {
-  overflow-wrap: anywhere;
+/* Each total stays on one line while it fits; at large text sizes it breaks between the number and the word. */
+.cf-totals span {
+  display: inline-block;
 }
 .cf-body {
   margin: var(--space-l) var(--pad-right) 0 var(--pad-left);
@@ -22,24 +23,6 @@
 .cf-loss .link {
   font: inherit;
 }
-/* The picker sticks under the navigation bar while the term list scrolls. */
-.cf-stick {
-  position: sticky;
-  top: calc(var(--chrome-top) + var(--size-hitTarget));
-  z-index: 2;
-  padding: var(--space-xs) 0 var(--space-xxs);
-  background: var(--color-background-grouped);
-}
 .cf-foot {
   margin: 0 var(--pad-right) 0 var(--pad-left);
-}
-/* Continue is the bold confirming button of the navigation bar; off, it greys as iOS greys it. */
-.nav .actions .cf-next {
-  font-weight: 600;
-}
-.nav .actions .cf-next:disabled {
-  color: var(--color-text-tertiary);
-}
-.cf-zero {
-  margin-top: var(--space-s);
 }

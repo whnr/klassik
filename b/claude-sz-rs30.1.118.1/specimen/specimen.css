@@ -434,6 +434,21 @@ input {
 .capsule:active {
   opacity: 0.6;
 }
+/* The buttons of a step, one above the other: the way forward in the accent, the other choice on the quiet fill. */
+.step-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  margin: var(--space-xl) var(--pad-right) 0 var(--pad-left);
+}
+.step-actions .capsule {
+  flex: none;
+  padding-block: var(--space-s);
+}
+.step-actions .section-foot {
+  padding-top: 0;
+  text-align: center;
+}
 .round {
   flex: none;
   width: 32px;
@@ -844,6 +859,33 @@ h1[class] {
 }
 .track .main .t-headline {
   font-weight: var(--type-body-weight);
+}
+
+/* A movement row: the movement number has a column of its own, so a long name wraps under the name. Only the name makes
+   room for it: the time, the buttons, the bar and the notes keep the full width of the row. */
+.mv-title {
+  display: flex;
+  align-items: baseline;
+  column-gap: var(--space-m);
+}
+.mv-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Right-aligned and as wide as the widest number of the work. The number never takes the weight of the name. */
+.mv-number {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  color: var(--color-text-secondary);
+  font-weight: var(--type-body-weight);
+}
+.mv-number > * {
+  grid-area: 1 / 1;
+}
+.mv-number .hold {
+  visibility: hidden;
 }
 
 /* Role lines: one line per role, a small-cap label, no separator glyph. */

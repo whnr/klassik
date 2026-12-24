@@ -142,10 +142,45 @@ const K = (() => {
     chronology: null,
   };
 
-  // The title as tagged. Under its work, the work name in front repeats the heading, so it goes; nothing is added.
+  // Under its work, a track shows its movement name. Without one it shows its title, less the work name in front.
   function movementTitle(song, work) {
+    const name = work ? song.movements?.[0]?.name : null;
+    if (name) return name;
     if (work && song.title.startsWith(work + ": ")) return song.title.slice(work.length + 2);
     return song.title;
+  }
+
+  const OWN_NUMBER = /^[([]?(?:(?:[IVXL]+|\d+)[a-z]?(?:[.):\]]|\s[-–—])|(?:No\.|Nos\.|Nr\.|N°|Nº)\s*\d)/;
+  // The movement numbers of one work, one for each of its tracks: Roman up to 10 movements, Arabic above. A work
+  // whose names bring their own numbers in at least half of the movements gets none.
+  function movementNumbers(songs) {
+    const tags = songs.map((s) => (s.works?.[0] && s.movements?.[0]?.name ? s.movements[0] : null));
+    const named = tags.filter(Boolean);
+    if (named.filter((m) => OWN_NUMBER.test(m.name)).length * 2 >= named.length) return songs.map(() => null);
+    const total = Math.max(0, ...named.map((m) => m.count || 0)) || named.length;
+    return tags.map((m) => (m?.number ? (total > 10 ? String(m.number) : ROMAN[m.number - 1]) : null));
+  }
+
+  // A movement row: the number right-aligned in a column of its own, then the name. The hidden numbers make the
+  // column as wide as the widest number of the work. Without any number there is no column.
+  function numbered(name, number, numbers) {
+    const all = [...new Set(numbers.filter(Boolean))];
+    if (!all.length) return el("div", { class: "mv-title" }, el("span", { class: "mv-name" }, name));
+    const hold = all.map((n) => el("span", { class: "hold", "aria-hidden": "true" }, n));
+    return el(
+      "div",
+      { class: "mv-title" },
+      el("span", { class: "mv-number nums" }, ...hold, el("span", {}, number)),
+      el("span", { class: "mv-name" }, name),
+    );
+  }
+
+  // One line of text, as the timeline label and the lock screen show it: "III. Adagio".
+  function movementLine(song, item) {
+    const work = song.works?.[0]?.name;
+    const songs = item.songs.filter((s) => work && s.works?.[0]?.name === work);
+    const number = work ? movementNumbers(songs)[songs.indexOf(song)] : null;
+    return (number ? number + ". " : "") + movementTitle(song, work);
   }
 
   // A title with the favourite mark glued to its last word, so the mark never wraps alone.
@@ -651,21 +686,23 @@ const K = (() => {
   function offlineLine(text = (value) => value) {
     const cause = offline();
     if (!cause) return null;
+    return offlineHint(
+      text(OFFLINE_LINE[cause]),
+      " ",
+      el(
+        "button",
+        { class: "tint", onclick: () => stayOffline(cause !== "stay") },
+        text(cause === "stay" ? "Go Online" : "Stay Offline"),
+      ),
+    );
+  }
+  // The same quiet line with other words, for a sheet that cannot load something.
+  function offlineHint(...words) {
     return el(
       "p",
       { class: "offline-line t-footnote secondary", "data-id": "offline-line" },
       el("span", { class: "offline-icon", "aria-hidden": "true", html: ICON.offline }),
-      el(
-        "span",
-        {},
-        text(OFFLINE_LINE[cause]),
-        " ",
-        el(
-          "button",
-          { class: "tint", onclick: () => stayOffline(cause !== "stay") },
-          text(cause === "stay" ? "Go Online" : "Stay Offline"),
-        ),
-      ),
+      el("span", {}, ...words),
     );
   }
 
@@ -689,6 +726,12 @@ const K = (() => {
     },
     // Round 25: a long work, and an album of three works, for the timeline's gaps.
     passion: { label: "Matthäus-Passion", items: [["album", "0E6R5t8dsTf408V87Y7Lct"]], start: [20, 60] },
+    // More than ten movements: Arabic movement numbers.
+    rite: {
+      label: "The Rite of Spring",
+      items: [["recording", "4PYXmm1vLt0jIG465BRRWP", "The Rite of Spring"]],
+      start: [9, 60],
+    },
     sonatas: { label: "Chopin sonatas", items: [["album", "3Is4qK0IBSlUYtEHMhh8YH"]], start: [4, 60] },
     weak: {
       label: "Weak tags",
@@ -1240,7 +1283,8 @@ const K = (() => {
         ? el("button", {
             class: "back",
             onclick: () => {
-              if (history.length > 1 && document.referrer) history.back();
+              // A step of Onboarding goes back to the step before it, also when a link opened it.
+              if (!back?.fixed && history.length > 1 && document.referrer) history.back();
               else location.href = href(back ? back.href : "index.html");
             },
             "aria-label": backLabel,
@@ -1415,7 +1459,7 @@ const K = (() => {
       chrome.mini.querySelector(".mini-cover").replaceChildren(coverImage(item.album));
       const work = s.works?.[0] ? s.works[0].name : item.title;
       const m = chrome.mini.querySelector(".marquee");
-      const text = movementTitle(s, work);
+      const text = movementLine(s, item);
       m.firstChild.textContent = text;
       m.classList.remove("run");
       requestAnimationFrame(() => {
@@ -1528,7 +1572,7 @@ const K = (() => {
       const s = current().songs[t.index];
       // Two lines keep the movement above its elapsed time and total duration.
       chrome.scrubLabel.replaceChildren(
-        el("span", {}, movementTitle(s, s.works?.[0]?.name)),
+        el("span", {}, movementLine(s, current())),
         el("span", { class: "at nums" }, `${time(t.pos)} / ${time(s.duration)}`),
       );
       // The label follows the finger but stays whole on screen: from the top of the timeline down to the tab bar.
@@ -1753,6 +1797,28 @@ const K = (() => {
       el("button", { class: "row form-button" + (destructive ? " destructive" : ""), type: "button", disabled }, label),
   };
 
+  // The buttons of a step, such as those of Onboarding. `main` is the way forward: the big accent button. `other` is
+  // the other choice of the step: the same button on the quiet fill. Each is { label, onclick }. No step has a third
+  // style. `foot` is one centred footnote. Returns the box and its buttons.
+  function stepActions({ main = null, other = null, foot = null }) {
+    const button = (action, filled) =>
+      action &&
+      el(
+        "button",
+        { class: `capsule t-headline${filled ? " filled" : ""}`, type: "button", onclick: action.onclick },
+        action.label,
+      );
+    const buttons = { main: button(main, true), other: button(other, false) };
+    const box = el(
+      "div",
+      { class: "step-actions" },
+      buttons.main,
+      buttons.other,
+      foot ? el("p", { class: "section-foot t-footnote" }, foot) : null,
+    );
+    return { box, ...buttons };
+  }
+
   // The Undo banner and the Library's unopened links use one toast.
   function toast(message, action) {
     return el(
@@ -1776,6 +1842,7 @@ const K = (() => {
     toast,
     page,
     form,
+    stepActions,
     el,
     ICON,
     href,
@@ -1804,6 +1871,8 @@ const K = (() => {
     onPlay,
     resolveItem,
     movementTitle,
+    movementNumbers,
+    numbered,
     isFavourite,
     toggleFavourite,
     onFavourites,
@@ -1820,6 +1889,7 @@ const K = (() => {
     SWIPE_EDGES,
     recordingsOf,
     offlineLine,
+    offlineHint,
     OFFLINE_STOP,
     songOn,
     completeness,

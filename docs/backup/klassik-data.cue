@@ -166,6 +166,7 @@ import "time"
 		volumeLeveling?:    string
 		showsAudioQuality?: bool
 		closesMP3Gaps?:     bool
+		movementNumbers?:   string
 		...
 	}
 	textFallback?: string
@@ -194,6 +195,7 @@ import "time"
 	"player.volumeLeveling"?:    string
 	"player.showsAudioQuality"?: bool
 	"player.closesMP3Gaps"?:     bool
+	"player.movementNumbers"?:   string
 	"settings.textFallback"?:    string
 	"library.filter.rules"?: {...}
 	...

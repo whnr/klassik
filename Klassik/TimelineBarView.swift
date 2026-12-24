@@ -190,8 +190,7 @@ struct TimelineBarView: View {
     }
 
     private func title(of movement: Int) -> String {
-        guard let recording = model.playback.recording, recording.songs.indices.contains(movement) else { return "" }
-        return recording.title(of: recording.songs[movement])
+        model.playback.nowPlayingText(of: movement)?.title ?? ""
     }
 
     private var accessibilityValue: String {

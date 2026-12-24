@@ -440,6 +440,9 @@ enum Layout {
     static let playerControlIcon: CGFloat = 22
     /// css: player.html .mv-controls .main-btn svg | width
     static let playerMainIcon: CGFloat = 30
+    /// The gap from the movement number to the movement name.
+    /// css: specimen.css .mv-title | column-gap
+    static let movementNumberGap = Space.m.points
     /// The gap between the parts of an open movement row.
     /// css: player.html .open-body | row-gap
     static let openGap = Space.s.points
@@ -765,6 +768,11 @@ enum Layout {
     static let offlineGap = Space.s.points
     /// css: specimen.css .offline-line | margin-bottom
     static let offlineBottom = Space.m.points
+    /// The line in a sheet stands at the text of the lines.
+    /// css: sheet-settings.css .hsheet.settings-sheet .offline-line | margin-left
+    static let offlineSheetInset = Space.l.points
+    /// css: sheet-settings.css .hsheet.settings-sheet .offline-line | margin-top
+    static let offlineSheetTop = Space.s.points
     /// The icon follows the footnote size.
     /// css: specimen.css .offline-icon | width | 1.2em
     static let offlineIconEm: CGFloat = 1.2

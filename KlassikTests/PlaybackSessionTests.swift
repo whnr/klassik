@@ -1062,6 +1062,51 @@ struct PlaybackSessionTests {
         #expect(engine.gain == 0)
     }
 
+    /// The lock screen follows the setting at once, and a restored backup changes both.
+    @Test func theLockScreenFollowsTheMovementNumbering() throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let center = RecordingNowPlaying()
+        let session = try makeSession(defaults: defaults, nowPlaying: center).session
+        defer { session.stop() }
+        func title() -> String? { center.nowPlayingInfo?[MPMediaItemPropertyTitle] as? String }
+        let songs = (1...3).map { (number: Int) in
+            Song(
+                id: "\(number)", title: "Track", duration: 60, works: [.init(name: "Sonata")],
+                movements: [.init(name: "Adagio", number: number, count: 3)])
+        }
+        let recording = WorkIndex.Recording(id: "r", album: "Album", songs: songs)
+        let work = WorkIndex.Work(
+            id: "w", title: "Sonata", composer: "Fixture", isTagged: true, recordings: [recording])
+        #expect(session.movementNumbering == .automatic)
+        session.play(QueueItem(work: work, recording: recording), from: 2)
+        #expect(title() == "III. Adagio")
+        session.movementNumbering = .arabic
+        #expect(title() == "3. Adagio")
+        defaults.set(MovementNumbering.off.rawValue, forKey: PlaybackSession.movementNumberingKey)
+        session.reloadSettings()
+        #expect(title() == "Adagio")
+    }
+
+    /// The timeline names each track of an album as the lock screen does.
+    @Test func theTimelineOfAnAlbumShowsTheLineOfTheLockScreen() throws {
+        let center = RecordingNowPlaying()
+        let session = try makeSession(nowPlaying: center).session
+        defer { session.stop() }
+        var songs = (1...2).map { (number: Int) in
+            Song(
+                id: "\(number)", title: "Track \(number)", duration: 60, works: [.init(name: "Sonata")],
+                movements: [.init(name: "Adagio", number: number, count: 2)])
+        }
+        songs.append(Song(id: "3", title: "Track 3", duration: 60))
+        let recording = WorkIndex.Recording(id: "album", album: "Album", songs: songs, isAlbum: true)
+        let work = WorkIndex.Work(
+            id: "w", title: "Album", composer: "Fixture", isTagged: false, recordings: [recording])
+        session.play(QueueItem(work: work, recording: recording), from: 1)
+        #expect(center.nowPlayingInfo?[MPMediaItemPropertyTitle] as? String == "II. Adagio")
+        #expect(
+            (0...3).map { session.nowPlayingText(of: $0)?.title } == ["I. Adagio", "II. Adagio", "Track 3", nil])
+    }
+
     /// A listener who never chose a setting gets Work. A saved choice, Album included, stays.
     @Test func workIsTheDefaultAndASavedChoiceStays() throws {
         let fresh = try makeSession().session

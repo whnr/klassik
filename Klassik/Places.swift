@@ -277,11 +277,13 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
 
     /// Keeps a picture of the place that shows, for a later Back swipe to it. Call it before the tab changes.
     func takePicture() {
-        guard let model, Place.allCases.indices.contains(selectedIndex),
+        guard let model, let navigator, Place.allCases.indices.contains(selectedIndex),
             let page = selectedViewController?.viewIfLoaded
         else { return }
+        let place = Place.allCases[selectedIndex]
         pictures.take(
-            of: page, place: Place.allCases[selectedIndex], look: look(of: model), content: model.placeContent)
+            of: page, place: place, look: look(of: model),
+            content: model.placeContent(of: place, page: navigator.pages(in: place).last))
     }
 
     func removePictures() {
@@ -291,8 +293,10 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
     /// Covers the page with the picture of another place, below the player and the tab bar.
     private func showPicture(of place: Place) -> UIView {
         let picture: UIView
-        if let model,
-            let taken = pictures.picture(of: place, look: look(of: model), content: model.placeContent)
+        if let model, let navigator,
+            let taken = pictures.picture(
+                of: place, look: look(of: model),
+                content: model.placeContent(of: place, page: navigator.pages(in: place).last))
         {
             picture = taken
         } else {

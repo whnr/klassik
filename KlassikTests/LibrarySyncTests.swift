@@ -20,15 +20,20 @@ final class LibrarySyncTests: XCTestCase {
         await library.sync(with: client)
 
         XCTAssertNil(library.syncError)
-        XCTAssertEqual(library.songs.count, 33)
-        XCTAssertEqual(library.albumCount, 11)
-        XCTAssertEqual(library.classical.count, 26, "Jazz, FLAC and decoder probes remain outside the classical filter")
-        XCTAssertEqual(library.classicalAlbumCount, 7)
+        XCTAssertEqual(library.songs.count, 48)
+        XCTAssertEqual(library.albumCount, 12)
+        XCTAssertEqual(library.classical.count, 41, "Jazz, FLAC and decoder probes remain outside the classical filter")
+        XCTAssertEqual(library.classicalAlbumCount, 8)
         XCTAssertEqual(library.otherTrackCount, 7)
         let finale = try XCTUnwrap(
             library.songs.first { $0.movements?.first?.number == 3 && $0.album == "Mendelssohn: Violin Concerto" })
         XCTAssertEqual(finale.works?.first?.name, "Violin Concerto in E minor, Op. 64")
         XCTAssertEqual(finale.movements?.first?.count, 3)
+        // Navidrome sends what the movement numbers need: twelve movements count in Arabic, and names with their own
+        // numbers get none.
+        let magnificat = try XCTUnwrap(library.index.albums.first { $0.title == "Bach: Magnificat" })
+        let arabic: [String?] = (1...12).map { $0.localized() }
+        XCTAssertEqual(magnificat.labels(numbering: .automatic).map(\.number), arabic + [nil, nil, nil])
 
         let composers = library.index.composers.map(\.name)
         XCTAssertEqual(
@@ -84,7 +89,7 @@ final class LibrarySyncTests: XCTestCase {
 
         let reloaded = Library(cacheURL: cache, defaults: defaults)
         await reloaded.load(for: client.credentials)
-        XCTAssertEqual(reloaded.songs.count, 33)
+        XCTAssertEqual(reloaded.songs.count, 48)
 
         // Nothing changed on the server, so the next start keeps the cache and does not fetch again.
         let cachedAt = try XCTUnwrap(reloaded.syncedAt)

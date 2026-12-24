@@ -264,7 +264,7 @@ struct SearchTests {
 
     /// Each count reads with the plural form of its number.
     @Test func theSentenceCountsEachSection() {
-        let line = PageLine(id: "x", name: "X")
+        let line = PageLine(id: "x", picture: .none, name: "X", destination: .genre("X"))
         let lines = Search.Lines(composers: [line], works: [line, line], performers: [line])
         #expect(lines.sentence == "4 results: 1 Composer, 2 Works, 1 Performer")
         #expect(lines.sectionCounts.map(\.key) == ["Composers", "Works", "Performers"])

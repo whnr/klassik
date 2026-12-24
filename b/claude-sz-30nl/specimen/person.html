@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Person</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=2a8636f8c94b67203283af3b531dd62ad6f9d5e6" />
-    <link rel="stylesheet" href="specimen.css?v=2a8636f8c94b67203283af3b531dd62ad6f9d5e6" />
-    <link rel="stylesheet" href="sheet.css?v=2a8636f8c94b67203283af3b531dd62ad6f9d5e6" />
-    <link rel="stylesheet" href="sheet-settings.css?v=2a8636f8c94b67203283af3b531dd62ad6f9d5e6" />
-    <link rel="stylesheet" href="page-menu.css?v=2a8636f8c94b67203283af3b531dd62ad6f9d5e6" />
-    <script src="specimen.js?v=2a8636f8c94b67203283af3b531dd62ad6f9d5e6"></script>
-    <script src="sheet.js?v=2a8636f8c94b67203283af3b531dd62ad6f9d5e6"></script>
-    <script src="page-menu.js?v=2a8636f8c94b67203283af3b531dd62ad6f9d5e6"></script>
+    <link rel="stylesheet" href="../tokens.css?v=80c8ce1508a86d6351b4c36e45327b579804c42f" />
+    <link rel="stylesheet" href="specimen.css?v=80c8ce1508a86d6351b4c36e45327b579804c42f" />
+    <link rel="stylesheet" href="sheet.css?v=80c8ce1508a86d6351b4c36e45327b579804c42f" />
+    <link rel="stylesheet" href="sheet-settings.css?v=80c8ce1508a86d6351b4c36e45327b579804c42f" />
+    <link rel="stylesheet" href="page-menu.css?v=80c8ce1508a86d6351b4c36e45327b579804c42f" />
+    <script src="specimen.js?v=80c8ce1508a86d6351b4c36e45327b579804c42f"></script>
+    <script src="sheet.js?v=80c8ce1508a86d6351b4c36e45327b579804c42f"></script>
+    <script src="page-menu.js?v=80c8ce1508a86d6351b4c36e45327b579804c42f"></script>
   </head>
   <body>
     <!--
@@ -27,6 +27,9 @@
     for the tag, the current match checked, then None of These. A tap applies at once and the page changes
     behind the sheet. Done closes it. The choice stays for the tag, and the background pass never changes it.
     The About tab has no button for it. ?name=Kurt Bauer shows a wrong match; ?match=open opens the sheet.
+  - The names come from a live search of Wikidata. Without a network (?offline=network) the sheet lists the current
+    match and None of These, and the quiet offline line above them says what the search needs. It has no button.
+    It goes, and the names come, when the network returns. A silent server and Stay Offline do not stop the search.
 -->
     <style>
       /* The fade starts above the name, so the name always reads on the fading bottom of the picture. */
@@ -161,7 +164,9 @@
           return match ? { wikidata: qid, description: match.description } : {};
         };
         function chooser() {
-          const frame = Frame.make({ title: "Choose Person", count: K.count(matches.length, "result") });
+          const noNetwork = K.offline() === "network";
+          const offered = noNetwork ? matches.filter((m) => m.wikidata === chosen()) : matches;
+          const frame = Frame.make({ title: "Choose Person", count: K.count(offered.length, "result") });
           const line = (qid, text, sub) =>
             el(
               "button",
@@ -188,10 +193,11 @@
             });
           frame.set({
             body: [
+              noNetwork ? K.offlineHint("Looking up more people needs the internet.") : "",
               K.form.group(
                 null,
                 [
-                  ...matches.map((m) => line(m.wikidata, name, m.description)),
+                  ...offered.map((m) => line(m.wikidata, name, m.description)),
                   line("none", "None of These", "The page shows the tags only."),
                 ],
                 `Wikidata results for “${name}”. Your choice stays for this tag. The background pass never changes it.`,

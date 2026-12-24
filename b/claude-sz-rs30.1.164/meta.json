@@ -1,7 +1,7 @@
 {
-  "sha": "6ca7b0b592d8be525aac342856dd6e9e33bd499d",
+  "sha": "0ecb1b6ca57c00f2bc8214916a7e79edd2585d4d",
   "branch": "claude-sz-rs30.1.164",
   "path": "claude-sz-rs30.1.164",
-  "subject": "Merge main into claude-sz-rs30.1.164",
-  "ts": 1798075476
+  "subject": "[sz-rs30.1.164] Label rows from the drawn list",
+  "ts": 1798088514
 }

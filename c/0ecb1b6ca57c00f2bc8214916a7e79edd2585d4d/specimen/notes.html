@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Listening notes</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=cffbb903fd7a2c53a23d05585c5d4a557bd16fa1" />
-    <link rel="stylesheet" href="specimen.css?v=cffbb903fd7a2c53a23d05585c5d4a557bd16fa1" />
-    <link rel="stylesheet" href="notes.css?v=cffbb903fd7a2c53a23d05585c5d4a557bd16fa1" />
-    <script src="specimen.js?v=cffbb903fd7a2c53a23d05585c5d4a557bd16fa1"></script>
-    <script src="notes.js?v=cffbb903fd7a2c53a23d05585c5d4a557bd16fa1"></script>
+    <link rel="stylesheet" href="../tokens.css?v=0ecb1b6ca57c00f2bc8214916a7e79edd2585d4d" />
+    <link rel="stylesheet" href="specimen.css?v=0ecb1b6ca57c00f2bc8214916a7e79edd2585d4d" />
+    <link rel="stylesheet" href="notes.css?v=0ecb1b6ca57c00f2bc8214916a7e79edd2585d4d" />
+    <script src="specimen.js?v=0ecb1b6ca57c00f2bc8214916a7e79edd2585d4d"></script>
+    <script src="notes.js?v=0ecb1b6ca57c00f2bc8214916a7e79edd2585d4d"></script>
   </head>
   <body>
     <!--
@@ -60,7 +60,7 @@
         const open = (n, canMark) =>
           N.editor(n, { canMark, now: () => NOW, onSave: () => {}, onCancel: () => {} }).node;
         // A row of the recording page. The playing row is tinted and has the pause button; no other row is tinted.
-        const movementRow = (title, time, playing, ...content) =>
+        const movementRow = (number, title, time, playing, ...content) =>
           el(
             "div",
             { class: "list" },
@@ -73,7 +73,7 @@
                 el(
                   "div",
                   { class: "row", style: "padding: 0" },
-                  el("div", { class: "main t-body" }, title),
+                  el("div", { class: "main t-body" }, K.numbered(title, number, ["I", "II", "III", "IV"])),
                   el(
                     "div",
                     { class: "trail t-subheadline nums" },
@@ -113,9 +113,9 @@
         ];
         const fresh = { at: NOW, text: "" };
         const editing = () => ({ ...first });
-        const playing = (...content) => movementRow("II. Andante con moto", "11:21", true, ...content);
-        const inPlayer = (...content) => movementRow("II. Andante con moto", "11:21", false, ...content);
-        const other = (...content) => movementRow("III. Scherzo", "4:02", false, ...content);
+        const playing = (...content) => movementRow("II", "Andante con moto", "11:21", true, ...content);
+        const inPlayer = (...content) => movementRow("II", "Andante con moto", "11:21", false, ...content);
+        const other = (...content) => movementRow("III", "Scherzo", "4:02", false, ...content);
         if (state === "toast") {
           parts.push(
             section("Viewing", playing(view(first), view(second))),

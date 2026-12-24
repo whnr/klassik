@@ -204,7 +204,7 @@ struct ListeningNotesTests {
         var draft = NoteDraft(row: 0, at: 5)
         draft.text = "Horn call."
         notes.save(draft, at: NotePlace(recording: "r", movement: 0))
-        order.toggle(work)
+        order.toggleAtOnce(.work(work.id))
         var later = NoteDraft(row: 0, at: 9)
         later.text = "Answer."
         notes.save(later, at: NotePlace(recording: "r", movement: 0))

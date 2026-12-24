@@ -420,10 +420,10 @@ struct PersonHero: View {
     /// The name and the line, as wide as the longer of the two.
     private var textLines: some View {
         VStack(alignment: .leading, spacing: gap) {
-            if showsFavourite {
+            if let favourite = model.recordingOrder.target(person: name) {
                 FavouriteTitle(
-                    title: shownName, isSet: model.recordingOrder.isFavourite(person: name),
-                    action: { model.recordingOrder.toggleAtOnce(person: name) },
+                    title: shownName, isSet: model.recordingOrder.isFavourite(favourite),
+                    action: { model.recordingOrder.toggleAtOnce(favourite) },
                     textIdentifier: "\(kind.rawValue)-title",
                     ink: portrait == nil ? Palette.textPrimary.color : paper, minimumHeight: nil
                 )
@@ -512,10 +512,6 @@ struct PersonHero: View {
 
     private var paper: Color {
         Color(red: PictureScrim.text.red, green: PictureScrim.text.green, blue: PictureScrim.text.blue)
-    }
-
-    private var showsFavourite: Bool {
-        model.recordingOrder.artist(named: name) != nil
     }
 
     private func picture(_ portrait: LoadedPortrait, framing: CGRect, frame: CGSize) -> some View {

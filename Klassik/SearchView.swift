@@ -481,7 +481,7 @@ private struct SearchRow: ViewModifier {
         } else if let album {
             content
                 .playingRow(playing?.recording.albumKey.map { album.keys.contains($0) } ?? false)
-                .itemActions(album.item, downloads: true, favouriteAlbum: true)
+                .itemActions(.album(album))
         } else {
             content
         }

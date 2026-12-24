@@ -11,8 +11,8 @@ Repeated output counts once. Separate source locations count separately.
 The report combines logs with warning annotations, so a shortened build report loses no warnings.
 It also names the `screens` artifact and lists failed or recovered walk attempts, with their required flag.
 Known runner errors retain their classification. They do not fail the warning gate.
-A UI test runner that did not launch leaves no named test. When the retry passes every requested test, `scripts/screens.sh` prints the notice "Runner launch failure in <group>, retried".
-The gate ignores the retry warning of that group only with this notice. A manual rerun or a flaky test in the same log still fails the gate.
+A UI test runner that did not launch leaves no named test. When the retry passes every requested test, `scripts/screens.sh` prints the notice "Runner launch failure in <bundle>, retried".
+The gate ignores the retry warning of that bundle only with this notice. A manual rerun or a flaky test in the same log still fails the gate.
 An attempt in which the job got no runner and ran no step is not a try. The next attempt that runs steps is then the first try, and the runner error exception applies to it.
 The gate needs proof from the GitHub record of every earlier attempt: the job is cancelled or skipped, with no runner and no step. Without this proof the attempt counts as a rerun.
 The report records manual run attempts separately.

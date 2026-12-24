@@ -260,8 +260,9 @@ final class Library {
     /// Pending device choices take priority over every server snapshot (ADR 0052).
     func project(_ changes: [DeviceStore.FavouriteChange]) {
         pendingStars = [:]
-        for change in changes where change.album == nil {
-            for id in change.songs { pendingStars[id] = change.isSet }
+        for change in changes {
+            guard case .songs(let ids) = change.target else { continue }
+            for id in ids { pendingStars[id] = change.isSet }
         }
         replaceStars(Set(songs.filter { $0.starred != nil }.map(\.id)))
     }

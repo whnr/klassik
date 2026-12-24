@@ -1,5 +1,5 @@
 {
-  "about": "Invented sample data for the Library tab: favourites, the day an album was added, the day a recording was heard, the Best known value of some people and the number of playlists. The server and the listener store hold the real values. A person without a known value has no data and sorts last. The contributors entries add invented role tags to one song, so that one composer also conducts a recording of another composer's work.",
+  "about": "Invented sample data for the Library tab: favourites, the day an album was added, the day a recording was heard and the Best known value of some people. The server and the listener store hold the real values. A person without a known value has no data and sorts last. The contributors entries add invented role tags to one song, so that one composer also conducts a recording of another composer's work.",
   "favourites": [
     "composer:Frédéric Chopin",
     "composer:Johann Sebastian Bach",
@@ -120,7 +120,6 @@
     "Karl Böhm": 60,
     "Kurt Masur": 55
   },
-  "playlists": 4,
   "sortNames": {
     "Alexander Knox": "Knox, Alexander",
     "Alfred Prinz": "Prinz, Alfred",

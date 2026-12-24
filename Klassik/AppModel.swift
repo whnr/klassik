@@ -44,11 +44,11 @@ final class AppModel {
     private(set) var onThisIPhone = OnThisIPhone.nothing
     /// The timeline and the mini player show while an item is in playback; the page insets follow them.
     var showsTimeline: Bool { playback.item != nil }
-    /// The state of everything that a picture of a place can show.
-    var placeContent: PlacePictures.Content {
+    /// The state of everything that a picture of this place can show, with `page` on top of its stack.
+    func placeContent(of place: Place, page: Page?) -> PlacePictures.Content {
         PlacePictures.Content(
-            indexVersion: library.indexVersion, starredSongs: library.starredSongs,
-            listenerRevision: listener.file.revision)
+            of: place, page: page, indexVersion: library.indexVersion, starredSongs: library.starredSongs,
+            listener: listener.file.data)
     }
     /// The work of the audible track, also inside an album of several composers.
     var playingWork: WorkIndex.Work? { library.index.work(playing: playback.item, song: playback.coverSong) }

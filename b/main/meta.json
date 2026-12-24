@@ -1,7 +1,7 @@
 {
-  "sha": "18939c39ad90cbae4743ce91f05934c8ab5f7877",
+  "sha": "be631522b560f2c2a5b80cce26f80463f7d139f1",
   "branch": "main",
   "path": "main",
-  "subject": "Ask if note export and sync change ADR 0013 (#523)",
-  "ts": 1798136155
+  "subject": "[sz-r4ay] [sz-kmiq] Retry people lookup and refuse old pictures (#522)",
+  "ts": 1798139687
 }

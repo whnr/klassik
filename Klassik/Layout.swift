@@ -765,6 +765,11 @@ enum Layout {
     static let offlineGap = Space.s.points
     /// css: specimen.css .offline-line | margin-bottom
     static let offlineBottom = Space.m.points
+    /// The line in a sheet stands at the text of the lines.
+    /// css: sheet-settings.css .hsheet.settings-sheet .offline-line | margin-left
+    static let offlineSheetInset = Space.l.points
+    /// css: sheet-settings.css .hsheet.settings-sheet .offline-line | margin-top
+    static let offlineSheetTop = Space.s.points
     /// The icon follows the footnote size.
     /// css: specimen.css .offline-icon | width | 1.2em
     static let offlineIconEm: CGFloat = 1.2

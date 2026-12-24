@@ -153,7 +153,15 @@ final class AppModel {
         connection.onAnswer = { [weak self] in self?.resumeDownloads() }
         connection.onChoice = { [weak self] in self?.offlineChoiceChanged() }
         connection.onPath = { [weak self] in self?.networkPathChanged() }
-        connection.follow()
+        #if DEBUG
+            if PersonLaunchStub.hasNoNetwork {
+                connection.networkChanged(to: ServerConnection.Network(satisfied: false))
+            } else {
+                connection.follow()
+            }
+        #else
+            connection.follow()
+        #endif
         // No build reads the URL cache folder of the pictures, so its space goes back to the device.
         Task.detached(priority: .utility) {
             try? FileManager.default.removeItem(at: .cachesDirectory.appending(path: "Portraits"))

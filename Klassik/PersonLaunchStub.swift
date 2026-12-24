@@ -15,6 +15,7 @@ import UIKit
                 let pairs = try? JSONDecoder().decode([[String]].self, from: Data(json.utf8))
             else { return nil }
             return { request in
+                if hasNoNetwork { throw URLError(.notConnectedToInternet) }
                 let url = request.url?.absoluteString.removingPercentEncoding ?? ""
                 guard let pair = pairs.first(where: { $0.count == 2 && url.contains($0[0]) }) else {
                     return (Data(), 404)
@@ -22,6 +23,10 @@ import UIKit
                 return (Data(pair[1].utf8), 200)
             }
         }
+
+        /// The launch argument of a device without a network, because a simulator shares the network of its Mac.
+        static let noNetworkArgument = "-noNetwork"
+        static var hasNoNetwork: Bool { ProcessInfo.processInfo.arguments.contains(noNetworkArgument) }
 
         /// The width of the fixture original, in pixels. Its height is 4/3 of it.
         static let originalWidth: CGFloat = 3000

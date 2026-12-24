@@ -1,13 +1,9 @@
 // The player page while it plays.
 // Only the page of what plays changes (.app.is-player); an album page that does not play stays a plain page.
-// The cover room, the default: the page ground takes the cover's hue; text and the accent are solved again for that ground.
-// The hall, a setting: the page sits in the dark room, a step darker, lit by a glow in the cover's hue.
+// The cover room: the page ground takes the cover's hue; text and the accent are solved again for that ground.
 // In the cover room the timeline and the playing row take a mark colour from the cover; controls keep the accent.
 
 (() => {
-  // The specimen pill sets the setting as data-player on the root.
-  const look = "player-" + (document.documentElement.dataset.player === "hall" ? "hall" : "room");
-
   // ---------- OKLab ----------
   const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   const enc = (c) => {
@@ -118,20 +114,10 @@
     return { C, h };
   }
 
-  let room = null;
   async function apply() {
     const a = app();
     if (!a) return;
     const playing = a.classList.contains("is-player");
-    if (look === "player-hall") {
-      // The room changes before the colours resolve, so the cover light below reads the hall's tokens.
-      // Setting the room fires the observer below, so only a change sets it.
-      const want = playing ? "dark" : null;
-      if (want !== room) {
-        room = want;
-        K.setRoom(want);
-      }
-    }
     // The values go on the root: the timeline and the scrub label sit outside the app frame.
     const r = document.documentElement;
     const props = [
@@ -143,7 +129,6 @@
       "--color-timeline-played",
       "--color-timeline-unplayed",
       "--cover-mark",
-      "--cover-light",
       "--edge-colour",
       "--color-favourite",
       "--color-favourite-off",
@@ -155,59 +140,40 @@
     const item = K.current();
     const hue = (item && (await coverHue(item.album))) || accentHue();
     const root = getComputedStyle(r);
-    const ground0 = parse(root.getPropertyValue("--color-background-page"));
 
-    if (look === "player-hall") {
-      // The cover lights the hall: a glow of its hue behind the cover, nothing else.
-      // The hall is a step darker than the dark room of other pages, never black.
-      const [L, C, h] = lch(ground0);
-      const hall = rgbOf(Math.max(L - 0.035, 0.15), C, h);
-      for (const p of [
-        "--color-background-page",
-        "--color-background-grouped",
-        "--color-background-row",
-        "--edge-colour",
-      ])
-        r.style.setProperty(p, css(hall));
-      r.style.setProperty("--cover-light", css(rgbOf(0.42, Math.min(hue.C, 0.12), hue.h)));
-      return;
-    }
-    let ground = ground0;
-    if (look === "player-room") {
-      ground = dark()
-        ? rgbOf(0.235, Math.min(hue.C, 0.04), hue.h)
-        : rgbOf(high() ? 0.95 : 0.935, Math.min(hue.C, high() ? 0.018 : 0.026), hue.h);
-      for (const p of [
-        "--color-background-page",
-        "--color-background-grouped",
-        "--color-background-row",
-        "--edge-colour",
-      ])
-        r.style.setProperty(p, css(ground));
-      const t = high() ? 7 : 4.6;
-      r.style.setProperty(
-        "--color-text-secondary",
-        css(solve(lch(parse(root.getPropertyValue("--color-text-secondary"))), ground, t)),
-      );
-      r.style.setProperty("--color-tint", css(solve(lch(parse(root.getPropertyValue("--color-tint"))), ground, t)));
-      r.style.setProperty(
-        "--color-favourite",
-        css(
-          solve(
-            lch(parse(root.getPropertyValue("--color-favourite") || root.getPropertyValue("--color-tint"))),
-            ground,
-            high() ? 7 : 4.5,
-          ),
+    const ground = dark()
+      ? rgbOf(0.235, Math.min(hue.C, 0.04), hue.h)
+      : rgbOf(high() ? 0.95 : 0.935, Math.min(hue.C, high() ? 0.018 : 0.026), hue.h);
+    for (const p of [
+      "--color-background-page",
+      "--color-background-grouped",
+      "--color-background-row",
+      "--edge-colour",
+    ])
+      r.style.setProperty(p, css(ground));
+    const t = high() ? 7 : 4.6;
+    r.style.setProperty(
+      "--color-text-secondary",
+      css(solve(lch(parse(root.getPropertyValue("--color-text-secondary"))), ground, t)),
+    );
+    r.style.setProperty("--color-tint", css(solve(lch(parse(root.getPropertyValue("--color-tint"))), ground, t)));
+    r.style.setProperty(
+      "--color-favourite",
+      css(
+        solve(
+          lch(parse(root.getPropertyValue("--color-favourite") || root.getPropertyValue("--color-tint"))),
+          ground,
+          high() ? 7 : 4.5,
         ),
+      ),
+    );
+    r.style.setProperty("--color-timeline-unplayed", css(rgbOf(dark() ? 0.36 : 0.8, Math.min(hue.C, 0.03), hue.h)));
+    // The quiet off state is solved on the page ground; on the cover ground Increase Contrast solves it again.
+    if (high())
+      r.style.setProperty(
+        "--color-favourite-off",
+        css(solve(lch(parse(root.getPropertyValue("--color-favourite-off"))), ground, 4.5)),
       );
-      r.style.setProperty("--color-timeline-unplayed", css(rgbOf(dark() ? 0.36 : 0.8, Math.min(hue.C, 0.03), hue.h)));
-      // The quiet off state is solved on the page ground; on the cover ground Increase Contrast solves it again.
-      if (high())
-        r.style.setProperty(
-          "--color-favourite-off",
-          css(solve(lch(parse(root.getPropertyValue("--color-favourite-off"))), ground, 4.5)),
-        );
-    }
     // The mark colour: the cover's hue at a strong chroma, 3:1 on the ground (4.5:1 in Increase Contrast).
     const start = dark() ? 0.7 : 0.55;
     let mark = solve([start, Math.min(Math.max(hue.C, 0.09), 0.14), hue.h], ground, high() ? 4.5 : 3);
@@ -221,7 +187,6 @@
     const a = app();
     if (!a || !document.querySelector(".page-body")) return;
     clearInterval(wait);
-    a.dataset.look = look;
     let busy = false;
     const run = async () => {
       if (busy) return;
@@ -236,7 +201,7 @@
     new MutationObserver(run).observe(a, { attributes: true, attributeFilter: ["class"] });
     new MutationObserver(() => setTimeout(run, 0)).observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme", "data-contrast", "data-accent", "data-player"],
+      attributeFilter: ["data-theme", "data-contrast", "data-accent"],
     });
   }, 50);
 })();

@@ -1,7 +1,6 @@
-// The specimen frame: data model, specimen controls, app chrome, timeline, mini player and sheet.
+// The specimen frame: data model, specimen look, app chrome, timeline, mini player and sheet.
 // Pages call K.start(render). Looks come from tokens.css and the decided drawn views.
 
-// biome-ignore lint/correctness/noUnusedVariables: every page script and look file reads K as a global.
 const K = (() => {
   const params = new URLSearchParams(location.search);
   // Links made before the tab key had this name still open the right tab.
@@ -15,9 +14,8 @@ const K = (() => {
   const STAMP = document.currentScript ? new URL(document.currentScript.src).searchParams.get("v") || "" : "";
   // The player overlay shows its page in a frame over the tab; the frame has no chrome of its own.
   const embedded = params.get("embed") === "player";
+  // The specimen states that every link carries on. The names of the prototypes under review join them.
   const CARRIED = [
-    "variant",
-    "look",
     "theme",
     "paper",
     "contrast",
@@ -28,6 +26,8 @@ const K = (() => {
     "tab",
     "quality",
     "library",
+    "offline",
+    "iphone",
   ];
   const SIZES = [
     "xSmall",
@@ -84,6 +84,8 @@ const K = (() => {
   }
 
   const ICON = {
+    offline:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.3a9.5 9.5 0 0 1 13 0M8.6 15.5a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/><path d="M4 3.5l16 17"/></svg>',
     back: '<svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2 2.5 10.5 11 19"/></svg>',
     chevron:
       '<svg class="chevron" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m1.5 1.5 5 5.5-5 5.5"/></svg>',
@@ -425,7 +427,246 @@ const K = (() => {
   }
   function referenceRecording(work) {
     const lists = recordingLists(work);
+    // ADR 0061: offline, the reference is the first recording on this iPhone.
+    if (offline()) {
+      const local = lists.recordings.find(onIPhone) || lists.partial.find(onIPhone);
+      if (local) return local;
+    }
     return lists.recordings[0] || lists.partial[0];
+  }
+
+  // ---------- Offline (ADR 0061): Klassik cannot reach the server. ----------
+  // ?offline=network or server picks the cause; Stay Offline holds the third cause on the device.
+  const CAUSES = ["network", "server"];
+  function offline() {
+    if (store("offline.stay")) return "stay";
+    return CAUSES.includes(params.get("offline")) ? params.get("offline") : null;
+  }
+  function stayOffline(on) {
+    store("offline.stay", on || null);
+    location.reload();
+  }
+  // Sample state: whole albums that are downloaded or cached, and single cached recordings of two more albums.
+  // ?iphone=empty shows an iPhone with no music.
+  const WHOLE_ALBUMS = [
+    "0GVgnodpdATL1x3AGQIPqI",
+    "1jh6ywbdsyJ6PfOURkSyOW",
+    "5AhAJ4t6Q9HLhP3fjYHHhh",
+    "4PYXmm1vLt0jIG465BRRWP",
+    "5bjzP2Fi7OW10yXq9Kr3I0",
+    "0rKpOKFRzHdNA0AgJ2K5CU",
+    "6MbFGUFnJLoswdnWRoGffX",
+  ];
+  const SOME_OF = { "64HbQV0X1HES4YXv4Z2nCJ": 3, "48AK227YutuHSSq3DlZ7Ad": 2 };
+  let local = null;
+  function localSet() {
+    if (local) return local;
+    local = new Set();
+    if (params.get("iphone") === "empty") return local;
+    for (const id of WHOLE_ALBUMS) for (const r of M.albums.get(id)?.recordings || []) local.add(r.id);
+    for (const [id, n] of Object.entries(SOME_OF))
+      for (const r of (M.albums.get(id)?.recordings || []).slice(0, n)) local.add(r.id);
+    return local;
+  }
+  // A recording is on this iPhone when every track is complete on the device; the sample keeps whole recordings.
+  const onIPhone = (r) => Boolean(r && localSet().has(r.id));
+  // Offline, a row dims at the highest level with nothing on this iPhone inside it.
+  const dims = (recordings) => Boolean(offline()) && !recordings.some(onIPhone);
+  const recordingsOf = (name) =>
+    [...M.recordings.values()].filter((r) => r.composer === name || r.performers.some((p) => p.name === name));
+  // Marks a row that has nothing on this iPhone. It stays tappable; VoiceOver reads why it is dim.
+  function dim(node, recordings) {
+    if (!dims(recordings)) return node;
+    node.classList.add("off");
+    const label = node.getAttribute("aria-label");
+    if (label) node.setAttribute("aria-label", `${label}, Not on this iPhone`);
+    else node.append(el("span", { class: "vh" }, "Not on this iPhone"));
+    return node;
+  }
+  // MOCK: the swipe actions of a list row. iOS draws the real ones: the system List swipe, with its drag, widths,
+  // spring and full swipe. This one mock serves every list page. It shows only which actions sit on which edge, in
+  // which order and colour; its gesture and sizes are no design rule. `leading` and `trailing` list the actions as
+  // the open row shows them, from left to right. A drag past the actions runs the outermost one, as a full swipe
+  // does. A tap outside the open row closes it. `open` draws the row open; `?swipe=lead` or `trail` opens the first
+  // row of the page that has that edge.
+  const SWIPE_WIDTH = 78;
+  const SWIPE = {
+    download: { label: "Download", glyph: "↓", colour: "var(--color-swipe-download)" },
+    favourite: { label: "Favourite", glyph: null, colour: "var(--color-swipe-favourite)" },
+    playNext: { label: "Play Next", glyph: "⤒", colour: "var(--color-swipe-playNext)" },
+    addToQueue: { label: "Add to Queue", glyph: "⤓", colour: "var(--color-swipe-addToQueue)" },
+    delete: { label: "Delete", glyph: null, colour: "var(--swipe-destructive)" },
+  };
+  // The default edges of the Swipe Actions page. A person row has Favourite only; a work never downloads.
+  const SWIPE_EDGES = {
+    item: { leading: ["download", "favourite"], trailing: ["playNext", "addToQueue"] },
+    work: { leading: ["favourite"], trailing: ["playNext", "addToQueue"] },
+    person: { leading: ["favourite"], trailing: [] },
+  };
+  const TRASH =
+    '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M6 1h4l.5 1.5H14V4H2V2.5h3.5zM3 5h10l-.7 9.2a1 1 0 0 1-1 .8H4.7a1 1 0 0 1-1-.8z"/></svg>';
+  let swipeClose = null;
+  const swipeAsked = params.get("swipe");
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (swipeClose && !swipeClose.row.contains(e.target)) swipeClose();
+    },
+    true,
+  );
+  // An action is a key of SWIPE, or { key, label, run } to word it or make it do something.
+  function swipe(row, { leading = [], trailing = [], open = null, text = (value) => value } = {}) {
+    if (!leading.length && !trailing.length) return row;
+    const action = (a) => {
+      const spec = typeof a === "string" ? { key: a } : a;
+      return { ...SWIPE[spec.key], ...spec };
+    };
+    const lead = leading.map(action);
+    const trail = trailing.map(action);
+    const panel = (acts, edge) =>
+      el(
+        "span",
+        { class: "swipe-actions swipe-" + edge, "aria-hidden": "true" },
+        ...acts.map((a) =>
+          el(
+            "span",
+            {
+              class: "swipe-action t-caption1",
+              style: `background: ${a.colour}`,
+              onclick: (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (a.run) a.run();
+                set(0);
+              },
+            },
+            a.key === "favourite"
+              ? fermata(true)
+              : a.key === "delete"
+                ? el("span", { html: TRASH })
+                : el("span", { class: "t-body" }, a.glyph),
+            text(a.label),
+          ),
+        ),
+      );
+    const leadBox = panel(lead, "lead");
+    const trailBox = panel(trail, "trail");
+    row.classList.add("swipe-row");
+    row.setAttribute("draggable", "false");
+    // The actions go first, so the row's own last element stays its trailing part.
+    row.prepend(leadBox, trailBox);
+    let x = 0;
+    let start = null;
+    let moved = false;
+    const max = (side) => (side > 0 ? lead : trail).length * SWIPE_WIDTH;
+    const full = () => Math.abs(x) > Math.max(max(x) + SWIPE_WIDTH, row.offsetWidth * 0.6);
+    function close() {
+      set(0);
+    }
+    close.row = row;
+    function set(nx, dragging = false) {
+      x = nx;
+      row.classList.toggle("swipe-dragging", dragging);
+      row.classList.toggle("swipe-full", dragging && full());
+      row.dataset.swipe = x > 0 ? "lead" : x < 0 ? "trail" : "";
+      row.style.setProperty("--swipe-x", x + "px");
+      row.style.setProperty("--swipe-w", Math.abs(x) + "px");
+      if (x && swipeClose !== close) {
+        if (swipeClose) swipeClose();
+        swipeClose = close;
+      } else if (!x && swipeClose === close) swipeClose = null;
+    }
+    row.addEventListener("dragstart", (e) => e.preventDefault());
+    row.addEventListener("pointerdown", (e) => {
+      if (e.button || e.target.closest(".swipe-actions")) return;
+      start = { x: e.clientX, y: e.clientY, from: x };
+      moved = false;
+    });
+    row.addEventListener("pointermove", (e) => {
+      if (!start) return;
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      if (!moved) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) start = null;
+        if (!start || Math.abs(dx) < 10) return;
+        moved = true;
+        row.setPointerCapture(e.pointerId);
+        row.classList.remove("pressed");
+      }
+      let nx = start.from + dx;
+      if ((nx > 0 && !lead.length) || (nx < 0 && !trail.length)) nx = 0;
+      set(Math.max(-row.offsetWidth, Math.min(row.offsetWidth, nx)), true);
+    });
+    const end = () => {
+      if (!start) return;
+      start = null;
+      if (!moved) return;
+      const acts = x > 0 ? lead : trail;
+      if (x && full()) {
+        const outer = x > 0 ? acts[0] : acts[acts.length - 1];
+        if (outer.run) outer.run();
+        set(0);
+      } else set(Math.abs(x) > max(x) / 2 ? Math.sign(x) * max(x) : 0);
+    };
+    row.addEventListener("pointerup", end);
+    row.addEventListener("pointercancel", end);
+    // A drag or a tap on the open row only closes it: the row does not open its page.
+    row.addEventListener(
+      "click",
+      (e) => {
+        if (e.target.closest(".swipe-actions")) return;
+        if (!moved && !x) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (moved) moved = false;
+        else set(0);
+      },
+      true,
+    );
+    const opened = (edge) => set(edge === "lead" ? max(1) : -max(-1));
+    if (open === "lead" || open === "trail") opened(open);
+    else if ((swipeAsked === "lead" && lead.length) || (swipeAsked === "trail" && trail.length)) {
+      // A page that draws its rows again opens its new first row again.
+      row.dataset.swipeAsked = "";
+      requestAnimationFrame(() => {
+        if (document.querySelector("[data-swipe-asked]") === row && !swipeClose?.row.isConnected) opened(swipeAsked);
+      });
+    }
+    return row;
+  }
+  // The quiet line of Library and Search. It names the cause and holds the switch; never an alert. The dimmed
+  // rows show what plays, so the line says nothing more. Its button and the Stay Offline switch of Server
+  // Connection are one setting.
+  const OFFLINE_LINE = {
+    network: "This iPhone has no network.",
+    server: "The server does not answer.",
+    stay: "Offline, as you chose.",
+  };
+  // The player's line, in the place of the times, when what plays runs out of music on this iPhone.
+  const OFFLINE_STOP = {
+    network: "No network. The rest of the queue is not on this iPhone.",
+    server: "The server does not answer. The rest of the queue is not on this iPhone.",
+    stay: "Offline, as you chose. The rest of the queue is not on this iPhone.",
+  };
+  function offlineLine(text = (value) => value) {
+    const cause = offline();
+    if (!cause) return null;
+    return el(
+      "p",
+      { class: "offline-line t-footnote secondary", "data-id": "offline-line" },
+      el("span", { class: "offline-icon", "aria-hidden": "true", html: ICON.offline }),
+      el(
+        "span",
+        {},
+        text(OFFLINE_LINE[cause]),
+        " ",
+        el(
+          "button",
+          { class: "tint", onclick: () => stayOffline(cause !== "stay") },
+          text(cause === "stay" ? "Go Online" : "Stay Offline"),
+        ),
+      ),
+    );
   }
 
   // ---------- Playback: a pretend queue that ticks, so the timeline and the player move. ----------
@@ -515,6 +756,7 @@ const K = (() => {
     if (!embedded)
       setInterval(() => {
         if (!P.paused && current()) {
+          if (offlineSkip()) return emit();
           if (P.net) slowStep(0.5);
           else P.pos += 0.5;
           normalise();
@@ -551,6 +793,20 @@ const K = (() => {
   }
   const current = () => P.queue[P.item] || null;
   const song = () => (current() ? current().songs[P.index] : null);
+  const songOn = (item, index) => onIPhone(item.recordings.find((r) => r.songs.includes(item.songs[index])));
+  // ADR 0061: offline, the queue skips what is not on this iPhone. With nothing left, it pauses where it stands,
+  // and the player shows the offline line in the place of the times.
+  function offlineSkip() {
+    if (!offline() || songOn(current(), P.index)) return false;
+    for (let item = P.item; item < P.queue.length; item++)
+      for (let index = item === P.item ? P.index : 0; index < P.queue[item].songs.length; index++)
+        if (songOn(P.queue[item], index)) {
+          Object.assign(P, { item, index, pos: 0 });
+          return true;
+        }
+    P.paused = true;
+    return true;
+  }
 
   function normalise() {
     let item = current();
@@ -849,273 +1105,61 @@ const K = (() => {
     return names.length ? joinNames(names) : item.album.displayArtist;
   }
 
-  // ---------- Specimen controls ----------
-  // A look variant can hold a page in one room, as SwiftUI's preferredColorScheme does for one view.
-  let room = null;
-  function setRoom(t) {
-    room = t;
-    applyLook();
-  }
-
+  // ---------- Specimen look ----------
   function applyLook() {
     const root = document.documentElement;
-    // Only the switch sets the room, so each variant is judged in the room that Flo picks.
-    root.dataset.theme = room || (setting("theme", "light") === "dark" ? "dark" : "light");
+    // Only the switch sets the room, so each prototype is judged in the room that Flo picks.
+    root.dataset.theme = setting("theme", "light") === "dark" ? "dark" : "light";
     // Claret is the default accent: tokens.css writes it without an attribute.
     const accent = setting("accent", "claret");
     if (accent === "claret") delete root.dataset.accent;
     else root.dataset.accent = accent;
-    root.dataset.player = setting("player", "room");
     root.dataset.contrast = setting("contrast", "normal") === "high" ? "high" : "normal";
     root.dataset.typeSize = setting("size", "large");
     root.dataset.side = setting("side", "right");
   }
 
-  function setParam(name, value) {
-    store(name, value);
-    params.set(name, value);
-    history.replaceState(null, "", location.pathname + "?" + params.toString());
-  }
-
-  async function loadVariant() {
-    let variants = {};
+  // A prototype under review is one URL parameter, named as in the prototype registry. Its value marks the root as
+  // data-<name>, so one file can serve several options. A page prototype loads only on its pages.
+  async function loadPrototypes() {
+    let prototypes = {};
     try {
-      variants = await (await fetch("variants/variants.json", { cache: "no-store" })).json();
+      prototypes = await (await fetch("variants/prototypes.json", { cache: "no-store" })).json();
     } catch {
-      /* none yet */
+      /* none under review */
     }
-    const name = params.get("variant");
-    const v = name && variants[name];
-    // The decided mini player loads before any variant, so a variant can still replace it through K.setMini.
+    const here = document.documentElement.dataset.page;
+    for (const [name, p] of Object.entries(prototypes)) {
+      CARRIED.push(name);
+      const value = params.get(name);
+      if (!value || (p.pages && !p.pages.includes(here))) continue;
+      document.documentElement.setAttribute("data-" + name, value);
+      if (p.css) document.head.append(el("link", { rel: "stylesheet", href: "variants/" + p.css + "?v=" + STAMP }));
+      if (p.js) await script("variants/" + p.js);
+    }
+    return prototypes;
+  }
+  const script = (src) =>
+    new Promise((ok) => document.head.append(el("script", { src: src + "?v=" + STAMP, onload: ok, onerror: ok })));
+
+  async function loadDrawnViews() {
+    // The decided mini player loads before any prototype, so a prototype can still replace it through K.setMini.
     document.head.append(el("link", { rel: "stylesheet", href: "pill.css?v=" + STAMP }));
-    await new Promise((ok) =>
-      document.head.append(el("script", { src: "pill.js?v=" + STAMP, onload: ok, onerror: ok })),
-    );
+    await script("pill.js");
     // The player overlay opens from the pill's cover; the frame inside it needs none of this.
     if (!embedded) {
       document.head.append(el("link", { rel: "stylesheet", href: "overlay.css?v=" + STAMP }));
-      await new Promise((ok) =>
-        document.head.append(el("script", { src: "overlay.js?v=" + STAMP, onload: ok, onerror: ok })),
-      );
+      await script("overlay.js");
     }
     // The decided drawn views load on every page: the timeline shape, the player page and the person picture.
     document.head.append(el("link", { rel: "stylesheet", href: "timeline.css?v=" + STAMP }));
     document.head.append(el("link", { rel: "stylesheet", href: "cover.css?v=" + STAMP }));
     document.head.append(el("link", { rel: "stylesheet", href: "picture.css?v=" + STAMP }));
-    await new Promise((ok) =>
-      document.head.append(el("script", { src: "cover.js?v=" + STAMP, onload: ok, onerror: ok })),
-    );
-    await new Promise((ok) =>
-      document.head.append(el("script", { src: "picture.js?v=" + STAMP, onload: ok, onerror: ok })),
-    );
-    // A look (variants/looks.json) is the variant of one look ticket. It loads after the palette, so both combine.
-    let looks = {};
-    try {
-      looks = await (await fetch("variants/looks.json", { cache: "no-store" })).json();
-    } catch {
-      /* none yet */
-    }
-    // A look for another page does not load here, though links carry it on.
-    let l = params.get("look") && looks[params.get("look")];
-    if (l?.page && l.page !== document.documentElement.dataset.page) l = null;
-    // One look file can serve several looks of a ticket; it reads the name from this attribute.
-    if (l) document.documentElement.dataset.look = params.get("look");
-    for (const x of [v, l]) {
-      if (!x) continue;
-      if (x.css) document.head.append(el("link", { rel: "stylesheet", href: "variants/" + x.css + "?v=" + STAMP }));
-      if (x.js)
-        await new Promise((ok) =>
-          document.head.append(el("script", { src: "variants/" + x.js + "?v=" + STAMP, onload: ok, onerror: ok })),
-        );
-    }
-    return { variants, looks };
-  }
-
-  function controls({ variants, looks }) {
-    const bar = el("div", { class: "specimen-bar", "aria-label": "Specimen controls" });
-    // A variant names its page; a look variant without a page shows everywhere. Other pages show no menu.
-    const here = location.pathname.split("/").pop().replace(".html", "") || "index";
-    const names = Object.keys(variants).filter((n) => !variants[n].page || variants[n].page === here);
-    if (names.length) {
-      const sel = el(
-        "select",
-        {
-          "aria-label": "Variant",
-          onchange: (e) => {
-            setParam("variant", e.target.value);
-            location.reload();
-          },
-        },
-        el("option", { value: "" }, "decided"),
-        ...names.map((n) => el("option", { value: n, selected: params.get("variant") === n }, variants[n].label || n)),
-      );
-      bar.append(sel);
-    }
-    const lookNames = Object.keys(looks).filter((n) => !looks[n].page || looks[n].page === here);
-    if (lookNames.length) {
-      const sel = el(
-        "select",
-        {
-          "aria-label": "Look",
-          onchange: (e) => {
-            setParam("look", e.target.value);
-            location.reload();
-          },
-        },
-        el("option", { value: "" }, "Look: decided"),
-        ...lookNames.map((n) => el("option", { value: n, selected: params.get("look") === n }, looks[n].label || n)),
-      );
-      bar.append(sel);
-    }
-    const current = () => (setting("theme", "light") === "dark" ? "dark" : "light");
-    const theme = el("button", {
-      onclick: () => {
-        const t = current() === "dark" ? "light" : "dark";
-        setParam("theme", t);
-        theme.textContent = label(t);
-        applyLook();
-      },
-    });
-    const label = (t) => ({ light: "○ Light", dark: "● Dark" })[t];
-    theme.textContent = label(current());
-    const contrast = el(
-      "button",
-      {
-        onclick: () => {
-          const c = setting("contrast", "normal") === "high" ? "normal" : "high";
-          setParam("contrast", c);
-          contrast.classList.toggle("on", c === "high");
-          applyLook();
-        },
-      },
-      "Contrast",
-    );
-    contrast.classList.toggle("on", setting("contrast", "normal") === "high");
-    const size = el(
-      "select",
-      {
-        "aria-label": "Text size",
-        onchange: (e) => {
-          setParam("size", e.target.value);
-          applyLook();
-          layoutChrome();
-        },
-      },
-      ...SIZES.map((s) => el("option", { value: s, selected: setting("size", "large") === s }, "Aa " + s)),
-    );
-    const playing = el(
-      "select",
-      {
-        "aria-label": "What plays",
-        onchange: (e) => {
-          setParam("playing", e.target.value);
-          store("play", null);
-          location.reload();
-        },
-      },
-      ...Object.entries(QUEUES).map(([k, q]) =>
-        el("option", { value: k, selected: setting("playing", "recording") === k }, "▶ " + q.label),
-      ),
-    );
-    // The accent switch and the player look are in-app settings until Flo decides.
-    const accents = { claret: "Claret", green: "Bottle green", plum: "Plum" };
-    const accent = el(
-      "select",
-      {
-        "aria-label": "Accent",
-        onchange: (e) => {
-          setParam("accent", e.target.value);
-          applyLook();
-        },
-      },
-      ...Object.entries(accents).map(([k, v]) =>
-        el("option", { value: k, selected: setting("accent", "claret") === k }, v),
-      ),
-    );
-    const player = el(
-      "select",
-      {
-        "aria-label": "Player look",
-        onchange: (e) => {
-          setParam("player", e.target.value);
-          location.reload();
-        },
-      },
-      ...[
-        ["room", "Cover room"],
-        ["hall", "Hall"],
-      ].map(([k, v]) => el("option", { value: k, selected: setting("player", "room") === k }, v)),
-    );
-    // The overlay states of player.html, for review without a finger: closed, mid-slide up, open, mid-slide down.
-    const overlayStates = {
-      closed: "Player closed",
-      opening: "Player sliding up",
-      open: "Player open",
-      closing: "Player sliding down",
-    };
-    const overlay = el(
-      "select",
-      {
-        "aria-label": "Player overlay",
-        onchange: (e) => {
-          setParam("overlay", e.target.value);
-          location.reload();
-        },
-      },
-      ...Object.entries(overlayStates).map(([k, v]) =>
-        el("option", { value: k, selected: setting("overlay", "closed") === k }, "⌃ " + v),
-      ),
-    );
-    bar.append(theme, accent, player, contrast, size, playing, overlay);
-    // ADR 0060: the player page fakes a play tap on a slow connection; a second tap ends it.
-    if (here === "player") {
-      const slow = el("button", {
-        onclick: () => {
-          if (P.net) {
-            P.net = null;
-            emit();
-          } else {
-            if (!chrome.overlay?.isOpen()) chrome.overlay?.open();
-            slowStart();
-          }
-        },
-      });
-      const show = () => {
-        slow.textContent = P.net ? "■ Slow start" : "▶ Slow start";
-        slow.classList.toggle("on", Boolean(P.net));
-      };
-      onPlay(show);
-      show();
-      slow.disabled = !current();
-      bar.append(slow);
-    }
-    // The timeline edge is a listener option on every page; it leads the pill so a narrow screen never hides it.
-    const sides = { right: "Timeline ⇥", left: "⇤ Timeline" };
-    bar.prepend(
-      el(
-        "button",
-        {
-          class: "on",
-          "aria-label": "Timeline edge",
-          onclick: () => {
-            setParam("side", setting("side", "right") === "right" ? "left" : "right");
-            location.reload();
-          },
-        },
-        sides[setting("side", "right")],
-      ),
-    );
-    document.body.append(bar);
-    // Safari can show the first option of a select built before it joined the page; set each value once it is there.
-    bar.querySelectorAll("select").forEach((s) => {
-      const on = s.querySelector("option[selected]");
-      if (on) s.value = on.value;
-    });
-    // The pill wraps on a narrow screen instead of scrolling; the app frame starts below its real height.
-    new ResizeObserver(() => {
-      document.documentElement.style.setProperty("--pill-space", bar.offsetHeight + 2 + "px");
-      layoutChrome();
-    }).observe(bar);
+    await script("cover.js");
+    await script("picture.js");
+    // The specimen island and its menu.
+    document.head.append(el("link", { rel: "stylesheet", href: "island.css?v=" + STAMP }));
+    await script("island.js");
   }
 
   // ---------- App chrome ----------
@@ -1317,7 +1361,7 @@ const K = (() => {
   }
 
   // ---------- Mini player ----------
-  // The mini player. A mini player variant replaces any of these steps through K.setMini.
+  // The mini player. A mini player prototype replaces any of these steps through K.setMini.
   let lastMini = "";
   const cardMini = {
     build() {
@@ -1456,6 +1500,9 @@ const K = (() => {
     });
   }
 
+  // How far a finger moves down or up before the touch scrubs, in points. A shorter brush of the edge stays a tap.
+  const SCRUB_START = 24;
+
   function timelineGestures(tl) {
     let start = null;
     const at = (clientY) => {
@@ -1489,7 +1536,7 @@ const K = (() => {
       if (!start) return;
       if (
         !start.scrub &&
-        Math.abs(e.clientY - start.y) > 8 &&
+        Math.abs(e.clientY - start.y) > SCRUB_START &&
         Math.abs(e.clientY - start.y) > Math.abs(e.clientX - start.x)
       )
         start.scrub = true;
@@ -1556,7 +1603,8 @@ const K = (() => {
 
   async function start(render) {
     applyLook();
-    const variants = await loadVariant();
+    await loadDrawnViews();
+    const prototypes = await loadPrototypes();
     const [data, chronology, people, library, works] = await Promise.all(
       ["specimen", "chronology", "people", "library", "works"].map((n) =>
         fetch(`data/${n}.json`).then((r) => r.json()),
@@ -1569,7 +1617,7 @@ const K = (() => {
     M.matches = library.matches || {};
     startPlayback();
     if (embedded) document.head.append(el("base", { target: "_top" }));
-    else controls(variants);
+    else K.island.mount(prototypes);
     render();
     chrome.overlay?.init();
   }
@@ -1710,12 +1758,15 @@ const K = (() => {
 
   return {
     start,
+    applyLook,
+    SIZES,
+    QUEUES,
+    slowStart,
     toast,
     page,
     form,
     el,
     ICON,
-    setRoom,
     href,
     params,
     store,
@@ -1749,6 +1800,17 @@ const K = (() => {
     recordingLists,
     recordingReason,
     referenceRecording,
+    offline,
+    stayOffline,
+    onIPhone,
+    dims,
+    dim,
+    swipe,
+    SWIPE_EDGES,
+    recordingsOf,
+    offlineLine,
+    OFFLINE_STOP,
+    songOn,
     completeness,
     partOf,
     layoutChrome,

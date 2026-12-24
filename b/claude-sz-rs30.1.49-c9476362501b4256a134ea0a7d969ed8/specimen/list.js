@@ -36,6 +36,12 @@ const LIST_DE = {
   "filtered by": "gefiltert nach",
   "reset filters": "Filter zurücksetzen",
   " is ": " ist ",
+  "on this iPhone": "auf diesem iPhone",
+  "On this iPhone": "Auf diesem iPhone",
+  Favourites: "Favoriten",
+  favourites: "Favoriten",
+  "Never heard": "Nie gehört",
+  "never heard": "nie gehört",
   " or ": " oder ",
   ", and ": ", und ",
   Genre: "Genre",
@@ -190,6 +196,8 @@ K.start(async () => {
           : [],
     kind: "composer",
     count: (conds) => filtered(conds).length,
+    // Every line of Favourites is a favourite, so that page leaves the Favourites switch out.
+    switches: [Filters.IPHONE, ...(pageKind === "favourites" ? [] : [Filters.FAV]), Filters.UNHEARD],
     text,
     formatNumber: number,
     onChange: update,
@@ -199,18 +207,31 @@ K.start(async () => {
     return pool.filter(
       (p) =>
         Filters.matches(Filters.queryTokens(query), namesOnly ? p.foundName : p.found) &&
-        (p.type === "performer" ? Filters.personHit(p.name, p.recordings, conds) : Filters.hit(p.recordings, conds)),
+        Filters.itemHit(p, conds, (rest) =>
+          p.type === "performer" ? Filters.personHit(p.name, p.recordings, rest) : Filters.hit(p.recordings, rest),
+        ),
     );
   }
-  function conditionsLine() {
-    return fx.conds
+  // ADR 0061: the On this iPhone term alone reads as its own clause, not after "filtered by".
+  function filterClause() {
+    const alone = (c) => c.length === 1 && c[0] === Filters.IPHONE;
+    const others = fx.conds.filter((c) => !alone(c));
+    const parts = others.length ? [`${text("filtered by")} ${conditionsLine(others)}`] : [];
+    if (fx.conds.some(alone)) parts.push(text("on this iPhone"));
+    return parts.map((p) => `; ${p}`).join("");
+  }
+  function conditionsLine(conds = fx.conds) {
+    return conds
       .map((c) =>
         c
-          .map(
-            (t, i) =>
-              (i === 0 || Filters.kindOf(t) !== Filters.kindOf(c[i - 1])
-                ? text(Filters.ONE[Filters.kindOf(t)]) + text(" is ")
-                : "") + Filters.label(t),
+          .map((t, i) =>
+            t === Filters.IPHONE
+              ? text("on this iPhone")
+              : Filters.SAY[t]
+                ? text(Filters.SAY[t])
+                : (i === 0 || Filters.kindOf(t) !== Filters.kindOf(c[i - 1])
+                    ? text(Filters.ONE[Filters.kindOf(t)]) + text(" is ")
+                    : "") + Filters.label(t),
           )
           .join(text(" or ")),
       )
@@ -248,7 +269,9 @@ K.start(async () => {
 
   const row = (p) => PageLines.rich(p, words);
   // A compact line holds the name and the count only.
-  function compactRow(p) {
+  // ADR 0061: offline, a line with nothing on this iPhone dims.
+  const compactRow = (p) => K.swipe(K.dim(compactRowNode(p), p.recs || []), { ...PageLines.swipes(p), text });
+  function compactRowNode(p) {
     const favourite = p.fav;
     return el(
       "a",
@@ -267,7 +290,9 @@ K.start(async () => {
     );
   }
   // A grid cell holds the face and the full name under it. The text size category sets the columns.
-  function cell(p) {
+  // ADR 0061: offline, a line with nothing on this iPhone dims.
+  const cell = (p) => K.dim(cellNode(p), p.recs || []);
+  function cellNode(p) {
     const picture = p.facts.picture?.url;
     return el(
       "a",
@@ -320,7 +345,9 @@ K.start(async () => {
   const coverLabel = (p, facts) => `${p.name}, ${text(p.fav ? "Favourite" : "Not a favourite")}, ${facts}`;
   const marked = PageLines.marked;
   // A grid cell: the cover and, under it, the whole title and the facts line.
-  function mediaCell(p) {
+  // ADR 0061: offline, a line with nothing on this iPhone dims.
+  const mediaCell = (p) => K.dim(mediaCellNode(p), p.recs || []);
+  function mediaCellNode(p) {
     const facts = factsOf(p);
     return el(
       "a",
@@ -494,9 +521,7 @@ K.start(async () => {
         section: target ? document.getElementById(target) : null,
       }));
     summary.append(...K.sectionLinks(counts, scroll));
-    summary.append(
-      `; sorted by ${{ az: "name", best: "best known", heard: "last heard" }[sort]}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
-    );
+    summary.append(`; sorted by ${{ az: "name", best: "best known", heard: "last heard" }[sort]}${filterClause()}`);
     return shown.length;
   }
   const labels = (options) => Object.fromEntries(Object.entries(options).map(([k, v]) => [k, text(v)]));
@@ -563,17 +588,14 @@ K.start(async () => {
     filters.setAttribute("aria-label", `${text("Filters")}${fx.conds.length ? ` (${number(fx.conds.length)})` : ""}`);
     const n = renderResults();
     if (media)
-      summary.replaceChildren(
-        `${resultsCount(n)}; ${text("sorted by")} ${text(media.order[sort])}` +
-          (fx.conds.length ? `; ${text("filtered by")} ${conditionsLine()}` : ""),
-      );
+      summary.replaceChildren(`${resultsCount(n)}; ${text("sorted by")} ${text(media.order[sort])}` + filterClause());
     else if (pageKind !== "favourites") {
       const order = { az: "name", best: "best known", heard: "last heard" }[sort];
       const noun = n === 1 && peopleKinds.includes(pageKind) ? pageTitle.slice(0, -1) : pageTitle;
       summary.replaceChildren(
         `${number(n)}\u00a0${noun}`,
         ...K.sectionLinks(sectionCounts, scroll),
-        `; sorted by ${order}${fx.conds.length ? "; filtered by " + conditionsLine() : ""}`,
+        `; sorted by ${order}${filterClause()}`,
       );
     }
     if (fx.conds.length)
@@ -617,7 +639,6 @@ K.start(async () => {
   window.visualViewport?.addEventListener("scroll", resize);
   document.addEventListener("focusin", resize);
   document.addEventListener("focusout", resize);
-  const bar = document.querySelector(".specimen-bar");
   const states = [
     "default",
     ...(media ? [] : ["today"]),
@@ -630,26 +651,37 @@ K.start(async () => {
     "favourites",
     ...(media ? ["missing"] : []),
   ];
-  const select = el(
-    "select",
+  // A state or a page starts fresh: the find text, the conditions and an open sheet stay behind.
+  const fresh = { find: null, conds: null, sheet: null, today: null };
+  K.states([
     {
-      "aria-label": "Review state",
-      onchange: () => {
+      label: "Page",
+      param: "kind",
+      options: { "": "Composers", performers: "Performers", albums: "Albums", recordings: "Recordings" },
+      also: () => ({ ...fresh, state: null, sort: null, form: null }),
+    },
+    {
+      label: "Review state",
+      param: "state",
+      options: Object.fromEntries(states.map((value) => [value === "default" ? "" : value, value])),
+      also: (value) => {
         // Favourites is another page, so the sort and form of a cover page do not follow.
-        const leaves = media && select.value === "favourites";
-        location.href = K.href("list.html", {
-          state: select.value,
-          kind: pageKind,
-          lang: K.params.get("lang"),
-          form: leaves ? null : K.params.get("form"),
-          sort: leaves ? null : K.params.get("sort"),
-          size: select.value === "accessibility" ? "AX3" : K.params.get("size"),
-        });
+        const leaves = media && value === "favourites";
+        return {
+          ...fresh,
+          form: leaves ? null : undefined,
+          sort: leaves ? null : undefined,
+          size: value === "accessibility" ? "AX3" : undefined,
+        };
       },
     },
-    ...states.map((value) => el("option", { value, selected: state === value }, value)),
-  );
-  bar?.append(select);
+    {
+      label: "Sheet",
+      param: "sheet",
+      options: { "": "Closed", settings: "Settings", filter: "Filter", sort: "Sort", form: "Form" },
+    },
+    ...(media ? [{ label: "Language", param: "lang", options: { "": "English", de: "Deutsch" } }] : []),
+  ]);
   clear.setAttribute("aria-label", text("Clear"));
   update();
   resize();

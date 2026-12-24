@@ -5,20 +5,39 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Page menu</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=87480b00bb0e0d501b36f72409b97526cbb56120" />
-    <link rel="stylesheet" href="specimen.css?v=87480b00bb0e0d501b36f72409b97526cbb56120" />
-    <link rel="stylesheet" href="variants/page-menu.css?v=87480b00bb0e0d501b36f72409b97526cbb56120" />
-    <script src="specimen.js?v=87480b00bb0e0d501b36f72409b97526cbb56120"></script>
-    <script src="variants/page-menu.js?v=87480b00bb0e0d501b36f72409b97526cbb56120"></script>
+    <link rel="stylesheet" href="../tokens.css?v=c4c30834546fb0f1c29d92ec7021eefa027cb0c4" />
+    <link rel="stylesheet" href="specimen.css?v=c4c30834546fb0f1c29d92ec7021eefa027cb0c4" />
+    <link rel="stylesheet" href="page-menu.css?v=c4c30834546fb0f1c29d92ec7021eefa027cb0c4" />
+    <script src="specimen.js?v=c4c30834546fb0f1c29d92ec7021eefa027cb0c4"></script>
+    <script src="page-menu.js?v=c4c30834546fb0f1c29d92ec7021eefa027cb0c4"></script>
   </head>
   <body>
     <script>
       // The page menu, one page for each variant, drawn open. This page is the record of the menu.
       // ?for= recording, album, work, player or person. ?state= none, downloading, downloaded or offline.
-      // Without ?for= the page lists the variants and the rules. ?variant=page-menu shows the menu live on work.html and player.html.
+      // Without ?for= the page lists the variants and the rules. The work, player and person pages show the menu live.
       K.start(() => {
         const { el, href, ICON, M } = K;
         const kind = K.params.get("for");
+        K.states([
+          {
+            label: "Menu of",
+            param: "for",
+            options: {
+              "": "None: the list",
+              recording: "Recording page",
+              album: "Album page",
+              work: "Work page",
+              player: "Player",
+              person: "Person page",
+            },
+          },
+          {
+            label: "Download",
+            param: "state",
+            options: { "": "Not downloaded", downloading: "Downloading", downloaded: "Downloaded", offline: "Offline" },
+          },
+        ]);
         const row = (title, sub, path, extra) =>
           el(
             path ? "a" : "div",
@@ -70,7 +89,10 @@
                 for: "recording",
                 state: "downloaded",
               }),
-              menu("Offline", "Download is dimmed and says why below it", { for: "recording", state: "offline" }),
+              menu("Offline", "Download stays; it starts when connected to the server", {
+                for: "recording",
+                state: "offline",
+              }),
             ),
             section(
               "Other pages",
@@ -82,15 +104,13 @@
             ),
             section(
               "Live on the pages",
-              "The variant adds the button to the pages above. Download runs for nine seconds.",
-              row("Work page", "Symphony No. 5, Beethoven", "work.html", { variant: "page-menu", back: "Page menu" }),
+              "Each of these pages always has the button. Download runs for nine seconds.",
+              row("Work page", "Symphony No. 5, Beethoven", "work.html", { back: "Page menu" }),
               row("Recording page", "Carlos Kleiber", "player.html", {
-                variant: "page-menu",
                 recording: [...M.recordings.keys()][0],
                 back: "Page menu",
               }),
               row("Album page", "Chopin sonatas", "player.html", {
-                variant: "page-menu",
                 album: "3Is4qK0IBSlUYtEHMhh8YH",
                 back: "Page menu",
               }),
@@ -114,7 +134,9 @@
               row("Not downloaded", "Download, with the size below"),
               row("Downloading", "Cancel Download, with “Downloading, 15 %” below"),
               row("Downloaded", "Remove Download in red, with “Downloaded, 250 MB” below"),
-              row("Server out of reach", "Download dimmed, with “Needs the server” below"),
+              row("Server out of reach", "Download, with “Starts when connected to the server” below (ADR 0061)"),
+              row("Downloading, server out of reach", "Cancel Download, with “Continues when connected to the server”"),
+              row("Offline, on this iPhone", "Download, with the size below; it is done at once"),
               row("Album, partly downloaded", "Download, with “2 of 5 recordings downloaded” below"),
             ),
             section(
@@ -157,7 +179,7 @@
             ),
           );
           // The person page opens Choose Person from the item; this drawing shows the menu only.
-          const menu = K.pageMenu.attach(nav, "person", { choose: () => {} });
+          const menu = K.pageMenu.attach(nav, "person", () => ({ choose: () => {} }));
           requestAnimationFrame(() => requestAnimationFrame(menu.open));
           return;
         }
@@ -182,7 +204,7 @@
             el("p", { class: "t-subheadline secondary meta" }, `On ${M.albums.get(item.album.id).name}.`),
           ),
         );
-        const menu = K.pageMenu.attach(nav, kind, item);
+        const menu = K.pageMenu.attach(nav, kind, () => item);
         requestAnimationFrame(() => requestAnimationFrame(menu.open));
       });
     </script>

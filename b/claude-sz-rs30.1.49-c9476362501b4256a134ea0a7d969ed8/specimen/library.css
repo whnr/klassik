@@ -243,3 +243,7 @@ div.lib-face {
   padding: var(--space-l);
   text-align: center;
 }
+/* The hint of the empty On this iPhone row, under its heading, at the inset of the cards. */
+.lib-hint {
+  margin: 0 var(--pad-right) 0 var(--pad-left);
+}

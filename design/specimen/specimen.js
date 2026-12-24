@@ -1283,7 +1283,8 @@ const K = (() => {
         ? el("button", {
             class: "back",
             onclick: () => {
-              if (history.length > 1 && document.referrer) history.back();
+              // A step of Onboarding goes back to the step before it, also when a link opened it.
+              if (!back?.fixed && history.length > 1 && document.referrer) history.back();
               else location.href = href(back ? back.href : "index.html");
             },
             "aria-label": backLabel,
@@ -1796,6 +1797,28 @@ const K = (() => {
       el("button", { class: "row form-button" + (destructive ? " destructive" : ""), type: "button", disabled }, label),
   };
 
+  // The buttons of a step, such as those of Onboarding. `main` is the way forward: the big accent button. `other` is
+  // the other choice of the step: the same button on the quiet fill. Each is { label, onclick }. No step has a third
+  // style. `foot` is one centred footnote. Returns the box and its buttons.
+  function stepActions({ main = null, other = null, foot = null }) {
+    const button = (action, filled) =>
+      action &&
+      el(
+        "button",
+        { class: `capsule t-headline${filled ? " filled" : ""}`, type: "button", onclick: action.onclick },
+        action.label,
+      );
+    const buttons = { main: button(main, true), other: button(other, false) };
+    const box = el(
+      "div",
+      { class: "step-actions" },
+      buttons.main,
+      buttons.other,
+      foot ? el("p", { class: "section-foot t-footnote" }, foot) : null,
+    );
+    return { box, ...buttons };
+  }
+
   // The Undo banner and the Library's unopened links use one toast.
   function toast(message, action) {
     return el(
@@ -1819,6 +1842,7 @@ const K = (() => {
     toast,
     page,
     form,
+    stepActions,
     el,
     ICON,
     href,

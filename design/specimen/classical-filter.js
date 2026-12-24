@@ -125,16 +125,13 @@ window.ClassicalFilter = (() => {
     const saved = state ? null : K.store(STORE);
     const start = (STATES[state]?.conds || saved || DEFAULT).map((c) => [...c]);
     const number = (n) => n.toLocaleString("en");
-    // The paragraph counts albums: each condition the albums that remain after it, each or term what it adds.
     const upTo = (i) => fx.conds.slice(0, i + 1);
-    const notes = {
-      cond: (i) => K.count(count(upTo(i)), "album"),
-      term: (i, j) => {
-        if (!j) return null;
-        const before = fx.conds.slice(0, i);
-        const without = fx.conds[i].filter((_, k) => k !== j);
-        return `+${number(count([...before, fx.conds[i]]) - count([...before, without]))}`;
-      },
+    // Each or term in the paragraph shows the albums that it adds. The totals at the top hold what remains.
+    const added = (i, j) => {
+      if (!j) return null;
+      const before = fx.conds.slice(0, i);
+      const without = fx.conds[i].filter((_, k) => k !== j);
+      return `+${number(count([...before, fx.conds[i]]) - count([...before, without]))}`;
     };
     const fx = Filters.make({
       conds: start,
@@ -145,7 +142,7 @@ window.ClassicalFilter = (() => {
       has,
       name,
       typed,
-      notes,
+      added,
       switches: [],
       narrow: STATES[state]?.narrow || "",
       formatNumber: number,
@@ -160,10 +157,12 @@ window.ClassicalFilter = (() => {
     const server = el("p", { class: "cf-server t-footnote secondary" });
     // A condition that keeps less than half of what the conditions before it leave names its loss.
     const loss = el("div", { class: "cf-loss" });
-    // Onboarding: Continue stands in the navigation bar, so a long genre list never hides it.
-    const cont = el("button", { class: "t-body cf-next", type: "button", onclick: () => onContinue?.() }, "Continue");
-    const contNote = el("p", { class: "cf-zero t-footnote secondary" });
-    if (onboarding) document.querySelector(".nav .actions")?.append(cont);
+    // Onboarding: Continue stands between the chips and the picker, so the genre list never pushes it down. The line
+    // under it says why it is off.
+    const why = el("span", { class: "cf-zero", "aria-live": "polite" });
+    const next = onboarding
+      ? K.stepActions({ main: { label: "Continue", onclick: () => onContinue?.() }, foot: why })
+      : null;
     const restore = K.form.button("Restore Default Filter");
     restore.addEventListener("click", () => {
       fx.conds = DEFAULT.map((c) => [...c]);
@@ -171,7 +170,7 @@ window.ClassicalFilter = (() => {
       if (!state) K.store(STORE, fx.conds);
       draw();
     });
-    const [condsBox, stick, list] = fx.body();
+    const [condsBox, picker, list] = fx.body();
     const guide = () =>
       el(
         "a",
@@ -200,7 +199,12 @@ window.ClassicalFilter = (() => {
           .map((x) => x.work)
           .filter(Boolean),
       );
-      totals.textContent = `${K.count(composers.size, "composer")}, ${K.count(works.size, "work")}, ${K.count(kept.length, "album")}`;
+      const total = (n, word, end) => [el("span", {}, K.count(n, word).replace("\u00a0", " ") + end), " "];
+      totals.replaceChildren(
+        ...total(composers.size, "composer", ","),
+        ...total(works.size, "work", ","),
+        ...total(kept.length, "album", ""),
+      );
       server.textContent = `of ${number(allAlbums)} albums on the server`;
       const lost = fx.conds.findIndex((c, i) => {
         const before = i ? count(upTo(i - 1)) : allAlbums;
@@ -236,11 +240,12 @@ window.ClassicalFilter = (() => {
           ),
         );
       }
-      cont.disabled = kept.length === 0;
-      contNote.textContent = fx.conds.length
-        ? "No album passes the filter. Remove a condition to continue."
-        : "The filter has no condition, so no album passes. Add a condition to continue.";
-      contNote.hidden = !onboarding || kept.length > 0;
+      if (next) next.main.disabled = kept.length === 0;
+      if (kept.length) why.textContent = "";
+      else
+        why.textContent = fx.conds.length
+          ? "No album passes the filter. Remove a condition to continue."
+          : "The filter has no condition, so no album passes. Add a condition to continue.";
       restore.disabled = JSON.stringify(fx.conds) === JSON.stringify(DEFAULT);
       fx.draw();
     }
@@ -258,8 +263,11 @@ window.ClassicalFilter = (() => {
             )
           : null,
       ),
-      el("div", { class: "cf-head" }, totals, server, contNote),
-      el("div", { class: "cf-body" }, condsBox, loss, el("div", { class: "cf-stick" }, stick), list),
+      el("div", { class: "cf-head" }, totals, server),
+      el("div", { class: "cf-body" }, condsBox, loss),
+      ...(next ? [next.box] : []),
+      // The scope strip and the find field are rows of the page: they scroll with the term list.
+      el("div", { class: "cf-body" }, picker, list),
       el(
         "p",
         { class: "section-foot t-footnote cf-foot" },

@@ -5,8 +5,8 @@
 // The page owns the meaning of a result: count(conds) returns the number of results that the conditions leave,
 // and scope() returns the set of recordings that the page may reach, or null for every recording.
 // The Classical Filter page brings its own terms through the same parts: terms (an index of items and terms),
-// kinds, has(item, term), name(term), typed(text) for the terms that typed text offers first, notes for the counts
-// in the paragraph, and no switches, because On this iPhone is no classical term.
+// kinds, has(item, term), name(term), typed(text) for the terms that typed text offers first, added(i, j) for
+// the count after an "or" term, and no switches, because On this iPhone is no classical term.
 window.Filters = (() => {
   const { el, ICON } = K;
   const KINDS = {
@@ -178,7 +178,7 @@ window.Filters = (() => {
     has = (x, t) => x.terms.has(t),
     name = label,
     typed = () => [],
-    notes = null,
+    added = null,
     narrow: narrowQ = "",
     switches = [IPHONE],
   }) {
@@ -228,8 +228,8 @@ window.Filters = (() => {
         c.forEach((t, j) => {
           if (j) box.append(el("span", { class: "w t-subheadline" }, text("or")), " ");
           box.append(chip(t, i), " ");
-          const added = notes?.term?.(i, j);
-          if (added) box.append(el("span", { class: "w n t-footnote nums" }, added), " ");
+          const more = added?.(i, j);
+          if (more) box.append(el("span", { class: "w n t-footnote nums" }, more), " ");
         });
         box.append(
           el(
@@ -247,8 +247,6 @@ window.Filters = (() => {
           ),
           " ",
         );
-        const left = notes?.cond?.(i);
-        if (left) box.append(el("span", { class: "w n t-footnote nums" }, left), " ");
       });
       return box;
     }

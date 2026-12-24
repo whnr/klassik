@@ -2025,6 +2025,104 @@ def check_chronology_favourites(context, base, failures):
     page.close()
 
 
+# What a step button looks like. Every main button of Onboarding must read the same, and every other button too.
+BUTTON_LOOK = """button => {
+    const css = getComputedStyle(button);
+    const { width, height } = button.getBoundingClientRect();
+    return [css.backgroundColor, css.color, css.borderRadius, css.fontSize, css.fontWeight, width, height].join(' ');
+}"""
+
+
+def check_onboarding_buttons(context, base, failures):
+    """Every step has one style for the way forward and one for the other choice, and Back after the first step.
+    Continue follows the chips, and Settings draws no Onboarding button. The buttons fit every theme and text size."""
+    page = context.new_page()
+    steps = (
+        ("step=welcome", "Connect to Your Server", "Try the Sample Server", None),
+        ("step=connect", "Sign In", None, "step=welcome"),
+        ("step=filter", "Continue", None, "step=connect"),
+        ("step=composer", None, "Or go to Library", "step=filter"),
+        ("step=composer&server=sample", None, "Or go to Library", "step=welcome"),
+    )
+    for look in ("theme=light", "theme=dark", "theme=light&size=AX5", "theme=dark&size=AX5"):
+        styles = {"main": set(), "other": set()}
+        for step, main, other, back in steps:
+            where = f"onboarding {step} {look}"
+            page.goto(f"{base}onboarding.html?{step}&{look}", wait_until="load")
+            page.wait_for_selector(".step-actions")
+            for kind, selector, label in (
+                ("main", ".step-actions .capsule.filled", main),
+                ("other", ".step-actions .capsule:not(.filled)", other),
+            ):
+                buttons = page.locator(selector)
+                if buttons.all_inner_texts() != ([label] if label else []):
+                    failures.append(f"{where}: the {kind} buttons read {buttons.all_inner_texts()}, not {label}")
+                elif label:
+                    # A long label wraps at the largest text, so only its height may differ there.
+                    style = buttons.evaluate(BUTTON_LOOK)
+                    styles[kind].add(style.rsplit(" ", 1)[0] if "AX5" in look else style)
+            if page.locator(".form-button, .nav .actions button").count():
+                failures.append(f"{where}: a button has another style than the step buttons")
+            if page.evaluate("""() => {
+                const scroll = document.querySelector('.scroll');
+                const buttons = [...document.querySelectorAll('.step-actions .capsule')];
+                return scroll.scrollWidth > scroll.clientWidth ||
+                    buttons.some(b => b.scrollWidth > b.clientWidth || b.scrollHeight > b.clientHeight);
+            }"""):
+                failures.append(f"{where}: a button or the page overflows")
+            if page.evaluate("""() => [...document.querySelectorAll('.ob-row')].some(row => {
+                const label = document.createRange();
+                label.selectNodeContents(row.querySelector('.main'));
+                const [a, b] = [label, row.querySelector('input')].map(part => part.getBoundingClientRect());
+                return a.right > b.left && a.bottom > b.top;
+            })"""):
+                failures.append(f"{where}: a label runs into its field")
+            arrow = page.locator(".nav .back")
+            if arrow.count() != (1 if back else 0):
+                failures.append(f"{where}: {arrow.count()} back buttons")
+            elif back:
+                arrow.tap()
+                page.wait_for_url(f"**{back}**", timeout=10000)
+                if "server=sample" in page.url:
+                    failures.append(f"{where}: Back keeps the sample server")
+        for kind, found in styles.items():
+            if len(found) != 1:
+                failures.append(f"onboarding {look}: the {kind} button has {len(found)} styles: {sorted(found)}")
+
+    page.goto(f"{base}onboarding.html?step=composer", wait_until="load")
+    page.wait_for_selector(".step-actions")
+    if "Select a composer to continue learning about the app." not in page.locator(".scroll").inner_text():
+        failures.append("onboarding composer: the page does not say why to select a composer")
+
+    for url, onboarding in (("onboarding.html?step=filter", True), ("filter.html", False)):
+        page.goto(f"{base}{url}", wait_until="load")
+        page.wait_for_selector(".row.term")
+        if page.locator(".step-actions").count() != (1 if onboarding else 0):
+            failures.append(f"{url}: the Onboarding button must show in Onboarding only")
+        # The or terms keep the albums that they add; no condition names the albums that remain.
+        counts = page.locator(".cond .w.n").all_inner_texts()
+        if not counts or any(not re.fullmatch(r"\+[\d,]+", text) for text in counts):
+            failures.append(f"{url}: the counts in the paragraph read {counts}")
+        tops = page.evaluate("""() => ['.cond', '.step-actions', '.narrow']
+            .map(s => document.querySelector(s)?.getBoundingClientRect())
+            .filter(Boolean).flatMap(box => [box.top, box.bottom])""")
+        if tops != sorted(tops):
+            failures.append(f"{url}: Continue must stand between the chips and the picker: {tops}")
+        # The scope strip and the find field move with the term list.
+        moved = page.evaluate("""async () => {
+            const scroll = document.querySelector('.scroll');
+            const top = s => document.querySelector(s).getBoundingClientRect().top;
+            const parts = ['.seg', '.narrow', '.row.term'];
+            const before = parts.map(top);
+            scroll.scrollTop = scroll.scrollHeight;
+            await new Promise(requestAnimationFrame);
+            return [scroll.scrollTop, ...parts.map((s, i) => before[i] - top(s))].map(Math.round);
+        }""")
+        if moved[0] < 100 or len(set(moved)) != 1:
+            failures.append(f"{url}: the picker does not scroll with the page: {moved}")
+    page.close()
+
+
 def check_onboarding(context, base, failures):
     """Each step of onboarding opens the next one up to the open player. The filter counts live, keeps Continue off at
     zero albums and without a condition, offers contains first for typed text and names the loss of has a work."""
@@ -2060,25 +2158,21 @@ def check_onboarding(context, base, failures):
             failures.append(f"onboarding welcome: {word} is missing")
     page.locator(".capsule.filled").tap()
     page.wait_for_selector("input[type=password]")
-    page.locator(".form-button").tap()
+    page.get_by_role("button", name="Sign In").tap()
     page.wait_for_url("**step=filter**", timeout=10000)
     page.wait_for_selector(".cond .tchip")
     totals = page.locator(".cf-totals").inner_text()
     if not re.fullmatch(r"\d+\scomposers, \d+\sworks, \d+\salbums", totals):
         failures.append(f"onboarding filter: totals read {totals!r}")
-    if page.locator(".cond .w.n").count() < 3:
-        failures.append("onboarding filter: the paragraph shows no counts for conditions and or terms")
     page.locator(".cond .tchip").last.tap()
     if page.locator(".cf-totals").inner_text() == totals:
         failures.append("onboarding filter: removing a term leaves the totals as they were")
-    page.locator(".nav .cf-next").tap()
+    page.get_by_role("button", name="Continue").tap()
     page.wait_for_url("**step=composer**", timeout=10000)
     page.wait_for_selector(".lib-strip .lib-card")
     cards = page.locator(".lib-strip .lib-card")
     if cards.count() != 10:
         failures.append(f"onboarding composer: {cards.count()} composers, not 10")
-    if not page.get_by_text("Go to Library").count():
-        failures.append("onboarding composer: Go to Library is missing")
     cards.first.tap()
     page.wait_for_url("**person.html**", timeout=10000)
     page.locator("a[href*='work.html']").first.tap()
@@ -2103,8 +2197,8 @@ def check_onboarding(context, base, failures):
     if "Sign-in failed" not in page.locator(".scroll").inner_text() or not page.locator("input").first.input_value():
         failures.append("onboarding connect: a failed sign-in lost its reason or the entries")
     page.goto(f"{base}onboarding.html?step=filter&state=zero", wait_until="load")
-    page.wait_for_selector(".nav .cf-next")
-    if not page.locator(".nav .cf-next").is_disabled():
+    page.wait_for_selector(".step-actions")
+    if not page.get_by_role("button", name="Continue").is_disabled():
         failures.append("onboarding filter: Continue is on at zero albums")
     if "Remove a condition" not in page.locator(".cf-zero").inner_text():
         failures.append("onboarding filter: zero albums do not say to remove a condition")
@@ -2113,7 +2207,7 @@ def check_onboarding(context, base, failures):
     chips.first.wait_for()
     while chips.count():
         chips.first.dispatch_event("click")
-    if not page.locator(".nav .cf-next").is_disabled():
+    if not page.get_by_role("button", name="Continue").is_disabled():
         failures.append("onboarding filter: Continue is on without a condition")
     note = page.locator(".cf-zero").inner_text()
     if "Add a condition" not in note or "Remove" in note:
@@ -2249,6 +2343,7 @@ def main(argv):
             check_values(context, base, failures)
         if names & {"onboarding.html", "filter.html"}:
             print("onboarding", flush=True)
+            check_onboarding_buttons(context, base, failures)
             check_onboarding(context, base, failures)
         if "player.html" in names:
             print("slow start", flush=True)

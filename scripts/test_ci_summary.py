@@ -39,6 +39,11 @@ RUNNER_REPORT = (
 ##[notice]Runner error in screens, retried: the simulator or runner failed, not a test. Not a failed test.
 """
 )
+LAUNCH_RECOVERED = (
+    "2026-12-24T02:38:03.0263120Z ##[notice]Runner launch failure in screens, retried: "
+    "no test ran before it, and the retry passed every requested test.\n"
+    "No failed test attempts recorded.\n"
+)
 UIKIT_MESSAGE = (
     "-[KlassikUITests.BrowseScreens testChronology] : Adding '_UIGravityWellEffectAnchorView' as a subview of "
     "UIHostingController.view is not supported and may result in a broken view hierarchy. "
@@ -94,6 +99,31 @@ class SummaryTests(unittest.TestCase):
             RUNNER_RETRY + "\n" + RUNNER_REPORT.replace("Runner error in screens", "Runner error in unit"),
             RUNNER_RETRY + "\n" + RUNNER_REPORT + "| Screens/testTwo | 2 | recovered | assertion failed |",
             "##[warning]Flaky test in screens: it failed and passed on the retry.",
+        ):
+            with self.subTest(log=log):
+                self.assertEqual(ci.compare(ci.warnings(log), [])["result"], "failure")
+
+    def test_recovered_launch_failure_does_not_fail_gate(self):
+        log = RUNNER_RETRY + "\n" + LAUNCH_RECOVERED
+        self.assertEqual(ci.warnings(log), [])
+        client = Mock()
+        client.pages.return_value = [
+            {
+                "annotation_level": "warning",
+                "path": ".github",
+                "start_line": 1,
+                "message": ci.clean(RUNNER_RETRY).removeprefix("##[warning]"),
+            }
+        ]
+        self.assertEqual(ci.job_warnings(client, {"check_run_url": "https://api.github.com/check-runs/1"}, log), [])
+
+    def test_launch_notice_excuses_only_its_own_first_attempt(self):
+        flaky = "| Screens/testTwo | 2 | recovered | assertion failed |"
+        for log in (
+            RUNNER_RETRY + "\n" + LAUNCH_RECOVERED.replace("in screens", "in unit"),
+            RUNNER_RETRY + "\n**Manual rerun: run attempt 2.**\n" + LAUNCH_RECOVERED,
+            RUNNER_RETRY + "\n" + LAUNCH_RECOVERED + flaky,
+            RUNNER_RETRY + "\n" + LAUNCH_RECOVERED + "##[warning]another runtime warning",
         ):
             with self.subTest(log=log):
                 self.assertEqual(ci.compare(ci.warnings(log), [])["result"], "failure")

@@ -41,7 +41,7 @@ Rules for each tag:
 - **PERFORMER**: give each performer a role, such as `violin`, `soprano`, `orchestra` or `choir`. Navidrome sends the role as the subRole.
 - **DATE**: the recording date or year, not the release date. Put the release date into RELEASEDATE.
 - **GENRE**: several values are fine. Klassik gives no meaning to their order. Put `Classical` first: clients that read one genre only see the first value.
-- **MusicBrainz Work Id**: the ID of the whole work, not of a movement. Put it on all tracks of the work or on none. It works only with a WORK tag.
+- **MusicBrainz Work Id**: the ID of the whole work, not of a movement. Put it on all tracks of the work or on none. It works only with a WORK tag and a composer.
 
 Pitfalls:
 
@@ -55,10 +55,10 @@ Pitfalls:
 
 Klassik builds its index on the phone from the tags of the classical tracks.
 
-- **Work**: tracks with the same MusicBrainz Work Id are one work. Without an ID, tracks with the same composer and the same WORK text are one work. Without a WORK tag, each album of a composer is one work.
+- **Work**: tracks with the same MusicBrainz Work Id are one work. A track without a composer ignores the ID. Without an ID, tracks with the same composer and the same WORK text are one work. Without a WORK tag, each album of a composer is one work.
 - **Recording**: the tracks of one work on one album, in disc and track order. A track that the server holds twice, with the same disc, track and title, plays once.
 - **Movement**: one track of a recording. Its row shows MOVEMENTNAME, else TITLE.
-- **Composer**: the composer name that the server sends. Without one, the work goes under `Unknown Composer`.
+- **Composer**: the composer name that the server sends. Without one, the track has no work page and no composer page, only its album (see [Tracks without a composer](#tracks-without-a-composer)).
 - **Set**: the tagged works of one composer that share a GROUPING tag fold into one row. A set of one work shows as a work.
 - **Album**: the tracks of one server album. Navidrome can split one album when its tracks carry different release dates. Klassik joins these parts again when they share ALBUM and ALBUMARTIST and no disc and track number occurs twice.
 - **Performers**: a recording shows its conductor, soloists and ensembles. A performer is an ensemble when the role or the name holds a group word. Examples: orchestra, choir, quartet, consort, Philharmoniker. Arranger and lyricist show below them. A track with no performer tag shows its ARTIST as tagged. Klassik adds ARTIST only when it holds no name that a role tag already gives.
@@ -88,7 +88,7 @@ So always set MOVEMENT and MOVEMENTTOTAL. Only then does Klassik show which reco
 
 | Tag missing | What Klassik does |
 | --- | --- |
-| COMPOSER | The work goes under `Unknown Composer`. It is not in the Chronology, and Search finds no composer for it. |
+| COMPOSER | The track has no work page and no composer page, also with a WORK tag or a MusicBrainz Work Id. Search finds its album, not a work. It is not in the Chronology. |
 | WORK | Each album of a composer becomes one work, named after the album. The composer page says so under its works. The work is not in the Chronology and gets no composition date. |
 | MOVEMENTNAME | The movement row shows TITLE. |
 | MOVEMENT or MOVEMENTTOTAL | Klassik cannot tell complete from partial (see above). |
@@ -131,7 +131,7 @@ A work needs a composer, and Klassik never makes one up. So a track without a co
 Search matches the start of each word. It ignores case and diacritics.
 
 - Sections run in this order: Composers, Works, Albums, Performers. Albums holds only albums. A recording shows only inside its work.
-- Works rank in four steps: the title starts with the text; the title or a nickname holds every word; the composer or the set matches; a track title matches.
+- Works rank in four steps: the title starts with the first word of the text; the title or a nickname holds every word; the composer or the set matches; a track title matches.
 - A work or album found by a track title shows a line `Track: …`. A track with a WORK tag and a composer finds its work. Any other track finds its album.
 - A nickname needs quotes in the title to be found (see [Nicknames](#nicknames)).
 - Search has no alias list and no catalogue prefixes. `op67` does not find `Op. 67`, and `K. 626` does not find `KV 626`.

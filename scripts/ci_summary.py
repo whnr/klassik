@@ -284,13 +284,22 @@ class GitHub:
         return self.raw(f"actions/jobs/{job}/logs").decode(errors="replace")
 
     def summary(self, run):
+        """The report of the newest attempt that is complete, or None if the run stores no report."""
         artifacts = self.pages(f"actions/runs/{run}/artifacts?per_page=100", "artifacts")
-        artifact = next((a for a in artifacts if a["name"] == "ci-summary" and not a["expired"]), None)
-        if artifact is None:
-            return None
-        data = self.raw(f"actions/artifacts/{artifact['id']}/zip")
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            return json.loads(archive.read("ci-summary.json"))
+        # A rerun adds a second ci-summary. Neither the list order nor the artifact ID follows the attempts.
+        stored = [a for a in artifacts if a["name"] == "ci-summary" and not a["expired"]]
+        refused = []
+        for artifact in sorted(stored, key=lambda a: instant(a["created_at"]), reverse=True):
+            data = self.raw(f"actions/artifacts/{artifact['id']}/zip")
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                report = json.loads(archive.read("ci-summary.json"))
+            if not report.get("errors") and "warnings" in report:
+                return report
+            reason = (report.get("errors") or ["no warning list"])[0]
+            refused.append(f"Attempt {report.get('run_attempt', 'unknown')}: {reason}.")
+        if refused:
+            raise RuntimeError(f"Baseline run {run} has no complete ci-summary. {' '.join(refused)}")
+        return None
 
 
 def main_push(client, run):
@@ -360,8 +369,6 @@ def baseline_warnings(client, run, workflow_id, seen=None):
         raise RuntimeError("Circular covered-run warning baseline")
     seen.add(run)
     if report := client.summary(run):
-        if report.get("errors") or "warnings" not in report:
-            raise RuntimeError("Cannot use an incomplete baseline summary")
         stored = report["warnings"]
         if len(stored) >= report.get("warning_count", len(stored)):
             return stored

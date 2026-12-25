@@ -5,16 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Chronology</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=a2a96d2fc5a821ad4c6349ea5edc6d94ba090d15" />
-    <link rel="stylesheet" href="specimen.css?v=a2a96d2fc5a821ad4c6349ea5edc6d94ba090d15" />
-    <script src="specimen.js?v=a2a96d2fc5a821ad4c6349ea5edc6d94ba090d15"></script>
+    <link rel="stylesheet" href="../tokens.css?v=b005a14e1e377bad0f7b742bd724fc99c8da46a3" />
+    <link rel="stylesheet" href="specimen.css?v=b005a14e1e377bad0f7b742bd724fc99c8da46a3" />
+    <script src="specimen.js?v=b005a14e1e377bad0f7b742bd724fc99c8da46a3"></script>
   </head>
   <body>
     <!--
   - Years run down the screen, composers across it in overview order. A composer's life fits one screen.
   - The chart is one picture behind a window. Each composer has one lane and each year one height, and both stay.
-  - A sideways drag moves nothing. The chart width maps onto the lines on the screen, in order. Only the line under the
-    finger is bold, with its dots, and the label names its composer. A drag also stops a chart that still moves.
+  - A sideways drag moves nothing. The way of the finger from where it went down picks a line: 12 points for each line on
+    the screen, the same to the left and to the right, from any start. It begins at the composer in the middle and ends
+    at the last line on each side. Only the picked line is bold, with its dots. A drag also stops a chart that still moves.
+  - In All the drag begins at the line under the finger. A line takes three quarters of the space between two lines, so
+    that the last ones come before the edge of the screen.
+  - The label names the picked composer. It stands over the picked line and not over the finger, at the height of the
+    finger, so that the name and the line are seen in one look.
   - On release the chart makes one motion to that composer: it slides sideways until their lane stands in the middle,
     and its years move and zoom until their life fits. A tap in All and the Chronology tab run the same motion.
     Lanes never zoom. Axis, lines and dots take their place from the same camera in each frame.
@@ -750,10 +755,20 @@
           );
         }
 
-        // Gestures: a sideways drag scrubs across the lines on the screen, in order; the chart width maps onto them.
-        // The line under the finger is highlighted and the chart stands still until release. A tap picks a work of the
-        // focus composer.
+        // Gestures: a sideways drag scrubs across the lines on the screen, in order. The chart stands still until release.
+        // A tap picks a work of the focus composer.
+        const WAY = 12;
         let g = null;
+        /** What a drag that starts now can pick: the lines on the screen, the one it begins at, and the way for each. */
+        function reachable(x) {
+          const overview = state.level === "overview";
+          const shown = composers.filter(
+            (c, i) => X(i) >= cam.left && X(i) <= cam.right && c.facts.born < cam.t0 + cam.years && died(c) > cam.t0,
+          );
+          const off = (c) => Math.abs(X(indexOf.get(c)) - (overview ? x : focusX()));
+          const nearest = shown.toSorted((a, b) => off(a) - off(b))[0];
+          return { shown, from: shown.indexOf(nearest), way: overview ? cam.pitch * 0.75 : WAY };
+        }
         chart.addEventListener("pointerdown", (e) => {
           g = { x: e.clientX, y: e.clientY, side: false };
         });
@@ -764,18 +779,18 @@
             chart.classList.add("held");
             chart.setPointerCapture(e.pointerId);
             ways.clear();
+            Object.assign(g, reachable(g.x - chart.getBoundingClientRect().left));
           }
           if (!g.side) return;
-          const r = chart.getBoundingClientRect();
-          const shown = composers.filter(
-            (c, i) => X(i) >= cam.left && X(i) <= cam.right && c.facts.born < cam.t0 + cam.years && died(c) > cam.t0,
-          );
-          const i = Math.floor(((e.clientX - r.left) / r.width) * shown.length);
-          const c = shown[Math.max(0, Math.min(shown.length - 1, i))];
+          // Truncation, not rounding down: the finger needs the same way to the left and to the right.
+          const i = g.from + Math.trunc((e.clientX - g.x) / g.way);
+          const c = g.shown[Math.max(0, Math.min(g.shown.length - 1, i))];
           // A chart that a finger stops between two distant lives can show no line.
           if (!c) return;
           pick.textContent = c.name;
-          pick.style.left = Math.min(innerWidth - 90, Math.max(90, e.clientX)) + "px";
+          const line = chart.getBoundingClientRect().left + X(indexOf.get(c));
+          const inset = pick.offsetWidth / 2 + css("--space-xs");
+          pick.style.left = Math.min(innerWidth - inset, Math.max(inset, line)) + "px";
           pick.style.top = e.clientY - parseFloat(getComputedStyle(pick).getPropertyValue("--pick-above")) + "px";
           pick.classList.add("on");
           if (state.picked === c) return;

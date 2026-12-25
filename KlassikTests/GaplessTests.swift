@@ -129,6 +129,8 @@ final class GaplessTests: XCTestCase {
     }
 
     /// The shift that lines `signal[at...]` up best with the glide from `referenceAt`, within ±3000 samples.
+    /// A nonzero shift need not be a gap: 1024 silent frames in place of the start of a movement, with the rest on
+    /// time, read as 781 at the first join and as 765 at the second.
     static func alignment(_ signal: [Float], at: Int, referenceAt: Int, window: Int = 2048) -> Int {
         let reference = glide[referenceAt..<referenceAt + window]
         var best = (shift: 0, error: Float.infinity)

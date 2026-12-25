@@ -1,6 +1,7 @@
 # Klassik data file
 
-Klassik writes the listener's own data into one YAML file: a full backup, or the listening notes of one recording.
+Klassik writes the listener's own data into one YAML file: a full backup, or the listening notes of one
+recording or one work.
 [`klassik-data.cue`](klassik-data.cue) is the CUE schema of the format. It defines every field and rule.
 Every file names it in its `schema` field.
 
@@ -15,6 +16,7 @@ cue vet -c -d '#File' docs/backup/klassik-data.cue my-notes.yaml
 ## Fill in a notes file
 
 Export Notes on a recording page writes every movement with its position, title, duration and MusicBrainz ID.
+Export Notes on a work page does the same for every recording of the work, in one file.
 A recording without notes gives a template. Add notes to the `notes` list of a movement:
 
 ```yaml
@@ -25,7 +27,8 @@ notes:
 ```
 
 `at` and `end` are seconds into the movement. Leave out `end` for a note on one moment. Leave out `id`: the import
-gives each new note one. Import Notes on the same recording adds the notes. It skips a note that is already there.
+gives each new note one. Import Notes on the same recording or work adds the notes. It skips a note that is already
+there.
 
 Text over several lines is a YAML block. It keeps each line break:
 
@@ -39,6 +42,18 @@ notes:
 
 The `id` names a note. Change the text, the times or the movement of a note with an `id`, and the import updates
 that note on the device.
+
+## Where a file imports
+
+- On a work page, each recording of the file finds its own recording, because a note fits one recording only. The file
+  of one recording of the work imports there too. A file of another work changes nothing.
+- On a recording page, only a file of that one recording imports. A file with several recordings belongs on the work
+  page, so that no note is left out.
+- An import adds and updates notes. It removes none.
+- On a work page, a note waits when its recording is not on the server, or when its movement names a track that the
+  server does not have. It gets its place when a sync brings the track. A note on a movement without a track ID that
+  the recording does not have is left out, and the result says so.
+- A file that breaks one rule of the schema imports nothing.
 
 ## Decisions about matches
 
@@ -64,8 +79,10 @@ These decisions stay out of the file until the listener makes them again.
 
 Restore Backup replaces a decision about the same name or work. It keeps the other decisions on the device.
 
-## Version 1
+## Versions 1 and 2
+
+Before version 3 a notes file held exactly one recording. Version 3 allows several recordings of one work.
 
 Version 1 wrote a condition as a bare list of terms (`- - kind: genre`) and a setting under its key with dots
 (`player.tintStrength`). Version 2 writes `- anyOf:` and nested maps. The text fallback is `textFallback`, and the
-classical filter is `classicalFilter`. Klassik reads both versions and writes version 2.
+classical filter is `classicalFilter`. Klassik reads versions 1 to 3 and writes version 3.

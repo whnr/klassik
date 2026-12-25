@@ -5831,12 +5831,12 @@
         }
       }
     },
-    "This file holds the notes of one recording. Import it from the menu of that recording.": {
+    "This file holds listening notes. Import it from the menu of the work or the recording.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Datei enthält die Hörnotizen einer Aufnahme. Importiere sie über das Menü dieser Aufnahme."
+            "value": "Diese Datei enthält Hörnotizen. Importiere sie über das Menü des Werks oder der Aufnahme."
           }
         }
       }
@@ -5847,6 +5847,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Datei enthält die Hörnotizen einer anderen Aufnahme: %@."
+          }
+        }
+      }
+    },
+    "This file holds the notes of another work: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei enthält die Hörnotizen eines anderen Werks: %@."
+          }
+        }
+      }
+    },
+    "This file holds the notes of several recordings. Import it from the menu of the work.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei enthält die Hörnotizen mehrerer Aufnahmen. Importiere sie über das Menü des Werks."
           }
         }
       }
@@ -5941,22 +5961,42 @@
         }
       }
     },
-    "a notes file holds exactly one recording.": {
+    "a notes file of version 1 or 2 holds exactly one recording.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "eine Notizdatei enthält genau eine Aufnahme."
+            "value": "eine Notizdatei der Version 1 oder 2 enthält genau eine Aufnahme."
           }
         }
       }
     },
-    "a notes file holds only one recording and its notes.": {
+    "the notes file lists no recordings.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "eine Notizdatei enthält nur eine Aufnahme und ihre Notizen."
+            "value": "die Notizdatei nennt keine Aufnahmen."
+          }
+        }
+      }
+    },
+    "a notes file holds the recordings of one work only.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eine Notizdatei enthält nur die Aufnahmen eines Werks."
+          }
+        }
+      }
+    },
+    "a notes file holds only recordings and their notes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eine Notizdatei enthält nur Aufnahmen und ihre Notizen."
           }
         }
       }

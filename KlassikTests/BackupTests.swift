@@ -21,7 +21,8 @@ private enum BackupFixtures {
     }
 }
 
-/// The Klassik data file: a full backup and the notes of one recording, in one versioned format.
+/// The Klassik data file: a full backup and the notes of one recording, in one versioned format. The notes file of a
+/// work is in `WorkNotesFileTests`.
 struct BackupTests {
     private static let workID = "6ad2b2c5-0b0c-4b1b-9f0e-0c5a3d1e2f40"
     private static let firstTrack = "1b2c3d4e-0000-4000-8000-000000000001"
@@ -74,7 +75,8 @@ struct BackupTests {
     }
 
     private func notesFile(_ notes: [ListeningNote] = [Self.horns]) -> Backup {
-        Backup.notes(of: Self.symphony, notes: notes, exported: Self.exported, app: "0.30.0")
+        Backup.notes(
+            of: [Self.symphony], notes: [Self.symphony.key: notes], exported: Self.exported, app: "0.30.0")
     }
 
     /// The values of a YAML file, as JSON objects.
@@ -121,7 +123,12 @@ struct BackupTests {
             ("decision-blank-name", .invalid("decisions.composers.0.name", .blank)),
             ("decision-without-match", .invalid("decisions.performers.0.wikidata", .missing)),
             ("decision-work-id", .invalid("decisions.works.0.musicBrainz", .notUUID)),
-            ("version-3", .unknownVersion(3)),
+            ("two-recordings-version-2", .invalid("recordings", .oneRecording)),
+            ("no-recordings", .invalid("recordings", .noRecordings)),
+            ("two-works", .invalid("recordings.1.work", .oneWork)),
+            ("recording-without-work", .invalid("recordings.1.work", .oneWork)),
+            ("work-notes-damaged", .invalid("recordings.1.movements.0.notes.0.at", .negative)),
+            ("version-4", .unknownVersion(4)),
             ("other-format", .notKlassik),
         ]
         for (name, error) in cases {
@@ -391,7 +398,7 @@ struct BackupTests {
     @Test func theFileNamesItsFormatVersionAndSchema() throws {
         let object = try json(backup().encoded())
         #expect(object["format"] as? String == "de.whnr.klassik.data")
-        #expect(object["version"] as? Int == 2)
+        #expect(object["version"] as? Int == 3)
         #expect(object["schema"] as? String == "https://github.com/whnr/klassik/blob/main/docs/backup/klassik-data.cue")
         #expect(object["exported"] as? String == "2026-11-18T11:06:40Z")
     }
@@ -500,7 +507,7 @@ struct BackupTests {
         let other = Backup.Candidate(
             id: "work:Brahms|Symphony No. 1|album-9", composer: "Johannes Brahms", title: "Symphony No. 1",
             album: "Brahms", tracks: [nil])
-        let name = ["Ludwig van Beethoven", "Symphony No. 5", "Kleiber conducts Beethoven"].localizedList()
+        let name = "Ludwig van Beethoven, Symphony No. 5, Kleiber conducts Beethoven"
         #expect(throws: BackupError.otherRecording(name)) {
             var data = DeviceStore.Data()
             _ = try notesFile().importNotes(into: &data, recording: other)

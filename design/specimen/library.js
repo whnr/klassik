@@ -4,7 +4,7 @@
 
 (() => {
   // The Library, its list pages and the Roles page show the real lyricists and arranger of four works, which the
-  // sample library leaves untagged. One default for all of them keeps each tile and line equal to the page it opens.
+  // specimen library leaves untagged. One default for all of them keeps each tile and line equal to the page it opens.
   if (!K.params.has("library")) K.params.set("library", "tagged");
 
   const { el, M } = K;
@@ -94,7 +94,7 @@
   const DEFAULT_LINKS = ["performers", "albums", "genres", "roles"];
   // The order of all links of a link list, the checked ones first, as the edit sheet shows them.
   const linkOrder = (checked) => [...checked, ...Object.keys(LINKS).filter((k) => !checked.includes(k))];
-  // Saved searches of the sample library: a name and the recordings that match it.
+  // Saved searches of the specimen library: a name and the recordings that match it.
   const SAVED = {
     Baroque: (r) => (M.people[r.composer]?.born || 9999) < 1750,
     Symphonies: (r) => /symphon/i.test(r.work || ""),
@@ -181,7 +181,7 @@
   // name the filter and the sort.
   const heading = (row) => KINDS[row.kind].label;
 
-  // ---------- The sample library as items ----------
+  // ---------- The specimen library as items ----------
   const today = () => new Date().toISOString().slice(0, 10);
   const day = (s) => (s ? Date.parse(s) : 0);
   const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 2147483647, 7) || 7;
@@ -441,7 +441,7 @@
     document.querySelector(".toast")?.remove();
     const t = K.toast(text);
     document.body.append(t);
-    setTimeout(() => t.remove(), 1600);
+    setTimeout(() => K.leaveInPlace(t), 1600);
   };
   const stub = (a, text) =>
     a.addEventListener("click", (e) => {
@@ -638,6 +638,20 @@
     return el("div", { class: "lib-pick" }, art, sentence);
   }
 
+  // Onboarding: the ten composers with the most works, as a Composers row of faces. The people pass looks up these
+  // ten first, so their pictures are there when the row shows.
+  function firstComposers(count = 10) {
+    const list = [...library().composers].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, count);
+    // The title opens the Composers page, as the title of a Composers row does.
+    const title = el(
+      "a",
+      { class: "section-head lib-head t-footnote", href: K.href("list.html", { kind: "composers", back: "Library" }) },
+      el("span", {}, KINDS.composers.label),
+      el("span", { class: "link", html: K.ICON.chevron }),
+    );
+    return el("div", {}, title, el("div", { class: "lib-strip faces" }, ...list.map((x) => card(x, "faces"))));
+  }
+
   // The node of a row, or null when it has nothing to show.
   function render(row) {
     if (row.kind === "pick") return pick(row);
@@ -697,7 +711,7 @@
           // The page pads its top for the status bar and the navigation bar. The row stops below that.
           const chrome = parseFloat(getComputedStyle(page).paddingTop) || 0;
           const top = wrap.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop - chrome;
-          page.scrollTo({ top, behavior: "smooth" });
+          K.glideTo(page, top);
         }
       },
       // Brings a row into view with the smallest move, clear of the top chrome and of the sheet.
@@ -711,8 +725,8 @@
         const sheet = window.Frame && state.selecting ? Frame.height() : 0;
         const above = box.top - view.top - chrome;
         const below = box.bottom - (view.bottom - sheet);
-        if (above < 0) page.scrollTo({ top: page.scrollTop + above, behavior: "smooth" });
-        else if (below > 0) page.scrollTo({ top: page.scrollTop + below, behavior: "smooth" });
+        if (above < 0) K.glideTo(page, page.scrollTop + above);
+        else if (below > 0) K.glideTo(page, page.scrollTop + below);
       },
       // In select mode a tap on a row selects it and opens nothing.
       selecting(on) {
@@ -725,6 +739,7 @@
   }
 
   window.Library = {
+    firstComposers,
     frameItems,
     values,
     initials,

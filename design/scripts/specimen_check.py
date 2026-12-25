@@ -39,6 +39,9 @@ from AX1, and names that stay in their card.
 It checks the Library pull to refresh in English and German: each sync step in order, centered above the large title,
 the control closed after the sync, the background passes one after the other, the line closed after the last pass, a
 failed line that stays, and the line at AX5.
+It checks Onboarding: each step opens the next up to a composer page, a failed sign-in keeps its reason and entries,
+and the Classical Filter counts live, keeps Continue off at zero albums, offers contains first and names a lost
+work tag.
 It checks Chronology: playing tint during scrubbing, picked dots at focus size, layers, and rows without swipe actions.
 It checks Chronology favourites: the default favourite works, the accent and the top place in their year, on focus
 and contemporary lines, while scrubbing, after cancel and release, under the playing mark, in English and German and at
@@ -57,6 +60,7 @@ import os
 import re
 import sys
 import threading
+import time
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -158,7 +162,19 @@ PAGES = (
     "search.html?library=plain&filters=roles",
     "tokens.html",
     "settings.html",
-    "rules.html",
+    "filter.html",
+    "filter.html?state=nowork",
+    "filter.html?state=zero",
+    "filter.html?state=typing",
+    "filter.html?state=lacks&size=AX5",
+    "onboarding.html",
+    "onboarding.html?step=connect",
+    "onboarding.html?step=connect&state=failed",
+    "onboarding.html?step=filter",
+    "onboarding.html?step=filter&state=zero",
+    "onboarding.html?step=filter&state=empty",
+    "onboarding.html?step=composer",
+    "onboarding.html?step=composer&server=sample&size=AX5",
     "lookup.html",
     "lookup.html?state=running",
     "lookup.html?state=slowDown",
@@ -252,6 +268,16 @@ def check_font(context, failures):
     page.close()
 
 
+def rest(page):
+    """Waits until every motion of the page rests. An endless loop does not count."""
+    page.evaluate("""() => new Promise((done) => {
+        const moves = () => document.getAnimations().some(
+            (run) => run.playState === 'running' && run.effect.getComputedTiming().endTime !== Infinity);
+        const look = () => moves() ? setTimeout(look, 30) : done();
+        setTimeout(look, 100);
+    })""")
+
+
 def check_overlay(page, where, failures):
     """Dismissal restores the page under the player and each tab's last page."""
     before = page.locator(".edge-pill").bounding_box()
@@ -259,7 +285,7 @@ def check_overlay(page, where, failures):
 
     def open_player():
         page.locator(".edge-pill .cover-link").tap()
-        page.wait_for_timeout(900)
+        rest(page)
 
     open_player()
     overlay = page.locator(".player-overlay")
@@ -280,12 +306,12 @@ def check_overlay(page, where, failures):
     page.mouse.down()
     page.mouse.move(190, 500, steps=10)
     page.mouse.up()
-    page.wait_for_timeout(900)
+    rest(page)
     if overlay.count() or page.url != url:
         failures.append(f"{where}: sliding down did not restore the underlying page")
     open_player()
     page.locator(".tabs a.on").tap()
-    page.wait_for_timeout(900)
+    rest(page)
     if overlay.count() or page.url != url:
         failures.append(f"{where}: the underlying tab did not keep its page")
     base = url.split("/specimen/")[0] + "/specimen/"
@@ -380,7 +406,7 @@ def check_values(context, base, failures):
             [...K.M.recordings.values()].flatMap(r => r.songs).some(s =>
             (s.contributors || []).some(c => c.subRole === 'piano'))""")
         if not variants:
-            failures.append(f"{kind} case: the sample library holds no case variants to merge")
+            failures.append(f"{kind} case: the specimen library holds no case variants to merge")
         wide = read(f"kind={kind}&size=AX5&lang=de")["wide"]
         if wide:
             failures.append(f"{kind} AX5: text leaves its box: {wide[:3]}")
@@ -714,6 +740,7 @@ def check_menu_fit(context, base, failures):
     page = context.new_page()
     urls = [f"index.html?size={size}" for size in ("xSmall", "large", "xxxLarge", "AX1", "AX3", "AX5")]
     urls += sorted({path.split("?")[0] for path in PAGES})
+    urls += [f"onboarding.html?step={step}" for step in ("connect", "filter", "composer")]
     urls += ["list.html?kind=albums", "library.html?size=AX5", "lookup.html?size=AX5", "person.html?size=AX5"]
     for width in (393, 320):
         page.set_viewport_size({"width": width, "height": 852})
@@ -1168,7 +1195,7 @@ def check_library(context, base, failures):
 SYNC_STEPS = {
     "en": (
         "Syncing…",
-        "Applying the classical rules…",
+        "Applying the classical filter…",
         "Saving the library",
         "Synced just now.Other info syncs in the background…",
     ),
@@ -1217,8 +1244,7 @@ def check_library_sync(context, base, failures):
         place = page.evaluate(SYNC_PLACE)
         if not (place["above"] and place["centered"] and place["align"] == "center"):
             failures.append(f"{where}: the line is not centered above the large title: {place}")
-        if page.evaluate("() => LibrarySync.live.height()") != 0:
-            page.wait_for_timeout(500)
+        rest(page)
         if page.evaluate("() => LibrarySync.live.height()") != 0:
             failures.append(f"{where}: the refresh control stays open during the background passes")
         page.wait_for_timeout(3500)
@@ -1281,7 +1307,8 @@ def check_library_swipe(context, base, failures):
 
 
 def check_favourites(context, base, failures):
-    """The sentence counts only types with results. A hairline separates works, from their text to their right edge."""
+    """The sentence counts only types with results. Composers and their works are rows of one list with the
+    same spacing. The hairline above a composer spans the page, and the hairline above a work spans only the works."""
     views = (
         "kind=favourites",
         "state=favourites",
@@ -1294,7 +1321,7 @@ def check_favourites(context, base, failures):
             query, _, find = view.partition("&find=")
             page = context.new_page()
             page.goto(f"{base}list.html?{query}&side={side}", wait_until="load")
-            page.wait_for_selector(".favorite-group")
+            page.wait_for_selector("#favorites-composers .row")
             if find:
                 page.get_by_placeholder("Find").fill(find)
             sentence = page.locator(".conditions").text_content()
@@ -1304,23 +1331,43 @@ def check_favourites(context, base, failures):
                 failures.append(f"{where}: the sentence reads '{sentence}'")
             if find and named:
                 failures.append(f"{where}: the find text leaves results, so the empty sentence stays unchecked")
-            lines = page.evaluate("""() => [...document.querySelectorAll('.favorite-group .row')].map(row => {
-                const css = getComputedStyle(row, '::before'), box = row.getBoundingClientRect();
-                const main = row.querySelector('.main').getBoundingClientRect();
-                return {
-                    drawn: css.content !== 'none',
-                    second: row.previousElementSibling?.matches('.favorite-work') ?? false,
-                    start: box.left + parseFloat(css.left) - main.left,
-                    end: box.right - parseFloat(css.right) - main.right,
-                };
-            })""")
-            if not find and not any(line["second"] for line in lines) and "conds" not in view:
-                failures.append(f"{where}: no composer has two works, so no hairline is checked")
+            lines = page.evaluate("""() => {
+                const list = document.querySelector('#favorites-composers .list');
+                if (!list) return [];
+                const page = list.getBoundingClientRect();
+                let above = page.top;
+                return [...list.querySelectorAll('.row')].map((row, i) => {
+                    const css = getComputedStyle(row), line = getComputedStyle(row, '::before');
+                    const box = row.getBoundingClientRect(), gap = box.top - above;
+                    const work = row.matches('.favorite-work');
+                    const start = work ? row.querySelector('.main').getBoundingClientRect().left : page.left;
+                    above = box.bottom;
+                    return {
+                        first: i === 0,
+                        work,
+                        indent: start - page.left,
+                        gap,
+                        padding: [css.paddingTop, css.paddingBottom].join(' '),
+                        drawn: line.content !== 'none',
+                        start: box.left + parseFloat(line.left) - start,
+                        end: box.right - parseFloat(line.right) - page.right,
+                    };
+                });
+            }""")
+            pairs = {(a["work"], b["work"]) for a, b in zip(lines, lines[1:])}
+            if not find and "conds" not in view and not {(False, True), (True, True), (True, False)} <= pairs:
+                failures.append(f"{where}: the list does not show each pair of rows, so the spacing stays unchecked")
+            if any((line["indent"] > 0) != line["work"] for line in lines):
+                failures.append(f"{where}: only the works must be indented")
+            if len({line["padding"] for line in lines}) > 1:
+                failures.append(f"{where}: composers and works have different row padding")
             for line in lines:
-                if line["drawn"] != line["second"]:
-                    failures.append(f"{where}: a hairline must separate two works only: {line}")
+                if abs(line["gap"]) > 0.1:
+                    failures.append(f"{where}: a margin separates two rows of one list: {line}")
+                if line["drawn"] == line["first"]:
+                    failures.append(f"{where}: a hairline must separate every two rows: {line}")
                 elif line["drawn"] and (abs(line["start"]) > 0.1 or abs(line["end"]) > 0.1):
-                    failures.append(f"{where}: a hairline does not span only the works: {line}")
+                    failures.append(f"{where}: a hairline does not span the column of its row: {line}")
             page.close()
 
 
@@ -1395,7 +1442,8 @@ def check_section_links(context, base, failures):
             if len(sections) > 1:
                 page.locator(".scroll section.section:not(.recent) .fold").last.click()
                 page.locator(".conditions a.link").last.click()
-                page.wait_for_timeout(100)
+                # The section unfolds while the page glides to it.
+                page.wait_for_timeout(900)
                 landed = page.evaluate(LANDED)
                 if not landed["open"] or landed["offset"] < -1 or (landed["offset"] > 1 and not landed["end"]):
                     failures.append(f"{where}: a count must unfold its section and scroll it to the top: {landed}")
@@ -1816,7 +1864,7 @@ def chronology_scrub(page, name, failures, start=None):
 def chronology_cancel(page):
     page.locator(".chart").dispatch_event("pointercancel")
     page.mouse.up()
-    page.wait_for_timeout(600)
+    rest(page)
 
 
 def check_chronology(context, base, failures):
@@ -1850,13 +1898,13 @@ def check_chronology(context, base, failures):
                 wait_until="load",
             )
             page.wait_for_selector(".chart .line.playing")
-            page.wait_for_timeout(600)
+            rest(page)
             # The overview marks the last opened composer, independently of what plays.
             if level == "overview":
                 page.evaluate("name => K.store('chronology', name)", focus)
                 page.reload(wait_until="load")
                 page.wait_for_selector(".chart .line.last")
-                page.wait_for_timeout(600)
+                rest(page)
             where = f"chronology {level} {theme}/{contrast}/{accent}/{side}"
             before = marks(picked)
             selected = marks(focus)
@@ -1904,7 +1952,7 @@ def check_chronology(context, base, failures):
                 ):
                     failures.append(f"{where}: work rows must lie above all marks")
                 page.mouse.up()
-                page.wait_for_timeout(600)
+                rest(page)
                 if page.locator(".chrono-head h1").text_content() != focus or page.locator(".picked").count():
                     failures.append(f"{where}: release must focus the picked composer and clear its scrub state")
     page.close()
@@ -2056,6 +2104,296 @@ def check_chronology_favourites(context, base, failures):
     page.close()
 
 
+# Records the distance of a view below its place in each frame.
+FOLLOW = """(selector) => {
+    window.way = [];
+    const step = (at) => {
+        const node = document.querySelector(selector);
+        if (!node) return window.way.push(null);
+        window.way.push([at, new DOMMatrix(getComputedStyle(node).transform).f]);
+        requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+}"""
+
+
+def check_finger_speed(context, base, failures):
+    """The player and the picture go on at the speed of the finger, never pass their place, and rest after a tap."""
+    views = (
+        ("player", "work.html?playing=recording&overlay=open", ".player-overlay", ".player-overlay .grab", None),
+        ("picture", "person.html?picture=open", ".picture-full-body", ".picture-full-image", ".picture-full"),
+    )
+    # The pull in points, its steps of 16 ms, a last move up, and whether the view leaves.
+    pulls = (
+        ("a fast short pull", 110, 5, 0, True),
+        ("a slow short pull", 60, 30, 0, False),
+        ("a throw back", 200, 12, 60, False),
+    )
+    for name, path, view, grip, ground in views:
+        for pull, distance, steps, back, leaves in pulls:
+            page = context.new_page()
+            page.goto(f"{base}{path}", wait_until="load")
+            page.locator(view).wait_for()
+            page.evaluate(
+                "() => Promise.all(document.getAnimations().filter(a => a.id === 'slide').map(a => a.finished))"
+            )
+            box = page.locator(grip).bounding_box()
+            cdp = context.new_cdp_session(page)
+            x, y = box["x"] + box["width"] / 2, box["y"] + min(box["height"] - 8, 200)
+            moves = [distance * i / steps for i in range(1, steps + 1)] + [
+                distance - back * i / 3 for i in range(1, 4) if back
+            ]
+            # Fixed event times, so a slow runner does not change the speed of the finger.
+            start = time.time()
+
+            def touch(kind, frame, points, *, cdp=cdp, start=start):
+                event = {"type": kind, "touchPoints": points, "timestamp": start + frame * 0.016}
+                cdp.send("Input.dispatchTouchEvent", event)
+
+            touch("touchStart", 0, [{"x": x, "y": y}])
+            for frame, moved in enumerate(moves, 1):
+                touch("touchMove", frame, [{"x": x, "y": y + moved}])
+            page.evaluate(FOLLOW, ground if leaves and ground else view)
+            touch("touchEnd", len(moves), [])
+            page.wait_for_timeout(1200)
+            where = f"{name}, {pull}"
+            if (page.locator(ground or view).count() == 0) != leaves:
+                failures.append(f"{where}: {'stays' if leaves else 'leaves'}")
+                page.close()
+                continue
+            way = [step for step in page.evaluate("() => window.way") if step]
+            if min(place for _, place in way) < -0.5:
+                failures.append(f"{where}: passes its place")
+            if leaves:
+                # A view that starts from rest has hardly moved after two frames.
+                early = next((place for at, place in way if at - way[0][0] >= 40), None)
+                if early is None or early - way[0][1] < 15:
+                    failures.append(f"{where}: does not go on at the speed of the finger: {way[:5]}")
+            elif abs(way[-1][1]) > 0.5:
+                failures.append(f"{where}: does not return: {way[-1]}")
+            page.close()
+
+
+# What a step button looks like. Every main button of Onboarding must read the same, and every other button too.
+BUTTON_LOOK = """button => {
+    const css = getComputedStyle(button);
+    const { width, height } = button.getBoundingClientRect();
+    return [css.backgroundColor, css.color, css.borderRadius, css.fontSize, css.fontWeight, width, height].join(' ');
+}"""
+
+
+def check_onboarding_buttons(context, base, failures):
+    """Every step has one style for the way forward and one for the other choice, and Back after the first step.
+    Continue follows the chips, and Settings draws no Onboarding button. The buttons fit every theme and text size."""
+    page = context.new_page()
+    steps = (
+        ("step=welcome", "Connect to Your Server", "Try the Sample Server", None),
+        ("step=connect", "Sign In", None, "step=welcome"),
+        ("step=filter", "Continue", None, "step=connect"),
+        ("step=composer", None, "Or go to Library", "step=filter"),
+        ("step=composer&server=sample", None, "Or go to Library", "step=welcome"),
+    )
+    for look in ("theme=light", "theme=dark", "theme=light&size=AX5", "theme=dark&size=AX5"):
+        styles = {"main": set(), "other": set()}
+        for step, main, other, back in steps:
+            where = f"onboarding {step} {look}"
+            page.goto(f"{base}onboarding.html?{step}&{look}", wait_until="load")
+            page.wait_for_selector(".step-actions")
+            for kind, selector, label in (
+                ("main", ".step-actions .capsule.filled", main),
+                ("other", ".step-actions .capsule:not(.filled)", other),
+            ):
+                buttons = page.locator(selector)
+                if buttons.all_inner_texts() != ([label] if label else []):
+                    failures.append(f"{where}: the {kind} buttons read {buttons.all_inner_texts()}, not {label}")
+                elif label:
+                    # A long label wraps at the largest text, so only its height may differ there.
+                    style = buttons.evaluate(BUTTON_LOOK)
+                    styles[kind].add(style.rsplit(" ", 1)[0] if "AX5" in look else style)
+            if page.locator(".form-button, .nav .actions button").count():
+                failures.append(f"{where}: a button has another style than the step buttons")
+            if page.evaluate("""() => {
+                const scroll = document.querySelector('.scroll');
+                const buttons = [...document.querySelectorAll('.step-actions .capsule')];
+                return scroll.scrollWidth > scroll.clientWidth ||
+                    buttons.some(b => b.scrollWidth > b.clientWidth || b.scrollHeight > b.clientHeight);
+            }"""):
+                failures.append(f"{where}: a button or the page overflows")
+            if page.evaluate("""() => [...document.querySelectorAll('.ob-row')].some(row => {
+                const label = document.createRange();
+                label.selectNodeContents(row.querySelector('.main'));
+                const [a, b] = [label, row.querySelector('input')].map(part => part.getBoundingClientRect());
+                return a.right > b.left && a.bottom > b.top;
+            })"""):
+                failures.append(f"{where}: a label runs into its field")
+            arrow = page.locator(".nav .back")
+            if arrow.count() != (1 if back else 0):
+                failures.append(f"{where}: {arrow.count()} back buttons")
+            elif back:
+                arrow.tap()
+                page.wait_for_url(f"**{back}**", timeout=10000)
+                if "server=sample" in page.url:
+                    failures.append(f"{where}: Back keeps the sample server")
+        for kind, found in styles.items():
+            if len(found) != 1:
+                failures.append(f"onboarding {look}: the {kind} button has {len(found)} styles: {sorted(found)}")
+
+    page.goto(f"{base}onboarding.html?step=composer", wait_until="load")
+    page.wait_for_selector(".step-actions")
+    if "Select a composer to continue learning about the app." not in page.locator(".scroll").inner_text():
+        failures.append("onboarding composer: the page does not say why to select a composer")
+
+    for url, onboarding in (("onboarding.html?step=filter", True), ("filter.html", False)):
+        page.goto(f"{base}{url}", wait_until="load")
+        page.wait_for_selector(".row.term")
+        if page.locator(".step-actions").count() != (1 if onboarding else 0):
+            failures.append(f"{url}: the Onboarding button must show in Onboarding only")
+        # The or terms keep the albums that they add; no condition names the albums that remain.
+        counts = page.locator(".cond .w.n").all_inner_texts()
+        if not counts or any(not re.fullmatch(r"\+[\d,]+", text) for text in counts):
+            failures.append(f"{url}: the counts in the paragraph read {counts}")
+        tops = page.evaluate("""() => ['.cond', '.step-actions', '.narrow']
+            .map(s => document.querySelector(s)?.getBoundingClientRect())
+            .filter(Boolean).flatMap(box => [box.top, box.bottom])""")
+        if tops != sorted(tops):
+            failures.append(f"{url}: Continue must stand between the chips and the picker: {tops}")
+        # The scope strip and the find field move with the term list.
+        moved = page.evaluate("""async () => {
+            const scroll = document.querySelector('.scroll');
+            const top = s => document.querySelector(s).getBoundingClientRect().top;
+            const parts = ['.seg', '.narrow', '.row.term'];
+            const before = parts.map(top);
+            scroll.scrollTop = scroll.scrollHeight;
+            await new Promise(requestAnimationFrame);
+            return [scroll.scrollTop, ...parts.map((s, i) => before[i] - top(s))].map(Math.round);
+        }""")
+        if moved[0] < 100 or len(set(moved)) != 1:
+            failures.append(f"{url}: the picker does not scroll with the page: {moved}")
+    page.close()
+
+
+def check_onboarding(context, base, failures):
+    """Each step of onboarding opens the next one up to the open player. The filter counts live, keeps Continue off at
+    zero albums and without a condition, offers contains first for typed text and names the loss of has a work."""
+
+    def playing_chrome(where):
+        page.wait_for_timeout(600)
+        for part in (".timeline .seg", ".edge-pill .pp"):
+            if not page.locator(part).count():
+                failures.append(f"onboarding {where}: no {part} after playback starts")
+
+    def open_player(where, button):
+        if not button.count():
+            return
+        button.tap()
+        page.wait_for_selector(".player-overlay iframe")
+        page.wait_for_timeout(600)
+        pause = page.locator(".edge-pill .pp")
+        if not page.locator(".timeline .seg").count() or not pause.count():
+            failures.append(f"onboarding {where}: the open player has no timeline or no pill")
+            return
+        pause.tap()
+        if pause.get_attribute("aria-label") != "Play":
+            failures.append(f"onboarding {where}: the pill does not pause the open player")
+
+    page = context.new_page()
+    page.goto(f"{base}onboarding.html", wait_until="load")
+    page.wait_for_selector(".capsule.filled")
+    if page.locator(".tabbar, .timeline").count():
+        failures.append("onboarding: the welcome step shows the tab bar or the timeline")
+    text = page.locator(".scroll").inner_text()
+    for word in ("Composer", "Work", "Genre", "How to Tag", "Connect to Your Server", "Try the Sample Server"):
+        if word not in text:
+            failures.append(f"onboarding welcome: {word} is missing")
+    page.locator(".capsule.filled").tap()
+    page.wait_for_selector("input[type=password]")
+    page.get_by_role("button", name="Sign In").tap()
+    page.wait_for_url("**step=filter**", timeout=10000)
+    page.wait_for_selector(".cond .tchip")
+    totals = page.locator(".cf-totals").inner_text()
+    if not re.fullmatch(r"\d+\scomposers, \d+\sworks, \d+\salbums", totals):
+        failures.append(f"onboarding filter: totals read {totals!r}")
+    page.locator(".cond .tchip").last.tap()
+    if page.locator(".cf-totals").inner_text() == totals:
+        failures.append("onboarding filter: removing a term leaves the totals as they were")
+    page.get_by_role("button", name="Continue").tap()
+    page.wait_for_url("**step=composer**", timeout=10000)
+    page.wait_for_selector(".lib-strip .lib-card")
+    cards = page.locator(".lib-strip .lib-card")
+    if cards.count() != 10:
+        failures.append(f"onboarding composer: {cards.count()} composers, not 10")
+    cards.first.tap()
+    page.wait_for_url("**person.html**", timeout=10000)
+    page.locator("a[href*='work.html']").first.tap()
+    page.wait_for_url("**work.html**", timeout=10000)
+    recording = page.locator("a.row[href*='recording=']").first
+    recording.wait_for()
+    recording_url = recording.evaluate("a => a.href")
+    if page.locator(".timeline, .edge-pill").count():
+        failures.append("onboarding work: the timeline or the pill shows before anything plays")
+    page.get_by_role("button", name="Play top recording").tap()
+    playing_chrome("work")
+    open_player("work", page.locator(".edge-pill .cover-link"))
+    page.close()
+    # A new page has its own session, so nothing plays when the recording page opens.
+    page = context.new_page()
+    page.goto(recording_url, wait_until="load")
+    page.get_by_role("button", name="Play", exact=True).tap()
+    playing_chrome("recording")
+    open_player("recording", page.get_by_role("button", name="Show the player"))
+    page.goto(f"{base}onboarding.html?step=connect&state=failed", wait_until="load")
+    page.wait_for_selector("input[type=password]")
+    if "Sign-in failed" not in page.locator(".scroll").inner_text() or not page.locator("input").first.input_value():
+        failures.append("onboarding connect: a failed sign-in lost its reason or the entries")
+    page.goto(f"{base}onboarding.html?step=filter&state=zero", wait_until="load")
+    page.wait_for_selector(".step-actions")
+    if not page.get_by_role("button", name="Continue").is_disabled():
+        failures.append("onboarding filter: Continue is on at zero albums")
+    if "Remove a condition" not in page.locator(".cf-zero").inner_text():
+        failures.append("onboarding filter: zero albums do not say to remove a condition")
+    page.goto(f"{base}onboarding.html?step=filter", wait_until="load")
+    chips = page.locator(".cond .tchip")
+    chips.first.wait_for()
+    while chips.count():
+        chips.first.dispatch_event("click")
+    if not page.get_by_role("button", name="Continue").is_disabled():
+        failures.append("onboarding filter: Continue is on without a condition")
+    note = page.locator(".cf-zero").inner_text()
+    if "Add a condition" not in note or "Remove" in note:
+        failures.append(f"onboarding filter: without a condition the line reads {note!r}")
+    page.goto(f"{base}filter.html?state=typing", wait_until="load")
+    page.wait_for_selector(".row.term")
+    first = page.locator(".row.term .main").first.inner_text()
+    if not first.startswith("contains "):
+        failures.append(f"classical filter typing: the first term is {first!r}, not contains")
+    page.goto(f"{base}filter.html?state=nowork", wait_until="load")
+    page.wait_for_selector(".cond .tchip")
+    if "Has a work keeps" not in page.locator(".cf-loss").inner_text():
+        failures.append("classical filter: has a work names no loss in a library without work tags")
+    # The specimen menu opens each step and its states. A new step drops the state of the step before.
+    page.goto(f"{base}onboarding.html", wait_until="load")
+    for picks, want in (
+        ({"Step": "connect"}, "step=connect"),
+        ({"Sign-in fails": None}, "step=connect&state=failed"),
+        ({"Step": "filter"}, "step=filter"),
+        ({"Review state": "zero"}, "step=filter&state=zero"),
+        ({"Step": "composer"}, "step=composer"),
+        ({"Sample server": None}, "step=composer&server=sample"),
+    ):
+        page.wait_for_selector(".specimen-cog")
+        open_menu(page)
+        for label, value in picks.items():
+            row = page.locator("#specimen-menu").get_by_label(label, exact=True)
+            if value:
+                row.select_option(value)
+            else:
+                row.tap()
+        apply_states(page)
+        if page.url.split("?")[-1] != want:
+            failures.append(f"onboarding menu: {picks} must open {want}: {page.url}")
+    page.close()
+
+
 def check_timeline_scrub(context, base, failures):
     """A brush of the timeline stays a tap. Only a vertical drag of more than 24 pt scrubs."""
     page = context.new_page()
@@ -2153,11 +2491,17 @@ def main(argv):
         if "values.html" in names:
             print("genres and roles", flush=True)
             check_values(context, base, failures)
+        if names & {"onboarding.html", "filter.html"}:
+            print("onboarding", flush=True)
+            check_onboarding_buttons(context, base, failures)
+            check_onboarding(context, base, failures)
         if "player.html" in names:
             print("slow start", flush=True)
             check_slow_start(context, base, failures)
             print("timeline scrub", flush=True)
             check_timeline_scrub(context, base, failures)
+            print("finger speed", flush=True)
+            check_finger_speed(context, base, failures)
         for page_path, (theme, contrast, accent, playing, side) in shard_runs(pages, index, count):
             sep = "&" if "?" in page_path else "?"
             settings = f"theme={theme}&contrast={contrast}&accent={accent}&playing={playing}&side={side}"
@@ -2177,7 +2521,8 @@ def main(argv):
                 failures.append(f"{where}: no specimen island with its cog")
             elif re.search(r"\bnull\b", page.locator(".app").inner_text()):
                 failures.append(f"{where}: app frame shows null text")
-            if page.locator(".timeline .seg").count() == 0:
+            # Nothing plays during onboarding, so its steps draw no timeline.
+            if page.locator(".timeline .seg").count() == 0 and not page_path.startswith("onboarding.html"):
                 failures.append(f"{where}: no timeline")
             if "overlay=" in page_path:
                 for part in (".player-overlay iframe", ".tabbar", ".edge-pill", ".timeline"):
@@ -2196,7 +2541,7 @@ def main(argv):
                     failures.append(f"{where}: the full picture is not open on the top page")
                 else:
                     page.locator(".picture-full-close").click()
-                    page.wait_for_timeout(800)
+                    rest(page)
                     if page.locator(".picture-full").count():
                         failures.append(f"{where}: the close button did not close the full picture")
             # A movement row that holds something opens in place on a tap.

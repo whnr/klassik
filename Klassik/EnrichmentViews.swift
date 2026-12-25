@@ -1,20 +1,7 @@
 import SwiftUI
 
-/// What the MusicBrainz lookup does now, for the footer of a list.
-struct LookupStatus: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let enrichment = model.enrichment
-        if let progress = enrichment.progress {
-            Text(Self.text(progress))
-        } else if let error = enrichment.lastError {
-            Text("MusicBrainz lookup stopped: \(error) Klassik tries again at the next start.")
-        } else {
-            Text("Dates come from MusicBrainz and Wikidata. Your own years win.")
-        }
-    }
-
+/// What the MusicBrainz lookup does now, as the label of its progress bar.
+enum LookupStatus {
     static func text(_ progress: Enrichment.Progress) -> String {
         guard let composer = progress.composer else {
             return L("Looking up \(progress.done) of \(progress.total) works in Wikidata.")
@@ -62,7 +49,7 @@ struct EnrichmentStatusView: View {
                 Text("Lookup")
             } footer: {
                 Text(
-                    "Klassik finds each work in MusicBrainz for its composition year and the composer's life dates. Chronology, Composed and Lived/Period use these dates; Wikidata fills missing years."
+                    "Composition years come from MusicBrainz, missing ones from Wikidata. Chronology and the work pages show them."
                 )
                 .accessibilityIdentifier("lookup-purpose")
             }
@@ -109,7 +96,7 @@ struct EnrichmentStatusView: View {
                 .id(family)
             } footer: {
                 Text(
-                    "The fallback language affects the texts from Wikidata and Wikipedia. Descriptions and biographies come in the app language. Where they have none, Klassik shows the fallback language, or nothing when it is off. Composer names, work titles and tags stay as your music tags them. Change the app language in the iOS Settings app, under Klassik."
+                    "For descriptions and biographies that do not exist in the app language. Off hides them. Change the app language in the iOS Settings app, under Klassik."
                 )
             }
         }
@@ -164,7 +151,7 @@ struct PeopleSection: View {
             Text("People from Wikidata")
         } footer: {
             Text(
-                "Klassik looks up every composer and performer of your library in Wikidata, new people first, one at a time at the pace that Wikidata asks for. Biographies come from Wikipedia and pictures from Wikimedia Commons. It asks again for living people after about \(PersonSweep.livingDays) days and for others after about a year, or after about 3 months when Wikidata does not know them. It waits for a connection that is not metered and not in Low Data Mode."
+                "Biographies come from Wikipedia, pictures from Wikimedia Commons. Klassik checks people again from time to time. It does not use mobile data for this."
             )
         }
     }

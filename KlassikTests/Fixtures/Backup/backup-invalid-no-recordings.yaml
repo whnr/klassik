@@ -1,0 +1,7 @@
+format: de.whnr.klassik.data
+version: 3
+schema: "https://github.com/whnr/klassik/blob/main/docs/backup/klassik-data.cue"
+scope: notes
+exported: "2026-12-24T11:06:40Z"
+app: "0.31.0"
+recordings: []

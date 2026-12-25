@@ -17,10 +17,10 @@ struct DataFileTransfer {
 
     /// Writes `file` when the listener shares, so it holds the state of that moment. The share sheet then sends it.
     /// A failed write opens the alert instead.
-    mutating func export(_ file: Backup, into folder: URL = .temporaryDirectory) {
+    mutating func export(_ file: Backup, named name: String? = nil, into folder: URL = .temporaryDirectory) {
         finishShare()
         do {
-            shared = try file.write(into: folder)
+            shared = try file.write(into: folder, named: name)
         } catch {
             fail(L("Export Failed"), error)
         }
@@ -111,25 +111,31 @@ extension Backup {
     /// "Notes – Ludwig van Beethoven – Symphony No. 5 – Kleiber conducts Beethoven", or "Klassik Backup 2026-12-03".
     /// The file name extension comes from the content type.
     var filename: String {
-        let parts: [String]
         switch scope {
-        case .notes:
-            let recording = recordings?.first
-            parts = [L("Notes"), recording?.work?.composer, recording?.work?.title, recording?.album]
-                .compactMap { $0 }.filter { !$0.isEmpty }
-        case .device:
-            parts = [L("Klassik Backup"), exported.formatted(.iso8601.year().month().day())]
+        case .notes: Self.filename([L("Notes"), work?.composer, work?.title, recordings?.first?.album])
+        case .device: Self.filename([L("Klassik Backup"), exported.formatted(.iso8601.year().month().day())])
         }
-        // A slash or a colon would end the name early in the Files app.
-        return parts.joined(separator: " – ").map { "/:".contains($0) ? "-" : String($0) }.joined()
     }
 
-    /// Writes the file under its name into a new folder inside `folder`, and returns its address. The share sheet
-    /// shows that name, and the own folder keeps two exports with one name apart.
-    func write(into folder: URL) throws -> URL {
+    /// "Notes – Ludwig van Beethoven – Symphony No. 5": the notes file of the work page. The file of a work with one
+    /// recording looks like the file of that recording, so the page chooses the name.
+    var workFilename: String { Self.filename([L("Notes"), work?.composer, work?.title]) }
+
+    /// A notes file names one work.
+    private var work: Recording.Work? { recordings?.first?.work }
+
+    /// A slash or a colon would end the name early in the Files app.
+    private static func filename(_ parts: [String?]) -> String {
+        parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " – ")
+            .map { "/:".contains($0) ? "-" : String($0) }.joined()
+    }
+
+    /// Writes the file under `name`, or under its own name, into a new folder inside `folder`, and returns its
+    /// address. The share sheet shows that name, and the own folder keeps two exports with one name apart.
+    func write(into folder: URL, named name: String? = nil) throws -> URL {
         let own = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
-        let url = own.appending(path: filename).appendingPathExtension(for: BackupCoding.contentType)
+        let url = own.appending(path: name ?? filename).appendingPathExtension(for: BackupCoding.contentType)
         try encoded().write(to: url)
         return url
     }
@@ -144,6 +150,7 @@ extension Backup.Report {
         if unplaced > 0 {
             lines.append(L("\(unplaced) notes wait until their track is on this server."))
         }
+        if unclear > 0 { lines.append(L("\(unclear) notes wait: more than one recording here fits.")) }
         if dropped > 0 {
             lines.append(L("\(dropped) notes were left out: their movement is not on the recording."))
         }
@@ -180,7 +187,7 @@ struct BackupRows: View {
             Button("Restore Backup", role: .destructive) { restore(file) }
         } message: { file in
             Text(
-                "The backup from \(file.exported.localized(date: .long, time: .shortened)) adds its listening notes, favourite works and recent searches, and replaces the Library rows, the settings and your choices for matching people and works."
+                "The backup from \(file.exported.localized(date: .long, time: .shortened)) adds its listening notes, favourite works and recent searches. It replaces the settings, and the Library rows if it holds any. Its version of a note, and its match for a person or work, replace yours."
             )
         }
         .dataFileTransfer($transfer, failure: L("Backup Not Restored")) { data in

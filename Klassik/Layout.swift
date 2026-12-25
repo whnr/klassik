@@ -47,10 +47,10 @@ enum Layout {
     static let listCoverTitleGap = Space.xs.points
     /// css: list.css [data-type-size="AX3"] .list-page .grid | grid-template-columns | 1
     static let listCoverLargestColumns = 1
-    /// css: list.css .list-page .favorite-group + .favorite-group | margin-top
-    static let listGroupGap = Space.betweenGroups.points
-    /// css: list.css .list-page .section .favorite-group .favorite-work | padding-left
+    /// css: list.css .list-page .section .row.favorite-work | padding-left
     static let listGroupIndent = Measure.coverRow + Space.m.points
+    /// css: list.css .list-page .section .row.favorite-work::before | left
+    static let listGroupLineStart = Measure.coverRow + Space.m.points
     /// css: list.css .list-page .empty | padding-top
     static let listEmptyPadding = Space.xl.points
     /// A subRole stands under Performers; its hairline starts at its text.
@@ -195,9 +195,12 @@ enum Layout {
 
     // MARK: Sheet frame
 
-    /// The frame that the edit sheet and the filter sheet share: half the screen height, no detents.
+    /// The frame that the edit sheet and the filter sheet share: half the screen height, one detent.
     /// css: sheet.css .hsheet | height | 50%
     static let frameHeightRatio: CGFloat = 0.5
+    /// The accessibility text sizes need room for the head and the lines at the same time.
+    /// css: sheet.css :root[data-type-size^="AX"] .hsheet:not(.drawn) | height | 85%
+    static let frameHeightRatioAccessibility: CGFloat = 0.85
     /// css: sheet.css .hsheet .hs-grab | width
     static let frameGrabberWidth: CGFloat = 36
     /// css: sheet.css .hsheet .hs-grab | height

@@ -14,6 +14,8 @@ struct CatalogueNumberTests {
         ("Piano Sonata in B-flat major, D. 960", "D. 960"),
         ("Piano Sonata No. 62 in E-flat major, Hob. XVI:52", "Hob. XVI:52"),
         ("Sonata, op. 35", "op. 35"),
+        ("Klaviertrio c-Moll, Op. 1 Nr. 3", "op. 1 no. 3"),
+        ("Mazurkas, op. 59: No. 1 in A minor", "op. 59 no. 1"),
     ])
     func findsTheNumber(title: String, number: String) {
         #expect(CatalogueNumber.find(in: title)?.text == number)

@@ -17,8 +17,23 @@ struct ComposerWorksTests {
         return song
     }
 
+    /// The titles of the one set that these works make.
+    static func set(
+        _ titles: [String], facts: [String: WorkFacts] = [:], filter: Set<String> = []
+    ) throws -> [String] {
+        let songs = titles.map { song($0, work: $0, genres: ["Concerto", $0], grouping: "The Set") }
+        let composer = try #require(WorkIndex(songs: songs).composers.first)
+        let rows = ComposerWorks(composer, facts: { facts[$0.title] }).rows(filter: filter)
+        #expect(rows.count == 1)
+        return try #require(rows.first).works.map(\.title)
+    }
+
+    static func facts(_ title: String, composed: YearSpan? = nil) -> WorkFacts {
+        WorkFacts(id: title, title: title, composed: composed)
+    }
+
     static func chopin(_ songs: [Song]) throws -> ComposerWorks {
-        ComposerWorks(try #require(WorkIndex(songs: songs).composers.first))
+        ComposerWorks(try #require(WorkIndex(songs: songs).composers.first), facts: { _ in nil })
     }
 
     @Test func rowsRunAToZAndFoldSets() throws {
@@ -31,6 +46,150 @@ struct ComposerWorksTests {
         let rows = works.rows()
         #expect(rows.map(\.title) == ["Ballade No. 1", "Etudes, Op. 10", "Waltz in A minor"])
         #expect(rows[1].works.map(\.title) == ["Etude No. 1", "Etude No. 2"])
+    }
+
+    /// The keys order these titles Spring, Autumn, Winter, Summer, and the RV numbers do the same.
+    @Test func theFourSeasonsFollowTheirOpusNumbers() throws {
+        let seasons = [
+            "Violin Concerto in E major, Op. 8 No. 1, RV 269 \"Spring\"",
+            "Violin Concerto in G minor, Op. 8 No. 2, RV 315 \"Summer\"",
+            "Violin Concerto in F major, Op. 8 No. 3, RV 293 \"Autumn\"",
+            "Violin Concerto in F minor, Op. 8 No. 4, RV 297 \"Winter\"",
+        ]
+        #expect(try Self.set(seasons) == seasons)
+        #expect(try Self.set(seasons.reversed()) == seasons)
+        // The dates of single concertos do not move them.
+        let dated = [
+            seasons[0]: Self.facts(seasons[0], composed: YearSpan(1725)),
+            seasons[3]: Self.facts(seasons[3], composed: YearSpan(1718)),
+        ]
+        #expect(try Self.set(seasons, facts: dated) == seasons)
+        // A genre chip leaves works out and keeps the order of the rest.
+        #expect(try Self.set(seasons, filter: [seasons[2], seasons[1]]) == [seasons[1], seasons[2]])
+    }
+
+    @Test func aTagWithoutOpusTakesTheOpusOfMusicBrainz() throws {
+        let facts = [
+            "Spring": Self.facts("Concerto in E major, op. 8 no. 1, RV 269 “La primavera”", composed: YearSpan(1723)),
+            "Summer": Self.facts("Concerto in G minor, op. 8 no. 2, RV 315 “L’estate”", composed: YearSpan(1723)),
+            "Autumn": Self.facts("Concerto in F major, op. 8 no. 3, RV 293 “L’autunno”", composed: YearSpan(1723)),
+            "Winter": Self.facts("Concerto in F minor, op. 8 no. 4, RV 297 “L’inverno”", composed: YearSpan(1723)),
+        ]
+        #expect(
+            try Self.set(["Autumn", "Spring", "Summer", "Winter"], facts: facts)
+                == ["Spring", "Summer", "Autumn", "Winter"])
+    }
+
+    @Test(arguments: [
+        // The number in the opus counts as a number, and the key does not count.
+        ["Étude in C major, Op. 10 No. 1", "Étude in A minor, Op. 10 No. 2", "Étude in A-flat major, Op. 10 No. 10"],
+        ["Trio in G, Op. 1/2", "Trio in C, Op. 1 Nr. 3", "Sonata in A, Op. 2 No. 1", "Aria, Op. 10"],
+        // A work without an opus follows those with one.
+        ["Waltz, Op. 18", "Waltz, Op. 64 No. 1", "Polka"],
+    ])
+    func aSetFollowsOpusAndNumber(titles: [String]) throws {
+        #expect(try Self.set(titles) == titles)
+        #expect(try Self.set(titles.reversed()) == titles)
+    }
+
+    /// The tag names the opus and the RV number, and only MusicBrainz knows the number in the opus.
+    @Test(arguments: ["op. 8 no. %", "op. 8: No. %"])
+    func anOpusWithoutItsNumberTakesItFromMusicBrainz(opus: String) throws {
+        let seasons = [
+            "Violin Concerto in E major, Op. 8, RV 269", "Violin Concerto in G minor, Op. 8, RV 315",
+            "Violin Concerto in F major, Op. 8, RV 293", "Violin Concerto in F minor, Op. 8, RV 297",
+        ]
+        let facts = Dictionary(
+            uniqueKeysWithValues: seasons.enumerated().map { index, title in
+                (title, Self.facts("Concerto, " + opus.replacingOccurrences(of: "%", with: "\(index + 1)")))
+            })
+        #expect(try Self.set(seasons, facts: facts) == seasons)
+        #expect(try Self.set(seasons.reversed(), facts: facts) == seasons)
+    }
+
+    @Test func theOpusOfTheTagWinsOverAnotherOpus() throws {
+        let titles = ["Sonata in C, Op. 2", "Sonata in A, Op. 3"]
+        let facts = [titles[0]: Self.facts("Sonata, op. 20 no. 1"), titles[1]: Self.facts("Sonata, op. 1 no. 1")]
+        #expect(try Self.set(titles, facts: facts) == titles)
+    }
+
+    /// The opus numbers of these series do not rise with the numbers of the works, and some works have none.
+    @Test(arguments: [
+        [
+            "Symphony No. 1 in C minor", "Symphony No. 2 in B-flat major, Op. 4",
+            "Symphony No. 3 in E-flat major, Op. 10", "Symphony No. 4 in D minor, Op. 13",
+            "Symphony No. 5 in F major, Op. 76", "Symphony No. 6 in D major, Op. 60",
+            "Symphony No. 7 in D minor, Op. 70", "Symphony No. 8 in G major, Op. 88",
+            "Symphony No. 9 in E minor, Op. 95",
+        ],
+        [
+            "Piano Sonata No. 13 in A major, Op. 120, D. 664", "Piano Sonata No. 14 in A minor, D. 784",
+            "Piano Sonata No. 16 in A minor, Op. 42, D. 845", "Piano Sonata No. 17 in D major, Op. 53, D. 850",
+            "Piano Sonata No. 21 in B-flat major, D. 960",
+        ],
+        [
+            "Waltz No. 1 in E-flat major, Op. 18", "Waltz No. 6 in D-flat major, Op. 64 No. 1",
+            "Waltz No. 9 in A-flat major, Op. 69 No. 1", "Waltz No. 14 in E minor, KK IVa/15",
+        ],
+        // One symphony under two titles does not end the series.
+        [
+            "Symphony No. 5 in F major, Op. 76", "Symphony No. 6 in D major, Op. 60",
+            "Symphony No. 9 in E minor, Op. 95", "Symphony No. 9 in E minor, Op. 95 “From the New World”",
+        ],
+    ])
+    func aNumberedSeriesKeepsItsNumbers(titles: [String]) throws {
+        #expect(try Self.set(titles) == titles)
+        #expect(try Self.set(titles.reversed()) == titles)
+        #expect(try Self.set(titles, filter: [titles[2], titles[1]]) == [titles[1], titles[2]])
+    }
+
+    /// MusicBrainz can hold the opus that a short tag lacks.
+    @Test func anOpusOfMusicBrainzDoesNotEndASeries() throws {
+        let titles = ["Symphony No. 5", "Symphony No. 6"]
+        let facts = [
+            titles[0]: Self.facts("Symphony no. 5 in F major, op. 76"),
+            titles[1]: Self.facts("Symphony no. 6 in D major, op. 60"),
+        ]
+        #expect(try Self.set(titles, facts: facts) == titles)
+    }
+
+    @Test func numbersThatStartAgainInEachOpusAreNoSeries() throws {
+        let titles = ["Étude No. 1, Op. 10", "Étude No. 2, Op. 10", "Étude No. 1, Op. 25", "Étude No. 2, Op. 25"]
+        #expect(try Self.set(titles) == titles)
+        #expect(try Self.set(titles.reversed()) == titles)
+    }
+
+    /// One work without a number ends the series, also when a chip hides that work.
+    @Test func aChipDoesNotMakeASeries() throws {
+        let titles = ["Symphonic Variations, Op. 40", "Symphony No. 6, Op. 60", "Symphony No. 5, Op. 76"]
+        #expect(try Self.set(titles) == titles)
+        #expect(try Self.set(titles, filter: [titles[1], titles[2]]) == [titles[1], titles[2]])
+    }
+
+    @Test func aSetWithoutOpusFollowsTheDates() throws {
+        let facts = [
+            "Dawn": Self.facts("Dawn", composed: YearSpan(1905)),
+            "Beach": Self.facts("Beach", composed: YearSpan(1899, 1903)),
+            "Cloud": Self.facts("Cloud", composed: YearSpan(1899)),
+        ]
+        // A work without a date follows the dated ones.
+        #expect(try Self.set(["Air", "Beach", "Cloud", "Dawn"], facts: facts) == ["Cloud", "Beach", "Dawn", "Air"])
+    }
+
+    /// The numbers name the place in a series, also when a later number is the older work.
+    @Test func theNumberOfATitleComesBeforeItsDate() throws {
+        let titles = ["Waltz No. 14 in E minor, KK IVa/15", "Waltz No. 15 in E major, KK IVa/12"]
+        let facts = [
+            titles[0]: Self.facts(titles[0], composed: YearSpan(1830)),
+            titles[1]: Self.facts(titles[1], composed: YearSpan(1829)),
+        ]
+        #expect(try Self.set(titles, facts: facts) == titles)
+    }
+
+    @Test func aSetWithNeitherFollowsTheTitles() throws {
+        let titles = ["Book 2", "Book 10", "Étude", "Evening", "Morning"]
+        #expect(try Self.set(titles) == titles)
+        #expect(try Self.set(titles.reversed()) == titles)
     }
 
     @Test func aSetOfOneWorkIsAWork() throws {

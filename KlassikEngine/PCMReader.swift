@@ -68,23 +68,42 @@ final class PCMReader: @unchecked Sendable {
 /// Decoded PCM of one track, read on the decoder worker.
 protocol PCMSource: AnyObject, Sendable {
     var format: AVAudioFormat { get }
+    /// The decoded frames that belong to the recording, or nil when the end of the file ends the track.
+    var playable: Range<Int64>? { get }
+    /// Whether the padding trim may look at this track. Nil when the trim is off or already decided.
+    var gate: GaplessGate? { get }
+    /// The encoded rate of the latest audio in bits per second, for a source whose bytes still arrive.
+    var observedBitrate: Double? { get }
+    /// The decoder's place in the file, for a source whose bytes still arrive.
+    var consumed: Int64 { get }
+    /// Moves to a decoded frame.
+    func seek(to frame: Int64) throws
     func read(frames: AVAudioFrameCount) throws -> AVAudioPCMBuffer?
 }
 
-/// Reads a complete file in valid sample coordinates on the decoder worker.
+/// Reads the playable frames of a complete file on the decoder worker.
 final class FilePCMDecoder: PCMSource, @unchecked Sendable {
-    let file: AVAudioFile
-    let playable: Range<Int64>
+    let playable: Range<Int64>?
+    let gate: GaplessGate? = nil
+    let observedBitrate: Double? = nil
+    let consumed: Int64 = 0
     var format: AVAudioFormat { file.processingFormat }
+
+    // Only the decoder worker reads the file after `init`, so the class needs no lock.
+    private let file: AVAudioFile
+    private let end: Int64
 
     init(_ url: URL, playable: Range<Int64>) throws {
         file = try AVAudioFile(forReading: url)
         self.playable = playable
+        end = playable.upperBound
         file.framePosition = playable.lowerBound
     }
 
+    func seek(to frame: Int64) throws { file.framePosition = frame }
+
     func read(frames: AVAudioFrameCount) throws -> AVAudioPCMBuffer? {
-        let remaining = playable.upperBound - file.framePosition
+        let remaining = end - file.framePosition
         guard remaining > 0 else { return nil }
         let count = AVAudioFrameCount(min(Int64(frames), remaining))
         guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: count) else {
@@ -92,7 +111,7 @@ final class FilePCMDecoder: PCMSource, @unchecked Sendable {
         }
         try file.read(into: buffer, frameCount: count)
         guard buffer.frameLength > 0 else {
-            throw PCMReader.Failure.prematureEnd(expected: playable.upperBound, actual: file.framePosition)
+            throw PCMReader.Failure.prematureEnd(expected: end, actual: file.framePosition)
         }
         return buffer
     }

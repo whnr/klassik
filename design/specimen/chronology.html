@@ -13,13 +13,13 @@
     <!--
   - Years run down the screen. A composer's life fits one screen. The chart never zooms.
   - Contemporaries are plain lines without names.
-  - A composer shows at most ten contemporaries on each side, the nearest in overview order. The sample library never has more.
+  - A composer shows at most ten contemporaries on each side, the nearest in overview order. The specimen library never has more.
   - Each work has its own row while the rows fit. Rows merge only when they would run past the end of the life.
   - A single work row has no swipe actions: sideways drags scrub. Its native long-press menu stays.
   - A favourite work's dot is always the favourite accent, on every line, also while scrubbing. Only the mark of the playing work covers it.
   - Where several dots of one line share a year, a favourite dot lies on top. The rows keep their order.
   - The overview (All) draws only the favourite dots, on their composer's line at their year.
-  - A favourite set on any page shows at once, without a reload. The sample library starts with some favourite works.
+  - A favourite set on any page shows at once, without a reload. The specimen library starts with some favourite works.
 -->
     <style>
       .scroll {
@@ -99,7 +99,7 @@
       .line.picked,
       .dot.picked {
         z-index: 2;
-        transition-duration: 0s;
+        transition: none;
       }
       .line.playing,
       .dot.playing {
@@ -463,7 +463,7 @@
             if (!keys.has(key)) {
               node.style.opacity = 0;
               live.delete(key);
-              setTimeout(() => node.remove(), 450);
+              setTimeout(() => node.remove(), K.motion("glide").duration);
             }
           for (const s of next) {
             let node = live.get(s.key);

@@ -1,40 +1,82 @@
-# Tagging
+# How to Tag
 
-Klassik reads the tags that the server sends and never changes them. This page tells which tag gives each name in the app.
+Klassik is built around works: you pick a symphony, then one of your recordings of it. Your tags are the truth: Klassik shows what they say and never changes your files.
 
-## Titles
+## The tags that matter
 
-A classical TITLE tag often holds the work and the movement in one line, such as `Symphonie Nr.3 Es-Dur "Eroica": I. Allegro con brio`. Klassik does not edit this line. It takes each name from its own tag:
+Needed:
 
-| Name in the app | Tag | Example |
-| --- | --- | --- |
-| Work title | WORK, as written | `Symphonie Nr. 3 Es-Dur, Op. 55` |
-| Movement | MOVEMENTNAME; without it, TITLE | `Allegro con brio` |
-| Track of an album without WORK tags | TITLE, as written | `Liebesleid` |
-| Line under the work title | the part that all TITLE tags of the first recording share, when it differs from WORK | `Symphonie Nr.3 Es-Dur "Eroica"` |
+- **Composer**: gives each composer a page with all their works.
+- **Work**: joins the movements, and lists all your recordings of the work.
+- **Genre**: an album shows when more than half of its tracks match. A track matches with `Classical` or `Klassik` in a genre, or with a work and a movement name. Change this in Settings, under Classical Rules.
 
-So the movement row shows no work name, key or nickname. These stay in the TITLE tag, and the rules below use them.
+Nice to have:
 
-## Nicknames
+- **Movement name**: names the movement in the track list, with or without its number.
+- **Movement number and total**: show whether a recording is complete. The total counts the whole work, not your tracks.
+- **Performers with a role**: show who plays what, and give each performer a page.
+- **Date**: the year of the recording, not of the release.
+- **Grouping**: folds works into one set, such as `Nocturnes, Op. 9`.
 
-A nickname, such as "Eroica", is part of the work. Navidrome has no tag of its own for it: it adds TIT3 to the title.
+A work in a single track needs no movement tags.
 
-- Klassik finds a nickname in quotes in the part that all TITLE tags of one recording share. A single track counts up to its first colon.
-- The quotes can be `"…"`, `“…”`, `„…“`, `«…»`, `»…«` or `‘…’`.
-- Quotes in a movement name, after the shared part, do not count. `Sonata: II. "Marcia funebre"` gives no nickname.
-- Search finds the work by its nicknames as it does by its title. A row found only by a nickname shows `Nickname: …`.
-- A WORK tag that holds the nickname, such as `Symphonie Nr. 3 Es-Dur „Eroica“, Op. 55`, needs none of this.
+## Example
 
-## Tracks without a composer
+The first movement of a symphony in a tagger:
 
-A work needs a composer, and Klassik never makes one up. So a track without a composer has no work page and no composer page, even with a WORK tag or a MusicBrainz work ID. The listener reaches it through its album. Klassik ignores the work ID, because the ID could put the track under the composer of another track.
+| Field | Value |
+| --- | --- |
+| Title | `Symphony No. 5 in C minor, Op. 67: I. Allegro con brio` |
+| Composer | `Ludwig van Beethoven` |
+| Work | `Symphony No. 5 in C minor, Op. 67` |
+| Movement name | `Allegro con brio` |
+| Movement number | `1` |
+| Movement total | `4` |
+| Conductor | `Carlos Kleiber` |
+| Performer | `Wiener Philharmoniker (orchestra)` |
+| Artist | `Wiener Philharmoniker, Carlos Kleiber` |
+| Album | `Beethoven: Symphony No. 5` |
+| Track number | `1` |
+| Date | `1974` |
+| Genre | `Classical` |
 
-## Search
+The other movements differ only in title, track number, movement name and movement number. Any language or style works.
 
-Search matches the start of each word. It ignores case and diacritics.
+## What you lose without a tag
 
-- Sections run in this order: Composers, Works, Albums, Performers. Albums holds only albums. A recording shows only inside its work.
-- Works rank in four steps: the title starts with the text; the title or a nickname holds every word; the composer or the set matches; a track title matches.
-- A work or album found by a track title shows a line `Track: …`. A track with a WORK tag and a composer finds its work. Any other track finds its album.
-- A nickname needs quotes in the title to be found (see [Nicknames](#nicknames)).
-- Search has no alias list and no catalogue prefixes. `op67` does not find `Op. 67`, and `K. 626` does not find `KV 626`.
+- **Composer**: the track is only on its album, with no work page.
+- **Work**: all tracks of a composer on one album become one work, named after the album.
+- **Genre**: the album stays hidden, unless its tracks match in another way.
+- **Movement name**: the track list shows the title, and Navidrome drops the number and total.
+- **Movement number or total**: without a total, Klassik cannot tell whether movements are missing. Without numbers, a total makes all of them count as missing.
+- **Performers with a role**: you see only the artist tag, and its names get no page.
+
+## Traps
+
+- **Movement number and total in MP3 and M4A**: Navidrome ignores the standard fields. Use those in the table below. In every format, write `1`, not `1/4`.
+- **Several performers in FLAC and M4A**: write one field for each performer.
+- **Work names that differ**: `Symphony No. 5` and `Symphony no. 5` are two works. Use one spelling on every track and album, also for composers.
+- **Two composers in one tag**: Klassik lists the pair as one more composer. For an arrangement, put the arranger into the arranger tag.
+- **MusicBrainz work ID**: it wins over the work name. Give every track the ID of the whole work, or none. A movement ID makes the movement a work of its own.
+- **Nicknames**: Search finds `"Eroica"` in the work name, or in quotes before the movement in every title.
+
+## Tag names
+
+We checked these names with Navidrome 0.64.2.
+
+| Tag | MP3 (ID3v2.4) | FLAC | M4A |
+| --- | --- | --- | --- |
+| Composer | `TCOM` | `COMPOSER` | `©wrt` |
+| Work | `TIT1` or `TXXX:WORK` | `WORK` | `©wrk` |
+| Movement name | `MVNM` | `MOVEMENTNAME` | `©mvn` |
+| Movement number | `TXXX:MOVEMENT` | `MOVEMENT` | custom `MOVEMENT` |
+| Movement total | `TXXX:MOVEMENTTOTAL` | `MOVEMENTTOTAL` | custom `MOVEMENTTOTAL` |
+| Genre | `TCON` | `GENRE` | `©gen` |
+| Conductor | `TPE3` | `CONDUCTOR` | custom `CONDUCTOR` |
+| Performer | `TMCL`, role and name | `PERFORMER`, `Name (role)` | custom `PERFORMER`, `Name (role)` |
+| Arranger | `TIPL`, `arranger` and name | `ARRANGER` | custom `ARRANGER` |
+| Date | `TDRC` | `DATE` | `©day` |
+| Grouping | `GRP1` | `GROUPING` | `©grp` |
+| MusicBrainz work ID | `TXXX:MusicBrainz Work Id` | `MUSICBRAINZ_WORKID` | custom `MusicBrainz Work Id` |
+
+A custom M4A field is a freeform atom: `----:com.apple.iTunes:` and the name.

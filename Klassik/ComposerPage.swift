@@ -21,7 +21,7 @@ struct ComposerPage: View {
         let people = model.people
         let artistIDs = composer.works.compactMap { model.enrichment.facts(of: $0)?.composerID }
         let facts = people.facts(of: .composer(composer.name))
-        let catalogue = ComposerWorks(composer)
+        let catalogue = ComposerWorks(composer, facts: { model.enrichment.facts(of: $0) })
         PersonPageList { proxy in
             content(proxy: proxy, facts: facts, catalogue: catalogue)
         }

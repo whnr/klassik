@@ -12,7 +12,7 @@
   display: flex;
   flex-direction: column;
   transform: translateY(105%);
-  transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+  transition: transform var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
 }
 .hsheet:focus {
   outline: none;
@@ -23,6 +23,16 @@
 /* The system shadow, drawn as the simulator shows it. The app sets none, and no public API changes it. */
 .hsheet:is(.live, .drawn) {
   box-shadow: 0 0 8px rgb(0 0 0 / 0.08);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hsheet {
+    transform: none;
+    opacity: 0;
+    transition: opacity var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
+  }
+  .hsheet:is(.on, .drawn) {
+    opacity: 1;
+  }
 }
 /* The sheet page draws the frame in the flow, so both levels show at once.
    A fixed height stands in for the half screen, because a percent of the flow has no base. */

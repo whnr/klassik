@@ -16,7 +16,7 @@ struct SwipeSettingsView: View {
             } header: {
                 Text("Swipe Right")
             } footer: {
-                Text("Rows of recordings and albums. A row that cannot do an action leaves it out.")
+                Text("For recordings and albums. A row shows only the actions that it can do.")
             }
 
             Section("Swipe Left") {

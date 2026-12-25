@@ -21,6 +21,8 @@ enum DownloadFailure {
         if case SubsonicError.notSubsonic = error { return "bad response" }
         // A download can share the transfer of the engine, so an engine failure can end it.
         if case TrackTransfer.Failure.http(let code) = error { return "HTTP \(code)" }
+        // The player's words for a full device are too long for the row, and they say to play again.
+        if error.isFullDevice { return L("not enough space") }
         if let failure = error as? TrackTransfer.Failure { return failure.text }
         let ns = error as NSError
         guard ns.domain == NSURLErrorDomain else { return "\(ns.domain) \(ns.code)" }

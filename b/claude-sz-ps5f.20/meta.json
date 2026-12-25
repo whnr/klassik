@@ -1,7 +1,7 @@
 {
-  "sha": "66378558ec30a48f9c56302ba16561eebb001018",
+  "sha": "6e563ea2a3cdf8c5a7ff1ef3ff74b49d76937eda",
   "branch": "claude-sz-ps5f.20",
   "path": "claude-sz-ps5f.20",
-  "subject": "[sz-ps5f.20] Release Klassik 0.31.0",
-  "ts": 1798207662
+  "subject": "Merge main into the 0.31.0 release",
+  "ts": 1798225524
 }

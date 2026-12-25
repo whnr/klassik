@@ -147,7 +147,7 @@
       closing = setTimeout(() => {
         line.classList.remove("closing");
         show("idle");
-      }, 150);
+      }, K.motion("inPlace").duration);
     }
 
     // The pull: only from the top of the page, with the rubber band of iOS. Touch and mouse both pull.

@@ -215,7 +215,17 @@ struct NativeRateTests {
         #expect(events.log == ["rendered"])
         let output = Array(rendered(tap, channel: 0).prefix(expected.count))
         let wrong = zip(output, expected).enumerated().filter { $0.element.0 != $0.element.1 }.map(\.offset)
-        let state = "\(wrong.count) wrong frames, \(wrong.first ?? -1)...\(wrong.last ?? -1), join at \(first)"
+        var state = "\(wrong.count) wrong frames, \(wrong.first ?? -1)...\(wrong.last ?? -1), join at \(first)"
+        if !wrong.isEmpty {
+            // Both tracks open with the same samples. A lost or late block shows here.
+            let heard = tap.channel(0)
+            let opening = Self.signal(64)
+            let starts = heard.indices.filter { heard[$0...].starts(with: opening) }
+            let head = Array(output.prefix(64))
+            let from = expected.indices.first { expected[$0...].starts(with: head) } ?? -1
+            state += ", tracks start at \(starts) of \(heard.count), sound at \(heard.firstIndex { $0 != 0 } ?? -1)"
+            state += ", the output begins with frame \(from) of the signal: \(output.prefix(3))"
+        }
         #expect(output.count == expected.count)
         // A plain flag keeps thousands of frame numbers out of the log.
         let exact = wrong.isEmpty

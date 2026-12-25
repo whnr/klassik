@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>How to Tag</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../tokens.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
+    <link rel="stylesheet" href="specimen.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
+    <link rel="stylesheet" href="guide.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
+    <script src="specimen.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
+    <script src="filters.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
+    <script src="library.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
+    <script src="page-lines.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
+  </head>
+  <body>
+    <!--
+  The tagging guide: a short page with the three tags that Klassik needs, the tags of the movements, one example and
+  the link to the full guide. It states the facts of the full guide in fewer words and adds none.
+  - How to Tag opens it: on Welcome, and on the Classical Filter page in Onboarding and in Settings.
+  - ?state=signedout is the guide before sign-in: the same page without counts.
+  - ?step=welcome or filter is the guide on the way through Onboarding: no tab bar, and Back returns to that step.
+  - After sign-in each tag shows how many albums have it on every track. The count updates with the library.
+  - Composer, Work and the movement tags count the albums that pass the genre conditions of the Classical Filter.
+    With the whole filter, Work would always be near all, because has a work keeps the others out. Without a genre
+    condition they count all albums. Genre counts all albums on the server, for the same reason.
+  - The movement tags count only albums where a work has several tracks. A work in a single track needs none.
+  - A row with a missing album opens the list of those albums (?missing=composer, work, genre, movement or number), with
+    the album lines of the list pages. A tag that no album lacks shows its count and opens nothing.
+  - An album that the Classical Filter keeps out has no page in the app: its line shows No cover and opens nothing.
+    The specimen opens the album page of every line.
+  - VoiceOver reads a row as one element: the tag, what it does, then "60 of 62 albums".
+-->
+    <script>
+      K.start(async () => {
+        const { el, form, href, params } = K;
+        await Library.load();
+        const step = ["welcome", "filter"].includes(params.get("step")) ? params.get("step") : null;
+        const signedOut = params.get("state") === "signedout" || step === "welcome";
+        const FULL = "https://github.com/whnr/klassik/blob/main/docs/tagging.md";
+        K.states([
+          { label: "Before sign-in", param: "state", on: "signedout", also: () => ({ step: null, missing: null }) },
+        ]);
+
+        const albums = [...K.M.albums.values()];
+        const every = (a, test) => a.song.every(test);
+        // Specimen only: the genre conditions of the default filter. The app reads the conditions of the listener.
+        const classical = albums.filter(
+          (a) =>
+            a.song.filter((s) => (s.genres || []).some((g) => /classical|klassik/i.test(g.name))).length * 2 >
+            a.song.length,
+        );
+        const work = (s) => s.works?.[0]?.name;
+        // A track needs movement tags when its work has a second track on the album.
+        const inParts = (a, s) => work(s) && a.song.filter((o) => work(o) === work(s)).length > 1;
+        const parted = classical.filter((a) => a.song.some((s) => inParts(a, s)));
+        const movement = (test) => (a) => every(a, (s) => !inParts(a, s) || test(s.movements?.[0] || {}));
+        const TAGS = {
+          composer: {
+            name: "Composer",
+            text: "Gives each composer a page with all their works.",
+            among: classical,
+            has: (a) => every(a, (s) => (s.contributors || []).some((c) => c.role === "composer")),
+          },
+          work: {
+            name: "Work",
+            text: "Joins the movements and lists all your recordings of the work.",
+            among: classical,
+            has: (a) => every(a, work),
+          },
+          genre: {
+            name: "Genre",
+            text: "The Classical Filter reads it to decide which albums show.",
+            among: albums,
+            has: (a) => every(a, (s) => s.genres?.length),
+          },
+          movement: {
+            name: "Movement name",
+            text: "Names the movement in the track list.",
+            among: parted,
+            has: movement((m) => m.name),
+          },
+          number: {
+            name: "Movement number and total",
+            text: "Show whether a recording is complete. The total counts the whole work, not your tracks.",
+            among: parted,
+            has: movement((m) => m.number && m.count),
+          },
+        };
+        const missing = TAGS[params.get("missing")];
+
+        if (missing) {
+          const lacking = missing.among.filter((a) => !missing.has(a));
+          const { scroll } = K.page({
+            title: "Albums to Tag",
+            tabs: !step,
+            back: { label: "How to Tag", href: href("guide.html", { step }) },
+          });
+          const items = new Map(Library.frameItems("albums").map((x) => [x.album.id, x]));
+          scroll.append(
+            el(
+              "div",
+              { class: "page-head" },
+              el("h1", { class: "t-largeTitle" }, "Albums to Tag"),
+              el(
+                "p",
+                { class: "t-subheadline secondary meta" },
+                `${K.count(lacking.length, "album")} ${lacking.length === 1 ? "has" : "have"} a track without ${missing.name}.`,
+              ),
+            ),
+            el(
+              "section",
+              { class: "section" },
+              el(
+                "div",
+                { class: "list" },
+                ...lacking.map((a) =>
+                  PageLines.rich(items.get(a.id), { href: href("player.html", { album: a.id, back: "How to Tag" }) }),
+                ),
+              ),
+            ),
+          );
+          return;
+        }
+
+        const { scroll } = K.page({
+          title: "How to Tag",
+          tabs: !step,
+          grouped: true,
+          back: step
+            ? {
+                label: step === "welcome" ? "Welcome" : "Classical Filter",
+                href: href("onboarding.html", { step }),
+                fixed: true,
+              }
+            : { label: "Classical Filter", href: href("filter.html") },
+        });
+        const tag = (key) => {
+          const { name, text, among, has } = TAGS[key];
+          const main = el(
+            "span",
+            { class: "main" },
+            el("span", { class: "guide-name t-body" }, name),
+            el("span", { class: "guide-text t-subheadline secondary" }, text),
+          );
+          if (signedOut) return el("div", { class: "row" }, main);
+          const n = among.filter(has).length;
+          const lacks = n < among.length;
+          return el(
+            lacks ? "a" : "div",
+            {
+              class: "row guide-row",
+              href: lacks ? href("guide.html", { step, missing: key, back: "How to Tag" }) : null,
+            },
+            main,
+            el(
+              "span",
+              { class: "trail t-subheadline nums" },
+              `${n} of ${among.length}`,
+              lacks ? el("span", { html: K.ICON.chevron }) : null,
+            ),
+          );
+        };
+        const full = el("a", { class: "row", href: FULL }, el("span", { class: "main tint" }, "Full Guide on GitHub"));
+        scroll.append(
+          el(
+            "div",
+            { class: "page-head" },
+            el("h1", { class: "t-largeTitle" }, "How to Tag"),
+            el(
+              "p",
+              { class: "t-subheadline secondary meta" },
+              "Klassik shows what your tags say and never changes your files.",
+            ),
+          ),
+          form.group(
+            "Three tags that your files need",
+            [tag("composer"), tag("work"), tag("genre")],
+            signedOut ? null : "Albums that have the tag on every track. Tap a row to see the other albums.",
+          ),
+          form.group(
+            "For works with several tracks",
+            [tag("movement"), tag("number")],
+            "A work in a single track needs no movement tags.",
+          ),
+          form.group("Example: the first movement of a symphony", [
+            form.value("Composer", "Ludwig van Beethoven"),
+            form.value("Work", "Symphony No. 5 in C minor, Op. 67"),
+            form.value("Genre", "Classical"),
+            form.value("Movement name", "Allegro con brio"),
+            form.value("Movement number", "1"),
+            form.value("Movement total", "4"),
+          ]),
+          form.group(
+            null,
+            [full],
+            "It adds performers, dates, the field names of MP3, FLAC and M4A files, and common traps.",
+          ),
+        );
+        scroll.lastElementChild.previousElementSibling.classList.add("guide-example");
+      });
+    </script>
+  </body>
+</html>

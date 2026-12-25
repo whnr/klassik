@@ -208,6 +208,62 @@ struct LibraryTests {
         #expect(composers() == ["Verdi"])
     }
 
+    /// What the search terms say at each change of the index.
+    @MainActor private final class Seen {
+        var composers: [[String]] = []
+        var ready: [Bool] = []
+    }
+
+    /// Search narrows the results of the index by its terms. Terms of another index would drop the new recordings, so
+    /// an edit of the classical filter changes both in one step.
+    @MainActor @Test func anEditOfTheFilterChangesTheIndexAndItsTermsTogether() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let credentials = ServerCredentials(
+            url: URL(string: "https://music.example.org")!, username: "joe", password: "test")
+        let songs = [
+            Self.song("s1", album: "sonatas", genre: "Classical", work: "Sonata", composer: "Mozart"),
+            Self.song("o1", album: "operas", genre: "Opera", work: "Aida", composer: "Verdi"),
+        ]
+        let url = directory.appending(path: "library.json")
+        try LibraryCache(server: credentials.url, username: credentials.username, syncedAt: .now, songs: songs)
+            .write(to: url)
+        let library = Library(cacheURL: url, defaults: defaults)
+        await library.load(for: credentials)
+
+        let seen = Seen()
+        library.classicalChanged = {
+            let filters = library.searchFilters
+            let choices = filters.choices(in: .composers, conditions: [], pool: filters.pool(of: nil))
+            seen.composers.append(choices.map(\.term.name))
+            seen.ready.append(library.hasSearchFilters)
+        }
+        for genre in ["Opera", "Classical"] {
+            library.filter = ClassicalFilter([[.genreContains(genre)]])
+            await library.filterBuild?.value
+        }
+        library.classicalChanged = nil
+
+        #expect(seen.composers == [["Verdi"], ["Mozart"]])
+        #expect(seen.ready == [true, true])
+    }
+
+    /// A newer edit of the filter must not leave the older build of a large index running.
+    @Test func aCancelEndsARunningIndexBuild() {
+        let songs = (1...20).map { Self.song("s\($0)", album: "a\($0)", work: "Work \($0)", composer: "Mozart") }
+        var checks = 0
+        #expect(throws: CancellationError.self) {
+            try WorkIndex(songs: songs) {
+                checks += 1
+                if checks == 5 { throw CancellationError() }
+            }
+        }
+        #expect(checks == 5)
+    }
+
     /// The app starts with an empty library, so the first terms belong to no recording. The sheet must not claim
     /// that a kind has no term while the terms of the real library still build.
     @MainActor @Test func theTermsOfAnOlderIndexDoNotCountAsBuilt() async throws {

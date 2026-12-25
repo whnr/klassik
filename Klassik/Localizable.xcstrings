@@ -3581,6 +3581,16 @@
         }
       }
     },
+    "not enough space": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zu wenig Platz"
+          }
+        }
+      }
+    },
     "The device could not store this track. Free some space and play again.": {
       "localizations": {
         "de": {
@@ -4016,7 +4026,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Manche MP3-Dateien lassen zwischen Sätzen oder Albumtiteln eine kurze Stille. Klassik entfernt sie, nie Musik."
+            "value": "Manche MP3-Dateien lassen zwischen Sätzen oder Titeln eines Albums eine kurze Stille. Klassik entfernt sie, nie Musik."
           }
         }
       }
@@ -6051,12 +6061,12 @@
         }
       }
     },
-    "The backup from %@ adds its listening notes, favourite works and recent searches, and replaces the Library rows, the settings and your choices for matching people and works.": {
+    "The backup from %@ adds its listening notes, favourite works and recent searches. It replaces the settings, and the Library rows if it holds any. Its version of a note, and its match for a person or work, replace yours.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sicherung vom %@ fügt ihre Hörnotizen, Favoriten und letzten Suchen hinzu und ersetzt die Zeilen der Mediathek, die Einstellungen und deine Auswahl bei den Treffern zu Personen und Werken."
+            "value": "Die Sicherung vom %@ fügt ihre Hörnotizen, Favoriten und letzten Suchen hinzu. Sie ersetzt die Einstellungen und, falls sie welche enthält, die Zeilen der Mediathek. Ihre Fassung einer Notiz und ihr Treffer zu einer Person oder einem Werk ersetzen deine."
           }
         }
       }

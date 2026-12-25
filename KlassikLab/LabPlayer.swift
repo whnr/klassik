@@ -480,9 +480,10 @@ final class LabPlayer {
             if Self.configurationAction(isPlaying: isPlaying) == .restartKeepingEngine {
                 start(movement: movement, offset: elapsed, keepingEngine: true)
             }
-        case .problem(let message): note = message
-        case .failed(let message):
+        case .problem(let failure): note = "\(failure)"
+        case .failed(let failure):
             isPlaying = false
+            let message = "\(failure)"
             status = "Failed: \(message)"
             join = Self.joinFailure(next: nextToSchedule, reason: message)
         case .serverFailed(let failure):

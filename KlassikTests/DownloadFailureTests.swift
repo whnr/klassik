@@ -1,4 +1,5 @@
 import Foundation
+import KlassikEngine
 import Testing
 
 @testable import Klassik
@@ -16,6 +17,34 @@ struct DownloadFailureTests {
 
     @Test func aServerAnswerShowsTheStatus() {
         #expect(DownloadFailure.text(for: SubsonicError.http(status: 503)) == "HTTP 503")
+    }
+
+    /// A download can share the transfer that plays, so it can end with a failure of the engine.
+    @Test func anEngineFailureShowsItsWords() {
+        #expect(DownloadFailure.text(for: TrackTransfer.Failure.http(503)) == "HTTP 503")
+        #expect(DownloadFailure.text(for: TrackTransfer.Failure.truncated) == "The server stopped sending this track.")
+    }
+
+    /// The row has room for one short line, in each language.
+    @Test func aFullDeviceShowsAShortText() {
+        #expect(DownloadFailure.text(for: TrackTransfer.Failure.storage) == "not enough space")
+        #expect(Localization.shared.string("not enough space", in: .german) == "zu wenig Platz")
+    }
+
+    /// A download that loads its own file gets the error of the system, in the form of the part that wrote.
+    @Test(
+        arguments: [
+            POSIXError(.ENOSPC), CocoaError(.fileWriteOutOfSpace), URLError(.cannotWriteToFile),
+            URLError(.cannotCreateFile, userInfo: [NSUnderlyingErrorKey: POSIXError(.ENOSPC)]),
+        ] as [any Error])
+    func aFullDeviceShowsTheSameTextForEachSystemError(error: any Error) {
+        #expect(DownloadFailure.text(for: error) == "not enough space")
+        #expect(ServerTrouble(error) == nil)
+    }
+
+    @Test func anotherFileErrorKeepsItsCode() {
+        #expect(DownloadFailure.text(for: CocoaError(.fileWriteNoPermission)) == "NSCocoaErrorDomain 513")
+        #expect(DownloadFailure.text(for: URLError(.cannotCreateFile)) == "-3000 network error")
     }
 
     @Test func aLoginPageShowsAShortText() {

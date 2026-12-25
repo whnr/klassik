@@ -50,7 +50,7 @@ struct SettingsView: View {
                 .id(family)
             } footer: {
                 Text(
-                    "Album keeps the loudness steps between the movements of a work. Work plays all movements of one recording at one level. Each recording of a work has its own level. ReplayGain Off removes the gain stage from the signal path."
+                    "Album sets one volume for a whole album, Work for each recording, Track for each track. Album and Work keep the loudness steps between movements. Off leaves the volume unchanged."
                 )
             }
 
@@ -59,7 +59,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("audio-quality-setting")
             } footer: {
                 Text(
-                    "Show Audio Quality adds a line under the playback bar: the file format, the bit rate, the output rate, whether the file is lossy, and whether anything changes the samples."
+                    "A line under the playback bar shows the file format and the rates, and whether the file is lossy or the sound is changed."
                 )
             }
 
@@ -67,9 +67,7 @@ struct SettingsView: View {
                 Toggle("Scrobbles", isOn: $player.scrobblesEnabled)
                     .accessibilityIdentifier("scrobbles")
             } footer: {
-                Text(
-                    "Scrobbles count played movements on your server. Your server can send them to linked listening services."
-                )
+                Text("Your server counts what you play and can send it to linked listening services.")
             }
 
             Section {
@@ -77,7 +75,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("close-mp3-gaps")
             } footer: {
                 Text(
-                    "Close MP3 Gaps removes the short silence that some MP3 files leave between movements and between consecutive tracks of an album. It never removes music."
+                    "Some MP3 files leave a short silence between movements or album tracks. Klassik removes it, never music."
                 )
             }
 
@@ -95,7 +93,7 @@ struct SettingsView: View {
                 SectionHeading("Library")
             } footer: {
                 Text(
-                    "Automatic writes I, II, III for a work with up to 10 movements and 1, 2, 3 for a longer work. A work whose movement names have their own numbers stays as tagged."
+                    "Automatic writes I, II, III for up to 10 movements and 1, 2, 3 for more. Works whose movement names have their own numbers stay as tagged."
                 )
             }
 
@@ -103,7 +101,7 @@ struct SettingsView: View {
                 Toggle("Separate Partial Works", isOn: $separatesPartial)
                     .accessibilityIdentifier("partial-works")
             } footer: {
-                Text("A composer page lists a work with no complete recording under Partial works.")
+                Text("Works and recordings with missing movements get a list of their own.")
             }
 
             Section {
@@ -119,7 +117,7 @@ struct SettingsView: View {
                 DeleteListeningDataButton(failure: $deleteError)
             } footer: {
                 Text(
-                    "Favourite works, listening notes, recent searches and the changes that wait stay on this iPhone, for this server and user. Sign-out keeps them."
+                    "Favourite works, listening notes, recent searches and waiting changes stay on this iPhone, even after you sign out."
                 )
             }
 
@@ -131,8 +129,6 @@ struct SettingsView: View {
                 .id(family)
             } header: {
                 SectionHeading("Colour")
-            } footer: {
-                Text("The accent marks links, controls and what plays.")
             }
 
             Section {
@@ -151,7 +147,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("player-tint-strength")
                 }
             } footer: {
-                Text("Player Tint is a temporary comparison of the cover tint strength.")
+                Text("How strongly the cover colours the player.")
             }
 
             Section {

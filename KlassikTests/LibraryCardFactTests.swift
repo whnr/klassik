@@ -18,8 +18,8 @@ struct LibraryCardFactTests {
 
     @Test func catalogFactsUseTheirFullHeight() {
         let facts: [(LibraryPage.Card.Fact, String)] = [
-            (.works(1234), L("%lld works", count: 1234)),
-            (.recordings(1234), L("%lld recordings", count: 1234)),
+            (.works(1234), L("\(1234) works")),
+            (.recordings(1234), L("\(1234) recordings")),
             (.label(L("Recording")), L("Recording")),
             (.label(L("Various artists")), L("Various artists")),
         ]

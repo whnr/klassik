@@ -54,7 +54,7 @@ struct EarlyPlaybackMeasurementTests {
                 case .waiting(let wait):
                     if let wait { waits.append((.now, wait)) } else { sounds.append(.now) }
                 case .movementEnded(let index): ended.append(index)
-                case .failed(let text), .problem(let text): failures.append(text)
+                case .failed(let text), .problem(let text): failures.append("\(text)")
                 case .serverFailed(let trouble): failures.append("server \(trouble)")
                 default: break
                 }

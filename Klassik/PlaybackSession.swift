@@ -541,7 +541,7 @@ final class PlaybackSession {
             rebuild()
         case .resume:
             if engine.isRunning {
-                do { try engine.resume() } catch { playbackFailed(error.localizedDescription) }
+                do { try engine.resume() } catch { playbackFailed(PlaybackFailure(error)) }
             } else {
                 rebuild()
             }
@@ -575,8 +575,8 @@ final class PlaybackSession {
             // drops the engine, so that Resume builds the graph for that movement.
             if playback.shouldPlay { rebuild() } else { discardEngine() }
         case .configurationChanged: handle(.configurationChanged)
-        case .problem(let text): error = text
-        case .failed(let text): playbackFailed(text)
+        case .problem(let failure): error = failure.text
+        case .failed(let failure): playbackFailed(failure)
         case .serverFailed(let failure): playbackFailed(nil, trouble: ServerTrouble(engine: failure))
         }
     }
@@ -629,7 +629,7 @@ final class PlaybackSession {
             if let item { history?.begin(item: item, movement: 0, position: 0) }
             // A final completion can arrive after Pause. Keep the same node and its scheduled successor.
             if resuming {
-                do { try engine.resume() } catch { playbackFailed(error.localizedDescription) }
+                do { try engine.resume() } catch { playbackFailed(PlaybackFailure(error)) }
             }
             updateNowPlaying()
             persistQueue()
@@ -787,19 +787,20 @@ final class PlaybackSession {
     }
 
     /// A server failure pauses quietly: the Library shows its cause in the one server status (ADR 0060).
-    private func playbackFailed(_ text: String?, trouble: ServerTrouble? = nil) {
+    private func playbackFailed(_ failure: PlaybackFailure?, trouble: ServerTrouble? = nil) {
         if let trouble { connection.reportPlayback(trouble) }
         savePosition()
         if offline.isOffline, let item, let checkpoint, !store.isOffline(item.recording.songs[checkpoint.movement]) {
             start(item, from: checkpoint.movement, offset: checkpoint.elapsed, preserveListen: true)
             return
         }
+        let text = failure?.text
         // An error text can carry a server URL or a file path, so it stays private.
         Self.log.error(
             "Paused by a failure: \(Self.failureCause(trouble), privacy: .public) \(text ?? "", privacy: .private)")
         _ = playback.handle(.pause)
         discardEngine()
-        error = text.map(Localization.shared.translated)
+        error = text
         updateNowPlaying()
         persistQueue()
     }

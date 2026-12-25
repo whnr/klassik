@@ -78,9 +78,7 @@ struct ServerConnectionView: View {
             } header: {
                 Text("Library")
             } footer: {
-                Text(
-                    "Classical counts follow the classical rules. Tracks Outside Filter are on the server but fail the rules."
-                )
+                Text("The Classical Rules decide which tracks are classical and which are outside the filter.")
             }
 
             Section {

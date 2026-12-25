@@ -307,6 +307,21 @@ struct LibraryRowsTests {
         #expect(rows.rows.map(\.links) == links)
         rows.update("d") { $0.count = 6 }
         #expect(open(suite).rows.rows.map(\.links) == links)
+        #expect(open(suite).rows.rows.allSatisfy { $0.linkOrder == nil }, "A load or another edit stored an order")
+    }
+
+    /// The order needs no new version: every build reads the rows, and an older one drops only the order.
+    @Test func theLinkOrderStaysBetweenLaunchesInTheSameVersion() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suite = try defaults()
+        let rows = open(suite).rows
+        let id = try #require(rows.rows.first { $0.kind == .links }).id
+        rows.update(id) { $0.toggle(.albums) }
+        let opened = open(suite)
+        let row = try #require(opened.rows.rows.first { $0.id == id })
+        #expect(row.links == ["performers", "genres", "roles"])
+        #expect(row.offeredLinks == [.performers, .albums, .genres, .roles, .composers, .favourites])
+        #expect(opened.file.data.library?.version == 1)
     }
 
     /// The device file as 0.30.0 writes it: setup version 1, conditions as arrays, the six default links of that build

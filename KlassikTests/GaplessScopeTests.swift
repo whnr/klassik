@@ -150,8 +150,8 @@ final class GaplessScopeTests: XCTestCase {
     }
 
     /// `downloaded` names the tracks of a streamed pair that play from a complete file. `paced` renders at about nine
-    /// times real time: the node reads a file segment on its own thread, and the free-running render can overtake
-    /// that read when the file follows a stream, because less than two seconds wait before it.
+    /// times real time, so the file after a stream can play as a segment. The free-running render decodes every file
+    /// after the first and never reaches that path.
     @MainActor private func measure(
         name: String, suffix: String, streamed: Bool, skipped: Int = 0, closesGaps: Bool = false,
         downloaded: Set<Int> = [], paced: Bool = false, tagReadFails: Bool? = nil
@@ -202,7 +202,7 @@ final class GaplessScopeTests: XCTestCase {
         engine.onEvent = { event in
             switch event {
             case .movementEnded(1): ended = true
-            case .failed(let text), .problem(let text): failure = text
+            case .failed(let reason), .problem(let reason): failure = String(describing: reason)
             case .serverFailed(let trouble): failure = String(describing: trouble)
             default: break
             }

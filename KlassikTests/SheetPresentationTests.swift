@@ -17,6 +17,12 @@ struct SheetPresentationTests {
         #expect(frame.prefersGrabberVisible == works.prefersGrabberVisible)
     }
 
+    @Test func theSheetFrameIsTallerOnlyAtTheAccessibilitySizes() {
+        for size in DynamicTypeSize.allCases {
+            #expect(SheetFrameHeight.ratio(at: size) == (size >= .accessibility1 ? 0.85 : 0.5), "\(size)")
+        }
+    }
+
     /// The sheet controller that UIKit gets when a page presents the content.
     private func presentation(
         @ViewBuilder of content: @escaping () -> some View

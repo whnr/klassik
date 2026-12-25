@@ -9,6 +9,7 @@ The catalogs are Klassik/Localizable.xcstrings and Klassik/InfoPlist.xcstrings. 
 languages that the catalogs hold, and the source language is the catalog's `sourceLanguage`. The check fails when:
 
 - a key lacks a text in a language of the catalogs, or a text is not "translated", or the catalog marks a key stale;
+- no Swift code of the app and no entry of project.yml names a key;
 - a plural key lacks a plural form that its language uses, or a text has other format specifiers than its key;
 - `CFBundleLocalizations` in project.yml differs from the languages of the catalogs;
 - the Swift code draws a literal that the catalog does not hold (Text, Button, L and the other calls below);
@@ -472,8 +473,7 @@ def literals(line: str) -> list[str]:
 def usages(root: pathlib.Path) -> list[tuple[str, str]]:
     """(text, place) for each place that can name a catalog key. A call that draws the key has a bare place."""
     found: list[tuple[str, str]] = []
-    # The engine words some failures with keys that the app draws.
-    for path in sorted(file for folder in ("Klassik", "KlassikEngine") for file in (root / folder).rglob("*.swift")):
+    for path in sorted((root / "Klassik").rglob("*.swift")):
         relative = path.relative_to(root).as_posix()
         if relative in EXEMPT_FILES:
             continue
@@ -497,6 +497,18 @@ def places_of(found: list[tuple[str, str]], key: str) -> list[str]:
     """The places of a key. An interpolation hides its argument type, so that only the shape can match."""
     exact = [place for text, place in found if text == key]
     return list(dict.fromkeys(exact or [place for text, place in found if shape(text) == shape(key)]))
+
+
+def check_unused(root: pathlib.Path, catalogs: dict[str, dict]) -> list[str]:
+    """The keys that nothing names. A literal of the same text counts as a use, because code can pass a key on."""
+    texts = {text for text, _ in usages(root)}
+    shapes = {shape(text) for text in texts}
+    return [
+        f"{path}: {key!r}: no code uses this key; delete it"
+        for path, catalog in catalogs.items()
+        for key in catalog.get("strings", {})
+        if key not in texts and shape(key) not in shapes
+    ]
 
 
 def visible(text: str) -> str:
@@ -592,6 +604,7 @@ def main(argv: list[str]) -> int:
         problems.append("no catalog: " + ", ".join(CATALOGS))
     problems += check_project(languages)
     problems += check_swift(keys)
+    problems += check_unused(ROOT, catalogs)
     problems += check_truncation()
     for problem in problems:
         print(f"::error::{problem}" if "GITHUB_ACTIONS" in os.environ else problem)

@@ -12,7 +12,7 @@ enum AudioQuality {
     /// iOS reports: a lossy file is lossy whatever else happens, and processing is named when something changes the
     /// samples.
     static func line(track: PlaybackTrack, path: PlaybackSignalPath?) -> String? {
-        if let reason = track.unsupportedFormat { return reason }
+        if let format = track.unsupportedFormat { return format.text }
         var parts = [source(of: track, path: path)]
         if let bitRate = track.bitRate, bitRate > 0 { parts.append(L("\(bitRate.localized()) kbit/s")) }
         guard let path else { return parts.joined(separator: ", ") }

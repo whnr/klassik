@@ -86,8 +86,7 @@ enum Roles {
         let remaining = names.count - 3
         let shown = Array(names.prefix(3))
         guard remaining > 0 else { return Line.list(shown) }
-        let count = remaining == 1 ? L("1 other") : L("\(remaining) others")
-        return Line.list(shown + [count])
+        return Line.list(shown + [L("\(remaining) others")])
     }
 
     /// The words of a role label in the app language. A label that is a tag, such as an instrument, stays as tagged.

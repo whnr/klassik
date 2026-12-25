@@ -330,7 +330,7 @@ struct StreamingPlaybackTests {
     }
 
     /// The tap's samples, one array for each channel of the node format.
-    private final class RenderedAudio: Sendable {
+    final class RenderedAudio: Sendable {
         private let storage = Mutex<[[Float]]>([])
         var samples: [Float] { channel(0) }
         var channels: Int { storage.withLock { $0.count } }

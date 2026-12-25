@@ -5215,7 +5215,7 @@ final class SettingsScreens: ScreensTestCase {
         // Flo's groups: Playback, Library, Colour, Advanced settings, About. Each row follows the one before it.
         let order = [
             "timeline-side", "replaygain", "audio-quality-setting", "scrobbles", "close-mp3-gaps", "classical-filter",
-            "movement-numbers", "partial-works", "swipe-actions",
+            "tagging-guide", "movement-numbers", "partial-works", "swipe-actions",
             "local-storage", "export-backup", "restore-backup", "delete-listening-data", "accent",
             "player-tint-strength",
             "data-enrichment", "server-connection", "diagnostics", "licences", "source-code",
@@ -5331,12 +5331,6 @@ final class SettingsScreens: ScreensTestCase {
                 return same >= 3 && heading.isHittable && frame.minX >= 0
             }, "The title kept moving")
         return drawn(heading, in: app)
-    }
-
-    /// One row of a grouped list, whatever control it is.
-    @MainActor
-    func row(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
     /// The accent switch recolours the app at once.
@@ -5574,6 +5568,95 @@ final class SettingsScreens: ScreensTestCase {
         scrollToTop()
         XCTAssertTrue(eventually(timeout: 10) { shown() == standard }, "The default filter lets \(shown()) through")
         XCTAssertEqual(chips.count, 2)
+    }
+
+    /// The guide counts the albums with each tag. A tag that some album lacks opens the list of those albums.
+    @MainActor
+    func testTaggingGuide() throws {
+        let app = try launchAndConnect()
+        openSettings(app)
+        openTaggingGuide(app)
+        XCTAssertTrue(waitUntilStill(row(app, "guide-work")))
+        snap(app, "09g-tagging-guide")
+        // The two albums that are not classical pass no genre condition, so they lower no count.
+        for (tag, count) in [
+            ("composer", "8 of 8 albums"), ("work", "8 of 8 albums"), ("genre", "10 of 10 albums"),
+            ("movementName", "6 of 6 albums"), ("movementNumber", "6 of 6 albums"),
+        ] {
+            XCTAssertEqual(reveal(row(app, "guide-\(tag)"), in: app).value as? String, count, tag)
+            XCTAssertFalse(app.buttons["guide-\(tag)"].exists, "\(tag) opens a list without an album")
+        }
+        reveal(row(app, "full-guide"), in: app)
+        snap(app, "09h-tagging-guide-bottom")
+        back(app)
+
+        // Without a genre condition every album of the server counts.
+        reveal(app.buttons["classical-filter"], in: app).tap()
+        let chips = app.buttons.matching(identifier: "filter-chip")
+        XCTAssertTrue(chips.firstMatch.waitUntilExists(timeout: 10))
+        chips.firstMatch.tap()
+        XCTAssertTrue(eventually(timeout: 5) { chips.count == 1 }, "A tap on a chip left its term")
+        back(app)
+        openTaggingGuide(app)
+        let work = app.buttons["guide-work"]
+        XCTAssertTrue(
+            eventually(timeout: 10) { work.exists && work.value as? String == "8 of 10 albums" },
+            "Work shows \(row(app, "guide-work").value ?? "no count")")
+        snap(app, "09i-tagging-guide-lacking")
+        work.tap()
+        XCTAssertTrue(app.navigationBars["Albums to Tag"].waitUntilExists(timeout: 10))
+        XCTAssertEqual(app.staticTexts["albums-to-tag-count"].label, "2 albums have a track without Work.")
+        // Has a work keeps both out of the app, so neither has a page.
+        let closed = app.descendants(matching: .any).matching(identifier: "closed-album")
+        XCTAssertTrue(eventually(timeout: 10) { closed.count == 2 }, "The list shows \(closed.count) albums")
+        snap(app, "09j-albums-to-tag")
+        back(app, times: 2)
+
+        // An album that the filter lets in opens its page.
+        reveal(app.buttons["classical-filter"], in: app).tap()
+        XCTAssertTrue(chips.firstMatch.waitUntilExists(timeout: 10))
+        chips.firstMatch.tap()
+        pickTerm("Jazz", in: app)
+        back(app)
+        openTaggingGuide(app)
+        XCTAssertTrue(eventually(timeout: 10) { work.exists && work.value as? String == "0 of 1 album" })
+        work.tap()
+        let album = app.buttons["album"].firstMatch
+        XCTAssertTrue(album.waitUntilExists(timeout: 10), "An album of the app opens nothing")
+        snap(app, "09k-albums-to-tag-open")
+        album.tap()
+        XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10), "The line opens no album page")
+    }
+
+    /// At the largest text size the counts move under the texts, and the dark room keeps ground and ink.
+    @MainActor
+    func testTaggingGuideAtTheLargestTextInTheDarkRoom() throws {
+        let app = try launchAndConnect(
+            openComposers: false,
+            arguments: [
+                "-darkRoom", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+            ])
+        openSettings(app)
+        // The pages are many screens long at this size, so one call of `reveal` can end too early.
+        func scroll(to element: XCUIElement) {
+            for _ in 0..<4 where !(element.exists && app.frame.contains(element.frame)) { reveal(element, in: app) }
+        }
+        scroll(to: app.buttons["tagging-guide"])
+        openTaggingGuide(app)
+        XCTAssertTrue(app.staticTexts["page-heading"].waitUntilExists(timeout: 10))
+        snap(app, "09l-tagging-guide-ax5-dark")
+        scroll(to: row(app, "guide-composer"))
+        snap(app, "09m-tagging-guide-ax5-dark-tag")
+        let full = row(app, "full-guide")
+        scroll(to: full)
+        XCTAssertTrue(full.exists && full.isHittable, "A scroll does not reach the full guide")
+        snap(app, "09n-tagging-guide-ax5-dark-bottom")
+    }
+
+    @MainActor
+    private func openTaggingGuide(_ app: XCUIApplication) {
+        reveal(app.buttons["tagging-guide"], in: app).tap()
+        XCTAssertTrue(app.navigationBars["How to Tag"].waitUntilExists(timeout: 10))
     }
 
     @MainActor
@@ -5854,6 +5937,23 @@ class ScreensTestCase: XCTestCase {
         revealStep(proceed, in: app)
         XCTAssertTrue(
             eventually(timeout: 10) { proceed.isEnabled }, "Continue is off. On screen: \(visibleTexts(app))")
+    }
+
+    /// One row of a grouped list, whatever control it is.
+    @MainActor
+    func row(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    /// Taps a term of the Classical Filter picker, then returns to the top of the page.
+    @MainActor
+    func pickTerm(_ name: String, in app: XCUIApplication) {
+        let term = app.buttons.matching(identifier: "filter-term")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
+        _ = term.waitUntilExists(timeout: 5)
+        reveal(term, in: app).tap()
+        let totals = app.staticTexts["filter-totals"]
+        for _ in 0..<6 where !totals.isHittable { app.swipeDown() }
     }
 
     /// The labels on screen, for the message of a wait that ended on the connect screen or an empty library.
@@ -7174,6 +7274,55 @@ final class OnboardingScreens: ScreensTestCase {
         XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 30), "Onboarding shows again")
     }
 
+    /// The guide shows no counts before sign-in. After it, the loss of "has a work" leads to the counts.
+    @MainActor
+    func testTaggingGuideInOnboarding() throws {
+        let app = try launchFresh()
+        let welcome = app.buttons["welcome-connect"]
+        XCTAssertTrue(welcome.waitUntilExists(timeout: 10))
+        app.links["How to Tag"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["How to Tag"].waitUntilExists(timeout: 10), "Welcome opens no guide")
+        XCTAssertTrue(waitUntilStill(row(app, "guide-work")))
+        XCTAssertFalse(app.buttons["guide-work"].exists, "The guide opens a list before sign-in")
+        XCTAssertEqual(row(app, "guide-work").value as? String ?? "", "", "The guide shows a count before sign-in")
+        snap(app, "00u-guide-before-sign-in")
+        back(app)
+        XCTAssertTrue(waitUntilStill(welcome), "Back does not return to Welcome")
+        welcome.tap()
+        revealStep(app.buttons["connect"], in: app)
+        signIn(app)
+
+        let chips = app.buttons.matching(identifier: "filter-chip")
+        for left in [1, 0] {
+            chips.firstMatch.tap()
+            XCTAssertTrue(eventually(timeout: 5) { chips.count == left }, "A tap on a chip left its term")
+        }
+        // Only the piano album has WORK tags, so "has a work" keeps one of the three.
+        pickTerm("Electronic", in: app)
+        app.buttons["filter-or"].firstMatch.tap()
+        pickTerm("Jazz", in: app)
+        pickTerm("Classical > Piano", in: app)
+        XCTAssertTrue(eventually(timeout: 5) { chips.count == 3 })
+        app.buttons["filter-or"].firstMatch.tap()
+        app.descendants(matching: .any)["filter-scopes"].firstMatch.buttons["Tags"].tap()
+        pickTerm("has a work", in: app)
+        let guide = app.links["How to Tag"].firstMatch
+        XCTAssertTrue(guide.waitUntilExists(timeout: 10), "The loss has no link to the guide")
+        guide.tap()
+        let work = app.buttons["guide-work"]
+        XCTAssertTrue(
+            eventually(timeout: 10) { work.exists && work.value as? String == "1 of 3 albums" },
+            "The guide shows no count after sign-in")
+        XCTAssertFalse(app.tabBars["tab-row"].exists, "Onboarding shows the tab bar")
+        snap(app, "00v-guide-after-sign-in")
+        work.tap()
+        let closed = app.descendants(matching: .any)["closed-album"].firstMatch
+        XCTAssertTrue(closed.waitUntilExists(timeout: 10), "The list shows no album")
+        snap(app, "00w-albums-to-tag")
+        back(app, times: 2)
+        XCTAssertTrue(app.buttons["filter-continue"].waitUntilExists(timeout: 10), "Back does not return to the filter")
+    }
+
     /// The three steps in the walk language.
     @MainActor
     func testOnboardingInTheAppLanguage() throws {
@@ -7183,6 +7332,15 @@ final class OnboardingScreens: ScreensTestCase {
         revealStep(welcome, in: app)
         XCTAssertEqual(welcome.label, walk.text("Connect to Your Server"))
         snap(app, "00g-welcome-language")
+        let guide = walk.text("How to Tag")
+        app.links[guide].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars[guide].waitUntilExists(timeout: 10), "Welcome opens no guide")
+        XCTAssertTrue(waitUntilStill(row(app, "guide-work")))
+        snap(app, "00x-guide-language")
+        reveal(row(app, "full-guide"), in: app)
+        snap(app, "00y-guide-language-bottom")
+        back(app)
+        XCTAssertTrue(waitUntilStill(welcome), "Back does not return to Welcome")
         welcome.tap()
         let connect = app.buttons["connect"]
         revealStep(connect, in: app)

@@ -42,6 +42,9 @@ It checks Chronology: playing tint during scrubbing, picked dots at focus size, 
 It checks Chronology favourites: the default favourite works, the accent and the top place in their year, on focus
 and contemporary lines, while scrubbing, after cancel and release, under the playing mark, in English and German and at
 AX5, the favourite dots of the overview, and a favourite set on a work page that shows after Back and from a frame.
+It checks the motion of Chronology between composers, frame by frame on a clock that the check moves: no mark is
+replaced, axis, lines, dots and rows agree in each frame, text keeps its size, a new target and a finger keep the speed,
+and Reduce Motion shows the new place at once.
 It checks the timeline: a vertical brush of less than 24 pt plays the movement as a tap does, and a longer drag scrubs.
 It measures -apple-system text in Liberation Sans (fonts.conf) on Linux, and fails when that font is missing.
 It cannot judge looks or Safari.
@@ -51,6 +54,7 @@ import contextlib
 import datetime
 import functools
 import http.server
+import itertools
 import json
 import os
 import re
@@ -250,7 +254,7 @@ def check_font(context, failures):
 def rest(page):
     """Waits until every motion of the page rests. An endless loop does not count."""
     page.evaluate("""() => new Promise((done) => {
-        const moves = () => document.getAnimations().some(
+        const moves = () => document.querySelector('.chart.moving') || document.getAnimations().some(
             (run) => run.playState === 'running' && run.effect.getComputedTiming().endTime !== Infinity);
         const look = () => moves() ? setTimeout(look, 30) : done();
         setTimeout(look, 100);
@@ -1761,17 +1765,32 @@ def check_media(context, base, failures):
 
 
 def chronology_scrub(page, name, failures, start=None):
-    """Drags sideways across the chart until the pick label names `name`, and holds the finger down."""
-    names = page.locator('.chart .line[data-key^="line:"]').evaluate_all(
-        "nodes => nodes.map(n => n.dataset.key.slice(5))"
+    """Drags sideways across the chart until the pick label names `name`, and holds the finger down.
+
+    In the overview the chart stands still and the finger goes to the place of the composer. With one composer the chart
+    follows the finger, so the finger moves by the way from the focus to the composer."""
+    lanes = page.locator('.chart .line[data-key^="line:"]').evaluate_all(
+        """nodes => nodes.map(n => {
+            const r = n.getBoundingClientRect();
+            return [n.dataset.key.slice(5), r.x + r.width / 2];
+        })"""
     )
+    places = dict(lanes)
     box = page.locator(".chart").bounding_box()
-    x = box["x"] + box["width"] * (names.index(name) + 0.5) / len(names)
-    y = start[1] if start else box["y"] + box["height"] / 2
-    origin = box["x"] + box["width"] * (0.75 if x < box["x"] + box["width"] / 2 else 0.25)
-    page.mouse.move(*(start or (origin, y)))
+    x, y = start or (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    if page.locator(".chart.overview").count():
+        to = box["x"] + box["width"] * (list(places).index(name) + 0.5) / len(places)
+        x = box["x"] + box["width"] * (0.75 if to < box["x"] + box["width"] / 2 else 0.25)
+    else:
+        way = places[page.locator(".chrono-head h1").text_content()] - places[name]
+        # The chart takes the finger up after its first step.
+        first = -12 if way < 0 else 12
+        to = x + first + way
+    page.mouse.move(x, y)
     page.mouse.down()
-    page.mouse.move(x, y, steps=8)
+    if not page.locator(".chart.overview").count():
+        page.mouse.move(x + first, y)
+    page.mouse.move(to, y, steps=8)
     page.wait_for_timeout(200)
     if page.locator(".pick-label.on").text_content() != name:
         failures.append(f"chronology: scrub did not pick {name}")
@@ -1791,7 +1810,8 @@ def check_chronology(context, base, failures):
     # Favourite dots keep their accent and layer; check_chronology_favourites checks them.
     def marks(name):
         return page.locator(".chart .line, .chart .dot").evaluate_all(
-            """(nodes, name) => nodes.filter(n => !n.matches('.favourite') && (n.dataset.key === 'line:' + name ||
+            """(nodes, name) => nodes.filter(n => !n.matches('.favourite, .unseen:not(.line.picked)') &&
+                (n.dataset.key === 'line:' + name ||
                 n.dataset.key === 'linea:' + name || n.dataset.key.startsWith('dot:' + name + '|'))).map(n => {
                     const s = getComputedStyle(n);
                     return {dot: n.matches('.dot'), marked: n.matches('.marked'), width: s.width,
@@ -1877,7 +1897,7 @@ def check_chronology(context, base, failures):
 # Whether the dot of a key shows in the favourite accent.
 OVERVIEW_DOT = """key => {
     const n = document.querySelector(`.chart .dot[data-key="${CSS.escape(key)}"]`);
-    if (!n || n.style.opacity === '0') return false;
+    if (!n) return false;
     const probe = document.createElement('div');
     probe.style.background = 'var(--color-favourite)';
     document.body.append(probe);
@@ -1931,8 +1951,8 @@ def check_chronology_favourites(context, base, failures):
 
     def open_chart(page, composer, settings, level="composer"):
         page.goto(f"{base}chronology.html?composer={quote(composer)}&level={level}&{settings}", wait_until="load")
-        page.wait_for_selector(".chart .line")
-        page.wait_for_timeout(600)
+        page.wait_for_selector(".chart .wrow" if level == "composer" else ".chart.overview")
+        rest(page)
 
     for theme, contrast, accent_name, _, side in MODES:
         for lang, size in (("en", "large"), ("de", "AX5")):
@@ -1961,7 +1981,7 @@ def check_chronology_favourites(context, base, failures):
             accent(page, f"{where} after cancel", mazurka)
             chronology_scrub(page, chopin, failures)
             page.mouse.up()
-            page.wait_for_timeout(600)
+            rest(page)
             accent(page, f"{where} after release", mazurka)
 
             # Beethoven plays: the favourite accent covers his tint, and only the playing work's mark covers the accent.
@@ -1984,7 +2004,7 @@ def check_chronology_favourites(context, base, failures):
             for work in (mazurka, ninth, vivaldi):
                 if not page.evaluate(OVERVIEW_DOT, "dot:" + work):
                     failures.append(f"{where}: the favourite dot of {work} is missing or not in the accent")
-            if page.locator(".chart .dot:not(.favourite)").count():
+            if page.locator(".chart .dot:not(.favourite, .unseen)").count():
                 failures.append(f"{where}: the overview draws only favourite dots")
             page.close()
 
@@ -1996,12 +2016,13 @@ def check_chronology_favourites(context, base, failures):
     page.click("button[aria-label='Favourite work']")
     page.click("button.back")
     page.wait_for_url("**/chronology.html**")
-    page.wait_for_timeout(600)
+    page.wait_for_selector(".chart .wrow")
+    rest(page)
     if not page.evaluate(OVERVIEW_DOT, "dot:" + creation):
         failures.append("chronology favourite shared: a work favourited on its work page has no accent dot after Back")
     # The timeline of the frame lies over the nav bar of a headless page.
     page.evaluate("() => document.querySelector('.nav .actions button').click()")
-    page.wait_for_timeout(600)
+    rest(page)
     if not page.evaluate(OVERVIEW_DOT, "dot:" + creation):
         failures.append("chronology favourite shared: a work favourited on its work page has no accent dot in All")
     page.evaluate(
@@ -2014,9 +2035,241 @@ def check_chronology_favourites(context, base, failures):
         creation,
     )
     page.frame_locator("#favourite-frame").locator("button[aria-label='Favourite work']").dispatch_event("click")
-    page.wait_for_timeout(600)
+    rest(page)
     if page.evaluate(OVERVIEW_DOT, "dot:" + creation):
         failures.append("chronology favourite shared: a favourite removed in a frame still shows its accent dot")
+    page.close()
+
+
+# Measures the chart in one frame. The first look remembers every mark, so that a later one finds a mark that is gone.
+# The axis gives the place of each year, and every other mark must stand where the axis puts it.
+CHART = """() => {
+    const box = n => n.getBoundingClientRect();
+    const all = s => [...document.querySelectorAll('.chart ' + s)];
+    const middle = n => box(n).y + box(n).height / 2;
+    const composers = [...K.M.composers.values()].filter(c => c.facts?.born);
+    const marks = all('.tick, .line, .dot, .wrow, .band, .band-label');
+    window.known ??= new Set(marks);
+    const ticks = all('.tick').map(n => [+n.textContent, middle(n)]);
+    const [a, b] = [ticks[0], ticks.at(-1)];
+    const Y = year => a[1] + (year - a[0]) * (b[1] - a[1]) / (b[0] - a[0]);
+    const off = ticks.map(([year, y]) => Math.abs(y - Y(year)));
+    const lanes = [];
+    const at = key => document.querySelector(`.chart [data-key="${CSS.escape(key)}"]`);
+    composers.sort((a, b) => a.facts.born - b.facts.born || a.name.localeCompare(b.name));
+    for (const c of composers) {
+        const line = at('line:' + c.name), active = at('linea:' + c.name), r = box(line), x = r.x + r.width / 2;
+        lanes.push(x);
+        off.push(Math.abs(r.y - Y(c.facts.born)), Math.abs(r.bottom - Y(c.facts.died || 2025)));
+        if (active) off.push(Math.abs(box(active).y - Y(c.facts.activeFrom)), Math.abs(box(active).bottom - r.bottom));
+        for (const w of c.works) {
+            if (!w.year) continue;
+            const dot = at('dot:' + w.id), d = box(dot);
+            off.push(Math.abs(middle(dot) - Y(w.year)), Math.abs(d.x + d.width / 2 - x));
+        }
+    }
+    const pitch = (lanes.at(-1) - lanes[0]) / (lanes.length - 1);
+    lanes.forEach((x, i) => off.push(Math.abs(x - lanes[0] - i * pitch)));
+    const rows = all('.wrow');
+    for (const row of rows) {
+        const { works, pushed } = row._spec;
+        const c = works[0].year && composers.find(c => c.name === works[0].composer);
+        // A row that no other row pushes stands at the height of its dot. A date outside the life stands at its edge.
+        const { year } = works[0];
+        if (c && works.length === 1 && !pushed && year >= c.facts.born && year <= (c.facts.died || 2025))
+            off.push(Math.abs(middle(row) - Y(year)));
+    }
+    const pane = box(document.querySelector('.chart .rows'));
+    return {
+        off: Math.max(...off), lane: lanes[0], pitch, top: Y(1800), decade: Y(1810) - Y(1800),
+        moving: !!document.querySelector('.chart.moving'),
+        lost: [...window.known].filter(n => !n.isConnected).length,
+        added: marks.filter(n => !window.known.has(n)).length,
+        text: [...new Set([...rows, ...all('.tick')].map(n => n.classList[0] + box(n).height.toFixed(2)))].sort(),
+        faint: rows.filter(n => getComputedStyle(n).opacity !== '1').length,
+        inside: rows.map(n => [n.dataset.key, box(n).x < pane.right - 0.5 && box(n).right > pane.x + 0.5]),
+        rows: Object.fromEntries(rows.map(n => [n.dataset.key, box(n).x])),
+        name: document.querySelector('.chrono-head h1').textContent,
+        label: document.querySelector('.pick-label.on')?.textContent,
+    };
+}"""
+AGAIN = "() => document.querySelector('.tabbar a.on').click()"
+FRAME = 16
+
+
+def check_chronology_motion(context, base, failures):
+    """The chart moves between composers as one picture. The check moves the clock, so every run has the same frames."""
+    page = context.new_page()
+    page.clock.install()
+
+    def open_chart(query):
+        page.goto(f"{base}chronology.html?playing=recording&{query}", wait_until="load")
+        for _ in range(100):
+            page.clock.run_for(100)
+            if page.locator(".chart .line.focus, .chart .line.playing").count():
+                break
+        # The clock stands still from here on; only run_for moves it.
+        page.clock.pause_at(page.evaluate("() => Date.now() / 1000") + 5)
+        page.clock.run_for(1000)
+        return page.evaluate(CHART)
+
+    def frames(count):
+        looks = []
+        for _ in range(count):
+            page.clock.run_for(FRAME)
+            looks.append(page.evaluate(CHART))
+        return looks
+
+    def one_picture(where, before, looks):
+        """No mark is replaced, and axis, lanes, dots and rows agree in each frame."""
+        for at, look in enumerate(looks):
+            if look["off"] > 0.6:
+                failures.append(f"{where}: the marks are {look['off']:.1f} pt apart in frame {at}")
+            # The rows that left go away when the chart rests.
+            if look["lost"] and look["moving"]:
+                failures.append(f"{where}: {look['lost']} marks are gone in frame {at}")
+            if look["added"] > looks[0]["added"]:
+                failures.append(f"{where}: a mark appears in frame {at}")
+            if look["text"] != before["text"]:
+                failures.append(f"{where}: text changes its size: {look['text']}")
+            if look["faint"]:
+                failures.append(f"{where}: rows fade in frame {at}")
+            if abs(look["pitch"] - before["pitch"]) > 0.01:
+                failures.append(f"{where}: the lanes zoom in frame {at}")
+
+    def runs_to(where, places):
+        """A place only comes closer to its rest and never passes it."""
+        end = places[-1]
+        gaps = [abs(place - end) for place in places]
+        sides = {(place > end) for place in places if abs(place - end) > 0.5}
+        if len(sides) > 1 or any(b > a + 0.1 for a, b in itertools.pairwise(gaps)):
+            failures.append(f"{where}: does not run straight to its rest: {[round(p) for p in places[::6]]}")
+
+    duration = 735
+    pairs = (
+        ("a near composer", "Pyotr Ilyich Tchaikovsky", "Antonín Dvořák"),
+        ("a far composer", "Giovanni Gabrieli", "Dmitri Shostakovich"),
+        ("few to many rows", "Felix Mendelssohn", "Frédéric Chopin"),
+        ("a longer life", "Franz Schubert", "Johannes Brahms"),
+    )
+    for name, start, end in pairs:
+        rested = open_chart(f"composer={quote(start)}&to={quote(end)}")
+        for way, focus in (("there", end), ("back", start)):
+            where = f"chronology motion, {name}, {way}"
+            page.evaluate("() => { window.known = null; }")
+            before = page.evaluate(CHART)
+            page.evaluate(AGAIN)
+            first = page.evaluate(CHART)
+            old = dict(before["inside"])
+            if any(inside and key not in old for key, inside in first["inside"]):
+                failures.append(f"{where}: a new row starts inside the window")
+            # Half time, then the frames after it, then the rest.
+            looks = [first, *frames(duration // 2 // FRAME)]
+            half = looks[-1]
+            looks += frames(duration // FRAME - len(looks))
+            one_picture(where, before, looks)
+            page.clock.run_for(200)
+            after = page.evaluate(CHART)
+            if after["name"] != focus or page.locator(".chart.moving").count():
+                failures.append(f"{where}: the chart does not rest on {focus}")
+            if after["off"] > 0.6:
+                failures.append(f"{where}: the marks are apart at rest")
+            low, high = sorted((before["lane"], after["lane"]))
+            if not low < half["lane"] < high:
+                failures.append(f"{where}: the chart does not move at half time")
+            for part in ("lane", "decade"):
+                runs_to(f"{where}, {part}", [look[part] for look in (*looks, after)])
+            if way == "back" and any(abs(after[part] - rested[part]) > 0.5 for part in ("lane", "top", "decade")):
+                failures.append(f"{where}: the chart does not return to its place")
+
+    # A new target during a motion: the next frame goes on in the old direction, no faster than before.
+    before = open_chart(f"composer={quote('Giovanni Gabrieli')}&to={quote('Dmitri Shostakovich')}")
+    page.evaluate(AGAIN)
+    looks = frames(6)
+    page.evaluate(AGAIN)
+    looks += frames(60)
+    one_picture("chronology motion, a new target", before, looks)
+    for part in ("lane", "top"):
+        steps = [b[part] - a[part] for a, b in itertools.pairwise(looks)]
+        if not 0 < steps[5] / steps[4] < 1.1:
+            failures.append(f"chronology motion, a new target: {part} loses its speed: {steps[4]:.1f}, {steps[5]:.1f}")
+    if looks[-1]["name"] != "Giovanni Gabrieli" or abs(looks[-1]["lane"] - before["lane"]) > 0.5:
+        failures.append("chronology motion, a new target: the chart does not rest on it")
+
+    def drag(distance, steps, pause=0):
+        """Moves the finger once in each frame of the stopped clock, which also stamps the events."""
+        cdp = context.new_cdp_session(page)
+        box = page.locator(".chart").bounding_box()
+        x, y = box["x"] + box["width"] * 0.6, box["y"] + box["height"] / 2
+        page.evaluate("""() => {
+            window.moves = 0;
+            addEventListener('pointermove', () => window.moves++, { capture: true });
+        }""")
+
+        def touch(kind, *places):
+            points = [{"x": x + place, "y": y} for place in places]
+            cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+
+        # The first step only tells the chart that this is a drag. The chart follows from there.
+        grip = 12 if distance > 0 else -12
+        touch("touchStart", 0)
+        for step in range(steps + 1):
+            page.clock.run_for(FRAME)
+            touch("touchMove", grip + distance * step / steps)
+            # The browser hands a move to the page with its own next frame.
+            for _ in range(100):
+                if page.evaluate("() => window.moves") > step:
+                    break
+                page.wait_for_timeout(10)
+        held = page.evaluate(CHART)
+        page.clock.run_for(FRAME * pause)
+        return held, lambda: touch("touchEnd")
+
+    # A drag: lanes and rows follow the finger, and the chart rests on the composer of the label.
+    chopin = f"composer={quote('Frédéric Chopin')}"
+    before = open_chart(chopin)
+    held, lift = drag(-34, 10, pause=10)
+    where = "chronology drag"
+    moved = {held["lane"] - before["lane"]} | {held["rows"][key] - x for key, x in before["rows"].items()}
+    if any(abs(way + 34) > 0.6 for way in moved):
+        failures.append(f"{where}: the chart does not follow the finger: {sorted(round(m, 1) for m in moved)}")
+    looks = [held, *frames(20)]
+    one_picture(f"{where}, held", before, looks)
+    if looks[-1]["name"] != "Frédéric Chopin":
+        failures.append(f"{where}: the focus changes before the finger lifts")
+    lift()
+    one_picture(f"{where}, lifted", before, frames(50))
+    after = page.evaluate(CHART)
+    if held["label"] in (None, "Frédéric Chopin") or after["name"] != held["label"]:
+        failures.append(f"{where}: the label says {held['label']}, the chart rests on {after['name']}")
+
+    # A throw goes on at the speed of the finger, past the composer of the label, and never passes its rest.
+    open_chart(chopin)
+    held, lift = drag(-40, 4)
+    lift()
+    looks = [held, *frames(50)]
+    where = "chronology throw"
+    runs_to(where, [look["lane"] for look in looks])
+    first = max(a["lane"] - b["lane"] for a, b in itertools.pairwise(looks[:4]))
+    if not 6 < first < 10.5:
+        failures.append(f"{where}: the finger moved 10 pt in a frame, the chart {first:.1f} pt")
+    if looks[-1]["name"] == held["label"]:
+        failures.append(f"{where}: the chart does not go on")
+
+    # Reduce Motion: the new place shows at once and fades in, and the chart stands still under the finger.
+    page.emulate_media(reduced_motion="reduce")
+    before = open_chart(f"composer={quote('Felix Mendelssohn')}&to={quote('Frédéric Chopin')}")
+    held, lift = drag(-60, 6, pause=10)
+    if held["lane"] != before["lane"] or not held["label"]:
+        failures.append("chronology Reduce Motion: the chart must stand still under the finger")
+    lift()
+    page.evaluate("() => { window.known = null; }")
+    page.evaluate(AGAIN)
+    at_once = page.evaluate(CHART)
+    fades = page.evaluate("() => document.querySelector('.chart').getAnimations().length")
+    looks = frames(5)
+    if not fades or any(look["lane"] != at_once["lane"] or look["top"] != at_once["top"] for look in looks):
+        failures.append("chronology Reduce Motion: the new place must show at once with a fade")
     page.close()
 
 
@@ -2154,6 +2407,12 @@ def main(argv):
             check_chronology(context, base, failures)
             print("chronology favourites", flush=True)
             check_chronology_favourites(context, base, failures)
+            print("chronology motion", flush=True)
+            # A page clock holds for its whole context, so this check gets its own.
+            stopped = browser.new_context(**PHONE)
+            fixture_images(stopped)
+            check_chronology_motion(stopped, base, failures)
+            stopped.close()
         if names & {"index.html", "work.html", "list.html"}:
             print("specimen menu", flush=True)
             check_menu(context, base, failures)

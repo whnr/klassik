@@ -965,6 +965,22 @@ const K = (() => {
     easing: motionToken(`transition-${type}-easing`),
   });
 
+  // How quickly the spring closes a gap, per second.
+  const pace = () => (2 * Math.PI * 1000) / parseFloat(motionToken("duration-spring"));
+  /** The spring from one number to another, from a speed per second: the place and the speed after some ms. */
+  function spring(from, to, speed = 0) {
+    const w = pace();
+    const gap = from - to;
+    // A higher speed towards the rest point would carry the view past it. The baseline has no overshoot.
+    const push = Math.sign(gap) * Math.max(Math.sign(gap) * speed, -w * Math.abs(gap)) + w * gap;
+    return {
+      at: (ms) => to + (gap + (push * ms) / 1000) * Math.exp((-w * ms) / 1000),
+      speedAt: (ms) => (push - w * (gap + (push * ms) / 1000)) * Math.exp((-w * ms) / 1000),
+    };
+  }
+  /** The way that the spring needs to take up a speed in full. */
+  const carry = (speed) => speed / pace();
+
   // The distance in points of a view below its place, also while it moves.
   const below = (node) => new DOMMatrix(getComputedStyle(node).transform).f;
   function put(node, y) {
@@ -983,12 +999,9 @@ const K = (() => {
       run.onfinish = done;
     };
     if (reducesMotion()) return animate(motion("rise"));
-    const pace = (2 * Math.PI * 1000) / parseFloat(motionToken("duration-spring"));
-    // A higher speed towards the rest point would carry the view past it. The baseline has no overshoot.
-    const start = Math.sign(gap) * Math.max(Math.sign(gap) * speed, -pace * Math.abs(gap));
-    const left = (t) => (gap + (start + pace * gap) * t) * Math.exp(-pace * t);
+    const { at } = spring(from, to, speed);
     const way = [];
-    for (let t = 0; !t || Math.abs(left(t)) > 0.5; t += 1 / 60) way.push(1 - left(t) / gap);
+    for (let t = 0; !t || Math.abs(at(t) - to) > 0.5; t += 1000 / 60) way.push((from - at(t)) / gap);
     animate({ duration: (way.length * 1000) / 60, easing: `linear(${way.map((p) => p.toFixed(4)).join(", ")}, 1)` });
   }
   /** Slides a full-screen view up from the bottom edge. Reduce Motion fades it in at its place. */
@@ -1005,6 +1018,22 @@ const K = (() => {
 
   // Only the last moment before the lift counts, so a swipe that speeds up hands over its final speed, not its mean.
   const LIFT_WINDOW = 50;
+  /** The places of a finger on one axis, and its speed in points per second when it lifts. */
+  function fingerTrail() {
+    const trail = [];
+    return {
+      add(place, at) {
+        trail.push({ place, at });
+        while (trail.length > 2 && at - trail[1].at >= LIFT_WINDOW) trail.shift();
+      },
+      // A finger that rested before it lifted has no speed.
+      speed(at) {
+        const first = trail[0];
+        const last = trail.at(-1);
+        return at - last.at > LIFT_WINDOW ? 0 : ((last.place - first.place) / Math.max(1, last.at - first.at)) * 1000;
+      },
+    };
+  }
   /** The view follows a finger on the grip down, and a finger can catch it while it moves. A pull of 120 points or a
       fling past `fling` points runs `leave` with the speed of the finger; less returns the view at that speed. */
   function pullDown(grip, node, { fling, leave, tap = () => {}, starts = () => true }) {
@@ -1015,24 +1044,20 @@ const K = (() => {
       grip.setPointerCapture(e.pointerId);
       const from = below(node);
       put(node, from);
-      pull = { y: e.clientY - from, from, dy: from, trail: [{ y: e.clientY, at: e.timeStamp }] };
+      pull = { y: e.clientY - from, from, dy: from, trail: fingerTrail() };
+      pull.trail.add(e.clientY, e.timeStamp);
     });
     grip.addEventListener("pointermove", (e) => {
       if (!pull) return;
       pull.dy = Math.max(0, e.clientY - pull.y);
       put(node, pull.dy);
-      pull.trail.push({ y: e.clientY, at: e.timeStamp });
-      while (pull.trail.length > 2 && e.timeStamp - pull.trail[1].at >= LIFT_WINDOW) pull.trail.shift();
+      pull.trail.add(e.clientY, e.timeStamp);
     });
     const end = (e) => {
       if (!pull) return;
       const { from, dy, trail } = pull;
       pull = null;
-      const first = trail[0];
-      const last = trail.at(-1);
-      // A finger that rested before it lifted has no speed.
-      const rested = e.type === "pointercancel" || e.timeStamp - last.at > LIFT_WINDOW;
-      const speed = rested ? 0 : ((last.y - first.y) / Math.max(1, last.at - first.at)) * 1000;
+      const speed = e.type === "pointercancel" ? 0 : trail.speed(e.timeStamp);
       if (e.type === "pointerup") {
         if (!from && dy < 6) {
           put(node, 0);
@@ -1083,7 +1108,7 @@ const K = (() => {
     }
     const from = scroll.scrollTop;
     const { duration } = motion("glide");
-    const pace = (2 * Math.PI) / parseFloat(motionToken("duration-spring"));
+    const { at } = spring(from, top);
     const stopper = new AbortController();
     for (const type of ["pointerdown", "wheel"])
       scroll.addEventListener(type, () => stopper.abort(), { passive: true, signal: stopper.signal });
@@ -1092,7 +1117,7 @@ const K = (() => {
       if (stopper.signal.aborted) return;
       start ??= now;
       const t = now - start;
-      scroll.scrollTop = t < duration ? top + (from - top) * (1 + pace * t) * Math.exp(-pace * t) : top;
+      scroll.scrollTop = t < duration ? at(t) : top;
       if (t < duration) requestAnimationFrame(step);
       else stopper.abort();
     };
@@ -1350,6 +1375,7 @@ const K = (() => {
         onclick: (event) => {
           event.preventDefault();
           const leavingPlayer = chrome.overlay?.isOpen();
+          if (tab === id && !leavingPlayer && chrome.tabAgain) return chrome.tabAgain();
           const go = () => {
             if (leavingPlayer && tab === id) return;
             const current = new URL(location.href);
@@ -1397,6 +1423,8 @@ const K = (() => {
     player = false,
     actions = [],
     tabs = true,
+    // What a tap on the tab of this page does. Without it, the tap loads the root page of the tab.
+    tabAgain = null,
     grouped = false,
   }) {
     // Settings and its pages keep inset grouped lists; content pages use plain lists.
@@ -1445,6 +1473,7 @@ const K = (() => {
     chrome.player = player;
     chrome.app = app;
     chrome.title = title;
+    chrome.tabAgain = tabAgain;
     if (embedded) {
       // The tab under the overlay draws the timeline, the tab bar and the pill; the page keeps clear of them.
       chrome.player = true;
@@ -1943,6 +1972,10 @@ const K = (() => {
 
   return {
     motion,
+    reducesMotion,
+    spring,
+    carry,
+    fingerTrail,
     rise,
     sink,
     pullDown,

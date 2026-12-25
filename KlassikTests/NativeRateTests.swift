@@ -176,6 +176,50 @@ struct NativeRateTests {
         expectExact(played.tap, channel: 0, signal + signal, rate: 96_000)
     }
 
+    /// The end of a stream can arrive so late that the next track, a complete file, has to sound at once. The render
+    /// here follows the scheduling in the same turn of the main actor, so nothing gives the node time to read the file.
+    @MainActor @Test func aFileThatFollowsADrainedStreamKeepsItsFirstFrames() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let rate = 44_100.0
+        let (first, second) = (4_410, 22_050)
+        let data = try Data(contentsOf: try wav("late.wav", rate: rate, channels: 2, count: first))
+        let file = try wav("next.wav", rate: rate, channels: 2, count: second)
+        let transfer = TrackTransfer(
+            songID: "0", partial: root.appending(path: "0.partial"), target: root.appending(path: "0.wav"), url: nil)
+        transfer.begin(length: Int64(data.count), validator: nil)
+        transfer.append(data)
+        transfer.finish(nil)
+        let tap = Tap()
+        let events = Events()
+        let engine = GaplessEngine(
+            rendered: { tap.record($0) }, manualRendering: true, gainNode: false, fadeSeconds: 0,
+            watchesStarvation: false, renderOnDemand: true)
+        defer { engine.discard() }
+        engine.onEvent = { [weak engine] event in
+            switch event {
+            case .scheduled(0): engine?.render(frames: first)
+            case .scheduled(1):
+                // The tap delivers whole blocks, so silence after the audio pushes its last block out.
+                engine?.render(frames: second + Int(rate))
+                events.log.append("rendered")
+            case .failed(let text), .problem(let text): events.log.append("failed \(text)")
+            default: break
+            }
+        }
+        let tracks = ["0", "1"].map { PlaybackTrack(id: $0, duration: 1, suffix: "wav") }
+        engine.load(tracks, from: 0, offset: 0) { $0.id == "0" ? .stream(transfer) : .file(file) }
+        let expected = Self.signal(first) + Self.signal(second)
+        for _ in 0..<500 where events.log.isEmpty || tap.channel(0).count < expected.count {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(events.log == ["rendered"])
+        let output = Array(rendered(tap, channel: 0).prefix(expected.count))
+        let wrong = zip(output, expected).enumerated().filter { $0.element.0 != $0.element.1 }.map(\.offset)
+        let state = "\(wrong.count) wrong frames, \(wrong.first ?? -1)...\(wrong.last ?? -1), join at \(first)"
+        #expect(output.count == expected.count)
+        #expect(wrong.isEmpty, Comment(rawValue: state))
+    }
+
     /// The engine stops scheduling at the boundary, plays the track before it out, and asks the host to reload. The
     /// reload then plays the next track at its own rate.
     @MainActor @Test func aRateChangeEndsTheLoadAndTheReloadKeepsTheNewRate() async throws {

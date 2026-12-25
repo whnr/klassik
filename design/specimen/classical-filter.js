@@ -285,7 +285,7 @@ window.ClassicalFilter = (() => {
     document.querySelector(".toast")?.remove();
     const t = K.toast(text);
     document.body.append(t);
-    setTimeout(() => t.remove(), 1600);
+    setTimeout(() => K.leaveInPlace(t), 1600);
   };
 
   return { mount, DEFAULT, STATES };

@@ -90,12 +90,12 @@ final class Library {
     }
 
     /// The terms that the Classical Filter page lists, with their albums. The count runs off the main actor, so neither
-    /// typing nor a tap waits for it.
+    /// typing nor a tap waits for it. Nil when no synced library is here.
     func filterChoices(
         in scope: ClassicalFilter.Scope, narrowing: String, joining: Int?
-    ) async -> [ClassicalFilter.Choice] {
+    ) async -> [ClassicalFilter.Choice]? {
         let filter = filter
-        guard let tags = await albumTags?.value else { return [] }
+        guard let tags = await albumTags?.value else { return nil }
         return await Task.detached(priority: .userInitiated) {
             tags.choices(in: scope, narrowing: narrowing, of: filter, joining: joining)
         }.value

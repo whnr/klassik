@@ -102,7 +102,7 @@ struct ClassicalFilterSpeedTests {
         let launched = clock.now
         await library.filterBuild?.value
         let tags = clock.now - launched
-        #expect(await library.filterChoices(in: .genres, narrowing: "", joining: nil).count == 200)
+        #expect(await library.filterChoices(in: .genres, narrowing: "", joining: nil)?.count == 200)
 
         let watch = StallWatch()
         let watching = Task { await watch.run() }
@@ -114,7 +114,7 @@ struct ClassicalFilterSpeedTests {
         for text in ["", "s", "st", "sty", "styl", "style", "style 1", "style 12"] {
             for joining in [nil, 0] {
                 let start = clock.now
-                let choices = await library.filterChoices(in: .genres, narrowing: text, joining: joining)
+                let choices = try #require(await library.filterChoices(in: .genres, narrowing: text, joining: joining))
                 slowest = max(slowest, clock.now - start)
                 #expect(!choices.isEmpty)
             }

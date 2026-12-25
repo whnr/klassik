@@ -8,7 +8,7 @@ struct ClassicalFilterView: View {
     @State private var joining: Int?
     @State private var scope = ClassicalFilter.Scope.genres
     @State private var narrowing = ""
-    /// Nil until the first count is done.
+    /// Nil until the first count of a synced library is done.
     @State private var choices: [ClassicalFilter.Choice]?
 
     /// What the list of terms answers. A new library asks it again.
@@ -31,42 +31,45 @@ struct ClassicalFilterView: View {
         @Bindable var library = model.library
         let used = Set(library.filter.conditions.flatMap(\.terms))
         PageForm {
+            // One section holds the head, the terms and the foot. The list rounds the first and the last row of a
+            // section, and so it would cut the corners of a find field that ends one.
             Section {
-                FilterTotals(library: library)
-                    .listRowInsets(.vertical, 0)
-                if !library.filter.conditions.isEmpty {
-                    ConditionChips(
-                        conditions: $library.filter.conditions, joining: $joining, added: library.filterSteps.added
+                Group {
+                    FilterTotals(library: library)
+                        .listRowInsets(.vertical, 0)
+                    if !library.filter.conditions.isEmpty {
+                        ConditionChips(
+                            conditions: $library.filter.conditions, joining: $joining, added: library.filterSteps.added
+                        )
+                        .listRowInsets(
+                            EdgeInsets(
+                                top: Layout.classicalFilterPartTop + Layout.conditionsTop, leading: 0,
+                                bottom: Layout.conditionsBottom, trailing: 0))
+                    }
+                    if let loss = library.filterSteps.loss {
+                        FilterLoss(loss: loss) {
+                            library.filter.conditions.remove(.hasWork, joining: &joining)
+                        }
+                        .listRowInsets(
+                            EdgeInsets(top: 0, leading: 0, bottom: Layout.classicalFilterLossBottom, trailing: 0))
+                    }
+                    TermPickerHead(
+                        scopes: ClassicalFilter.Scope.allCases, title: \.title, prompt: scope.findPrompt, scope: $scope,
+                        narrowing: $narrowing, style: Self.scopeStyle
                     )
                     .listRowInsets(
                         EdgeInsets(
-                            top: Layout.classicalFilterPartTop, leading: 0, bottom: Layout.conditionsBottom,
-                            trailing: 0))
+                            top: Layout.classicalFilterPartTop, leading: 0, bottom: Layout.narrowBottom, trailing: 0))
                 }
-                if let loss = library.filterSteps.loss {
-                    FilterLoss(loss: loss) {
-                        library.filter.conditions.remove(.hasWork, joining: &joining)
-                    }
-                    .listRowInsets(
-                        EdgeInsets(top: 0, leading: 0, bottom: Layout.classicalFilterLossBottom, trailing: 0))
-                }
-                TermPickerHead(
-                    scopes: ClassicalFilter.Scope.allCases, title: \.title, prompt: scope.findPrompt, scope: $scope,
-                    narrowing: $narrowing, style: Self.scopeStyle
-                )
-                .listRowInsets(
-                    EdgeInsets(top: Layout.classicalFilterPartTop, leading: 0, bottom: 0, trailing: 0))
-            }
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .listSectionSpacing(Layout.narrowBottom)
+                .listRowSeparator(.hidden)
 
-            Section {
+                // Without a synced library the page cannot say what is left. The line at the top names the state.
                 if choices?.isEmpty == true {
                     Text("No term of this kind is left.")
                         .typeStyle(.subheadline)
                         .foregroundStyle(Palette.textSecondary)
                         .accessibilityIdentifier("filter-none")
+                        .termEdges(first: true, last: true)
                 }
                 ForEach(choices ?? []) { choice in
                     TermRow(name: choice.term.label, count: choice.count, isUsed: used.contains(choice.term)) {
@@ -74,13 +77,20 @@ struct ClassicalFilterView: View {
                         narrowing = ""
                         library.filter.conditions.toggle(choice.term, joining: &joining)
                     }
-                    .listRowInsets(.vertical, 0)
+                    .termEdges(first: choice == choices?.first, last: choice == choices?.last)
                 }
-            } footer: {
+
                 Text(
                     "Terms in one condition join with or; conditions join with and. An album counts when more than half of its tracks match; then all of its tracks count. Klassik keeps the filter on this iPhone, for this server and user."
                 )
+                .typeStyle(.footnote)
+                .foregroundStyle(Palette.textSecondary)
+                .keepsEveryLine()
+                .listRowInsets(.top, Layout.footTop)
+                .listRowInsets(.bottom, 0)
+                .listRowSeparator(.hidden)
             }
+            .listRowBackground(Color.clear)
 
             Section {
                 Button("Restore Default Filter") {
@@ -91,6 +101,8 @@ struct ClassicalFilterView: View {
                 .accessibilityIdentifier("restore-default-filter")
             }
         }
+        // The system minimum of a grouped row is taller than a term of the specimen.
+        .environment(\.defaultMinListRowHeight, Measure.hitTarget)
         .pageTitle(L("Classical Filter"))
         .task(
             id: Question(
@@ -102,6 +114,15 @@ struct ClassicalFilterView: View {
             guard !Task.isCancelled else { return }
             choices = found
         }
+    }
+}
+
+extension View {
+    /// The edges of a term on the page ground. The hairline starts at the name and ends at the edge of the list.
+    fileprivate func termEdges(first: Bool, last: Bool) -> some View {
+        listRowInsets(EdgeInsets(top: 0, leading: Layout.termInset, bottom: 0, trailing: Layout.termInset))
+            .alignmentGuide(.listRowSeparatorTrailing) { $0.width + Layout.termInset }
+            .itemSeparator(first: first, last: last)
     }
 }
 
@@ -162,8 +183,7 @@ private struct FilterLoss: View {
         )
         Text(
             AttributedString(text + " ")
-                + LinkStyle(contrast: contrast).link(
-                    AttributedString(L("Remove \(ClassicalFilter.Term.hasWork.label)")), to: Self.removal)
+                + LinkStyle(contrast: contrast).link(AttributedString(L("Remove has a work")), to: Self.removal)
                 + AttributedString(".")
         )
         .typeStyle(Layout.classicalFilterLoss)

@@ -32,7 +32,7 @@ struct ClassicalFilterCountsTests {
         defer { device.clear() }
         let library = try await device.launch(songs)
         library.filter = ClassicalFilter(conditions)
-        return await library.filterChoices(in: scope, narrowing: typed, joining: joining)
+        return try #require(await library.filterChoices(in: scope, narrowing: typed, joining: joining))
             .map { "\($0.term.label) \($0.count)" }
     }
 
@@ -98,7 +98,8 @@ struct ClassicalFilterCountsTests {
             let filter = ClassicalFilter(conditions)
             library.filter = filter
             for scope in ClassicalFilter.Scope.allCases {
-                for choice in await library.filterChoices(in: scope, narrowing: "", joining: joining) {
+                let choices = try #require(await library.filterChoices(in: scope, narrowing: "", joining: joining))
+                for choice in choices {
                     var tapped = conditions
                     if conditions.joined().contains(choice.term) {
                         // A term in use shows the albums that pass now.
@@ -182,6 +183,7 @@ struct ClassicalFilterCountsTests {
         #expect(library.filterSteps.loss != nil)
         library.clear()
         #expect(library.filterSteps == ClassicalFilter.Steps())
-        #expect(await library.filterChoices(in: .genres, narrowing: "", joining: nil).isEmpty)
+        // Nil and not an empty list: the page must not say that no term is left.
+        #expect(await library.filterChoices(in: .genres, narrowing: "", joining: nil) == nil)
     }
 }

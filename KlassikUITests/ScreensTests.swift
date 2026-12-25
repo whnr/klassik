@@ -5490,7 +5490,7 @@ final class SettingsScreens: ScreensTestCase {
         let standard = shown()
         XCTAssertTrue(standard.hasPrefix("6 composers, "), standard)
         XCTAssertTrue(standard.hasSuffix(" works, 8 albums"), standard)
-        XCTAssertEqual(app.staticTexts["filter-server-albums"].label, "of 12 albums on the server")
+        XCTAssertEqual(app.staticTexts["filter-server-albums"].label, "of 10 albums on the server")
         let chips = app.buttons.matching(identifier: "filter-chip")
         XCTAssertEqual(chips.count, 2)
         let restore = app.buttons["restore-default-filter"]
@@ -5516,19 +5516,23 @@ final class SettingsScreens: ScreensTestCase {
         }
         XCTAssertTrue(term("Jazz").waitUntilExists(timeout: 5), "The picker lists no Jazz")
         let electronic = reveal(term("Electronic"), in: app)
-        XCTAssertEqual(electronic.label, "Electronic, 3")
+        XCTAssertEqual(electronic.label, "Electronic, 1")
         electronic.tap()
         XCTAssertTrue(eventually(timeout: 5) { chips.count == 1 }, "A tap on a genre added no chip")
         scrollToTop()
         app.buttons["filter-or"].firstMatch.tap()
-        // The open condition widens to the two concerto albums, and the new chip shows them.
-        let concerto = reveal(term("Classical > Concerto"), in: app)
-        XCTAssertTrue(eventually(timeout: 5) { concerto.label == "Classical > Concerto, 5" }, concerto.label)
-        concerto.tap()
-        scrollToTop()
+        // The open condition widens to one more album for each genre, and each new chip shows it. Only the piano album
+        // has WORK tags, so "has a work" keeps one of the three.
+        for (genre, count) in [("Jazz", 2), ("Classical > Piano", 3)] {
+            let row = reveal(term(genre), in: app)
+            XCTAssertTrue(eventually(timeout: 5) { row.label == "\(genre), \(count)" }, row.label)
+            row.tap()
+            XCTAssertTrue(eventually(timeout: 5) { chips.count == count }, "\(genre) joined no condition")
+            scrollToTop()
+        }
         let added = app.descendants(matching: .any)["filter-added"].firstMatch
         XCTAssertTrue(added.waitUntilExists(timeout: 5), "The or term shows no count")
-        XCTAssertEqual(added.label, "adds 2 albums")
+        XCTAssertEqual(added.label, "adds 1 album")
         let scopes = app.descendants(matching: .any)["filter-scopes"].firstMatch
         app.buttons["filter-or"].firstMatch.tap()
         scopes.buttons["Tags"].tap()
@@ -5536,15 +5540,15 @@ final class SettingsScreens: ScreensTestCase {
         scrollToTop()
         let loss = app.descendants(matching: .any)["filter-loss"].firstMatch
         XCTAssertTrue(loss.waitUntilExists(timeout: 5), "The page names no loss at has a work")
-        XCTAssertTrue(loss.label.hasPrefix("Has a work keeps 2 of 5 albums."), loss.label)
+        XCTAssertTrue(loss.label.hasPrefix("Has a work keeps 1 of 3 albums."), loss.label)
         snap(app, "09f-classical-filter-loss")
         app.links["Remove has a work"].firstMatch.tap()
         XCTAssertTrue(loss.waitUntilGone(timeout: 5), "The loss stays without its term")
-        XCTAssertEqual(chips.count, 2)
-        chips.firstMatch.tap()
-        XCTAssertTrue(eventually(timeout: 5) { chips.count == 1 })
-        chips.firstMatch.tap()
-        XCTAssertTrue(eventually(timeout: 5) { chips.count == 0 })
+        XCTAssertEqual(chips.count, 3)
+        for left in [2, 1, 0] {
+            chips.firstMatch.tap()
+            XCTAssertTrue(eventually(timeout: 5) { chips.count == left }, "A tap on a chip left its term")
+        }
         scopes.buttons["Genres"].tap()
 
         let field = app.textFields["filter-narrow"]

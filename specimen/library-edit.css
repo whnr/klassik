@@ -5,9 +5,9 @@
   color: var(--color-tint);
   justify-content: flex-start;
 }
-/* A level slides in from the right. */
+/* A level slides in from the right, as a page push does. */
 .hsheet.le-sheet .hs-scroll > * {
-  animation: le-in var(--motion-transition-open-duration) ease-out;
+  animation: le-in var(--motion-transition-glide-duration) var(--motion-transition-glide-easing);
 }
 @keyframes le-in {
   from {

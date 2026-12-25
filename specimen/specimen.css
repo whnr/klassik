@@ -255,11 +255,10 @@ input {
   background: var(--color-text-tertiary);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.4s;
+  transition: opacity var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
 }
 .scroll-indicator.on {
   opacity: 1;
-  transition: opacity 0.1s;
 }
 :root.has-timeline:not([data-side="left"]) {
   --indicator-inset: calc(var(--size-timeline) + 3px);
@@ -670,7 +669,7 @@ input::placeholder {
   background: rgb(0 0 0 / 0.25);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+  transition: opacity var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
 }
 .scrim.on {
   opacity: 1;
@@ -688,11 +687,21 @@ input::placeholder {
   border-radius: 30px;
   background: var(--color-background-grouped);
   transform: translateY(110%);
-  transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+  transition: transform var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
   box-shadow: 0 -2px 24px rgb(0 0 0 / 0.2);
 }
 .sheet.on {
   transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet {
+    transform: none;
+    opacity: 0;
+    transition: opacity var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
+  }
+  .sheet.on {
+    opacity: 1;
+  }
 }
 .sheet .grabber {
   width: 36px;
@@ -727,11 +736,6 @@ input::placeholder {
   place-items: center;
   touch-action: none;
   background: var(--color-background-page);
-  transform: translateY(100%);
-  transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
-}
-.picture-full.on {
-  transform: none;
 }
 .picture-full:focus {
   outline: none;
@@ -744,7 +748,6 @@ input::placeholder {
   width: 100%;
   max-height: 100vh;
   padding: var(--space-l) 0;
-  transition: transform var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
 }
 .picture-full-image {
   display: block;
@@ -773,10 +776,6 @@ input::placeholder {
 .picture-full-close svg {
   width: 20px;
   height: 20px;
-}
-/* The finger moves the picture without delay. */
-.picture-full.dragging .picture-full-body {
-  transition: none;
 }
 .sheet .section {
   margin-right: var(--space-l);
@@ -1017,7 +1016,7 @@ h1[class] {
   height: 27px;
   border-radius: var(--radius-full);
   background: #fff;
-  transition: transform var(--motion-duration-quick);
+  transition: transform var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
 }
 .switch:checked {
   background: var(--color-tint);
@@ -1185,6 +1184,12 @@ h1[class] {
   display: flex;
   justify-content: center;
   pointer-events: none;
+  animation: toast-in var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+  }
 }
 .toast .box {
   pointer-events: auto;

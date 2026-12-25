@@ -93,23 +93,33 @@
   --size-coverPage: 240px;
   --size-miniPlayer: 64px;
   --motion-duration-quick: 150ms;
-  --motion-duration-standard: 250ms;
-  --motion-duration-slow: 400ms;
-  --motion-easing-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
-  --motion-easing-out: cubic-bezier(0, 0, 0.58, 1);
-  --motion-easing-inOut: cubic-bezier(0.42, 0, 0.58, 1);
-  --motion-transition-inPlace-duration: 150ms;
+  --motion-duration-spring: 500ms;
+  --motion-easing-spring: linear(0, 0.0229, 0.0789, 0.1534, 0.2363, 0.3211, 0.4033, 0.4805, 0.5513, 0.615, 0.6714, 0.721, 0.7641, 0.8013, 0.8332, 0.8604, 0.8834, 0.9029, 0.9193, 0.9331, 0.9446, 0.9542, 0.9622, 0.9689, 0.9744, 0.979, 0.9827, 0.9858, 0.9884, 0.9905, 0.9922, 0.9937, 0.9948, 0.9958, 0.9966, 0.9972, 0.9977, 0.9981, 0.9985, 0.9988, 1);
+  --motion-transition-inPlace-duration: 735ms;
   --motion-transition-inPlace-delay: 0ms;
-  --motion-transition-inPlace-easing: cubic-bezier(0, 0, 0.58, 1);
-  --motion-transition-open-duration: 250ms;
+  --motion-transition-inPlace-easing: var(--motion-easing-spring);
+  --motion-transition-open-duration: 735ms;
   --motion-transition-open-delay: 0ms;
-  --motion-transition-open-easing: cubic-bezier(0.42, 0, 0.58, 1);
-  --motion-transition-rise-duration: 400ms;
+  --motion-transition-open-easing: var(--motion-easing-spring);
+  --motion-transition-rise-duration: 735ms;
   --motion-transition-rise-delay: 0ms;
-  --motion-transition-rise-easing: cubic-bezier(0.42, 0, 0.58, 1);
-  --motion-transition-glide-duration: 400ms;
+  --motion-transition-rise-easing: var(--motion-easing-spring);
+  --motion-transition-glide-duration: 735ms;
   --motion-transition-glide-delay: 0ms;
-  --motion-transition-glide-easing: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --motion-transition-glide-easing: var(--motion-easing-spring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-transition-inPlace-duration: var(--motion-duration-quick);
+    --motion-transition-inPlace-easing: linear;
+    --motion-transition-open-duration: var(--motion-duration-quick);
+    --motion-transition-open-easing: linear;
+    --motion-transition-rise-duration: var(--motion-duration-quick);
+    --motion-transition-rise-easing: linear;
+    --motion-transition-glide-duration: var(--motion-duration-quick);
+    --motion-transition-glide-easing: linear;
+  }
 }
 
 :root,

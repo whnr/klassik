@@ -134,8 +134,8 @@ extension Backup {
         return movementIndex(movement, in: matched).map { (matched, $0) }
     }
 
-    /// Keeps the notes of a recording in the unplaced list, except those that the device already holds. A note that
-    /// waits already takes the content of the file, as a note on the device does, and never waits twice.
+    /// Keeps the notes of a recording in the unplaced list, except those that the device already holds: these take
+    /// the content of the file in place. So does a note that waits already, and it never waits twice.
     private static func wait(
         _ recording: Recording, match: Match, in data: inout DeviceStore.Data, report: inout Report
     ) {
@@ -143,8 +143,16 @@ extension Backup {
         for (movement, source) in recording.movements.enumerated() {
             var kept: [Note] = []
             for var note in source.notes ?? [] {
-                if let id = note.id, holds(id, in: data) {
-                    report.skipped += 1
+                if let id = note.id, let held = location(of: id, in: data),
+                    let old = data.notes[held.key]?[held.position]
+                {
+                    var updated = old
+                    (updated.at, updated.end, updated.text) = (note.at, note.end, note.text)
+                    // A position counts only on the recording of the note, and only when the server cannot say
+                    // which movements it has.
+                    if case .missing = match, held.key == recording.key { updated.movement = movement }
+                    data.notes[held.key]?[held.position] = updated
+                    if sameContent(old, updated) { report.skipped += 1 } else { report.updated += 1 }
                     continue
                 }
                 if let held = waitingPlace(of: note, movement: movement, key: recording.key, in: data) {
@@ -211,10 +219,6 @@ extension Backup {
             }
         }
         data.unplaced.removeAll { $0.noteCount == 0 }
-    }
-
-    private static func holds(_ id: UUID, in data: DeviceStore.Data) -> Bool {
-        location(of: id, in: data) != nil
     }
 
     /// The recording key and the list position of the note with this ID on the device.

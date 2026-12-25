@@ -164,6 +164,25 @@ struct WorkNotesFileTests {
         #expect(try newer.importNotes(into: &data, work: here, server: here) == Backup.Report(skipped: 1))
     }
 
+    /// The recording left the server, but its note is still on the device. The note takes the content of the file in
+    /// place. The file of another server numbers the movements of its own recording, so only the file of the same
+    /// recording moves the note.
+    @Test(arguments: ["karajan": 1, "former-id": 0])
+    func aChangedNoteWhoseRecordingLeftIsUpdatedInPlace(_ key: String, movement: Int) throws {
+        var changed = Self.faster
+        (changed.at, changed.end, changed.text, changed.movement) = (3, 8, "Much faster here", 1)
+        let newer = try file(notes: ["karajan": [changed]])
+        let here = [Self.candidate(Self.kleiber)]
+        var data = DeviceStore.Data()
+        data.notes = [key: [Self.faster, Self.horns]]
+
+        #expect(try newer.importNotes(into: &data, work: here, server: here) == Backup.Report(updated: 1))
+        changed.movement = movement
+        #expect(data.notes == [key: [changed, Self.horns]])
+        #expect(data.unplaced.isEmpty)
+        #expect(try newer.importNotes(into: &data, work: here, server: here) == Backup.Report(skipped: 1))
+    }
+
     /// A matched recording can lack a movement of the file. The note waits when the file names its track. Without a
     /// track ID nothing can bring the movement, so the note stays out and the result says so.
     @Test func aNoteOnAMovementThatIsNotHereWaitsByItsTrack() throws {

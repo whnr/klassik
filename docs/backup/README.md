@@ -59,6 +59,8 @@ that note on the device.
   When it stays unclear, the notes wait, and the result says so.
 - When two recordings of one file fit one recording on the server by name, the performers and then the year decide. The
   notes of the other one wait. When neither decides, the notes of both wait.
+- A full backup also lists the other recordings of such a file, without notes. It leaves out one that a recording with
+  notes describes already.
 - A full restore uses the same rules. To place notes that wait although their recording is on the server, export
   them from one recording and import them on the page of the right recording.
 - A file that breaks one rule of the schema imports nothing.

@@ -137,14 +137,41 @@ extension Backup {
 
     /// The other recordings of the same work in the file of a recording, and those that an earlier file named.
     private static func rivals(of recording: Recording, in file: [Recording], stored: [Recording]) -> [Recording] {
-        guard let work = recording.work else { return stored }
         var keys: Set = [recording.key]
-        let others = file.filter { other in
-            guard let name = other.work else { return false }
-            let sameID = work.musicBrainz != nil && work.musicBrainz?.lowercased() == name.musicBrainz?.lowercased()
-            return sameID || (same(work.composer, name.composer) && same(work.title, name.title))
-        }
+        let others = file.filter { nameOneWork(recording, $0) }
         return (others + stored).filter { keys.insert($0.key).inserted }.map { $0.filled(with: []) }
+    }
+
+    /// Whether two recordings of files name one work.
+    private static func nameOneWork(_ one: Recording, _ other: Recording) -> Bool {
+        guard let work = one.work, let name = other.work else { return false }
+        let sameID = work.musicBrainz != nil && work.musicBrainz?.lowercased() == name.musicBrainz?.lowercased()
+        return sameID || (same(work.composer, name.composer) && same(work.title, name.title))
+    }
+
+    /// The rivals that a backup lists beside its recordings with notes. A rival that one of these describes stays
+    /// out: on a server with other IDs, the two descriptions of one recording would block its notes. The recording
+    /// with notes is then the rival in its place.
+    static func rivals(beside described: [Recording], in data: DeviceStore.Data) -> [Recording] {
+        var keys = Set(described.map(\.key))
+        var listed: [Recording] = []
+        for (key, stored) in (data.unplacedRivals ?? [:]).sorted(by: { $0.key < $1.key }) {
+            guard let waiting = described.first(where: { $0.key == key }) else { continue }
+            let others = described.filter { $0.key != key && nameOneWork(waiting, $0) }
+            for rival in stored where !others.contains(where: { describes($0, rival) }) {
+                if keys.insert(rival.key).inserted { listed.append(rival) }
+            }
+        }
+        return listed
+    }
+
+    /// Whether a recording with notes finds its place by name, but not beside this rival: the performers and the
+    /// year do not tell the two apart.
+    private static func describes(_ recording: Recording, _ rival: Recording) -> Bool {
+        let place = Candidate(recording)
+        guard nameRules.contains(where: { $0(rival, place) }) else { return false }
+        let own = (recording: recording, candidate: place)
+        return closest([own]) == 0 && closest([own, (recording: rival, candidate: place)]) == nil
     }
 
     /// Whether a recording that fits a candidate by name keeps it. One recording here is one recording of a file: a
@@ -428,5 +455,15 @@ extension Backup {
 
     private static func same(_ one: String, _ other: String) -> Bool {
         one.compare(other, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    }
+}
+
+extension Backup.Candidate {
+    /// A recording of a file as the server that wrote it holds it.
+    fileprivate init(_ recording: Backup.Recording) {
+        self.init(
+            id: recording.key, composer: recording.work?.composer ?? "", title: recording.work?.title ?? "",
+            workMusicBrainz: recording.work?.musicBrainz, album: recording.album ?? "", year: recording.year,
+            performers: recording.performers ?? [], tracks: recording.movements.map(\.musicBrainz))
     }
 }

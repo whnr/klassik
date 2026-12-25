@@ -1,7 +1,7 @@
 {
-  "sha": "7a129556a38c7005f3a8f7bb27803226a4058e19",
+  "sha": "21aaf1c3a19b3e15662e50ad1ea9fd3e909903f2",
   "branch": "claude2-sz-rs30.1.118.6",
   "path": "claude2-sz-rs30.1.118.6",
-  "subject": "Pick a first composer after the Classical Filter",
-  "ts": 1798211735
+  "subject": "Merge the Onboarding fixes into the first composer",
+  "ts": 1798224581
 }

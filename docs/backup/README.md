@@ -70,6 +70,13 @@ decisions:
       wikidata: none
 ```
 
+Klassik 0.30.0 and earlier saved two kinds of decisions without a mark that the listener made them:
+
+- a confirmed MusicBrainz match of a work
+- an answer to a pick list for a composer whose works had no MusicBrainz IDs
+
+These decisions stay out of the file until the listener makes them again.
+
 Restore Backup replaces a decision about the same name or work. It keeps the other decisions on the device.
 
 ## Versions 1 and 2

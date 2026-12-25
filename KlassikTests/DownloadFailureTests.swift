@@ -25,6 +25,12 @@ struct DownloadFailureTests {
         #expect(DownloadFailure.text(for: TrackTransfer.Failure.truncated) == "The server stopped sending this track.")
     }
 
+    /// The row has room for one short line, in each language.
+    @Test func aFullDeviceShowsAShortText() {
+        #expect(DownloadFailure.text(for: TrackTransfer.Failure.storage) == "not enough space")
+        #expect(Localization.shared.string("not enough space", in: .german) == "zu wenig Platz")
+    }
+
     @Test func aLoginPageShowsAShortText() {
         #expect(DownloadFailure.text(for: SubsonicError.notSubsonic) == "bad response")
     }

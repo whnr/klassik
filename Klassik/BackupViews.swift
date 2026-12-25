@@ -186,7 +186,7 @@ struct BackupRows: View {
             Button("Restore Backup", role: .destructive) { restore(file) }
         } message: { file in
             Text(
-                "The backup from \(file.exported.localized(date: .long, time: .shortened)) adds its listening notes, favourite works and recent searches, and replaces the Library rows, the settings and your choices for matching people and works."
+                "The backup from \(file.exported.localized(date: .long, time: .shortened)) adds its listening notes, favourite works and recent searches. It replaces the settings, and the Library rows if it holds any. Its version of a note, and its match for a person or work, replace yours."
             )
         }
         .dataFileTransfer($transfer, failure: L("Backup Not Restored")) { data in

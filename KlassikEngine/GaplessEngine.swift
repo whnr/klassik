@@ -197,6 +197,11 @@ public final class GaplessEngine: PlaybackEngine {
     }
     /// The frames that the pump rendered. An offline node has no valid render time, so this is its position.
     private var pumped: Int64 = 0
+    /// Tests only: one offline pass of `render(frames:)`. Its status (nil after a throw), the frames that it asked
+    /// for, the move of the render clock, and the output buffer.
+    var offlineProbe: (@MainActor (AVAudioEngineManualRenderingStatus?, Int, Int64, AVAudioPCMBuffer) -> Void)?
+    /// Tests only: the sample time (-1 when not valid) and the frames of each block of the `rendered` tap.
+    var tapProbe: (@Sendable (Int64, Int) -> Void)?
     /// Tests only: the offline passes that the engine refused since it was made, and those of them that still
     /// moved its render clock. A load does not reset them, so a test reads them after the session stopped.
     private(set) var refusedPasses = (refused: 0, rendered: 0)
@@ -626,9 +631,13 @@ public final class GaplessEngine: PlaybackEngine {
             try engine.enableManualRenderingMode(.offline, format: incoming, maximumFrameCount: 1_024)
         }
         if let rendered {
+            let tapProbe = tapProbe
             try last.installAudioTap(
                 onBus: 0, bufferSize: AVAudioFrameCount(incoming.sampleRate * Self.chunkSeconds), format: incoming
-            ) { buffer, _ in rendered(buffer) }
+            ) { buffer, time in
+                tapProbe?(time.isSampleTimeValid ? time.sampleTime : -1, Int(buffer.frameLength))
+                rendered(buffer)
+            }
         }
         // A Pause can come before the graph connects. Its output then stays stopped, and `start(_:)` runs it.
         if playing {
@@ -721,7 +730,10 @@ public final class GaplessEngine: PlaybackEngine {
         var left = frames
         while left > 0 {
             let step = min(left, Int(buffer.frameCapacity))
-            guard (try? engine.renderOffline(AVAudioFrameCount(step), to: buffer)) == .success else { return }
+            let before = engine.manualRenderingSampleTime
+            let status = try? engine.renderOffline(AVAudioFrameCount(step), to: buffer)
+            offlineProbe?(status, step, engine.manualRenderingSampleTime - before, buffer)
+            guard status == .success else { return }
             left -= step
         }
     }

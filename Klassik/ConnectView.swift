@@ -45,6 +45,7 @@ struct ConnectView: View {
                 Group {
                     LabeledContent("Server Address") {
                         TextField("Server Address", text: $entry.address, prompt: Text("music.example.org"))
+                            .multilineTextAlignment(.trailing)
                             .keyboardType(.URL)
                             .textContentType(.URL)
                             .focused($focus, equals: .address)
@@ -54,6 +55,7 @@ struct ConnectView: View {
                     }
                     LabeledContent("Username") {
                         TextField("Username", text: $entry.username, prompt: Text("Required"))
+                            .multilineTextAlignment(.trailing)
                             .textContentType(.username)
                             .focused($focus, equals: .username)
                             .submitLabel(.next)
@@ -62,6 +64,7 @@ struct ConnectView: View {
                     }
                     LabeledContent("Password") {
                         SecureField("Password", text: $entry.password, prompt: Text("Required"))
+                            .multilineTextAlignment(.trailing)
                             .textContentType(.password)
                             .focused($focus, equals: .password)
                             .submitLabel(.go)
@@ -70,7 +73,6 @@ struct ConnectView: View {
                     }
                 }
                 .foregroundStyle(Palette.textPrimary)
-                .multilineTextAlignment(.trailing)
             } header: {
                 Text("Account")
             } footer: {

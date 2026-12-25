@@ -19,7 +19,7 @@ The catalog keys have no comments. Before a third language or an outside transla
 ## German
 
 - Address the listener as "du", in lower case. Never "Sie".
-- A button or menu item is an infinitive at the end: "Regel hinzufügen", "Download entfernen". A progress text is the first person: "Synchronisiere …".
+- A button or menu item is an infinitive at the end: "Filter zurücksetzen", "Download entfernen". A progress text is the first person: "Synchronisiere …".
 - An instruction is an imperative: "Erhöhe die Grenze".
 - Quotation marks are „ and “. A space stands before "…".
 - Capitals follow German spelling, not the English title case.
@@ -34,10 +34,9 @@ The catalog keys have no comments. Before a third language or an outside transla
 | best known | bekannteste zuerst | "Bekannteste Komponisten" in a row title |
 | cache | Zwischenspeicher | |
 | catalogue number | Werknummer | |
-| check (in a rule) | Prüfung | |
 | chronology | Chronologie | |
 | classical (adjective) | klassisch | |
-| classical rules | Klassik-Regeln | |
+| classical filter | Klassik-Filter | |
 | complete | vollständig | |
 | composer | Komponist | |
 | condition | Bedingung | |

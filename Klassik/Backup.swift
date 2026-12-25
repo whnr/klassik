@@ -266,7 +266,7 @@ enum BackupShape {
 
     /// The levels of maps that hold a stored setting in the file. Each level names its part once. Split at its dots,
     /// the key of the text fallback would sit under a second `settings:`, and the classical filter under a second
-    /// `library:` and `rules: rules:`.
+    /// `library:`.
     static func path(_ key: String) -> [String] {
         switch key {
         case Localization.fallbackKey: ["textFallback"]
@@ -687,17 +687,25 @@ enum BackupSettings {
         Library.filterKey: .json,
     ]
 
+    /// The device keeps the classical filter for each server and user. Every other setting has one place.
+    private static func storedKey(_ key: String, of listener: ServerCredentials?) -> String {
+        key == Library.filterKey ? Library.deviceFilterKey(of: listener) : key
+    }
+
     /// The settings that the listener changed. A setting at its default is not stored and stays out.
-    static func read(_ defaults: UserDefaults) -> [String: JSONValue] {
+    static func read(_ defaults: UserDefaults, of listener: ServerCredentials? = nil) -> [String: JSONValue] {
         var settings: [String: JSONValue] = [:]
-        for (key, kind) in keys where defaults.object(forKey: key) != nil {
+        for (key, kind) in keys {
+            let stored = storedKey(key, of: listener)
+            guard defaults.object(forKey: stored) != nil else { continue }
             switch kind {
-            case .string: settings[key] = defaults.string(forKey: key).map(JSONValue.string)
-            case .bool: settings[key] = .bool(defaults.bool(forKey: key))
-            case .double: settings[key] = .double(defaults.double(forKey: key))
-            case .strings: settings[key] = defaults.stringArray(forKey: key).map { .array($0.map(JSONValue.string)) }
+            case .string: settings[key] = defaults.string(forKey: stored).map(JSONValue.string)
+            case .bool: settings[key] = .bool(defaults.bool(forKey: stored))
+            case .double: settings[key] = .double(defaults.double(forKey: stored))
+            case .strings:
+                settings[key] = defaults.stringArray(forKey: stored).map { .array($0.map(JSONValue.string)) }
             case .json:
-                let bytes = defaults.data(forKey: key)
+                let bytes = defaults.data(forKey: stored)
                 settings[key] = bytes.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
             }
         }
@@ -711,26 +719,39 @@ enum BackupSettings {
             guard kind.accepts(value) else {
                 throw BackupError.invalid((["settings"] + BackupShape.path(key)).joined(separator: "."), .form)
             }
+            if key == Library.filterKey, !isClassicalFilter(value) {
+                throw BackupError.invalid((["settings"] + BackupShape.path(key)).joined(separator: "."), .form)
+            }
         }
     }
 
+    /// The rules of Klassik 0.30.0 and earlier hold no conditions. They are valid and give the default filter.
+    private static func isClassicalFilter(_ value: JSONValue) -> Bool {
+        guard case .object(let filter) = value, filter["conditions"] != nil else { return true }
+        // Any error means that the value is no filter, and the caller names the field.
+        return (try? JSONDecoder().decode(ClassicalFilter.self, from: JSONEncoder().encode(value))) != nil
+    }
+
     /// Replaces every backed-up setting: a key that the file leaves out goes back to its default.
-    static func replace(in defaults: UserDefaults, with settings: [String: JSONValue]) {
+    static func replace(
+        in defaults: UserDefaults, of listener: ServerCredentials? = nil, with settings: [String: JSONValue]
+    ) {
         for (key, kind) in keys {
-            defaults.removeObject(forKey: key)
+            let stored = storedKey(key, of: listener)
+            defaults.removeObject(forKey: stored)
             guard let value = settings[key], kind.accepts(value) else { continue }
             switch (kind, value) {
-            case (.string, .string(let text)): defaults.set(text, forKey: key)
-            case (.bool, .bool(let flag)): defaults.set(flag, forKey: key)
-            case (.double, .double(let number)): defaults.set(number, forKey: key)
-            case (.double, .int(let number)): defaults.set(Double(number), forKey: key)
+            case (.string, .string(let text)): defaults.set(text, forKey: stored)
+            case (.bool, .bool(let flag)): defaults.set(flag, forKey: stored)
+            case (.double, .double(let number)): defaults.set(number, forKey: stored)
+            case (.double, .int(let number)): defaults.set(Double(number), forKey: stored)
             case (.strings, .array(let items)):
                 let texts = items.compactMap { item -> String? in
                     if case .string(let text) = item { return text }
                     return nil
                 }
-                defaults.set(texts, forKey: key)
-            case (.json, _): defaults.set(try? JSONEncoder().encode(value), forKey: key)
+                defaults.set(texts, forKey: stored)
+            case (.json, _): defaults.set(try? JSONEncoder().encode(value), forKey: stored)
             default: continue
             }
         }

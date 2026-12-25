@@ -42,12 +42,12 @@ struct PlacePictures {
             case .recording, .album:
                 listener.notes = data.notes
             case .composers, .performers, .favourites, .genres, .roles, .results, .composer, .work, .performer,
-                .albums, .recordings, .ruleAlbums, .worksToConfirm, .worksWithoutMatch:
+                .albums, .recordings, .worksToConfirm, .worksWithoutMatch:
                 break
             case .settings, .diagnostics, .serverConnection:
                 drawsFavourites = false
                 listener.pendingFavourites = data.pendingFavourites
-            case .rawTags, .sources, .dataEnrichment, .classicalRules, .localStorage, .swipeActions,
+            case .rawTags, .sources, .dataEnrichment, .classicalFilter, .localStorage, .swipeActions,
                 .licences, .licence:
                 drawsFavourites = false
             }

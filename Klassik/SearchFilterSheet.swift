@@ -23,7 +23,6 @@ struct FilterSheet: View {
     var switches: [Search.Term] = [.onThisIPhone]
     @State private var scope: Search.Scope = .composers
     @State private var narrowing = ""
-    @FocusState private var narrowFocused: Bool
 
     var body: some View {
         let choices = model.library.searchFilters.choices(
@@ -32,12 +31,7 @@ struct FilterSheet: View {
             title: title, count: count, back: back, done: finish, identifier: "filter"
         ) {
             if !conditions.isEmpty {
-                ChipParagraph(
-                    paragraph: ConditionParagraph(conditions: conditions, joining: joining),
-                    remove: { remove($1, from: $0) },
-                    toggle: { joining = joining == $0 ? nil : $0 }
-                )
-                .accessibilityIdentifier("filter-conditions")
+                ConditionChips(conditions: $conditions, joining: $joining)
             }
             Section {
                 if choices.isEmpty && model.library.hasSearchFilters {
@@ -53,26 +47,22 @@ struct FilterSheet: View {
                     .accessibilityIdentifier("filter-none")
                 }
                 ForEach(choices) { choice in
-                    TermRow(choice: choice) { pick(choice) }
+                    TermRow(name: choice.term.name, count: choice.count, isUsed: choice.effect == .check) {
+                        pick(choice)
+                    }
                     Divider()
                 }
             } header: {
-                VStack(spacing: 0) {
-                    PageTabs(
-                        tabs: Search.Scope.allCases, title: \.title, selection: $scope, style: .kinds,
-                        trailing: AnyView(switchButtons)
-                    )
-                    .accessibilityIdentifier("filter-scopes")
-                    .padding(.bottom, Layout.filterKindsBottom)
-                    NarrowField(text: $narrowing, scope: scope, focused: $narrowFocused)
-                }
+                TermPickerHead(
+                    scopes: Search.Scope.allCases, title: \.title, prompt: scope.findPrompt, scope: $scope,
+                    narrowing: $narrowing, trailing: AnyView(switchButtons)
+                )
                 .padding(.top, Layout.frameStickTop)
                 .padding(.bottom, Layout.frameStickBottom)
                 .frame(maxWidth: .infinity)
                 .background(Palette.backgroundGrouped)
             }
         }
-        .onChange(of: scope) { narrowing = "" }
         .sheetFrame()
         .presentationBackgroundInteraction(editsLibrary ? .enabled : .disabled)
     }
@@ -91,13 +81,7 @@ struct FilterSheet: View {
     private func switchButton(_ term: Search.Term) -> some View {
         let selected = conditions.contains { $0.terms.contains(term) }
         return Button {
-            if let at = conditions.firstIndex(where: { $0.terms.contains(term) }) {
-                remove(term, from: at)
-            } else if let joining, conditions.indices.contains(joining) {
-                conditions[joining].terms.append(term)
-            } else {
-                conditions.append(.init(terms: [term]))
-            }
+            conditions.toggle(term, joining: &joining)
         } label: {
             HStack(spacing: Layout.filterLocalGap) {
                 if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
@@ -128,94 +112,6 @@ struct FilterSheet: View {
     /// A pick clears the narrowing field, so the next term can be typed at once.
     private func pick(_ choice: Search.Choice) {
         narrowing = ""
-        switch choice.effect {
-        case .start, .and:
-            conditions.append(Search.Condition(terms: [choice.term]))
-            joining = nil
-        case .or:
-            guard let open = joining, conditions.indices.contains(open) else { return }
-            conditions[open].terms.append(choice.term)
-        case .check:
-            guard let position = conditions.firstIndex(where: { $0.terms.contains(choice.term) }) else { return }
-            remove(choice.term, from: position)
-        }
-    }
-
-    private func remove(_ term: Search.Term, from position: Int) {
-        guard conditions.indices.contains(position) else { return }
-        var changed = conditions
-        changed[position].terms.removeAll { $0 == term }
-        if changed[position].terms.isEmpty {
-            changed.remove(at: position)
-            if joining == position {
-                joining = nil
-            } else if let open = joining, open > position {
-                joining = open - 1
-            }
-        }
-        conditions = changed
-    }
-}
-
-/// A term with the result rows that remain after a tap, and a check when the term is in use.
-private struct TermRow: View {
-    let choice: Search.Choice
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Layout.trailGap) {
-                Text(choice.term.name)
-                    .typeStyle(.body)
-                    .foregroundStyle(Palette.textPrimary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if choice.effect == .check {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(Palette.tint)
-                        .accessibilityHidden(true)
-                }
-                Text(choice.count.localized())
-                    .typeStyle(.subheadline)
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.textSecondary)
-            }
-            .frame(minHeight: Measure.hitTarget)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(FlatPress())
-        .accessibilityAddTraits(choice.effect == .check ? .isSelected : [])
-        .accessibilityIdentifier("filter-term")
-    }
-}
-
-/// The field that narrows the terms of one scope.
-private struct NarrowField: View {
-    @Binding var text: String
-    let scope: Search.Scope
-    var focused: FocusState<Bool>.Binding
-    @ScaledMetric(relativeTo: .body) private var height = Layout.narrowHeight
-    @ScaledMetric(relativeTo: .body) private var icon = Layout.narrowIcon
-
-    var body: some View {
-        HStack(spacing: Layout.narrowGap) {
-            Image(systemName: "magnifyingglass")
-                .resizable()
-                .scaledToFit()
-                .frame(width: icon, height: icon)
-                .foregroundStyle(Palette.textSecondary)
-                .accessibilityHidden(true)
-            TextField(scope.findPrompt, text: $text)
-                .typeStyle(.body)
-                .foregroundStyle(Palette.textPrimary)
-                .focused(focused)
-                .submitLabel(.done)
-                .onSubmit { focused.wrappedValue = false }
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .accessibilityIdentifier("filter-narrow")
-        }
-        .padding(.horizontal, Layout.narrowInset)
-        .frame(minHeight: height)
-        .background(Palette.fillQuiet, in: RoundedRectangle(cornerRadius: Layout.narrowCorner))
+        conditions.toggle(choice.term, joining: &joining)
     }
 }

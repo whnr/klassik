@@ -633,7 +633,7 @@ extension WorkIndex.Recording {
     /// What a count names. A title noun begins with a capital, because a cover page names its items as its title does,
     /// as list.js resultsCount does.
     enum Noun {
-        case work, composer, performer, recording, track, movement, minute, hour, condition, result
+        case work, composer, performer, album, recording, track, movement, minute, hour, condition, result
         case albumTitle, recordingTitle, genreTitle, roleTitle
     }
 
@@ -643,6 +643,7 @@ extension WorkIndex.Recording {
         case .work: L("\(number) works")
         case .composer: L("\(number) composers")
         case .performer: L("\(number) performers")
+        case .album: L("\(number) albums")
         case .albumTitle: L("\(number) Albums")
         case .recordingTitle: L("\(number) Recordings")
         case .genreTitle: L("\(number) Genres")

@@ -153,8 +153,7 @@ final class AppModel {
         serverInfo = savedServerInfo()
         updateServer()
         followOnThisIPhone()
-        tracks.loaded = { [weak self] song, file, playing in
-            guard let self else { return }
+        tracks.loaded = { song, file, playing in
             albumCovers.inspect(song, file: file)
             // Playback fetches its cover in Low Data Mode too (ADR 0059).
             if playing { albumCovers.request(song, playback: true) }

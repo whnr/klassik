@@ -361,7 +361,7 @@ struct SearchResults: View {
             fold: (
                 folds.isFolded(title),
                 {
-                    withAnimation(Motion.inPlace.animation(reduceMotion: reduceMotion)) { folds.toggle(title) }
+                    withAnimation(Motion.open.animation(reduceMotion: reduceMotion)) { folds.toggle(title) }
                 }
             ))
     }
@@ -435,12 +435,14 @@ struct SearchResults: View {
             .accessibilityIdentifier(filtered == nil ? "search-summary" : "list-summary")
     }
 
-    /// A tap on a count unfolds its section and scrolls its heading to the top.
+    /// A tap on a count unfolds its section and glides its heading to the top.
     private func open(_ key: String) {
-        if folds.isFolded(key) { folds.toggle(key) }
+        if folds.isFolded(key) {
+            withAnimation(Motion.open.animation(reduceMotion: reduceMotion)) { folds.toggle(key) }
+        }
         Task {
             await Task.yield()
-            proxy.scrollTo(key, anchor: .top)
+            Motion.scroll(reduceMotion: reduceMotion) { proxy.scrollTo(key, anchor: .top) }
         }
     }
 

@@ -44,6 +44,38 @@ struct PlaceBackTransitionTests {
         #expect(!goesBackWithoutASlide(distance: 280, cancelled: true))
     }
 
+    /// The spring rests slowly. A second swipe must not wait for it, and its page must outlive the end of the first.
+    @Test func aSecondSwipeStartsWhileTheFirstSettles() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = try #require(scene.windows.first)
+        let surface = UIView()
+        window.addSubview(surface)
+        defer { surface.removeFromSuperview() }
+        let transition = PlaceBackTransition()
+        transition.surface = surface
+        let pictures = [UIView(), UIView()]
+        var backs = 0
+        func begin(_ picture: UIView) {
+            transition.beginDrag(
+                pageWidth: window.bounds.width, bottom: 0,
+                showPrevious: {
+                    surface.addSubview(picture)
+                    return picture
+                }, goBack: { backs += 1 })
+        }
+        begin(pictures[0])
+        transition.endDrag(distance: window.bounds.width * 0.7, velocity: 500, cancelled: false, reduceMotion: false)
+        begin(pictures[1])
+        #expect(pictures[0].superview == nil, "The first picture stays")
+        #expect(transition.isTracking, "The second swipe did not start")
+        // Longer than the first slide needs to end.
+        try await Task.sleep(for: .seconds(2))
+        #expect(transition.isTracking)
+        #expect(pictures[1].superview === surface, "The end of the first slide removed the second picture")
+        transition.endDrag(distance: 0, velocity: 0, cancelled: true, reduceMotion: false)
+        #expect(backs == 1)
+    }
+
     private struct Swipe {
         var backsWhileDown = 0
         var backs = 0

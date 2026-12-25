@@ -10,6 +10,7 @@ struct PlacesView: View {
     @State private var backTransition = PlaceBackTransition()
     @State private var tabBarFrame: CGRect?
     @State private var pillInset = Measure.timeline + Space.xs.points
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let playing = model.showsTimeline
@@ -52,8 +53,11 @@ struct PlacesView: View {
                             // Keyboard safe-area changes must not shorten the timeline above the native bar.
                             .frame(height: max(0, rowTop + rowHeight - insets.top))
                             .padding(.top, insets.top)
+                            .transition(
+                                reduceMotion ? .opacity : AnyTransition.offset(y: Layout.riseIn).combined(with: .opacity))
                         }
                     }
+                    .motion(.rise, value: playing)
                     .onChange(of: inset, initial: true) { _, value in pillInset = value }
                 }
                 .ignoresSafeArea(.container)
@@ -238,7 +242,7 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let pan = gestureRecognizer as? UIScreenEdgePanGestureRecognizer,
-            backTransition?.isRunning != true, let navigator,
+            backTransition?.isTracking != true, let navigator,
             navigator.pages(in: navigator.selection).isEmpty,
             !navigator.isPlayerOpen, navigator.backTarget(for: navigator.selection) != nil
         else { return false }

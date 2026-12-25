@@ -2418,6 +2418,8 @@ def check_tip_places(context, base, failures):
         page.locator(onward).first.tap()
     page.get_by_role("button", name="Show the player").tap()
     tips("player").wait_for()
+    # A tap during the slide of the overlay misses its target.
+    page.wait_for_timeout(600)
     tips("player").get_by_role("button", name="Close Tip").tap()
     if tips("player").count():
         failures.append("tip player: Close Tip leaves the tip in the player")

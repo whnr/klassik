@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Player</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <link rel="stylesheet" href="specimen.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <link rel="stylesheet" href="page-menu.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <link rel="stylesheet" href="notes.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <script src="specimen.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
-    <script src="page-menu.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
-    <script src="notes.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
+    <link rel="stylesheet" href="../tokens.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <link rel="stylesheet" href="specimen.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <link rel="stylesheet" href="page-menu.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <link rel="stylesheet" href="notes.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <script src="specimen.js?v=8edac602be6f93030101f39e496cb01e8423367f"></script>
+    <script src="page-menu.js?v=8edac602be6f93030101f39e496cb01e8423367f"></script>
+    <script src="notes.js?v=8edac602be6f93030101f39e496cb01e8423367f"></script>
   </head>
   <body>
     <!--
@@ -233,7 +233,7 @@
         height: 12px;
         justify-content: center;
         color: var(--color-tint);
-        transition: transform var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
+        transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
       }
       .disclose svg {
         width: 7px;
@@ -242,12 +242,21 @@
       [aria-expanded="true"] .disclose {
         transform: rotate(90deg);
       }
+      /* The copy of the item that leaves. */
       .rise-out {
+        position: absolute;
+        right: 0;
+        left: 0;
+        pointer-events: none;
         transform: translateY(-40px);
         opacity: 0;
-        transition:
-          transform var(--motion-transition-rise-duration) var(--motion-transition-rise-easing),
-          opacity var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
+        animation: leave var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
+      }
+      @keyframes leave {
+        from {
+          transform: none;
+          opacity: 1;
+        }
       }
       .rise-in {
         animation: rise var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
@@ -570,8 +579,17 @@
           const trail = el("span", { class: "slot" }, isPlaying ? null : current ? pauseButton() : faintPlay(i, off));
           const tap = () => {
             if (isPlaying || !opens) return;
-            open.has(i) ? open.delete(i) : open.add(i);
-            render();
+            const opening = !open.has(i);
+            opening ? open.add(i) : open.delete(i);
+            head.setAttribute("aria-expanded", String(opening));
+            if (opening) {
+              const box = details(s, i);
+              block.append(box);
+              K.unfold([box]);
+            } else {
+              const box = block.lastChild;
+              K.fold([box]).then(() => box.remove());
+            }
           };
           const title = K.numbered(K.movementTitle(s, work), number, numbers);
           // The disclosure chevron of a SwiftUI DisclosureGroup in a List: trailing, tinted, it turns down when the row opens.
@@ -869,25 +887,23 @@
 
         // When an item ends, the next item's row rises to the top and the overlay shows it.
         function itemEnded() {
+          if (K.current()?.id === item.id) return;
           if (!K.current()) {
             render();
             return;
           }
-          body.classList.add("rise-out");
-          setTimeout(
-            () => {
-              item = K.current();
-              open.clear();
-              body.classList.remove("rise-out");
-              scroll.scrollTop = 0;
-              render();
-              body.classList.add("rise-in");
-              setTimeout(() => body.classList.remove("rise-in"), 600);
-            },
-            parseFloat(
-              getComputedStyle(document.documentElement).getPropertyValue("--motion-transition-rise-duration"),
-            ) || 400,
-          );
+          // The old item leaves upwards while the next one rises, so a copy of it stands in its place.
+          const old = body.cloneNode(true);
+          old.classList.add("rise-out");
+          old.style.top = body.offsetTop - scroll.scrollTop + "px";
+          old.addEventListener("animationend", () => old.remove(), { once: true });
+          body.before(old);
+          item = K.current();
+          open.clear();
+          scroll.scrollTop = 0;
+          render();
+          body.classList.add("rise-in");
+          body.addEventListener("animationend", () => body.classList.remove("rise-in"), { once: true });
         }
         K.P.onItemEnd = () => {
           const ended = K.P.queue[K.P.item - 1];
@@ -985,7 +1001,7 @@
             render.heroKey = heroKey;
             render.hero = hero();
           }
-          body.replaceChildren(...[render.hero, tip?.closed ? null : tip, ...sections, tail].filter(Boolean));
+          body.replaceChildren(...[render.hero, ...sections, tail].filter(Boolean));
         }
 
         function wholeWork(songs) {
@@ -993,13 +1009,10 @@
           return songs.some((s, i) => i > 0 && work(s) && work(s) === work(songs[i - 1]));
         }
 
-        // The tip stands under the facts and scrolls away with them; it never holds the rows. The recording page shows
-        // the tip on the timeline, the player the one on notes. An album page has none.
-        const tip = K.embedded
-          ? K.tip("player", { key: item.id })
-          : item.kind === "recording"
-            ? K.tip("recording", { key: item.id })
-            : null;
+        // The tip on notes stands at the button of the playing row, so only the player offers it. It shows when that button
+        // is on the screen; the player brings the playing row there by itself after a quiet spell. The recording page has
+        // no tip: the timeline carries its own, wherever music plays.
+        if (K.embedded) K.tip("note", { anchor: () => body.querySelector(".add-note") });
 
         let last = "";
         K.onPlay(() => {
@@ -1007,6 +1020,8 @@
           const now = [K.current()?.id, K.P.index, K.P.paused].join("|");
           if (now !== last) {
             last = now;
+            // The next item rises while the last one still stands as it played.
+            if (K.embedded && K.current() && K.current().id !== item.id) return itemEnded();
             render();
           } else tick();
         });
@@ -1014,24 +1029,20 @@
         render();
         if (preview && K.embedded) requestAnimationFrame(() => rowAt(1)?.scrollIntoView({ block: "start" }));
 
-        // After a quiet spell without touches, the view brings the playing row back.
+        // After a quiet spell without touches, the view brings the playing row back. An open tip holds the view.
         var quiet = Date.now();
         ["touchstart", "pointerdown", "wheel"].forEach((t) => {
           scroll.addEventListener(t, () => (quiet = Date.now()), { passive: true });
         });
         const rowAt = (i) => body.querySelectorAll(".track")[i];
         setInterval(() => {
-          if (K.P.scrubbing || editing || !asPlayer() || Date.now() - quiet < 8000) return;
+          if (K.P.scrubbing || editing || K.tipOpen() || !asPlayer() || Date.now() - quiet < 8000) return;
           const row = rowAt(K.P.index),
             prev = rowAt(K.P.index - 1);
           if (!row) return;
           const target =
             (prev || row).getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop - 120;
-          if (Math.abs(scroll.scrollTop - target) > 40)
-            scroll.scrollTo({
-              top: target,
-              behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-            });
+          if (Math.abs(scroll.scrollTop - target) > 40) K.glideTo(scroll, target);
         }, 1000);
       });
     </script>

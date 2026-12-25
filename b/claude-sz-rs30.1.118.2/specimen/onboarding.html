@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Onboarding</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <link rel="stylesheet" href="specimen.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <link rel="stylesheet" href="filters.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <link rel="stylesheet" href="classical-filter.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <link rel="stylesheet" href="library.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <script src="specimen.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
-    <script src="filters.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
-    <script src="classical-filter.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
-    <script src="library.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
+    <link rel="stylesheet" href="../tokens.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <link rel="stylesheet" href="specimen.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <link rel="stylesheet" href="filters.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <link rel="stylesheet" href="classical-filter.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <link rel="stylesheet" href="library.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <script src="specimen.js?v=8edac602be6f93030101f39e496cb01e8423367f"></script>
+    <script src="filters.js?v=8edac602be6f93030101f39e496cb01e8423367f"></script>
+    <script src="classical-filter.js?v=8edac602be6f93030101f39e496cb01e8423367f"></script>
+    <script src="library.js?v=8edac602be6f93030101f39e496cb01e8423367f"></script>
   </head>
   <body>
     <!--
@@ -85,6 +85,7 @@
     <script>
       // Nothing plays during onboarding, and links into the app carry that on.
       K.params.set("playing", "none");
+      K.store("play", null);
       // The first lookups run when the listener reaches the Library.
       K.params.set("progress", "composers");
       K.start(async () => {

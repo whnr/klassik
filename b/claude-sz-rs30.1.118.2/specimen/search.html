@@ -5,18 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Search</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <link rel="stylesheet" href="specimen.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <link rel="stylesheet" href="sheet.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <link rel="stylesheet" href="filters.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <link rel="stylesheet" href="list.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <script src="specimen.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
-    <link rel="stylesheet" href="find-row.css?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5" />
-    <script src="find-row.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
-    <script src="sheet.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
-    <script src="filters.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
-    <script src="library.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
-    <script src="page-lines.js?v=ad8878e2522c425a8a9acad6b3f0a048ff2c45e5"></script>
+    <link rel="stylesheet" href="../tokens.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <link rel="stylesheet" href="specimen.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <link rel="stylesheet" href="sheet.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <link rel="stylesheet" href="filters.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <link rel="stylesheet" href="list.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <script src="specimen.js?v=8edac602be6f93030101f39e496cb01e8423367f"></script>
+    <link rel="stylesheet" href="find-row.css?v=8edac602be6f93030101f39e496cb01e8423367f" />
+    <script src="find-row.js?v=8edac602be6f93030101f39e496cb01e8423367f"></script>
+    <script src="sheet.js?v=8edac602be6f93030101f39e496cb01e8423367f"></script>
+    <script src="filters.js?v=8edac602be6f93030101f39e496cb01e8423367f"></script>
+    <script src="library.js?v=8edac602be6f93030101f39e496cb01e8423367f"></script>
+    <script src="page-lines.js?v=8edac602be6f93030101f39e496cb01e8423367f"></script>
   </head>
   <body>
     <!--
@@ -473,9 +473,9 @@
         clear.setAttribute("aria-label", text("Clear"));
         // On Search the sentence opens the results, under the pinned find row.
         // ADR 0061: offline, one quiet line opens Search, above the sentence.
-        // The tip stands on the empty page only: text or a condition hides it, and the empty page shows it again.
-        const tip = resultsPage ? null : K.tip("search");
-        if (!resultsPage) scroll.append(K.offlineLine(text) || "", tip || "", summary);
+        // The tip stands at the Filters button of the empty page. Text or a condition closes it.
+        if (!resultsPage) K.tip("filters", { anchor: () => (searching() ? null : filtersBtn) });
+        if (!resultsPage) scroll.append(K.offlineLine(text) || "", summary);
         scroll.append(resultsBox);
 
         // The sentence names a section of one result in the singular: "1 Composer".
@@ -739,10 +739,10 @@
           update();
         }
 
+        const searching = () => Boolean(query.trim() || fx.conds.length);
         function update() {
           clear.style.visibility = input.value ? "visible" : "hidden";
           resetBtn.disabled = !query && !fx.conds.length;
-          if (tip) tip.hidden = Boolean(query.trim() || fx.conds.length);
           badge.textContent = String(fx.conds.length);
           badge.style.display = fx.conds.length && !open ? "" : "none";
           filtersBtn.classList.toggle("on", open);

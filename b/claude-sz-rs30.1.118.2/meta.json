@@ -1,7 +1,7 @@
 {
-  "sha": "ad8878e2522c425a8a9acad6b3f0a048ff2c45e5",
+  "sha": "8edac602be6f93030101f39e496cb01e8423367f",
   "branch": "claude-sz-rs30.1.118.2",
   "path": "claude-sz-rs30.1.118.2",
-  "subject": "Wait for the player slide in the tip check",
-  "ts": 1798188020
+  "subject": "Bind each tip to its control and join status lines",
+  "ts": 1798216501
 }

@@ -11,7 +11,7 @@
   const TEXT = {
     en: {
       tracks: (n) => `Syncing… ${n} tracks`,
-      rules: "Applying the classical rules…",
+      rules: "Applying the classical filter…",
       saving: "Saving the library on this iPhone…",
       done: "Synced just now.",
       background: "Other info syncs in the background…",
@@ -33,7 +33,7 @@
     en: "The request timed out.",
     de: "Zeitüberschreitung bei der Anforderung.",
   };
-  // Specimen only: the track count of the sample server, as the Server Connection page counts it (18,204 classical
+  // Specimen only: the track count of the specimen server, as the Server Connection page counts it (18,204 classical
   // and 6,931 outside the filter). The server sends tracks in pages of 500 and tells no total, so the line counts up.
   const TOTAL = 25135;
   const PAGE = 500;

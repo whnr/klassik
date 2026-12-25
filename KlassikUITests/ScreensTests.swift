@@ -1,3 +1,4 @@
+// swift-format-ignore-file
 import UIKit
 import XCTest
 
@@ -5076,6 +5077,69 @@ final class TimelineScreens: ScreensTestCase {
             snap(app, side == "right" ? "15j-scrub-label-right" : "15k-scrub-label-left")
             app.terminate()
         }
+    }
+
+    @MainActor
+    func testA1SwipesOnTheLeft() throws {
+        try probeSwipes("left", arguments: ["-\(timelineSideKey)", "left"])
+    }
+
+    @MainActor
+    func testA2SwipesOnTheRight() throws {
+        try probeSwipes("right", arguments: ["-\(timelineSideKey)", "right"])
+    }
+
+    @MainActor
+    func testA3SwipesOnTheLeftWithTheFix() throws {
+        try probeSwipes("leftfix", arguments: ["-\(timelineSideKey)", "left", "-timelineFix"])
+    }
+
+    /// Counts lost swipes and fails nothing. Two launches of ten swipes, each from the recording page to the work.
+    @MainActor
+    private func probeSwipes(_ series: String, arguments: [String]) throws {
+        let deadline = Date().addingTimeInterval(600)
+        var lost = 0
+        var made = 0
+        for launch in 1...2 {
+            let path = NSTemporaryDirectory() + "swipe-\(series)-\(launch).log"
+            let app = try launchAndConnect(arguments: arguments + ["-swipeLog", path])
+            openRecording(app)
+            playPaused(app)
+            let recording = app.buttons.matching(identifier: "recording").firstMatch
+            let play = app.buttons["Play from here"].firstMatch
+            for swipe in 1...10 {
+                guard Date() < deadline else {
+                    print("SWIPE \(series) out of time")
+                    break
+                }
+                if recording.exists {
+                    recording.tap()
+                    guard app.buttons["play-recording"].waitUntilExists(timeout: 10) else {
+                        print("SWIPE \(series) \(launch).\(swipe) no recording page")
+                        continue
+                    }
+                }
+                reveal(play, in: app)
+                let still = waitUntilStill(play)
+                swipeFromLeftEdge(app)
+                _ = recording.waitUntilExists(timeout: 5)
+                RunLoop.current.run(until: Date().addingTimeInterval(1))
+                let back = recording.exists
+                made += 1
+                if !back { lost += 1 }
+                print("SWIPE \(series) \(launch).\(swipe) still=\(still) \(back ? "back" : "LOST")")
+            }
+            // The app writes its lines 1.5 s after the last one.
+            RunLoop.current.run(until: Date().addingTimeInterval(3))
+            let log = (try? String(contentsOfFile: path, encoding: .utf8)) ?? "no log at \(path)"
+            let attachment = XCTAttachment(string: log)
+            attachment.name = "swipe-\(series)-\(launch)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            print("SWIPELOG BEGIN \(series) \(launch)\n\(log)\nSWIPELOG END")
+            app.terminate()
+        }
+        print("SWIPE TOTAL \(series) lost \(lost) of \(made)")
     }
 
     /// On the left edge, a swipe from the edge goes back a page or a place. It never scrubs.

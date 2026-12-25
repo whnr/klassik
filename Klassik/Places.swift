@@ -1,3 +1,4 @@
+// swift-format-ignore-file
 import SwiftUI
 import TipKit
 import UIKit
@@ -212,6 +213,7 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
     /// The timeline is outside the navigation view. The window lets UIKit receive an edge touch through it.
     private func configureBackGesture() {
         guard backTransition?.isTracking != true, let navigator, let window = view.window else { return }
+        SwipeProbe.shared?.noteDuringTouch("layout, native pan state \(nativePan?.state.rawValue ?? -1)")
         if nativePan?.state == .began || nativePan?.state == .changed { return }
         if edgePan == nil {
             let pan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(dragBack(_:)))
@@ -223,10 +225,12 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
         let root = navigator.pages(in: navigator.selection).isEmpty
         edgePan?.isEnabled = root && !navigator.isPlayerOpen && navigator.backTarget(for: navigator.selection) != nil
         let navigation = navigationController(in: selectedViewController)
+        SwipeProbe.shared?.watch(navigation)
         let next =
             !root && side == .left && !navigator.isPlayerOpen
             ? navigation?.interactivePopGestureRecognizer : nil
         if nativePan !== next {
+            SwipeProbe.shared?.note("app changes the pop recognizer, root=\(root) left=\(side == .left) next=\(next != nil)")
             if let nativePan, let nativePanView, nativePan.view !== nativePanView {
                 nativePanView.addGestureRecognizer(nativePan)
             }
@@ -494,7 +498,10 @@ struct PlaceStack<Root: View>: View {
         NavigationStack(
             path: Binding(
                 get: { navigator.pages(in: place) },
-                set: { navigator.setPages($0, in: place) })
+                set: {
+                    SwipeProbe.shared?.note("setPages \(navigator.pages(in: place).count)>\($0.count)", stack: true)
+                    navigator.setPages($0, in: place)
+                })
         ) {
             root
                 .modifier(PlaceInsets())

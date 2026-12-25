@@ -4439,6 +4439,10 @@ final class PlaybackScreens: ScreensTestCase {
         let player = app.descendants(matching: .any)["player-overlay"].firstMatch
         let menu = player.buttons["page-menu"].firstMatch
         XCTAssertTrue(menu.waitUntilExists(timeout: 10), "The player has no menu")
+        // The page stands still for one quiet spell after the player opens, then glides to the playing row. XCTest
+        // fails on a hit test of a moving row, and the first menu can outlast the spell. So this check comes first.
+        let row = player.descendants(matching: .any)["movement"].firstMatch
+        XCTAssertTrue(eventually(timeout: 5) { row.exists && row.isHittable }, "No row to scroll with")
         let download = NSPredicate(format: "label BEGINSWITH 'Download' OR label BEGINSWITH 'Remove Download'")
         func openAndClose(_ state: String) {
             XCTAssertTrue(eventually(timeout: 5) { menu.isHittable }, "The menu is not hittable \(state)")
@@ -4452,8 +4456,6 @@ final class PlaybackScreens: ScreensTestCase {
         }
         openAndClose("at the start")
         snap(app, "05o-player-menu")
-        let row = player.descendants(matching: .any)["movement"].firstMatch
-        XCTAssertTrue(eventually(timeout: 12) { row.exists && row.isHittable }, "No row to scroll with")
         for round in 1...3 {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
             from.press(

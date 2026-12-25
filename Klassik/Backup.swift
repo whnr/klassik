@@ -582,7 +582,7 @@ extension Backup {
         }
         let described = placed + data.unplaced
         var keys = Set(described.map(\.key))
-        let rivals = data.unplacedRivals.sorted { $0.key < $1.key }.flatMap(\.value)
+        let rivals = (data.unplacedRivals ?? [:]).sorted { $0.key < $1.key }.flatMap(\.value)
             .filter { keys.insert($0.key).inserted }
         return Backup(
             exported: exported, app: app, scope: .device, listener: listener.map { Listener($0) },

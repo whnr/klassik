@@ -419,7 +419,7 @@ struct WorkNotesFileTests {
         let synced = here + [Self.candidate(Self.untagged("y", performers: ["Karl Böhm"]))]
         #expect(Backup.placeUnplaced(in: &restored, recordings: synced) == Backup.Report(added: 1))
         #expect(restored.notes == ["y": [Self.horns]])
-        #expect(restored.unplacedRivals.isEmpty)
+        #expect(restored.unplacedRivals == nil)
     }
 
     /// Two people describe one recording, each in a file of their own. Both notes belong on it.

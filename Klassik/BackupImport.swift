@@ -105,7 +105,7 @@ extension Backup {
         _ recordings: [Recording], of file: [Recording], into data: inout DeviceStore.Data, candidates: [Candidate]
     ) -> Report {
         var report = Report()
-        let stored = data.unplacedRivals
+        let stored = data.unplacedRivals ?? [:]
         var rivalMatches: [String: Match] = [:]
         for recording in recordings where recording.noteCount > 0 {
             var waiting = recording
@@ -129,7 +129,7 @@ extension Backup {
                 }
             }
             wait(waiting, match: match, in: &data, report: &report)
-            data.unplacedRivals[recording.key] = rivals
+            data.unplacedRivals = (data.unplacedRivals ?? [:]).merging([recording.key: rivals]) { _, new in new }
         }
         forgetRivals(in: &data)
         return report
@@ -164,7 +164,8 @@ extension Backup {
     /// Rivals count only as long as notes of their recording wait.
     private static func forgetRivals(in data: inout DeviceStore.Data) {
         let waiting = Set(data.unplaced.map(\.key))
-        data.unplacedRivals = data.unplacedRivals.filter { waiting.contains($0.key) && !$0.value.isEmpty }
+        let rivals = (data.unplacedRivals ?? [:]).filter { waiting.contains($0.key) && !$0.value.isEmpty }
+        data.unplacedRivals = rivals.isEmpty ? nil : rivals
     }
 
     /// The track ID decides before the position, because the tracks of one recording of a file can sit on several

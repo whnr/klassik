@@ -34,7 +34,8 @@ struct DeviceStore {
         var unplaced: [Backup.Recording] = []
         /// For the key of an unplaced recording: the other recordings of its work in its file, without notes. One of
         /// them can be the recording that a sync brings, so the notes of the unplaced one must not go there.
-        var unplacedRivals: [String: [Backup.Recording]] = [:]
+        /// Nil without rivals, so that the file of a listener without them keeps the form of older releases.
+        var unplacedRivals: [String: [Backup.Recording]]?
 
         /// Keeps one change for each target: the server must get the newest choice.
         mutating func queue(_ change: FavouriteChange) {
@@ -176,8 +177,7 @@ extension DeviceStore.Data {
         recentSearches = try values.decodeIfPresent([RecentSearch].self, forKey: .recentSearches) ?? []
         library = try values.decodeIfPresent(LibrarySetup.self, forKey: .library)
         unplaced = try values.decodeIfPresent([Backup.Recording].self, forKey: .unplaced) ?? []
-        unplacedRivals =
-            try values.decodeIfPresent([String: [Backup.Recording]].self, forKey: .unplacedRivals) ?? [:]
+        unplacedRivals = try values.decodeIfPresent([String: [Backup.Recording]].self, forKey: .unplacedRivals)
     }
 }
 

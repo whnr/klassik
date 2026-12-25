@@ -20,8 +20,9 @@ final class Library {
     @ObservationIgnored private var otherAlbumCache: [WorkIndex.Album]?
     /// The search over the index. It builds off the main actor when the index changes, before anyone types.
     @ObservationIgnored private var searchBuild: Task<Search, Never>?
-    /// The search terms of the index for the filter sheet. They build off the main actor when the index changes, so
-    /// the first tap on Filters never waits. Until a build is done, the sheet keeps the terms of the last index.
+    /// The search terms of the index for the filter sheet. They build off the main actor, so the first tap on Filters
+    /// never waits. An edit of the classical filter changes them together with the index. After a sync, the sheet
+    /// keeps the terms of the last index until the build is done.
     private(set) var searchFilters = SearchFilters(index: WorkIndex())
     @ObservationIgnored private var onThisIPhone = OnThisIPhone.nothing
 
@@ -93,7 +94,8 @@ final class Library {
     }
 
     /// The index of a large library takes seconds, so an edit of the filter never waits for it. The totals come first.
-    /// A newer edit or a sync ends the build: both cancel it on the main actor, where its results arrive.
+    /// A newer edit or a sync ends the build: both cancel it on the main actor, where its results arrive. The index
+    /// waits for its search terms, because terms of another index give Search the wrong results.
     private func applyFilter() {
         filterBuild?.cancel()
         let filter = filter
@@ -102,9 +104,12 @@ final class Library {
             let classical = filter.classical(songs)
             let totals = ClassicalFilter.Totals(of: classical)
             await self?.finishFilter { $0.totals = totals }
-            guard !Task.isCancelled else { return }
-            let index = WorkIndex(songs: classical)
-            await self?.finishFilter { $0.publish(classical, index: index) }
+            // The only error is the cancel, and nobody waits for a build that a newer one replaces.
+            guard let index = try? WorkIndex(songs: classical, checkpoint: { try Task.checkCancellation() }) else {
+                return
+            }
+            let filters = SearchFilters(index: index)
+            await self?.finishFilter { $0.publish(classical, index: index, filters: filters) }
         }
     }
 
@@ -113,9 +118,9 @@ final class Library {
         change(self)
     }
 
-    /// Shows a new classical part of the library with its index.
-    private func publish(_ classical: [Song], index: WorkIndex) {
-        let old = (songs: self.classical, index: self.index)
+    /// Shows a new classical part of the library with its index. Without `filters`, the search terms follow later.
+    private func publish(_ classical: [Song], index: WorkIndex, filters: SearchFilters? = nil) {
+        let old = (songs: self.classical, index: self.index, filters: searchFilters)
         self.classical = classical
         self.index = index
         // Freeing a large index takes time too, so it happens off the main actor.
@@ -123,7 +128,8 @@ final class Library {
         indexVersion += 1
         otherAlbumCache = nil
         searchBuild = Self.buildSearch(index)
-        buildFilters()
+        filtersBuild?.cancel()
+        if let filters { show(filters) } else { buildFilters() }
         classicalChanged?()
     }
 
@@ -165,15 +171,19 @@ final class Library {
         builtSearchFilters = false
         let index = index
         let version = indexVersion
-        filtersBuild?.cancel()
         filtersBuild = Task { [weak self] in
             let built = await Task.detached(priority: .userInitiated) { SearchFilters(index: index) }.value
             guard let self, !Task.isCancelled, self.indexVersion == version else { return }
-            var current = built
-            current.update(onThisIPhone: self.onThisIPhone)
-            self.searchFilters = current
-            self.builtSearchFilters = true
+            self.show(built)
         }
+    }
+
+    /// Shows the search terms of the current index.
+    private func show(_ filters: SearchFilters) {
+        var current = filters
+        current.update(onThisIPhone: onThisIPhone)
+        searchFilters = current
+        builtSearchFilters = true
     }
 
     /// An album of the index, else one that the filter keeps out of it.

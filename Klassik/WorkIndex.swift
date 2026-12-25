@@ -381,7 +381,12 @@ struct WorkIndex: Sendable {
         "\(song.discNumber ?? 0)|\(song.track ?? 0)"
     }
 
-    init(songs: [Song]) {
+    init(songs: [Song]) { self.init(songs: songs, checkpoint: {}) }
+
+    /// The index of a large library takes seconds. `checkpoint` runs many times during the build, and its error ends
+    /// the build.
+    init(songs: [Song], checkpoint: () throws -> Void) rethrows {
+        try checkpoint()
         for artist in songs.flatMap({ $0.contributors ?? [] }).map(\.artist) where !artist.id.isEmpty {
             if artists[artist.name] == nil { artists[artist.name] = artist }
         }
@@ -392,6 +397,7 @@ struct WorkIndex: Sendable {
             uniquingKeysWith: { first, _ in first })
         var works: [String: Work] = [:]
         for (key, tracks) in Dictionary(grouping: songs, by: Self.workKey) {
+            try checkpoint()
             let first = tracks[0]
             let tag = first.works?.first
             let recordings = Dictionary(grouping: tracks, by: \.albumKey).map { album, tracks in
@@ -419,6 +425,7 @@ struct WorkIndex: Sendable {
 
         var entries: [String: [Performer.Entry]] = [:]
         for work in groups.flatMap(\.works) {
+            try checkpoint()
             for recording in work.recordings {
                 for name in recording.listedPerformers {
                     entries[name, default: []].append(Performer.Entry(work: work, recording: recording))
@@ -426,6 +433,7 @@ struct WorkIndex: Sendable {
             }
         }
         let roles = Self.taggedRoles(in: groups)
+        try checkpoint()
         roleTags = RoleTags(composers: groups)
         performers = entries.map { Performer(name: $0.key, entries: $0.value, roles: roles[$0.key] ?? []) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }

@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Work page</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../tokens.css?v=1a88daf17b4066975afa1c1729b5ce3403b7c43e" />
+    <link rel="stylesheet" href="specimen.css?v=1a88daf17b4066975afa1c1729b5ce3403b7c43e" />
+    <link rel="stylesheet" href="page-menu.css?v=1a88daf17b4066975afa1c1729b5ce3403b7c43e" />
+    <script src="specimen.js?v=1a88daf17b4066975afa1c1729b5ce3403b7c43e"></script>
+    <script src="page-menu.js?v=1a88daf17b4066975afa1c1729b5ce3403b7c43e"></script>
+  </head>
+  <body>
+    <!--
+  A work page has no album art and no Play Album. Play plays the reference recording.
+  Offline (ADR 0061): Play plays the first recording on this iPhone. With none there, Play is disabled and
+  "Not on this iPhone" stands under it. A recording row with nothing on this iPhone dims and stays tappable.
+  - Recordings and About are the tabs of the person page, with the same control. ?tab=about opens About.
+  - About is the Wikipedia lead of the work. The match is strict: the work's MusicBrainz ID
+    names one Wikidata item, and that item links the article. Klassik never searches by title, so no wrong article shows.
+  - The background pass fetches the text with the other outside data. The page does not wait for it:
+    until the pass has looked the work up, About says so in one line (?about=pending).
+  - Without a match, About says why in one line. The text shows whole: a long lead makes the page longer.
+  - ?work=Igor Stravinsky|The Rite of Spring shows a long lead; ?work=Ralph Vaughan Williams|Fantasia on Greensleeves
+    has no MusicBrainz ID; the Vivaldi concertos have one that links no article.
+  - Export Notes writes one file in the format of a recording's notes file. It holds every recording of the work, partial
+    ones too, with every movement, also without notes: a person can fill it in.
+  - Import Notes matches each recording of the file by itself, because a note fits one recording only. The file of one
+    recording of this work works too. Notes of a recording that is not on this server wait until a sync brings it.
+  - An import adds and updates notes and removes none. The same file twice adds nothing. A file of another work changes nothing.
+  - Both work offline. iOS draws the share sheet, the file dialog and the result alert.
+  - ?notes=export, import, imported or refused opens a step.
+-->
+    <script>
+      K.start(() => {
+        const { el, href, ICON, M } = K;
+        const id = K.params.get("work") || "Ludwig van Beethoven|Symphony No. 5 in C minor, Op. 67";
+        const work = M.works.get(id);
+        const { nav, scroll } = K.page({
+          tab: "library",
+          title: work.name,
+          back: { label: work.composer, href: "index.html" },
+        });
+        // The menu queues the top recording of the list, which the favourites order.
+        const topItem = () => {
+          const top = K.orderedRecordings(work)[0];
+          return K.resolveItem(["recording", top.album.id, top.work]);
+        };
+        K.pageMenu.attach(nav, "work", topItem);
+        // Specimen only: works that show each About case, and About before the background pass.
+        K.states([
+          {
+            label: "Work",
+            param: "work",
+            options: {
+              "": "Symphony No. 5, Beethoven",
+              "Igor Stravinsky|The Rite of Spring": "The Rite of Spring: a long lead",
+              "Ralph Vaughan Williams|Fantasia on Greensleeves": "Greensleeves: no MusicBrainz ID",
+              'Antonio Vivaldi|Violin Concerto in E major, Op. 8 No. 1, RV 269 "Spring"': "Spring: no article",
+            },
+          },
+          {
+            label: "About not looked up yet",
+            param: "about",
+            on: "pending",
+            also: (value) => (value ? { tab: "about" } : {}),
+          },
+          {
+            label: "Notes file",
+            param: "notes",
+            options: {
+              "": "Closed",
+              export: "Export: share sheet",
+              import: "Import: file dialog",
+              imported: "Notes imported",
+              refused: "File of another work",
+            },
+          },
+        ]);
+
+        const head = el("div", { class: "page-head" });
+        const workFav = "work:" + work.id;
+        const mark = el(
+          "button",
+          {
+            "aria-label": "Favourite work",
+            onclick: () => {
+              K.toggleFavourite(workFav);
+              mark.replaceChildren(K.fermata(K.isFavourite(workFav)));
+            },
+          },
+          K.fermata(K.isFavourite(workFav)),
+        );
+        K.onFavourites(() => mark.replaceChildren(K.fermata(K.isFavourite(workFav))));
+        const title = el("h1", { class: "t-title1" }, K.titled(work.name, mark));
+        head.append(
+          title,
+          el(
+            "div",
+            { class: "meta t-subheadline" },
+            el("a", { class: "link", href: K.personHref(work.composer, { back: work.name }) }, work.composer),
+            el("span", { class: "secondary" }, work.year ? `, composed${K.NB}${work.year}` : ""),
+            work.grouping ? el("div", { class: "secondary" }, work.grouping) : null,
+          ),
+        );
+
+        const playBtn = el("button", { class: "capsule filled t-headline" });
+        // While any recording of the work plays, the pill pauses it. Else it plays the top of the list.
+        const playsWork = () => {
+          const playing = K.current()?.recording;
+          return Boolean(playing && work.recordings.some((r) => r.id === playing.id));
+        };
+        const pill = () => {
+          playBtn.disabled = !playsWork() && K.dims(work.recordings);
+          const pause = playsWork() && !K.P.paused;
+          const label = playsWork() ? (K.P.paused ? "Resume" : "Pause") : "Play top recording";
+          playBtn.innerHTML =
+            (pause ? ICON.pause : ICON.play).replace("<svg", '<svg width="14" height="14"') + `<span>${label}</span>`;
+        };
+        playBtn.addEventListener("click", () => {
+          if (playsWork()) return K.togglePause();
+          const rec = K.referenceRecording(work);
+          K.playItem(K.resolveItem(["recording", rec.album.id, rec.work]));
+        });
+        const buttons = el("div", { class: "button-row" }, playBtn);
+        const why = K.dims(work.recordings)
+          ? el("p", { class: "offline-why t-footnote secondary", id: "offline-why" }, "Not on this iPhone")
+          : null;
+        if (why) playBtn.setAttribute("aria-describedby", "offline-why");
+
+        const listBox = el("div", { class: "list" });
+        const partialBox = el("div", { class: "list" });
+        const sectionHead = (title, count) =>
+          el(
+            "div",
+            { class: "section-head t-footnote" },
+            el("span", {}, title),
+            el("span", { class: "count" }, `(${count})`),
+          );
+        const lists = K.recordingLists(work);
+        const section = el(
+          "section",
+          { class: "section" },
+          sectionHead("Recordings", lists.recordings.length),
+          listBox,
+        );
+        const partialSection = lists.partial.length
+          ? el("section", { class: "section" }, sectionHead("Partial recordings", lists.partial.length), partialBox)
+          : null;
+
+        // Every name shows; the row grows instead. The principal performers lead (conductor and soloists); the ensembles follow.
+        const ENSEMBLE = new Set(["Orchestra", "Choir", "Ensemble", "Trio", "Quartet"]);
+        const isEnsemble = (p) => ENSEMBLE.has(p.subRole);
+        const lead = (r) =>
+          r.performers.some((p) => !isEnsemble(p)) ? r.performers.filter((p) => !isEnsemble(p)) : r.performers;
+        const others = (r) => r.performers.filter((p) => !lead(r).includes(p));
+        const people = (r) => K.joinNames(lead(r).map((p) => p.name));
+        // Facts as prose: "Recorded in 1972 on Dvořák Symphonies. 42 minutes, 4 movements."
+        const facts = (r) =>
+          [
+            r.year ? `Recorded in ${r.year} on ${r.album.name}.` : `On ${r.album.name}.`,
+            r.songs.length > 1 || K.completeness(r)
+              ? `${K.duration(r.duration)}, ${K.completeness(r) || K.count(r.songs.length, "movement")}.`
+              : `${K.duration(r.duration)}.`,
+          ].join(" ");
+
+        function render() {
+          pill();
+          const playing = K.current()?.recording;
+          const rowOf = (r) => {
+            const isPlaying = playing && playing.id === r.id;
+            const recFav = "rec:" + r.id;
+            const slot = isPlaying
+              ? el("button", {
+                  class: "round quiet",
+                  "aria-label": K.P.paused ? "Resume" : "Pause",
+                  html: K.P.paused ? ICON.play : ICON.pause,
+                  onclick: (e) => {
+                    e.preventDefault();
+                    K.togglePause();
+                  },
+                })
+              : el("span", { html: ICON.chevron });
+            const node = el(
+              "a",
+              {
+                class: "row top" + (isPlaying ? " playing" : ""),
+                href: href("player.html", { recording: r.id, back: work.name }),
+                style: "--sep-inset: calc(var(--space-l) + var(--size-coverRow) + var(--space-m))",
+              },
+              K.coverImage(r.album),
+              el(
+                "div",
+                { class: "main" },
+                el(
+                  "div",
+                  { class: "t-body" },
+                  K.isFavourite(recFav) ? K.titled(people(r), K.fermata(true)) : people(r),
+                ),
+                others(r).length
+                  ? el("div", { class: "t-subheadline" }, K.joinNames(others(r).map((p) => p.name)))
+                  : null,
+                el("div", { class: "t-subheadline secondary" }, facts(r)),
+                K.recordingReason(r) ? el("div", { class: "t-footnote secondary" }, K.recordingReason(r)) : null,
+              ),
+              el("div", { class: "trail" }, slot),
+            );
+            return K.swipe(K.dim(node, [r]), K.SWIPE_EDGES.item);
+          };
+          listBox.replaceChildren(...lists.recordings.map(rowOf));
+          partialBox.replaceChildren(...lists.partial.map(rowOf));
+        }
+        K.onPlay(() => {
+          const now = `${K.current()?.id ?? ""}|${K.P.paused}`;
+          if (now !== render.last) {
+            render.last = now;
+            render();
+          }
+        });
+        render();
+
+        // Recordings and About, the tabs of the person page. About is the person page's bio card and Credits rows.
+        const recordingsTab = () => [
+          section,
+          partialSection,
+          el(
+            "p",
+            { class: "section-foot t-footnote", style: "margin: var(--space-s) var(--pad-right) 0 var(--pad-left)" },
+            "Favourite recordings come first. Then the newest.",
+          ),
+        ];
+        const mbid = work.recordings[0].songs[0].works?.[0]?.musicBrainzId;
+        const about = M.about[work.id];
+        const credit = (label, link, text) =>
+          el(
+            "div",
+            { class: "row" },
+            el("div", { class: "main t-footnote" }, label, el("a", { class: "link", href: link }, text)),
+          );
+        const line = (text) => el("p", { class: "section-foot t-subheadline" }, text);
+        function aboutTab() {
+          if (K.params.get("about") === "pending") return [line("Klassik has not looked this work up yet.")];
+          if (!about)
+            return [
+              line(
+                mbid
+                  ? "Wikipedia has no article for this MusicBrainz work."
+                  : "The tags give this work no MusicBrainz ID, so Klassik finds no article.",
+              ),
+            ];
+          return [
+            el(
+              "section",
+              { class: "section" },
+              el("div", { class: "list" }, el("p", { class: "bio t-body" }, about.text)),
+            ),
+            el(
+              "section",
+              { class: "section" },
+              el("div", { class: "section-head t-footnote" }, "Credits"),
+              el(
+                "div",
+                { class: "list" },
+                credit("Text: Wikipedia, CC BY-SA 4.0. ", about.wikipedia, "Article"),
+                credit("Match: MusicBrainz, CC0. ", `https://musicbrainz.org/work/${mbid}`, "Work ID"),
+              ),
+            ),
+          ];
+        }
+        const tabs = ["Recordings", "About"];
+        let tab = K.tabParam(tabs);
+        const body = el("div");
+        const seg = K.segmented(
+          tabs,
+          () => tab,
+          (t) => {
+            tab = t;
+            showTab();
+          },
+        );
+        function showTab() {
+          seg.update();
+          body.replaceChildren(...(tab === "About" ? aboutTab() : recordingsTab()).filter(Boolean));
+        }
+        showTab();
+
+        scroll.append(head, buttons, why || "", seg, body);
+        K.pageMenu.notesSteps("work", topItem())[K.params.get("notes")]?.();
+      });
+    </script>
+  </body>
+</html>

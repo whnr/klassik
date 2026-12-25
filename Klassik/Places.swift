@@ -5,11 +5,16 @@ import UIKit
 /// The system tab controller keeps each place and its stack, with room beside its bar for the mini player.
 struct PlacesView: View {
     @Environment(AppModel.self) private var model
-    @State private var navigator = AppNavigator()
+    @State private var navigator: AppNavigator
     @AppStorage(TimelineSide.storageKey) private var side = TimelineSide.standard
     @State private var backTransition = PlaceBackTransition()
     @State private var tabBarFrame: CGRect?
     @State private var pillInset = Measure.timeline + Space.xs.points
+
+    /// `first` is the page that the listener chose in Onboarding.
+    init(opening first: Page? = nil) {
+        _navigator = State(initialValue: AppNavigator(opening: first))
+    }
 
     var body: some View {
         let playing = model.showsTimeline

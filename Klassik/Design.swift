@@ -114,8 +114,12 @@ struct PageList<Above: View, Content: View>: View {
     /// A row above the large title, as the sync line of the Library tab.
     let above: Above
     let content: Content
+    private let ground: Palette
 
-    init(@ViewBuilder above: () -> Above, @ViewBuilder content: () -> Content) {
+    init(
+        ground: Palette = .backgroundPage, @ViewBuilder above: () -> Above, @ViewBuilder content: () -> Content
+    ) {
+        self.ground = ground
         self.above = above()
         self.content = content()
     }
@@ -146,13 +150,13 @@ struct PageList<Above: View, Content: View>: View {
         }
         .pageContentPosition()
         // The player draws its wash behind the list, so the list keeps a clear ground and reports its scroll.
-        .background(wash == nil ? AnyShapeStyle(Palette.backgroundPage) : AnyShapeStyle(.clear))
+        .background(wash == nil ? AnyShapeStyle(ground) : AnyShapeStyle(.clear))
     }
 }
 
 extension PageList where Above == EmptyView {
-    init(@ViewBuilder content: () -> Content) {
-        self.init(above: { EmptyView() }, content: content)
+    init(ground: Palette = .backgroundPage, @ViewBuilder content: () -> Content) {
+        self.init(ground: ground, above: { EmptyView() }, content: content)
     }
 }
 

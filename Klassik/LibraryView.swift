@@ -131,8 +131,8 @@ private final class PageCache {
     }
 }
 
-/// One row of the tab: a title, then a strip, tiles or the link list.
-private struct LibrarySectionView: View {
+/// One row of the tab: a title, then a strip, tiles or the link list. Onboarding shows its first composers with it.
+struct LibrarySectionView: View {
     @Environment(AppNavigator.self) private var navigator
     let section: LibraryPage.Section
     var isSelected = false

@@ -248,6 +248,11 @@ final class Library {
     nonisolated static func filterSetKey(of listener: ServerCredentials) -> String {
         "\(filterKey)Set.\(listener.url.absoluteString)|\(listener.username)"
     }
+    /// Whether a listener who signed in through Onboarding still picks a first composer. An update of the app sets
+    /// nothing, so a listener who knows the app never sees the step. `removeFilters` removes this key too.
+    nonisolated static func firstComposerKey(of listener: ServerCredentials) -> String {
+        "\(filterKey)FirstComposer.\(listener.url.absoluteString)|\(listener.username)"
+    }
     /// Where the filter of the current listener is kept.
     @ObservationIgnored private var storedFilterKey = Library.filterKey
     static let pageSize = 500

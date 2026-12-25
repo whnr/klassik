@@ -40,7 +40,7 @@
   z-index: 61;
   width: min(260px, calc(100vw - 2 * var(--space-l)));
   border-radius: var(--radius-l);
-  overflow: hidden;
+  overflow: hidden auto;
   transform-origin: top right;
   animation: menu-in var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
 }

@@ -5,20 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Klassik specimen: Library</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=fa9438f661949d1dadc30eba5811d164745b6c27" />
-    <link rel="stylesheet" href="specimen.css?v=fa9438f661949d1dadc30eba5811d164745b6c27" />
-    <link rel="stylesheet" href="sheet.css?v=fa9438f661949d1dadc30eba5811d164745b6c27" />
-    <link rel="stylesheet" href="filters.css?v=fa9438f661949d1dadc30eba5811d164745b6c27" />
-    <link rel="stylesheet" href="library.css?v=fa9438f661949d1dadc30eba5811d164745b6c27" />
-    <link rel="stylesheet" href="library-edit.css?v=fa9438f661949d1dadc30eba5811d164745b6c27" />
-    <script src="specimen.js?v=fa9438f661949d1dadc30eba5811d164745b6c27"></script>
-    <script src="sheet.js?v=fa9438f661949d1dadc30eba5811d164745b6c27"></script>
-    <script src="filters.js?v=fa9438f661949d1dadc30eba5811d164745b6c27"></script>
-    <link rel="stylesheet" href="sheet-settings.css?v=fa9438f661949d1dadc30eba5811d164745b6c27" />
-    <script src="sheet-settings.js?v=fa9438f661949d1dadc30eba5811d164745b6c27"></script>
-    <script src="library.js?v=fa9438f661949d1dadc30eba5811d164745b6c27"></script>
-    <script src="library-edit.js?v=fa9438f661949d1dadc30eba5811d164745b6c27"></script>
-    <script src="library-sync.js?v=fa9438f661949d1dadc30eba5811d164745b6c27"></script>
+    <link rel="stylesheet" href="../tokens.css?v=84be8ad402b151fd60708a0165ce181ea8c2a424" />
+    <link rel="stylesheet" href="specimen.css?v=84be8ad402b151fd60708a0165ce181ea8c2a424" />
+    <link rel="stylesheet" href="sheet.css?v=84be8ad402b151fd60708a0165ce181ea8c2a424" />
+    <link rel="stylesheet" href="filters.css?v=84be8ad402b151fd60708a0165ce181ea8c2a424" />
+    <link rel="stylesheet" href="library.css?v=84be8ad402b151fd60708a0165ce181ea8c2a424" />
+    <link rel="stylesheet" href="library-edit.css?v=84be8ad402b151fd60708a0165ce181ea8c2a424" />
+    <script src="specimen.js?v=84be8ad402b151fd60708a0165ce181ea8c2a424"></script>
+    <script src="sheet.js?v=84be8ad402b151fd60708a0165ce181ea8c2a424"></script>
+    <script src="filters.js?v=84be8ad402b151fd60708a0165ce181ea8c2a424"></script>
+    <link rel="stylesheet" href="sheet-settings.css?v=84be8ad402b151fd60708a0165ce181ea8c2a424" />
+    <script src="sheet-settings.js?v=84be8ad402b151fd60708a0165ce181ea8c2a424"></script>
+    <script src="library.js?v=84be8ad402b151fd60708a0165ce181ea8c2a424"></script>
+    <script src="library-edit.js?v=84be8ad402b151fd60708a0165ce181ea8c2a424"></script>
+    <script src="library-sync.js?v=84be8ad402b151fd60708a0165ce181ea8c2a424"></script>
   </head>
   <body>
     <!--
@@ -53,7 +53,7 @@
   - The rows stay for the browser session, except with ?rows=. Reset rows in the specimen menu clears them.
   The pull to refresh:
   - A pull from the top of the tab starts the full sync. The system refresh control turns above the large title; the look and the threshold are those of iOS.
-  - One footnote line, centered under the control and above the large title, names the step that runs: Syncing… with the tracks read so far, Applying the classical rules…, Saving the library on this iPhone…
+  - One footnote line, centered under the control and above the large title, names the step that runs: Syncing… with the tracks read so far, Applying the classical filter…, Saving the library on this iPhone…
   - The server tells no total, so the count only counts up. The line shows no bar and no percentage.
   - The pull ends when the library is saved. The control closes. The line says Synced just now. If background work remains, a second line says Other info syncs in the background… The line closes after five seconds, even if background work continues.
   - The line shows no background pass names or live counts. Live counts stay with the live sync status (sz-rs30.1.118).
@@ -92,7 +92,7 @@
           el(
             "p",
             { class: "section-foot t-footnote" },
-            "Sample library. ",
+            "Specimen library. ",
             el(
               "a",
               { class: "link", href: href(location.pathname.split("/").pop(), { rows: all ? null : "all" }) },

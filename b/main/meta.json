@@ -1,7 +1,7 @@
 {
-  "sha": "0d0841354f012e1941fe9b54def701f34c915c2e",
+  "sha": "917bdfade4a42e53433cd9b54d0d3bfb61b3d024",
   "branch": "main",
   "path": "main",
-  "subject": "Correct German terms and two footer texts (#543)",
-  "ts": 1798195917
+  "subject": "[sz-rs30.1.49] Rewrite the tagging page for listeners (#446)",
+  "ts": 1798205362
 }

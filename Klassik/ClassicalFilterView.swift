@@ -34,8 +34,8 @@ struct ClassicalFilterView: View {
                                     bottom: Layout.conditionsBottom, trailing: 0))
                     }
                     TermPickerHead(
-                        scopes: ClassicalFilter.Scope.allCases, title: \.title, prompt: scope.findPrompt,
-                        scope: $scope, narrowing: $narrowing, style: Self.scopeStyle
+                        scopes: ClassicalFilter.Scope.allCases, title: \.title, prompt: scope.findPrompt, scope: $scope,
+                        narrowing: $narrowing, style: Self.scopeStyle
                     )
                     .listRowInsets(
                         EdgeInsets(

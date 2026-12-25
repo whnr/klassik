@@ -213,7 +213,8 @@ private struct EditLine: View {
             .contentShape(.rect)
         }
         .listRowBackground(
-            Rectangle().fill(Palette.backgroundRow)
+            // specimen.css: the selected line tints the ground of the sheet.
+            Rectangle().fill(isSelected ? Palette.backgroundElevated : Palette.backgroundRow)
                 .overlay(Rectangle().fill(Palette.tint.opacity(isSelected ? Layout.editSelectedTint : 0)))
         )
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
@@ -352,7 +353,7 @@ struct KindPreview: View {
             }
         }
         .frame(width: Layout.editPreviewWidth, height: Layout.editPreviewHeight)
-        .background(Palette.fillQuiet, in: RoundedRectangle(cornerRadius: Layout.editPreviewCorner))
+        .background(Palette.backgroundElevated, in: RoundedRectangle(cornerRadius: Layout.editPreviewCorner))
         .accessibilityHidden(true)
     }
 }

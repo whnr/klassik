@@ -195,9 +195,17 @@ struct PageForm<Content: View>: View {
 struct SheetHead: View {
     let title: String
     let done: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Accessibility text gives the title its own line, as `SheetFrame` does.
+    private var layout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: Layout.sheetHeadGap))
+            : AnyLayout(HStackLayout(spacing: Layout.sheetHeadGap))
+    }
 
     var body: some View {
-        HStack(spacing: Layout.sheetHeadGap) {
+        layout {
             Text(title)
                 .typeStyle(.headline)
                 .foregroundStyle(Palette.textPrimary)

@@ -69,7 +69,7 @@ struct FilterSheet: View {
                 .padding(.top, Layout.frameStickTop)
                 .padding(.bottom, Layout.frameStickBottom)
                 .frame(maxWidth: .infinity)
-                .background(Palette.backgroundGrouped)
+                .background(Palette.backgroundElevated)
             }
         }
         .onChange(of: scope) { narrowing = "" }

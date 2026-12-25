@@ -1919,6 +1919,39 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(field.isHittable, "Done left Search")
     }
 
+    /// The sheets lie above the page in the dark room too: the live edit sheet, its row kinds, and the dimmed
+    /// filter sheet with a chip.
+    @MainActor
+    func testSheetsInTheDarkRoom() throws {
+        let app = try launchAndConnect(openComposers: false, arguments: ["-darkRoom"])
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        let done = app.buttons["edit-done"]
+        XCTAssertTrue(waitUntilStill(done, timeout: 10), "The edit sheet does not show")
+        snap(app, "02u-library-edit-list-dark")
+        app.buttons["edit-add"].tap()
+        XCTAssertTrue(app.buttons["edit-back"].waitUntilExists(timeout: 5), "Add row does not open")
+        snap(app, "02u-library-edit-add-dark")
+        done.tap()
+        XCTAssertTrue(done.waitUntilGone(timeout: 5))
+
+        openPlace(app, "Search")
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitUntilExists(timeout: 10))
+        field.tap()
+        field.typeText("chopin\n")
+        XCTAssertTrue(app.buttons.matching(identifier: "search-work").firstMatch.waitUntilExists(timeout: 10))
+        app.buttons["search-filters"].tap()
+        let term = app.buttons.matching(identifier: "filter-term").firstMatch
+        XCTAssertTrue(term.waitUntilExists(timeout: 10), "The filter sheet shows no term")
+        term.tap()
+        XCTAssertTrue(
+            app.buttons.matching(identifier: "filter-chip").firstMatch.waitUntilExists(timeout: 5),
+            "A tap on a term adds no chip")
+        snap(app, "19d-search-filter-sheet-dark")
+    }
+
     /// Search shows its results in typed sections: Composers, Works, Albums, then Performers. Albums holds only
     /// albums, and a recording shows only inside its work. A track title finds its work and the row names that
     /// track. A count in the sentence opens its section at the top.

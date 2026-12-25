@@ -17,6 +17,8 @@ struct ChipParagraph: UIViewRepresentable {
     }
 
     func updateUIView(_ view: ChipParagraphView, context: Context) {
+        // A sheet gives the chips another ground through the environment, which UIKit does not read.
+        view.chipFill = UIColor(Color(Palette.fillQuiet.resolve(in: context.environment)))
         view.apply(paragraph, remove: remove, toggle: toggle, typeSize: typeSize)
     }
 
@@ -36,6 +38,9 @@ final class ChipParagraphView: UIView {
     private var remove: (Int, Search.Term) -> Void = { _, _ in }
     private var toggle: (Int) -> Void = { _ in }
     private var elements: [ChipElement] = []
+    var chipFill = Palette.fillQuiet.uiColor {
+        didSet { setNeedsDisplay() }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -155,7 +160,7 @@ final class ChipParagraphView: UIView {
             case .chip:
                 result.addAttribute(.foregroundColor, value: UIColor(Palette.textPrimary.color), range: range)
                 let last = NSRange(location: range.upperBound - 1, length: 1)
-                result.addAttribute(.foregroundColor, value: UIColor(Palette.textTertiary.color), range: last)
+                result.addAttribute(.foregroundColor, value: UIColor(Palette.textSecondary.color), range: last)
                 let tieRange = NSRange(location: range.upperBound - 2, length: 1)
                 result.addAttribute(.kern, value: max(0, scaled(Layout.chipRemoveGap) - tie), range: tieRange)
             case .plus(_, let isMarked):
@@ -233,15 +238,15 @@ final class ChipParagraphView: UIView {
     override func draw(_ rect: CGRect) {
         guard !paragraph.pieces.isEmpty else { return }
         for (index, piece) in paragraph.pieces.enumerated() {
-            let color: Palette
+            let color: UIColor
             switch piece.kind {
-            case .chip: color = .fillQuiet
+            case .chip: color = chipFill
             case .plus(_, let isMarked):
                 guard isMarked else { continue }
-                color = .accentFill
+                color = UIColor(Palette.accentFill.color)
             case .and, .or: continue
             }
-            UIColor(color.color).resolvedColor(with: traitCollection).setFill()
+            color.resolvedColor(with: traitCollection).setFill()
             for part in parts(of: index) {
                 var corners: UIRectCorner = []
                 if part.roundsStart { corners.formUnion([.topLeft, .bottomLeft]) }

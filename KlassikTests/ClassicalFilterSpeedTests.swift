@@ -86,4 +86,51 @@ struct ClassicalFilterSpeedTests {
             #expect(longest < .milliseconds(100), "\(report)")
         }
     }
+    /// The counts of the picker on the same library with 400 genres. Each answer reads every album for every genre.
+    @Test func theCountsDoNotHoldTheMainActor() async throws {
+        let device = try ClassicalFilterTests.Device()
+        defer { device.clear() }
+        let songs = SearchSpeedTests.songs().enumerated().map { position, song in
+            var song = song
+            let album = position / 8
+            song.genres = [album.isMultiple(of: 2) ? "Classical" : "Pop", "Style \(album % 398)"]
+                .map { Song.Genre(name: $0) }
+            return song
+        }
+        let library = try await device.launch(songs)
+        let clock = ContinuousClock()
+        let launched = clock.now
+        await library.filterBuild?.value
+        let tags = clock.now - launched
+        #expect(await library.filterChoices(in: .genres, narrowing: "", joining: nil).count == 200)
+
+        let watch = StallWatch()
+        let watching = Task { await watch.run() }
+        try await Task.sleep(for: .milliseconds(50))
+        watch.longest = .zero
+
+        // The questions of a listener who types a genre into an open condition.
+        var slowest = Duration.zero
+        for text in ["", "s", "st", "sty", "styl", "style", "style 1", "style 12"] {
+            for joining in [nil, 0] {
+                let start = clock.now
+                let choices = await library.filterChoices(in: .genres, narrowing: text, joining: joining)
+                slowest = max(slowest, clock.now - start)
+                #expect(!choices.isEmpty)
+            }
+        }
+        try await Task.sleep(for: .milliseconds(5))
+        watching.cancel()
+
+        let report =
+            "FILTER-SPEED counts songs=\(songs.count) genres=400"
+            + " slowest-answer=\(SearchSpeedTests.milliseconds(slowest))ms"
+            + " longest-main-stall=\(SearchSpeedTests.milliseconds(watch.longest))ms"
+            + " tags-ready=\(SearchSpeedTests.milliseconds(tags))ms"
+        print(report)
+        if LatencyLimits.enforced {
+            #expect(slowest < .milliseconds(100), "\(report)")
+            #expect(watch.longest < .milliseconds(50), "\(report)")
+        }
+    }
 }

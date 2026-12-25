@@ -283,6 +283,11 @@ enum Layout {
     /// The space on each side of an "and" or "or" word between chips.
     /// css: filters.css .cond .w | margin-left
     static let conditionTermGap = Space.inGroup.points
+    /// The albums that an "or" term adds, after its chip.
+    /// css: filters.js "w n t-footnote nums" | class
+    static let conditionAddedLabel = TypeStyle.footnote
+    /// css: classical-filter.css .cond .w.n | margin-right
+    static let conditionAddedGap = Space.xs.points
     /// The height of one line of chips: the tap height of a chip.
     /// css: filters.css .cond | line-height
     static let orButtonHeight = Space.xxxl.points + Space.xs.points
@@ -335,6 +340,11 @@ enum Layout {
     /// The albums on the server, under the totals.
     /// css: classical-filter.js "cf-server t-footnote secondary" | class
     static let classicalFilterServer = TypeStyle.footnote
+    /// The line that names the loss at "has a work".
+    /// css: classical-filter.js "{ class: "t-footnote" }" | class
+    static let classicalFilterLoss = TypeStyle.footnote
+    /// css: classical-filter.css .cf-loss p | padding-bottom
+    static let classicalFilterLossBottom = Space.s.points
 
     // MARK: Search
 

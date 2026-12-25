@@ -22,10 +22,10 @@ struct TermPickerHead<Scope: Hashable>: View {
     }
 }
 
-/// A term with a check when it is in use. `count` gives the result rows that remain after a tap.
+/// A term with a check when it is in use. `count` gives the result rows or albums that remain after a tap.
 struct TermRow: View {
     let name: String
-    var count: Int?
+    let count: Int
     let isUsed: Bool
     let action: () -> Void
 
@@ -41,12 +41,10 @@ struct TermRow: View {
                         .foregroundStyle(Palette.tint)
                         .accessibilityHidden(true)
                 }
-                if let count {
-                    Text(count.localized())
-                        .typeStyle(.subheadline)
-                        .monospacedDigit()
-                        .foregroundStyle(Palette.textSecondary)
-                }
+                Text(count.localized())
+                    .typeStyle(.subheadline)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.textSecondary)
             }
             .frame(minHeight: Measure.hitTarget)
             .contentShape(Rectangle())

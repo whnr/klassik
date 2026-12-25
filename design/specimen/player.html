@@ -1001,7 +1001,7 @@
             render.heroKey = heroKey;
             render.hero = hero();
           }
-          body.replaceChildren(...[render.hero, tip?.closed ? null : tip, ...sections, tail].filter(Boolean));
+          body.replaceChildren(...[render.hero, ...sections, tail].filter(Boolean));
         }
 
         function wholeWork(songs) {
@@ -1009,13 +1009,10 @@
           return songs.some((s, i) => i > 0 && work(s) && work(s) === work(songs[i - 1]));
         }
 
-        // The tip stands under the facts and scrolls away with them; it never holds the rows. The recording page shows
-        // the tip on the timeline, the player the one on notes. An album page has none.
-        const tip = K.embedded
-          ? K.tip("player", { key: item.id })
-          : item.kind === "recording"
-            ? K.tip("recording", { key: item.id })
-            : null;
+        // The tip on notes stands at the button of the playing row, so only the player offers it. It shows when that button
+        // is on the screen; the player brings the playing row there by itself after a quiet spell. The recording page has
+        // no tip: the timeline carries its own, wherever music plays.
+        if (K.embedded) K.tip("note", { anchor: () => body.querySelector(".add-note") });
 
         let last = "";
         K.onPlay(() => {
@@ -1032,14 +1029,14 @@
         render();
         if (preview && K.embedded) requestAnimationFrame(() => rowAt(1)?.scrollIntoView({ block: "start" }));
 
-        // After a quiet spell without touches, the view brings the playing row back.
+        // After a quiet spell without touches, the view brings the playing row back. An open tip holds the view.
         var quiet = Date.now();
         ["touchstart", "pointerdown", "wheel"].forEach((t) => {
           scroll.addEventListener(t, () => (quiet = Date.now()), { passive: true });
         });
         const rowAt = (i) => body.querySelectorAll(".track")[i];
         setInterval(() => {
-          if (K.P.scrubbing || editing || !asPlayer() || Date.now() - quiet < 8000) return;
+          if (K.P.scrubbing || editing || K.tipOpen() || !asPlayer() || Date.now() - quiet < 8000) return;
           const row = rowAt(K.P.index),
             prev = rowAt(K.P.index - 1);
           if (!row) return;

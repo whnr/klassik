@@ -1,25 +1,79 @@
-/* The page tip of the app: a row of the page with a symbol, a title, a text and a close button. */
+/* The tips: accent glass that stands out from the page in every room. The bubble has an arrow; the card has none. */
 .tip {
+  --tip-glass: color-mix(in srgb, var(--color-accent-fill) 92%, transparent);
+  --tip-rim: color-mix(in srgb, var(--color-on-accent) 22%, transparent);
+  position: fixed;
+  z-index: 66;
+  display: flex;
+  border-radius: 22px;
+  color: var(--color-on-accent);
+}
+/* iOS draws a clear border around glass with Increase Contrast. */
+:root[data-contrast="high"] .tip {
+  --tip-glass: var(--color-accent-fill);
+  --tip-rim: var(--color-on-accent);
+}
+/* The card belongs to the page: under the tab bar and the player. The tips of the timeline and the player lie over it. */
+.tip.card {
+  z-index: 24;
+}
+.tip.card.over {
+  z-index: 40;
+}
+.tip.closing {
+  pointer-events: none;
+}
+/* The bubble holds the page. */
+.tip-hold {
+  position: fixed;
+  z-index: 65;
+  inset: 0;
+}
+.tip-body {
+  flex: 1;
   display: flex;
   align-items: flex-start;
   gap: var(--space-m);
-  margin: 0 var(--pad-right) 0 var(--pad-left);
-  padding: var(--space-l) 0;
+  min-width: 0;
+  padding: var(--space-l);
+  overflow-y: auto;
+  border-radius: inherit;
+  background: var(--tip-glass);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow:
+    inset 0 0 0 1px var(--tip-rim),
+    0 6px 24px rgb(0 0 0 / 0.3);
 }
-.tip[hidden] {
+.tip-arrow {
+  position: absolute;
+  z-index: 1;
+  width: 24px;
+  height: 11px;
+  background: var(--tip-glass);
+  clip-path: polygon(0 100%, 50% 0, 100% 100%);
+}
+.tip.card .tip-arrow {
   display: none;
 }
-/* Settings draws the tip as a card, as each of its groups. */
-:root.grouped .tip {
-  margin-top: var(--space-l);
-  padding: var(--space-l);
-  border-radius: var(--radius-m);
-  background: var(--color-background-row);
+.tip[data-side="below"] .tip-arrow {
+  top: -10px;
+  left: calc(var(--arrow) - 12px);
 }
-/* The touch area of the timeline reaches 44 points into the page and lies over it. The close button stands beside it,
-   or a tap on it would play another movement. */
-:root.has-timeline:not([data-side="left"]) .tip {
-  padding-right: calc(var(--size-hitTarget) - var(--pad-right));
+.tip[data-side="above"] .tip-arrow {
+  bottom: -10px;
+  left: calc(var(--arrow) - 12px);
+  transform: rotate(180deg);
+}
+.tip[data-side="right"] .tip-arrow {
+  top: calc(var(--arrow) - 5.5px);
+  right: -16.5px;
+  transform: rotate(90deg);
+}
+.tip[data-side="left"] .tip-arrow {
+  top: calc(var(--arrow) - 5.5px);
+  left: -16.5px;
+  transform: rotate(-90deg);
 }
 /* The symbol is as tall as the first line of the title and stands in its middle. */
 .tip-mark {
@@ -28,7 +82,6 @@
   place-items: center;
   width: 1.3em;
   height: calc(var(--type-headline-line-height) * 1em);
-  color: var(--color-tint);
 }
 .tip-mark svg {
   width: 1.3em;
@@ -41,27 +94,30 @@
   width: 100%;
   height: 100%;
 }
+.tip-mark .fermata svg path {
+  fill: currentColor;
+}
 .tip-text {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .tip-text p + p {
-  margin-top: var(--space-inGroup);
+  margin-top: var(--space-xs);
 }
 /* The cross is small; its touch area is the 44 points of a system button. */
 .tip-close {
-  position: relative;
+  position: sticky;
+  top: 0;
   flex: none;
   display: grid;
   place-items: center;
   width: 1em;
   height: calc(var(--type-headline-size) * var(--type-headline-line-height));
-  color: var(--color-text-tertiary);
 }
 .tip-close svg {
-  width: 0.95em;
-  height: 0.95em;
+  width: min(0.95em, 24px);
+  height: min(0.95em, 24px);
 }
 .tip-close::after {
   content: "";
@@ -70,9 +126,12 @@
 }
 /* At the accessibility text sizes the text takes the whole width, under the symbol and the close button, so no word
    breaks. */
-:root[data-type-size^="AX"] .tip {
+:root[data-type-size^="AX"] .tip-body {
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: flex-end;
+}
+:root[data-type-size^="AX"] .tip-mark {
+  margin-right: auto;
 }
 :root[data-type-size^="AX"] .tip-text {
   order: 1;

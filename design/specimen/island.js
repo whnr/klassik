@@ -54,7 +54,7 @@
     { label: "No music on this iPhone", param: "iphone", on: "empty" },
     // Off and on again shows every closed tip again, as Show Tips Again in Settings does.
     {
-      label: "Page tips",
+      label: "Tips",
       get: () => params.get("tips") === "on",
       set: (on) => ({ tips: on ? "new" : null }),
     },

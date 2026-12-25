@@ -85,6 +85,7 @@
     <script>
       // Nothing plays during onboarding, and links into the app carry that on.
       K.params.set("playing", "none");
+      K.store("play", null);
       // The first lookups run when the listener reaches the Library.
       K.params.set("progress", "composers");
       K.start(async () => {

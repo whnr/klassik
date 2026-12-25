@@ -1333,7 +1333,7 @@ const K = (() => {
     document.head.append(el("link", { rel: "stylesheet", href: "picture.css?v=" + STAMP }));
     await script("cover.js");
     await script("picture.js");
-    // The page tips.
+    // The tips.
     document.head.append(el("link", { rel: "stylesheet", href: "tips.css?v=" + STAMP }));
     await script("tips.js");
     // The specimen island and its menu.

@@ -1,7 +1,7 @@
 {
-  "sha": "f8c02bd96254c630c6be66fcd8532801025affd9",
+  "sha": "d97ab4860d70cf5990db1f4d16b72a0b252301ec",
   "branch": "claude-sz-rs30.1.118.5",
   "path": "claude-sz-rs30.1.118.5",
-  "subject": "Wait for the terms of the new index in a test",
-  "ts": 1798198326
+  "subject": "Merge the Classical Filter into the first launch",
+  "ts": 1798202099
 }

@@ -56,7 +56,8 @@ extension Backup.Candidate {
         self.init(
             id: recording.id, composer: work.composer, title: work.title,
             workMusicBrainz: Backup.Recording.workMusicBrainz(of: recording), album: recording.album,
-            year: recording.year, tracks: recording.songs.map(\.trackMusicBrainz))
+            year: recording.year, performers: recording.performerNames.filter(Backup.isText),
+            tracks: recording.songs.map(\.trackMusicBrainz))
     }
 }
 

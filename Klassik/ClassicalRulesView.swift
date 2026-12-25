@@ -38,7 +38,7 @@ struct ClassicalRulesView: View {
                 .accessibilityIdentifier("add-rule")
             } footer: {
                 Text(
-                    "A track is classical if one of the classical rules matches. A rule matches if all of its checks match. An album is classical if most of its tracks are; then all of its tracks count. Klassik keeps the rules on this iPhone."
+                    "A track is classical if it passes every check of one rule. If most tracks of an album are classical, the whole album counts."
                 )
             }
 

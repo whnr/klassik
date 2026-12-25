@@ -2501,7 +2501,7 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(purpose.waitUntilExists(timeout: 10))
         XCTAssertEqual(
             purpose.label,
-            "Klassik finds each work in MusicBrainz for its composition year and the composer's life dates. Chronology, Composed and Lived/Period use these dates; Wikidata fills missing years."
+            "Composition years come from MusicBrainz, missing ones from Wikidata. Chronology and the work pages show them."
         )
         snap(app, "02b-lookup-purpose")
         let toConfirm = app.buttons["to-confirm"]

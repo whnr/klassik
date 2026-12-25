@@ -150,6 +150,7 @@ extension Backup.Report {
         if unplaced > 0 {
             lines.append(L("\(unplaced) notes wait until their track is on this server."))
         }
+        if unclear > 0 { lines.append(L("\(unclear) notes wait: more than one recording here fits.")) }
         if dropped > 0 {
             lines.append(L("\(dropped) notes were left out: their movement is not on the recording."))
         }

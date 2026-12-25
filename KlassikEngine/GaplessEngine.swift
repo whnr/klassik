@@ -197,6 +197,22 @@ public final class GaplessEngine: PlaybackEngine {
     }
     /// The frames that the pump rendered. An offline node has no valid render time, so this is its position.
     private var pumped: Int64 = 0
+    /// Probe only: how the first audio of a load reaches a node that does not play yet.
+    enum FirstAudio {
+        case asMain
+        case prepared
+        case untimed
+        case waited
+    }
+    var firstAudio = FirstAudio.asMain
+    /// Probe only: the output buffer of each offline pass that was a success.
+    var offlineProbe: (@MainActor (AVAudioPCMBuffer) -> Void)?
+    /// Probe only: the sample time (-1 when not valid), the host time (0 when not valid) and the frames of each block
+    /// of the `rendered` tap.
+    var tapProbe: (@Sendable (Int64, UInt64, Int) -> Void)?
+    /// Probe only: the tracks that play as a file segment.
+    private(set) var segments = 0
+    var probeNode: AVAudioPlayerNode? { node }
     /// Tests only: the offline passes that the engine refused since it was made, and those of them that still
     /// moved its render clock. A load does not reset them, so a test reads them after the session stopped.
     private(set) var refusedPasses = (refused: 0, rendered: 0)
@@ -626,9 +642,15 @@ public final class GaplessEngine: PlaybackEngine {
             try engine.enableManualRenderingMode(.offline, format: incoming, maximumFrameCount: 1_024)
         }
         if let rendered {
+            let tapProbe = tapProbe
             try last.installAudioTap(
                 onBus: 0, bufferSize: AVAudioFrameCount(incoming.sampleRate * Self.chunkSeconds), format: incoming
-            ) { buffer, _ in rendered(buffer) }
+            ) { buffer, time in
+                let sample = time.isSampleTimeValid ? time.sampleTime : -1
+                let host = time.isHostTimeValid ? time.hostTime : 0
+                tapProbe?(sample, host, Int(buffer.frameLength))
+                rendered(buffer)
+            }
         }
         // A Pause can come before the graph connects. Its output then stays stopped, and `start(_:)` runs it.
         if playing {
@@ -722,6 +744,7 @@ public final class GaplessEngine: PlaybackEngine {
         while left > 0 {
             let step = min(left, Int(buffer.frameCapacity))
             guard (try? engine.renderOffline(AVAudioFrameCount(step), to: buffer)) == .success else { return }
+            offlineProbe?(buffer)
             left -= step
         }
     }
@@ -963,6 +986,7 @@ public final class GaplessEngine: PlaybackEngine {
         let placed = timeline.append(
             position, audio: skipped..<(skipped + Int64(range.count)), rendered: playedSamples() ?? 0)
         scheduledEnd = placed.upperBound
+        segments += 1
         node.scheduleSegment(
             file, startingFrame: range.lowerBound, frameCount: AVAudioFrameCount(range.count),
             at: AVAudioTime(sampleTime: placed.lowerBound, atRate: sampleRate),
@@ -1109,9 +1133,10 @@ public final class GaplessEngine: PlaybackEngine {
         let placed = timeline.append(
             position, audio: audioStart..<(audioStart + Int64(buffer.frameLength)), rendered: playedSamples() ?? 0)
         scheduledEnd = placed.upperBound
+        let time = AVAudioTime(sampleTime: placed.lowerBound, atRate: sampleRate)
+        let untimed = firstAudio == .untimed && placed.lowerBound == 0
         node.scheduleBuffer(
-            buffer, at: AVAudioTime(sampleTime: placed.lowerBound, atRate: sampleRate), options: [],
-            completionCallbackType: completionType,
+            buffer, at: untimed ? nil : time, options: [], completionCallbackType: completionType,
             completionHandler: last ? ended(position, generation: generation) : nil)
         if starved, playing, pausedAt == nil { endStall() }
     }
@@ -1225,6 +1250,13 @@ public final class GaplessEngine: PlaybackEngine {
             fade?.ramp(from: 0, to: 1, frames: inFrames, curve: fadeOptions.inCurve, onSignal: true, fires: waiting)
         } else {
             rampUp(from: 0)
+        }
+        switch firstAudio {
+        case .asMain, .untimed: break
+        case .prepared:
+            let frames = min(scheduledEnd, Int64(sampleRate * Self.chunkSeconds))
+            node.prepare(withFrameCount: AVAudioFrameCount(frames))
+        case .waited: Thread.sleep(forTimeInterval: 0.005)
         }
         try node.playAudio()
         pausedAt = nil

@@ -1297,7 +1297,8 @@ def check_library_swipe(context, base, failures):
 
 
 def check_favourites(context, base, failures):
-    """The sentence counts only types with results. A hairline separates works, from their text to their right edge."""
+    """The sentence counts only types with results. Composers and their works are rows of one list with the
+    same spacing. The hairline above a composer spans the page, and the hairline above a work spans only the works."""
     views = (
         "kind=favourites",
         "state=favourites",
@@ -1310,7 +1311,7 @@ def check_favourites(context, base, failures):
             query, _, find = view.partition("&find=")
             page = context.new_page()
             page.goto(f"{base}list.html?{query}&side={side}", wait_until="load")
-            page.wait_for_selector(".favorite-group")
+            page.wait_for_selector("#favorites-composers .row")
             if find:
                 page.get_by_placeholder("Find").fill(find)
             sentence = page.locator(".conditions").text_content()
@@ -1320,23 +1321,43 @@ def check_favourites(context, base, failures):
                 failures.append(f"{where}: the sentence reads '{sentence}'")
             if find and named:
                 failures.append(f"{where}: the find text leaves results, so the empty sentence stays unchecked")
-            lines = page.evaluate("""() => [...document.querySelectorAll('.favorite-group .row')].map(row => {
-                const css = getComputedStyle(row, '::before'), box = row.getBoundingClientRect();
-                const main = row.querySelector('.main').getBoundingClientRect();
-                return {
-                    drawn: css.content !== 'none',
-                    second: row.previousElementSibling?.matches('.favorite-work') ?? false,
-                    start: box.left + parseFloat(css.left) - main.left,
-                    end: box.right - parseFloat(css.right) - main.right,
-                };
-            })""")
-            if not find and not any(line["second"] for line in lines) and "conds" not in view:
-                failures.append(f"{where}: no composer has two works, so no hairline is checked")
+            lines = page.evaluate("""() => {
+                const list = document.querySelector('#favorites-composers .list');
+                if (!list) return [];
+                const page = list.getBoundingClientRect();
+                let above = page.top;
+                return [...list.querySelectorAll('.row')].map((row, i) => {
+                    const css = getComputedStyle(row), line = getComputedStyle(row, '::before');
+                    const box = row.getBoundingClientRect(), gap = box.top - above;
+                    const work = row.matches('.favorite-work');
+                    const start = work ? row.querySelector('.main').getBoundingClientRect().left : page.left;
+                    above = box.bottom;
+                    return {
+                        first: i === 0,
+                        work,
+                        indent: start - page.left,
+                        gap,
+                        padding: [css.paddingTop, css.paddingBottom].join(' '),
+                        drawn: line.content !== 'none',
+                        start: box.left + parseFloat(line.left) - start,
+                        end: box.right - parseFloat(line.right) - page.right,
+                    };
+                });
+            }""")
+            pairs = {(a["work"], b["work"]) for a, b in zip(lines, lines[1:])}
+            if not find and "conds" not in view and not {(False, True), (True, True), (True, False)} <= pairs:
+                failures.append(f"{where}: the list does not show each pair of rows, so the spacing stays unchecked")
+            if any((line["indent"] > 0) != line["work"] for line in lines):
+                failures.append(f"{where}: only the works must be indented")
+            if len({line["padding"] for line in lines}) > 1:
+                failures.append(f"{where}: composers and works have different row padding")
             for line in lines:
-                if line["drawn"] != line["second"]:
-                    failures.append(f"{where}: a hairline must separate two works only: {line}")
+                if abs(line["gap"]) > 0.1:
+                    failures.append(f"{where}: a margin separates two rows of one list: {line}")
+                if line["drawn"] == line["first"]:
+                    failures.append(f"{where}: a hairline must separate every two rows: {line}")
                 elif line["drawn"] and (abs(line["start"]) > 0.1 or abs(line["end"]) > 0.1):
-                    failures.append(f"{where}: a hairline does not span only the works: {line}")
+                    failures.append(f"{where}: a hairline does not span the column of its row: {line}")
             page.close()
 
 

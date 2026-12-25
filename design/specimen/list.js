@@ -452,7 +452,7 @@ K.start(async () => {
           recordings.some((r) => favoriteWorks.some((w) => w.id === r.favoriteWork && w.fact === x.name))),
     );
     if (heads.length) {
-      const groups = heads.map((c) => {
+      const rows = heads.flatMap((c) => {
         const children = people
           .filter(
             (w) =>
@@ -488,9 +488,9 @@ K.start(async () => {
             ),
           );
         const head = row({ ...c, fav: composers.includes(c) });
-        return el("div", { class: "favorite-group" }, head, ...children);
+        return [head, ...children];
       });
-      const s = K.resultSection("Composers", number(composers.length), groups);
+      const s = K.resultSection("Composers", number(composers.length), rows);
       s.id = "favorites-composers";
       sections.push(s);
     }
@@ -506,7 +506,7 @@ K.start(async () => {
     }
     results.replaceChildren(...sections);
     summary.replaceChildren(`${number(shown.length)} favorites shown`);
-    // Works and Recordings stand inside the composer groups, so their counts link nowhere.
+    // Works and Recordings stand under their composers, so their counts link nowhere.
     const counts = [
       ["composer", "Composers", "favorites-composers"],
       ["work", "Works"],

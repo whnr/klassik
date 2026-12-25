@@ -17,10 +17,12 @@
     zoom until their life fits. Lanes never zoom. Axis, lines, dots and rows take their place from the same camera in
     each frame. Text never stretches.
   - The rows of a composer are one page beside the lanes. The pages slide the same way as the lanes, side by side.
-  - Nothing fades between composers. An axis year only grows faint where the edge of the chart would cut it.
+  - Between composers no mark comes, goes or fades into another. Only its ink changes softly, between plain, dim and
+    focus. An axis year grows faint where the edge of the chart would cut it.
   - A new target during a motion goes on from the present place and speed.
   - A sideways drag moves the lanes and the rows with the finger. The label names the composer in the focus place, and
     the years follow that composer. The chart settles on that composer at the speed of the finger. Only a throw goes on.
+  - A finger catches a moving chart where it is, and drags it on from there.
   - In the overview every composer is on the screen, so the chart stands still and the finger picks the line under it.
   - All and One composer show the same lines and dots, which move. Only the eras and the axis years fade, because each
     belongs to one of the two.
@@ -214,12 +216,13 @@
       .dot.playing {
         background: var(--color-tint);
       }
-      /* A favourite dot lies with the playing marks, so the wide playing line of the overview never hides it. */
+      /* A favourite dot lies over the playing line and its dots, and only the mark of the playing work lies over it. */
       .dot.favourite {
-        z-index: 3;
+        z-index: 4;
         background: var(--color-favourite);
       }
       .dot.marked {
+        z-index: 5;
         width: 15px;
         height: 15px;
         margin: -7.5px 0 0 -7.5px;
@@ -435,14 +438,23 @@
             requestAnimationFrame(step);
           }
         }
+        // A part rests when the way that it has left is too short to see, so that no long way ends in a jump.
+        const UNSEEN = 0.25;
+        /** The most points that a mark in the window moves when a part of the camera changes by one. */
+        function reach(part) {
+          if (part === "t0" || part === "years") return size.H / cam.years;
+          return part === "pitch" ? composers.length : 1;
+        }
         function step(time) {
-          const { duration } = K.motion("glide");
           frame = time;
           for (const [part, run] of ways) {
             run.start ??= time;
-            const over = time - run.start >= duration;
-            cam[part] = over ? run.to : run.way.at(time - run.start);
-            if (over) ways.delete(part);
+            const ms = time - run.start;
+            cam[part] = run.way.at(ms);
+            const left = Math.max(Math.abs(cam[part] - run.to), Math.abs(K.carry(run.way.speedAt(ms))));
+            if (left * reach(part) > UNSEEN) continue;
+            cam[part] = run.to;
+            ways.delete(part);
           }
           render();
           if (ways.size) return requestAnimationFrame(step);
@@ -781,26 +793,35 @@
         chart.addEventListener("pointerdown", (e) => {
           g = { x: e.clientX, y: e.clientY, side: false, held: null };
         });
+        // A finger can catch the lanes while they still zoom out of the overview, so the present pitch counts.
         const nearest = (x0) => {
-          const i = Math.round((focusX() - x0) / pitch());
+          const i = Math.round((focusX() - x0) / cam.pitch);
           return composers[Math.min(composers.length - 1, Math.max(0, i))];
         };
         // Past the first and the last composer the chart follows less and less, as a scroll view does.
-        function pulled(x0) {
+        function past(x0) {
           const high = focusX();
-          const low = high - (composers.length - 1) * pitch();
-          const over = x0 > high ? x0 - high : x0 < low ? x0 - low : 0;
+          const low = high - (composers.length - 1) * cam.pitch;
+          return x0 > high ? x0 - high : x0 < low ? x0 - low : 0;
+        }
+        function pulled(x0) {
+          const over = past(x0);
           const give = (1 - 1 / ((Math.abs(over) * 0.55) / size.W + 1)) * size.W;
           return x0 - over + Math.sign(over) * give;
+        }
+        /** The place of the finger that pulls the chart to a place: the inverse of `pulled`. */
+        function unpulled(x0) {
+          const give = past(x0);
+          const over = ((1 / (1 - Math.abs(give) / size.W) - 1) * size.W) / 0.55;
+          return x0 - give + Math.sign(give) * over;
         }
         function grab(e) {
           g.side = true;
           chart.classList.add("held");
           chart.setPointerCapture(e.pointerId);
           if (state.level === "overview" || K.reducesMotion()) return;
-          ways.delete("x0");
-          ways.delete("shift");
-          g.held = { x: e.clientX, x0: cam.x0, shift: cam.shift, trail: K.fingerTrail() };
+          for (const part of ["x0", "pitch", "shift"]) ways.delete(part);
+          g.held = { x: e.clientX, from: unpulled(cam.x0), x0: cam.x0, shift: cam.shift, trail: K.fingerTrail() };
           chart.classList.add("moving");
         }
         function follow(e) {
@@ -811,9 +832,9 @@
             const at = Math.floor(((e.clientX - r.left) / r.width) * shown.length);
             return shown[Math.min(shown.length - 1, Math.max(0, at))];
           }
-          const { x, x0, shift, trail } = g.held;
+          const { x, from, x0, shift, trail } = g.held;
           trail.add(e.clientX, e.timeStamp);
-          cam.x0 = pulled(x0 + e.clientX - x);
+          cam.x0 = pulled(from + e.clientX - x);
           cam.shift = shift + x0 - cam.x0;
           render();
           return nearest(cam.x0);

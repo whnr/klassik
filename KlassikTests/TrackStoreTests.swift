@@ -716,6 +716,35 @@ struct TrackStoreTests {
         #expect(store.failures["r1"] == "-1001 timed out")
     }
 
+    /// A full device is no lost connection: the download fails and does not wait for the network.
+    @Test(arguments: [POSIXError(.ENOSPC), URLError(.cannotWriteToFile)] as [any Error])
+    func aPlainDownloadOnAFullDeviceSaysNotEnoughSpace(error: any Error) async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults, fetch: { _, _ in throw error }, background: { _, _ in throw error })
+        store.download(recording("r1", ["a"]), title: "Work", client: client)
+        await settle(store)
+        #expect(store.failures["r1"] == "not enough space")
+        #expect(store.progress["r1"] == nil)
+    }
+
+    @Test func aDownloadThatSharesATransferOnAFullDeviceSaysNotEnoughSpace() async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults, fetch: { _, _ in throw URLError(.badURL) },
+            transport: { _, _, transfer in
+                // This task runs when the download gives up the main actor to wait for the transfer.
+                Task { @MainActor in transfer.finish(.storage) }
+            })
+        defer { store.clearAll() }
+        store.download(recording("r1", ["a"]), title: "Work", client: client)
+        await settle(store)
+        #expect(store.failures["r1"] == "not enough space")
+        #expect(store.progress["r1"] == nil)
+    }
+
     @Test func networkReturnResumesADownloadThatLostItsConnection() async throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let connection = Connection()

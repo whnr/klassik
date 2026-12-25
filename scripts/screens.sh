@@ -49,6 +49,10 @@ if [ "$mode" = ui ] && { [ -z "${KLASSIK_UI:-}" ] || [ "$KLASSIK_UI" = false ]; 
 fi
 
 if [ "$mode" = all ] || [ "$mode" = build ]; then
+  # The fixture login as the sample server, for the walk. Its address differs from the address that the walk types on
+  # Connect, because the app treats every login of the sample account as the sample server.
+  KLASSIK_SAMPLE_SERVER_URL=http://localhost:4533 KLASSIK_SAMPLE_SERVER_USERNAME=fixture \
+    KLASSIK_SAMPLE_SERVER_PASSWORD=fixture python3 scripts/sample_server.py
   xcodegen generate
 fi
 phase project
@@ -99,6 +103,8 @@ if [ "$mode" = all ] || [ "$mode" = build ]; then
   xcodebuild build-for-testing "${common[@]}" -showBuildTimingSummary CODE_SIGN_IDENTITY=- \
     COMPILER_INDEX_STORE_ENABLE=NO ENABLE_PREVIEWS=NO ENABLE_DEBUG_DYLIB=NO \
     | tee "$out/build.log" | first_output | $formatter
+  # A later build in this checkout must not take the fixture login.
+  rm -f Config/SampleServer.xcconfig
   record build passed
   phase build
 fi

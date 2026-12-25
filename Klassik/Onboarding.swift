@@ -18,14 +18,15 @@ struct OnboardingView: View {
             switch step {
             case .welcome: []
             case .filter: [.connect, .filter]
-            case .composer: [.connect, .filter, .composer]
+            // Before the first composer of the sample server stands Welcome.
+            case .composer: login?.isSample == true ? [.composer] : [.connect, .filter, .composer]
             }
         _path = State(initialValue: pages)
     }
 
     var body: some View {
         NavigationStack(path: $path) {
-            WelcomeView { path = [.connect] }
+            WelcomeView(connect: { path = [.connect] }, sampleIsRead: { Task { await openFirstComposer() } })
                 .onboardingPage()
                 .navigationDestination(for: Page.self) { page in
                     Group {
@@ -45,7 +46,8 @@ struct OnboardingView: View {
                 }
         }
         .onChange(of: path) { old, new in
-            if old.last == .composer, new.last != .composer { model.reopenFilter() }
+            guard old.last == .composer, new.last != .composer else { return }
+            if old == [.composer] { model.leaveSampleServer() } else { model.reopenFilter() }
         }
         // Continue can replace this view while the library can still sync, and a cancelled sync would show as failed.
         .task { Task { await model.start() } }
@@ -56,6 +58,13 @@ struct OnboardingView: View {
         await model.setFilter()
         guard model.onboarding == .composer else { return }
         if path.last == .filter { path.append(.composer) }
+        await model.start()
+    }
+
+    /// The sample server skips Connect and the Classical Filter.
+    private func openFirstComposer() async {
+        guard model.onboarding == .composer else { return }
+        path = [.composer]
         await model.start()
     }
 }
@@ -69,7 +78,13 @@ extension View {
 
 /// What Klassik does, the three tags that it needs, and the way to Connect.
 private struct WelcomeView: View {
+    @Environment(AppModel.self) private var model
     let connect: () -> Void
+    /// The library of the sample server is read, so the first composer can open.
+    let sampleIsRead: () -> Void
+    @State private var isOpeningSample = false
+    @State private var error: String?
+    @State private var confirmsSignOut = false
 
     var body: some View {
         PageForm {
@@ -94,13 +109,58 @@ private struct WelcomeView: View {
             }
 
             StepSection {
-                StepActions(title: "Connect to Your Server", identifier: "welcome-connect", action: connect) {}
+                StepActions(
+                    title: "Connect to Your Server", identifier: "welcome-connect", action: connect, other: sample
+                ) { status }
+                .disabled(isOpeningSample)
+                .signOutConfirmation(isPresented: $confirmsSignOut, server: model.credentials?.url) { openSample() }
             }
         }
         // The page shows the name of the app. The next page names this one on its back button.
         .environment(\.pageHeading, "Klassik")
         .navigationTitle("Welcome")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Nil when the build holds no login of the sample server.
+    private var sample: StepChoice? {
+        guard let login = model.sampleServer else { return nil }
+        return StepChoice(title: "Try the Sample Server", identifier: "welcome-sample") {
+            // Back from the Classical Filter leads here with an account, and its downloads would leave the device.
+            if model.isAnotherAccount(login), !model.tracks.downloads.isEmpty {
+                confirmsSignOut = true
+            } else {
+                openSample()
+            }
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        if isOpeningSample {
+            Text(verbatim: model.library.signInProgress)
+                .accessibilityAddTraits(.updatesFrequently)
+        } else if let error {
+            Text(verbatim: error)
+                .foregroundStyle(.red)
+                .accessibilityIdentifier("sample-error")
+        } else if model.sampleServer != nil {
+            Text("The sample server holds free recordings. Your queue, favourites and plays stay on this iPhone.")
+        }
+    }
+
+    private func openSample() {
+        guard !isOpeningSample else { return }
+        isOpeningSample = true
+        error = nil
+        Task {
+            error = await model.trySampleServer()
+            isOpeningSample = false
+            if let error {
+                AccessibilityNotification.Announcement(error).post()
+            } else {
+                sampleIsRead()
+            }
+        }
     }
 
     /// `ink()` alone draws the value as dark as its label.
@@ -116,9 +176,17 @@ private struct FirstComposerView: View {
     /// Takes the page that the row opens. The app then starts with that page on the Library stack.
     @State private var navigator = AppNavigator()
 
+    private var intro: String {
+        if model.credentials?.isSample == true {
+            L("Select a composer to continue learning about the app. These have the most works on the sample server.")
+        } else {
+            L("Select a composer to continue learning about the app. These have the most works in your library.")
+        }
+    }
+
     var body: some View {
         PageList(ground: .backgroundGrouped) {
-            Text("Select a composer to continue learning about the app. These have the most works in your library.")
+            Text(verbatim: intro)
                 .typeStyle(Layout.onboardingIntro)
                 .foregroundStyle(Palette.textPrimary)
                 .keepsEveryLine()
@@ -129,6 +197,12 @@ private struct FirstComposerView: View {
                 LibrarySectionView(section: row)
                     .padding(.top, Layout.firstComposersTop)
                     .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+            } else if model.library.syncedAt == nil {
+                // The sample server skips the Classical Filter page, which else shows the read. A restart can come here
+                // before the library is there.
+                LibraryReadStatus()
+                    .pageEdges(top: Layout.firstComposersTop)
                     .listRowSeparator(.hidden)
             }
 
@@ -158,23 +232,27 @@ struct StepSection<Row: View>: View {
     }
 }
 
-/// The big button of a step, and a line under it that says what happens or what is missing. The way forward takes the
-/// accent, the other choice the quiet fill.
+/// The other choice of a step that has a way forward.
+struct StepChoice {
+    let title: String
+    let identifier: String
+    let action: () -> Void
+}
+
+/// The big button of a step, the other choice under it, and a line that says what happens or what is missing. The way
+/// forward takes the accent, the other choice the quiet fill.
 struct StepActions<Foot: View>: View {
     let title: String
     let identifier: String
     var isMain = true
     let action: () -> Void
+    var other: StepChoice?
     @ViewBuilder let foot: Foot
 
     var body: some View {
         VStack(spacing: Layout.stepActionsGap) {
-            Button(action: action) {
-                CapsuleLabel(
-                    title: title, systemImage: nil, filled: isMain, verticalPadding: Layout.stepButtonPadding)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier(identifier)
+            button(StepChoice(title: title, identifier: identifier, action: action), filled: isMain)
+            if let other { button(other, filled: false) }
             foot
                 .typeStyle(Layout.footnote)
                 .foregroundStyle(Palette.textSecondary)
@@ -186,6 +264,15 @@ struct StepActions<Foot: View>: View {
         .listRowInsets(EdgeInsets(top: Layout.stepActionsTop, leading: 0, bottom: 0, trailing: 0))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
+    }
+
+    private func button(_ choice: StepChoice, filled: Bool) -> some View {
+        Button(action: choice.action) {
+            CapsuleLabel(
+                title: choice.title, systemImage: nil, filled: filled, verticalPadding: Layout.stepButtonPadding)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(choice.identifier)
     }
 }
 

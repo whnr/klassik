@@ -7125,6 +7125,46 @@
         }
       }
     },
+    "Try the Sample Server": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielserver ausprobieren"
+          }
+        }
+      }
+    },
+    "The sample server holds free recordings. Your queue, favourites and plays stay on this iPhone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Beispielserver enthält freie Aufnahmen. Was du hörst, deine Warteschlange und deine Favoriten bleiben auf diesem iPhone."
+          }
+        }
+      }
+    },
+    "Select a composer to continue learning about the app. These have the most works on the sample server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen Komponisten, um die App weiter kennenzulernen. Diese haben die meisten Werke auf dem Beispielserver."
+          }
+        }
+      }
+    },
+    "Connect Your Own Server": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigenen Server verbinden"
+          }
+        }
+      }
+    },
     "Start with a Composer": {
       "localizations": {
         "de": {

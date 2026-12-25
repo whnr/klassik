@@ -29,6 +29,7 @@ struct LibraryView: View {
                 if !model.offline.isOffline { PullSyncLine(status: model.pullSync, library: library) }
             } content: {
                 OfflineLine()
+                ConnectOwnServerLine()
                 ForEach(page.sections) { section in
                     LibrarySectionView(
                         section: section, isSelected: editor?.selected == section.id,

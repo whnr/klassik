@@ -97,6 +97,8 @@ struct RootView: View {
             } else {
                 PlacesView(opening: model.firstPage)
                     .task { await model.start() }
+                    // Connect on the Library can change the account. The new one starts with its own pages.
+                    .id(model.credentials.map(CoverArt.account))
             }
         }
         .onChange(of: scenePhase) { _, phase in

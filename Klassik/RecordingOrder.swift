@@ -309,6 +309,8 @@ final class RecordingOrder {
             albums = changed.favouriteAlbums
             artists = changed.favouriteArtists
             if loadError == nil { save(changed, quietly: true) }
+        } catch is SampleServer.Refusal {
+            // The stars of the sample server come from other listeners. Those of this listener are on the device.
         } catch { refreshError = error.localizedDescription }
     }
 

@@ -15,6 +15,8 @@ struct ServerCredentials: Equatable, Sendable {
     var url: URL
     var username: String
     var password: String
+    /// Whether this is the shared account of the sample server. `SubsonicClient` then sends no write.
+    var isSample = false
 
     /// Accepts what people type: a bare host gets https, a trailing slash is dropped.
     static func normalizedURL(from text: String) -> URL? {
@@ -197,6 +199,29 @@ struct SubsonicResponse: Decodable, Sendable {
         var album: [Album]?
         var song: [Song]?
     }
+
+    /// The answer without stars and plays: on a shared account they come from other listeners.
+    func withoutListeningData() -> SubsonicResponse {
+        func clean(_ songs: [Song]?) -> [Song]? {
+            songs?.map { song in
+                var song = song
+                song.starred = nil
+                song.playCount = nil
+                song.played = nil
+                return song
+            }
+        }
+        var answer = self
+        answer.song = clean(song.map { [$0] })?.first
+        answer.album?.song = clean(album?.song)
+        answer.searchResult3?.song = clean(searchResult3?.song)
+        answer.searchResult3?.album = searchResult3?.album?.map { album in
+            var album = album
+            album.song = clean(album.song)
+            return album
+        }
+        return answer
+    }
 }
 
 struct SubsonicClient: Sendable {
@@ -371,9 +396,17 @@ struct SubsonicClient: Sendable {
         return try await request(endpoint, query, timeout: timeout)
     }
 
+    /// The only calls that the sample server gets, besides the addresses of covers and streams. The list names the
+    /// reads and not the writes, so that a new call stays on this iPhone until someone adds it here.
+    private static let sampleCalls: Set = [
+        "ping", "getOpenSubsonicExtensions", "getIndexes", "getScanStatus", "search3", "getAlbum",
+    ]
+
+    /// Every call of the API goes through here, so this is the one place that keeps a write from the sample server.
     private func request(_ endpoint: String, _ query: [URLQueryItem] = [], timeout: TimeInterval? = nil) async throws
         -> SubsonicResponse
     {
+        guard !credentials.isSample || Self.sampleCalls.contains(endpoint) else { throw SampleServer.Refusal() }
         var request = URLRequest(url: url(endpoint, query))
         if let timeout { request.timeoutInterval = timeout }
         do {
@@ -383,7 +416,7 @@ struct SubsonicClient: Sendable {
             }
             let result = try Self.decode(data)
             await connection?.report()
-            return result
+            return credentials.isSample ? result.withoutListeningData() : result
         } catch {
             await connection?.report(error)
             throw error

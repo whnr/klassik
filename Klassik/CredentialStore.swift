@@ -7,6 +7,7 @@ struct CredentialStore {
 
     private static let urlKey = "server.url"
     private static let usernameKey = "server.username"
+    private static let sampleKey = "server.sample"
     private static let service = "de.whnr.klassik.server"
 
     func load() -> ServerCredentials? {
@@ -14,13 +15,16 @@ struct CredentialStore {
             let username = defaults.string(forKey: Self.usernameKey),
             let password = Self.readPassword(account: username)
         else { return nil }
-        return ServerCredentials(url: url, username: username, password: password)
+        return ServerCredentials(
+            url: url, username: username, password: password, isSample: defaults.bool(forKey: Self.sampleKey))
     }
 
     func save(_ credentials: ServerCredentials) throws {
         try Self.writePassword(credentials.password, account: credentials.username)
         defaults.set(credentials.url, forKey: Self.urlKey)
         defaults.set(credentials.username, forKey: Self.usernameKey)
+        // A later build can hold another login, or none. This account still gets no write.
+        defaults.set(credentials.isSample, forKey: Self.sampleKey)
     }
 
     func clear() {
@@ -29,6 +33,7 @@ struct CredentialStore {
         }
         defaults.removeObject(forKey: Self.urlKey)
         defaults.removeObject(forKey: Self.usernameKey)
+        defaults.removeObject(forKey: Self.sampleKey)
     }
 
     struct KeychainError: LocalizedError {

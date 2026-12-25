@@ -75,6 +75,8 @@ final class AppModel {
     private(set) var libraryRows: LibraryRows
     let chronology = ChronologyPlace()
     @ObservationIgnored private var reconnectSync: Task<Void, Never>?
+    /// The login of the sample server. Nil when the build holds none.
+    let sampleServer: ServerCredentials?
     private let store: CredentialStore
     private let defaults: UserDefaults
     private let listener: ListenerData
@@ -105,9 +107,11 @@ final class AppModel {
         store: CredentialStore = CredentialStore(), library: Library = Library(),
         listener: ListenerData = ListenerData(), defaults: UserDefaults = .standard,
         trackStore: TrackStore? = nil, albumCovers: AlbumCovers? = nil, enrichment: Enrichment? = nil,
-        people: PersonFactsStore? = nil
+        people: PersonFactsStore? = nil,
+        sampleServer: ServerCredentials? = SampleServer.login(in: Bundle.main.infoDictionary)
     ) {
         self.store = store
+        self.sampleServer = sampleServer
         self.defaults = defaults
         self.listener = listener
         self.library = library
@@ -153,7 +157,7 @@ final class AppModel {
             defaults.removeObject(forKey: LibraryRows.legacyKey)
             chronology.clear()
         }
-        credentials = store.load()
+        credentials = store.load().map { markedAsSample($0) }
         serverInfo = savedServerInfo()
         updateServer()
         followOnThisIPhone()
@@ -338,7 +342,8 @@ final class AppModel {
 
     /// Sign In: checks the login, then reads the library, which the Classical Filter page needs. A listener who has
     /// set the filter before goes to the app at once. Returns the error text if the server rejects the login.
-    func signIn(_ candidate: ServerCredentials) async -> String? {
+    func signIn(_ login: ServerCredentials) async -> String? {
+        let candidate = markedAsSample(login)
         // Back from the Classical Filter page and forward again: nothing changed, so the page needs no server.
         if candidate == credentials, library.syncedAt != nil { return nil }
         let isNew = credentials == nil || isAnotherAccount(candidate)
@@ -358,10 +363,64 @@ final class AppModel {
     func readLibrary() async {
         staysOffline = false
         await start()
-        // A new network path can start the sync too. The start then does not wait for it.
+        await syncEnded()
+    }
+
+    /// A new network path can start the sync too. The caller then does not wait for it by itself.
+    private func syncEnded() async {
         while library.isSyncing {
             do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
         }
+    }
+
+    /// Try the Sample Server: signs in and reads the library. All of its music is classical, so the default filter
+    /// counts as set, and the first composer comes next. A failure signs out again and returns its text, because
+    /// Welcome is the page to try again.
+    func trySampleServer() async -> String? {
+        guard let sampleServer else { return nil }
+        if let error = await connect(sampleServer) { return error }
+        if !isFilterSet {
+            defaults.set(true, forKey: Library.firstComposerKey(of: sampleServer))
+            defaults.set(true, forKey: Library.filterSetKey(of: sampleServer))
+            picksFirstComposer = true
+            isFilterSet = true
+        }
+        // A listener who was here before goes to the app, which starts by itself.
+        guard onboarding == .composer, let client else { return nil }
+        staysOffline = false
+        await library.load(for: sampleServer)
+        await library.syncIfChanged(with: client)
+        await syncEnded()
+        guard credentials == sampleServer else { return nil }
+        if library.syncedAt == nil {
+            let error = library.syncError ?? ""
+            leaveSampleServer()
+            return L("Sync failed: \(error)")
+        }
+        skipFirstComposerWithoutOne()
+        return nil
+    }
+
+    /// Back from the first composer to Welcome. The queue, the favourites, the notes and the plays stay on the device
+    /// for the next visit.
+    func leaveSampleServer() {
+        guard credentials?.isSample == true else { return }
+        sweep.stop()
+        signOut()
+    }
+
+    /// A listener can type the login of the sample server on Connect too, and it is the same shared account.
+    private func markedAsSample(_ login: ServerCredentials) -> ServerCredentials {
+        var login = login
+        if let sampleServer, CoverArt.account(login).lowercased() == CoverArt.account(sampleServer).lowercased() {
+            login.isSample = true
+        }
+        return login
+    }
+
+    /// The favourite changes that wait for the server. Those of the sample server wait for nothing: they stay here.
+    var waitingFavourites: [DeviceStore.FavouriteChange] {
+        credentials?.isSample == true ? [] : recordingOrder.pendingChanges
     }
 
     /// Continue on the Classical Filter page. The next `start` begins the covers and the lookups.
@@ -405,7 +464,8 @@ final class AppModel {
     }
 
     /// Returns the error text if the server rejects the login; nothing changes then.
-    func connect(_ candidate: ServerCredentials) async -> String? {
+    func connect(_ login: ServerCredentials) async -> String? {
+        let candidate = markedAsSample(login)
         do {
             let info = try await SubsonicClient(credentials: candidate).ping()
             if isAnotherAccount(candidate) { signOut() }

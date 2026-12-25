@@ -47,7 +47,7 @@ struct PlacePictures {
             case .settings, .diagnostics, .serverConnection:
                 drawsFavourites = false
                 listener.pendingFavourites = data.pendingFavourites
-            case .rawTags, .sources, .dataEnrichment, .classicalFilter, .localStorage, .swipeActions,
+            case .connect, .rawTags, .sources, .dataEnrichment, .classicalFilter, .localStorage, .swipeActions,
                 .licences, .licence:
                 drawsFavourites = false
             }

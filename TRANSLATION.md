@@ -67,6 +67,7 @@ The catalog keys have no comments. Before a third language or an outside transla
 | role | Rolle | |
 | row (of the Library) | Reihe | |
 | row (of a list) | Zeile | |
+| sample server | Beispielserver | |
 | saved search | Gespeicherte Suche | |
 | sign in, sign out | anmelden, abmelden | |
 | sync | synchronisieren, Synchronisierung | |

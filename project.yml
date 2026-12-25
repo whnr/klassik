@@ -23,6 +23,9 @@ targets:
       - target: TaskRegistry
       - target: KlassikEngine
       - package: Yams
+    configFiles:
+      Debug: Config/Klassik.xcconfig
+      Release: Config/Klassik.xcconfig
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.whnr.klassik
@@ -46,6 +49,10 @@ targets:
         UIBackgroundModes: [audio, processing]
         BGTaskSchedulerPermittedIdentifiers: [de.whnr.klassik.people]
         NSLocalNetworkUsageDescription: Klassik connects to your music server on the local network.
+        # The login of the sample server (Config/Klassik.xcconfig). Whoever has the app can read it here.
+        KlassikSampleServerURL: $(KLASSIK_SAMPLE_SERVER_URL)
+        KlassikSampleServerUsername: $(KLASSIK_SAMPLE_SERVER_USERNAME)
+        KlassikSampleServerPassword: $(KLASSIK_SAMPLE_SERVER_PASSWORD)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         ITSAppUsesNonExemptEncryption: false

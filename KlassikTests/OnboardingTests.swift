@@ -8,7 +8,7 @@ import Testing
 struct OnboardingTests {
     /// One iPhone: its settings and files, and every request for a cover or a lookup that left it.
     @MainActor
-    private final class Phone {
+    final class Phone {
         let root = FileManager.default.temporaryDirectory.appending(path: "onboarding-\(UUID().uuidString)")
         let suite = "OnboardingTests.\(UUID().uuidString)"
         let defaults: UserDefaults
@@ -25,8 +25,8 @@ struct OnboardingTests {
             URLProtocol.registerClass(MusicServer.self)
         }
 
-        /// Starts the app. A second launch finds what the first one saved.
-        func launch() -> AppModel {
+        /// Starts the app. A second launch finds what the first one saved. `sample` is the login that the build holds.
+        func launch(sample: ServerCredentials? = nil) -> AppModel {
             let lookUp: MusicBrainz.Fetch = { request in
                 await self.note(request)
                 return (Data(), 404)
@@ -44,7 +44,8 @@ struct OnboardingTests {
                     cacheURL: root.appending(path: "enrichment.json")),
                 people: PersonFactsStore(
                     service: PersonFactsService(fetch: lookUp, pacer: WikimediaPacer(interval: .zero)),
-                    cacheURL: root.appending(path: "people.json")))
+                    cacheURL: root.appending(path: "people.json")),
+                sampleServer: sample)
         }
 
         private func tracks() -> TrackStore {
@@ -489,7 +490,7 @@ struct OnboardingTests {
 }
 
 /// The servers of these tests, one for each host, behind the shared session.
-private final class MusicServer: URLProtocol {
+final class MusicServer: URLProtocol {
     struct Script {
         var songs: [Song] = []
         var refusesLogin = false

@@ -27,7 +27,7 @@ extension Backup {
         var unplaced = 0
         /// Notes whose recording fits several recordings of this server. They wait in the unplaced list too.
         var unclear = 0
-        /// Notes on a movement that the recording does not have. A restore counts only those without a track ID.
+        /// Notes on a movement that the recording does not have. Only an import on a recording page leaves them out.
         var dropped = 0
     }
 
@@ -48,6 +48,7 @@ extension Backup {
                 report.dropped += notes.count
             }
         }
+        Self.forgetRivals(in: &data)
         return report
     }
 
@@ -64,7 +65,7 @@ extension Backup {
             work.contains { Self.matches(recording, $0) || Self.isSameWork(recording, $0) }
         }
         guard isOfWork else { throw BackupError.otherWork(first.workName) }
-        return Self.place(recordings, into: &data, candidates: work + server)
+        return Self.place(recordings, of: recordings, into: &data, candidates: work + server)
     }
 
     /// A full restore: adds notes, favourite works and recent searches, and replaces the Library rows when the file
@@ -74,7 +75,8 @@ extension Backup {
     @discardableResult
     func restore(into data: inout DeviceStore.Data, recordings: [Candidate]) throws -> Report {
         guard scope == .device else { throw BackupError.wrongScope(scope) }
-        let report = Self.place(self.recordings ?? [], into: &data, candidates: recordings)
+        let described = self.recordings ?? []
+        let report = Self.place(described, of: described, into: &data, candidates: recordings)
         if let favouriteWorks { data.favouriteWorks.formUnion(favouriteWorks) }
         if let recentSearches {
             let known = Set(data.recentSearches.map(\.id))
@@ -91,35 +93,106 @@ extension Backup {
     static func placeUnplaced(in data: inout DeviceStore.Data, recordings: [Candidate]) -> Report {
         let waiting = data.unplaced
         data.unplaced = []
-        return place(waiting, into: &data, candidates: recordings)
+        // The list mixes the recordings of several files, so only the stored rivals tell two of them apart.
+        return place(waiting, of: [], into: &data, candidates: recordings)
     }
 
-    /// Each note goes to the recording that holds its track. A recording with no clear match, and a movement whose
-    /// track this server lacks, wait in the unplaced list with their description, because a sync or another server
-    /// can bring them.
+    /// Each note goes to the recording that holds its track. A recording with no clear match, and a movement that
+    /// this server lacks, wait in the unplaced list with their description, because a sync or another server can
+    /// bring them.
+    /// - Parameter file: Every recording of the file that holds `recordings`, also those without notes.
     private static func place(
-        _ recordings: [Recording], into data: inout DeviceStore.Data, candidates: [Candidate]
+        _ recordings: [Recording], of file: [Recording], into data: inout DeviceStore.Data, candidates: [Candidate]
     ) -> Report {
         var report = Report()
+        let stored = data.unplacedRivals ?? [:]
+        var rivalMatches: [String: Match] = [:]
         for recording in recordings where recording.noteCount > 0 {
             var waiting = recording
-            let match = match(recording, in: candidates)
-            if case .found(let matched) = match {
+            let rivals = rivals(of: recording, in: file, stored: stored[recording.key] ?? [])
+            var match = match(recording, in: candidates)
+            if case .named(let matched) = match {
+                let matches = rivals.map { rival in
+                    let known = rivalMatches[rival.key] ?? Self.match(rival, in: candidates)
+                    rivalMatches[rival.key] = known
+                    return (recording: rival, match: known)
+                }
+                if !isClosest(recording, to: matched, among: matches) { match = .missing }
+            }
+            if let matched = match.candidate {
                 for (position, movement) in recording.movements.enumerated() {
                     guard let notes = movement.notes, !notes.isEmpty else { continue }
                     if let place = place(of: movement, matched: matched, in: candidates) {
                         add(notes, to: place.candidate, movement: place.index, into: &data, report: &report)
-                    } else if movement.musicBrainz == nil {
-                        report.dropped += notes.count
-                    } else {
-                        continue
+                        waiting.movements[position].notes = []
                     }
-                    waiting.movements[position].notes = []
                 }
             }
             wait(waiting, match: match, in: &data, report: &report)
+            data.unplacedRivals = (data.unplacedRivals ?? [:]).merging([recording.key: rivals]) { _, new in new }
         }
+        forgetRivals(in: &data)
         return report
+    }
+
+    /// The other recordings of the same work in the file of a recording, and those that an earlier file named.
+    private static func rivals(of recording: Recording, in file: [Recording], stored: [Recording]) -> [Recording] {
+        var keys: Set = [recording.key]
+        let others = file.filter { nameOneWork(recording, $0) }
+        return (others + stored).filter { keys.insert($0.key).inserted }.map { $0.filled(with: []) }
+    }
+
+    /// Whether two recordings of files name one work.
+    private static func nameOneWork(_ one: Recording, _ other: Recording) -> Bool {
+        guard let work = one.work, let name = other.work else { return false }
+        let sameID = work.musicBrainz != nil && work.musicBrainz?.lowercased() == name.musicBrainz?.lowercased()
+        return sameID || (same(work.composer, name.composer) && same(work.title, name.title))
+    }
+
+    /// The rivals that a backup lists beside its recordings with notes. A rival that one of these describes stays
+    /// out: on a server with other IDs, the two descriptions of one recording would block its notes. The recording
+    /// with notes is then the rival in its place.
+    static func rivals(beside described: [Recording], in data: DeviceStore.Data) -> [Recording] {
+        var keys = Set(described.map(\.key))
+        var listed: [Recording] = []
+        for (key, stored) in (data.unplacedRivals ?? [:]).sorted(by: { $0.key < $1.key }) {
+            guard let waiting = described.first(where: { $0.key == key }) else { continue }
+            let others = described.filter { $0.key != key && nameOneWork(waiting, $0) }
+            for rival in stored where !others.contains(where: { describes($0, rival) }) {
+                if keys.insert(rival.key).inserted { listed.append(rival) }
+            }
+        }
+        return listed
+    }
+
+    /// Whether a recording with notes finds its place by name, but not beside this rival: the performers and the
+    /// year do not tell the two apart.
+    private static func describes(_ recording: Recording, _ rival: Recording) -> Bool {
+        let place = Candidate(recording)
+        guard nameRules.contains(where: { $0(rival, place) }) else { return false }
+        let own = (recording: recording, candidate: place)
+        return closest([own]) == 0 && closest([own, (recording: rival, candidate: place)]) == nil
+    }
+
+    /// Whether a recording that fits a candidate by name keeps it. One recording here is one recording of a file: a
+    /// rival that an ID names wins, then the performers and the year decide. Without a clear one, none gets it.
+    private static func isClosest(
+        _ recording: Recording, to candidate: Candidate, among rivals: [(recording: Recording, match: Match)]
+    ) -> Bool {
+        let fitting = rivals.filter { $0.match.candidate?.id == candidate.id }
+        let isTaken = fitting.contains { if case .identified = $0.match { true } else { false } }
+        if isTaken { return false }
+        let pairs =
+            [(recording: recording, candidate: candidate)]
+            + fitting.map { (recording: $0.recording, candidate: candidate) }
+        return fitting.isEmpty || closest(pairs) == 0
+    }
+
+    /// Rivals count only as long as notes of their recording wait.
+    private static func forgetRivals(in data: inout DeviceStore.Data) {
+        let waiting = Set(data.unplaced.map(\.key))
+        let rivals = (data.unplacedRivals ?? [:]).filter { waiting.contains($0.key) && !$0.value.isEmpty }
+        data.unplacedRivals = rivals.isEmpty ? nil : rivals
     }
 
     /// The track ID decides before the position, because the tracks of one recording of a file can sit on several
@@ -300,16 +373,26 @@ extension Backup {
 
     /// What this server holds for a recording of a file.
     private enum Match {
-        case found(Candidate)
+        /// The recording ID or a track ID names it.
+        case identified(Candidate)
+        /// Only the names, the performers or the year name it. Another recording of the file can fit it too.
+        case named(Candidate)
         /// Several recordings fit, and neither the performers nor the year name one of them.
         case unclear
         case missing
+
+        var candidate: Candidate? {
+            switch self {
+            case .identified(let candidate), .named(let candidate): candidate
+            case .unclear, .missing: nil
+            }
+        }
     }
 
     /// The recording of this server for a recording of a file. A stronger rule wins over the order of the list.
     private static func match(_ recording: Recording, in candidates: [Candidate]) -> Match {
         for rule in idRules {
-            if let found = candidates.first(where: { rule(recording, $0) }) { return .found(found) }
+            if let found = candidates.first(where: { rule(recording, $0) }) { return .identified(found) }
         }
         // The list can name a recording twice: from the page of its work and from the server.
         var seen = Set<String>()
@@ -317,19 +400,21 @@ extension Backup {
         for rule in nameRules {
             let fitting = candidates.filter { rule(recording, $0) }
             guard fitting.contains(where: { !isOther(recording, $0) }) else { continue }
-            if fitting.count == 1 { return .found(fitting[0]) }
-            return closest(to: recording, in: fitting).map(Match.found) ?? .unclear
+            if fitting.count == 1 { return .named(fitting[0]) }
+            let pairs = fitting.map { (recording: recording, candidate: $0) }
+            return closest(pairs).map { .named(fitting[$0]) } ?? .unclear
         }
         return .missing
     }
 
-    /// The one candidate with the performers of the file. The year decides between several of them, or when the
+    /// The position of the one pair with the same performers. The year decides between several of them, or when the
     /// performers are not known.
-    private static func closest(to recording: Recording, in candidates: [Candidate]) -> Candidate? {
-        let samePerformers = candidates.filter { hasSamePerformers(recording, $0) == true }
-        if samePerformers.count == 1 { return samePerformers[0] }
-        let unnamed = candidates.filter { hasSamePerformers(recording, $0) == nil }
-        let sameYear = (samePerformers.isEmpty ? unnamed : samePerformers).filter { hasSameYear(recording, $0) == true }
+    private static func closest(_ pairs: [(recording: Recording, candidate: Candidate)]) -> Int? {
+        let performers = pairs.map { hasSamePerformers($0.recording, $0.candidate) }
+        let same = pairs.indices.filter { performers[$0] == true }
+        if same.count == 1 { return same[0] }
+        let open = same.isEmpty ? pairs.indices.filter { performers[$0] == nil } : same
+        let sameYear = open.filter { hasSameYear(pairs[$0].recording, pairs[$0].candidate) == true }
         return sameYear.count == 1 ? sameYear[0] : nil
     }
 
@@ -370,5 +455,15 @@ extension Backup {
 
     private static func same(_ one: String, _ other: String) -> Bool {
         one.compare(other, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    }
+}
+
+extension Backup.Candidate {
+    /// A recording of a file as the server that wrote it holds it.
+    fileprivate init(_ recording: Backup.Recording) {
+        self.init(
+            id: recording.key, composer: recording.work?.composer ?? "", title: recording.work?.title ?? "",
+            workMusicBrainz: recording.work?.musicBrainz, album: recording.album ?? "", year: recording.year,
+            performers: recording.performers ?? [], tracks: recording.movements.map(\.musicBrainz))
     }
 }

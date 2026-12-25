@@ -135,14 +135,48 @@
       }
       .demo .thing {
         position: absolute;
-        background: var(--color-tint);
+        left: 8px;
+        width: 94px;
         border-radius: var(--radius-s);
+        background: var(--color-tint);
       }
-      .demo-num {
-        position: absolute;
+      .demo.inPlace .thing {
         inset: 0;
+        width: auto;
         display: grid;
         place-items: center;
+        background: none;
+        transition: color var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
+      }
+      .demo.inPlace.on .thing {
+        color: var(--color-tint);
+      }
+      .demo.open .thing {
+        top: 8px;
+        height: 10px;
+        transition: height var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+      }
+      .demo.open.on .thing {
+        height: 40px;
+      }
+      .demo.rise .thing {
+        top: 8px;
+        height: 48px;
+        transform: translateY(100%);
+        transition: transform var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
+      }
+      .demo.rise.on .thing {
+        transform: none;
+      }
+      .demo.glide .thing {
+        top: 22px;
+        width: 12px;
+        height: 12px;
+        border-radius: var(--radius-full);
+        transition: transform var(--motion-transition-glide-duration) var(--motion-transition-glide-easing);
+      }
+      .demo.glide.on .thing {
+        transform: translateX(82px);
       }
     </style>
     <script>
@@ -397,61 +431,23 @@
             ),
           );
 
-        // Motion: each transition on its own, with its duration and curve.
-        function demo(kind) {
-          const box = el("div", { class: "demo" });
-          const name = `--motion-transition-${kind}`;
-          const t = `var(${name}-duration) var(${name}-easing)`;
-          let flip = false;
-          if (kind === "inPlace") {
-            const n = el("div", { class: "demo-num t-title2 nums", style: `transition: opacity ${t}` }, "12");
-            box.append(n);
-            return [
-              box,
-              () => {
-                n.style.opacity = 0;
-                setTimeout(
-                  () => {
-                    n.textContent = flip ? "12" : "13";
-                    flip = !flip;
-                    n.style.opacity = 1;
-                  },
-                  parseFloat(v(name + "-duration")),
-                );
-              },
-            ];
-          }
-          const thing = el("div", { class: "thing" });
-          box.append(thing);
-          const set = {
-            open: [{ left: "8px", top: "8px", width: "94px", height: "10px" }, { height: "40px" }],
-            rise: [
-              { left: "8px", top: "60px", width: "94px", height: "40px", opacity: 0 },
-              { top: "8px", opacity: 1 },
-            ],
-            glide: [{ left: "8px", top: "22px", width: "12px", height: "12px", borderRadius: "50%" }, { left: "90px" }],
-          }[kind];
-          Object.assign(thing.style, set[0]);
-          thing.style.transition = ["left", "top", "height", "opacity"].map((p) => `${p} ${t}`).join(", ");
-          return [
-            box,
-            () => {
-              flip = !flip;
-              Object.assign(thing.style, flip ? set[1] : set[0]);
-            },
-          ];
-        }
-        const motionRows = ["inPlace", "open", "rise", "glide"].map((k) => {
-          const [box, run] = demo(k);
-          const name = `--motion-transition-${k}`;
+        // Motion: each type on its own. All run on one spring; the type names the job.
+        const MOTIONS = {
+          inPlace: ["In place", "Something changes where it is.", "12"],
+          open: ["Open", "A row unfolds.", ""],
+          rise: ["Rise", "The player or a picture slides up.", ""],
+          glide: ["Glide", "The view goes to a place.", ""],
+        };
+        const motionRows = Object.entries(MOTIONS).map(([type, [name, job, text]]) => {
+          const box = el("div", { class: "demo " + type }, el("div", { class: "thing t-title2 nums" }, text));
           return el(
             "button",
-            { class: "row", onclick: run },
+            { class: "row", onclick: () => box.classList.toggle("on") },
             el(
               "div",
               { class: "main" },
-              el("div", { class: "t-body" }, k),
-              el("div", { class: "t-caption1 secondary nums" }, `${v(name + "-duration")} · ${v(name + "-easing")}`),
+              el("div", { class: "t-body" }, name),
+              el("div", { class: "t-caption1 secondary" }, job),
             ),
             box,
           );
@@ -465,7 +461,7 @@
             el(
               "p",
               { class: "t-subheadline secondary meta" },
-              "Every value from design/klassik.tokens.json, with the variant's overrides. Tap a motion row to play it.",
+              "Every value from design/klassik.tokens.json, with the variant's overrides.",
             ),
           ),
           section(
@@ -568,10 +564,12 @@
           section("SIZE", null, el("div", { class: "list" }, ...dimRows("--size-", () => el("span")))),
           section(
             "MOTION",
-            "With Reduce Motion, each becomes a cross-fade of the quick duration.",
+            `The standard iOS spring without bounce: SwiftUI smooth, ${parseFloat(v("--motion-duration-spring")) / 1000} s. All four types run on it. Tap a row to play it. With Reduce Motion, each is a cross-fade of ${parseFloat(v("--motion-duration-quick")) / 1000} s.`,
             el("div", { class: "list" }, ...motionRows),
           ),
         );
+        // A link to the motion rows opens the sheet on them.
+        if (K.params.get("section") === "motion") scroll.lastChild.scrollIntoView();
       });
     </script>
   </body>

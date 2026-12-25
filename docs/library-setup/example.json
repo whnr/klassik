@@ -40,7 +40,8 @@
       "sort": "random",
       "form": "tiles",
       "count": 9,
-      "links": ["performers", "works", "albums", "genres", "roles", "playlists"]
+      "links": ["performers", "genres", "favourites"],
+      "linkOrder": ["performers", "albums", "genres", "favourites", "roles", "composers"]
     },
     {
       "id": "default-iphone",

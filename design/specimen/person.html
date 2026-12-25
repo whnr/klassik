@@ -380,36 +380,44 @@
               seen.add(w.grouping);
               const members = list.filter((x) => x.grouping === w.grouping);
               const open = openSets.has(w.grouping);
-              rows.push(
-                K.dim(
-                  el(
-                    "button",
-                    {
-                      class: "row",
-                      onclick: () => {
-                        open ? openSets.delete(w.grouping) : openSets.add(w.grouping);
-                        render();
-                      },
+              let shown = open ? members.map((m) => workRow(m, true)) : [];
+              const chevron = el("span", {
+                class: "chevron-box",
+                html: K.ICON.chevron,
+                style: `transform: rotate(${open ? 90 : 0}deg); transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing)`,
+              });
+              const head = K.dim(
+                el(
+                  "button",
+                  {
+                    class: "row",
+                    onclick: () => {
+                      const opening = !openSets.has(w.grouping);
+                      opening ? openSets.add(w.grouping) : openSets.delete(w.grouping);
+                      chevron.style.transform = `rotate(${opening ? 90 : 0}deg)`;
+                      if (opening) {
+                        shown = members.map((m) => workRow(m, true));
+                        head.after(...shown);
+                        K.unfold(shown);
+                      } else {
+                        const leaving = shown;
+                        K.fold(leaving).then(() => {
+                          for (const row of leaving) row.remove();
+                        });
+                      }
                     },
-                    el(
-                      "div",
-                      { class: "main" },
-                      el("div", { class: "t-body" }, w.grouping),
-                      el("div", { class: "t-footnote secondary" }, `${members.length} works`),
-                    ),
-                    el("span", {
-                      class: "chevron-box",
-                      html: K.ICON.chevron,
-                      style: `transform: rotate(${open ? 90 : 0}deg); transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing)`,
-                    }),
+                  },
+                  el(
+                    "div",
+                    { class: "main" },
+                    el("div", { class: "t-body" }, w.grouping),
+                    el("div", { class: "t-footnote secondary" }, `${members.length} works`),
                   ),
-                  members.flatMap((m) => m.recordings),
+                  chevron,
                 ),
+                members.flatMap((m) => m.recordings),
               );
-              if (open)
-                members.forEach((m) => {
-                  rows.push(workRow(m, true));
-                });
+              rows.push(head, ...shown);
             }
             return rows;
           }

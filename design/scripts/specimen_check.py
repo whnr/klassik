@@ -63,6 +63,7 @@ import os
 import re
 import sys
 import threading
+import time
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -272,6 +273,16 @@ def check_font(context, failures):
     page.close()
 
 
+def rest(page):
+    """Waits until every motion of the page rests. An endless loop does not count."""
+    page.evaluate("""() => new Promise((done) => {
+        const moves = () => document.getAnimations().some(
+            (run) => run.playState === 'running' && run.effect.getComputedTiming().endTime !== Infinity);
+        const look = () => moves() ? setTimeout(look, 30) : done();
+        setTimeout(look, 100);
+    })""")
+
+
 def check_overlay(page, where, failures):
     """Dismissal restores the page under the player and each tab's last page."""
     before = page.locator(".edge-pill").bounding_box()
@@ -279,7 +290,7 @@ def check_overlay(page, where, failures):
 
     def open_player():
         page.locator(".edge-pill .cover-link").tap()
-        page.wait_for_timeout(900)
+        rest(page)
 
     open_player()
     overlay = page.locator(".player-overlay")
@@ -300,12 +311,12 @@ def check_overlay(page, where, failures):
     page.mouse.down()
     page.mouse.move(190, 500, steps=10)
     page.mouse.up()
-    page.wait_for_timeout(900)
+    rest(page)
     if overlay.count() or page.url != url:
         failures.append(f"{where}: sliding down did not restore the underlying page")
     open_player()
     page.locator(".tabs a.on").tap()
-    page.wait_for_timeout(900)
+    rest(page)
     if overlay.count() or page.url != url:
         failures.append(f"{where}: the underlying tab did not keep its page")
     base = url.split("/specimen/")[0] + "/specimen/"
@@ -1238,8 +1249,7 @@ def check_library_sync(context, base, failures):
         place = page.evaluate(SYNC_PLACE)
         if not (place["above"] and place["centered"] and place["align"] == "center"):
             failures.append(f"{where}: the line is not centered above the large title: {place}")
-        if page.evaluate("() => LibrarySync.live.height()") != 0:
-            page.wait_for_timeout(500)
+        rest(page)
         if page.evaluate("() => LibrarySync.live.height()") != 0:
             failures.append(f"{where}: the refresh control stays open during the background passes")
         page.wait_for_timeout(3500)
@@ -1302,7 +1312,8 @@ def check_library_swipe(context, base, failures):
 
 
 def check_favourites(context, base, failures):
-    """The sentence counts only types with results. A hairline separates works, from their text to their right edge."""
+    """The sentence counts only types with results. Composers and their works are rows of one list with the
+    same spacing. The hairline above a composer spans the page, and the hairline above a work spans only the works."""
     views = (
         "kind=favourites",
         "state=favourites",
@@ -1315,7 +1326,7 @@ def check_favourites(context, base, failures):
             query, _, find = view.partition("&find=")
             page = context.new_page()
             page.goto(f"{base}list.html?{query}&side={side}", wait_until="load")
-            page.wait_for_selector(".favorite-group")
+            page.wait_for_selector("#favorites-composers .row")
             if find:
                 page.get_by_placeholder("Find").fill(find)
             sentence = page.locator(".conditions").text_content()
@@ -1325,23 +1336,43 @@ def check_favourites(context, base, failures):
                 failures.append(f"{where}: the sentence reads '{sentence}'")
             if find and named:
                 failures.append(f"{where}: the find text leaves results, so the empty sentence stays unchecked")
-            lines = page.evaluate("""() => [...document.querySelectorAll('.favorite-group .row')].map(row => {
-                const css = getComputedStyle(row, '::before'), box = row.getBoundingClientRect();
-                const main = row.querySelector('.main').getBoundingClientRect();
-                return {
-                    drawn: css.content !== 'none',
-                    second: row.previousElementSibling?.matches('.favorite-work') ?? false,
-                    start: box.left + parseFloat(css.left) - main.left,
-                    end: box.right - parseFloat(css.right) - main.right,
-                };
-            })""")
-            if not find and not any(line["second"] for line in lines) and "conds" not in view:
-                failures.append(f"{where}: no composer has two works, so no hairline is checked")
+            lines = page.evaluate("""() => {
+                const list = document.querySelector('#favorites-composers .list');
+                if (!list) return [];
+                const page = list.getBoundingClientRect();
+                let above = page.top;
+                return [...list.querySelectorAll('.row')].map((row, i) => {
+                    const css = getComputedStyle(row), line = getComputedStyle(row, '::before');
+                    const box = row.getBoundingClientRect(), gap = box.top - above;
+                    const work = row.matches('.favorite-work');
+                    const start = work ? row.querySelector('.main').getBoundingClientRect().left : page.left;
+                    above = box.bottom;
+                    return {
+                        first: i === 0,
+                        work,
+                        indent: start - page.left,
+                        gap,
+                        padding: [css.paddingTop, css.paddingBottom].join(' '),
+                        drawn: line.content !== 'none',
+                        start: box.left + parseFloat(line.left) - start,
+                        end: box.right - parseFloat(line.right) - page.right,
+                    };
+                });
+            }""")
+            pairs = {(a["work"], b["work"]) for a, b in zip(lines, lines[1:])}
+            if not find and "conds" not in view and not {(False, True), (True, True), (True, False)} <= pairs:
+                failures.append(f"{where}: the list does not show each pair of rows, so the spacing stays unchecked")
+            if any((line["indent"] > 0) != line["work"] for line in lines):
+                failures.append(f"{where}: only the works must be indented")
+            if len({line["padding"] for line in lines}) > 1:
+                failures.append(f"{where}: composers and works have different row padding")
             for line in lines:
-                if line["drawn"] != line["second"]:
-                    failures.append(f"{where}: a hairline must separate two works only: {line}")
+                if abs(line["gap"]) > 0.1:
+                    failures.append(f"{where}: a margin separates two rows of one list: {line}")
+                if line["drawn"] == line["first"]:
+                    failures.append(f"{where}: a hairline must separate every two rows: {line}")
                 elif line["drawn"] and (abs(line["start"]) > 0.1 or abs(line["end"]) > 0.1):
-                    failures.append(f"{where}: a hairline does not span only the works: {line}")
+                    failures.append(f"{where}: a hairline does not span the column of its row: {line}")
             page.close()
 
 
@@ -1416,7 +1447,8 @@ def check_section_links(context, base, failures):
             if len(sections) > 1:
                 page.locator(".scroll section.section:not(.recent) .fold").last.click()
                 page.locator(".conditions a.link").last.click()
-                page.wait_for_timeout(100)
+                # The section unfolds while the page glides to it.
+                page.wait_for_timeout(900)
                 landed = page.evaluate(LANDED)
                 if not landed["open"] or landed["offset"] < -1 or (landed["offset"] > 1 and not landed["end"]):
                     failures.append(f"{where}: a count must unfold its section and scroll it to the top: {landed}")
@@ -1837,7 +1869,7 @@ def chronology_scrub(page, name, failures, start=None):
 def chronology_cancel(page):
     page.locator(".chart").dispatch_event("pointercancel")
     page.mouse.up()
-    page.wait_for_timeout(600)
+    rest(page)
 
 
 def check_chronology(context, base, failures):
@@ -1871,13 +1903,13 @@ def check_chronology(context, base, failures):
                 wait_until="load",
             )
             page.wait_for_selector(".chart .line.playing")
-            page.wait_for_timeout(600)
+            rest(page)
             # The overview marks the last opened composer, independently of what plays.
             if level == "overview":
                 page.evaluate("name => K.store('chronology', name)", focus)
                 page.reload(wait_until="load")
                 page.wait_for_selector(".chart .line.last")
-                page.wait_for_timeout(600)
+                rest(page)
             where = f"chronology {level} {theme}/{contrast}/{accent}/{side}"
             before = marks(picked)
             selected = marks(focus)
@@ -1925,7 +1957,7 @@ def check_chronology(context, base, failures):
                 ):
                     failures.append(f"{where}: work rows must lie above all marks")
                 page.mouse.up()
-                page.wait_for_timeout(600)
+                rest(page)
                 if page.locator(".chrono-head h1").text_content() != focus or page.locator(".picked").count():
                     failures.append(f"{where}: release must focus the picked composer and clear its scrub state")
     page.close()
@@ -2075,6 +2107,76 @@ def check_chronology_favourites(context, base, failures):
     if page.evaluate(OVERVIEW_DOT, "dot:" + creation):
         failures.append("chronology favourite shared: a favourite removed in a frame still shows its accent dot")
     page.close()
+
+
+# Records the distance of a view below its place in each frame.
+FOLLOW = """(selector) => {
+    window.way = [];
+    const step = (at) => {
+        const node = document.querySelector(selector);
+        if (!node) return window.way.push(null);
+        window.way.push([at, new DOMMatrix(getComputedStyle(node).transform).f]);
+        requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+}"""
+
+
+def check_finger_speed(context, base, failures):
+    """The player and the picture go on at the speed of the finger, never pass their place, and rest after a tap."""
+    views = (
+        ("player", "work.html?playing=recording&overlay=open", ".player-overlay", ".player-overlay .grab", None),
+        ("picture", "person.html?picture=open", ".picture-full-body", ".picture-full-image", ".picture-full"),
+    )
+    # The pull in points, its steps of 16 ms, a last move up, and whether the view leaves.
+    pulls = (
+        ("a fast short pull", 110, 5, 0, True),
+        ("a slow short pull", 60, 30, 0, False),
+        ("a throw back", 200, 12, 60, False),
+    )
+    for name, path, view, grip, ground in views:
+        for pull, distance, steps, back, leaves in pulls:
+            page = context.new_page()
+            page.goto(f"{base}{path}", wait_until="load")
+            page.locator(view).wait_for()
+            page.evaluate(
+                "() => Promise.all(document.getAnimations().filter(a => a.id === 'slide').map(a => a.finished))"
+            )
+            box = page.locator(grip).bounding_box()
+            cdp = context.new_cdp_session(page)
+            x, y = box["x"] + box["width"] / 2, box["y"] + min(box["height"] - 8, 200)
+            moves = [distance * i / steps for i in range(1, steps + 1)] + [
+                distance - back * i / 3 for i in range(1, 4) if back
+            ]
+            # Fixed event times, so a slow runner does not change the speed of the finger.
+            start = time.time()
+
+            def touch(kind, frame, points, *, cdp=cdp, start=start):
+                event = {"type": kind, "touchPoints": points, "timestamp": start + frame * 0.016}
+                cdp.send("Input.dispatchTouchEvent", event)
+
+            touch("touchStart", 0, [{"x": x, "y": y}])
+            for frame, moved in enumerate(moves, 1):
+                touch("touchMove", frame, [{"x": x, "y": y + moved}])
+            page.evaluate(FOLLOW, ground if leaves and ground else view)
+            touch("touchEnd", len(moves), [])
+            page.wait_for_timeout(1200)
+            where = f"{name}, {pull}"
+            if (page.locator(ground or view).count() == 0) != leaves:
+                failures.append(f"{where}: {'stays' if leaves else 'leaves'}")
+                page.close()
+                continue
+            way = [step for step in page.evaluate("() => window.way") if step]
+            if min(place for _, place in way) < -0.5:
+                failures.append(f"{where}: passes its place")
+            if leaves:
+                # A view that starts from rest has hardly moved after two frames.
+                early = next((place for at, place in way if at - way[0][0] >= 40), None)
+                if early is None or early - way[0][1] < 15:
+                    failures.append(f"{where}: does not go on at the speed of the finger: {way[:5]}")
+            elif abs(way[-1][1]) > 0.5:
+                failures.append(f"{where}: does not return: {way[-1]}")
+            page.close()
 
 
 # What a step button looks like. Every main button of Onboarding must read the same, and every other button too.
@@ -2605,6 +2707,8 @@ def main(argv):
             check_slow_start(context, base, failures)
             print("timeline scrub", flush=True)
             check_timeline_scrub(context, base, failures)
+            print("finger speed", flush=True)
+            check_finger_speed(context, base, failures)
         for page_path, (theme, contrast, accent, playing, side) in shard_runs(pages, index, count):
             sep = "&" if "?" in page_path else "?"
             settings = f"theme={theme}&contrast={contrast}&accent={accent}&playing={playing}&side={side}"
@@ -2644,7 +2748,7 @@ def main(argv):
                     failures.append(f"{where}: the full picture is not open on the top page")
                 else:
                     page.locator(".picture-full-close").click()
-                    page.wait_for_timeout(800)
+                    rest(page)
                     if page.locator(".picture-full").count():
                         failures.append(f"{where}: the close button did not close the full picture")
             # A movement row that holds something opens in place on a tap.

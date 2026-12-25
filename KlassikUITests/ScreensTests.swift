@@ -100,7 +100,9 @@ final class PlacesScreens: ScreensTestCase {
             app.buttons["library-composers"].tap()
             XCTAssertTrue(app.textFields["list-find"].waitUntilExists(timeout: 10))
             app.buttons["search-filters"].tap()
-            reveal(app.buttons["list-setting-form"], in: app).tap()
+            let form = reveal(app.buttons["list-setting-form"], in: app)
+            if columns == 2 { snap(app, "02s-composers-filters-ax1") }
+            form.tap()
             app.buttons["Grid"].tap()
             app.buttons["list-filter-done"].tap()
             let faces = app.buttons.matching(identifier: "composer")
@@ -748,6 +750,198 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(done.waitUntilGone(timeout: 5), "A tap on the selected Edit leaves the sheet up")
     }
 
+    /// The settings of the link list check, uncheck and reorder its links, and the tab follows.
+    @MainActor
+    func testLinkListSettings() throws {
+        let app = try launchAndConnect(openComposers: false)
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["edit-done"], timeout: 10))
+        let line = app.buttons.matching(identifier: "edit-line")
+            .matching(NSPredicate(format: "label CONTAINS %@", "Performers, Albums, Genres, Roles")).firstMatch
+        XCTAssertTrue(line.waitUntilExists(timeout: 5), "The sheet has no line for the link list")
+        line.tap()
+        func link(_ id: String) -> XCUIElement { app.buttons["edit-link-\(id)"] }
+        XCTAssertTrue(waitUntilStill(link("performers"), timeout: 5), "The settings show no links")
+        for id in ["performers", "albums", "genres", "roles"] {
+            XCTAssertTrue(link(id).isSelected, "\(id) is not checked")
+        }
+        snap(app, "02w-library-edit-links")
+
+        link("albums").tap()
+        let unchecked = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isSelected == false"), object: link("albums"))
+        XCTAssertEqual(XCTWaiter.wait(for: [unchecked], timeout: 5), .completed, "A tap does not uncheck a link")
+
+        // The handle is at the end of the line, outside the button. A lost first drag repeats, as in the row list.
+        func handle(_ id: String) -> XCUICoordinate {
+            let sheet = app.otherElements["edit-sheet"].frame
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            return origin.withOffset(CGVector(dx: sheet.maxX - 40, dy: link(id).frame.midY))
+        }
+        var isMoved = false
+        for _ in 0..<3 where !isMoved {
+            handle("genres").press(
+                forDuration: 0.5, thenDragTo: handle("performers"), withVelocity: .slow, thenHoldForDuration: 1)
+            isMoved = eventually(timeout: 5) { link("genres").frame.minY < link("performers").frame.minY }
+        }
+        XCTAssertTrue(isMoved, "The handle does not move a link")
+        snap(app, "02w-library-edit-links-changed")
+
+        // The sheet covers the lower lines, and the list draws only the lines near the screen.
+        for _ in 0..<4 where !(link("composers").exists && link("composers").isHittable) {
+            app.otherElements["edit-sheet"].swipeUp()
+        }
+        link("composers").tap()
+        XCTAssertTrue(link("composers").waitForSelection(timeout: 5), "A tap does not check a link")
+        app.buttons["edit-done"].tap()
+        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+
+        let first = reveal(app.buttons["library-link-genres"], in: app)
+        XCTAssertTrue(app.buttons["library-link-composers"].waitUntilExists(timeout: 5), "The tab has no new tile")
+        XCTAssertFalse(app.buttons["library-link-albums"].exists, "The tab keeps the unchecked tile")
+        XCTAssertLessThan(
+            first.frame.minX, app.buttons["library-link-performers"].frame.minX, "The tiles keep the old order")
+        snap(app, "02w-library-links-changed")
+    }
+
+    /// At the largest text size every link name ends before its handle, and a listener can check, uncheck and drag
+    /// the links.
+    @MainActor
+    func testLinkListSettingsAtTheLargestText() throws {
+        // The home indicator area of an iPhone without a Home button.
+        let homeIndicator: CGFloat = 34
+        let app = try launchAndConnect(
+            openComposers: false,
+            arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        let sheet = app.otherElements["edit-sheet"]
+        XCTAssertTrue(waitUntilStill(sheet, timeout: 10), "The edit sheet does not show")
+        XCTAssertLessThan(sheet.frame.minY, app.frame.height * 0.3, "The sheet keeps the height of standard text")
+        snap(app, "02u-library-edit-list-ax5")
+
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { origin.withOffset(CGVector(dx: x, dy: y)) }
+        /// The part of the screen where the sheet shows its lines.
+        func area() -> CGRect {
+            let list = sheet.collectionViews.firstMatch
+            let scroll = list.exists ? list.frame : sheet.scrollViews.firstMatch.frame
+            let floor = min(scroll.maxY, app.frame.maxY - homeIndicator)
+            return CGRect(x: scroll.minX, y: scroll.minY, width: scroll.width, height: max(0, floor - scroll.minY))
+        }
+        /// The frames of the named buttons that the sheet draws, all from one snapshot.
+        func frames(of ids: [String]) -> [String: CGRect] {
+            guard let root = try? sheet.snapshot() else { return [:] }
+            var found: [String: CGRect] = [:]
+            var pending: [any XCUIElementSnapshot] = [root]
+            while let next = pending.popLast() {
+                if next.elementType == .button, ids.contains(next.identifier) { found[next.identifier] = next.frame }
+                pending += next.children
+            }
+            return found
+        }
+        /// The frames after the sheet stopped moving.
+        func stillFrames(of ids: [String]) -> [String: CGRect] {
+            var last: [String: CGRect] = [:]
+            var same = 0
+            _ = eventually(timeout: 10) {
+                let now = frames(of: ids)
+                same = !now.isEmpty && now == last ? same + 1 : 0
+                last = now
+                return same >= 3
+            }
+            return last
+        }
+        /// The visible part of a line, after a scroll if it needs one. A drag coasts further than the finger moves,
+        /// so it can pass a line, and a system list drops a passed line from the tree. The line is thus never the
+        /// guide. The scroll goes to the last line of the level, then to the first: there the list stops by itself.
+        /// Each line that this test shows is on screen at one of the two ends.
+        func show(_ id: String, of ids: [String]) -> CGRect {
+            let view = area()
+            let x = view.minX + view.width * 0.3
+            for end in [ids.last, ids.first].compactMap({ $0 }) {
+                let isLast = end == ids.last
+                // A drag moves the list by half its height or more, and the longest level is about six heights long.
+                for _ in 0..<12 {
+                    let drawn = stillFrames(of: ids)
+                    let part = (drawn[id] ?? .null).intersection(view)
+                    if !part.isNull, part.height >= Measure.hitTarget { return part }
+                    let atEnd = drawn[end].map { isLast ? $0.maxY <= view.maxY : $0.minY >= view.minY }
+                    if atEnd == true { break }
+                    let from = isLast ? view.maxY - 12 : view.minY + 12
+                    point(x, from).press(
+                        forDuration: 0.05, thenDragTo: point(x, from + view.height * (isLast ? -0.6 : 0.6)))
+                }
+            }
+            XCTFail("The sheet does not show \(id) in \(view): \(frames(of: ids))")
+            return .null
+        }
+
+        // A new link list goes to the top of the rows, so its line needs no scroll. Its settings open at once.
+        app.buttons["edit-add"].tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["edit-kind-pick"], timeout: 5), "Add row shows no kinds")
+        let kinds = [
+            "pick", "composers", "performers", "recordings", "albums", "favourites", "added", "heard", "links",
+            "iphone",
+        ]
+        let kind = show("edit-kind-links", of: kinds.map { "edit-kind-\($0)" })
+        guard !kind.isNull else { return }
+        point(kind.midX, kind.midY).tap()
+        func link(_ id: String) -> XCUIElement { app.buttons["edit-link-\(id)"] }
+        XCTAssertTrue(waitUntilStill(link("performers"), timeout: 5), "The settings show no links")
+        snap(app, "02w-library-edit-links-ax5")
+
+        let checked = ["performers", "albums", "genres", "roles"]
+        let links = checked + ["composers", "favourites"]
+        var handleX = CGFloat.nan
+        for id in links {
+            let part = show("edit-link-\(id)", of: links.map { "edit-link-\($0)" })
+            guard !part.isNull else { return }
+            XCTAssertGreaterThan(link(id).frame.minX, sheet.frame.minX, "\(id) starts outside the sheet")
+            // The frame of the button is the whole cell with its handle, so only the pixels tell where the name ends.
+            // The insets leave out the round corners of the card and the separators.
+            let row = CGRect(x: sheet.frame.minX + 22, y: part.minY, width: sheet.frame.width - 44, height: part.height)
+            let ink = try XCTUnwrap(ScreenPixels(app)).inkGroups(in: row.insetBy(dx: 0, dy: 12), gap: 8)
+            XCTAssertEqual(
+                ink.count, checked.contains(id) ? 3 : 2, "\(id) touches its check mark or its handle: \(ink)")
+            if let handle = ink.last { handleX = (handle.lowerBound + handle.upperBound) / 2 }
+            let before = link(id).isSelected
+            XCTAssertEqual(before, checked.contains(id), "\(id) starts with the wrong check mark")
+            for wanted in [!before, before] {
+                point(part.midX, part.midY).tap()
+                XCTAssertTrue(
+                    eventually(timeout: 5) { link(id).isSelected == wanted }, "A tap does not change \(id)")
+            }
+        }
+
+        // The first line of the rows is the new link list. Its settings open at the first link again.
+        app.buttons["edit-back"].tap()
+        let line = app.buttons.matching(identifier: "edit-line").element(boundBy: 0)
+        XCTAssertTrue(waitUntilStill(line, timeout: 5), "The sheet shows no rows")
+        XCTAssertTrue(line.label.contains("Performers, Albums, Genres, Roles"), line.label)
+        line.tap()
+        XCTAssertTrue(waitUntilStill(link("performers"), timeout: 5), "The settings show no links")
+
+        // The handle is at the end of the line, outside the button. A lost first drag repeats, as in the row list.
+        func handle(_ id: String) -> XCUICoordinate { point(handleX, link(id).frame.midY) }
+        var isMoved = false
+        for _ in 0..<3 where !isMoved {
+            handle("performers").press(
+                forDuration: 0.5, thenDragTo: handle("genres"), withVelocity: .slow, thenHoldForDuration: 1)
+            isMoved = eventually(timeout: 5) { link("albums").frame.minY < link("performers").frame.minY }
+        }
+        XCTAssertTrue(isMoved, "The handle does not move a link")
+
+        // The line of the row names its links in their new order.
+        app.buttons["edit-back"].tap()
+        XCTAssertTrue(waitUntilStill(line, timeout: 5), "The sheet shows no rows")
+        XCTAssertTrue(line.label.contains("Albums, ") && line.label.contains("Performers"), line.label)
+        XCTAssertFalse(line.label.contains("Performers, Albums"), "The row keeps the old order: \(line.label)")
+    }
+
     /// A row title opens its page with the row's filter, and reset filters shows the whole page.
     @MainActor
     func testLibraryRowOpensItsPageFiltered() throws {
@@ -1003,8 +1197,9 @@ final class PlacesScreens: ScreensTestCase {
         var still = 0
         for _ in 0..<16 where still < 2 {
             let origin = app.coordinate(withNormalizedOffset: .zero)
-            let from = origin.withOffset(CGVector(dx: app.frame.midX, dy: (top + sheet.frame.minY) / 2 + 40))
-            from.press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: top + 10)))
+            // Only a narrow strip of the tab shows above the sheet at this size, so the drag ends over the bar.
+            let from = origin.withOffset(CGVector(dx: app.frame.midX, dy: (top + sheet.frame.minY) / 2))
+            from.press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: 20)))
             let now = tabBottom()
             still = abs(now - bottom) < 1 ? still + 1 : 0
             bottom = now
@@ -4691,7 +4886,11 @@ final class PlaybackScreens: ScreensTestCase {
     @MainActor
     func testFavouriteRecordingOrderIgnoresDrag() throws {
         let app = try launchAndConnect()
-        composer(app, "Ludwig van Beethoven").tap()
+        // The Favourites list needs a composer row after the work of another composer, and two works of one composer.
+        favouriteComposer(app, "Frédéric Chopin")
+        for title in ["Nocturne No. 4", "Nocturne No. 20"] { favouriteWork(app, title) }
+        back(app)
+        favouriteComposer(app, "Ludwig van Beethoven")
         app.buttons.matching(identifier: "work").firstMatch.tap()
         let rows = app.buttons.matching(identifier: "recording")
         XCTAssertTrue(rows.firstMatch.waitUntilExists(timeout: 10))
@@ -4759,6 +4958,7 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertEqual(app.buttons.matching(identifier: "favourite").count, 2)
         XCTAssertTrue(app.buttons.matching(identifier: "work").firstMatch.exists)
         checkFavouritesFirstGap(app)
+        checkFavouritesRows(app)
         snap(app, "06d-favourites")
         // A work and its recordings share one list row, and a row menu would act on the work. The second recording
         // line must open the menu of its own recording.
@@ -5533,7 +5733,10 @@ class ScreensTestCase: XCTestCase {
         app.launch()
 
         let connect = app.buttons["connect"]
-        XCTAssertTrue(connect.waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.staticTexts["page-heading"].waitUntilExists(timeout: 10), "The connect page does not show")
+        // At the largest text size the page is taller than the screen, and its form draws Connect only near the screen.
+        if !connect.exists { reveal(connect, in: app) }
+        XCTAssertTrue(connect.exists, "The connect page has no Connect")
         if snapConnect {
             // As on every page, the form draws the heading and the bar stays empty.
             XCTAssertTrue(app.staticTexts["page-heading"].exists, "The connect page shows no heading")
@@ -5542,6 +5745,9 @@ class ScreensTestCase: XCTestCase {
         }
         // The Library place lists its rows at once. The composers fill in while the first sync runs.
         let composers = app.buttons["library-composers"]
+        // At the largest text size the Daily pick above the Composers row can fill the screen.
+        let rows = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier IN %@", ["library-composers", "library-pick-text"])).firstMatch
         // On a loaded runner the fixture server can answer a ping after the app's 10 second read limit. The
         // connect screen then shows the timeout, and the listener taps Connect again, as the test does. Any other
         // state is a real failure and ends the wait at once.
@@ -5549,18 +5755,20 @@ class ScreensTestCase: XCTestCase {
         var listed = false
         for attempt in 1...3 {
             if connect.exists { connect.tap() }
-            listed = composers.waitUntilExists(timeout: 30)
+            listed = rows.waitUntilExists(timeout: 30)
             if listed { break }
             // Connected, and the first sync still runs. The server that answered slowly enough to time out a ping
             // also slows the sync, so the sync gets its own time. A library that never lists still fails here.
             if !connect.exists {
-                listed = composers.waitUntilExists(timeout: 60)
+                listed = rows.waitUntilExists(timeout: 60)
                 break
             }
             guard connect.exists, timeout.firstMatch.exists, attempt < 3 else { break }
             print("launchAndConnect: connect timed out, tapping Connect again (attempt \(attempt + 1) of 3)")
         }
         XCTAssertTrue(listed, "No library after connect. On screen: \(visibleTexts(app))")
+        if listed, !composers.waitUntilExists(timeout: 3) { reveal(composers, in: app) }
+        XCTAssertTrue(composers.exists, "The library lists no composers. On screen: \(visibleTexts(app))")
         if openComposers {
             composers.tap()
             XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 30))
@@ -6089,6 +6297,23 @@ class ScreensTestCase: XCTestCase {
             return (0..<3).reduce(0) { $0 + abs(Int(bytes[index + $1]) - Int(bytes[ground + $1])) } > 30
         }
 
+        /// The horizontal spans of the ink in a rect, in points. A gap wider than `gap` starts a new span. The left
+        /// edge of the rect is the ground.
+        func inkGroups(in rect: CGRect, gap: CGFloat) -> [ClosedRange<CGFloat>] {
+            let xs = pixels(rect.minX...rect.maxX).clamped(to: 0..<width)
+            let ys = pixels(rect.minY...rect.maxY).clamped(to: 0..<height)
+            var groups: [ClosedRange<CGFloat>] = []
+            for x in xs where ys.contains(where: { differs(x, $0, from: xs.lowerBound) }) {
+                let at = CGFloat(x) / scale
+                if let last = groups.last, at - last.upperBound <= gap {
+                    groups[groups.count - 1] = last.lowerBound...at
+                } else {
+                    groups.append(at...at)
+                }
+            }
+            return groups
+        }
+
         /// The default Claret capsule has white ink. Its inset path excludes the pale page around curved ends.
         func lightLabelBounds(in frame: CGRect) -> CGRect? {
             let inside = frame.insetBy(dx: 1, dy: 1)
@@ -6185,6 +6410,26 @@ class ScreensTestCase: XCTestCase {
         /// A column of page ground on the side away from the timeline, inside every page edge.
         func groundColumn(side: PillEdge) -> Int {
             side == .right ? Int(scale) : width - 1 - Int(scale)
+        }
+
+        /// The left and right ends of the longest line between two heights, in points. Nil when none takes most of
+        /// the content width.
+        func rule(from top: CGFloat, to bottom: CGFloat, side: PillEdge) -> (left: CGFloat, right: CGFloat)? {
+            let ground = groundColumn(side: side)
+            let columns = contentColumns(side: side)
+            var longest = 0..<0
+            for y in pixels(top...bottom).clamped(to: 0..<height) {
+                var start = columns.lowerBound
+                for x in columns {
+                    if !differs(x, y, from: ground) {
+                        start = x + 1
+                    } else if x + 1 - start > longest.count {
+                        longest = start..<(x + 1)
+                    }
+                }
+            }
+            guard longest.count >= Int(Double(columns.count) * 0.6) else { return nil }
+            return (CGFloat(longest.lowerBound) / scale, CGFloat(longest.upperBound) / scale)
         }
 
         /// True when two pixels differ in colour.
@@ -6289,19 +6534,8 @@ class ScreensTestCase: XCTestCase {
         file: StaticString = #filePath, line: UInt = #line
     ) {
         guard let screen = ScreenPixels(app) else { return XCTFail("\(name): no screenshot", file: file, line: line) }
-        let ground = screen.groundColumn(side: side)
-        let columns = screen.contentColumns(side: side)
-        let wanted = Int(Double(columns.count) * 0.6)
-        let found = screen.pixels((top - app.frame.minY)...(bottom - app.frame.minY)).contains { y in
-            var run = 0
-            var longest = 0
-            for x in columns {
-                run = screen.differs(x, y, from: ground) ? run + 1 : 0
-                longest = max(longest, run)
-            }
-            return longest >= wanted
-        }
-        XCTAssertTrue(found, "\(name): no hairline between \(top) and \(bottom)", file: file, line: line)
+        let rule = screen.rule(from: top - app.frame.minY, to: bottom - app.frame.minY, side: side)
+        XCTAssertNotNil(rule, "\(name): no hairline between \(top) and \(bottom)", file: file, line: line)
     }
 
     /// The left and right page insets of Layout.swift for the timeline that the app shows now, if any.
@@ -6388,6 +6622,73 @@ class ScreensTestCase: XCTestCase {
         expectGap(
             from: drawn(summary, in: app), to: drawn(heading, in: app), Layout.listFirstGap,
             "Favourites summary to first section", upperText: .body, lowerText: Layout.sectionHeading)
+    }
+
+    /// Opens a composer from the Composers page and sets the favourite. The page stays open.
+    @MainActor
+    func favouriteComposer(_ app: XCUIApplication, _ name: String) {
+        composer(app, name).tap()
+        let mark = app.buttons["favourite-composer"]
+        XCTAssertTrue(mark.waitUntilExists(timeout: 10))
+        if mark.value as? String != "Favourite" { mark.tap() }
+        XCTAssertTrue(eventually(timeout: 5) { mark.value as? String == "Favourite" })
+    }
+
+    /// Opens a work from its composer page, sets the favourite and goes back.
+    @MainActor
+    func favouriteWork(_ app: XCUIApplication, _ title: String) {
+        let row = app.buttons.matching(identifier: "work")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        reveal(row, in: app).tap()
+        let mark = app.buttons["favourite-work"]
+        XCTAssertTrue(mark.waitUntilExists(timeout: 10), "\(title) opens no work page")
+        if mark.value as? String != "Favourite" { mark.tap() }
+        XCTAssertTrue(eventually(timeout: 5) { mark.value as? String == "Favourite" })
+        back(app)
+        XCTAssertTrue(row.waitUntilExists(timeout: 10))
+    }
+
+    /// Composers and their works are rows of one list with the same spacing. The hairline above a composer spans the
+    /// page, the hairline above a work starts at the work names, and none follows the last row.
+    @MainActor
+    func checkFavouritesRows(_ app: XCUIApplication) {
+        let composers = app.buttons.matching(identifier: "favourite-composer-row")
+        XCTAssertTrue(composers.element(boundBy: 1).waitUntilExists(timeout: 10), "Favourites has no two composers")
+        XCTAssertTrue(waitUntilStill(composers.element(boundBy: 1)), "The Favourites page does not settle")
+        // The frame of a button that fills its list cell holds the row padding too.
+        func content(_ element: XCUIElement) -> CGRect {
+            let frame = element.frame
+            return frame.width >= app.frame.width - 1 ? frame.insetBy(dx: 0, dy: Layout.rowPadding) : frame
+        }
+        let heads = composers.allElementsBoundByIndex.map { content($0) }
+        let works = app.buttons.matching(identifier: "work").allElementsBoundByIndex.map { content($0) }
+        let recordings = app.buttons.matching(identifier: "favourite").allElementsBoundByIndex.map { content($0) }
+        XCTAssertEqual(heads.count, 2, "Composer rows")
+        XCTAssertEqual(works.count, 3, "Work rows")
+        // A margin inside the cell of the second composer would make its row taller than the first.
+        XCTAssertEqual(heads[1].height, heads[0].height, accuracy: 1, "The composer rows differ in height")
+        guard let screen = ScreenPixels(app) else { return XCTFail("Favourites: no screenshot") }
+        let insets = pageInsets(app, side: .right)
+        let lines = (heads + works + recordings).sorted { $0.minY < $1.minY }
+        for (upper, lower) in zip(lines, lines.dropFirst()) where !recordings.contains(lower) {
+            let isWork = works.contains(lower)
+            let name = "\(isWork ? "Work" : "Composer") row at \(lower.minY)"
+            expectGap(from: upper, to: lower, 2 * Layout.rowPadding, name)
+            let (top, bottom) = (upper.maxY - app.frame.minY, lower.minY - app.frame.minY)
+            guard let rule = screen.rule(from: top, to: bottom, side: .right) else {
+                XCTFail("\(name): no hairline above it")
+                continue
+            }
+            let start = insets.left + (isWork ? Layout.listGroupLineStart : 0)
+            XCTAssertEqual(rule.left, start, accuracy: 1, "\(name): start of the hairline above it")
+            XCTAssertEqual(rule.right, app.frame.width - insets.right, accuracy: 1, "\(name): end of its hairline")
+        }
+        if let last = lines.last {
+            let bottom = last.maxY - app.frame.minY
+            XCTAssertNil(
+                screen.rule(from: bottom, to: bottom + 2 * Layout.rowPadding, side: .right),
+                "A hairline follows the last row")
+        }
     }
 
     /// The height of a text in whole line pitches of its style, as the CSS line-height gives them.

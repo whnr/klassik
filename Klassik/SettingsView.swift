@@ -93,7 +93,7 @@ struct SettingsView: View {
                 SectionHeading("Library")
             } footer: {
                 Text(
-                    "Automatic writes I, II, III for up to 10 movements and 1, 2, 3 for more. Movement names with their own numbers stay as tagged."
+                    "Automatic writes I, II, III for up to 10 movements and 1, 2, 3 for more. Works whose movement names have their own numbers stay as tagged."
                 )
             }
 

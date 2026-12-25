@@ -1,7 +1,7 @@
 {
-  "sha": "aff623a9a0724fccd7c2d205254f0a823e7f0e7f",
+  "sha": "6e9ffaf4c7b3e6f881c44eb9f197be81e5ca894d",
   "branch": "claude-sz-lgjk",
   "path": "claude-sz-lgjk",
-  "subject": "Say when a plain download has no space",
-  "ts": 1798162326
+  "subject": "Merge main for the late join fix",
+  "ts": 1798175321
 }

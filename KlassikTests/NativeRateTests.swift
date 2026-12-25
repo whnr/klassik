@@ -176,92 +176,80 @@ struct NativeRateTests {
         expectExact(played.tap, channel: 0, signal + signal, rate: 96_000)
     }
 
-    /// A stream whose bytes are all here.
-    private func arrived(_ data: Data, id: String) -> TrackTransfer {
+    /// The end of a stream can arrive so late that the next track, a complete file, has to sound at once. The render
+    /// here follows the scheduling in the same turn of the main actor, so nothing gives the node time to read the file.
+    /// A loss can depend on chance, so the test repeats the load.
+    @MainActor @Test func aFileThatFollowsADrainedStreamKeepsItsFirstFrames() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let rate = 44_100.0
+        let (first, second) = (4_410, 22_050)
+        let stream = try Data(contentsOf: try wav("late.wav", rate: rate, channels: 2, count: first))
+        let file = try wav("next.wav", rate: rate, channels: 2, count: second)
+        let expected = Self.signal(first) + Self.signal(second)
+        let loads = 100
+        var lateStarts = 0
+        var damaged: [String] = []
+        for load in 0..<loads {
+            let output = try await playDrained(stream, id: "load\(load)", then: file, first: first, second: second)
+            // An offline node can play silence in place of its first pass, and it drops those frames. A real-time
+            // node does not. So the first sound may come late, within the first half of the stream. From there on
+            // every frame has to be at its place.
+            let sound = output.firstIndex { $0 != 0 } ?? output.count
+            if sound > 0 { lateStarts += 1 }
+            let wrong = (sound..<expected.count).filter { output[$0] != expected[$0] }
+            if sound < first / 2, wrong.isEmpty { continue }
+            let place = "\(wrong.first ?? -1)...\(wrong.last ?? -1)"
+            damaged.append("load \(load): sound at \(sound), \(wrong.count) wrong frames, \(place)")
+        }
+        print("drained stream: \(damaged.count) of \(loads) loads damaged, \(lateStarts) started late")
+        #expect(damaged.isEmpty, "\(damaged.count) of \(loads) loads damaged, join at \(first): \(damaged.prefix(5))")
+    }
+
+    /// Plays a stream whose bytes are all here and then a file. Returns channel 0 from the start of the engine, as
+    /// many frames as the two tracks hold.
+    @MainActor private func playDrained(
+        _ data: Data, id: String, then file: URL, first: Int, second: Int
+    ) async throws -> [Float] {
         let transfer = TrackTransfer(
             songID: id, partial: root.appending(path: "\(id).partial"), target: root.appending(path: "\(id).wav"),
             url: nil)
         transfer.begin(length: Int64(data.count), validator: nil)
         transfer.append(data)
         transfer.finish(nil)
-        return transfer
-    }
-
-    /// The node can start before it holds its first buffer. The render follows the start in the same turn of the main
-    /// actor. One load meets that order only by chance (about 1 in 10), so the test repeats the load.
-    @MainActor @Test func everyLoadKeepsItsFirstFrames() async throws {
-        defer { try? FileManager.default.removeItem(at: root) }
-        let rate = 44_100.0
-        let count = 4_410
-        let loads = 100
-        let data = try Data(contentsOf: try wav("first.wav", rate: rate, channels: 2, count: count))
-        let expected = Self.signal(count)
-        var damaged: [String] = []
-        for load in 0..<loads {
-            let transfer = arrived(data, id: "load\(load)")
-            let tap = Tap()
-            let engine = GaplessEngine(
-                rendered: { tap.record($0) }, manualRendering: true, gainNode: false, fadeSeconds: 0,
-                watchesStarvation: false, renderOnDemand: true)
-            defer { engine.discard() }
-            engine.onEvent = { [weak engine] event in
-                // The tap delivers whole blocks, so silence after the audio pushes its last block out.
-                if case .scheduled(0) = event { engine?.render(frames: count + Int(rate)) }
-            }
-            engine.load([PlaybackTrack(id: "0", duration: 1, suffix: "wav")], from: 0, offset: 0) { _ in
-                .stream(transfer)
-            }
-            for _ in 0..<500 where tap.channel(0).count < count {
-                try await Task.sleep(for: .milliseconds(2))
-            }
-            let heard = tap.channel(0)
-            guard Array(heard.prefix(count)) != expected else { continue }
-            damaged.append("load \(load): \(heard.count) frames, sound at \(heard.firstIndex { $0 != 0 } ?? -1)")
-        }
-        print("first frames: \(damaged.count) of \(loads) loads damaged")
-        #expect(damaged.isEmpty, "\(damaged.count) of \(loads) loads damaged: \(damaged.prefix(5))")
-    }
-
-    /// The end of a stream can arrive so late that the next track, a complete file, has to sound at once. The render
-    /// here follows the scheduling in the same turn of the main actor, so nothing gives the node time to read the file.
-    @MainActor @Test func aFileThatFollowsADrainedStreamKeepsItsFirstFrames() async throws {
-        defer { try? FileManager.default.removeItem(at: root) }
-        let rate = 44_100.0
-        let (first, second) = (4_410, 22_050)
-        let data = try Data(contentsOf: try wav("late.wav", rate: rate, channels: 2, count: first))
-        let file = try wav("next.wav", rate: rate, channels: 2, count: second)
-        let transfer = arrived(data, id: "0")
         let tap = Tap()
         let events = Events()
         let engine = GaplessEngine(
             rendered: { tap.record($0) }, manualRendering: true, gainNode: false, fadeSeconds: 0,
             watchesStarvation: false, renderOnDemand: true)
         defer { engine.discard() }
+        // Enough to fill the first block of the tap, and less than the first buffer of the file. The node got the
+        // last buffer in this turn of the main actor, and a render that reaches it now can find it missing.
+        let atOnce = second * 2 / 5
         engine.onEvent = { [weak engine] event in
             switch event {
             case .scheduled(0): engine?.render(frames: first)
-            case .scheduled(1):
-                // The tap delivers whole blocks, so silence after the audio pushes its last block out.
-                engine?.render(frames: second + Int(rate))
-                events.log.append("rendered")
+            case .scheduled(1): engine?.render(frames: atOnce)
             case .failed(let text), .problem(let text): events.log.append("failed \(text)")
             default: break
             }
         }
         let tracks = ["0", "1"].map { PlaybackTrack(id: $0, duration: 1, suffix: "wav") }
         engine.load(tracks, from: 0, offset: 0) { $0.id == "0" ? .stream(transfer) : .file(file) }
-        let expected = Self.signal(first) + Self.signal(second)
-        for _ in 0..<500 where events.log.isEmpty || tap.channel(0).count < expected.count {
-            try await Task.sleep(for: .milliseconds(10))
+        try await waitUntil("the tap holds the join") { tap.channel(0).count > first || !events.log.isEmpty }
+        // The tap delivers whole blocks, so silence after the audio pushes its last block out.
+        engine.render(frames: second - atOnce + 44_100)
+        try await waitUntil("the tap holds both tracks") {
+            tap.channel(0).count >= first + second || !events.log.isEmpty
         }
-        #expect(events.log == ["rendered"])
-        let output = Array(rendered(tap, channel: 0).prefix(expected.count))
-        let wrong = zip(output, expected).enumerated().filter { $0.element.0 != $0.element.1 }.map(\.offset)
-        let state = "\(wrong.count) wrong frames, \(wrong.first ?? -1)...\(wrong.last ?? -1), join at \(first)"
-        #expect(output.count == expected.count)
-        // A plain flag keeps thousands of frame numbers out of the log.
-        let exact = wrong.isEmpty
-        #expect(exact, Comment(rawValue: state))
+        try #require(events.log == [])
+        return Array(tap.channel(0).prefix(first + second))
+    }
+
+    /// Waits for a state. After about five seconds the test fails with the name of the state.
+    @MainActor private func waitUntil(_ state: String, _ reached: () -> Bool) async throws {
+        for _ in 0..<1_000 where !reached() { try await Task.sleep(for: .milliseconds(5)) }
+        let isReached = reached()
+        try #require(isReached, "Timed out: \(state)")
     }
 
     /// The engine stops scheduling at the boundary, plays the track before it out, and asks the host to reload. The

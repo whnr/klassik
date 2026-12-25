@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Klassik specimen: Library</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../tokens.css?v=f9de7ecd4a9e1f56e009ecd61e1f03001d01359a" />
+    <link rel="stylesheet" href="specimen.css?v=f9de7ecd4a9e1f56e009ecd61e1f03001d01359a" />
+    <link rel="stylesheet" href="sheet.css?v=f9de7ecd4a9e1f56e009ecd61e1f03001d01359a" />
+    <link rel="stylesheet" href="filters.css?v=f9de7ecd4a9e1f56e009ecd61e1f03001d01359a" />
+    <link rel="stylesheet" href="library.css?v=f9de7ecd4a9e1f56e009ecd61e1f03001d01359a" />
+    <link rel="stylesheet" href="library-edit.css?v=f9de7ecd4a9e1f56e009ecd61e1f03001d01359a" />
+    <script src="specimen.js?v=f9de7ecd4a9e1f56e009ecd61e1f03001d01359a"></script>
+    <script src="sheet.js?v=f9de7ecd4a9e1f56e009ecd61e1f03001d01359a"></script>
+    <script src="filters.js?v=f9de7ecd4a9e1f56e009ecd61e1f03001d01359a"></script>
+    <link rel="stylesheet" href="sheet-settings.css?v=f9de7ecd4a9e1f56e009ecd61e1f03001d01359a" />
+    <script src="sheet-settings.js?v=f9de7ecd4a9e1f56e009ecd61e1f03001d01359a"></script>
+    <script src="library.js?v=f9de7ecd4a9e1f56e009ecd61e1f03001d01359a"></script>
+    <script src="library-edit.js?v=f9de7ecd4a9e1f56e009ecd61e1f03001d01359a"></script>
+    <script src="library-sync.js?v=f9de7ecd4a9e1f56e009ecd61e1f03001d01359a"></script>
+  </head>
+  <body>
+    <!--
+  The Library tab: a page of rows that the listener sets up.
+  - Default rows: Daily pick, Composers, Favourites, the link list, Recently added, Recently heard, On this iPhone.
+  - On this iPhone (ADR 0061) shows the music whose every track is on the device, downloaded or cached: an album of
+    several recordings when all of it is there, else each recording. It is the one row that stays when it is empty,
+    with one hint line. Edit can remove it. Its title opens Recordings with the On this iPhone term.
+  Offline (ADR 0061, ?offline=network or server):
+  - One quiet line under the title names the cause and holds Stay Offline. No alert, no toast. It goes when the
+    server answers. Go Online ends a chosen offline state.
+  - Every row stays. A card dims when nothing inside it is on this iPhone: a composer with no recording there, a work,
+    an album. It stays tappable. The Daily pick stays the pick of the day and can be dimmed.
+  - Recently heard shows what the player shows: an album when the listener heard the album, else the recording. The row never breaks an album into its works. An album of several recordings counts as heard when more than half of them were.
+  - A row with nothing to show hides. A card holds the full name in up to three lines, then one fact line, the same kind for the whole row.
+  - A strip is as tall as its tallest card. Strips hold 6, 9 or 12 cards; tiles hold 3, 6 or 9.
+  - From AX1 the cards across follow the text size category, as the grid of a list page does, and a strip shows 0.6 of the next card.
+  - The Daily pick is the only larger text in the app. A tap on its cover or title opens the item and plays nothing.
+  - ?rows=all draws every row kind. ?rows=composers,performers,... draws the kinds named.
+  - Edit raises the sheet that sets up the rows. While the sheet is up, Edit keeps its place, selected; a tap on it closes the sheet.
+  - The Page line of a row sets the form of the list page that its title opens: Rich list, Compact list or Grid for people, Grid or Rich list for Albums, Rich list or Grid for Recordings. Each row keeps its own, so two Composers rows can open two forms. A new source starts with the default form of its page. Favourites and the link list have no Page line.
+  - The Filter of a row is the Filters sheet of the list pages, with the Favourites and Never heard switches. They test
+    the card itself: a favourite composer, an album never heard. The Favourites term alone names the row Favourite
+    composers, Favourite performers, Favourite recordings or Favourite albums; Never heard alone reads Composers, never
+    heard. A Favourites row offers no Favourites switch and a Recently heard row no Never heard switch.
+  - A new link list shows Performers, Albums, Genres and Roles. Its settings list every link, the checked ones first:
+    also Composers and Favourites, which are rows of the default Library already. A tap checks or unchecks a link, and
+    the handle reorders it. The tiles follow at once, in the order of the list. An unchecked link keeps its place.
+    Without a checked link the row hides on the tab, and the sheet says Nothing to show yet.
+  - The settings of a row take the name of the row kind as their heading, such as Composers: one short line at every text size. The Filter and Sort lines name the rest.
+  - ?edit=1 opens the sheet on load; ?edit=row opens the settings of the Composers row; ?edit=links opens those of the link list; ?edit=empty adds a row with nothing to show.
+  - The rows stay for the browser session, except with ?rows=. Reset rows in the specimen menu clears them.
+  The pull to refresh:
+  - A pull from the top of the tab starts the full sync. The system refresh control turns above the large title; the look and the threshold are those of iOS.
+  - One footnote line, centered under the control and above the large title, names the step that runs: Syncing… with the tracks read so far, Applying the classical filter…, Saving the library on this iPhone…
+  - The server tells no total, so the count only counts up. The line shows no bar and no percentage.
+  - The pull ends when the library is saved. The control closes. The line says Synced just now. If background work remains, a second line says Other info syncs in the background… The line closes after five seconds, even if background work continues.
+  - The line shows no background pass names or live counts. Live counts stay with the live sync status (sz-rs30.1.118).
+  - A failed sync shows Sync failed: and the system's text of the error, then that the library on this iPhone stays as it was. That line stays until the next sync. Server trouble stays one quiet line here, never an alert.
+  - Only a pull shows the line. A sync that starts on its own (at launch, on return to the app) stays quiet. A pull during such a sync shows its steps and starts no second one. A pull during the background passes starts a new sync.
+  - The line is text that wraps. At the AX sizes it takes as many lines as it needs, centered, and the large title moves down.
+  - VoiceOver reads the finished and the failed line. A three-finger swipe down starts the sync, as in every iOS list.
+  - ?sync=pull, tracks, rules, saving, covers, people, works or failed opens a review state; ?lang=de shows the German line; ?size=AX5 shows it at the largest size. The specimen menu has Pull, Pull with a failure, the state and the language.
+-->
+    <script>
+      K.start(async () => {
+        const { el, href, ICON } = K;
+        await Library.load();
+        const { nav, scroll } = K.page({ tab: "library", title: "Library" });
+        const actions = nav.querySelector(".actions");
+        const editButton = el(
+          "button",
+          { class: "t-body tint", "aria-pressed": "false", onclick: () => openEdit() },
+          "Edit",
+        );
+        actions.append(
+          editButton,
+          el("a", {
+            class: "settings-link",
+            href: href("settings.html", { tab: "library", back: "Library" }),
+            "aria-label": "Settings",
+            html: ICON.settings,
+          }),
+        );
+        const all = K.params.get("rows") === "all";
+        const host = el("div");
+        scroll.append(
+          el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Library")),
+          K.offlineLine() || "",
+          host,
+          el(
+            "p",
+            { class: "section-foot t-footnote" },
+            "Specimen library. ",
+            el(
+              "a",
+              { class: "link", href: href(location.pathname.split("/").pop(), { rows: all ? null : "all" }) },
+              all ? "Show the default rows" : "Show all kinds",
+            ),
+          ),
+        );
+        // A ?rows= view draws what it names and keeps nothing.
+        const named = K.params.get("rows");
+        const rows = named ? Library.fromParam(named) : (Library.stored() ?? Library.defaults());
+        // Specimen only: ?edit=empty adds a row whose two conditions exclude each other, so it has nothing to show.
+        if (K.params.get("edit") === "empty")
+          rows.unshift(
+            Library.make("recordings", {
+              id: "p-empty",
+              conds: [["composer:Ludwig van Beethoven"], ["composer:Johann Sebastian Bach"]],
+            }),
+          );
+        let edit = null;
+        const startEdit = K.params.get("edit");
+        const tab = Library.mount(host, rows, { onSelect: (id) => edit?.select(id) });
+        function openEdit(start = null) {
+          if (edit) {
+            edit.close();
+            return;
+          }
+          editButton.classList.add("on");
+          editButton.setAttribute("aria-pressed", "true");
+          edit = LibraryEdit.open({
+            rows,
+            tab,
+            start,
+            onChange: named || startEdit === "empty" ? null : Library.keep,
+            onClose: () => {
+              edit = null;
+              editButton.classList.remove("on");
+              editButton.setAttribute("aria-pressed", "false");
+            },
+          });
+        }
+        if (startEdit) openEdit({ row: "composers", links: "links" }[startEdit]);
+        LibrarySync.mount(scroll);
+        // Specimen only: the row lists, the edit sheet states and a reset for the kept rows.
+        K.states([
+          { label: "Rows", param: "rows", options: { "": "Kept rows", all: "Every kind" } },
+          {
+            label: "Edit sheet",
+            param: "edit",
+            options: {
+              "": "Closed",
+              1: "Open",
+              row: "Composers row",
+              links: "Link list",
+              empty: "A row with nothing to show",
+            },
+          },
+          {
+            label: "Reset rows",
+            run: () => {
+              K.store("library.rows", null);
+              location.reload();
+            },
+          },
+        ]);
+      });
+    </script>
+  </body>
+</html>

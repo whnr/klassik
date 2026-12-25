@@ -87,6 +87,9 @@ struct SearchView: View {
                     focused = false
                     showsFilters.toggle()
                 }
+                // The tip speaks of an empty search. Text or a condition takes it away.
+                .barTip(
+                    .searchFilters, edge: .bottom, when: text.isEmpty && conditions.isEmpty && !showsFilters)
                 RoundButton(
                     symbol: "xmark", icon: Layout.searchResetIcon, label: "Clear search and filters",
                     identifier: "search-reset", isEnabled: !text.isEmpty || !conditions.isEmpty

@@ -10,6 +10,7 @@ struct PlacesView: View {
     @State private var backTransition = PlaceBackTransition()
     @State private var tabBarFrame: CGRect?
     @State private var pillInset = Measure.timeline + Space.xs.points
+    @ScaledMetric(relativeTo: .body) private var tipRoom = TipStage.standardRoom
 
     var body: some View {
         let playing = model.showsTimeline
@@ -36,6 +37,9 @@ struct PlacesView: View {
                     let rowTop =
                         tabBarFrame.map { $0.minY - display.frame(in: .global).minY }
                         ?? display.size.height - gap - rowHeight
+                    let area = CGRect(
+                        x: 0, y: insets.top, width: display.size.width, height: max(0, rowTop - insets.top))
+                    let stage = TipStage(area: area, room: tipRoom)
                     let inset = MiniPlayer.coverInset(in: display, side: side, bottom: gap, height: rowHeight)
                     ZStack(alignment: .top) {
                         if playing {
@@ -55,6 +59,7 @@ struct PlacesView: View {
                         }
                     }
                     .onChange(of: inset, initial: true) { _, value in pillInset = value }
+                    .onChange(of: stage, initial: true) { _, stage in model.tips.stage = stage }
                 }
                 .ignoresSafeArea(.container)
             }
@@ -489,6 +494,11 @@ struct PlaceStack<Root: View>: View {
     let place: Place
     @ViewBuilder let root: Root
 
+    /// True for the page on top of the place that shows, while the player is closed. A nil page is the root.
+    private func isFront(_ page: Page?) -> Bool {
+        navigator.selection == place && !navigator.isPlayerOpen && navigator.pages(in: place).last == page
+    }
+
     var body: some View {
         let target = navigator.backTarget(for: place)
         NavigationStack(
@@ -498,6 +508,7 @@ struct PlaceStack<Root: View>: View {
         ) {
             root
                 .modifier(PlaceInsets())
+                .environment(\.isFrontPage, isFront(nil))
                 .toolbar {
                     if let target {
                         ToolbarItem(placement: .topBarLeading) {
@@ -529,6 +540,7 @@ struct PlaceStack<Root: View>: View {
                     // A repeated copy of the first page gets index 0 and shows no back tip.
                     PageView(page: page)
                         .modifier(PlaceInsets())
+                        .environment(\.isFrontPage, isFront(page))
                         .environment(\.showsBackTip, (navigator.pages(in: place).firstIndex(of: page) ?? 0) >= 1)
                 }
         }
@@ -574,8 +586,13 @@ struct BackTip: Tip {
 /// that it does not draw as TipKit's grey card on the ground of the page.
 struct BackTipRow: View {
     @Environment(\.showsBackTip) private var showsBackTip
+    @Environment(\.pageTip) private var pageTip
+    @Environment(AppModel.self) private var model: AppModel?
     @AppStorage(BackTip.shownKey) private var hasShown = false
     @State private var isShowing = false
+
+    /// One tip shows at a time, so the back button waits for a page without another tip.
+    private var yields: Bool { model?.tips.allowsBackTip(on: pageTip) == false }
 
     private var showsAllForTesting: Bool {
         let arguments = ProcessInfo.processInfo.arguments
@@ -583,7 +600,7 @@ struct BackTipRow: View {
     }
 
     var body: some View {
-        if showsBackTip && (!hasShown || isShowing || showsAllForTesting) {
+        if showsBackTip && !yields && (!hasShown || isShowing || showsAllForTesting) {
             TipView(BackTip())
                 .tipViewStyle(
                     PageTipStyle {

@@ -47,6 +47,7 @@ The catalog keys have no comments. Before a third language or an outside transla
 | daily pick | Tipp des Tages | |
 | download | Download; herunterladen | |
 | favourite | Favorit | "Lieblings-" before a noun: "Lieblingsalben". For works: "Favorisierte Werke" |
+| fermata | Fermate | |
 | genre | Genre | |
 | heard | gehört | |
 | library | Bibliothek | Never "Mediathek" |
@@ -73,5 +74,6 @@ The catalog keys have no comments. Before a third language or an outside transla
 | tag | das Tag, Tags | Neuter. "Der Tag" is a day |
 | term | Begriff | |
 | timeline | Zeitleiste | |
+| tip | Tipp | |
 | track | Titel | |
 | work | Werk | Never "Stück" |

@@ -757,6 +757,18 @@ enum Layout {
     /// css: specimen.css .off :is(img, .cover, .lib-face, .face) | opacity
     static let dimmedPicture = 0.4
 
+    // MARK: Tips
+
+    /// css: tips.css .tip-body | padding-top
+    static let tipPadding = Space.l.points
+    /// css: tips.css .tip-body | gap
+    static let tipGap = Space.m.points
+    /// css: tips.css .tip-text p + p | margin-top
+    static let tipLineGap = Space.xs.points
+    /// The share of the accent over the glass of the bubble.
+    /// css: tips.css .tip | --tip-glass | 92%
+    static let tipTint = 0.92
+
     // MARK: Text
 
     /// css: specimen.js "offline-line t-footnote secondary" | class

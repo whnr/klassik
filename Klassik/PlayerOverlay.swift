@@ -105,6 +105,7 @@ struct PlayerOverlayLayer: View {
         ZStack {
             if navigator.isPlayerOpen, let item = model.playback.item ?? lastItem {
                 PlayerOverlay(item: item)
+                    .environment(\.isFrontPage, navigator.isPlayerOpen)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom))
             }
         }

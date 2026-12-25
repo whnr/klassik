@@ -8,6 +8,7 @@ struct LibraryView: View {
     @State private var editor: LibraryEditor?
     /// The distance from the bottom of the list to the bottom of the screen: tab row and home indicator.
     @State private var listInset: CGFloat = 0
+    @State private var editTip = UUID()
 
     var body: some View {
         let library = model.library
@@ -51,6 +52,7 @@ struct LibraryView: View {
             .onChange(of: editor?.selected) { scrollToSelected(proxy) }
             .onChange(of: rows) { scrollToSelected(proxy) }
         }
+        .offersTip(.libraryEdit, edge: .bottom, from: editTip, when: editor == nil)
         .pageTitle(L("Library"))
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -85,6 +87,7 @@ extension LibraryView {
         Button("Edit") { editor = editor == nil ? LibraryEditor(rows: model.libraryRows) : nil }
             .accessibilityAddTraits(editor == nil ? [] : .isSelected)
             .accessibilityIdentifier("library-edit")
+            .tipPopover(from: editTip)
     }
 
     /// The part of the list that the edit sheet covers.

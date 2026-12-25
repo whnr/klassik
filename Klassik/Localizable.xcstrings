@@ -1061,6 +1061,156 @@
         }
       }
     },
+    "The Music at Your Fingertips": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Musik unter deinen Fingern"
+          }
+        }
+      }
+    },
+    "The timeline runs along the edge while you listen. Tap a movement to play it, or drag to find a moment.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Zeitleiste läuft am Rand mit, während du hörst. Tippe auf einen Satz, um ihn zu spielen, oder ziehe, um eine Stelle zu finden."
+          }
+        }
+      }
+    },
+    "A Fermata for Your Favourites": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Fermate für deine Favoriten"
+          }
+        }
+      }
+    },
+    "Tap it beside a name or a title. Then view your favourites in the Library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe neben einem Namen oder Titel darauf. Deine Favoriten findest du dann in der Bibliothek."
+          }
+        }
+      }
+    },
+    "Put Your Recording First": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufnahme zuerst"
+          }
+        }
+      }
+    },
+    "Touch and hold a recording to make it a favourite. Favourites lead the list.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halte eine Aufnahme gedrückt, um sie zum Favoriten zu machen. Favoriten führen die Liste an."
+          }
+        }
+      }
+    },
+    "Add a Listening Note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Hörnotiz hinzufügen"
+          }
+        }
+      }
+    },
+    "Put this moment into your own words. Tap its time later to hear it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fasse diesen Moment in deine eigenen Worte. Tippe später auf seine Zeit, um ihn wieder zu hören."
+          }
+        }
+      }
+    },
+    "Each Line Is a Life": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede Linie ist ein Leben"
+          }
+        }
+      }
+    },
+    "Glide a finger across, and the names appear. Let go to stay with that composer.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gleite mit dem Finger darüber, und die Namen erscheinen. Lass los, um bei diesem Komponisten zu bleiben."
+          }
+        }
+      }
+    },
+    "Make the Library Your Own": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mach die Bibliothek zu deiner"
+          }
+        }
+      }
+    },
+    "Tap Edit to choose what you see here, and in which order.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe auf „Bearbeiten“, um zu wählen, was du hier siehst und in welcher Reihenfolge."
+          }
+        }
+      }
+    },
+    "Find the One You Have in Mind": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finde, was du im Sinn hast"
+          }
+        }
+      }
+    },
+    "Open Filters to join a composer, a conductor or a genre. Each one brings you closer.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne „Filter“, um Komponist, Dirigent oder Genre zu verbinden. Mit jeder Wahl kommst du näher."
+          }
+        }
+      }
+    },
+    "Show Tips Again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipps erneut anzeigen"
+          }
+        }
+      }
+    },
     "Close the player": {
       "localizations": {
         "de": {

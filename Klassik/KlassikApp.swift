@@ -121,6 +121,10 @@ struct RootView: View {
         } message: {
             Text(model.recordingOrder.error ?? "")
         }
+        // The app without a login is Onboarding, which shows no tip.
+        .onChange(of: model.credentials == nil, initial: true) { _, isOnboarding in
+            model.tips.isOnboarding = isOnboarding
+        }
         .onChange(of: showTaps, initial: true) { TapIndicator.shared.setEnabled(showTaps) }
         .onChange(of: Localization.shared.textLanguages) { model.textLanguagesChanged() }
         .tint(Palette.tint)

@@ -25,7 +25,7 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02v-search-stay-offline")
 
         app.terminate()
-        app.launchArguments = []
+        app.launchArguments = ["-hideTips"]
         app.launch()
         XCTAssertTrue(app.links["Go Online"].waitUntilExists(timeout: 15))
         snap(app, "01w-library-offline-restart")
@@ -1483,6 +1483,148 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertFalse(tip.waitUntilExists(timeout: 3), "The first page shows the tip again")
     }
 
+    /// The tips that `Klassik/Tips.json` holds, by ID.
+    private static let tips = ["timeline", "favourite", "recordings", "note", "lines", "rows", "filters"]
+
+    /// Starts the connected app again as a listener has it, with only these tips still to come.
+    @MainActor
+    private func launchWithTips(_ app: XCUIApplication, only wanted: [String], arguments: [String] = []) {
+        let shown = Self.tips.filter { !wanted.contains($0) }
+        app.terminate()
+        app.launchArguments = ["-tips.shown", "(\(shown.joined(separator: ",")))"] + arguments
+        app.launch()
+    }
+
+    @MainActor
+    private func bubble(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)["tip-\(id)"].firstMatch
+    }
+
+    /// Waits for a tip. It must be the only one, with all of it on the screen.
+    @MainActor
+    private func expectTip(_ app: XCUIApplication, _ id: String, title: String) {
+        let tip = bubble(app, id)
+        XCTAssertTrue(tip.waitUntilExists(timeout: 30), "The tip \(id) does not show")
+        XCTAssertTrue(tip.label.contains(title), "The tip \(id) reads \"\(tip.label)\"")
+        XCTAssertTrue(waitUntilStill(tip), "The tip \(id) kept moving")
+        XCTAssertTrue(app.frame.insetBy(dx: -1, dy: -1).contains(tip.frame), "The tip \(id) leaves the screen")
+        for other in Self.tips where other != id {
+            XCTAssertFalse(bubble(app, other).exists, "The tips \(id) and \(other) show together")
+        }
+        XCTAssertFalse(app.staticTexts["Hold Back to Go Further"].exists, "The back button tip shows beside \(id)")
+    }
+
+    @MainActor
+    private func closeTip(_ app: XCUIApplication, _ id: String) {
+        app.buttons["tip-close"].tap()
+        XCTAssertTrue(bubble(app, id).waitUntilGone(timeout: 10), "The tip \(id) did not close")
+    }
+
+    /// Each page shows the tip of its control once, at its first opening.
+    @MainActor
+    func testTipsOfThePages() throws {
+        let app = try launchAndConnect()
+        launchWithTips(app, only: ["favourite", "recordings", "lines", "rows", "filters"])
+
+        expectTip(app, "rows", title: "Make the Library Your Own")
+        snap(app, "50a-tip-library")
+        closeTip(app, "rows")
+
+        reveal(app.buttons["library-composers"], in: app).tap()
+        XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 30))
+        composer(app, "Felix Mendelssohn").tap()
+        expectTip(app, "favourite", title: "A Fermata for Your Favourites")
+        snap(app, "50b-tip-favourite")
+        // The page waits: a tap on the list closes the tip and opens nothing.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.8)).tap()
+        XCTAssertTrue(bubble(app, "favourite").waitUntilGone(timeout: 10), "A tap outside did not close the tip")
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].exists, "The tap that closed the tip opened a page")
+
+        let work = reveal(app.buttons.matching(identifier: "work").firstMatch, in: app)
+        work.tap()
+        expectTip(app, "recordings", title: "Put Your Recording First")
+        snap(app, "50c-tip-recording")
+        closeTip(app, "recordings")
+
+        openPlace(app, "Chronology")
+        expectTip(app, "lines", title: "Each Line Is a Life")
+        snap(app, "50d-tip-chronology")
+        closeTip(app, "lines")
+
+        openPlace(app, "Search")
+        expectTip(app, "filters", title: "Find the One You Have in Mind")
+        snap(app, "50e-tip-search")
+        closeTip(app, "filters")
+
+        // The Library has shown its tip. A new opening shows none.
+        openSettings(app)
+        back(app)
+        XCTAssertTrue(app.buttons["library-settings"].waitUntilExists(timeout: 10))
+        XCTAssertFalse(bubble(app, "rows").waitUntilExists(timeout: 4), "The Library shows its tip twice")
+    }
+
+    /// The timeline tip comes with the first timeline, on any page. The note tip stands in the player.
+    /// Show Tips Again starts over.
+    @MainActor
+    func testTipsOfTheMusic() throws {
+        let app = try launchAndConnect()
+        openRecording(app)
+        playPaused(app)
+        // The server keeps the queue, so the next launch opens the Library with a paused player. A test movement lasts
+        // seconds, and a queue that ends would take the timeline away. In the background the app saves the queue.
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
+        launchWithTips(app, only: ["timeline", "note"])
+        expectTip(app, "timeline", title: "The Music at Your Fingertips")
+        XCTAssertLessThan(
+            bubble(app, "timeline").frame.maxX, timeline(app).frame.maxX, "The tip does not stand beside the timeline")
+        snap(app, "50f-tip-timeline")
+        closeTip(app, "timeline")
+
+        openPlayer(app)
+        // The player brings the playing row, and with it the button, onto the screen after a quiet spell.
+        expectTip(app, "note", title: "Add a Listening Note")
+        XCTAssertLessThan(
+            app.sliders["position"].frame.maxY, bubble(app, "note").frame.minY, "The tip covers the playback bar")
+        snap(app, "50g-tip-note")
+        closeTip(app, "note")
+
+        openSettings(app)
+        reveal(app.buttons["show-tips-again"], in: app).tap()
+        // The timeline is on the screen, so its tip is the first to come again.
+        expectTip(app, "timeline", title: "The Music at Your Fingertips")
+        closeTip(app, "timeline")
+        back(app)
+        expectTip(app, "rows", title: "Make the Library Your Own")
+        closeTip(app, "rows")
+    }
+
+    /// The largest text in the dark: the text of a tip scrolls, and its close button stays in reach.
+    @MainActor
+    func testTipsAtTheLargestTextInTheDark() throws {
+        let app = try launchAndConnect()
+        launchWithTips(
+            app, only: ["rows", "lines"],
+            arguments: [
+                "-darkRoom", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+            ])
+        expectCloseInReach(app, "rows")
+        snap(app, "50h-tip-library-largest-dark")
+        closeTip(app, "rows")
+        openPlace(app, "Chronology")
+        expectCloseInReach(app, "lines")
+        snap(app, "50i-tip-chronology-largest-dark")
+        closeTip(app, "lines")
+    }
+
+    @MainActor
+    private func expectCloseInReach(_ app: XCUIApplication, _ id: String) {
+        XCTAssertTrue(bubble(app, id).waitUntilExists(timeout: 30), "The tip \(id) does not show")
+        let close = app.buttons["tip-close"]
+        XCTAssertTrue(waitUntilStill(close), "The tip \(id) kept moving")
+        XCTAssertTrue(app.frame.contains(close.frame), "The close button of \(id) leaves the screen")
+    }
+
     /// Every tab stays in the bar when the Search keyboard closes on the Search page before the listener leaves it:
     /// through a recent search and through Enter.
     @MainActor
@@ -2640,7 +2782,7 @@ final class BrowseScreens: ScreensTestCase {
 
         // The defaults read the arguments, so Stay Offline holds for this launch only.
         app.terminate()
-        app.launchArguments = ["-\(Self.staysOfflineKey)", "YES"]
+        app.launchArguments = ["-hideTips", "-\(Self.staysOfflineKey)", "YES"]
         app.launch()
         let missing = NSPredicate(format: "label CONTAINS %@", "Not on this iPhone")
         let cards = app.descendants(matching: .any).matching(identifier: "library-card")
@@ -2773,7 +2915,7 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertFalse(hint.exists)
 
         app.terminate()
-        app.launchArguments = ["-noNetwork"]
+        app.launchArguments = ["-hideTips", "-noNetwork"]
         app.launch()
         reveal(app.buttons["library-composers"], in: app).tap()
         XCTAssertTrue(composer(app, "Ludwig van Beethoven").waitUntilExists(timeout: 10))
@@ -2992,7 +3134,7 @@ final class PlaybackScreens: ScreensTestCase {
     func testOfflineDownloadWaitsAndCanBeCancelled() throws {
         let app = try launchAndConnect()
         app.terminate()
-        app.launchArguments = ["-offline.stay", "YES"]
+        app.launchArguments = ["-hideTips", "-offline.stay", "YES"]
         app.launch()
         reveal(app.buttons["library-composers"], in: app).tap()
         XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 10))
@@ -3064,7 +3206,7 @@ final class PlaybackScreens: ScreensTestCase {
         closeMenu(app)
 
         app.terminate()
-        app.launchArguments = ["-offline.stay", "YES"]
+        app.launchArguments = ["-hideTips", "-offline.stay", "YES"]
         app.launch()
         reveal(app.buttons["library-composers"], in: app).tap()
         XCTAssertTrue(composer(app, "Ludwig van Beethoven").waitUntilExists(timeout: 10))
@@ -5218,7 +5360,7 @@ final class SettingsScreens: ScreensTestCase {
             "movement-numbers", "partial-works", "swipe-actions",
             "local-storage", "export-backup", "restore-backup", "delete-listening-data", "accent",
             "player-tint-strength",
-            "data-enrichment", "server-connection", "diagnostics", "licences", "source-code",
+            "data-enrichment", "server-connection", "diagnostics", "licences", "source-code", "show-tips-again",
         ]
         reveal(row(app, order[0]), in: app)
         for (above, below) in zip(order, order.dropFirst()) {
@@ -5718,7 +5860,8 @@ class ScreensTestCase: XCTestCase {
         guard let server = env["KLASSIK_SERVER_URL"] else { throw XCTSkip("No fixture server configured") }
 
         let app = XCUIApplication()
-        app.launchArguments = ["-resetServer"] + arguments
+        // An open tip takes the first tap of a test. `launchWithTips` shows the tips.
+        app.launchArguments = ["-resetServer", "-hideTips"] + arguments
         // Xcode sets OS_ACTIVITY_DT_MODE, which copies each log message of the app to its stderr. XCTest logs
         // every attribute that a query reads, inside the app. On a busy runner the main thread then blocks on the
         // console pipe: queries time out, frames read as infinite, and the app does not terminate.

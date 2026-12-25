@@ -15,7 +15,7 @@ final class ReleaseLaunchTests: XCTestCase {
             throw XCTSkip("Runs only from scripts/release-launch.sh")
         }
         let app = XCUIApplication()
-        app.launchArguments = ["-resetServer"]
+        app.launchArguments = ["-resetServer", "-hideTips"]
         app.launchEnvironment = [
             "OS_ACTIVITY_DT_MODE": "NO",
             "KLASSIK_SERVER_URL": server,
@@ -36,7 +36,7 @@ final class ReleaseLaunchTests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 60), "No composer after the first sync")
         app.terminate()
 
-        app.launchArguments = []
+        app.launchArguments = ["-hideTips"]
         app.launchEnvironment = ["OS_ACTIVITY_DT_MODE": "NO"]
         app.launch()
         expectPlaces(app, "after a launch with the stored data")

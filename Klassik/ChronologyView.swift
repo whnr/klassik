@@ -242,8 +242,9 @@ private struct ChronologyChart: View {
         let lanes = self.lanes
         let picked = scrub.pick?.lane.flatMap { lanes.indices.contains($0) ? lanes[$0].composer.name : nil }
         let scale = focus.map { chronology.scale(of: $0, height: size.height, rowHeight: rowHeight) }
+        let marks = self.marks(lanes: lanes, picked: picked, scale: scale)
         ZStack(alignment: .topLeading) {
-            ForEach(marks(lanes: lanes, picked: picked, scale: scale)) { mark in
+            ForEach(marks) { mark in
                 view(of: mark)
                     .frame(width: mark.size.width, height: mark.size.height)
                     .position(mark.center)
@@ -293,6 +294,16 @@ private struct ChronologyChart: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("chronology-chart")
+        .tip(.composerLine, at: tipLine(in: marks, lanes: lanes), when: !lanes.isEmpty && scrub.pick == nil)
+    }
+
+    /// The line that the tip points at: the composer in focus, or the first one of the overview.
+    private func tipLine(in marks: [Mark], lanes: [Lane]) -> CGRect? {
+        guard let name = focus?.name ?? lanes.first?.id else { return nil }
+        return marks.first { $0.id == "line:" + name }.map { line in
+            let origin = CGPoint(x: line.center.x - line.size.width / 2, y: line.center.y - line.size.height / 2)
+            return CGRect(origin: origin, size: line.size)
+        }
     }
 
     private var rowHeight: CGFloat { rowLine + Chart.rowPadding }

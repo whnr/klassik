@@ -74,8 +74,21 @@ struct TimelineBarView: View {
             .coordinateSpace(name: "timeline")
             .frame(
                 width: proxy.size.width, height: proxy.size.height,
-                alignment: side == .right ? .topTrailing : .topLeading)
+                alignment: side == .right ? .topTrailing : .topLeading
+            )
+            .barTip(
+                .timeline, edge: side == .right ? .leading : .trailing,
+                at: playing(on: bar, width: proxy.size.width), when: player.movement != nil)
         }
+    }
+
+    /// The segment of the playing movement, which the tip points at.
+    private func playing(on bar: TimelineBar, width: CGFloat) -> CGRect? {
+        guard let movement = model.playback.movement, bar.segments.indices.contains(movement) else { return nil }
+        let segment = bar.segments[movement]
+        return CGRect(
+            x: side == .right ? width - Measure.timeline : 0, y: CGFloat(segment.top), width: Measure.timeline,
+            height: CGFloat(segment.height))
     }
 
     /// The UI walk pins a scrub with `-pinScrub <share of the bar height>`. A screenshot cannot wait for a finger

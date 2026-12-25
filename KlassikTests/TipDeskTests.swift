@@ -1,0 +1,234 @@
+import Foundation
+import SwiftUI
+import Testing
+import UIKit
+
+@testable import Klassik
+
+/// The rules of the tips: which one shows, when, and how often. The walk shows each tip at its control.
+@MainActor
+struct TipDeskTests {
+    @MainActor private final class Gate {
+        var isHeld = true
+    }
+
+    private static let early = tip("early", at: .timeline, order: 1)
+    private static let page = tip("page", at: .libraryEdit, order: 2)
+    private static let other = tip("other", at: .searchFilters, order: 3)
+
+    private static func tip(_ id: String, at control: TipControl, order: Int) -> ControlTip {
+        ControlTip(id: id, control: control, order: order, symbol: "star", title: id, text: id)
+    }
+
+    private func defaults() throws -> UserDefaults { try #require(UserDefaults(suiteName: UUID().uuidString)) }
+
+    /// A desk after Onboarding. Its timer never fires in a test, so `settle` stands for a page at rest.
+    private func makeDesk(
+        _ tips: [ControlTip] = [Self.early, Self.page, Self.other], defaults: UserDefaults? = nil
+    ) throws -> TipDesk {
+        let desk = TipDesk(tips: tips, defaults: try defaults ?? self.defaults(), rest: .seconds(3600))
+        desk.isOnboarding = false
+        desk.stage = TipStage(area: CGRect(x: 0, y: 60, width: 400, height: 640), room: 140)
+        return desk
+    }
+
+    // MARK: Shown once
+
+    @Test func aTipShowsOnceOnADevice() throws {
+        let device = try defaults()
+        let anchor = UUID()
+        let first = try makeDesk(defaults: device)
+        first.offer(.libraryEdit, from: anchor, at: .bar(.bottom))
+        #expect(first.open == nil, "The page must rest first")
+        first.settle()
+        #expect(first.open?.tip.id == "page")
+
+        first.close(anchor)
+        first.withdraw(anchor)
+        first.offer(.libraryEdit, from: anchor, at: .bar(.bottom))
+        first.settle()
+        #expect(first.open == nil, "The closed tip came back")
+
+        let second = try makeDesk(defaults: device)
+        second.offer(.libraryEdit, from: anchor, at: .bar(.bottom))
+        second.settle()
+        #expect(second.open == nil, "The next launch showed the tip again")
+    }
+
+    @Test func aTipThatLeavesWithItsControlHasShown() throws {
+        let desk = try makeDesk()
+        let anchor = UUID()
+        desk.offer(.libraryEdit, from: anchor, at: .bar(.bottom))
+        desk.settle()
+        desk.withdraw(anchor)
+        #expect(desk.open == nil)
+        #expect(desk.tip(at: .libraryEdit) == nil)
+    }
+
+    @Test func showTipsAgainStartsOver() throws {
+        let device = try defaults()
+        let desk = try makeDesk(defaults: device)
+        let anchor = UUID()
+        #expect(!desk.hasShown)
+        desk.offer(.libraryEdit, from: anchor, at: .bar(.bottom))
+        desk.settle()
+        desk.close(anchor)
+        #expect(desk.hasShown)
+
+        desk.showAgain()
+        #expect(!desk.hasShown)
+        desk.settle()
+        #expect(desk.open?.tip.id == "page")
+    }
+
+    // MARK: Order
+
+    @Test func theTimelineGoesFirstAndThePageWaitsForItsNextOpening() throws {
+        let desk = try makeDesk()
+        let page = UUID()
+        let timeline = UUID()
+        desk.offer(.libraryEdit, from: page, at: .bar(.bottom))
+        desk.offer(.timeline, from: timeline, at: .bar(.leading))
+        desk.settle()
+        #expect(desk.open?.tip.id == "early")
+
+        desk.close(timeline)
+        desk.settle()
+        #expect(desk.open == nil, "The tip of the page did not wait for the next opening")
+
+        desk.withdraw(page)
+        desk.offer(.libraryEdit, from: page, at: .bar(.bottom))
+        desk.settle()
+        #expect(desk.open?.tip.id == "page")
+    }
+
+    @Test func neverTwoAtOnce() throws {
+        let desk = try makeDesk()
+        let page = UUID()
+        desk.offer(.libraryEdit, from: page, at: .bar(.bottom))
+        desk.settle()
+        desk.offer(.timeline, from: UUID(), at: .bar(.leading))
+        desk.settle()
+        #expect(desk.open?.tip.id == "page", "The timeline replaced an open tip")
+
+        desk.close(page)
+        desk.settle()
+        #expect(desk.open?.tip.id == "early", "The timeline tip did not follow the closed one")
+    }
+
+    // MARK: When none shows
+
+    @Test func noTipDuringOnboarding() throws {
+        let desk = try makeDesk()
+        desk.isOnboarding = true
+        desk.offer(.libraryEdit, from: UUID(), at: .bar(.bottom))
+        desk.settle()
+        #expect(desk.open == nil)
+
+        desk.isOnboarding = false
+        desk.settle()
+        #expect(desk.open?.tip.id == "page")
+    }
+
+    @Test func aSheetOrAScrubHoldsTheTipBack() throws {
+        let desk = try makeDesk()
+        let gate = Gate()
+        desk.isHeld = { gate.isHeld }
+        desk.offer(.libraryEdit, from: UUID(), at: .bar(.bottom))
+        #expect(desk.settle(), "The desk must look again while something holds the tip")
+        #expect(desk.open == nil)
+
+        gate.isHeld = false
+        #expect(!desk.settle())
+        #expect(desk.open?.tip.id == "page")
+    }
+
+    @Test func aControlOutsideTheScreenWaits() throws {
+        let desk = try makeDesk([Self.tip("row", at: .recording, order: 1)])
+        let anchor = UUID()
+        desk.offer(.recording, from: anchor, at: .page(CGRect(x: 0, y: 680, width: 400, height: 60)))
+        desk.settle()
+        #expect(desk.open == nil, "The row lies behind the tab bar")
+
+        desk.offer(.recording, from: anchor, at: .page(CGRect(x: 0, y: 400, width: 400, height: 60)))
+        desk.settle()
+        #expect(desk.open?.edge == .top)
+    }
+
+    @Test func aTipTakesTheSideWithRoom() {
+        let stage = TipStage(area: CGRect(x: 0, y: 60, width: 400, height: 640), room: 140)
+        func edge(_ control: TipControl, y: CGFloat) -> Edge? {
+            control.edge(of: CGRect(x: 100, y: y, width: 100, height: 40), on: stage)
+        }
+        #expect(edge(.recording, y: 400) == .top)
+        #expect(edge(.recording, y: 100) == .bottom)
+        #expect(edge(.favourite, y: 100) == .bottom)
+        #expect(edge(.favourite, y: 600) == .top)
+        // The playback controls stand above the note button, so its tip never takes that side.
+        #expect(edge(.addNote, y: 300) == .bottom)
+        #expect(edge(.addNote, y: 600) == nil)
+    }
+
+    @Test func theLargestTextStillFindsASide() {
+        let stage = TipStage(area: CGRect(x: 0, y: 60, width: 400, height: 640), room: 2000)
+        #expect(TipControl.addNote.edge(of: CGRect(x: 0, y: 200, width: 200, height: 60), on: stage) == .bottom)
+    }
+
+    // MARK: The back button tip
+
+    @Test func theBackTipWaitsForAPageWithoutAnotherTip() throws {
+        let desk = try makeDesk()
+        let anchor = UUID()
+        #expect(desk.allowsBackTip(on: nil))
+        #expect(!desk.allowsBackTip(on: .libraryEdit), "The page still has its own tip to show")
+
+        desk.offer(.libraryEdit, from: anchor, at: .bar(.bottom))
+        desk.settle()
+        #expect(!desk.allowsBackTip(on: nil), "A tip is open")
+
+        desk.close(anchor)
+        #expect(desk.allowsBackTip(on: nil))
+        #expect(!desk.allowsBackTip(on: .libraryEdit), "The page has just shown a tip")
+    }
+
+    // MARK: The file
+
+    @Test func aNewTipNeedsOnlyAnEntry() throws {
+        let file = """
+            [{"id": "a", "control": "libraryEdit", "order": 1, "symbol": "star", "title": "A", "text": "One"},
+             {"id": "b", "control": "libraryEdit", "order": 2, "symbol": "star", "title": "B", "text": "Two"}]
+            """
+        let desk = try makeDesk(try ControlTip.read(Data(file.utf8)))
+        let anchor = UUID()
+        desk.offer(.libraryEdit, from: anchor, at: .bar(.bottom))
+        desk.settle()
+        #expect(desk.open?.tip.title == "A")
+
+        desk.close(anchor)
+        desk.settle()
+        #expect(desk.open == nil, "The second tip of a control waits for its next opening")
+        desk.withdraw(anchor)
+        desk.offer(.libraryEdit, from: anchor, at: .bar(.bottom))
+        desk.settle()
+        #expect(desk.open?.tip.title == "B")
+    }
+
+    @Test func theAppBundlesATipForEachControl() {
+        let tips = ControlTip.bundled
+        #expect(Set(tips.map(\.control)) == Set(TipControl.allCases))
+        #expect(Set(tips.map(\.id)).count == tips.count)
+        #expect(Set(tips.map(\.order)).count == tips.count)
+        #expect(tips.min { $0.order < $1.order }?.control == .timeline)
+        for tip in tips where tip.symbol != "fermata" {
+            #expect(UIImage(systemName: tip.symbol) ?? UIImage(named: tip.symbol) != nil, "\(tip.symbol)")
+        }
+    }
+
+    @Test func aLaunchCanSwitchTheTipsOff() throws {
+        let hidden = TipDesk.forLaunch(arguments: ["-hideTips"], defaults: try defaults())
+        #expect(hidden.tip(at: .libraryEdit) == nil)
+        #expect(hidden.allowsBackTip(on: .favourite))
+        let shown = TipDesk.forLaunch(arguments: [], defaults: try defaults())
+        #expect(shown.tip(at: .libraryEdit) != nil)
+    }
+}

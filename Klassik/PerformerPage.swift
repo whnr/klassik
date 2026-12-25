@@ -60,6 +60,7 @@ struct PerformerPage: View {
             case .about: aboutTab(facts)
             }
         }
+        .environment(\.pageTip, .favourite)
         .navigationTitle(performer.name)
         .navigationBarTitleDisplayMode(.inline)
         .personMatchMenu(.performer(performer.name))

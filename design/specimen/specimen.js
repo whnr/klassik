@@ -978,8 +978,6 @@ const K = (() => {
       speedAt: (ms) => (push - w * (gap + (push * ms) / 1000)) * Math.exp((-w * ms) / 1000),
     };
   }
-  /** The way that the spring needs to take up a speed in full. */
-  const carry = (speed) => speed / pace();
 
   // The distance in points of a view below its place, also while it moves.
   const below = (node) => new DOMMatrix(getComputedStyle(node).transform).f;
@@ -1018,22 +1016,6 @@ const K = (() => {
 
   // Only the last moment before the lift counts, so a swipe that speeds up hands over its final speed, not its mean.
   const LIFT_WINDOW = 50;
-  /** The places of a finger on one axis, and its speed in points per second when it lifts. */
-  function fingerTrail() {
-    const trail = [];
-    return {
-      add(place, at) {
-        trail.push({ place, at });
-        while (trail.length > 2 && at - trail[1].at >= LIFT_WINDOW) trail.shift();
-      },
-      // A finger that rested before it lifted has no speed.
-      speed(at) {
-        const first = trail[0];
-        const last = trail.at(-1);
-        return at - last.at > LIFT_WINDOW ? 0 : ((last.place - first.place) / Math.max(1, last.at - first.at)) * 1000;
-      },
-    };
-  }
   /** The view follows a finger on the grip down, and a finger can catch it while it moves. A pull of 120 points or a
       fling past `fling` points runs `leave` with the speed of the finger; less returns the view at that speed. */
   function pullDown(grip, node, { fling, leave, tap = () => {}, starts = () => true }) {
@@ -1044,20 +1026,24 @@ const K = (() => {
       grip.setPointerCapture(e.pointerId);
       const from = below(node);
       put(node, from);
-      pull = { y: e.clientY - from, from, dy: from, trail: fingerTrail() };
-      pull.trail.add(e.clientY, e.timeStamp);
+      pull = { y: e.clientY - from, from, dy: from, trail: [{ y: e.clientY, at: e.timeStamp }] };
     });
     grip.addEventListener("pointermove", (e) => {
       if (!pull) return;
       pull.dy = Math.max(0, e.clientY - pull.y);
       put(node, pull.dy);
-      pull.trail.add(e.clientY, e.timeStamp);
+      pull.trail.push({ y: e.clientY, at: e.timeStamp });
+      while (pull.trail.length > 2 && e.timeStamp - pull.trail[1].at >= LIFT_WINDOW) pull.trail.shift();
     });
     const end = (e) => {
       if (!pull) return;
       const { from, dy, trail } = pull;
       pull = null;
-      const speed = e.type === "pointercancel" ? 0 : trail.speed(e.timeStamp);
+      const first = trail[0];
+      const last = trail.at(-1);
+      // A finger that rested before it lifted has no speed.
+      const rested = e.type === "pointercancel" || e.timeStamp - last.at > LIFT_WINDOW;
+      const speed = rested ? 0 : ((last.y - first.y) / Math.max(1, last.at - first.at)) * 1000;
       if (e.type === "pointerup") {
         if (!from && dy < 6) {
           put(node, 0);
@@ -2008,8 +1994,6 @@ const K = (() => {
     motion,
     reducesMotion,
     spring,
-    carry,
-    fingerTrail,
     rise,
     sink,
     pullDown,

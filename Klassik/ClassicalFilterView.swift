@@ -76,8 +76,8 @@ struct ClassicalFilterView: View {
                 }
                 .listRowSeparator(.hidden)
 
-                // Without a synced library the page cannot say what is left. The line at the top names the state.
-                if choices?.isEmpty == true {
+                // Without a synced library, or without music, the page cannot say what is left. The line at the top names the state.
+                if choices?.isEmpty == true, !library.hasNoMusic {
                     Text("No term of this kind is left.")
                         .typeStyle(.subheadline)
                         .foregroundStyle(Palette.textSecondary)
@@ -162,7 +162,7 @@ private struct FilterTotals: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if library.syncedAt == nil {
+            if library.syncedAt == nil || library.hasNoMusic {
                 LibraryReadStatus()
             } else {
                 Text(text)

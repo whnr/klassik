@@ -5816,7 +5816,7 @@ class ScreensTestCase: XCTestCase {
 
     /// Waits for the button of an Onboarding step and brings it on the screen.
     @MainActor
-    private func revealStep(_ button: XCUIElement, in app: XCUIApplication) {
+    func revealStep(_ button: XCUIElement, in app: XCUIApplication) {
         if !button.waitUntilExists(timeout: 10) { reveal(button, in: app) }
         XCTAssertTrue(button.exists, "No \(button) step. On screen: \(visibleTexts(app))")
     }
@@ -7091,6 +7091,47 @@ final class OnboardingScreens: ScreensTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 30), "Onboarding shows again")
+    }
+
+    /// The three steps in the walk language.
+    @MainActor
+    func testOnboardingInTheAppLanguage() throws {
+        let walk = try XCTUnwrap(LanguageScreens.walk, "No catalog to read the walk language from")
+        let app = try launchFresh(arguments: LanguageScreens.language)
+        let welcome = app.buttons["welcome-connect"]
+        revealStep(welcome, in: app)
+        XCTAssertEqual(welcome.label, walk.text("Connect to Your Server"))
+        snap(app, "00g-welcome-language")
+        welcome.tap()
+        let connect = app.buttons["connect"]
+        revealStep(connect, in: app)
+        XCTAssertTrue(waitUntilStill(connect))
+        XCTAssertEqual(connect.label, walk.text("Sign In"))
+        snap(app, "00h-connect-language")
+        signIn(app)
+        XCTAssertEqual(app.buttons["filter-continue"].label, walk.text("Continue"))
+        snap(app, "00i-filter-language")
+    }
+
+    /// At the largest text size each step stays readable, and a scroll reaches its button.
+    @MainActor
+    func testOnboardingAtTheLargestText() throws {
+        let app = try launchFresh(
+            arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertTrue(app.staticTexts["page-heading"].waitUntilExists(timeout: 10))
+        snap(app, "00j-welcome-ax5")
+        let welcome = reveal(app.buttons["welcome-connect"], in: app)
+        snap(app, "00k-welcome-button-ax5")
+        welcome.tap()
+        XCTAssertTrue(waitUntilStill(app.textFields["server-url"]), "Welcome does not open Connect")
+        snap(app, "00l-connect-ax5")
+        reveal(app.buttons["connect"], in: app)
+        snap(app, "00m-connect-button-ax5")
+        signIn(app)
+        XCTAssertTrue(waitUntilStill(app.buttons["filter-continue"]))
+        snap(app, "00n-filter-ax5")
+        reveal(app.buttons["filter-continue"], in: app)
+        snap(app, "00o-filter-button-ax5")
     }
 
     /// Sign In with the login that the app holds already opens the Classical Filter page.

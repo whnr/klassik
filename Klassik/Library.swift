@@ -38,6 +38,8 @@ final class Library {
     @ObservationIgnored private var filtersBuild: Task<Void, Never>?
     /// The last real change: the time of the last full sync.
     private(set) var syncedAt: Date?
+    /// The server answered a sync with no track. No edit of the filter can then let an album through.
+    var hasNoMusic: Bool { syncedAt != nil && songs.isEmpty }
     /// The last successful check of the server's change marker, or the last sync.
     private(set) var checkedAt: Date?
     private(set) var isSyncing = false

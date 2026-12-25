@@ -362,6 +362,10 @@ enum Layout {
     /// The gap above the buttons of a step.
     /// css: specimen.css .step-actions | margin-top
     static let stepActionsTop = Space.xl.points
+    /// The gap under the buttons of a step that ends its page. The list rounds the last row of a section, and this gap
+    /// keeps the button out of the corners.
+    /// css: specimen.css .step-actions | margin-top
+    static let stepActionsBottom = Space.xl.points
     /// The gap between the buttons of a step, and above the line under them.
     /// css: specimen.css .step-actions | gap
     static let stepActionsGap = Space.m.points

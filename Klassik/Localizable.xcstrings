@@ -3651,6 +3651,16 @@
         }
       }
     },
+    "The server has no music. Scan your files on the server, then try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat keine Musik. Scanne deine Dateien auf dem Server und versuche es dann erneut."
+          }
+        }
+      }
+    },
     "The server stopped sending this track.": {
       "localizations": {
         "de": {

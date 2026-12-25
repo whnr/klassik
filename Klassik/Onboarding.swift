@@ -74,15 +74,26 @@ private struct WelcomeView: View {
                 Text("Klassik finds works through these tags.")
             }
 
-            Section {
+            StepSection {
                 StepActions(title: "Connect to Your Server", identifier: "welcome-connect", action: connect) {}
             }
-            .listSectionSpacing(0)
         }
         // The page shows the name of the app. The next page names this one on its back button.
         .environment(\.pageHeading, "Klassik")
         .navigationTitle("Welcome")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The section of a step whose way forward ends the page.
+struct StepSection<Row: View>: View {
+    @ViewBuilder let row: Row
+
+    var body: some View {
+        Section {
+            row.padding(.bottom, Layout.stepActionsBottom)
+        }
+        .listSectionSpacing(0)
     }
 }
 
@@ -107,7 +118,6 @@ struct StepActions<Foot: View>: View {
                 .multilineTextAlignment(.center)
                 .keepsEveryLine()
                 .padding(.horizontal, Layout.stepFootInset)
-                .padding(.bottom, Layout.footTop)
         }
         .frame(maxWidth: .infinity)
         .listRowInsets(EdgeInsets(top: Layout.stepActionsTop, leading: 0, bottom: 0, trailing: 0))
@@ -124,8 +134,8 @@ struct FilterContinue: View {
     private var isOff: Bool { library.totals.albums == 0 }
 
     private var reason: String? {
-        // Before the first sync no album is known, and the page shows the sync.
-        guard isOff, library.syncedAt != nil else { return nil }
+        // Before the first sync no album is known, and a server can have no music. The page then says so at its top.
+        guard isOff, library.syncedAt != nil, !library.hasNoMusic else { return nil }
         return library.filter.conditions.isEmpty
             ? L("The filter has no condition, so no album passes. Add a condition to continue.")
             : L("No album passes the filter. Remove a condition to continue.")
@@ -145,7 +155,8 @@ struct FilterContinue: View {
     }
 }
 
-/// The first read of the library: its count, or why it failed with a way to try again.
+/// The read of a library without a track so far: its count, why it failed, or that the server has no music, with a way
+/// to try again.
 struct LibraryReadStatus: View {
     @Environment(AppModel.self) private var model
 
@@ -154,6 +165,7 @@ struct LibraryReadStatus: View {
         if library.isSyncing { return L("Syncing… \(library.received) tracks") }
         if model.isStarting { return L("Syncing…") }
         if let error = library.syncError { return L("Sync failed: \(error)") }
+        if library.hasNoMusic { return L("The server has no music. Scan your files on the server, then try again.") }
         return L("Not synced.")
     }
 

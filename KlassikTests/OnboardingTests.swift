@@ -293,6 +293,50 @@ struct OnboardingTests {
 
     // MARK: An update of the app
 
+    /// A server that has not scanned its files yet answers with no track. Try Again finds the music after the scan.
+    @Test func aServerWithoutMusicCanBeReadAgain() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(!model.library.hasNoMusic)
+        MusicServer.set(host(of: login)) { $0.songs = [] }
+        #expect(await model.signIn(login) == nil)
+        #expect(model.library.hasNoMusic)
+        await model.setFilter()
+        #expect(model.onboarding == .filter)
+
+        MusicServer.set(host(of: login)) { $0.songs = Self.songs }
+        await model.readLibrary()
+        #expect(!model.library.hasNoMusic)
+        #expect(model.library.totals.albums == 1)
+    }
+
+    /// The server keeps the queue. Onboarding neither replaces it nor shows it, and Continue brings it back.
+    @Test func anUpdateKeepsTheQueue() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let login = try makeLogin()
+        MusicServer.set(host(of: login)) { $0.queue = ["sonata"] }
+        try phone.store.save(login)
+        try LibraryCache(server: login.url, username: login.username, syncedAt: .now, songs: Self.songs)
+            .write(to: phone.root.appending(path: "library.json"))
+
+        let model = phone.launch()
+        await model.start()
+        // The app saves the queue when it goes to the background.
+        await model.playback.saveQueue()
+        #expect(model.onboarding == .filter)
+        #expect(model.playback.state.item == nil)
+        #expect(!MusicServer.calls(host(of: login)).contains("savePlayQueue"))
+
+        await model.setFilter()
+        await model.start()
+        model.sweep.stop()
+        #expect(model.playback.state.item?.recording.songs.map(\.id) == ["sonata"])
+        #expect(model.playback.state.isPaused)
+    }
+
     /// A signed-in listener of an older version sees the Classical Filter once. The login, the library, the downloads
     /// and the listener data stay, also when the server does not answer.
     @Test func anUpdateKeepsTheLoginTheLibraryAndTheDownloads() async throws {
@@ -312,6 +356,11 @@ struct OnboardingTests {
         let listener = ListenerData(folder: phone.root.appending(path: "listeners")).attach(login)
         var data = listener.data
         data.recentSearches = [RecentSearch(text: "Brahms", conditions: [])]
+        let work = try #require(WorkIndex(songs: [Self.songs[0]]).composers.first?.works.first)
+        let place = NotePlace(recording: try #require(work.recordings.first).id, movement: 0)
+        data.favouriteWorks = [work.id]
+        data.favouriteAlbums = ["album-sonata"]
+        data.notes[place.recording] = [ListeningNote(movement: 0, at: 1, end: nil, text: "Oboe")]
         try listener.save(data)
 
         let model = phone.launch()
@@ -325,6 +374,9 @@ struct OnboardingTests {
         #expect(model.library.songs.count == 2)
         #expect(model.tracks.isDownloaded(recording))
         #expect(model.recentSearches.entries.map(\.text) == ["Brahms"])
+        #expect(model.recordingOrder.favouriteWorks.map(\.id) == [work.id])
+        #expect(model.recordingOrder.favouriteAlbums.count == 1)
+        #expect(model.notes.notes(at: place).map(\.text) == ["Oboe"])
         model.sweep.stop()
     }
 }
@@ -336,8 +388,12 @@ private final class MusicServer: URLProtocol {
         var refusesLogin = false
         var refusesLibrary = false
         var isDown = false
+        /// The IDs of the songs in the saved queue.
+        var queue: [String] = []
         /// Seconds before an answer.
         var delay = 0.0
+        /// The endpoints that the app asked for.
+        var calls: [String] = []
     }
 
     /// The loader and its client belong to one request, and only its answer uses them.
@@ -352,6 +408,10 @@ private final class MusicServer: URLProtocol {
         lock.withLock { change(&scripts[host, default: Script()]) }
     }
 
+    static func calls(_ host: String) -> [String] {
+        lock.withLock { scripts[host]?.calls ?? [] }
+    }
+
     private static func script(_ request: URLRequest) -> Script? {
         lock.withLock { request.url?.host().flatMap { scripts[$0] } }
     }
@@ -360,7 +420,8 @@ private final class MusicServer: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        guard let script = Self.script(request) else { return }
+        guard let script = Self.script(request), let url = request.url else { return }
+        Self.set(url.host() ?? "") { $0.calls.append(url.lastPathComponent) }
         let loading = Loading(loader: self)
         DispatchQueue.global().asyncAfter(deadline: .now() + script.delay) { loading.loader.answer(script) }
     }
@@ -381,12 +442,23 @@ private final class MusicServer: URLProtocol {
         if script.refusesLogin {
             return failure(code: 40, "Wrong username or password")
         }
+        if endpoint == "getPlayQueue", let current = script.queue.first {
+            let entry = json(script.songs.filter { script.queue.contains($0.id) })
+            return """
+                {"subsonic-response":{"status":"ok","version":"1.16.1",
+                "playQueue":{"current":"\(current)","entry":\(entry)}}}
+                """
+        }
         guard endpoint == "search3" else { return #"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"# }
         if script.refusesLibrary { return failure(code: 0, "The library is not ready") }
-        let songs = (try? JSONEncoder().encode(script.songs)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
         return """
-            {"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"song":\(songs)}}}
+            {"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"song":\(json(script.songs))}}}
             """
+    }
+
+    /// The songs of a test always encode, so the empty list never shows.
+    private static func json(_ songs: [Song]) -> String {
+        (try? JSONEncoder().encode(songs)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
     }
 
     private static func failure(code: Int, _ message: String) -> String {

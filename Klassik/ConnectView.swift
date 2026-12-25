@@ -79,14 +79,13 @@ struct ConnectView: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
 
-            Section {
+            StepSection {
                 StepActions(title: "Sign In", identifier: "connect", action: { signIn() }) { status }
                     .disabled(entry.credentials == nil || isSigningIn)
                     .signOutConfirmation(isPresented: $confirmsSignOut, server: model.credentials?.url) {
                         if let candidate = entry.credentials { submit(candidate) }
                     }
             }
-            .listSectionSpacing(0)
         }
         .pageTitle(L("Connect to Your Server"))
     }

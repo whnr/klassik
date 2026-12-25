@@ -11,6 +11,7 @@ extension Backup {
         var workMusicBrainz: String?
         var album: String
         var year: Int?
+        var performers: [String] = []
         /// The MusicBrainz recording ID of each movement, in the order of the recording.
         var tracks: [String?]
     }
@@ -24,6 +25,8 @@ extension Backup {
         var skipped = 0
         /// Notes with no recording or no track on this server. They wait in the unplaced list.
         var unplaced = 0
+        /// Notes whose recording fits several recordings of this server. They wait in the unplaced list too.
+        var unclear = 0
         /// Notes on a movement that the recording does not have. A restore counts only those without a track ID.
         var dropped = 0
     }
@@ -91,16 +94,17 @@ extension Backup {
         return place(waiting, into: &data, candidates: recordings)
     }
 
-    /// Each note goes to the recording that holds its track. A recording with no match, and a movement whose track
-    /// this server lacks, wait in the unplaced list with their description, because a sync or another server can
-    /// bring them.
+    /// Each note goes to the recording that holds its track. A recording with no clear match, and a movement whose
+    /// track this server lacks, wait in the unplaced list with their description, because a sync or another server
+    /// can bring them.
     private static func place(
         _ recordings: [Recording], into data: inout DeviceStore.Data, candidates: [Candidate]
     ) -> Report {
         var report = Report()
         for recording in recordings where recording.noteCount > 0 {
             var waiting = recording
-            if let matched = match(recording, in: candidates) {
+            let match = match(recording, in: candidates)
+            if case .found(let matched) = match {
                 for (position, movement) in recording.movements.enumerated() {
                     guard let notes = movement.notes, !notes.isEmpty else { continue }
                     if let place = place(of: movement, matched: matched, in: candidates) {
@@ -113,7 +117,7 @@ extension Backup {
                     waiting.movements[position].notes = []
                 }
             }
-            wait(waiting, in: &data, report: &report)
+            wait(waiting, match: match, in: &data, report: &report)
         }
         return report
     }
@@ -132,7 +136,9 @@ extension Backup {
 
     /// Keeps the notes of a recording in the unplaced list, except those that the device already holds. A note that
     /// waits already takes the content of the file, as a note on the device does, and never waits twice.
-    private static func wait(_ recording: Recording, in data: inout DeviceStore.Data, report: inout Report) {
+    private static func wait(
+        _ recording: Recording, match: Match, in data: inout DeviceStore.Data, report: inout Report
+    ) {
         var waiting = recording
         for (movement, source) in recording.movements.enumerated() {
             var kept: [Note] = []
@@ -149,6 +155,8 @@ extension Backup {
                     }
                     data.unplaced[held.recording].movements[held.movement].notes?.remove(at: held.note)
                     report.updated += 1
+                } else if case .unclear = match {
+                    report.unclear += 1
                 } else {
                     report.unplaced += 1
                 }
@@ -168,6 +176,8 @@ extension Backup {
         for note in notes {
             let placed = ListeningNote(
                 id: note.id ?? UUID(), movement: movement, at: note.at, end: note.end, text: note.text)
+            // The listener can import a waiting note on its recording page. Its old copy would come back at a sync.
+            if let id = note.id { stopWaiting(id, in: &data) }
             // The ID names the note: the file's text, times and movement replace those on the device.
             if let id = note.id, let found = location(of: id, in: data) {
                 if found.key == candidate.id, let held = data.notes[found.key]?[found.position],
@@ -192,6 +202,15 @@ extension Backup {
             data.notes[candidate.id, default: []].append(placed)
             report.added += 1
         }
+    }
+
+    private static func stopWaiting(_ id: UUID, in data: inout DeviceStore.Data) {
+        for recording in data.unplaced.indices {
+            for movement in data.unplaced[recording].movements.indices {
+                data.unplaced[recording].movements[movement].notes?.removeAll { $0.id == id }
+            }
+        }
+        data.unplaced.removeAll { $0.noteCount == 0 }
     }
 
     private static func holds(_ id: UUID, in data: DeviceStore.Data) -> Bool {
@@ -234,14 +253,19 @@ extension Backup {
         (one.movement, one.at, one.end, one.text) == (other.movement, other.at, other.end, other.text)
     }
 
-    /// The match rules, strongest first: the same recording ID; a track with the MusicBrainz ID of a movement; the
-    /// same MusicBrainz work on the same album and year; the same composer, work and album with as many movements.
-    private static let rules: [@Sendable (Recording, Candidate) -> Bool] = [
+    /// The rules that name one recording, strongest first: the same recording ID; a track with the MusicBrainz ID of
+    /// a movement. Two recordings with one track ID hold the same performance, so the first one is right.
+    private static let idRules: [@Sendable (Recording, Candidate) -> Bool] = [
         { recording, candidate in recording.key == candidate.id },
         { recording, candidate in
             let tracks = Set(candidate.tracks.compactMap { $0?.lowercased() })
             return recording.movements.contains { $0.musicBrainz.map { tracks.contains($0.lowercased()) } ?? false }
         },
+    ]
+
+    /// The rules that several recordings can fit, strongest first: the same MusicBrainz work on the same album and
+    /// year; the same composer, work and album with as many movements.
+    private static let nameRules: [@Sendable (Recording, Candidate) -> Bool] = [
         { recording, candidate in
             guard let work = recording.work?.musicBrainz?.lowercased() else { return false }
             return work == candidate.workMusicBrainz?.lowercased() && recording.album == candidate.album
@@ -257,7 +281,7 @@ extension Backup {
 
     /// Whether a recording of a file is this recording of the server.
     static func matches(_ recording: Recording, _ candidate: Candidate) -> Bool {
-        rules.contains { $0(recording, candidate) }
+        (idRules + nameRules).contains { $0(recording, candidate) }
     }
 
     /// Whether a recording of a file names the work of this recording of the server. Two different MusicBrainz IDs are
@@ -270,12 +294,60 @@ extension Backup {
         return same(work.composer, candidate.composer) && same(work.title, candidate.title)
     }
 
+    /// What this server holds for a recording of a file.
+    private enum Match {
+        case found(Candidate)
+        /// Several recordings fit, and neither the performers nor the year name one of them.
+        case unclear
+        case missing
+    }
+
     /// The recording of this server for a recording of a file. A stronger rule wins over the order of the list.
-    static func match(_ recording: Recording, in candidates: [Candidate]) -> Candidate? {
-        for rule in rules {
-            if let found = candidates.first(where: { rule(recording, $0) }) { return found }
+    private static func match(_ recording: Recording, in candidates: [Candidate]) -> Match {
+        for rule in idRules {
+            if let found = candidates.first(where: { rule(recording, $0) }) { return .found(found) }
         }
-        return nil
+        // The list can name a recording twice: from the page of its work and from the server.
+        var seen = Set<String>()
+        let candidates = candidates.filter { seen.insert($0.id).inserted }
+        for rule in nameRules {
+            let fitting = candidates.filter { rule(recording, $0) }
+            guard fitting.contains(where: { !isOther(recording, $0) }) else { continue }
+            if fitting.count == 1 { return .found(fitting[0]) }
+            return closest(to: recording, in: fitting).map(Match.found) ?? .unclear
+        }
+        return .missing
+    }
+
+    /// The one candidate with the performers of the file. The year decides between several of them, or when the
+    /// performers are not known.
+    private static func closest(to recording: Recording, in candidates: [Candidate]) -> Candidate? {
+        let samePerformers = candidates.filter { hasSamePerformers(recording, $0) == true }
+        if samePerformers.count == 1 { return samePerformers[0] }
+        let unnamed = candidates.filter { hasSamePerformers(recording, $0) == nil }
+        let sameYear = (samePerformers.isEmpty ? unnamed : samePerformers).filter { hasSameYear(recording, $0) == true }
+        return sameYear.count == 1 ? sameYear[0] : nil
+    }
+
+    /// Whether both the performers and the year say that this is another recording under the same names. One of them
+    /// alone can differ between two servers: a reissue has another year, and tags spell a performer in many ways.
+    private static func isOther(_ recording: Recording, _ candidate: Candidate) -> Bool {
+        hasSamePerformers(recording, candidate) == false && hasSameYear(recording, candidate) == false
+    }
+
+    /// Nil when one side does not name its performers.
+    private static func hasSamePerformers(_ recording: Recording, _ candidate: Candidate) -> Bool? {
+        func names(_ performers: [String]) -> Set<String> {
+            Set(performers.map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) })
+        }
+        let (one, other) = (names(recording.performers ?? []), names(candidate.performers))
+        return one.isEmpty || other.isEmpty ? nil : one == other
+    }
+
+    /// Nil when one side does not name its year.
+    private static func hasSameYear(_ recording: Recording, _ candidate: Candidate) -> Bool? {
+        guard let one = recording.year, let other = candidate.year else { return nil }
+        return one == other
     }
 
     /// A movement's MusicBrainz ID finds its track. The position decides only when the file or this server has no ID

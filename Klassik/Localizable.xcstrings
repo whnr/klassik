@@ -6301,6 +6301,46 @@
         }
       }
     },
+    "%lld notes wait: more than one recording here fits.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Notiz wartet: Mehr als eine Aufnahme hier passt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Notizen warten: Mehr als eine Aufnahme hier passt."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld note waits: more than one recording here fits."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notes wait: more than one recording here fits."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld notes were left out: their movement is not on the recording.": {
       "localizations": {
         "de": {

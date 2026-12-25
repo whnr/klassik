@@ -28,8 +28,8 @@ struct WorkNotesFileTests {
     private static func candidate(_ recording: Backup.Recording, id: String? = nil) -> Backup.Candidate {
         Backup.Candidate(
             id: id ?? recording.key, composer: recording.work?.composer ?? "", title: recording.work?.title ?? "",
-            workMusicBrainz: recording.work?.musicBrainz, album: recording.album ?? "",
-            tracks: recording.movements.map(\.musicBrainz))
+            workMusicBrainz: recording.work?.musicBrainz, album: recording.album ?? "", year: recording.year,
+            performers: recording.performers ?? [], tracks: recording.movements.map(\.musicBrainz))
     }
 
     private static let kleiber = recording("kleiber", album: "Kleiber conducts Beethoven", first: 1)
@@ -221,6 +221,83 @@ struct WorkNotesFileTests {
         #expect(throws: BackupError.otherWork("Ludwig van Beethoven, Symphony No. 5")) {
             try file([twin]).importNotes(into: &data, work: page, server: page)
         }
+    }
+
+    // MARK: Two recordings under the same names
+
+    /// A recording without MusicBrainz IDs on an album named after the work, as another server describes it.
+    private static func untagged(_ key: String, performers: [String]? = nil, year: Int? = nil) -> Backup.Recording {
+        var untagged = recording(key, album: "Symphony No. 5", first: 1, musicBrainz: nil)
+        for index in untagged.movements.indices { untagged.movements[index].musicBrainz = nil }
+        untagged.performers = performers
+        untagged.year = year
+        return untagged
+    }
+
+    private static let vienna = "Wiener Philharmoniker"
+
+    private static let pairs: [[Backup.Recording]] = [
+        [untagged("a", performers: ["Carlos Kleiber", vienna]), untagged("b", performers: ["Karl Böhm", vienna])],
+        [untagged("a", year: 1975), untagged("b", year: 1963)],
+        [
+            untagged("a", performers: ["Karl Böhm", vienna], year: 1975),
+            untagged("b", performers: ["Karl Böhm", vienna], year: 1963),
+        ],
+    ]
+
+    /// The performers or the year name the recording, whatever the order on the server. One orchestra on both
+    /// recordings names neither. The work page and a restore use one rule.
+    @Test(arguments: Self.pairs)
+    func twoRecordingsUnderTheSameNamesStayApart(_ recordings: [Backup.Recording]) throws {
+        let file = try file(recordings, notes: ["a": [Self.horns], "b": [Self.faster]])
+        var here = recordings.reversed().map { Self.candidate($0, id: "here-\($0.key)") }
+        here[0].performers = here[0].performers.reversed().map { $0.uppercased() }
+        let expected = ["here-a": [Self.horns], "here-b": [Self.faster]]
+
+        var data = DeviceStore.Data()
+        #expect(try file.importNotes(into: &data, work: here, server: here) == Backup.Report(added: 2))
+        #expect(data.notes == expected)
+
+        var backup = file
+        backup.scope = .device
+        data = DeviceStore.Data()
+        #expect(try backup.restore(into: &data, recordings: here) == Backup.Report(added: 2))
+        #expect(data.notes == expected)
+    }
+
+    /// Nothing in the file names one of the two recordings, so the note waits and the result says why. The listener
+    /// then picks the recording, and no old copy of the note waits on.
+    @Test func aNoteThatFitsTwoRecordingsWaits() throws {
+        let file = try file([Self.untagged("a")], notes: ["a": [Self.horns]])
+        let here = [
+            Self.candidate(Self.untagged("x", performers: ["Carlos Kleiber"], year: 1975)),
+            Self.candidate(Self.untagged("y", performers: ["Karl Böhm"], year: 1963)),
+        ]
+        var data = DeviceStore.Data()
+        let report = try file.importNotes(into: &data, work: here, server: here)
+        #expect(report == Backup.Report(unclear: 1))
+        #expect(report.lines == "0 notes added.\n1 note waits: more than one recording here fits.")
+        #expect(data.notes.isEmpty)
+        #expect(data.unplaced.map(\.key) == ["a"])
+        #expect(try file.importNotes(into: &data, work: here, server: here) == Backup.Report(skipped: 1))
+
+        #expect(try file.importNotes(into: &data, recording: here[1]) == Backup.Report(added: 1))
+        #expect(data.notes == ["y": [Self.horns]])
+        #expect(data.unplaced.isEmpty)
+    }
+
+    /// Only one of two recordings under the same names is here. The notes of the other one wait for it. A reissue
+    /// with another year is still the same recording.
+    @Test func theOnlyRecordingUnderTheNamesCanBeAnotherOne() throws {
+        let boehm = Self.untagged("a", performers: ["Karl Böhm"], year: 1963)
+        let file = try file([boehm], notes: ["a": [Self.horns]])
+        let kleiber = [Self.candidate(Self.untagged("x", performers: ["Carlos Kleiber"], year: 1975))]
+        var data = DeviceStore.Data()
+        #expect(try file.importNotes(into: &data, work: kleiber, server: kleiber) == Backup.Report(unplaced: 1))
+
+        let reissue = kleiber + [Self.candidate(Self.untagged("y", performers: ["Karl Böhm"], year: 1995))]
+        #expect(Backup.placeUnplaced(in: &data, recordings: reissue) == Backup.Report(added: 1))
+        #expect(data.notes == ["y": [Self.horns]])
     }
 
     // MARK: The recording page

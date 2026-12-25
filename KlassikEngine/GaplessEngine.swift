@@ -21,6 +21,7 @@ public final class GaplessEngine: PlaybackEngine {
     /// milliseconds. A stream that ends on time leaves more than a second here, so its successor plays as a segment.
     nonisolated static let fileReadSeconds = 0.5
     static let watchInterval = Duration.milliseconds(100)
+    nonisolated static let offlineRenderFrames: AVAudioFrameCount = 1_024
 
     public var onEvent: (@MainActor (PlaybackEngineEvent) -> Void)?
     /// True while the graph can play: its engine runs, or a pause stopped its output.
@@ -623,7 +624,7 @@ public final class GaplessEngine: PlaybackEngine {
         }
         try engine.connectNode(last, to: engine.mainMixerNode, format: incoming)
         if manualRendering {
-            try engine.enableManualRenderingMode(.offline, format: incoming, maximumFrameCount: 1_024)
+            try engine.enableManualRenderingMode(.offline, format: incoming, maximumFrameCount: Self.offlineRenderFrames)
         }
         if let rendered {
             try last.installAudioTap(

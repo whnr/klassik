@@ -191,13 +191,11 @@ struct NativeRateTests {
         var damaged: [String] = []
         for load in 0..<loads {
             let output = try await playDrained(stream, id: "load\(load)", then: file, first: first, second: second)
-            // An offline node can play silence in place of its first pass, and it drops those frames. A real-time
-            // node does not. So the first sound may come late, within the first half of the stream. From there on
-            // every frame has to be at its place.
+            // An offline node can drop exactly its first render pass. Every frame after that must be at its place.
             let sound = output.firstIndex { $0 != 0 } ?? output.count
             if sound > 0 { lateStarts += 1 }
             let wrong = (sound..<expected.count).filter { output[$0] != expected[$0] }
-            if sound < first / 2, wrong.isEmpty { continue }
+            if (sound == 0 || sound == Int(GaplessEngine.offlineRenderFrames)), wrong.isEmpty { continue }
             let place = "\(wrong.first ?? -1)...\(wrong.last ?? -1)"
             damaged.append("load \(load): sound at \(sound), \(wrong.count) wrong frames, \(place)")
         }

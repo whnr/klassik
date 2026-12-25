@@ -20,7 +20,7 @@ struct ClassicalFilter: Equatable, Sendable {
         /// The genre or the text to find in a genre. Empty for a term about another tag.
         let name: String
         /// What makes two terms equal, and what a genre must hold.
-        fileprivate let key: String
+        let key: String
 
         init(kind: Kind, name: String = "") {
             self.kind = kind
@@ -53,19 +53,49 @@ struct ClassicalFilter: Equatable, Sendable {
             }
         }
 
-        /// `genres` are the folded genres of the song. A term with an empty text matches no track, so that it does not
-        /// let the whole library in.
-        fileprivate func matches(_ song: Song, genres: [String]) -> Bool {
+        /// A term with an empty text matches no track, so that it does not let the whole library in.
+        func matches(_ tags: Tags) -> Bool {
             switch kind {
-            case .genre: !key.isEmpty && genres.contains(key)
-            case .genreContains: !key.isEmpty && genres.contains { $0.contains(key) }
-            case .genreDoesNotContain: !key.isEmpty && !genres.contains { $0.contains(key) }
-            case .hasWork: song.works?.isEmpty == false
-            case .hasMovement: song.movements?.isEmpty == false
-            case .hasComposer:
-                song.displayComposer?.isEmpty == false
-                    || song.contributors?.contains { $0.typedRole == .composer } == true
+            case .genre: !key.isEmpty && tags.genres.contains(key)
+            case .genreContains: !key.isEmpty && tags.genres.contains { $0.contains(key) }
+            case .genreDoesNotContain: !key.isEmpty && !tags.genres.contains { $0.contains(key) }
+            case .hasWork: tags.hasWork
+            case .hasMovement: tags.hasMovement
+            case .hasComposer: tags.hasComposer
             }
+        }
+    }
+
+    /// The tags of a track that a term asks for.
+    struct Tags: Hashable, Sendable {
+        /// Folded, each once.
+        let genres: [String]
+        let hasWork: Bool
+        let hasMovement: Bool
+        let hasComposer: Bool
+
+        init(of song: Song, folding: inout GenreFolding) {
+            genres = folding.genres(of: song)
+            hasWork = song.works?.isEmpty == false
+            hasMovement = song.movements?.isEmpty == false
+            hasComposer =
+                song.displayComposer?.isEmpty == false
+                || song.contributors?.contains { $0.typedRole == .composer } == true
+        }
+    }
+
+    /// A library has few genres and many tracks, so each genre is folded once.
+    struct GenreFolding {
+        private var known: [String: String] = [:]
+
+        mutating func genres(of song: Song) -> [String] {
+            var own: [String] = []
+            for genre in song.allGenres {
+                let folded = known[genre] ?? ClassicalFilter.folded(genre)
+                known[genre] = folded
+                if !own.contains(folded) { own.append(folded) }
+            }
+            return own
         }
     }
 
@@ -87,37 +117,40 @@ struct ClassicalFilter: Equatable, Sendable {
         return ClassicalFilter([hasKlassik ? [classical, klassik] : [classical], [.hasWork]])
     }
 
-    /// Text ignores case and diacritics.
-    fileprivate static func folded(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    /// Text ignores case, diacritics and the spaces around it.
+    static func folded(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
     func matches(_ song: Song) -> Bool {
-        matches(song, genres: song.allGenres.map(Self.folded))
+        var folding = GenreFolding()
+        return matches(Tags(of: song, folding: &folding))
     }
 
-    private func matches(_ song: Song, genres: [String]) -> Bool {
-        !conditions.isEmpty
-            && conditions.allSatisfy { $0.terms.contains { $0.matches(song, genres: genres) } }
+    func matches(_ tags: Tags) -> Bool {
+        !conditions.isEmpty && conditions.allSatisfy { $0.matches(tags) }
     }
 
-    /// The classical tracks. An album counts when more than half of its tracks match, and then all of its tracks count.
+    /// An album counts when more than half of its tracks match.
+    static func counts(_ matching: Int, of tracks: Int) -> Bool { matching * 2 > tracks }
+
+    /// The classical tracks: every track of each album that counts.
     func classical(_ songs: [Song]) -> [Song] {
-        // A library has few genres and many tracks, so each genre is folded once.
-        var genres: [String: String] = [:]
+        var folding = GenreFolding()
         var albums: [String: (matching: Int, all: Int)] = [:]
         for song in songs {
-            let own = song.allGenres.map { genre in
-                if let known = genres[genre] { return known }
-                let folded = Self.folded(genre)
-                genres[genre] = folded
-                return folded
-            }
             albums[song.albumKey, default: (0, 0)].all += 1
-            if matches(song, genres: own) { albums[song.albumKey, default: (0, 0)].matching += 1 }
+            if matches(Tags(of: song, folding: &folding)) { albums[song.albumKey, default: (0, 0)].matching += 1 }
         }
-        return songs.filter { song in albums[song.albumKey].map { $0.matching * 2 > $0.all } ?? false }
+        return songs.filter { song in
+            albums[song.albumKey].map { Self.counts($0.matching, of: $0.all) } ?? false
+        }
     }
+}
+
+extension Condition<ClassicalFilter.Term> {
+    func matches(_ tags: ClassicalFilter.Tags) -> Bool { terms.contains { $0.matches(tags) } }
 }
 
 extension ClassicalFilter {
@@ -166,26 +199,8 @@ extension ClassicalFilter {
         }
     }
 
-    /// The terms that a tap can add or remove. Typed text gives "contains" and "does not contain" first, then the
-    /// genres that hold it. Terms in use come before the others.
-    func terms(in scope: Scope, narrowing: String, genres: [String]) -> [Term] {
-        let text = Term.genreContains(narrowing)
-        var typed: [Term] = []
-        var listed: [Term]
-        switch scope {
-        case .genres:
-            if !text.key.isEmpty { typed = [text, .genreDoesNotContain(narrowing)] }
-            listed = genres.map(Term.genre)
-        case .tags:
-            listed = [.hasWork, .hasMovement, .hasComposer]
-        }
-        if !text.key.isEmpty { listed = listed.filter { Self.folded($0.label).contains(text.key) } }
-        let used = Set(conditions.flatMap(\.terms))
-        return typed + listed.filter(used.contains) + listed.filter { !used.contains($0) }
-    }
-
-    /// The genres of the songs, A to Z. Tags that differ only in case or diacritics are one genre, spelled as most
-    /// songs spell it.
+    /// The genres of the songs, A to Z. Tags that differ only in case, diacritics or the spaces around them are one
+    /// genre, spelled as most songs spell it.
     static func genres(of songs: [Song]) -> [String] {
         var counts: [String: Int] = [:]
         for genre in songs.lazy.flatMap(\.allGenres) { counts[genre, default: 0] += 1 }

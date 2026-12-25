@@ -591,6 +591,56 @@
         }
       }
     },
+    "adds %lld albums": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "adds %lld album"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "adds %lld albums"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "fügt %lld Album hinzu"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "fügt %lld Alben hinzu"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Has a work keeps %@ of %@. Klassik finds works through the WORK tag of your files.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„hat ein Werk“ behält %@ von %@. Klassik findet Werke über das WORK-Tag deiner Dateien."
+          }
+        }
+      }
+    },
     "Find in tags": {
       "localizations": {
         "de": {
@@ -3007,6 +3057,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Download entfernen"
+          }
+        }
+      }
+    },
+    "Remove has a work": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„hat ein Werk“ entfernen"
           }
         }
       }

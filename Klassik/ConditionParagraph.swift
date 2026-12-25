@@ -6,6 +6,8 @@ struct ConditionParagraph: Equatable {
     enum Kind: Equatable {
         /// The chip of a term, by the positions of its condition and of the term in it.
         case chip(condition: Int, term: Int, label: String)
+        /// The albums that the term in front of it adds to its condition.
+        case added(Int)
         case plus(condition: Int, isMarked: Bool)
         case and
         case or
@@ -19,6 +21,7 @@ struct ConditionParagraph: Equatable {
         var accessibilityLabel: String {
             switch kind {
             case .chip(_, _, let label): L("Remove \(label)")
+            case .added(let count): L("adds \(count) albums")
             case .plus: L("Or")
             case .and: L("and")
             case .or: L("or")
@@ -28,7 +31,7 @@ struct ConditionParagraph: Equatable {
         var isButton: Bool {
             switch kind {
             case .chip, .plus: true
-            case .and, .or: false
+            case .added, .and, .or: false
             }
         }
     }
@@ -41,8 +44,9 @@ struct ConditionParagraph: Equatable {
 
     init() {}
 
-    /// `joining` is the condition that the next term joins with "or". Another index marks nothing.
-    init<Term>(conditions: [Condition<Term>], joining: Int?) {
+    /// `joining` is the condition that the next term joins with "or". Another index marks nothing. `added` holds the
+    /// albums that a term adds; only the classical filter counts them.
+    init<Term>(conditions: [Condition<Term>], joining: Int?, added: [Term: Int] = [:]) {
         let plus = L("+ or").replacing(" ", with: Self.tie)
         for (position, condition) in conditions.enumerated() {
             if position > 0 { pieces.append(Piece(kind: .and, text: L("and"))) }
@@ -52,6 +56,9 @@ struct ConditionParagraph: Equatable {
                     Piece(
                         kind: .chip(condition: position, term: offset, label: term.label),
                         text: term.label + Self.tie + Self.remove))
+                if offset > 0, let count = added[term] {
+                    pieces.append(Piece(kind: .added(count), text: "+" + count.localized()))
+                }
             }
             pieces.append(Piece(kind: .plus(condition: position, isMarked: joining == position), text: plus))
         }

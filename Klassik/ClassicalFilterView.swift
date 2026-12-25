@@ -10,6 +10,17 @@ struct ClassicalFilterView: View {
     @State private var joining: Int?
     @State private var scope = ClassicalFilter.Scope.genres
     @State private var narrowing = ""
+    /// Nil until the first count of a synced library is done.
+    @State private var choices: [ClassicalFilter.Choice]?
+
+    /// What the list of terms answers. A new library asks it again.
+    private struct Question: Equatable {
+        let scope: ClassicalFilter.Scope
+        let narrowing: String
+        let joining: Int?
+        let filter: ClassicalFilter
+        let syncedAt: Date?
+    }
 
     /// Two scopes share the width, so the strip does not scroll.
     private static let scopeStyle: PageTabsStyle = {
@@ -22,59 +33,77 @@ struct ClassicalFilterView: View {
         @Bindable var library = model.library
         let used = Set(library.filter.conditions.flatMap(\.terms))
         PageForm {
+            // One section holds the head, the terms and the foot. The list rounds the first and the last row of a
+            // section, and so it would cut the corners of a find field that ends one.
             Section {
-                if onContinue != nil {
-                    Text("Choose the music that Klassik shows. You can change it later in Settings.")
-                        .typeStyle(Layout.classicalFilterIntro)
-                        .foregroundStyle(Palette.textSecondary)
-                        .keepsEveryLine()
-                        .listRowInsets(.top, 0)
-                        .listRowInsets(.bottom, Layout.headBottom)
-                }
-                FilterTotals(library: library)
-                    .listRowInsets(.vertical, 0)
-                if !library.filter.conditions.isEmpty {
-                    ConditionChips(conditions: $library.filter.conditions, joining: $joining)
+                Group {
+                    if onContinue != nil {
+                        Text("Choose the music that Klassik shows. You can change it later in Settings.")
+                            .typeStyle(Layout.classicalFilterIntro)
+                            .foregroundStyle(Palette.textSecondary)
+                            .keepsEveryLine()
+                            .listRowInsets(.top, 0)
+                            .listRowInsets(.bottom, Layout.headBottom)
+                    }
+                    FilterTotals(library: library)
+                        .listRowInsets(.vertical, 0)
+                    if !library.filter.conditions.isEmpty {
+                        ConditionChips(
+                            conditions: $library.filter.conditions, joining: $joining, added: library.filterSteps.added
+                        )
                         .listRowInsets(
                             EdgeInsets(
-                                top: Layout.classicalFilterPartTop, leading: 0, bottom: Layout.conditionsBottom,
-                                trailing: 0))
+                                top: Layout.classicalFilterPartTop + Layout.conditionsTop, leading: 0,
+                                bottom: Layout.conditionsBottom, trailing: 0))
+                    }
+                    if let loss = library.filterSteps.loss {
+                        FilterLoss(loss: loss) {
+                            library.filter.conditions.remove(.hasWork, joining: &joining)
+                        }
+                        .listRowInsets(
+                            EdgeInsets(top: 0, leading: 0, bottom: Layout.classicalFilterLossBottom, trailing: 0))
+                    }
+                    if let onContinue {
+                        FilterContinue(library: library, action: onContinue)
+                    }
+                    TermPickerHead(
+                        scopes: ClassicalFilter.Scope.allCases, title: \.title, prompt: scope.findPrompt, scope: $scope,
+                        narrowing: $narrowing, style: Self.scopeStyle
+                    )
+                    .listRowInsets(
+                        EdgeInsets(
+                            top: Layout.classicalFilterPartTop, leading: 0, bottom: Layout.narrowBottom, trailing: 0))
                 }
-                if let onContinue {
-                    FilterContinue(library: library, action: onContinue)
-                }
-                TermPickerHead(
-                    scopes: ClassicalFilter.Scope.allCases, title: \.title, prompt: scope.findPrompt, scope: $scope,
-                    narrowing: $narrowing, style: Self.scopeStyle
-                )
-                .listRowInsets(
-                    EdgeInsets(top: Layout.classicalFilterPartTop, leading: 0, bottom: 0, trailing: 0))
-            }
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .listSectionSpacing(Layout.narrowBottom)
+                .listRowSeparator(.hidden)
 
-            Section {
-                let terms = library.filterTerms(in: scope, narrowing: narrowing)
-                if terms.isEmpty {
+                // Without a synced library the page cannot say what is left. The line at the top names the state.
+                if choices?.isEmpty == true {
                     Text("No term of this kind is left.")
                         .typeStyle(.subheadline)
                         .foregroundStyle(Palette.textSecondary)
                         .accessibilityIdentifier("filter-none")
+                        .termEdges(first: true, last: true)
                 }
-                ForEach(terms, id: \.self) { term in
-                    TermRow(name: term.label, isUsed: used.contains(term)) {
+                ForEach(choices ?? []) { choice in
+                    TermRow(name: choice.term.label, count: choice.count, isUsed: used.contains(choice.term)) {
                         // A pick clears the find field, so the next term can be typed at once.
                         narrowing = ""
-                        library.filter.conditions.toggle(term, joining: &joining)
+                        library.filter.conditions.toggle(choice.term, joining: &joining)
                     }
-                    .listRowInsets(.vertical, 0)
+                    .termEdges(first: choice == choices?.first, last: choice == choices?.last)
                 }
-            } footer: {
+
                 Text(
                     "Terms in one condition join with or; conditions join with and. An album counts when more than half of its tracks match; then all of its tracks count. Klassik keeps the filter on this iPhone, for this server and user."
                 )
+                .typeStyle(.footnote)
+                .foregroundStyle(Palette.textSecondary)
+                .keepsEveryLine()
+                .listRowInsets(.top, Layout.footTop)
+                .listRowInsets(.bottom, 0)
+                .listRowSeparator(.hidden)
             }
+            .listRowBackground(Color.clear)
 
             if onContinue == nil {
                 Section {
@@ -87,8 +116,29 @@ struct ClassicalFilterView: View {
                 }
             }
         }
+        // The system minimum of a grouped row is taller than a term of the specimen.
+        .environment(\.defaultMinListRowHeight, Measure.hitTarget)
         .pageTitle(L("Classical Filter"))
         .environment(\.pageHeadingBottom, onContinue == nil ? Layout.headBottom : Layout.metaTop)
+        .task(
+            id: Question(
+                scope: scope, narrowing: narrowing, joining: joining, filter: library.filter,
+                syncedAt: library.syncedAt)
+        ) {
+            let found = await library.filterChoices(in: scope, narrowing: narrowing, joining: joining)
+            // A newer question has its own answer.
+            guard !Task.isCancelled else { return }
+            choices = found
+        }
+    }
+}
+
+extension View {
+    /// The edges of a term on the page ground. The hairline starts at the name and ends at the edge of the list.
+    fileprivate func termEdges(first: Bool, last: Bool) -> some View {
+        listRowInsets(EdgeInsets(top: 0, leading: Layout.termInset, bottom: 0, trailing: Layout.termInset))
+            .alignmentGuide(.listRowSeparatorTrailing) { $0.width + Layout.termInset }
+            .itemSeparator(first: first, last: last)
     }
 }
 
@@ -129,5 +179,37 @@ private struct FilterTotals: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: text) { AccessibilityNotification.Announcement(text).post() }
+    }
+}
+
+/// Says why "has a work" leaves few albums, with a way to remove it.
+private struct FilterLoss: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+    let loss: ClassicalFilter.Loss
+    let remove: () -> Void
+
+    private static let removal = URL(string: "klassik://remove-has-a-work")!
+
+    var body: some View {
+        let albums = WorkIndex.Recording.counted(loss.before, .album)
+        let text = L(
+            "Has a work keeps \(loss.kept.localized()) of \(albums). Klassik finds works through the WORK tag of your files."
+        )
+        Text(
+            AttributedString(text + " ")
+                + LinkStyle(contrast: contrast).link(AttributedString(L("Remove has a work")), to: Self.removal)
+                + AttributedString(".")
+        )
+        .typeStyle(Layout.classicalFilterLoss)
+        .foregroundStyle(Palette.textSecondary)
+        .keepsEveryLine()
+        .environment(
+            \.openURL,
+            OpenURLAction { _ in
+                remove()
+                return .handled
+            }
+        )
+        .accessibilityIdentifier("filter-loss")
     }
 }

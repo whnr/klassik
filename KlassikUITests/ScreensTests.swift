@@ -5506,25 +5506,67 @@ final class SettingsScreens: ScreensTestCase {
             "An empty filter lets \(shown()) through")
         snap(app, "09d-classical-filter-empty")
 
-        let field = app.textFields["filter-narrow"]
+        // Without a condition the picker holds the genres of the whole server.
         let terms = app.buttons.matching(identifier: "filter-term")
+        func term(_ name: String) -> XCUIElement {
+            terms.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
+        }
+        func scrollToTop() {
+            for _ in 0..<6 where !totals.isHittable { app.swipeDown() }
+        }
+        XCTAssertTrue(term("Jazz").waitUntilExists(timeout: 5), "The picker lists no Jazz")
+        let electronic = reveal(term("Electronic"), in: app)
+        XCTAssertEqual(electronic.label, "Electronic, 1")
+        electronic.tap()
+        XCTAssertTrue(eventually(timeout: 5) { chips.count == 1 }, "A tap on a genre added no chip")
+        scrollToTop()
+        app.buttons["filter-or"].firstMatch.tap()
+        // The open condition widens to one more album for each genre, and each new chip shows it. Only the piano album
+        // has WORK tags, so "has a work" keeps one of the three.
+        for (genre, count) in [("Jazz", 2), ("Classical > Piano", 3)] {
+            let row = reveal(term(genre), in: app)
+            XCTAssertTrue(eventually(timeout: 5) { row.label == "\(genre), \(count)" }, row.label)
+            row.tap()
+            XCTAssertTrue(eventually(timeout: 5) { chips.count == count }, "\(genre) joined no condition")
+            scrollToTop()
+        }
+        let added = app.descendants(matching: .any)["filter-added"].firstMatch
+        XCTAssertTrue(added.waitUntilExists(timeout: 5), "The or term shows no count")
+        XCTAssertEqual(added.label, "adds 1 album")
+        let scopes = app.descendants(matching: .any)["filter-scopes"].firstMatch
+        app.buttons["filter-or"].firstMatch.tap()
+        scopes.buttons["Tags"].tap()
+        reveal(term("has a work"), in: app).tap()
+        scrollToTop()
+        let loss = app.descendants(matching: .any)["filter-loss"].firstMatch
+        XCTAssertTrue(loss.waitUntilExists(timeout: 5), "The page names no loss at has a work")
+        XCTAssertTrue(loss.label.hasPrefix("Has a work keeps 1 of 3 albums."), loss.label)
+        snap(app, "09f-classical-filter-loss")
+        app.links["Remove has a work"].firstMatch.tap()
+        XCTAssertTrue(loss.waitUntilGone(timeout: 5), "The loss stays without its term")
+        XCTAssertEqual(chips.count, 3)
+        for left in [2, 1, 0] {
+            chips.firstMatch.tap()
+            XCTAssertTrue(eventually(timeout: 5) { chips.count == left }, "A tap on a chip left its term")
+        }
+        scopes.buttons["Genres"].tap()
+
+        let field = app.textFields["filter-narrow"]
         reveal(field, in: app).tap()
         field.typeText("classical\n")
-        let contains = terms.matching(NSPredicate(format: "label == %@", "contains classical")).firstMatch
+        let contains = term("contains classical")
         XCTAssertTrue(contains.waitUntilExists(timeout: 5), "Typed text offers no contains term")
         XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 5))
         snap(app, "09e-classical-filter-typed")
         reveal(contains, in: app).tap()
         XCTAssertTrue(eventually(timeout: 5) { chips.count == 1 }, "A tap on a term added no chip")
-        XCTAssertFalse(contains.exists, "A pick left the text in the field")
+        XCTAssertTrue(contains.waitUntilGone(timeout: 5), "A pick left the text in the field")
 
-        app.descendants(matching: .any)["filter-scopes"].firstMatch.buttons["Tags"].tap()
-        for tag in ["has a composer", "has a work"] {
-            reveal(terms.matching(NSPredicate(format: "label == %@", tag)).firstMatch, in: app).tap()
-        }
+        scopes.buttons["Tags"].tap()
+        for tag in ["has a composer", "has a work"] { reveal(term(tag), in: app).tap() }
         XCTAssertTrue(eventually(timeout: 5) { chips.count == 3 })
         reveal(restore, in: app).tap()
-        for _ in 0..<6 where !totals.isHittable { app.swipeDown() }
+        scrollToTop()
         XCTAssertTrue(eventually(timeout: 10) { shown() == standard }, "The default filter lets \(shown()) through")
         XCTAssertEqual(chips.count, 2)
     }

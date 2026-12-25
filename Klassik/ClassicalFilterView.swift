@@ -4,6 +4,8 @@ import SwiftUI
 /// Every row scrolls with the page, so nothing sticks under the navigation bar.
 struct ClassicalFilterView: View {
     @Environment(AppModel.self) private var model
+    /// Onboarding shows the same page with Continue, and without the return to the default filter.
+    var onContinue: (() -> Void)?
     /// The condition that the next term joins with "or".
     @State private var joining: Int?
     @State private var scope = ClassicalFilter.Scope.genres
@@ -21,6 +23,14 @@ struct ClassicalFilterView: View {
         let used = Set(library.filter.conditions.flatMap(\.terms))
         PageForm {
             Section {
+                if onContinue != nil {
+                    Text("Choose the music that Klassik shows. You can change it later in Settings.")
+                        .typeStyle(Layout.classicalFilterIntro)
+                        .foregroundStyle(Palette.textSecondary)
+                        .keepsEveryLine()
+                        .listRowInsets(.top, 0)
+                        .listRowInsets(.bottom, Layout.headBottom)
+                }
                 FilterTotals(library: library)
                     .listRowInsets(.vertical, 0)
                 if !library.filter.conditions.isEmpty {
@@ -29,6 +39,9 @@ struct ClassicalFilterView: View {
                             EdgeInsets(
                                 top: Layout.classicalFilterPartTop, leading: 0, bottom: Layout.conditionsBottom,
                                 trailing: 0))
+                }
+                if let onContinue {
+                    FilterContinue(library: library, action: onContinue)
                 }
                 TermPickerHead(
                     scopes: ClassicalFilter.Scope.allCases, title: \.title, prompt: scope.findPrompt, scope: $scope,
@@ -63,16 +76,19 @@ struct ClassicalFilterView: View {
                 )
             }
 
-            Section {
-                Button("Restore Default Filter") {
-                    joining = nil
-                    library.restoreDefaultFilter()
+            if onContinue == nil {
+                Section {
+                    Button("Restore Default Filter") {
+                        joining = nil
+                        library.restoreDefaultFilter()
+                    }
+                    .disabled(library.filter == library.defaultFilter)
+                    .accessibilityIdentifier("restore-default-filter")
                 }
-                .disabled(library.filter == library.defaultFilter)
-                .accessibilityIdentifier("restore-default-filter")
             }
         }
         .pageTitle(L("Classical Filter"))
+        .environment(\.pageHeadingBottom, onContinue == nil ? Layout.headBottom : Layout.metaTop)
     }
 }
 
@@ -97,9 +113,7 @@ private struct FilterTotals: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if library.syncedAt == nil {
-                Text(library.statusText ?? "")
-                    .typeStyle(Layout.classicalFilterServer)
-                    .foregroundStyle(Palette.textSecondary)
+                LibraryReadStatus()
             } else {
                 Text(text)
                     .typeStyle(Layout.classicalFilterTotals)

@@ -701,16 +701,6 @@
         }
       }
     },
-    "Any OpenSubsonic server, such as Navidrome. Klassik reads your tags and never changes them.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jeder OpenSubsonic-Server, zum Beispiel Navidrome. Klassik liest deine Tags und ändert sie nie."
-          }
-        }
-      }
-    },
     "App": {
       "localizations": {
         "de": {
@@ -1217,16 +1207,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dirigenten"
-          }
-        }
-      }
-    },
-    "Connect": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbinden"
           }
         }
       }
@@ -3227,16 +3207,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Serververbindung"
-          }
-        }
-      }
-    },
-    "Server URL": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server-URL"
           }
         }
       }
@@ -7041,6 +7011,166 @@
           "stringUnit": {
             "state": "translated",
             "value": "never heard"
+          }
+        }
+      }
+    },
+    "Klassik plays the classical music on your own server, by composer and by work.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik spielt die klassische Musik auf deinem eigenen Server, nach Komponist und nach Werk."
+          }
+        }
+      }
+    },
+    "Your files need three tags": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Dateien brauchen drei Tags"
+          }
+        }
+      }
+    },
+    "Klassik finds works through these tags.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik findet Werke über diese Tags."
+          }
+        }
+      }
+    },
+    "Connect to Your Server": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit deinem Server verbinden"
+          }
+        }
+      }
+    },
+    "Welcome": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Willkommen"
+          }
+        }
+      }
+    },
+    "Required": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erforderlich"
+          }
+        }
+      }
+    },
+    "Sign In": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmelden"
+          }
+        }
+      }
+    },
+    "Signing in…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde an …"
+          }
+        }
+      }
+    },
+    "Enter the address of your OpenSubsonic server and your account.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib die Adresse deines OpenSubsonic-Servers und dein Konto ein."
+          }
+        }
+      }
+    },
+    "Sign-in failed: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldung fehlgeschlagen: %@"
+          }
+        }
+      }
+    },
+    "Sign-in failed: the server refused the username or password.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldung fehlgeschlagen: Der Server hat den Benutzernamen oder das Passwort abgelehnt."
+          }
+        }
+      }
+    },
+    "Choose the music that Klassik shows. You can change it later in Settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle die Musik, die Klassik zeigt. Du kannst sie später in den Einstellungen ändern."
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiter"
+          }
+        }
+      }
+    },
+    "No album passes the filter. Remove a condition to continue.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Album passt zum Filter. Entferne eine Bedingung, um fortzufahren."
+          }
+        }
+      }
+    },
+    "The filter has no condition, so no album passes. Add a condition to continue.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Filter hat keine Bedingung, deshalb passt kein Album. Füge eine Bedingung hinzu, um fortzufahren."
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut versuchen"
           }
         }
       }

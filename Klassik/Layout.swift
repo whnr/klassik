@@ -333,6 +333,27 @@ enum Layout {
     /// css: classical-filter.js "cf-server t-footnote secondary" | class
     static let classicalFilterServer = TypeStyle.footnote
 
+    /// The sentence under the page title in Onboarding.
+    /// css: classical-filter.js "t-subheadline secondary meta" | class
+    static let classicalFilterIntro = TypeStyle.subheadline
+
+    // MARK: Onboarding
+
+    /// The sentence on Klassik, under the title of Welcome.
+    /// css: onboarding.html "ob-intro t-body" | class
+    static let onboardingIntro = TypeStyle.body
+    /// css: onboarding.html .ob-intro | padding-top
+    static let onboardingIntroTop = Space.s.points
+    /// The gap above the buttons of a step.
+    /// css: specimen.css .step-actions | margin-top
+    static let stepActionsTop = Space.xl.points
+    /// The gap between the buttons of a step, and above the line under them.
+    /// css: specimen.css .step-actions | gap
+    static let stepActionsGap = Space.m.points
+    /// A label of several lines keeps this space to the edge of its button.
+    /// css: specimen.css .step-actions .capsule | padding-block
+    static let stepButtonPadding = Space.s.points
+
     // MARK: Search
 
     /// The symbol in front of a recent search.

@@ -1,5 +1,21 @@
 import SwiftUI
 
+extension View {
+    /// Asks before the downloads of a server leave the device: at Sign Out, and at a sign-in to another account.
+    func signOutConfirmation(
+        isPresented: Binding<Bool>, server: URL?, signOut: @escaping () -> Void
+    ) -> some View {
+        let address = server.map { ServerConnectionView.address($0) } ?? ""
+        return confirmationDialog("Sign Out", isPresented: isPresented, titleVisibility: .visible) {
+            Button("Sign Out of \(address)", role: .destructive) { signOut() }
+        } message: {
+            Text(
+                "Downloads and the music cache leave this iPhone. Favourite works, listening notes and the changes that wait stay for this server and user."
+            )
+        }
+    }
+}
+
 /// Which server Klassik talks to, what it holds from it, and Sign Out. Every value is known on the device, so the
 /// page shows at once; the check of the server runs beside it and changes only the connection line.
 struct ServerConnectionView: View {
@@ -9,7 +25,6 @@ struct ServerConnectionView: View {
     var body: some View {
         @Bindable var model = model
         let library = model.library
-        let server = model.credentials.map { Self.address($0.url) } ?? ""
         PageForm {
             if let credentials = model.credentials {
                 Section("Account") {
@@ -84,12 +99,8 @@ struct ServerConnectionView: View {
             Section {
                 Button("Sign Out", role: .destructive) { confirmsSignOut = true }
                     .accessibilityIdentifier("sign-out")
-                    .confirmationDialog("Sign Out", isPresented: $confirmsSignOut, titleVisibility: .visible) {
-                        Button("Sign Out of \(server)", role: .destructive) { model.signOut() }
-                    } message: {
-                        Text(
-                            "Downloads and the music cache leave this iPhone. Favourite works, listening notes and the changes that wait stay for this server and user."
-                        )
+                    .signOutConfirmation(isPresented: $confirmsSignOut, server: model.credentials?.url) {
+                        model.signOut()
                     }
             }
         }

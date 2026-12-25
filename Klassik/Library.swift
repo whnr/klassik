@@ -43,6 +43,9 @@ final class Library {
     /// A failed pull line ends at the next actual sync, including one that starts on its own.
     @ObservationIgnored var syncStarted: (@MainActor () -> Void)?
     @ObservationIgnored private(set) var isChecking = false
+    /// Goes up when the library of a listener leaves. A read or a sync that still runs for that listener then changes
+    /// nothing.
+    @ObservationIgnored private var generation = 0
     /// Tracks received so far in the running sync.
     private(set) var received = 0
     /// The step of the running sync, for the line that a pull shows.
@@ -106,6 +109,21 @@ final class Library {
             let index = WorkIndex(songs: classical)
             await self?.finishFilter { $0.publish(classical, index: index) }
         }
+    }
+
+    /// Returns when `classical` and `index` follow the filter.
+    func filterSettled() async {
+        while let build = filterBuild {
+            await build.value
+            if build == filterBuild { return }
+        }
+    }
+
+    /// Whether the filter lets an album through. It reads the filter itself, because the totals follow an edit later.
+    func hasClassicalAlbum() async -> Bool {
+        let filter = filter
+        let songs = songs
+        return await Task.detached(priority: .userInitiated) { !filter.classical(songs).isEmpty }.value
     }
 
     private func finishFilter(_ change: @MainActor @Sendable (Library) -> Void) {
@@ -198,6 +216,11 @@ final class Library {
     nonisolated static func deviceFilterKey(of listener: ServerCredentials?) -> String {
         listener.map { "\(filterKey).\($0.url.absoluteString)|\($0.username)" } ?? filterKey
     }
+    /// Whether the listener set the filter of a server and user with Continue. The key starts with `filterKey`, so
+    /// `removeFilters` removes it too.
+    nonisolated static func filterSetKey(of listener: ServerCredentials) -> String {
+        "\(filterKey)Set.\(listener.url.absoluteString)|\(listener.username)"
+    }
     /// Where the filter of the current listener is kept.
     @ObservationIgnored private var storedFilterKey = Library.filterKey
     static let pageSize = 500
@@ -238,11 +261,13 @@ final class Library {
     /// Loads the cache if it belongs to this server and user.
     func load(for credentials: ServerCredentials) async {
         openFilter(of: credentials)
+        guard songs.isEmpty else { return }
         let url = cacheURL
+        let generation = generation
         let cache = await Task.detached { try? LibraryCache.read(from: url) }.value
-        guard let cache, cache.server == credentials.url, cache.username == credentials.username, songs.isEmpty else {
-            return
-        }
+        guard generation == self.generation, let cache, cache.server == credentials.url,
+            cache.username == credentials.username, songs.isEmpty
+        else { return }
         owner = (cache.server, cache.username)
         // An older cache lacks fields that a sync fills, so it syncs even when the server did not change.
         marker = cache.isCurrent ? cache.marker : nil
@@ -256,8 +281,9 @@ final class Library {
         guard !isSyncing, !isChecking else { return }
         guard !songs.isEmpty, let known = marker else { return await sync(with: client) }
         isChecking = true
-        defer { isChecking = false }
-        guard let current = try? await client.changeMarker() else { return }
+        let generation = generation
+        defer { if generation == self.generation { isChecking = false } }
+        guard let current = try? await client.changeMarker(), generation == self.generation else { return }
         if SubsonicClient.isSameLibrary(known: known, current: current) {
             checkedAt = .now
         } else {
@@ -294,15 +320,19 @@ final class Library {
         received = 0
         syncFailure = nil
         syncStep = .reading
+        let generation = generation
         defer {
-            isSyncing = false
-            syncStep = nil
+            if generation == self.generation {
+                isSyncing = false
+                syncStep = nil
+            }
         }
         do {
             // Read before the pages, so that a change during the sync shows at the next start.
             let marker = try? await client.changeMarker()
             let songs = try await Self.fetchAll { offset in
                 let page = try await client.songs(offset: offset, count: Self.pageSize)
+                guard generation == self.generation else { throw CancellationError() }
                 self.received += page.count
                 return page
             }
@@ -313,6 +343,7 @@ final class Library {
             // The rebuild of the index holds the main actor, so the line must draw its step first.
             syncStep = .applyingFilter
             await Task.yield()
+            guard generation == self.generation else { return }
             show(songs, syncedAt: syncedAt)
             checkedAt = syncedAt
             let cache = LibraryCache(
@@ -322,6 +353,7 @@ final class Library {
             syncStep = .saving
             await enqueueCache(cache).value
         } catch {
+            guard generation == self.generation else { return }
             syncFailure = error.localizedDescription
             syncError = error.localizedDescription
         }
@@ -391,6 +423,10 @@ final class Library {
     }
 
     func clear() {
+        generation += 1
+        isSyncing = false
+        isChecking = false
+        syncStep = nil
         enqueueCache(nil)
         filterBuild?.cancel()
         genresBuild?.cancel()

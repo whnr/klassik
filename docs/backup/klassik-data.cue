@@ -1,4 +1,5 @@
-// The Klassik data file, version 2: the full backup of one listener, or the listening notes of one recording.
+// The Klassik data file, version 3: the full backup of one listener, or the listening notes of one recording or one
+// work.
 //
 // This schema is the definition of the format. Every file names it in its `schema` field. A file is YAML.
 // `Klassik/Backup.swift` reads and writes the files. It cannot run CUE, so its decoder repeats each rule below.
@@ -11,27 +12,30 @@
 // raises `version` and keeps a reader for the old version.
 //
 // Version 2 writes nested maps: a condition is a map with `anyOf`, and each dot of a setting key is one level.
-// Version 1 wrote a condition as a bare list of terms and a setting under its key with dots. Klassik reads both.
+// Version 1 wrote a condition as a bare list of terms and a setting under its key with dots.
+//
+// In version 3 a notes file holds one recording or more, all of one work. In versions 1 and 2 it holds exactly one.
+// Klassik reads all three.
 package klassik
 
 import "time"
 
 #File: {
 	format:  "de.whnr.klassik.data"
-	version: 1 | 2
+	version: 1 | 2 | 3
 	// The address of this schema.
 	schema: string
 	// When the file was written, RFC 3339.
 	exported: time.Time
 	// The Klassik version that wrote the file.
 	app: string
-	// "device": a full backup. "notes": the notes of one recording, to share or to fill in.
+	// "device": a full backup. "notes": the notes of one recording or one work, to share or to fill in.
 	scope: "device" | "notes"
 
 	// The server address and the user name. Never a password.
 	listener?: #Listener
-	// The recordings that carry notes. A notes file holds exactly one, with every movement, also without notes:
-	// a template that a person or a language model fills in.
+	// The recordings that carry notes. A notes file also lists recordings and movements without notes: a
+	// template that a person or a language model fills in.
 	recordings?: [...#Recording]
 	// Favourite works, by work key. Stars of albums, artists and tracks stay on the server.
 	favouriteWorks?: [...#Text]
@@ -54,7 +58,21 @@ import "time"
 		listener: #Listener
 	}
 	if scope == "notes" {
-		recordings: [#Recording]
+		if version < 3 {
+			recordings: [#Recording]
+		}
+		if version >= 3 {
+			recordings: [#Recording, ...#Recording]
+			// Every recording names the work of the first one. The MusicBrainz ID may differ, because it comes from
+			// the tags of each recording.
+			_oneWork: [for r in recordings {
+				named: (r.work != _|_) & (recordings[0].work != _|_)
+				if r.work != _|_ && recordings[0].work != _|_ {
+					composer: r.work.composer & recordings[0].work.composer
+					title:    r.work.title & recordings[0].work.title
+				}
+			}]
+		}
 		listener?:       _|_
 		favouriteWorks?: _|_
 		recentSearches?: _|_
@@ -80,7 +98,7 @@ import "time"
 
 // A recording, described so that another server, or a library scanned again, finds it.
 #Recording: {
-	// The recording ID on the server that wrote the file. An import from the recording page ignores it.
+	// The recording ID on the server that wrote the file. The import tries it first, then the IDs and names.
 	key: #Text
 	work?: {
 		composer: #Text

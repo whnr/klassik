@@ -624,7 +624,8 @@ public final class GaplessEngine: PlaybackEngine {
         }
         try engine.connectNode(last, to: engine.mainMixerNode, format: incoming)
         if manualRendering {
-            try engine.enableManualRenderingMode(.offline, format: incoming, maximumFrameCount: Self.offlineRenderFrames)
+            try engine.enableManualRenderingMode(
+                .offline, format: incoming, maximumFrameCount: Self.offlineRenderFrames)
         }
         if let rendered {
             try last.installAudioTap(

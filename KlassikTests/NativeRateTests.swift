@@ -195,7 +195,7 @@ struct NativeRateTests {
             let sound = output.firstIndex { $0 != 0 } ?? output.count
             if sound > 0 { lateStarts += 1 }
             let wrong = (sound..<expected.count).filter { output[$0] != expected[$0] }
-            if (sound == 0 || sound == Int(GaplessEngine.offlineRenderFrames)), wrong.isEmpty { continue }
+            if sound == 0 || sound == Int(GaplessEngine.offlineRenderFrames), wrong.isEmpty { continue }
             let place = "\(wrong.first ?? -1)...\(wrong.last ?? -1)"
             damaged.append("load \(load): sound at \(sound), \(wrong.count) wrong frames, \(place)")
         }

@@ -20,34 +20,36 @@ struct ClassicalFilterView: View {
         @Bindable var library = model.library
         let used = Set(library.filter.conditions.flatMap(\.terms))
         PageForm {
+            // One section holds the head, the terms and the foot. The list rounds the first and the last row of a
+            // section, and so it would cut the corners of a find field that ends one.
             Section {
-                FilterTotals(library: library)
-                    .listRowInsets(.vertical, 0)
-                if !library.filter.conditions.isEmpty {
-                    ConditionChips(conditions: $library.filter.conditions, joining: $joining)
-                        .listRowInsets(
-                            EdgeInsets(
-                                top: Layout.classicalFilterPartTop, leading: 0, bottom: Layout.conditionsBottom,
-                                trailing: 0))
+                Group {
+                    FilterTotals(library: library)
+                        .listRowInsets(.vertical, 0)
+                    if !library.filter.conditions.isEmpty {
+                        ConditionChips(conditions: $library.filter.conditions, joining: $joining)
+                            .listRowInsets(
+                                EdgeInsets(
+                                    top: Layout.classicalFilterPartTop + Layout.conditionsTop, leading: 0,
+                                    bottom: Layout.conditionsBottom, trailing: 0))
+                    }
+                    TermPickerHead(
+                        scopes: ClassicalFilter.Scope.allCases, title: \.title, prompt: scope.findPrompt,
+                        scope: $scope, narrowing: $narrowing, style: Self.scopeStyle
+                    )
+                    .listRowInsets(
+                        EdgeInsets(
+                            top: Layout.classicalFilterPartTop, leading: 0, bottom: Layout.narrowBottom, trailing: 0))
                 }
-                TermPickerHead(
-                    scopes: ClassicalFilter.Scope.allCases, title: \.title, prompt: scope.findPrompt, scope: $scope,
-                    narrowing: $narrowing, style: Self.scopeStyle
-                )
-                .listRowInsets(
-                    EdgeInsets(top: Layout.classicalFilterPartTop, leading: 0, bottom: 0, trailing: 0))
-            }
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .listSectionSpacing(Layout.narrowBottom)
+                .listRowSeparator(.hidden)
 
-            Section {
                 let terms = library.filterTerms(in: scope, narrowing: narrowing)
                 if terms.isEmpty {
                     Text("No term of this kind is left.")
                         .typeStyle(.subheadline)
                         .foregroundStyle(Palette.textSecondary)
                         .accessibilityIdentifier("filter-none")
+                        .termEdges(first: true, last: true)
                 }
                 ForEach(terms, id: \.self) { term in
                     TermRow(name: term.label, isUsed: used.contains(term)) {
@@ -55,13 +57,20 @@ struct ClassicalFilterView: View {
                         narrowing = ""
                         library.filter.conditions.toggle(term, joining: &joining)
                     }
-                    .listRowInsets(.vertical, 0)
+                    .termEdges(first: term == terms.first, last: term == terms.last)
                 }
-            } footer: {
+
                 Text(
                     "Terms in one condition join with or; conditions join with and. An album counts when more than half of its tracks match; then all of its tracks count. Klassik keeps the filter on this iPhone, for this server and user."
                 )
+                .typeStyle(.footnote)
+                .foregroundStyle(Palette.textSecondary)
+                .keepsEveryLine()
+                .listRowInsets(.top, Layout.footTop)
+                .listRowInsets(.bottom, 0)
+                .listRowSeparator(.hidden)
             }
+            .listRowBackground(Color.clear)
 
             Section {
                 Button("Restore Default Filter") {
@@ -72,7 +81,18 @@ struct ClassicalFilterView: View {
                 .accessibilityIdentifier("restore-default-filter")
             }
         }
+        // The system minimum of a grouped row is taller than a term of the specimen.
+        .environment(\.defaultMinListRowHeight, Measure.hitTarget)
         .pageTitle(L("Classical Filter"))
+    }
+}
+
+extension View {
+    /// The edges of a term on the page ground. The hairline starts at the name and ends at the edge of the list.
+    fileprivate func termEdges(first: Bool, last: Bool) -> some View {
+        listRowInsets(EdgeInsets(top: 0, leading: Layout.termInset, bottom: 0, trailing: Layout.termInset))
+            .alignmentGuide(.listRowSeparatorTrailing) { $0.width + Layout.termInset }
+            .itemSeparator(first: first, last: last)
     }
 }
 

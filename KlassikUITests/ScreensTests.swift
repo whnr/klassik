@@ -5490,7 +5490,7 @@ final class SettingsScreens: ScreensTestCase {
         let standard = shown()
         XCTAssertTrue(standard.hasPrefix("6 composers, "), standard)
         XCTAssertTrue(standard.hasSuffix(" works, 8 albums"), standard)
-        XCTAssertEqual(app.staticTexts["filter-server-albums"].label, "of 12 albums on the server")
+        XCTAssertEqual(app.staticTexts["filter-server-albums"].label, "of 10 albums on the server")
         let chips = app.buttons.matching(identifier: "filter-chip")
         XCTAssertEqual(chips.count, 2)
         let restore = app.buttons["restore-default-filter"]

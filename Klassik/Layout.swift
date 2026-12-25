@@ -322,6 +322,8 @@ enum Layout {
     static let narrowInset = Space.m.points
     /// css: filters.css .narrow svg | width
     static let narrowIcon: CGFloat = 15
+    /// css: filters.css .cond | padding-top
+    static let conditionsTop = Space.xs.points
     /// css: filters.css .cond | padding-bottom
     static let conditionsBottom = Space.s.points
 

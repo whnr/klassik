@@ -2,7 +2,7 @@
    A row is a section of the tab. Its cards hold the full name in up to three lines and one fact line. */
 
 .lib-row {
-  transition: background-color 0.2s;
+  transition: background-color var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
 }
 /* The row that the edit sheet sets up. */
 .lib-row.sel {
@@ -190,7 +190,7 @@ div.lib-face {
   height: var(--pull, 0px);
   overflow: hidden;
   place-items: center;
-  transition: height var(--motion-transition-glide-duration) var(--motion-transition-glide-easing);
+  transition: height var(--motion-transition-open-duration) var(--motion-transition-open-easing);
 }
 .lib-spin.dragging {
   transition: none;

@@ -12,6 +12,9 @@ struct PlacesView: View {
     @State private var pillInset = Measure.timeline + Space.xs.points
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// The mini player and the timeline come from below, as the next item in the player does.
+    private static let rise = AnyTransition.offset(y: Layout.riseIn).combined(with: .opacity)
+
     var body: some View {
         let playing = model.showsTimeline
         let rowHeight = tabBarFrame?.height ?? TabRow.height
@@ -53,8 +56,7 @@ struct PlacesView: View {
                             // Keyboard safe-area changes must not shorten the timeline above the native bar.
                             .frame(height: max(0, rowTop + rowHeight - insets.top))
                             .padding(.top, insets.top)
-                            .transition(
-                                reduceMotion ? .opacity : AnyTransition.offset(y: Layout.riseIn).combined(with: .opacity))
+                            .transition(reduceMotion ? .opacity : Self.rise)
                         }
                     }
                     .motion(.rise, value: playing)

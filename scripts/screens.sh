@@ -261,7 +261,7 @@ export_console() {
 unit=0
 if [ "$mode" = all ] || [ "$mode" = unit ]; then
   # The measurement suite takes minutes and its limits depend on the runner, so the measure phase owns it.
-  run_tests unit -only-testing:KlassikTests/FirstFramesProbeTests || unit=$?
+  run_tests unit -only-testing:KlassikTests/FirstFramesProbeTests -skip-testing:KlassikTests/EarlyPlaybackMeasurementTests || unit=$?
   record unit "$([ $unit -eq 0 ] && echo passed || echo failed)"
   phase test
 fi

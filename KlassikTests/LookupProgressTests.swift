@@ -7,12 +7,6 @@ import Testing
 /// The state that the lookup line gets: which job it names, why a job waits, and when the first pass is done.
 @MainActor
 struct LookupProgressTests {
-    /// The passes of the app, as the line reads them.
-    @MainActor @Observable private final class Passes {
-        var reading: LookupReading?
-        init(_ reading: LookupReading?) { self.reading = reading }
-    }
-
     private func job(_ kind: LookupJob.Kind, _ done: Int, _ total: Int, _ state: LookupJob.State = .running)
         -> LookupJob
     {
@@ -290,4 +284,11 @@ struct LookupProgressTests {
         covers.attach(nil)
         #expect(covers.count == nil)
     }
+}
+
+/// The passes of the app, as the line reads them.
+@MainActor @Observable
+private final class Passes {
+    var reading: LookupReading?
+    init(_ reading: LookupReading?) { self.reading = reading }
 }

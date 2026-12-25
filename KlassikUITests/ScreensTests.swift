@@ -896,11 +896,18 @@ final class PlacesScreens: ScreensTestCase {
 
         let checked = ["performers", "albums", "genres", "roles"]
         let links = checked + ["composers", "favourites"]
+        var handleX = CGFloat.nan
         for id in links {
             let part = show("edit-link-\(id)", of: links.map { "edit-link-\($0)" })
             guard !part.isNull else { return }
             XCTAssertGreaterThan(link(id).frame.minX, sheet.frame.minX, "\(id) starts outside the sheet")
-            XCTAssertLessThan(link(id).frame.maxX, sheet.frame.maxX - 40, "\(id) runs under the handle")
+            // The frame of the button is the whole cell with its handle, so only the pixels tell where the name ends.
+            // The insets leave out the round corners of the card and the separators.
+            let row = CGRect(x: sheet.frame.minX + 22, y: part.minY, width: sheet.frame.width - 44, height: part.height)
+            let ink = try XCTUnwrap(ScreenPixels(app)).inkGroups(in: row.insetBy(dx: 0, dy: 12), gap: 8)
+            XCTAssertEqual(
+                ink.count, checked.contains(id) ? 3 : 2, "\(id) touches its check mark or its handle: \(ink)")
+            if let handle = ink.last { handleX = (handle.lowerBound + handle.upperBound) / 2 }
             let before = link(id).isSelected
             XCTAssertEqual(before, checked.contains(id), "\(id) starts with the wrong check mark")
             for wanted in [!before, before] {
@@ -919,7 +926,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(waitUntilStill(link("performers"), timeout: 5), "The settings show no links")
 
         // The handle is at the end of the line, outside the button. A lost first drag repeats, as in the row list.
-        func handle(_ id: String) -> XCUICoordinate { point(sheet.frame.maxX - 40, link(id).frame.midY) }
+        func handle(_ id: String) -> XCUICoordinate { point(handleX, link(id).frame.midY) }
         var isMoved = false
         for _ in 0..<3 where !isMoved {
             handle("performers").press(
@@ -6283,6 +6290,23 @@ class ScreensTestCase: XCTestCase {
             let index = (y * width + x) * 4
             let ground = (y * width + groundX) * 4
             return (0..<3).reduce(0) { $0 + abs(Int(bytes[index + $1]) - Int(bytes[ground + $1])) } > 30
+        }
+
+        /// The horizontal spans of the ink in a rect, in points. A gap wider than `gap` starts a new span. The left
+        /// edge of the rect is the ground.
+        func inkGroups(in rect: CGRect, gap: CGFloat) -> [ClosedRange<CGFloat>] {
+            let xs = pixels(rect.minX...rect.maxX).clamped(to: 0..<width)
+            let ys = pixels(rect.minY...rect.maxY).clamped(to: 0..<height)
+            var groups: [ClosedRange<CGFloat>] = []
+            for x in xs where ys.contains(where: { differs(x, $0, from: xs.lowerBound) }) {
+                let at = CGFloat(x) / scale
+                if let last = groups.last, at - last.upperBound <= gap {
+                    groups[groups.count - 1] = last.lowerBound...at
+                } else {
+                    groups.append(at...at)
+                }
+            }
+            return groups
         }
 
         /// The default Claret capsule has white ink. Its inset path excludes the pale page around curved ends.

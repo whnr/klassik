@@ -1,7 +1,7 @@
 {
-  "sha": "9087c3159f9474dac0abef50c7926aec684957e4",
+  "sha": "801c6b9df8b0bf6dcb53b3315babd34706fa0618",
   "branch": "claude-sz-3nza",
   "path": "claude-sz-3nza",
-  "subject": "Correct German terms and two footer texts",
-  "ts": 1798183332
+  "subject": "Merge origin/main into claude-sz-3nza",
+  "ts": 1798191505
 }

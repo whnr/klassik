@@ -1,7 +1,7 @@
 {
-  "sha": "917bdfade4a42e53433cd9b54d0d3bfb61b3d024",
+  "sha": "d38d809778805ef82976ea1614c8abfee76aeeee",
   "branch": "main",
   "path": "main",
-  "subject": "[sz-rs30.1.49] Rewrite the tagging page for listeners (#446)",
-  "ts": 1798205362
+  "subject": "[sz-30nl] Draw Favourites as one list (#516)",
+  "ts": 1798207512
 }

@@ -181,7 +181,9 @@ final class Library {
         index.album(key) ?? otherAlbums.first { $0.keys.contains(key) }
     }
 
-    var albumCount: Int { Set(songs.map(\.albumKey)).count }
+    /// The albums on the server. Kept, because the Classical Filter page reads it at each edit and a count reads every
+    /// track.
+    private(set) var albumCount = 0
     var classicalAlbumCount: Int { Set(classical.map(\.albumKey)).count }
     /// The tracks that the classical filter keeps out.
     var otherTrackCount: Int { max(0, songs.count - classical.count) }
@@ -393,6 +395,7 @@ final class Library {
         filterBuild?.cancel()
         genresBuild?.cancel()
         songs = []
+        albumCount = 0
         genres = []
         totals = ClassicalFilter.Totals()
         storedFilterKey = Self.filterKey
@@ -424,6 +427,7 @@ final class Library {
             }
         }
         self.songs = songs
+        albumCount = Set(songs.lazy.map(\.albumKey)).count
         starredSongs = Self.starred(songs)
         self.syncedAt = syncedAt
         // This list replaces what a running change of the filter reads.

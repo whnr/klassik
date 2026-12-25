@@ -33,9 +33,9 @@ struct ClassicalFilterView: View {
         @Bindable var library = model.library
         let used = Set(library.filter.conditions.flatMap(\.terms))
         PageForm {
-            // One section holds the head, the terms and the foot. The list rounds the first and the last row of a
-            // section, and so it would cut the corners of a find field that ends one.
-            Section {
+            // The rows stand in the section of the page heading. A section of their own would add the system gap under
+            // the heading, and the list would cut the corners of a find field that ends a section.
+            Group {
                 Group {
                     if onContinue != nil {
                         Text("Choose the music that Klassik shows. You can change it later in Settings.")

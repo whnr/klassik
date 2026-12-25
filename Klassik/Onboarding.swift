@@ -65,9 +65,9 @@ private struct WelcomeView: View {
 
             Section {
                 // An example of each tag, as a file holds it.
-                LabeledContent("Composer", value: "Ludwig van Beethoven").ink()
-                LabeledContent("Work", value: "Symphony No. 5").ink()
-                LabeledContent("Genre", value: "Classical").ink()
+                LabeledContent("Composer") { example("Ludwig van Beethoven") }.ink()
+                LabeledContent("Work") { example("Symphony No. 5") }.ink()
+                LabeledContent("Genre") { example("Classical") }.ink()
             } header: {
                 Text("Your files need three tags")
             } footer: {
@@ -82,6 +82,11 @@ private struct WelcomeView: View {
         .environment(\.pageHeading, "Klassik")
         .navigationTitle("Welcome")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// `ink()` alone draws the value as dark as its label.
+    private func example(_ value: String) -> some View {
+        Text(verbatim: value).foregroundStyle(Palette.textSecondary)
     }
 }
 
@@ -146,6 +151,9 @@ struct FilterContinue: View {
             if let reason {
                 Text(verbatim: reason)
                     .accessibilityIdentifier("filter-continue-off")
+            } else {
+                // The specimen keeps the gap above the line without a reason too.
+                Color.clear.frame(height: 0)
             }
         }
         .disabled(isOff)

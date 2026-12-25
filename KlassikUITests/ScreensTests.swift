@@ -7078,7 +7078,7 @@ final class OnboardingScreens: ScreensTestCase {
         app.textFields["filter-narrow"].tap()
         app.textFields["filter-narrow"].typeText("classical\n")
         let contains = app.buttons.matching(identifier: "filter-term")
-            .matching(NSPredicate(format: "label == %@", "contains classical")).firstMatch
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "contains classical,")).firstMatch
         XCTAssertTrue(contains.waitUntilExists(timeout: 5), "Typed text offers no contains term")
         reveal(contains, in: app).tap()
         for _ in 0..<6 where !proceed.isHittable { app.swipeDown() }

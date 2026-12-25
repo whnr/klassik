@@ -570,7 +570,8 @@ extension Backup {
     }
 
     /// A full backup of the listener's device file, settings and decisions. Notes that wait unplaced go out
-    /// with their own description, so that the next device can place them.
+    /// with their own description, so that the next device can place them. Their rivals go out without notes, so
+    /// that the next device does not take one for the other.
     static func device(
         _ data: DeviceStore.Data, settings: [String: JSONValue], decisions: Decisions? = nil,
         listener: ServerCredentials?, describe: (String) -> Recording, exported: Date, app: String
@@ -579,9 +580,10 @@ extension Backup {
             guard let notes = data.notes[key], !notes.isEmpty else { return nil }
             return describe(key).filled(with: notes)
         }
+        let described = placed + data.unplaced
         return Backup(
             exported: exported, app: app, scope: .device, listener: listener.map { Listener($0) },
-            recordings: placed + data.unplaced, favouriteWorks: data.favouriteWorks.sorted(),
+            recordings: described + rivals(beside: described, in: data), favouriteWorks: data.favouriteWorks.sorted(),
             recentSearches: data.recentSearches, library: data.library, settings: settings,
             decisions: decisions)
     }

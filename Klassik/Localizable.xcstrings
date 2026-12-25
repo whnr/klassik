@@ -421,12 +421,12 @@
         }
       }
     },
-    "Automatic writes I, II, III for up to 10 movements and 1, 2, 3 for more. Movement names with their own numbers stay as tagged.": {
+    "Automatic writes I, II, III for up to 10 movements and 1, 2, 3 for more. Works whose movement names have their own numbers stay as tagged.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„Automatisch“ schreibt I, II, III bei bis zu 10 Sätzen und 1, 2, 3 bei mehr. Satznamen mit eigenen Nummern bleiben wie getaggt."
+            "value": "„Automatisch“ schreibt I, II, III bei bis zu 10 Sätzen und 1, 2, 3 bei mehr. Werke, deren Satznamen eigene Nummern haben, bleiben wie getaggt."
           }
         }
       }
@@ -1436,7 +1436,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gespielte Titel bleiben hier. An der Grenze gehen die am längsten nicht gespielten zuerst."
+            "value": "Gespielte Titel bleiben hier. Ist die Grenze erreicht, gehen die am längsten nicht gespielten zuerst."
           }
         }
       }
@@ -1556,7 +1556,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Favorisierte Aufnahmen stehen oben, dann die neuesten."
+            "value": "Lieblingsaufnahmen stehen oben, dann die neuesten."
           }
         }
       }
@@ -2046,7 +2046,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suche %lld von %lld Personen"
+            "value": "Frage Personen ab: %lld von %lld"
           }
         }
       }
@@ -2056,7 +2056,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suche %lld von %lld Werken in Wikidata."
+            "value": "Frage Werke in Wikidata ab: %lld von %lld."
           }
         }
       }
@@ -2066,7 +2066,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suche %lld von %lld Werken, jetzt %@."
+            "value": "Frage Werke ab: %lld von %lld, jetzt %@."
           }
         }
       }
@@ -2076,7 +2076,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suche …"
+            "value": "Frage ab …"
           }
         }
       }
@@ -5281,12 +5281,12 @@
         }
       }
     },
-    "Nothing to set up yet.": {
+    "Check a link to show it. Drag the handle to reorder.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noch nichts einzustellen."
+            "value": "Hake einen Link an, um ihn zu zeigen. Ziehe am Griff, um die Reihenfolge zu ändern."
           }
         }
       }
@@ -5536,7 +5536,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Komponisten in deiner Mediathek erscheinen hier."
+            "value": "Komponisten in deiner Bibliothek erscheinen hier."
           }
         }
       }
@@ -6056,7 +6056,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sicherung vom %@ fügt ihre Hörnotizen, Favoriten und letzten Suchen hinzu. Sie ersetzt die Einstellungen und, falls sie welche enthält, die Zeilen der Mediathek. Ihre Fassung einer Notiz und ihr Treffer zu einer Person oder einem Werk ersetzen deine."
+            "value": "Die Sicherung vom %@ fügt ihre Hörnotizen, favorisierten Werke und letzten Suchen hinzu. Sie ersetzt die Einstellungen und, falls sie welche enthält, die Reihen der Bibliothek. Die gesicherte Fassung einer Notiz und der gesicherte Treffer zu einer Person oder einem Werk ersetzen deine."
           }
         }
       }
@@ -6396,7 +6396,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Interpreten in deiner Mediathek erscheinen hier."
+            "value": "Interpreten in deiner Bibliothek erscheinen hier."
           }
         }
       }
@@ -6516,7 +6516,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wikidata-Ergebnisse für „%@“. Deine Auswahl bleibt für diesen Tag bestehen. Die Hintergrundabfrage ändert sie nie."
+            "value": "Wikidata-Ergebnisse für „%@“. Deine Auswahl bleibt für dieses Tag bestehen. Die Hintergrundabfrage ändert sie nie."
           }
         }
       }
@@ -6696,7 +6696,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Genres in deiner Mediathek erscheinen hier."
+            "value": "Genres in deiner Bibliothek erscheinen hier."
           }
         }
       }
@@ -6840,7 +6840,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Suche nach weiteren Personen braucht Internet."
+            "value": "Die Abfrage weiterer Personen braucht Internet."
           }
         }
       }

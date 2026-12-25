@@ -143,6 +143,84 @@ struct LibraryEditingTests {
         #expect(LibraryRowSetup(kind: .albums).fields == [.source, .filter, .sort, .form, .count, .page])
     }
 
+    // MARK: Links
+
+    @Test func aNewLinkListOffersEveryLinkWithTheCheckedOnesFirst() {
+        let row = LibraryRowSetup(kind: .links)
+        #expect(row.offeredLinks == [.performers, .albums, .genres, .roles, .composers, .favourites])
+        #expect(row.offeredLinks.filter(row.isChecked) == [.performers, .albums, .genres, .roles])
+        #expect(row.linkOrder == nil)
+    }
+
+    @Test func anUncheckedLinkKeepsItsPlace() {
+        var row = LibraryRowSetup(kind: .links)
+        let before = row.offeredLinks
+        row.toggle(.albums)
+        #expect(row.links == ["performers", "genres", "roles"])
+        #expect(row.offeredLinks == before)
+        row.toggle(.albums)
+        #expect(row.links == ["performers", "albums", "genres", "roles"])
+    }
+
+    @Test func aMoveReordersTheTilesAndACheckedLinkTakesItsPlace() {
+        var row = LibraryRowSetup(kind: .links)
+        // Roles to the top, then Favourites below it while it is unchecked.
+        row.moveLinks(fromOffsets: [3], toOffset: 0)
+        row.moveLinks(fromOffsets: [5], toOffset: 1)
+        #expect(row.offeredLinks == [.roles, .favourites, .performers, .albums, .genres, .composers])
+        #expect(row.links == ["roles", "performers", "albums", "genres"])
+        row.toggle(.favourites)
+        #expect(row.links == ["roles", "favourites", "performers", "albums", "genres"])
+    }
+
+    @Test func everyLinkCanBeUnchecked() {
+        var row = LibraryRowSetup(kind: .links)
+        for link in LibraryLink.allCases where row.isChecked(link) { row.toggle(link) }
+        #expect(row.links.isEmpty)
+        #expect(row.subtitle == "No links")
+        #expect(LibraryPageTests.page(rows: [row]).sections.isEmpty)
+        #expect(row.offeredLinks.count == LibraryLink.allCases.count)
+    }
+
+    /// The setup of an older build names links that this build does not draw. An edit leaves them in their places.
+    @Test func anEditKeepsTheStoredLinksThatAreNotOffered() {
+        var row = LibraryRowSetup(kind: .links)
+        row.links = ["performers", "works", "albums", "genres", "roles", "playlists"]
+        #expect(row.offeredLinks == [.performers, .albums, .genres, .roles, .composers, .favourites])
+        row.toggle(.genres)
+        #expect(row.links == ["performers", "works", "albums", "roles", "playlists"])
+        row.moveLinks(fromOffsets: [0], toOffset: 2)
+        #expect(row.links == ["albums", "works", "performers", "roles", "playlists"])
+    }
+
+    /// Another program can write the links alone. The tab draws `links`, so the settings follow them.
+    @Test func anOrderThatContradictsTheLinksDoesNotCount() {
+        var row = LibraryRowSetup(kind: .links)
+        row.linkOrder = ["albums", "performers", "albums"]
+        row.links = ["roles", "albums"]
+        #expect(row.offeredLinks == [.roles, .albums, .composers, .performers, .genres, .favourites])
+    }
+
+    @Test func theTabDrawsEveryOfferedLink() throws {
+        var row = LibraryRowSetup(kind: .links)
+        row.links = LibraryLink.allCases.map(\.rawValue)
+        let tiles = try #require(LibraryPageTests.page(rows: [row]).sections.first?.links)
+        #expect(tiles.map(\.title) == LibraryLink.allCases.map(\.title))
+        #expect(tiles.allSatisfy { $0.page != nil })
+    }
+
+    @Test func theEditorChangesTheLinksOfTheStoredRow() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let rows = try rows()
+        let editor = LibraryEditor(rows: rows)
+        let index = try #require(rows.rows.firstIndex { $0.kind == .links })
+        let id = rows.rows[index].id
+        editor.toggle(.composers, ofRow: id)
+        #expect(rows.rows[index].links == ["performers", "albums", "genres", "roles", "composers"])
+        editor.moveLinks(fromOffsets: [4], toOffset: 0, ofRow: id)
+        #expect(rows.rows[index].links == ["composers", "performers", "albums", "genres", "roles"])
+    }
+
     // MARK: Subtitle
 
     @Test func subtitleSaysWhatTheRowShowsWithCommas() {

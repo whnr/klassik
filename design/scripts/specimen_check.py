@@ -50,6 +50,9 @@ It checks the motion of Chronology between composers, frame by frame on a clock 
 replaced, axis, lines and dots agree in each frame, the works fade in place, text keeps its size, and a new target keeps
 the speed. While a finger drags, only the picked line, its dots and the label change. Reduce Motion shows the new place
 at once.
+It checks the way of a Chronology drag on a narrow and a wide phone: equal ways to the left and to the right pick
+equally many composers from any start, the last composer on each side comes well before the edge of the screen, and the
+label stands over the picked line.
 It checks the timeline: a vertical brush of less than 24 pt plays the movement as a tap does, and a longer drag scrubs.
 It measures -apple-system text in Liberation Sans (fonts.conf) on Linux, and fails when that font is missing.
 It cannot judge looks or Safari.
@@ -1850,28 +1853,35 @@ def check_media(context, base, failures):
 
 
 def chronology_scrub(page, name, failures, start=None):
-    """Drags sideways across the chart until the pick label names `name`, and holds the finger down.
+    """Drags sideways until the pick label names `name`, and holds the finger down.
 
-    The chart width maps onto the lines on the screen: all in the overview, else at most seven on each side."""
-    names = page.evaluate("""() => {
-        const chart = document.querySelector('.chart').getBoundingClientRect();
-        const lines = [...document.querySelectorAll('.chart .line[data-key^="line:"]')];
-        const name = document.querySelector('.chrono-head h1').textContent;
-        const focus = lines.findIndex(n => n.dataset.key === 'line:' + name);
-        return lines.filter((n, i) => {
-            const r = n.getBoundingClientRect();
-            return (focus < 0 || Math.abs(i - focus) <= 7) && r.bottom > chart.top && r.top < chart.bottom;
-        }).map(n => n.dataset.key.slice(5));
-    }""")
+    The drag begins at the composer in the middle, or in the overview at the line nearest to the finger."""
     box = page.locator(".chart").bounding_box()
-    x = box["x"] + box["width"] * (names.index(name) + 0.5) / len(names)
-    y = start[1] if start else box["y"] + box["height"] / 2
-    origin = box["x"] + box["width"] * (0.75 if x < box["x"] + box["width"] / 2 else 0.25)
-    page.mouse.move(*(start or (origin, y)))
+    x, y = start or (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    side = page.evaluate(
+        """([name, x]) => {
+            const lines = [...document.querySelectorAll('.chart .line[data-key^="line:"]')];
+            const at = name => lines.findIndex(n => n.dataset.key === 'line:' + name);
+            const off = n => Math.abs(n.getBoundingClientRect().x + n.offsetWidth / 2 - x);
+            const focus = at(document.querySelector('.chrono-head h1').textContent);
+            const near = lines.indexOf(lines.toSorted((a, b) => off(a) - off(b))[0]);
+            return Math.sign(at(name) - (focus < 0 ? near : focus));
+        }""",
+        [name, x],
+    )
+    label = page.locator(".pick-label.on")
+    page.mouse.move(x, y)
     page.mouse.down()
-    page.mouse.move(x, y, steps=8)
+    if not side:
+        # Out and back again: the drag is on, and the way is zero.
+        page.mouse.move(x + 30, y, steps=4)
+        page.mouse.move(x, y, steps=4)
+    for way in range(3, 400, 3) if side else ():
+        page.mouse.move(x + side * way, y)
+        if label.count() and label.text_content() == name:
+            break
     page.wait_for_timeout(200)
-    if page.locator(".pick-label.on").text_content() != name:
+    if label.text_content() != name:
         failures.append(f"chronology: scrub did not pick {name}")
 
 
@@ -2488,6 +2498,96 @@ def check_chronology_motion(context, base, failures):
     page.close()
 
 
+# Moves a finger that is down point by point to a place, and notes what the label names after each move that shows it.
+# The label stands over the bold line, on the screen.
+WAY = """([from, to, y]) => {
+    const chart = document.querySelector('.chart'), looks = [], side = Math.sign(to - from);
+    for (let x = from + side; x !== to + side; x += side) {
+        chart.dispatchEvent(new PointerEvent('pointermove', { pointerId: window.finger, clientX: x, clientY: y }));
+        const label = document.querySelector('.pick-label.on');
+        if (!label) continue;
+        const r = label.getBoundingClientRect(), line = chart.querySelector('.line.picked').getBoundingClientRect();
+        const middle = line.x + line.width / 2, edge = Math.min(r.left, innerWidth - r.right);
+        const over = Math.abs(r.x + r.width / 2 - middle) < 1 || (edge < 12 && r.left < middle && middle < r.right);
+        looks.push([x, label.textContent, edge >= 0 && over]);
+    }
+    return looks;
+}"""
+# The composers whose lines show in the chart, from left to right, with the place of each line.
+SHOWN = """() => {
+    const chart = document.querySelector('.chart').getBoundingClientRect();
+    const clip = getComputedStyle(document.querySelector('.chart .lanes')).clipPath.match(/[\\d.]+/g);
+    const right = +(clip[1] ?? 0), left = +(clip[3] ?? right);
+    return [...document.querySelectorAll('.chart .line[data-key^="line:"]')].map(n => {
+        const r = n.getBoundingClientRect();
+        return [n.dataset.key.slice(5), r.x + r.width / 2, r.bottom > chart.top && r.top < chart.bottom];
+    }).filter(([, x, shows]) => shows && x > chart.left + left && x < chart.right - right);
+}"""
+
+
+def check_chronology_way(browser, base, failures):
+    """The way of the finger picks the composer: the same to both sides, and the last one comes before the edge."""
+    # A name, the query, and the starts of the drag as parts of the screen width.
+    cases = [
+        (name, f"composer={quote(name)}", (0.5, 0.35, 0.65))
+        for name in ("Frédéric Chopin", "Giovanni Gabrieli", "Hans Zender", "Heinrich Schütz", "Igor Stravinsky")
+    ]
+    cases += [("All", "level=overview", (0.5, 0.65)), ("All, left", "level=overview&side=left", (0.5, 0.65))]
+    for width, height in ((375, 812), (440, 956)):
+        context = browser.new_context(**{**PHONE, "viewport": {"width": width, "height": height}})
+        fixture_images(context)
+        page = context.new_page()
+        for name, query, starts in cases:
+            page.goto(f"{base}chronology.html?playing=recording&{query}", wait_until="load")
+            page.wait_for_selector(".chart .line.focus, .chart .line.playing")
+            rest(page)
+            shown = page.evaluate(SHOWN)
+            names = [line[0] for line in shown]
+            box = page.locator(".chart").bounding_box()
+            y = box["y"] + box["height"] / 2
+            page.evaluate(
+                "() => addEventListener('pointerdown', e => { window.finger = e.pointerId; }, { capture: true })"
+            )
+            for part in starts:
+                x = round(width * part)
+                where = f"chronology way, {name}, {width} pt, from {x}"
+                near = min(range(len(shown)), key=lambda i: abs(shown[i][1] - x))
+                begin = near if name.startswith("All") else names.index(name)
+                # The points of the way at which each next composer is picked, on each side.
+                turns = {}
+                for side, last in ((-1, begin), (1, len(names) - 1 - begin)):
+                    page.mouse.move(x, y)
+                    page.mouse.down()
+                    end = 1 if side < 0 else width - 1
+                    looks = page.evaluate(WAY, [x, end, y])
+                    chronology_cancel(page)
+                    if not all(good for _, _, good in looks):
+                        failures.append(f"{where}: the label must stand over the picked line, on the screen")
+                    turns[side] = first = {}
+                    for at, label, _ in looks:
+                        count = (names.index(label) - begin) * side
+                        first.setdefault(count, abs(at - x))
+                    # Where the lines are close, the first is picked in the moment in which the drag begins.
+                    if first.keys() - {0} != set(range(1, last + 1)):
+                        failures.append(f"{where}: side {side} picks {sorted(first)}, not each of {last} composers")
+                        continue
+                    if not last:
+                        continue
+                    edge = (x if side < 0 else width - x) - first[last]
+                    # From the middle a thumb fits between the last one and the edge. From nearer to an edge it is less.
+                    if edge < (44 if part == 0.5 else 24):
+                        failures.append(
+                            f"{where}: the last composer on side {side} is only {edge:.0f} pt from the edge"
+                        )
+                    steps = [first[i + 1] - first[i] for i in range(2, last)]
+                    if steps and (max(steps) - min(steps) > 1 or min(steps) < 7):
+                        failures.append(f"{where}: a composer takes {steps} pt on side {side}")
+                both = turns[-1].keys() & turns[1].keys() - {0}
+                if any(turns[-1][count] != turns[1][count] for count in both):
+                    failures.append(f"{where}: equal ways pick different numbers of composers: {turns}")
+        context.close()
+
+
 # Records the distance of a view below its place in each frame.
 FOLLOW = """(selector) => {
     window.way = [];
@@ -2848,6 +2948,8 @@ def main(argv):
             fixture_images(stopped)
             check_chronology_motion(stopped, base, failures)
             stopped.close()
+            print("chronology way", flush=True)
+            check_chronology_way(browser, base, failures)
         if names & {"index.html", "work.html", "list.html"}:
             print("specimen menu", flush=True)
             check_menu(context, base, failures)

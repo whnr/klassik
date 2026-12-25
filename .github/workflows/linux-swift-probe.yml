@@ -8,9 +8,11 @@ jobs:
   linux-swift:
     if: github.head_ref == 'codex-sz-ouoy-probe'
     runs-on: ubuntu-24.04
-    container: swift:6.2
+    container: swift:6.4.2
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Cold and warm Swift package tests
         run: bash probe/run.sh
+      - name: Typecheck the entire import inventory
+        run: bash probe/diagnose.sh

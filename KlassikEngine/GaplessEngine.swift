@@ -2,8 +2,9 @@ import AVFoundation
 import Synchronization
 
 /// Plays the queued recordings back to back, without gaps, on one node timeline.
-/// A complete file plays as a segment. A track that is still arriving plays from decoded buffers, as soon as the
-/// start threshold allows (ADR 0060). Both cut MP3 and M4A encoder delay and padding in decoded sample coordinates.
+/// A complete file plays as a segment, or from decoded buffers when it has to sound soon. A track that is still
+/// arriving plays from decoded buffers, as soon as the start threshold allows (ADR 0060). Both cut MP3 and M4A
+/// encoder delay and padding in decoded sample coordinates.
 /// The graph runs at the sample rate and channel count of its first track and never resamples. A track of another
 /// format ends the load: the session reloads from it once the track before it has played out.
 @MainActor
@@ -16,6 +17,9 @@ public final class GaplessEngine: PlaybackEngine {
     nonisolated static let aheadSeconds = 2.0
     /// The most decoded audio on the node: the decoder stops two chunks below `aheadSeconds` and adds one chunk.
     nonisolated static let decodedPeak = aheadSeconds - chunkSeconds
+    /// The audio that must wait before a file segment, so that the node reads the file in time. A read takes
+    /// milliseconds. A stream that ends on time leaves more than a second here, so its successor plays as a segment.
+    nonisolated static let fileReadSeconds = 0.5
     static let watchInterval = Duration.milliseconds(100)
 
     public var onEvent: (@MainActor (PlaybackEngineEvent) -> Void)?
@@ -945,6 +949,14 @@ public final class GaplessEngine: PlaybackEngine {
             ? proposed : original
         let range =
             offset > 0 ? Self.seekRange(playable, to: offset, sampleRate: file.processingFormat.sampleRate) : playable
+        // The first track of a load waits on a node that does not play yet, so no render can overtake its read.
+        if position != firstIndex, !leavesTimeToRead {
+            let song = songs[position]
+            let decoder = try await work { try Box(FilePCMDecoder(url, playable: playable)) }.value
+            try check(generation)
+            return try await scheduleDecoded(
+                decoder, transfer: nil, song: song, position: position, offset: offset, generation: generation)
+        }
         // A slow download leaves the player idle; the movement then starts at the current position.
         timeline.declare(position, frames: Int64(playable.count))
         let skipped = range.lowerBound - playable.lowerBound
@@ -957,6 +969,14 @@ public final class GaplessEngine: PlaybackEngine {
             completionCallbackType: completionType, completionHandler: ended(position, generation: generation))
         try sound()
         return true
+    }
+
+    /// Whether the node can read a segment before it has to play it. The node reads on its own thread, and a render
+    /// before that read puts silence in place of the first frames. The free-running offline render has no clock, so
+    /// no lead gives it time.
+    private var leavesTimeToRead: Bool {
+        guard !manualRendering || renderOnDemand else { return false }
+        return Double(scheduledEnd - (playedSamples() ?? 0)) / sampleRate >= Self.fileReadSeconds
     }
 
     /// Decodes a track while it arrives, and keeps at most `aheadSeconds` of it on the node.
@@ -989,7 +1009,7 @@ public final class GaplessEngine: PlaybackEngine {
     }
 
     private func scheduleDecoded(
-        _ decoder: StreamDecoder, transfer: TrackTransfer?, song: PlaybackTrack, position: Int, offset: Double,
+        _ decoder: any PCMSource, transfer: TrackTransfer?, song: PlaybackTrack, position: Int, offset: Double,
         generation: Int, range: Range<Int64>? = nil
     ) async throws -> Bool {
         switch try await connect(decoder.format, generation: generation) {
@@ -999,7 +1019,7 @@ public final class GaplessEngine: PlaybackEngine {
             return false
         case .ready: break
         }
-        let sourceRate = decoder.sampleRate
+        let sourceRate = decoder.format.sampleRate
         let playable = range ?? decoder.playable ?? 0..<Int64(Double(song.duration ?? 0) * sourceRate)
         let selected = offset > 0 ? Self.seekRange(playable, to: offset, sampleRate: sourceRate) : playable
         let skipped = selected.lowerBound - playable.lowerBound
@@ -1426,7 +1446,7 @@ public final class GaplessEngine: PlaybackEngine {
         var bitrate: Double?
         var consumed: Int64
 
-        init(_ decoder: StreamDecoder, reader: PCMReader) throws {
+        init(_ decoder: any PCMSource, reader: PCMReader) throws {
             output = try reader.next(
                 frames: AVAudioFrameCount(GaplessEngine.chunkSeconds * reader.format.sampleRate))
             bitrate = decoder.observedBitrate

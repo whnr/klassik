@@ -44,9 +44,10 @@ struct ComposerWorks: Sendable {
     /// `facts` gives what the device already knows from MusicBrainz. A set reads its order from it.
     init(_ composer: WorkIndex.Composer, facts: (WorkIndex.Work) -> WorkFacts?) {
         works = composer.works
+        // The places come from the whole set, so a genre chip does not move the works that it keeps.
         places = Dictionary(
-            uniqueKeysWithValues: works.filter { $0.isTagged && $0.grouping != nil }
-                .map { ($0.id, SetPlace($0, facts: facts($0))) })
+            uniqueKeysWithValues: composer.sets.flatMap { SetPlace.places(of: $0.works, facts: facts) }
+                .map { ($0.id, $0) })
     }
 
     /// The genres of a work: every genre tag of every track of every recording.

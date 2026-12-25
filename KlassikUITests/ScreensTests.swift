@@ -1527,6 +1527,10 @@ final class PlacesScreens: ScreensTestCase {
         launchWithTips(app, only: ["favourite", "recordings", "lines", "rows", "filters"])
 
         expectTip(app, "rows", title: "Make the Library Your Own")
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.exists)
+        let tipContent = bubble(app, "rows").frame.union(app.buttons["tip-close"].frame)
+        XCTAssertFalse(tipContent.intersects(edit.frame), "The tip covers Edit")
         snap(app, "50a-tip-library")
         closeTip(app, "rows")
 

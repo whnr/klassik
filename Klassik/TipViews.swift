@@ -150,7 +150,7 @@ private struct TipPopover: ViewModifier {
         content.popover(
             item: Binding(get: { shown }, set: { if $0 == nil { tips?.close(anchor) } }),
             attachmentAnchor: .rect(source),
-            arrowEdge: open?.edge
+            arrowEdge: open?.arrowEdge
         ) { tip in
             TipBubble(tip: tip) { tips?.close(anchor) }
                 // An iPhone turns a popover into a sheet without it.
@@ -173,8 +173,8 @@ private struct TipBubble: View {
     var body: some View {
         // The system gives the bubble the room beside its control. A text that needs more scrolls.
         ViewThatFits(in: .vertical) {
-            content
-            ScrollView { content }
+            content(words: words)
+            content(words: ScrollView { words })
         }
         .background {
             // iOS draws the popover in clear glass and can ignore a presentation background. The tint therefore belongs
@@ -188,7 +188,7 @@ private struct TipBubble: View {
         .accessibilityAction(.escape, close)
     }
 
-    private var content: some View {
+    private func content(words: some View) -> some View {
         Group {
             if textSize.isAccessibilitySize {
                 // The text takes the whole width, so that no word breaks.

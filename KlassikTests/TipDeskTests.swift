@@ -169,6 +169,15 @@ struct TipDeskTests {
         #expect(edge(.addNote, y: 600) == nil)
     }
 
+    @Test func theArrowFacesTheControl() {
+        let tip = Self.tip("timeline", at: .timeline, order: 1)
+        let anchor = UUID()
+        #expect(TipDesk.Open(tip: tip, anchor: anchor, edge: .leading).arrowEdge == .trailing)
+        #expect(TipDesk.Open(tip: tip, anchor: anchor, edge: .trailing).arrowEdge == .leading)
+        #expect(TipDesk.Open(tip: tip, anchor: anchor, edge: .bottom).arrowEdge == .top)
+        #expect(TipDesk.Open(tip: tip, anchor: anchor, edge: .top).arrowEdge == .bottom)
+    }
+
     @Test func theLargestTextStillFindsASide() {
         let stage = TipStage(area: CGRect(x: 0, y: 60, width: 400, height: 640), room: 2000)
         #expect(TipControl.addNote.edge(of: CGRect(x: 0, y: 200, width: 200, height: 60), on: stage) == .bottom)

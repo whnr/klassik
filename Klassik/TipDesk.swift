@@ -84,6 +84,16 @@ final class TipDesk {
         let tip: ControlTip
         let anchor: UUID
         let edge: Edge
+
+        /// The arrow lies on the edge of the bubble that faces the control.
+        var arrowEdge: Edge {
+            switch edge {
+            case .top: .bottom
+            case .bottom: .top
+            case .leading: .trailing
+            case .trailing: .leading
+            }
+        }
     }
 
     private struct Offer {

@@ -7064,6 +7064,342 @@
           }
         }
       }
+    },
+    "Covers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covers"
+          }
+        }
+      }
+    },
+    "Details": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        }
+      }
+    },
+    "In the Background": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Hintergrund"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the Background"
+          }
+        }
+      }
+    },
+    "Waiting, %lld of %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet, %lld von %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting, %lld of %lld"
+          }
+        }
+      }
+    },
+    "Still looking up composers: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komponisten werden noch abgefragt: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still looking up composers: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Still looking up performers: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interpreten werden noch abgefragt: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still looking up performers: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Still looking up works: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werke werden noch abgefragt: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still looking up works: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Still loading covers: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover werden noch geladen: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still loading covers: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Composers wait for a connection that is not metered: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komponisten warten auf eine Verbindung ohne Datenlimit: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composers wait for a connection that is not metered: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Performers wait for a connection that is not metered: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interpreten warten auf eine Verbindung ohne Datenlimit: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Performers wait for a connection that is not metered: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Composers wait because Wikidata asked for a pause: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komponisten warten, weil Wikidata um eine Pause gebeten hat: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composers wait because Wikidata asked for a pause: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Performers wait because Wikidata asked for a pause: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interpreten warten, weil Wikidata um eine Pause gebeten hat: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Performers wait because Wikidata asked for a pause: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Works wait for MusicBrainz: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werke warten auf MusicBrainz: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works wait for MusicBrainz: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Covers wait while Low Data Mode is on: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover warten, solange der Datensparmodus an ist: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covers wait while Low Data Mode is on: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Covers wait for the server: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover warten auf den Server: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covers wait for the server: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Composers and performers wait for a connection that is not metered.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komponisten und Interpreten warten auf eine Verbindung ohne Datenlimit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composers and performers wait for a connection that is not metered."
+          }
+        }
+      }
+    },
+    "Composers and performers wait because Wikidata asked for a pause.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komponisten und Interpreten warten, weil Wikidata um eine Pause gebeten hat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composers and performers wait because Wikidata asked for a pause."
+          }
+        }
+      }
+    },
+    "Works wait for MusicBrainz.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werke warten auf MusicBrainz."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works wait for MusicBrainz."
+          }
+        }
+      }
+    },
+    "Covers wait while Low Data Mode is on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover warten, solange der Datensparmodus an ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covers wait while Low Data Mode is on."
+          }
+        }
+      }
+    },
+    "Covers wait for the server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover warten auf den Server."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covers wait for the server."
+          }
+        }
+      }
+    },
+    "Klassik looks up dates, biographies and pictures, and loads your covers. Pages fill in as they arrive.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik fragt Jahreszahlen, Biografien und Bilder ab und lädt deine Cover. Die Seiten füllen sich nach und nach."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik looks up dates, biographies and pictures, and loads your covers. Pages fill in as they arrive."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

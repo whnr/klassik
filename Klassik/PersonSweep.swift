@@ -41,6 +41,11 @@ final class PersonSweep {
     /// The persons that have no check yet, and the persons whose check is due.
     private(set) var newCount = 0
     private(set) var dueCount = 0
+    /// How far the first check of each kind of person is, for the lookup line. A person whose tries all failed
+    /// counts as done, because a later pass asks again.
+    private(set) var counts: [Person.Kind: LookupCount] = [:]
+    /// The persons that no pass has settled yet.
+    @ObservationIgnored private var open: Set<Person> = []
 
     private let store: PersonFactsStore
     private let isConnectionGood: @MainActor @Sendable () -> Bool
@@ -152,12 +157,32 @@ final class PersonSweep {
         state = found.new.isEmpty && found.due.isEmpty ? .upToDate : .idle
     }
 
+    private func count(_ people: [Person]) {
+        guard !people.isEmpty else { return forgetCounts() }
+        let all = Set(people)
+        let cache = store.cache
+        open = all.filter {
+            cache.checked[$0.key] == nil && cache.due[$0.key] == nil && cache.pictureWait[$0.key] == nil
+        }
+        for kind in [Person.Kind.composer, .performer] {
+            let total = all.count { $0.kind == kind }
+            counts[kind] = LookupCount(done: total - open.count { $0.kind == kind }, total: total)
+        }
+    }
+
+    /// Another account has other people.
+    func forgetCounts() {
+        open = []
+        counts = [:]
+    }
+
     // MARK: Run
 
     var isRunning: Bool { task != nil }
 
     /// Starts a pass over the persons. A pass that runs already keeps going.
     func start(_ people: [Person]) {
+        count(people)
         guard task == nil else { return }
         task = Task { [weak self] in
             await self?.run(people)
@@ -241,6 +266,7 @@ final class PersonSweep {
                 if retries { continue }
             }
             done += 1
+            if open.remove(person) != nil { counts[person.kind]?.done += 1 }
             if newOnes.contains(person) { newCount -= 1 } else { dueCount -= 1 }
         }
         state = .idle

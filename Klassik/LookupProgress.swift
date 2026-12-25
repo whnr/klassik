@@ -1,0 +1,249 @@
+import Foundation
+import Observation
+
+/// How far one background job is.
+struct LookupCount: Equatable, Sendable {
+    var done: Int
+    var total: Int
+}
+
+/// One job of the first background pass, in the order of the detail.
+struct LookupJob: Equatable, Identifiable, Sendable {
+    enum Kind: CaseIterable, Sendable { case composers, performers, works, covers }
+
+    /// What a job waits for.
+    enum Wait: Equatable, Sendable {
+        /// The people lookup uses no metered connection (ADR 0042).
+        case metered
+        case wikidata
+        case musicBrainz
+        /// Low Data Mode lets only the cover of what plays load (ADR 0059).
+        case lowData
+        case server
+    }
+
+    enum State: Equatable, Sendable {
+        /// The job has not started, or nothing says why it stands still.
+        case idle
+        case running
+        case waiting(Wait)
+    }
+
+    var kind: Kind
+    /// Nil until the job has counted its work.
+    var count: LookupCount?
+    var state: State
+
+    var id: Kind { kind }
+    var isDone: Bool { count.map { $0.done >= $0.total } ?? false }
+    var isWaiting: Bool { if case .waiting = state { true } else { false } }
+}
+
+/// What all passes say at one moment. It reads them and starts nothing.
+struct LookupReading: Equatable, Sendable {
+    var jobs: [LookupJob]
+
+    var isDone: Bool { jobs.allSatisfy(\.isDone) }
+
+    /// The job that the line names: the first that runs. When nothing runs, the first that waits.
+    var current: LookupJob? {
+        let open = jobs.filter { $0.count != nil && !$0.isDone }
+        return open.first { $0.state == .running } ?? open.first(where: \.isWaiting)
+    }
+
+    /// Each reason once, in the order of the jobs.
+    var waits: [LookupJob.Wait] {
+        jobs.filter { !$0.isDone }.reduce(into: []) { waits, job in
+            if case .waiting(let wait) = job.state, !waits.contains(wait) { waits.append(wait) }
+        }
+    }
+}
+
+extension LookupJob.State {
+    /// A shorter pause is part of the normal pace of Wikimedia, and the line does not change for it.
+    static let shortPause: TimeInterval = 30
+
+    static func people(_ state: PersonSweep.State, isRunning: Bool, suitsLongRuns: Bool, now: Date) -> Self {
+        guard isRunning else { return .idle }
+        return switch state {
+        // The pass looks at the connection only from time to time, so the connection itself decides here.
+        case .paused(.connection): suitsLongRuns ? .running : .waiting(.metered)
+        case .paused(.slowDown(let until)):
+            until.timeIntervalSince(now) > shortPause ? .waiting(.wikidata) : .running
+        default: .running
+        }
+    }
+
+    /// A failed request ends the pass, and the next one goes on from there.
+    static func works(isRunning: Bool, hasFailed: Bool) -> Self {
+        isRunning ? .running : hasFailed ? .waiting(.musicBrainz) : .idle
+    }
+
+    /// In Low Data Mode each request of a page starts and ends the worker at once, so the mode decides first.
+    static func covers(isRunning: Bool, isConstrained: Bool, isUnanswered: Bool) -> Self {
+        if isConstrained { return .waiting(.lowData) }
+        if isUnanswered { return .waiting(.server) }
+        return isRunning ? .running : .idle
+    }
+}
+
+// MARK: Texts
+
+extension LookupJob {
+    var title: String {
+        switch kind {
+        case .composers: L("Composers")
+        case .performers: L("Performers")
+        case .works: L("Works")
+        case .covers: L("Covers")
+        }
+    }
+
+    /// The sentence of the line. The catalog holds each whole text, so a language can order it.
+    var line: String {
+        let done = count?.done ?? 0
+        let total = count?.total ?? 0
+        guard case .waiting(let wait) = state else {
+            return switch kind {
+            case .composers: L("Still looking up composers: \(done) of \(total).")
+            case .performers: L("Still looking up performers: \(done) of \(total).")
+            case .works: L("Still looking up works: \(done) of \(total).")
+            case .covers: L("Still loading covers: \(done) of \(total).")
+            }
+        }
+        switch wait {
+        case .metered:
+            return kind == .performers
+                ? L("Performers wait for a connection that is not metered: \(done) of \(total).")
+                : L("Composers wait for a connection that is not metered: \(done) of \(total).")
+        case .wikidata:
+            return kind == .performers
+                ? L("Performers wait because Wikidata asked for a pause: \(done) of \(total).")
+                : L("Composers wait because Wikidata asked for a pause: \(done) of \(total).")
+        case .musicBrainz: return L("Works wait for MusicBrainz: \(done) of \(total).")
+        case .lowData: return L("Covers wait while Low Data Mode is on: \(done) of \(total).")
+        case .server: return L("Covers wait for the server: \(done) of \(total).")
+        }
+    }
+
+    /// The value at the end of a detail row.
+    var trail: String {
+        if isDone { return L("Done") }
+        guard let count else { return L("Waiting") }
+        return isWaiting ? L("Waiting, \(count.done) of \(count.total)") : L("\(count.done) of \(count.total)")
+    }
+}
+
+extension LookupJob.Wait {
+    /// The sentence under the detail.
+    var reason: String {
+        switch self {
+        case .metered: L("Composers and performers wait for a connection that is not metered.")
+        case .wikidata: L("Composers and performers wait because Wikidata asked for a pause.")
+        case .musicBrainz: L("Works wait for MusicBrainz.")
+        case .lowData: L("Covers wait while Low Data Mode is on.")
+        case .server: L("Covers wait for the server.")
+        }
+    }
+}
+
+// MARK: The line of the first pass
+
+/// The job that the lookup line of Library and Chronology names, until the first pass over the library of an account
+/// is done. A later pass, such as the one after a sync, runs without the line.
+@MainActor @Observable
+final class LookupProgress {
+    nonisolated static let doneKey = "lookups.firstPassDone"
+    /// Another job, a pause or a first line must last this long before it shows, so that nothing blinks.
+    nonisolated static let settleTime = Duration.seconds(1)
+
+    @ObservationIgnored var settle = LookupProgress.settleTime
+    /// The job of the line, or nil for no line. New counts of the same job show at once.
+    private(set) var job: LookupJob?
+    /// True from the first sign-in of an account until every job of its first pass is done.
+    private(set) var isUnfinished = false
+
+    @ObservationIgnored private(set) var account: String?
+    private let defaults: UserDefaults
+    @ObservationIgnored private var read: (@MainActor () -> LookupReading?)?
+    /// Changes with the account, so that an older observation ends.
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var pending: (look: Look?, task: Task<Void, Never>)?
+
+    /// What must stay the same for a new count to show at once.
+    private struct Look: Equatable {
+        var kind: LookupJob.Kind
+        var state: LookupJob.State
+
+        init?(_ job: LookupJob?) {
+            guard let job else { return nil }
+            kind = job.kind
+            state = job.state
+        }
+    }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    /// Follows the passes of an account. `read` gives nil while there is no library or no connection. Signing out
+    /// forgets that the first pass was done, because the covers leave the device with the account.
+    func attach(_ account: String?, read: @escaping @MainActor () -> LookupReading?) {
+        guard account != self.account || account == nil else { return }
+        stop()
+        self.account = account
+        guard let account else {
+            defaults.removeObject(forKey: Self.doneKey)
+            return
+        }
+        isUnfinished = defaults.string(forKey: Self.doneKey) != account
+        guard isUnfinished else { return }
+        self.read = read
+        follow(generation)
+    }
+
+    private func stop() {
+        generation += 1
+        read = nil
+        pending?.task.cancel()
+        pending = nil
+        job = nil
+        isUnfinished = false
+    }
+
+    private func follow(_ generation: Int) {
+        guard generation == self.generation, let read else { return }
+        let reading = withObservationTracking {
+            read()
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.follow(generation) }
+        }
+        if let reading, reading.isDone {
+            stop()
+            defaults.set(account, forKey: Self.doneKey)
+        } else {
+            take(reading?.current)
+        }
+    }
+
+    private func take(_ next: LookupJob?) {
+        let look = Look(next)
+        if look == Look(job) {
+            pending?.task.cancel()
+            pending = nil
+            if job != next { job = next }
+            return
+        }
+        if let pending, pending.look == look { return }
+        pending?.task.cancel()
+        let settle = settle
+        let task = Task { [weak self] in
+            do { try await Task.sleep(for: settle) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            pending = nil
+            // The counts can have moved on during the wait.
+            job = read?()?.current
+        }
+        pending = (look, task)
+    }
+}

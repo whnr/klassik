@@ -104,6 +104,8 @@ final class Enrichment {
         }
     }
     private(set) var progress: Progress?
+    /// How many tagged works of the library need no lookup any more, for the lookup line. Nil before the first pass.
+    private(set) var count: LookupCount?
     private(set) var lastError: String?
     /// Requests sent since the app started, to show how much the lookup costs.
     private(set) var requests = 0
@@ -260,10 +262,15 @@ final class Enrichment {
             return
         }
         isPassRunning = true
+        var tagged = 0
         let open = index.composers.map { composer in
-            (composer, composer.works.filter { $0.isTagged && needsLookUp($0) })
+            let works = composer.works.filter(\.isTagged)
+            tagged += works.count
+            return (composer, works.filter { needsLookUp($0) })
         }
-        progress = Progress(done: 0, total: open.map(\.1.count).reduce(0, +))
+        let total = open.map(\.1.count).reduce(0, +)
+        progress = Progress(done: 0, total: total)
+        count = index.composers.isEmpty ? nil : LookupCount(done: tagged - total, total: tagged)
         await run {
             for (composer, works) in open {
                 self.progress?.composer = composer.name
@@ -279,6 +286,11 @@ final class Enrichment {
             queued = nil
             await enrich(next)
         }
+    }
+
+    /// Another account has other works.
+    func forgetCount() {
+        count = nil
     }
 
     private func needsLookUp(_ work: WorkIndex.Work) -> Bool {
@@ -311,6 +323,7 @@ final class Enrichment {
         for work in open {
             try await lookUp(work, in: known, complete: complete)
             progress?.done += 1
+            count?.done += 1
         }
         try await lookUpComposerDates(composer.name, works: composer.works)
     }
@@ -458,8 +471,11 @@ extension Enrichment {
                 }
                 // Real request pacing keeps background work observable while XCTest waits for the refresh control to settle.
                 let paced = ProcessInfo.processInfo.arguments.contains("-paceLookups")
+                // A pass that stands after its first request keeps the lookup line on the screen for the walk.
+                let held = ProcessInfo.processInfo.arguments.contains("-holdLookups")
                 return Enrichment(
-                    musicBrainz: MusicBrainz(fetch: fetch, pacer: paced ? .musicBrainz : Pacer(interval: 0)),
+                    musicBrainz: MusicBrainz(
+                        fetch: fetch, pacer: paced ? .musicBrainz : Pacer(interval: held ? 600 : 0)),
                     wikidata: Wikidata(fetch: fetch, pacer: paced ? .wikidata : Pacer(interval: 0)))
             }
         #endif

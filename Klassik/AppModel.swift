@@ -54,6 +54,8 @@ final class AppModel {
     var playingWork: WorkIndex.Work? { library.index.work(playing: playback.item, song: playback.coverSong) }
     let enrichment: Enrichment
     let pullSync = PullSync()
+    /// The first pass of the lookups and covers, for the status line.
+    let lookups: LookupProgress
     /// The restart of the person pass after a full sync. It waits for the pass that runs.
     private var sweepRestart: Task<Void, Never>?
     let people: PersonFactsStore
@@ -113,6 +115,7 @@ final class AppModel {
         playback = PlaybackSession(
             engine: GaplessEngine.forApp(tracks: tracks), store: tracks, connection: connection)
         enrichment = Enrichment.forLaunch()
+        lookups = LookupProgress(defaults: defaults)
         people = PersonFactsStore.forLaunch()
         sweep = PersonSweep(
             store: people, isConnectionGood: { connection.suitsLongRuns },
@@ -164,6 +167,8 @@ final class AppModel {
         #if DEBUG
             if PersonLaunchStub.hasNoNetwork {
                 connection.networkChanged(to: ServerConnection.Network(satisfied: false))
+            } else if PersonLaunchStub.isMetered {
+                connection.networkChanged(to: ServerConnection.Network(expensive: true))
             } else {
                 connection.follow()
             }
@@ -432,8 +437,14 @@ final class AppModel {
         }
     }
 
-    /// The pull names the foreground steps, then briefly describes any background work.
+    /// Pull to refresh on the Library tab. It returns at once, so that the refresh control shows only while the finger
+    /// pulls. The status line then names the steps.
     func pullToRefresh() async {
+        Task { await pull() }
+    }
+
+    /// The pull names the foreground steps, then briefly describes any background work.
+    private func pull() async {
         if offline.isOffline {
             pullSync.reset()
             guard let client else { return }
@@ -462,6 +473,32 @@ final class AppModel {
         // Let the work lookup start before checking whether background work remains.
         await Task.yield()
         return albumCovers.isFetching || sweepRestart != nil || sweep.isRunning || enrichment.isBusy
+    }
+
+    /// The line under the title of Library and Chronology.
+    var statusLine: StatusLineContent? {
+        StatusLineContent.of(
+            sync: pullSync.phase, step: library.syncStep, received: library.received, lookup: lookups.job,
+            isOffline: offline.isOffline)
+    }
+
+    /// How far the passes are. Nil without a library, and offline, where the offline line says why they wait.
+    var lookupReading: LookupReading? {
+        guard library.syncedAt != nil, !library.classical.isEmpty, !offline.isOffline else { return nil }
+        let people = LookupJob.State.people(
+            sweep.state, isRunning: sweep.isRunning, suitsLongRuns: connection.suitsLongRuns, now: .now)
+        return LookupReading(jobs: [
+            LookupJob(kind: .composers, count: sweep.counts[.composer], state: people),
+            LookupJob(kind: .performers, count: sweep.counts[.performer], state: people),
+            LookupJob(
+                kind: .works, count: enrichment.count,
+                state: .works(isRunning: enrichment.isBusy, hasFailed: enrichment.lastError != nil)),
+            LookupJob(
+                kind: .covers, count: albumCovers.count,
+                state: .covers(
+                    isRunning: albumCovers.isFetching, isConstrained: connection.network.constrained,
+                    isUnanswered: albumCovers.isUnanswered)),
+        ])
     }
 
     func check() async {
@@ -624,12 +661,24 @@ final class AppModel {
     /// file of the listener on the device.
     private func updateServer() {
         covers.clear()
+        followLookups()
         albumCovers.attach(credentials)
         playback.server = client
         let file = listener.attach(credentials)
         // Each UI walk must start with the same local favourites.
         if ProcessInfo.processInfo.arguments.contains("-resetServer") { try? file.delete() }
         openListenerFile()
+    }
+
+    /// The counts of another account say nothing about this one.
+    private func followLookups() {
+        let account = credentials.map { ImageStore.name(CoverArt.account($0)) }
+        if account != lookups.account {
+            pullSync.reset()
+            sweep.forgetCounts()
+            enrichment.forgetCount()
+        }
+        lookups.attach(account) { [weak self] in self?.lookupReading }
     }
 
     /// The modules that keep listener data share the one copy of the device file.

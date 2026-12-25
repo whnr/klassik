@@ -290,6 +290,13 @@ final class AlbumCovers {
     /// Counts the stored covers of each disc. A view loads again on a change, also when the link stays the same
     /// because the server sent the same bytes.
     private(set) var arrivals: [String: Int] = [:]
+    /// How many planned discs have their cover, for the lookup line. Nil without a plan.
+    private(set) var count: LookupCount?
+    /// True after a request without an answer, until a cover arrives.
+    private(set) var isUnanswered = false
+    /// The planned discs without the cover of their cover ID. A disc whose image the server does not have leaves
+    /// them too. A full sync opens none: the old cover shows meanwhile.
+    @ObservationIgnored private var open: Set<String> = []
 
     @ObservationIgnored private var jobs: [String: CoverJob] = [:]
     @ObservationIgnored private var order: [String] = []
@@ -305,7 +312,7 @@ final class AlbumCovers {
     /// Tracks that were read for embedded art in this session.
     @ObservationIgnored private var inspected: Set<String> = []
     @ObservationIgnored private var inspection: Task<Void, Never>?
-    @ObservationIgnored private var worker: Task<Void, Never>?
+    private var worker: Task<Void, Never>?
     @ObservationIgnored private var workerID = UUID()
     @ObservationIgnored private var save: Task<Void, Never>?
     @ObservationIgnored private var saveQueued = false
@@ -337,6 +344,9 @@ final class AlbumCovers {
         // The links load before the first frame, so that a page never shows a placeholder for a kept cover.
         links = next.flatMap { try? JSONDecoder().decode(CoverLinks.self, from: Data(contentsOf: $0)) } ?? CoverLinks()
         arrivals = [:]
+        open = []
+        count = nil
+        isUnanswered = false
         jobs = [:]
         order = []
         adopted = false
@@ -383,6 +393,8 @@ final class AlbumCovers {
         order = planned.map(\.key)
         libraryAlbums = Set(library.map(\.albumKey))
         eligibleAlbums = Set(classical.map(\.albumKey))
+        open = Set(order.filter { links.discs[$0]?.source != jobs[$0]?.source })
+        count = classical.isEmpty ? nil : LookupCount(done: order.count - open.count, total: order.count)
         keepAll()
     }
 
@@ -510,11 +522,13 @@ final class AlbumCovers {
             guard !Task.isCancelled else { return }
             switch outcome {
             case .stored(let hash):
+                isUnanswered = false
                 passSources[job.source] = hash
                 link(key, to: hash, source: job.source)
             case .invalid:
-                continue
+                settle(key)
             case .stopped:
+                isUnanswered = true
                 if next.reason == .pass { queue.dropPass() }
             case .storage:
                 queue.dropPass()
@@ -551,9 +565,14 @@ final class AlbumCovers {
         let old = links.discs[key]?.hash
         links.discs[key] = CoverLinks.Link(hash: hash, source: source)
         links.refresh.remove(key)
+        settle(key)
         arrivals[key, default: 0] += 1
         if let old, old != hash { pendingRelease.insert(old) }
         scheduleSave()
+    }
+
+    private func settle(_ key: String) {
+        if open.remove(key) != nil { count?.done += 1 }
     }
 
     private func release(_ hash: String) {

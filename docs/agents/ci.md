@@ -47,6 +47,7 @@ The separate base job took 3m35s in the first run; that is job duration, not a h
 A covered main merge inherits compiler warnings from its green PR run.
 A skipped Lab build inherits warnings from its preceding green main run.
 A Test PR that skipped the app build has no compiler output, so it needs no compiler baseline.
+A rerun of a run stores one more `ci-summary`. The gate reads the newest complete one, and fails when none is complete.
 An unreadable job log or baseline fails the check. The report records the collection error.
 Cancelled jobs without steps report “no Mac runner, GitHub cancelled the job” when GitHub annotates failed hosted runner acquisition.
 The report names each job in its summary and error annotation; the run stays red.

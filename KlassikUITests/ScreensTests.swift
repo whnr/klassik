@@ -828,8 +828,8 @@ final class PlacesScreens: ScreensTestCase {
             return CGRect(x: list.minX, y: list.minY, width: list.width, height: max(0, floor - list.minY))
         }
         /// Scrolls to the line and returns its visible part. A swipe on the sheet could start on its head, which does
-        /// not scroll. The list shows only one or two lines at this size, so a drag that ends with momentum passes the line:
-        /// each drag stops before it lifts, and is shorter than the list.
+        /// not scroll. The list shows only one or two lines at this size, so a drag that ends with momentum passes the
+        /// line: each drag stops before it lifts, and is shorter than the list.
         func show(_ line: XCUIElement) -> CGRect {
             for _ in 0..<20 {
                 var isAbove = false

@@ -2176,7 +2176,9 @@ def check_finger_speed(context, base, failures):
                 failures.append(f"{where}: passes its place")
             if leaves:
                 # A view that starts from rest has hardly moved after two frames.
-                early = next((place for at, place in way if at - way[0][0] >= 40), None)
+                # The clock starts at the last still frame, because a slow runner delivers the lift of the finger late.
+                still = next((i for i, (_, place) in enumerate(way) if place != way[0][1]), 1) - 1
+                early = next((place for at, place in way if at - way[still][0] >= 40), None)
                 if early is None or early - way[0][1] < 15:
                     failures.append(f"{where}: does not go on at the speed of the finger: {way[:5]}")
             elif abs(way[-1][1]) > 0.5:

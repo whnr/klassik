@@ -2,21 +2,23 @@ import Foundation
 import UniformTypeIdentifiers
 internal import Yams
 
-/// A Klassik data file: the full backup of one listener, or the notes of one recording. The CUE schema
+/// A Klassik data file: the full backup of one listener, or the notes of one recording or one work. The CUE schema
 /// `docs/backup/klassik-data.cue` defines the format. The app cannot run CUE, so `validate` repeats its rules, and
 /// `BackupTests` checks both against the same example files. The file holds no password and no token.
 struct Backup: Codable, Equatable, Sendable {
     nonisolated static let format = "de.whnr.klassik.data"
     /// Version 1 wrote a condition as a bare list of terms and a setting under its stored key with dots. The reader
-    /// still takes both forms; `BackupShape` turns them into the one form of the types.
-    nonisolated static let version = 2
+    /// still takes both forms; `BackupShape` turns them into the one form of the types. Before version 3 a notes
+    /// file held exactly one recording.
+    nonisolated static let version = 3
     /// The file names its schema, so that a person, a language model or a tool that finds the file can read it.
     nonisolated static let schemaAddress = "https://github.com/whnr/klassik/blob/main/docs/backup/klassik-data.cue"
 
     enum Scope: String, Codable, Sendable {
         /// Every section: a full backup.
         case device
-        /// One recording with every movement and its notes, to share or to fill in. No server and no user.
+        /// One recording, or the recordings of one work, with every movement and its notes, to share or to fill in.
+        /// No server and no user.
         case notes
     }
 
@@ -332,6 +334,11 @@ enum BackupError: Error, Equatable {
     case wrongScope(Backup.Scope)
     /// The notes file describes another recording than the page.
     case otherRecording(String)
+    /// The notes file describes another work than the page.
+    case otherWork(String)
+    /// A notes file with several recordings on the page of one of them. An import there would leave out the notes of
+    /// the others.
+    case severalRecordings
 }
 
 /// A rule of `docs/backup/klassik-data.cue`.
@@ -346,7 +353,10 @@ enum BackupRule: Equatable, Sendable {
     case afterMovementEnd
     case position(Int)
     case noMovements
+    /// The rule of versions 1 and 2.
     case oneRecording
+    case noRecordings
+    case oneWork
     case notInNotesFile
     case year
 }
@@ -362,8 +372,11 @@ extension BackupError: LocalizedError {
         case .invalid(let field, let rule): L("The file breaks a rule at \(field): \(rule.text)")
         case .wrongScope(.device): L("This is a full backup. Restore it in Settings.")
         case .wrongScope(.notes):
-            L("This file holds the notes of one recording. Import it from the menu of that recording.")
+            L("This file holds listening notes. Import it from the menu of the work or the recording.")
         case .otherRecording(let name): L("This file holds the notes of another recording: \(name).")
+        case .otherWork(let name): L("This file holds the notes of another work: \(name).")
+        case .severalRecordings:
+            L("This file holds the notes of several recordings. Import it from the menu of the work.")
         }
     }
 
@@ -393,8 +406,10 @@ extension BackupRule {
         case .afterMovementEnd: L("the time is after the end of the movement.")
         case .position(let expected): L("the position must be \(expected).")
         case .noMovements: L("the recording lists no movements.")
-        case .oneRecording: L("a notes file holds exactly one recording.")
-        case .notInNotesFile: L("a notes file holds only one recording and its notes.")
+        case .oneRecording: L("a notes file of version 1 or 2 holds exactly one recording.")
+        case .noRecordings: L("the notes file lists no recordings.")
+        case .oneWork: L("a notes file holds the recordings of one work only.")
+        case .notInNotesFile: L("a notes file holds only recordings and their notes.")
         case .year: L("the year is not between 1 and 9999.")
         }
     }
@@ -451,7 +466,16 @@ extension Backup {
                 ("decisions", decisions != nil),
             ]
             if let field = others.first(where: { $0.1 })?.0 { throw BackupError.invalid(field, .notInNotesFile) }
-            guard recordings?.count == 1 else { throw BackupError.invalid("recordings", .oneRecording) }
+            guard let recordings, let first = recordings.first else {
+                throw BackupError.invalid("recordings", .noRecordings)
+            }
+            guard version >= 3 || recordings.count == 1 else { throw BackupError.invalid("recordings", .oneRecording) }
+            // The MusicBrainz ID may differ, because it comes from the tags of each recording.
+            for (index, recording) in recordings.enumerated() {
+                let namesFirst =
+                    recording.work?.composer == first.work?.composer && recording.work?.title == first.work?.title
+                guard namesFirst else { throw BackupError.invalid("recordings.\(index).work", .oneWork) }
+            }
         }
         if let listener {
             try Self.text(listener.server, at: "listener.server")
@@ -534,10 +558,15 @@ extension Backup.Movement {
 // MARK: Export
 
 extension Backup {
-    /// The notes file of one recording: every movement, with the notes on it. A recording without notes gives a
-    /// template that a person or a language model fills in at the right movement.
-    static func notes(of recording: Recording, notes: [ListeningNote], exported: Date, app: String) -> Backup {
-        Backup(exported: exported, app: app, scope: .notes, recordings: [recording.filled(with: notes)])
+    /// The notes file of one recording, or of every recording of one work: every movement, with the notes on it. A
+    /// recording without notes gives a template that a person or a language model fills in at the right movement.
+    /// `notes` holds the notes of the device by recording ID.
+    static func notes(
+        of recordings: [Recording], notes: [String: [ListeningNote]], exported: Date, app: String
+    ) -> Backup {
+        Backup(
+            exported: exported, app: app, scope: .notes,
+            recordings: recordings.map { $0.filled(with: notes[$0.key] ?? []) })
     }
 
     /// A full backup of the listener's device file, settings and decisions. Notes that wait unplaced go out
@@ -586,10 +615,16 @@ extension Backup.Recording {
         return filled
     }
 
-    /// "Ludwig van Beethoven, Symphony No. 5, Kleiber conducts Beethoven": names as tagged.
-    var name: String {
-        let parts = [work?.composer, work?.title, album].compactMap { $0 }.filter { !$0.isEmpty }
-        return parts.isEmpty ? key : parts.localizedList()
+    /// "Ludwig van Beethoven, Symphony No. 5, Kleiber conducts Beethoven": names as tagged. The parts form one name
+    /// and no list of things, so no "and" joins them.
+    var name: String { name(of: [work?.composer, work?.title, album]) }
+
+    /// "Ludwig van Beethoven, Symphony No. 5".
+    var workName: String { name(of: [work?.composer, work?.title]) }
+
+    private func name(of parts: [String?]) -> String {
+        let parts = parts.compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? key : parts.joined(separator: ", ")
     }
 
     /// The number of notes on all movements.
@@ -643,7 +678,10 @@ extension Backup {
     /// Imports a notes file onto one recording of this server. The file must describe this recording. A note with
     /// the ID of a note on the device updates that note; no note on the device is deleted.
     func importNotes(into data: inout DeviceStore.Data, recording candidate: Candidate) throws -> Report {
-        guard scope == .notes, let recording = recordings?.first else { throw BackupError.wrongScope(scope) }
+        guard scope == .notes, let recordings, let recording = recordings.first else {
+            throw BackupError.wrongScope(scope)
+        }
+        guard recordings.count == 1 else { throw BackupError.severalRecordings }
         guard Self.matches(recording, candidate) else { throw BackupError.otherRecording(recording.name) }
         var report = Report()
         for movement in recording.movements {
@@ -655,6 +693,22 @@ extension Backup {
             }
         }
         return report
+    }
+
+    /// Imports a notes file on the page of a work. A note fits one recording only, so each recording of the file finds
+    /// its own. As in a restore, notes whose recording or track is not on this server wait.
+    /// - Parameters:
+    ///   - work: The recordings of the page. The file must describe one of them, or name their work.
+    ///   - server: Every recording of this server. Other tags can split the work of the file into two works here.
+    func importNotes(into data: inout DeviceStore.Data, work: [Candidate], server: [Candidate]) throws -> Report {
+        guard scope == .notes, let recordings, let first = recordings.first else {
+            throw BackupError.wrongScope(scope)
+        }
+        let isOfWork = recordings.contains { recording in
+            work.contains { Self.matches(recording, $0) || Self.isSameWork(recording, $0) }
+        }
+        guard isOfWork else { throw BackupError.otherWork(first.workName) }
+        return Self.place(recordings, into: &data, candidates: work + server)
     }
 
     /// A full restore: adds notes, favourite works and recent searches, and replaces the Library rows when the file
@@ -723,24 +777,35 @@ extension Backup {
         return movementIndex(movement, in: matched).map { (matched, $0) }
     }
 
-    /// Keeps the notes of a recording in the unplaced list, except those that the device already holds.
+    /// Keeps the notes of a recording in the unplaced list, except those that the device already holds. A note that
+    /// waits already takes the content of the file, as a note on the device does, and never waits twice.
     private static func wait(_ recording: Recording, in data: inout DeviceStore.Data, report: inout Report) {
         var waiting = recording
-        for index in waiting.movements.indices {
-            waiting.movements[index].notes = (waiting.movements[index].notes ?? []).compactMap { note in
-                if let id = note.id, holds(id, in: data) || waits(id, in: data) {
+        for (movement, source) in recording.movements.enumerated() {
+            var kept: [Note] = []
+            for var note in source.notes ?? [] {
+                if let id = note.id, holds(id, in: data) {
                     report.skipped += 1
-                    return nil
+                    continue
                 }
-                var kept = note
-                kept.id = note.id ?? UUID()
-                return kept
+                if let held = waitingPlace(of: note, movement: movement, key: recording.key, in: data) {
+                    let old = data.unplaced[held.recording].movements[held.movement].notes?[held.note]
+                    if held.movement == movement, let old, sameContent(old, note) {
+                        report.skipped += 1
+                        continue
+                    }
+                    data.unplaced[held.recording].movements[held.movement].notes?.remove(at: held.note)
+                    report.updated += 1
+                } else {
+                    report.unplaced += 1
+                }
+                note.id = note.id ?? UUID()
+                kept.append(note)
             }
+            waiting.movements[movement].notes = kept
         }
-        if waiting.noteCount > 0 {
-            data.unplaced.append(waiting)
-            report.unplaced += waiting.noteCount
-        }
+        data.unplaced.removeAll { $0.noteCount == 0 }
+        if waiting.noteCount > 0 { data.unplaced.append(waiting) }
     }
 
     private static func add(
@@ -788,8 +853,27 @@ extension Backup {
         return nil
     }
 
-    private static func waits(_ id: UUID, in data: DeviceStore.Data) -> Bool {
-        data.unplaced.contains { $0.movements.contains { ($0.notes ?? []).contains { $0.id == id } } }
+    /// Where a note of a file waits already: under its ID, or with the same content on the same movement of the same
+    /// recording. A note that a person typed into a file has no ID, and the same file can come twice.
+    private static func waitingPlace(
+        of note: Note, movement: Int, key: String, in data: DeviceStore.Data
+    ) -> (recording: Int, movement: Int, note: Int)? {
+        var typedAgain: (recording: Int, movement: Int, note: Int)?
+        for (recording, waiting) in data.unplaced.enumerated() {
+            for (index, held) in waiting.movements.enumerated() {
+                for (position, other) in (held.notes ?? []).enumerated() {
+                    if let id = note.id, other.id == id { return (recording, index, position) }
+                    if waiting.key == key, index == movement, sameContent(other, note) {
+                        typedAgain = typedAgain ?? (recording, index, position)
+                    }
+                }
+            }
+        }
+        return typedAgain
+    }
+
+    private static func sameContent(_ one: Note, _ other: Note) -> Bool {
+        (one.at, one.end, one.text) == (other.at, other.end, other.text)
     }
 
     /// A note typed again has another ID and is the same note.
@@ -821,6 +905,16 @@ extension Backup {
     /// Whether a recording of a file is this recording of the server.
     static func matches(_ recording: Recording, _ candidate: Candidate) -> Bool {
         rules.contains { $0(recording, candidate) }
+    }
+
+    /// Whether a recording of a file names the work of this recording of the server. Two different MusicBrainz IDs are
+    /// two different works, also under one title.
+    private static func isSameWork(_ recording: Recording, _ candidate: Candidate) -> Bool {
+        guard let work = recording.work else { return false }
+        if let id = work.musicBrainz, let other = candidate.workMusicBrainz {
+            return id.lowercased() == other.lowercased()
+        }
+        return same(work.composer, candidate.composer) && same(work.title, candidate.title)
     }
 
     /// The recording of this server for a recording of a file. A stronger rule wins over the order of the list.

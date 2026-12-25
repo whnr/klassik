@@ -1,0 +1,275 @@
+import Foundation
+import Testing
+
+@testable import Klassik
+
+/// The notes file of a work: every recording of the work in one file, and its import on the page of the work.
+struct WorkNotesFileTests {
+    private static let workID = "6ad2b2c5-0b0c-4b1b-9f0e-0c5a3d1e2f40"
+    private static let exported = Date(timeIntervalSince1970: 1_795_000_000)
+
+    private static func track(_ number: Int) -> String {
+        "1b2c3d4e-0000-4000-8000-0000000000" + (number < 10 ? "0" : "") + "\(number)"
+    }
+
+    /// A recording of two movements with the tracks `first` and `first + 1`.
+    private static func recording(
+        _ key: String, album: String, first: Int, title: String = "Symphony No. 5", musicBrainz: String? = Self.workID
+    ) -> Backup.Recording {
+        Backup.Recording(
+            key: key, work: .init(composer: "Ludwig van Beethoven", title: title, musicBrainz: musicBrainz),
+            album: album,
+            movements: [
+                .init(position: 1, title: "I. Allegro con brio", musicBrainz: track(first)),
+                .init(position: 2, title: "II. Andante con moto", musicBrainz: track(first + 1)),
+            ])
+    }
+
+    private static func candidate(_ recording: Backup.Recording, id: String? = nil) -> Backup.Candidate {
+        Backup.Candidate(
+            id: id ?? recording.key, composer: recording.work?.composer ?? "", title: recording.work?.title ?? "",
+            workMusicBrainz: recording.work?.musicBrainz, album: recording.album ?? "",
+            tracks: recording.movements.map(\.musicBrainz))
+    }
+
+    private static let kleiber = recording("kleiber", album: "Kleiber conducts Beethoven", first: 1)
+    private static let karajan = recording("karajan", album: "The Nine Symphonies", first: 11)
+    private static let other = recording(
+        "seventh", album: "The Nine Symphonies", first: 21, title: "Symphony No. 7",
+        musicBrainz: "6ad2b2c5-0b0c-4b1b-9f0e-0c5a3d1e2f41")
+
+    private static let horns = ListeningNote(movement: 1, at: 61, end: 74, text: "Horns")
+    private static let faster = ListeningNote(movement: 0, at: 2, text: "Faster here")
+
+    /// The notes file of both recordings, with one note on each, as another person reads it.
+    private func file(
+        _ recordings: [Backup.Recording] = [Self.kleiber, Self.karajan],
+        notes: [String: [ListeningNote]] = ["kleiber": [Self.horns], "karajan": [Self.faster]]
+    ) throws -> Backup {
+        try Backup.read(
+            Backup.notes(of: recordings, notes: notes, exported: Self.exported, app: "0.31.0").encoded())
+    }
+
+    private func texts(_ data: DeviceStore.Data, _ key: String) -> [String] {
+        (data.notes[key] ?? []).map(\.text).sorted()
+    }
+
+    // MARK: Export
+
+    @Test func theFileHoldsEveryRecordingAlsoWithoutNotes() throws {
+        let file = try file(notes: ["kleiber": [Self.horns], "seventh": [Self.faster]])
+        #expect(file.version == 3)
+        #expect(file.scope == .notes)
+        #expect(file.recordings?.map(\.key) == ["kleiber", "karajan"])
+        #expect(file.recordings?.map(\.noteCount) == [1, 0])
+        #expect(file.recordings?.last?.movements.map(\.notes) == [[], []])
+    }
+
+    /// The name names the work and no album, also for a work with one recording.
+    @Test func theFileIsNamedAfterTheWork() throws {
+        #expect(try file().workFilename.hasSuffix("Ludwig van Beethoven – Symphony No. 5"))
+        #expect(try file([Self.kleiber]).workFilename.hasSuffix("Ludwig van Beethoven – Symphony No. 5"))
+
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var transfer = DataFileTransfer()
+        try transfer.export(file(), named: file().workFilename, into: folder)
+        let shared = try #require(transfer.shared)
+        #expect(try shared.deletingPathExtension().lastPathComponent == file().workFilename)
+        #expect(try Backup.read(Data(contentsOf: shared)) == file())
+    }
+
+    // MARK: Import on the work page
+
+    @Test func eachRecordingGetsItsOwnNotes() throws {
+        var data = DeviceStore.Data()
+        let here = [Self.candidate(Self.kleiber), Self.candidate(Self.karajan)]
+        let report = try file().importNotes(into: &data, work: here, server: here)
+        #expect(report == Backup.Report(added: 2))
+        #expect(data.notes == ["kleiber": [Self.horns], "karajan": [Self.faster]])
+    }
+
+    /// Notes with an ID and notes that a person typed without one: the second import adds nothing.
+    @Test(arguments: ["backup-valid-work-notes", "backup-valid-notes", "backup-valid-notes-version-2"])
+    func theSameFileTwiceAddsNothing(_ fixture: String) throws {
+        let url = try #require(Bundle(for: FixtureToken.self).url(forResource: fixture, withExtension: "yaml"))
+        let file = try Backup.read(Data(contentsOf: url))
+        let recordings = try #require(file.recordings)
+        let count = recordings.reduce(0) { $0 + $1.noteCount }
+        let page = [Self.candidate(recordings[0])]
+        // Only the first recording is here, so the notes of the other one wait.
+        var data = DeviceStore.Data()
+        let first = try file.importNotes(into: &data, work: page, server: page)
+        #expect(first.added + first.unplaced == count)
+        let once = data
+        #expect(try file.importNotes(into: &data, work: page, server: page) == Backup.Report(skipped: count))
+        #expect(data == once)
+
+        // A sync brings every recording. The waiting notes find their place, and the file still adds nothing.
+        let all = recordings.map { Self.candidate($0) }
+        Backup.placeUnplaced(in: &data, recordings: all)
+        #expect(data.unplaced.isEmpty)
+        #expect(try file.importNotes(into: &data, work: all, server: all) == Backup.Report(skipped: count))
+        #expect(data.notes.values.joined().count == count)
+    }
+
+    @Test func aFileOfOneRecordingImportsOnTheWorkPage() throws {
+        var data = DeviceStore.Data()
+        let here = [Self.candidate(Self.kleiber), Self.candidate(Self.karajan)]
+        let report = try file([Self.karajan]).importNotes(into: &data, work: here, server: here)
+        #expect(report == Backup.Report(added: 1))
+        #expect(data.notes == ["karajan": [Self.faster]])
+    }
+
+    /// An import adds and updates. A note of the device that the file does not hold stays.
+    @Test func anImportRemovesNoNote() throws {
+        let own = ListeningNote(movement: 0, at: 9, text: "Mine")
+        var draft = Self.horns
+        draft.text = "Horns, first draft"
+        var data = DeviceStore.Data()
+        data.notes = ["kleiber": [own, draft], "karajan": [own], "seventh": [own]]
+        let here = [Self.candidate(Self.kleiber), Self.candidate(Self.karajan)]
+        let report = try file().importNotes(into: &data, work: here, server: here)
+        #expect(report == Backup.Report(added: 1, updated: 1))
+        #expect(texts(data, "kleiber") == ["Horns", "Mine"])
+        #expect(texts(data, "karajan") == ["Faster here", "Mine"])
+        #expect(texts(data, "seventh") == ["Mine"])
+    }
+
+    @Test func notesOfARecordingThatIsNotHereWaitForTheSync() throws {
+        var data = DeviceStore.Data()
+        let here = [Self.candidate(Self.kleiber)]
+        let report = try file().importNotes(into: &data, work: here, server: here)
+        #expect(report == Backup.Report(added: 1, unplaced: 1))
+        #expect(data.unplaced.map(\.key) == ["karajan"])
+
+        let synced = here + [Self.candidate(Self.karajan, id: "new-id")]
+        #expect(Backup.placeUnplaced(in: &data, recordings: synced) == Backup.Report(added: 1))
+        #expect(data.notes["new-id"] == [Self.faster])
+        #expect(data.unplaced.isEmpty)
+    }
+
+    /// A note that waits takes the text of a newer file, as a note on the device does.
+    @Test func aChangedNoteThatWaitsIsUpdated() throws {
+        var data = DeviceStore.Data()
+        let here = [Self.candidate(Self.kleiber)]
+        _ = try file().importNotes(into: &data, work: here, server: here)
+        var changed = Self.faster
+        changed.text = "Much faster here"
+        changed.movement = 1
+        let newer = try file(notes: ["karajan": [changed]])
+        #expect(try newer.importNotes(into: &data, work: here, server: here) == Backup.Report(updated: 1))
+        #expect(data.unplaced.count == 1)
+        #expect(data.unplaced.first?.movements.map { $0.notes?.map(\.text) } == [[], ["Much faster here"]])
+        #expect(try newer.importNotes(into: &data, work: here, server: here) == Backup.Report(skipped: 1))
+    }
+
+    /// A matched recording can lack a movement of the file. The note waits when the file names its track. Without a
+    /// track ID nothing can bring the movement, so the note stays out and the result says so.
+    @Test func aNoteOnAMovementThatIsNotHereWaitsByItsTrack() throws {
+        var short = Self.candidate(Self.kleiber)
+        short.tracks = [Self.track(1)]
+        var data = DeviceStore.Data()
+        let named = try file([Self.kleiber]).importNotes(into: &data, work: [short], server: [short])
+        #expect(named == Backup.Report(unplaced: 1))
+
+        var untagged = Self.kleiber
+        untagged.movements[1].musicBrainz = nil
+        data = DeviceStore.Data()
+        let unnamed = try file([untagged]).importNotes(into: &data, work: [short], server: [short])
+        #expect(unnamed == Backup.Report(dropped: 1))
+        #expect(data == DeviceStore.Data())
+    }
+
+    /// None of the recordings is here, but the file names the work of the page.
+    @Test func aFileOfThisWorkWithOtherRecordingsWaits() throws {
+        var data = DeviceStore.Data()
+        let here = [Self.candidate(Self.kleiber)]
+        #expect(
+            try file([Self.karajan]).importNotes(into: &data, work: here, server: here) == Backup.Report(unplaced: 1))
+        // Without MusicBrainz IDs the composer and the title name the work.
+        var untagged = Self.karajan
+        untagged.work?.musicBrainz = nil
+        data = DeviceStore.Data()
+        #expect(
+            try file([untagged]).importNotes(into: &data, work: here, server: here) == Backup.Report(unplaced: 1))
+    }
+
+    @Test func aFileOfAnotherWorkIsRefusedAndChangesNothing() throws {
+        var data = DeviceStore.Data()
+        data.notes = ["kleiber": [Self.horns]]
+        let before = data
+        let work = [Self.candidate(Self.kleiber)]
+        let error = BackupError.otherWork("Ludwig van Beethoven, Symphony No. 7")
+        let foreign = try file([Self.other], notes: ["seventh": [Self.faster]])
+        // The recording is on this server, but not on this page.
+        #expect(throws: error) {
+            try foreign.importNotes(into: &data, work: work, server: work + [Self.candidate(Self.other)])
+        }
+        #expect(data == before)
+        #expect(
+            error.localizedDescription
+                == "This file holds the notes of another work: Ludwig van Beethoven, Symphony No. 7.")
+    }
+
+    /// One title can name two works. Their MusicBrainz IDs tell them apart.
+    @Test func twoWorksWithOneTitleAreTwoWorks() throws {
+        var data = DeviceStore.Data()
+        let page = [Self.candidate(Self.kleiber)]
+        let twin = Self.recording(
+            "twin", album: "Twin", first: 31, musicBrainz: "6ad2b2c5-0b0c-4b1b-9f0e-0c5a3d1e2f42")
+        #expect(throws: BackupError.otherWork("Ludwig van Beethoven, Symphony No. 5")) {
+            try file([twin]).importNotes(into: &data, work: page, server: page)
+        }
+    }
+
+    // MARK: The recording page
+
+    /// An import of several recordings on the page of one would leave out the notes of the others.
+    @Test func theRecordingPageSendsAWorkFileToTheWorkPage() throws {
+        var data = DeviceStore.Data()
+        let here = Self.candidate(Self.kleiber)
+        #expect(throws: BackupError.severalRecordings) {
+            try file().importNotes(into: &data, recording: here)
+        }
+        #expect(data == DeviceStore.Data())
+        // The work page of a work with one recording writes a file that both pages read.
+        #expect(try file([Self.kleiber]).importNotes(into: &data, recording: here) == Backup.Report(added: 1))
+    }
+
+    // MARK: The app
+
+    @MainActor
+    @Test func theAppExportsAndImportsTheNotesOfAWork() throws {
+        let model = AppModel(
+            store: CredentialStore(), library: Library(), listener: ListenerData(),
+            defaults: UserDefaults(suiteName: "WorkNotesFileTests.\(UUID().uuidString)")!)
+        func recording(_ id: String) -> WorkIndex.Recording {
+            WorkIndex.Recording(
+                id: id, album: "Album \(id)",
+                songs: (1...2).map { Song(id: "\(id)-\($0)", title: "Movement \($0)", duration: 300) })
+        }
+        let work = WorkIndex.Work(
+            id: "w", title: "Symphony No. 5", composer: "Ludwig van Beethoven", isTagged: true,
+            recordings: [recording("a"), recording("b")])
+        #expect(model.notesFile(of: work).recordings?.map(\.key) == ["a", "b"])
+        #expect(model.notesFile(of: work).recordings?.map(\.noteCount) == [0, 0])
+
+        let filled = Backup.notes(
+            of: work.recordings.map { Backup.Recording($0, of: work) }, notes: ["a": [Self.horns], "b": [Self.faster]],
+            exported: Self.exported, app: "0.31.0")
+        #expect(try model.importNotes(filled.encoded(), to: work) == Backup.Report(added: 2))
+        #expect(model.notesFile(of: work).recordings == filled.recordings)
+
+        // One broken note in the last recording: the whole file is refused, also its good notes.
+        var damaged = filled
+        damaged.recordings?[0].movements[0].notes = [.init(at: 5, text: "Good")]
+        damaged.recordings?[1].movements[0].notes = [.init(at: 5, end: 4, text: "Broken")]
+        #expect(throws: BackupError.invalid("recordings.1.movements.0.notes.0.end", .endNotAfterStart)) {
+            try model.importNotes(damaged.encoded(), to: work)
+        }
+        #expect(model.notesFile(of: work).recordings == filled.recordings)
+    }
+}
+
+private final class FixtureToken {}

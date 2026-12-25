@@ -950,6 +950,155 @@ const K = (() => {
     return el("img", { class: cls, src: c.url, alt: "", loading: "lazy", crossorigin: "anonymous" });
   }
 
+  // ---------- Motion ----------
+  // Every motion runs on one of the four types of the token file, all on the standard iOS spring without bounce.
+  // A motion that a finger starts goes on at the speed of the finger at lift-off. A motion that a tap starts begins at
+  // rest. iOS moves its own parts (sheets, menus, row swipes, page push); their mocks here run on the types too.
+  const motionToken = (name) =>
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--motion-" + name)
+      .trim();
+  const reducesMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /** The duration in ms and the curve of a motion type. With Reduce Motion, those of the short cross-fade. */
+  const motion = (type) => ({
+    duration: parseFloat(motionToken(`transition-${type}-duration`)),
+    easing: motionToken(`transition-${type}-easing`),
+  });
+
+  // The distance in points of a view below its place, also while it moves.
+  const below = (node) => new DOMMatrix(getComputedStyle(node).transform).f;
+  function put(node, y) {
+    for (const run of node.getAnimations()) if (run.id === "slide") run.cancel();
+    node.style.transform = y ? `translateY(${y}px)` : "none";
+  }
+  // Moves a view on the spring to a distance below its place, from where it is and at a speed in points per second.
+  function slide(node, to, speed = 0, done = () => {}) {
+    const from = below(node);
+    const gap = from - to;
+    put(node, to);
+    if (Math.abs(gap) < 0.5) return done();
+    const animate = (timing) => {
+      const run = node.animate({ transform: [`translateY(${from}px)`, `translateY(${to}px)`] }, timing);
+      run.id = "slide";
+      run.onfinish = done;
+    };
+    if (reducesMotion()) return animate(motion("rise"));
+    const pace = (2 * Math.PI * 1000) / parseFloat(motionToken("duration-spring"));
+    // A higher speed towards the rest point would carry the view past it. The baseline has no overshoot.
+    const start = Math.sign(gap) * Math.max(Math.sign(gap) * speed, -pace * Math.abs(gap));
+    const left = (t) => (gap + (start + pace * gap) * t) * Math.exp(-pace * t);
+    const way = [];
+    for (let t = 0; !t || Math.abs(left(t)) > 0.5; t += 1 / 60) way.push(1 - left(t) / gap);
+    animate({ duration: (way.length * 1000) / 60, easing: `linear(${way.map((p) => p.toFixed(4)).join(", ")}, 1)` });
+  }
+  /** Slides a full-screen view up from the bottom edge. Reduce Motion fades it in at its place. */
+  function rise(node) {
+    if (reducesMotion()) return node.animate({ opacity: [0, 1] }, motion("rise"));
+    put(node, innerHeight);
+    slide(node, 0);
+  }
+  /** Slides a full-screen view out at the bottom edge. Reduce Motion fades it out where it is. */
+  function sink(node, speed, done) {
+    if (!reducesMotion()) return slide(node, innerHeight, speed, done);
+    node.animate({ opacity: [1, 0] }, { ...motion("rise"), fill: "forwards" }).onfinish = done;
+  }
+
+  // Only the last moment before the lift counts, so a swipe that speeds up hands over its final speed, not its mean.
+  const LIFT_WINDOW = 50;
+  /** The view follows a finger on the grip down, and a finger can catch it while it moves. A pull of 120 points or a
+      fling past `fling` points runs `leave` with the speed of the finger; less returns the view at that speed. */
+  function pullDown(grip, node, { fling, leave, tap = () => {}, starts = () => true }) {
+    let pull = null;
+    grip.addEventListener("pointerdown", (e) => {
+      if (!starts(e)) return;
+      e.preventDefault();
+      grip.setPointerCapture(e.pointerId);
+      const from = below(node);
+      put(node, from);
+      pull = { y: e.clientY - from, from, dy: from, trail: [{ y: e.clientY, at: e.timeStamp }] };
+    });
+    grip.addEventListener("pointermove", (e) => {
+      if (!pull) return;
+      pull.dy = Math.max(0, e.clientY - pull.y);
+      put(node, pull.dy);
+      pull.trail.push({ y: e.clientY, at: e.timeStamp });
+      while (pull.trail.length > 2 && e.timeStamp - pull.trail[1].at >= LIFT_WINDOW) pull.trail.shift();
+    });
+    const end = (e) => {
+      if (!pull) return;
+      const { from, dy, trail } = pull;
+      pull = null;
+      const first = trail[0];
+      const last = trail.at(-1);
+      // A finger that rested before it lifted has no speed.
+      const rested = e.type === "pointercancel" || e.timeStamp - last.at > LIFT_WINDOW;
+      const speed = rested ? 0 : ((last.y - first.y) / Math.max(1, last.at - first.at)) * 1000;
+      if (e.type === "pointerup") {
+        if (!from && dy < 6) {
+          put(node, 0);
+          return tap();
+        }
+        // A finger that moves up again as it lifts keeps the view. A fling carries a view for a quarter of a second.
+        if (speed > -100 && (dy > 120 || dy + speed / 4 > fling)) return leave(speed);
+      }
+      slide(node, 0, speed);
+    };
+    grip.addEventListener("pointerup", end);
+    grip.addEventListener("pointercancel", end);
+  }
+
+  // Runs rows between nothing and their full height. Reduce Motion only fades them. A run that turns round starts from
+  // where the rows are, and the promise of the run that it replaces never resolves.
+  function foldRows(nodes, folds) {
+    const pose = (node) => {
+      const { height, minHeight, paddingTop, paddingBottom, opacity } = getComputedStyle(node);
+      return reducesMotion() ? { opacity } : { height, minHeight, paddingTop, paddingBottom, opacity };
+    };
+    const shut = { height: "0px", minHeight: "0px", paddingTop: "0px", paddingBottom: "0px", opacity: 0 };
+    const none = reducesMotion() ? { opacity: 0 } : shut;
+    return Promise.all(
+      nodes.map(async (node) => {
+        const running = node.getAnimations().filter((run) => run.id === "fold");
+        const now = pose(node);
+        for (const run of running) run.cancel();
+        const full = pose(node);
+        const from = running.length ? now : folds ? full : none;
+        node.style.overflow = "hidden";
+        const run = node.animate([from, folds ? none : full], motion("open"));
+        run.id = "fold";
+        await run.finished.catch(() => new Promise(() => {}));
+        node.style.overflow = "";
+      }),
+    );
+  }
+  const unfold = (nodes) => foldRows(nodes, false);
+  /** Folds rows away. The caller removes or hides them when the promise resolves. */
+  const fold = (nodes) => foldRows(nodes, true);
+
+  /** Glides a page to a scroll position. A touch or a wheel stops it. Reduce Motion goes there at once. */
+  function glideTo(scroll, top) {
+    if (reducesMotion()) {
+      scroll.scrollTop = top;
+      return;
+    }
+    const from = scroll.scrollTop;
+    const { duration } = motion("glide");
+    const pace = (2 * Math.PI) / parseFloat(motionToken("duration-spring"));
+    const stopper = new AbortController();
+    for (const type of ["pointerdown", "wheel"])
+      scroll.addEventListener(type, () => stopper.abort(), { passive: true, signal: stopper.signal });
+    let start = null;
+    const step = (now) => {
+      if (stopper.signal.aborted) return;
+      start ??= now;
+      const t = now - start;
+      scroll.scrollTop = t < duration ? top + (from - top) * (1 + pace * t) * Math.exp(-pace * t) : top;
+      if (t < duration) requestAnimationFrame(step);
+      else stopper.abort();
+    };
+    requestAnimationFrame(step);
+  }
+
   // ---------- A picture, full screen ----------
   // The one picture viewer of the app, for album art and person pictures alike: a system full-screen cover over every
   // tab, the tab bar, the mini player and the timeline, on the page ground. It rises from the bottom edge and goes down
@@ -984,46 +1133,26 @@ const K = (() => {
       if (event.key === "Escape") close();
     };
     let closing = false;
-    function close() {
+    // The ground, the picture and the close button leave together.
+    function close(speed = 0) {
       if (closing) return;
       closing = true;
       document.removeEventListener("keydown", onKey);
-      box.classList.remove("dragging", "on");
-      const motion =
-        parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--motion-transition-open-duration")) ||
-        250;
-      setTimeout(() => box.remove(), motion + 30);
+      box.classList.remove("on");
+      sink(box, speed, () => box.remove());
     }
-    // A swipe down moves the picture with the finger; the ground and the close button stay. A pull of 120 points or a
-    // flick closes it; less springs it back. A link in the credit keeps its tap.
-    let drag = null;
-    box.addEventListener("pointerdown", (e) => {
-      if (shut.contains(e.target) || e.target.closest("a")) return;
-      e.preventDefault();
-      box.setPointerCapture(e.pointerId);
-      drag = { y: e.clientY, at: e.timeStamp, dy: 0 };
-      box.classList.add("dragging");
+    // A swipe down moves the picture with the finger; the ground and the close button stay until the picture leaves.
+    // A link in the credit keeps its tap.
+    pullDown(box, body, {
+      fling: 120,
+      leave: close,
+      starts: (e) => !closing && !shut.contains(e.target) && !e.target.closest("a"),
     });
-    box.addEventListener("pointermove", (e) => {
-      if (!drag) return;
-      drag.dy = Math.max(0, e.clientY - drag.y);
-      body.style.transform = `translateY(${drag.dy}px)`;
-    });
-    const end = (e) => {
-      if (!drag) return;
-      const { dy, at } = drag;
-      drag = null;
-      box.classList.remove("dragging");
-      if (dy > 120 || (dy > 40 && dy / Math.max(1, e.timeStamp - at) > 0.6)) return close();
-      body.style.transform = "none";
-    };
-    box.addEventListener("pointerup", end);
-    box.addEventListener("pointercancel", end);
     document.addEventListener("keydown", onKey);
     document.body.append(box);
     box.focus({ preventScroll: true });
-    // One frame below the screen, then the rise.
-    requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("on")));
+    box.classList.add("on");
+    rise(box);
     return { close };
   }
   window.viewPicture = viewPicture;
@@ -1097,10 +1226,14 @@ const K = (() => {
       {
         class: "section-head t-footnote fold",
         "aria-expanded": String(!folded),
-        onclick: () => {
-          list.hidden = !list.hidden;
-          head.setAttribute("aria-expanded", String(!list.hidden));
-          onFold(list.hidden);
+        onclick: async () => {
+          const folds = head.getAttribute("aria-expanded") === "true";
+          head.setAttribute("aria-expanded", String(!folds));
+          onFold(folds);
+          list.hidden = false;
+          await (folds ? fold([list]) : unfold([list]));
+          // A second tap can turn it round on the way.
+          list.hidden = head.getAttribute("aria-expanded") === "false";
         },
       },
       el("span", {}, title),
@@ -1109,16 +1242,14 @@ const K = (() => {
     return el("section", { class: "section" }, head, list);
   }
   // The counts of a sectioned page, in section order, after its total: "24 results: 3 Composers, 12 Works".
-  // Each count with its own section is a link that opens the section and scrolls its heading under the find field.
+  // Each count with its own section is a link that opens the section and glides its heading under the find field.
   function sectionLinks(entries, scroll) {
     const open = (section) => (event) => {
       event.preventDefault();
       const head = section.querySelector(".fold");
       if (head?.getAttribute("aria-expanded") === "false") head.click();
-      scroll.scrollTop +=
-        section.getBoundingClientRect().top -
-        scroll.getBoundingClientRect().top -
-        parseFloat(getComputedStyle(scroll).paddingTop);
+      const top = section.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+      glideTo(scroll, scroll.scrollTop + top - parseFloat(getComputedStyle(scroll).paddingTop));
     };
     return entries.flatMap(({ label, section }, i) => [
       i ? ", " : ": ",
@@ -1395,8 +1526,15 @@ const K = (() => {
     drawTimeline();
   }
 
+  let shownItem = null;
   function updatePlayingChrome() {
-    drawTimelineProgress();
+    const next = current()?.id;
+    if (shownItem && next && next !== shownItem) {
+      // The timeline of the next item takes the place of the last one.
+      drawTimeline();
+      chrome.timeline?.querySelector(".bar").animate({ opacity: [0, 1] }, motion("inPlace"));
+    } else drawTimelineProgress();
+    shownItem = next;
     if (!current()) {
       // When nothing plays, the mini player and the timeline go. The open player closes first.
       if (!chrome.player) {
@@ -1635,7 +1773,7 @@ const K = (() => {
       setTimeout(() => {
         scrim.remove();
         box.remove();
-      }, 400);
+      }, motion("rise").duration);
     };
     scrim.addEventListener("click", close);
     document.body.append(scrim, box);
@@ -1819,7 +1957,7 @@ const K = (() => {
     return { box, ...buttons };
   }
 
-  // The Undo banner and the Library's unopened links use one toast.
+  // The Undo banner and the Library's unopened links use one toast. It fades in; leaveInPlace() fades it out.
   function toast(message, action) {
     return el(
       "div",
@@ -1833,7 +1971,19 @@ const K = (() => {
     );
   }
 
+  function leaveInPlace(node) {
+    node.animate({ opacity: 0 }, { ...motion("inPlace"), fill: "forwards" }).onfinish = () => node.remove();
+  }
+
   return {
+    motion,
+    rise,
+    sink,
+    pullDown,
+    unfold,
+    fold,
+    glideTo,
+    leaveInPlace,
     start,
     applyLook,
     SIZES,

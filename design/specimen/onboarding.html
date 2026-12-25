@@ -100,7 +100,7 @@
           document.querySelector(".toast")?.remove();
           const t = K.toast(text);
           document.body.append(t);
-          setTimeout(() => t.remove(), 1600);
+          setTimeout(() => K.leaveInPlace(t), 1600);
         };
 
         // A state belongs to one step, so a new step starts without it.

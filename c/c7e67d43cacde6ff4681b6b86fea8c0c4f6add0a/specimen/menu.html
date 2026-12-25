@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Page menu</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=d16c2bed2c478cfd4933ba2e5c5151055db7b309" />
-    <link rel="stylesheet" href="specimen.css?v=d16c2bed2c478cfd4933ba2e5c5151055db7b309" />
-    <link rel="stylesheet" href="page-menu.css?v=d16c2bed2c478cfd4933ba2e5c5151055db7b309" />
-    <script src="specimen.js?v=d16c2bed2c478cfd4933ba2e5c5151055db7b309"></script>
-    <script src="page-menu.js?v=d16c2bed2c478cfd4933ba2e5c5151055db7b309"></script>
+    <link rel="stylesheet" href="../tokens.css?v=c7e67d43cacde6ff4681b6b86fea8c0c4f6add0a" />
+    <link rel="stylesheet" href="specimen.css?v=c7e67d43cacde6ff4681b6b86fea8c0c4f6add0a" />
+    <link rel="stylesheet" href="page-menu.css?v=c7e67d43cacde6ff4681b6b86fea8c0c4f6add0a" />
+    <script src="specimen.js?v=c7e67d43cacde6ff4681b6b86fea8c0c4f6add0a"></script>
+    <script src="page-menu.js?v=c7e67d43cacde6ff4681b6b86fea8c0c4f6add0a"></script>
   </head>
   <body>
     <script>
@@ -80,7 +80,9 @@
             section(
               "Recording page",
               null,
-              menu("Not downloaded", "Play Next, Add to Queue, Download, Tags and Grouping", { for: "recording" }),
+              menu("Not downloaded", "Play Next, Add to Queue, Download, Tags and Grouping, Export and Import Notes", {
+                for: "recording",
+              }),
               menu("Downloading", "Cancel Download, the state below it", {
                 for: "recording",
                 state: "downloading",
@@ -98,7 +100,13 @@
               "Other pages",
               null,
               menu("Album page", "Play Next, Add to Queue, Download, Tags and Grouping", { for: "album" }),
-              menu("Work page", "Play Next, Add to Queue of the top recording; no Download", { for: "work" }),
+              menu(
+                "Work page",
+                "Play Next, Add to Queue of the top recording; Export and Import Notes of every recording",
+                {
+                  for: "work",
+                },
+              ),
               menu("Player", "Download and Tags and Grouping of what plays", { for: "player" }),
               menu("Person page", "Choose Another Person", { for: "person" }),
             ),
@@ -126,6 +134,7 @@
               row("2. Add to Playlist", "When playlists come"),
               row("3. Download", "Not on the work page: a work has several recordings"),
               row("4. Tags and Grouping", "Not on the work page"),
+              row("5. Export Notes, Import Notes", "On the recording page and the work page"),
               row("Choose Another Person", "The one item of a composer or performer page"),
             ),
             section(
@@ -140,12 +149,32 @@
               row("Album, partly downloaded", "Download, with “2 of 5 recordings downloaded” below"),
             ),
             section(
+              "Notes file",
+              "The work page and the recording page use one file format.",
+              row("Share sheet", "Export Notes, with the file", "work.html", { notes: "export", back: "Page menu" }),
+              row("File dialog", "Import Notes, before a file is picked", "work.html", {
+                notes: "import",
+                back: "Page menu",
+              }),
+              row("Notes Imported", "What the import added, found and keeps waiting", "work.html", {
+                notes: "imported",
+                back: "Page menu",
+              }),
+              row("Notes Not Imported", "A file of another work; no note changes", "work.html", {
+                notes: "refused",
+                back: "Page menu",
+              }),
+            ),
+            section(
               "Rules",
               null,
               row("Remove Download asks no question", "The server can supply the files again"),
               row("A failed download keeps no files", "The menu shows Download again; the one quiet status reports it"),
               row("Swipes stay row shortcuts", "Swipe Actions chooses them; they do not change the page menu"),
-              row("The row long-press menu", "Play first, then the same items in the same order, words and symbols"),
+              row(
+                "The row long-press menu",
+                "Play first, then the same items in the same order, words and symbols, without the notes items",
+              ),
               row("Favourite", "Only the fermata beside the title; not in the menu"),
               row("Share", "Left out: a link points at a private server"),
               row("No mark on the button", "No download mark or progress ring; Local Storage lists the downloads"),

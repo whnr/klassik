@@ -351,12 +351,12 @@
         }
       }
     },
-    "A composer page lists a work with no complete recording under Partial works.": {
+    "Works and recordings with missing movements get a list of their own.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Komponistenseite führt ein Werk ohne vollständige Aufnahme unter „Teilwerke“."
+            "value": "Werke und Aufnahmen, denen Sätze fehlen, stehen in einer eigenen Liste."
           }
         }
       }
@@ -391,12 +391,12 @@
         }
       }
     },
-    "Automatic writes I, II, III for a work with up to 10 movements and 1, 2, 3 for a longer work. A work whose movement names have their own numbers stays as tagged.": {
+    "Automatic writes I, II, III for up to 10 movements and 1, 2, 3 for more. Movement names with their own numbers stay as tagged.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„Automatisch“ schreibt I, II, III bei einem Werk mit bis zu 10 Sätzen und 1, 2, 3 bei einem längeren Werk. Ein Werk, dessen Satznamen eigene Nummern haben, bleibt wie getaggt."
+            "value": "„Automatisch“ schreibt I, II, III bei bis zu 10 Sätzen und 1, 2, 3 bei mehr. Satznamen mit eigenen Nummern bleiben wie getaggt."
           }
         }
       }
@@ -411,22 +411,22 @@
         }
       }
     },
-    "Favourite works, listening notes, recent searches and the changes that wait stay on this iPhone, for this server and user. Sign-out keeps them.": {
+    "Favourite works, listening notes, recent searches and waiting changes stay on this iPhone, even after you sign out.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Favoriten, Hörnotizen, letzte Suchen und wartende Änderungen bleiben auf diesem iPhone, für diesen Server und Benutzer. Beim Abmelden bleiben sie erhalten."
+            "value": "Favorisierte Werke, Hörnotizen, letzte Suchen und wartende Änderungen bleiben auf diesem iPhone, auch wenn du dich abmeldest."
           }
         }
       }
     },
-    "A download stays until you remove it. The music limit does not count it. Signing out removes it.": {
+    "Downloads stay until you remove them or sign out. They do not count towards the music limit.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Download bleibt, bis du ihn entfernst. Die Musikgrenze zählt ihn nicht. Beim Abmelden wird er entfernt."
+            "value": "Downloads bleiben, bis du sie entfernst oder dich abmeldest. Sie zählen nicht zur Musikgrenze."
           }
         }
       }
@@ -451,12 +451,12 @@
         }
       }
     },
-    "A track is classical if one of the classical rules matches. A rule matches if all of its checks match. An album is classical if most of its tracks are; then all of its tracks count. Klassik keeps the rules on this iPhone.": {
+    "A track is classical if it passes every check of one rule. If most tracks of an album are classical, the whole album counts.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Titel ist klassisch, wenn eine der Klassik-Regeln passt. Eine Regel passt, wenn alle ihre Prüfungen passen. Ein Album ist klassisch, wenn die meisten seiner Titel es sind; dann zählen alle seine Titel. Klassik speichert die Regeln auf diesem iPhone."
+            "value": "Ein Titel ist klassisch, wenn er alle Prüfungen einer Regel besteht. Sind die meisten Titel eines Albums klassisch, zählt das ganze Album."
           }
         }
       }
@@ -991,12 +991,12 @@
         }
       }
     },
-    "Classical counts follow the classical rules. Tracks Outside Filter are on the server but fail the rules.": {
+    "The Classical Rules decide which tracks are classical and which are outside the filter.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Klassik-Zahlen folgen den Klassik-Regeln. Titel außerhalb des Filters liegen auf dem Server, erfüllen die Regeln aber nicht."
+            "value": "Die Klassik-Regeln entscheiden, welche Titel klassisch sind und welche außerhalb des Filters liegen."
           }
         }
       }
@@ -1261,16 +1261,6 @@
         }
       }
     },
-    "Dates come from MusicBrainz and Wikidata. Your own years win.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Daten kommen von MusicBrainz und Wikidata. Deine eigenen Jahre haben Vorrang."
-          }
-        }
-      }
-    },
     "Delete Listening Data": {
       "localizations": {
         "de": {
@@ -1421,12 +1411,12 @@
         }
       }
     },
-    "Every track that plays stays here. When the cache is full, the tracks played longest ago go first.": {
+    "Played tracks stay here. At the limit, the tracks played longest ago go first.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jeder gespielte Titel bleibt hier. Ist der Zwischenspeicher voll, gehen die am längsten nicht gespielten Titel zuerst."
+            "value": "Gespielte Titel bleiben hier. An der Grenze gehen die am längsten nicht gespielten zuerst."
           }
         }
       }
@@ -1811,22 +1801,22 @@
         }
       }
     },
-    "Klassik finds each work in MusicBrainz for its composition year and the composer's life dates. Chronology, Composed and Lived/Period use these dates; Wikidata fills missing years.": {
+    "Composition years come from MusicBrainz, missing ones from Wikidata. Chronology and the work pages show them.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klassik sucht jedes Werk in MusicBrainz für sein Entstehungsjahr und die Lebensdaten des Komponisten. Chronologie, Entstanden und Lebensdaten/Epoche verwenden diese Daten; Wikidata ergänzt fehlende Jahre."
+            "value": "Entstehungsjahre kommen von MusicBrainz, fehlende von Wikidata. Die Chronologie und die Werkseiten zeigen sie."
           }
         }
       }
     },
-    "Klassik looks up every composer and performer of your library in Wikidata, new people first, one at a time at the pace that Wikidata asks for. Biographies come from Wikipedia and pictures from Wikimedia Commons. It asks again for living people after about %lld days and for others after about a year, or after about 3 months when Wikidata does not know them. It waits for a connection that is not metered and not in Low Data Mode.": {
+    "Biographies come from Wikipedia, pictures from Wikimedia Commons. Klassik checks people again from time to time. It does not use mobile data for this.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klassik fragt jeden Komponisten und Interpreten deiner Bibliothek in Wikidata ab, neue Personen zuerst, einzeln und in dem Tempo, das Wikidata verlangt. Die Biografien kommen von Wikipedia, die Bilder von Wikimedia Commons. Lebende Personen fragt es nach etwa %lld Tagen erneut ab, andere nach etwa einem Jahr, oder nach etwa 3 Monaten, wenn Wikidata sie nicht kennt. Es wartet auf eine Verbindung ohne Datenlimit und ohne Datensparmodus."
+            "value": "Die Biografien kommen von Wikipedia, die Bilder von Wikimedia Commons. Klassik prüft Personen von Zeit zu Zeit erneut. Mobile Daten nutzt es dafür nicht."
           }
         }
       }
@@ -2147,16 +2137,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "MusicBrainz"
-          }
-        }
-      }
-    },
-    "MusicBrainz lookup stopped: %@ Klassik tries again at the next start.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die MusicBrainz-Abfrage wurde gestoppt: %@ Klassik versucht es beim nächsten Start erneut."
           }
         }
       }
@@ -3151,12 +3131,12 @@
         }
       }
     },
-    "Rows of recordings and albums. A row that cannot do an action leaves it out.": {
+    "For recordings and albums. A row shows only the actions that it can do.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeilen von Aufnahmen und Alben. Eine Zeile, die eine Aktion nicht kann, lässt sie aus."
+            "value": "Für Aufnahmen und Alben. Eine Zeile zeigt nur die Aktionen, die sie kann."
           }
         }
       }
@@ -3321,12 +3301,12 @@
         }
       }
     },
-    "Shows a circle at each touch, so a screen recording shows where you tap.": {
+    "Draws a circle at each touch, for screen recordings.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeigt einen Kreis bei jeder Berührung, damit eine Bildschirmaufnahme zeigt, wo du tippst."
+            "value": "Zeichnet bei jeder Berührung einen Kreis, für Bildschirmaufnahmen."
           }
         }
       }
@@ -3551,22 +3531,12 @@
         }
       }
     },
-    "Player Tint is a temporary comparison of the cover tint strength.": {
+    "How strongly the cover colours the player.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Player-Tönung ist ein vorläufiger Vergleich der Cover-Tönung."
-          }
-        }
-      }
-    },
-    "The accent marks links, controls and what plays.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Akzentfarbe markiert Links, Bedienelemente und das laufende Stück."
+            "value": "Wie stark das Cover den Player färbt."
           }
         }
       }
@@ -4041,42 +4011,42 @@
         }
       }
     },
-    "Album keeps the loudness steps between the movements of a work. Work plays all movements of one recording at one level. Each recording of a work has its own level. ReplayGain Off removes the gain stage from the signal path.": {
+    "Album sets one volume for a whole album, Work for each recording, Track for each track. Album and Work keep the loudness steps between movements. Off leaves the volume unchanged.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„Album“ behält die Lautstärkestufen zwischen den Sätzen eines Werks. „Werk“ spielt alle Sätze einer Aufnahme auf einem Pegel. Jede Aufnahme eines Werks hat ihren eigenen Pegel. „ReplayGain aus“ entfernt die Verstärkungsstufe aus dem Signalweg."
+            "value": "„Album“ stellt eine Lautstärke für das ganze Album ein, „Werk“ für jede Aufnahme, „Titel“ für jeden Titel. „Album“ und „Werk“ behalten die Lautstärkestufen zwischen den Sätzen. „Aus“ lässt die Lautstärke unverändert."
           }
         }
       }
     },
-    "Close MP3 Gaps removes the short silence that some MP3 files leave between movements and between consecutive tracks of an album. It never removes music.": {
+    "Some MP3 files leave a short silence between movements or album tracks. Klassik removes it, never music.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„MP3-Lücken schließen“ entfernt die kurze Stille, die manche MP3-Dateien zwischen Sätzen und zwischen aufeinanderfolgenden Titeln eines Albums lassen. Musik entfernt es nie."
+            "value": "Manche MP3-Dateien lassen zwischen Sätzen oder Titeln eines Albums eine kurze Stille. Klassik entfernt sie, nie Musik."
           }
         }
       }
     },
-    "Scrobbles count played movements on your server. Your server can send them to linked listening services.": {
+    "Your server counts what you play and can send it to linked listening services.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scrobbles zählen gespielte Sätze auf deinem Server. Dein Server kann sie an verknüpfte Hördienste senden."
+            "value": "Dein Server zählt, was du spielst, und kann es an verknüpfte Hördienste senden."
           }
         }
       }
     },
-    "Show Audio Quality adds a line under the playback bar: the file format, the bit rate, the output rate, whether the file is lossy, and whether anything changes the samples.": {
+    "A line under the playback bar shows the file format and the rates, and whether the file is lossy or the sound is changed.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„Audioqualität anzeigen“ fügt unter der Wiedergabeleiste eine Zeile hinzu: das Dateiformat, die Bitrate, die Ausgaberate, ob die Datei verlustbehaftet ist und ob etwas die Samples verändert."
+            "value": "Eine Zeile unter der Wiedergabeleiste zeigt Dateiformat und Raten und ob die Datei verlustbehaftet ist oder der Klang verändert wird."
           }
         }
       }
@@ -4761,12 +4731,12 @@
         }
       }
     },
-    "The fallback language affects the texts from Wikidata and Wikipedia. Descriptions and biographies come in the app language. Where they have none, Klassik shows the fallback language, or nothing when it is off. Composer names, work titles and tags stay as your music tags them. Change the app language in the iOS Settings app, under Klassik.": {
+    "For descriptions and biographies that do not exist in the app language. Off hides them. Change the app language in the iOS Settings app, under Klassik.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Ersatzsprache betrifft die Texte aus Wikidata und Wikipedia. Beschreibungen und Biografien kommen in der App-Sprache. Gibt es sie dort nicht, zeigt Klassik die Ersatzsprache oder nichts, wenn sie aus ist. Komponistennamen, Werktitel und Tags bleiben so, wie deine Musik sie taggt. Die App-Sprache änderst du in der iOS-App Einstellungen unter Klassik."
+            "value": "Für Beschreibungen und Biografien, die es in der App-Sprache nicht gibt. „Aus“ blendet sie aus. Die App-Sprache änderst du in der iOS-App Einstellungen unter Klassik."
           }
         }
       }

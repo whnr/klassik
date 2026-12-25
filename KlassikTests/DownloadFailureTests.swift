@@ -31,6 +31,22 @@ struct DownloadFailureTests {
         #expect(Localization.shared.string("not enough space", in: .german) == "zu wenig Platz")
     }
 
+    /// A download that loads its own file gets the error of the system, in the form of the part that wrote.
+    @Test(
+        arguments: [
+            POSIXError(.ENOSPC), CocoaError(.fileWriteOutOfSpace), URLError(.cannotWriteToFile),
+            URLError(.cannotCreateFile, userInfo: [NSUnderlyingErrorKey: POSIXError(.ENOSPC)]),
+        ] as [any Error])
+    func aFullDeviceShowsTheSameTextForEachSystemError(error: any Error) {
+        #expect(DownloadFailure.text(for: error) == "not enough space")
+        #expect(ServerTrouble(error) == nil)
+    }
+
+    @Test func anotherFileErrorKeepsItsCode() {
+        #expect(DownloadFailure.text(for: CocoaError(.fileWriteNoPermission)) == "NSCocoaErrorDomain 513")
+        #expect(DownloadFailure.text(for: URLError(.cannotCreateFile)) == "-3000 network error")
+    }
+
     @Test func aLoginPageShowsAShortText() {
         #expect(DownloadFailure.text(for: SubsonicError.notSubsonic) == "bad response")
     }

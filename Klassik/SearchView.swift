@@ -423,7 +423,7 @@ struct SearchResults: View {
                 \.openURL,
                 OpenURLAction { url in
                     if let key = SectionSentence.key(of: url) {
-                        open(key)
+                        open(key, in: lines)
                     } else {
                         filtered?.reset()
                     }
@@ -435,14 +435,15 @@ struct SearchResults: View {
             .accessibilityIdentifier(filtered == nil ? "search-summary" : "list-summary")
     }
 
-    /// A tap on a count unfolds its section and glides its heading to the top.
-    private func open(_ key: String) {
+    /// A tap on a count unfolds its section and brings its heading to the top.
+    private func open(_ key: String, in lines: Search.Lines) {
         if folds.isFolded(key) {
             withAnimation(Motion.open.animation(reduceMotion: reduceMotion)) { folds.toggle(key) }
         }
+        let rows = lines.rows(above: key, folds: folds)
         Task {
             await Task.yield()
-            Motion.scroll(reduceMotion: reduceMotion) { proxy.scrollTo(key, anchor: .top) }
+            Motion.scroll(passing: rows, reduceMotion: reduceMotion) { proxy.scrollTo(key, anchor: .top) }
         }
     }
 

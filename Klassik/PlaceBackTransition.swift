@@ -25,10 +25,10 @@ final class PlaceBackTransition {
 
     /// `showPrevious` puts a picture of the previous place under the page and returns it. The transition removes it.
     func beginDrag(pageWidth: CGFloat, bottom: CGFloat, showPrevious: () -> UIView, goBack: @escaping () -> Void) {
-        endSettling()
+        let removed = endSettling()
         guard !isRunning else { return }
         self.goBack = goBack
-        if begin(bottom: bottom) {
+        if begin(bottom: bottom, fresh: removed) {
             previous = showPrevious()
             return
         }
@@ -46,11 +46,13 @@ final class PlaceBackTransition {
         finish(velocity: velocity, cancelled: cancelled, reduceMotion: reduceMotion)
     }
 
-    private func begin(bottom: CGFloat) -> Bool {
+    /// The last frame still shows a page that left in this turn, and a strip of it would travel with the new page.
+    /// `fresh` renders the window again before the snapshot. Without such a page the last frame is right.
+    private func begin(bottom: CGFloat, fresh: Bool) -> Bool {
         guard !isRunning, let window = surface?.window else { return false }
         var rect = window.bounds.inset(by: window.safeAreaInsets).insetBy(dx: Measure.timeline, dy: 0)
         rect.size.height = max(0, window.bounds.maxY - bottom - rect.minY)
-        guard let snapshot = window.resizableSnapshotView(from: rect, afterScreenUpdates: false, withCapInsets: .zero)
+        guard let snapshot = window.resizableSnapshotView(from: rect, afterScreenUpdates: fresh, withCapInsets: .zero)
         else { return false }
         let overlay = UIView(frame: rect)
         overlay.clipsToBounds = true
@@ -109,8 +111,11 @@ final class PlaceBackTransition {
     }
 
     /// A spring comes to rest slowly. A new Back does not wait for the last points of the one before.
-    private func endSettling() {
-        if isRunning && !isTracking { end(slide) }
+    /// True when it removed the page of that Back.
+    private func endSettling() -> Bool {
+        guard isRunning, !isTracking else { return false }
+        end(slide)
+        return true
     }
 
     private func end(_ ended: Int) {
@@ -127,8 +132,8 @@ final class PlaceBackTransition {
     }
 
     func perform(reduceMotion: Bool, bottom: CGFloat, action: () -> Void) {
-        endSettling()
-        if begin(bottom: bottom) {
+        let removed = endSettling()
+        if begin(bottom: bottom, fresh: removed) {
             withoutAnimation(action)
             // The arrow has no finger: the page starts in place and slides the whole width.
             distance = width

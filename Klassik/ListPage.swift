@@ -198,6 +198,15 @@ struct ListPage {
     }
     var resultsCount: String { WorkIndex.Recording.count(count, noun) }
 
+    /// The rows between the sentence and the heading of a section. A group member is a row of its own.
+    func rows(above id: Section.ID, folded: Set<Section.ID>) -> Int {
+        sections
+            .prefix { $0.id != id }
+            .filter { !folded.contains($0.id) }
+            .flatMap(\.lines)
+            .reduce(0) { $0 + 1 + $1.children.count }
+    }
+
     /// The people of a people page; any other kind lists composers until its own page exists.
     static func people(of kind: ListPageKind, in index: WorkIndex) -> [Person] {
         switch kind {

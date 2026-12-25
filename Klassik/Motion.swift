@@ -39,9 +39,20 @@ extension Motion {
         }
     }
 
-    /// Glides a scroll view to a place. A scroll cannot cross-fade, so Reduce Motion goes there at once.
-    @MainActor static func scroll(reduceMotion: Bool, _ move: () -> Void) {
-        if reduceMotion { move() } else { withAnimation(Motion.glide.animation(reduceMotion: false), move) }
+    /// The most rows that a glide passes. A list builds every row on the way. At its fastest the spring covers a
+    /// thirteenth of the way in one frame at 60 Hz, so 50 rows are about four new rows in a frame.
+    static let glideRows = 50
+
+    static func glides(passing rows: Int) -> Bool { rows <= glideRows }
+
+    /// Glides a scroll view to a near place and goes to a far one at once. A list that can be long says how many rows
+    /// it passes. A scroll cannot cross-fade, so Reduce Motion goes to each place at once.
+    @MainActor static func scroll(passing rows: Int = 0, reduceMotion: Bool, _ move: () -> Void) {
+        if reduceMotion || !glides(passing: rows) {
+            move()
+        } else {
+            withAnimation(Motion.glide.animation(reduceMotion: false), move)
+        }
     }
 }
 

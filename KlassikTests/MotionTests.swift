@@ -53,6 +53,13 @@ struct MotionTests {
         #expect(Motion.startSpeed(3000, from: 0.2, to: 0) == 0)
     }
 
+    @Test func aScrollGlidesOnlyToANearPlace() {
+        #expect(Motion.glides(passing: 0))
+        #expect(Motion.glides(passing: Motion.glideRows))
+        #expect(!Motion.glides(passing: Motion.glideRows + 1))
+        #expect(!Motion.glides(passing: 3000))
+    }
+
     @Test func aLongPullOrAFlingClosesAView() {
         #expect(PullLift(pull: 121).leaves(fling: 240))
         #expect(!PullLift(pull: 119).leaves(fling: 240))

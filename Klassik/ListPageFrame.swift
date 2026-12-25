@@ -126,12 +126,13 @@ struct ListPageFrame: View {
             style: LinkStyle(contrast: contrast))
     }
 
-    /// A tap on a count unfolds its section and glides its heading to the top.
+    /// A tap on a count unfolds its section and brings its heading to the top.
     private func open(_ id: ListPage.Section.ID, _ proxy: ScrollViewProxy) {
         withAnimation(Motion.open.animation(reduceMotion: reduceMotion)) { _ = folded.remove(id) }
+        let rows = page.rows(above: id, folded: folded)
         Task {
             await Task.yield()
-            Motion.scroll(reduceMotion: reduceMotion) { proxy.scrollTo(id, anchor: .top) }
+            Motion.scroll(passing: rows, reduceMotion: reduceMotion) { proxy.scrollTo(id, anchor: .top) }
         }
     }
 

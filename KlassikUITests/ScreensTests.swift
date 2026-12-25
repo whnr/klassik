@@ -827,18 +827,24 @@ final class PlacesScreens: ScreensTestCase {
             let floor = min(list.maxY, app.frame.maxY - homeIndicator)
             return CGRect(x: list.minX, y: list.minY, width: list.width, height: max(0, floor - list.minY))
         }
-        /// Scrolls down to the line and returns its visible part. A swipe on the sheet could start on its head, which
-        /// does not scroll, and a drag down at the top could close the sheet.
+        /// Scrolls to the line and returns its visible part. A swipe on the sheet could start on its head, which does
+        /// not scroll. The list shows only one or two lines at this size, so a drag that ends with momentum passes the line:
+        /// each drag stops before it lifts, and is shorter than the list.
         func show(_ line: XCUIElement) -> CGRect {
-            for _ in 0..<14 {
+            for _ in 0..<20 {
+                var isAbove = false
                 if line.exists, waitUntilStill(line, timeout: 3) {
-                    let part = line.frame.intersection(area())
-                    if !part.isEmpty, part.height >= min(line.frame.height, Measure.hitTarget) { return part }
+                    let frame = line.frame
+                    let part = frame.intersection(area())
+                    if !part.isEmpty, part.height >= min(frame.height, Measure.hitTarget) { return part }
+                    isAbove = frame.minY < area().minY
                 }
                 let list = area()
-                let from = list.maxY - 12
-                point(list.minX + list.width * 0.3, from).press(
-                    forDuration: 0.05, thenDragTo: point(list.minX + list.width * 0.3, from - list.height * 0.6))
+                let x = list.minX + list.width * 0.3
+                let from = isAbove ? list.minY + 12 : list.maxY - 12
+                point(x, from).press(
+                    forDuration: 0.05, thenDragTo: point(x, from + list.height * (isAbove ? 0.6 : -0.6)),
+                    withVelocity: .default, thenHoldForDuration: 0.3)
             }
             XCTFail("The sheet does not scroll to \(line)")
             return .null

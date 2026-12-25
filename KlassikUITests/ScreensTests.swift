@@ -100,7 +100,9 @@ final class PlacesScreens: ScreensTestCase {
             app.buttons["library-composers"].tap()
             XCTAssertTrue(app.textFields["list-find"].waitUntilExists(timeout: 10))
             app.buttons["search-filters"].tap()
-            reveal(app.buttons["list-setting-form"], in: app).tap()
+            let form = reveal(app.buttons["list-setting-form"], in: app)
+            if columns == 2 { snap(app, "02s-composers-filters-ax1") }
+            form.tap()
             app.buttons["Grid"].tap()
             app.buttons["list-filter-done"].tap()
             let faces = app.buttons.matching(identifier: "composer")
@@ -805,7 +807,7 @@ final class PlacesScreens: ScreensTestCase {
     }
 
     /// At the largest text size every link name ends before its handle, and a listener can check, uncheck and drag
-    /// the links in the small part of the half sheet that its head leaves.
+    /// the links.
     @MainActor
     func testLinkListSettingsAtTheLargestText() throws {
         // The home indicator area of an iPhone without a Home button.
@@ -818,53 +820,84 @@ final class PlacesScreens: ScreensTestCase {
         edit.tap()
         let sheet = app.otherElements["edit-sheet"]
         XCTAssertTrue(waitUntilStill(sheet, timeout: 10), "The edit sheet does not show")
+        XCTAssertLessThan(sheet.frame.minY, app.frame.height * 0.3, "The sheet keeps the height of standard text")
+        snap(app, "02u-library-edit-list-ax5")
 
         let origin = app.coordinate(withNormalizedOffset: .zero)
         func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { origin.withOffset(CGVector(dx: x, dy: y)) }
-        /// The part of the screen where the list of the sheet shows its lines.
+        /// The part of the screen where the sheet shows its lines.
         func area() -> CGRect {
-            let list = sheet.collectionViews.firstMatch.frame
-            let floor = min(list.maxY, app.frame.maxY - homeIndicator)
-            return CGRect(x: list.minX, y: list.minY, width: list.width, height: max(0, floor - list.minY))
+            let list = sheet.collectionViews.firstMatch
+            let scroll = list.exists ? list.frame : sheet.scrollViews.firstMatch.frame
+            let floor = min(scroll.maxY, app.frame.maxY - homeIndicator)
+            return CGRect(x: scroll.minX, y: scroll.minY, width: scroll.width, height: max(0, floor - scroll.minY))
         }
-        /// Scrolls to the line and returns its visible part. A swipe on the sheet could start on its head, which does
-        /// not scroll. The list shows only one or two lines at this size, so a drag that ends with momentum passes the
-        /// line: each drag stops before it lifts, and is shorter than the list.
-        func show(_ line: XCUIElement) -> CGRect {
-            for _ in 0..<20 {
-                var isAbove = false
-                if line.exists, waitUntilStill(line, timeout: 3) {
-                    let frame = line.frame
-                    let part = frame.intersection(area())
-                    if !part.isEmpty, part.height >= min(frame.height, Measure.hitTarget) { return part }
-                    isAbove = frame.minY < area().minY
-                }
-                let list = area()
-                let x = list.minX + list.width * 0.3
-                let from = isAbove ? list.minY + 12 : list.maxY - 12
-                point(x, from).press(
-                    forDuration: 0.05, thenDragTo: point(x, from + list.height * (isAbove ? 0.6 : -0.6)),
-                    withVelocity: .default, thenHoldForDuration: 0.3)
+        /// The frames of the named buttons that the sheet draws, all from one snapshot.
+        func frames(of ids: [String]) -> [String: CGRect] {
+            guard let root = try? sheet.snapshot() else { return [:] }
+            var found: [String: CGRect] = [:]
+            var pending: [any XCUIElementSnapshot] = [root]
+            while let next = pending.popLast() {
+                if next.elementType == .button, ids.contains(next.identifier) { found[next.identifier] = next.frame }
+                pending += next.children
             }
-            XCTFail("The sheet does not scroll to \(line)")
+            return found
+        }
+        /// The frames after the sheet stopped moving.
+        func stillFrames(of ids: [String]) -> [String: CGRect] {
+            var last: [String: CGRect] = [:]
+            var same = 0
+            _ = eventually(timeout: 10) {
+                let now = frames(of: ids)
+                same = !now.isEmpty && now == last ? same + 1 : 0
+                last = now
+                return same >= 3
+            }
+            return last
+        }
+        /// The visible part of a line, after a scroll if it needs one. A drag coasts further than the finger moves,
+        /// so it can pass a line, and a system list drops a passed line from the tree. The line is thus never the
+        /// guide. The scroll goes to the last line of the level, then to the first: there the list stops by itself.
+        /// Each line that this test shows is on screen at one of the two ends.
+        func show(_ id: String, of ids: [String]) -> CGRect {
+            let view = area()
+            let x = view.minX + view.width * 0.3
+            for end in [ids.last, ids.first].compactMap({ $0 }) {
+                let isLast = end == ids.last
+                // A drag moves the list by half its height or more, and the longest level is about six heights long.
+                for _ in 0..<12 {
+                    let drawn = stillFrames(of: ids)
+                    let part = (drawn[id] ?? .null).intersection(view)
+                    if !part.isNull, part.height >= Measure.hitTarget { return part }
+                    let atEnd = drawn[end].map { isLast ? $0.maxY <= view.maxY : $0.minY >= view.minY }
+                    if atEnd == true { break }
+                    let from = isLast ? view.maxY - 12 : view.minY + 12
+                    point(x, from).press(
+                        forDuration: 0.05, thenDragTo: point(x, from + view.height * (isLast ? -0.6 : 0.6)))
+                }
+            }
+            XCTFail("The sheet does not show \(id) in \(view): \(frames(of: ids))")
             return .null
         }
-        func link(_ id: String) -> XCUIElement { app.buttons["edit-link-\(id)"] }
-        let lines = app.buttons.matching(identifier: "edit-line")
-        func openSettings() {
-            XCTAssertTrue(waitUntilStill(app.buttons["edit-add"], timeout: 5), "The sheet shows no rows")
-            let links = NSPredicate(format: "label CONTAINS %@", "Performers, Albums, Genres, Roles")
-            let part = show(lines.matching(links).firstMatch)
-            guard !part.isNull else { return }
-            point(part.midX, part.midY).tap()
-            XCTAssertTrue(waitUntilStill(link("performers"), timeout: 5), "The settings show no links")
-        }
 
-        openSettings()
+        // A new link list goes to the top of the rows, so its line needs no scroll. Its settings open at once.
+        app.buttons["edit-add"].tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["edit-kind-pick"], timeout: 5), "Add row shows no kinds")
+        let kinds = [
+            "pick", "composers", "performers", "recordings", "albums", "favourites", "added", "heard", "links",
+            "iphone",
+        ]
+        let kind = show("edit-kind-links", of: kinds.map { "edit-kind-\($0)" })
+        guard !kind.isNull else { return }
+        point(kind.midX, kind.midY).tap()
+        func link(_ id: String) -> XCUIElement { app.buttons["edit-link-\(id)"] }
+        XCTAssertTrue(waitUntilStill(link("performers"), timeout: 5), "The settings show no links")
         snap(app, "02w-library-edit-links-ax5")
+
         let checked = ["performers", "albums", "genres", "roles"]
-        for id in checked + ["composers", "favourites"] {
-            let part = show(link(id))
+        let links = checked + ["composers", "favourites"]
+        for id in links {
+            let part = show("edit-link-\(id)", of: links.map { "edit-link-\($0)" })
             guard !part.isNull else { return }
             XCTAssertGreaterThan(link(id).frame.minX, sheet.frame.minX, "\(id) starts outside the sheet")
             XCTAssertLessThan(link(id).frame.maxX, sheet.frame.maxX - 40, "\(id) runs under the handle")
@@ -877,34 +910,29 @@ final class PlacesScreens: ScreensTestCase {
             }
         }
 
-        // The settings open at the first link again.
+        // The first line of the rows is the new link list. Its settings open at the first link again.
         app.buttons["edit-back"].tap()
-        openSettings()
-        let first = link("performers")
-        let drawn = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "edit-link-"))
+        let line = app.buttons.matching(identifier: "edit-line").element(boundBy: 0)
+        XCTAssertTrue(waitUntilStill(line, timeout: 5), "The sheet shows no rows")
+        XCTAssertTrue(line.label.contains("Performers, Albums, Genres, Roles"), line.label)
+        line.tap()
+        XCTAssertTrue(waitUntilStill(link("performers"), timeout: 5), "The settings show no links")
+
         // The handle is at the end of the line, outside the button. A lost first drag repeats, as in the row list.
+        func handle(_ id: String) -> XCUICoordinate { point(sheet.frame.maxX - 40, link(id).frame.midY) }
         var isMoved = false
         for _ in 0..<3 where !isMoved {
-            let part = show(first)
-            guard !part.isNull else { return }
-            let x = sheet.frame.maxX - 40
-            point(x, part.midY).press(
-                forDuration: 0.5, thenDragTo: point(x, area().maxY - 8), withVelocity: .slow, thenHoldForDuration: 2)
-            // The list draws only the lines near the screen, so any link above the dragged one shows the move.
-            isMoved = eventually(timeout: 5) {
-                first.exists
-                    && drawn.allElementsBoundByIndex.contains { $0.exists && $0.frame.minY < first.frame.minY }
-            }
+            handle("performers").press(
+                forDuration: 0.5, thenDragTo: handle("genres"), withVelocity: .slow, thenHoldForDuration: 1)
+            isMoved = eventually(timeout: 5) { link("albums").frame.minY < link("performers").frame.minY }
         }
         XCTAssertTrue(isMoved, "The handle does not move a link")
 
         // The line of the row names its links in their new order.
         app.buttons["edit-back"].tap()
-        XCTAssertTrue(waitUntilStill(app.buttons["edit-add"], timeout: 5), "The sheet shows no rows")
-        let moved = NSPredicate(
-            format: "label CONTAINS %@ AND label CONTAINS %@ AND NOT label CONTAINS %@", "Albums, ", "Performers",
-            "Performers, Albums")
-        XCTAssertFalse(show(lines.matching(moved).firstMatch).isNull, "The row keeps the old order of its links")
+        XCTAssertTrue(waitUntilStill(line, timeout: 5), "The sheet shows no rows")
+        XCTAssertTrue(line.label.contains("Albums, ") && line.label.contains("Performers"), line.label)
+        XCTAssertFalse(line.label.contains("Performers, Albums"), "The row keeps the old order: \(line.label)")
     }
 
     /// A row title opens its page with the row's filter, and reset filters shows the whole page.
@@ -1162,8 +1190,9 @@ final class PlacesScreens: ScreensTestCase {
         var still = 0
         for _ in 0..<16 where still < 2 {
             let origin = app.coordinate(withNormalizedOffset: .zero)
-            let from = origin.withOffset(CGVector(dx: app.frame.midX, dy: (top + sheet.frame.minY) / 2 + 40))
-            from.press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: top + 10)))
+            // Only a narrow strip of the tab shows above the sheet at this size, so the drag ends over the bar.
+            let from = origin.withOffset(CGVector(dx: app.frame.midX, dy: (top + sheet.frame.minY) / 2))
+            from.press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: 20)))
             let now = tabBottom()
             still = abs(now - bottom) < 1 ? still + 1 : 0
             bottom = now

@@ -35,7 +35,8 @@ import "time"
 	// The server address and the user name. Never a password.
 	listener?: #Listener
 	// The recordings that carry notes. A notes file also lists recordings and movements without notes: a
-	// template that a person or a language model fills in.
+	// template that a person or a language model fills in. A backup also lists recordings without notes that a
+	// recording with waiting notes must not be taken for.
 	recordings?: [...#Recording]
 	// Favourite works, by work key. Stars of albums, artists and tracks stay on the server.
 	favouriteWorks?: [...#Text]

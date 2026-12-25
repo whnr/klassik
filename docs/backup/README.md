@@ -51,13 +51,16 @@ that note on the device.
   page, so that no note is left out.
 - An import adds and updates notes. It removes none. It also updates a note on this iPhone whose recording is no
   longer on the server.
-- On a work page, a note waits when its recording is not on the server, or when its movement names a track that the
-  server does not have. It gets its place when a sync brings the track. A note on a movement without a track ID that
-  the recording does not have is left out, and the result says so.
+- On a work page, a note waits when its recording or its movement is not on the server. It gets its place when a sync
+  brings them. On a recording page, a note on a movement that the recording does not have is left out, and the result
+  says so.
 - MusicBrainz track IDs find a recording first. Without them, the work and the album name it. When several recordings
   fit, the performers and then the year decide. A recording with other performers and another year is never the one.
-  When it stays unclear, the notes wait, and the result says so. A full restore uses the same rules. To place such
-  notes, export them from one recording and import them on the page of the right recording.
+  When it stays unclear, the notes wait, and the result says so.
+- When two recordings of one file fit one recording on the server by name, the performers and then the year decide. The
+  notes of the other one wait. When neither decides, the notes of both wait.
+- A full restore uses the same rules. To place notes that wait although their recording is on the server, export
+  them from one recording and import them on the page of the right recording.
 - A file that breaks one rule of the schema imports nothing.
 
 ## Decisions about matches

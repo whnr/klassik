@@ -16,7 +16,7 @@ enum ServerTrouble: Equatable, Sendable {
     /// request. A policy that forbids the network counts as no answer. So does a Wi-Fi login page, because it
     /// answers in place of the server.
     init?(_ error: any Error) {
-        if error.isCancellation { return nil }
+        if error.isCancellation || error.isFullDevice { return nil }
         switch error {
         case SubsonicError.notSubsonic, TrackStore.Failure.offline: self = .unreachable
         case is SubsonicError: self = .refused
@@ -52,4 +52,19 @@ extension Error {
     /// True when the app ended the request. URLSession ends a cancelled wait with URLError.cancelled, not
     /// CancellationError.
     var isCancellation: Bool { self is CancellationError || (self as? URLError)?.code == .cancelled }
+
+    /// True when the device had no room for a file. A shared transfer, URLSession and FileManager each name it their
+    /// own way, and the system can wrap the cause in another error.
+    var isFullDevice: Bool {
+        if self as? TrackTransfer.Failure == .storage { return true }
+        let error = self as NSError
+        switch (error.domain, error.code) {
+        case (NSPOSIXErrorDomain, Int(ENOSPC)): return true
+        case (NSCocoaErrorDomain, CocoaError.Code.fileWriteOutOfSpace.rawValue): return true
+        // URLSession can report a failed write of a download without its cause. The file is open by then, so missing
+        // room is the likely cause.
+        case (NSURLErrorDomain, URLError.Code.cannotWriteToFile.rawValue): return true
+        default: return (error.userInfo[NSUnderlyingErrorKey] as? any Error)?.isFullDevice ?? false
+        }
+    }
 }

@@ -1241,6 +1241,18 @@ h1[class] {
 .offline-line button {
   font: inherit;
 }
+/* The line of the background lookups is one button in the same look. Its touch area is that of a system button. */
+.progress-line {
+  position: relative;
+  text-align: left;
+}
+.progress-line::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: var(--size-hitTarget);
+  transform: translateY(-50%);
+}
 .capsule:disabled {
   background: var(--color-fill-quiet);
   color: var(--color-text-tertiary);

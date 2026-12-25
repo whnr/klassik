@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="../tokens.css" />
     <link rel="stylesheet" href="specimen.css" />
     <script src="specimen.js"></script>
+    <script src="progress-line.js"></script>
   </head>
   <body>
     <!--
@@ -24,6 +25,10 @@
     <style>
       .scroll {
         overflow: hidden;
+      }
+      /* At the largest text sizes the tip is longer than the screen, so the page scrolls until it is closed. */
+      .scroll:has(.tip) {
+        overflow-y: auto;
       }
       .chrono-head {
         padding: var(--space-xs) var(--pad-right) 0 var(--pad-left);
@@ -263,14 +268,18 @@
         );
         const chart = el("div", { class: "chart" });
         const pick = el("div", { class: "pick-label t-footnote" });
-        scroll.append(head, chart);
+        const tip = K.tip("chronology");
+        // The lookup line and the tip stand between the head and the chart. The chart takes the room below them, and it
+        // grows when they go.
+        scroll.append(head, K.progressLine() || "", tip || "", chart);
         document.body.append(pick);
 
         const css = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
         const rowHeight = () => css("--type-footnote-size") * css("--type-footnote-line-height") + 8;
 
         function geometry() {
-          const top = head.offsetTop + head.offsetHeight + css("--space-s");
+          const above = chart.previousElementSibling;
+          const top = above.offsetTop + above.offsetHeight + css("--space-s");
           const mini = document.querySelector(".mini") || document.querySelector(".tabbar");
           const bottom =
             (mini ? mini.getBoundingClientRect().top : innerHeight) -
@@ -613,6 +622,7 @@
         }
 
         addEventListener("resize", draw);
+        if (tip) new ResizeObserver(draw).observe(tip);
         K.onFavourites(draw);
         K.onPlay(() => {
           const w = playingWork();

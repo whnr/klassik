@@ -42,6 +42,9 @@ failed line that stays, and the line at AX5.
 It checks Onboarding: each step opens the next up to a composer page, a failed sign-in keeps its reason and entries,
 and the Classical Filter counts live, keeps Continue off at zero albums, offers contains first and names a lost
 work tag.
+It checks the page tips: each opens by its link in every theme and at AX5, fits, reads one title and one text, and
+stays closed after its close button, a reload and the next page of its kind. The route of Onboarding shows them in turn.
+It checks the line of the background lookups and its detail, and the tagging guide with and without counts.
 It checks Chronology: playing tint during scrubbing, picked dots at focus size, layers, and rows without swipe actions.
 It checks Chronology favourites: the default favourite works, the accent and the top place in their year, on focus
 and contemporary lines, while scrubbing, after cancel and release, under the playing mark, in English and German and at
@@ -174,6 +177,8 @@ PAGES = (
     "onboarding.html?step=filter&state=empty",
     "onboarding.html?step=composer",
     "onboarding.html?step=composer&server=sample&size=AX5",
+    "guide.html",
+    "guide.html?missing=work",
     "lookup.html",
     "lookup.html?state=running",
     "lookup.html?state=slowDown",
@@ -2292,6 +2297,196 @@ def check_onboarding(context, base, failures):
     page.close()
 
 
+# The page of each tip, without the `tips` parameter.
+TIPS = {
+    "composer": "person.html?name=Ludwig%20van%20Beethoven",
+    "work": "work.html?",
+    "recording": "player.html?",
+    "player": "work.html?overlay=open",
+    "chronology": "chronology.html?",
+    "library": "library.html?",
+    "search": "search.html?",
+    "settings": "settings.html?",
+}
+
+
+def check_tips(context, base, failures):
+    """Each tip opens by its link, fits its page beside the timeline, and stays closed. A page shows one tip."""
+    page = context.new_page()
+
+    def tips(name):
+        """The tips of the page, or of the player over it."""
+        return (page.frame_locator(".player-overlay iframe") if name == "player" else page).locator(".tip")
+
+    for name, path in TIPS.items():
+        for look in ("theme=light", "theme=dark&contrast=high", "size=AX5"):
+            where = f"tip {name} {look}"
+            page.goto(f"{base}{path}&tips=new&{look}", wait_until="load")
+            tip = tips(name)
+            tip.first.wait_for()
+            if tip.count() != 1 or tip.get_attribute("data-tip") != name:
+                failures.append(f"{where}: {tip.count()} tips, not the one of this page")
+                continue
+            if tip.locator("p").count() != 2 or tip.get_by_role("button", name="Close Tip").count() != 1:
+                failures.append(f"{where}: a tip holds a title, a text and Close Tip")
+            if tip.evaluate("""tip => {
+                const box = n => n.getBoundingClientRect(), close = box(tip.querySelector('.tip-close'));
+                const texts = [...tip.querySelectorAll('p')];
+                const timeline = window.top.document.querySelector('.timeline');
+                const beside = p => box(p).right > close.left && box(p).top < close.bottom;
+                return texts.some(p => p.scrollWidth > p.clientWidth || beside(p)) ||
+                    box(tip).left < 0 || close.right > (timeline ? box(timeline).left : innerWidth) + 0.5;
+            }"""):
+                failures.append(f"{where}: the tip runs out of the page or under the timeline")
+        # Closed stays closed: after a reload, and on the page that a link without `new` opens.
+        tip.get_by_role("button", name="Close Tip").tap()
+        if tip.count():
+            failures.append(f"tip {name}: Close Tip leaves the tip")
+        for url in (page.url, f"{base}{path}&tips=on"):
+            page.goto(url, wait_until="load")
+            page.wait_for_timeout(300)
+            if tips(name).count():
+                failures.append(f"tip {name}: a closed tip came back")
+        page.goto(f"{base}{path}", wait_until="load")
+        page.wait_for_timeout(300)
+        if tips(name).count():
+            failures.append(f"tip {name}: a page without the parameter shows a tip")
+
+    page.close()
+
+
+def check_tip_places(context, base, failures):
+    """A tip shows once for its kind of page, a closed tip leaves its room, and the route shows each in turn."""
+    page = context.new_page()
+
+    def tips(name):
+        return (page.frame_locator(".player-overlay iframe") if name == "player" else page).locator(".tip")
+
+    # The next composer page shows no second tip, and an album page has none.
+    page.goto(f"{base}{TIPS['composer']}&tips=new", wait_until="load")
+    tips("composer").wait_for()
+    page.goto(f"{base}person.html?name=Joseph%20Haydn&tips=on", wait_until="load")
+    page.wait_for_selector(".segmented")
+    if tips("composer").count():
+        failures.append("tip composer: the next composer page shows the tip again")
+    page.goto(f"{base}player.html?album=3Is4qK0IBSlUYtEHMhh8YH&tips=new", wait_until="load")
+    page.wait_for_selector(".track")
+    if tips("recording").count():
+        failures.append("tip recording: an album page shows a tip")
+
+    # The chart takes the room that a closed tip leaves.
+    page.goto(f"{base}chronology.html?tips=new&size=AX3", wait_until="load")
+    page.wait_for_selector(".chart .line")
+    page.wait_for_timeout(300)
+    if page.locator(".tip").evaluate(
+        "t => t.getBoundingClientRect().bottom > t.nextSibling.getBoundingClientRect().top"
+    ):
+        failures.append("tip chronology AX3: the chart lies over the tip")
+    page.goto(f"{base}chronology.html?tips=new", wait_until="load")
+    page.wait_for_selector(".chart .line")
+    chart = page.locator(".chart")
+    before = chart.bounding_box()
+    page.get_by_role("button", name="Close Tip").tap()
+    page.wait_for_timeout(100)
+    after = chart.bounding_box()
+    if after["y"] >= before["y"] or abs(after["y"] + after["height"] - before["y"] - before["height"]) > 1:
+        failures.append(f"tip chronology: the chart does not take the room of the closed tip: {before} {after}")
+
+    # Text in the find field hides the tip of Search; the empty page shows it again.
+    page.goto(f"{base}search.html?tips=new", wait_until="load")
+    tips("search").wait_for()
+    for text, shows in (("mozart", False), ("", True)):
+        page.get_by_placeholder("Work or name").fill(text)
+        if tips("search").is_visible() != shows:
+            failures.append(f"tip search: with the text {text!r} the tip must {'show' if shows else 'hide'}")
+
+    # The route: a new listener meets the tips in turn, and a new start brings them back.
+    def first_composer():
+        page.goto(f"{base}onboarding.html", wait_until="load")
+        page.wait_for_selector(".step-actions")
+        page.goto(f"{base}onboarding.html?step=composer", wait_until="load")
+        page.locator(".lib-strip .lib-card").first.tap()
+        page.locator(".tip[data-tip=composer]").wait_for()
+
+    first_composer()
+    for name, onward in (
+        ("composer", "a[href*='work.html']"),
+        ("work", "a.row[href*='recording=']"),
+        ("recording", ".hero .capsule.filled"),
+    ):
+        page.locator(f".tip[data-tip={name}]").wait_for()
+        page.locator(onward).first.tap()
+    page.get_by_role("button", name="Show the player").tap()
+    tips("player").wait_for()
+    tips("player").get_by_role("button", name="Close Tip").tap()
+    if tips("player").count():
+        failures.append("tip player: Close Tip leaves the tip in the player")
+    first_composer()
+    page.close()
+
+
+def check_progress_line(context, base, failures):
+    """The line names the first job that runs. A tap opens the four jobs. Done and offline show no line."""
+    page = context.new_page()
+    for name in ("library.html", "chronology.html"):
+        for state, text in (
+            ("composers", "Still looking up composers: 34 of 112."),
+            ("covers", "Still loading covers: 380 of 391."),
+            ("paused", "Still looking up works: 210 of 1,384."),
+        ):
+            page.goto(f"{base}{name}?progress={state}", wait_until="load")
+            line = page.locator(".progress-line")
+            line.wait_for()
+            if not line.inner_text().startswith(text):
+                failures.append(f"progress {name} {state}: the line reads {line.inner_text()!r}")
+        line.tap()
+        rows = page.locator(".sheet .row .t-body").all_inner_texts()
+        if rows != ["Composers", "Performers", "Works", "Covers"]:
+            failures.append(f"progress {name}: the detail lists {rows}")
+        for query in ("", "progress=composers&offline=network"):
+            page.goto(f"{base}{name}?{query}", wait_until="load")
+            page.wait_for_selector(".chart .line, .lib-card")
+            if page.locator(".progress-line").count():
+                failures.append(f"progress {name}: a line shows with {query!r}")
+    page.close()
+
+
+def check_guide(context, base, failures):
+    """The guide names the tags, before sign-in without counts. A count opens the albums that lack the tag."""
+    page = context.new_page()
+    for size in ("large", "AX5"):
+        page.goto(f"{base}onboarding.html?size={size}", wait_until="load")
+        page.get_by_role("link", name="How to Tag").tap()
+        page.wait_for_url("**guide.html**")
+        page.wait_for_selector(".guide-name")
+        names = page.locator(".guide-name").all_inner_texts()
+        if names != ["Composer", "Work", "Genre", "Movement name", "Movement number and total"]:
+            failures.append(f"guide {size}: the tags are {names}")
+        if page.locator(".guide-row, .tabbar").count():
+            failures.append(f"guide {size}: the guide before sign-in shows counts or the tab bar")
+        if page.evaluate(
+            "() => { const s = document.querySelector('.scroll'); return s.scrollWidth > s.clientWidth; }"
+        ):
+            failures.append(f"guide {size}: the page overflows")
+        page.locator(".nav .back").tap()
+        page.wait_for_url("**onboarding.html**")
+    page.goto(f"{base}filter.html?state=nowork", wait_until="load")
+    page.get_by_role("link", name="How to Tag").tap()
+    page.wait_for_url("**guide.html**")
+    page.wait_for_selector(".guide-row")
+    rows = page.locator("a.guide-row")
+    for i in range(rows.count()):
+        have, among = map(int, re.search(r"(\d+) of (\d+)", rows.nth(i).inner_text()).groups())
+        rows.nth(i).tap()
+        page.wait_for_url("**missing=**")
+        page.wait_for_selector(".scroll .list .row")
+        if page.locator(".scroll .list .row").count() != among - have:
+            failures.append(f"guide: {page.url} does not list {among - have} albums")
+        page.go_back(wait_until="load")
+        page.wait_for_selector(".guide-row")
+    page.close()
+
+
 def check_timeline_scrub(context, base, failures):
     """A brush of the timeline stays a tap. Only a vertical drag of more than 24 pt scrubs."""
     page = context.new_page()
@@ -2393,6 +2588,16 @@ def main(argv):
             print("onboarding", flush=True)
             check_onboarding_buttons(context, base, failures)
             check_onboarding(context, base, failures)
+        if names & {path.split("?")[0] for path in TIPS.values()}:
+            print("tips", flush=True)
+            check_tips(context, base, failures)
+            check_tip_places(context, base, failures)
+        if names & {"library.html", "chronology.html"}:
+            print("progress line", flush=True)
+            check_progress_line(context, base, failures)
+        if "guide.html" in names:
+            print("guide", flush=True)
+            check_guide(context, base, failures)
         if "player.html" in names:
             print("slow start", flush=True)
             check_slow_start(context, base, failures)

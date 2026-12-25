@@ -285,7 +285,7 @@
         }
         showTab();
 
-        scroll.append(head, buttons, why || "", seg, body);
+        scroll.append(head, K.tip("work", { key: work.id }) || "", buttons, why || "", seg, body);
         K.pageMenu.notesSteps("work", topItem())[K.params.get("notes")]?.();
       });
     </script>

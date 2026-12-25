@@ -300,6 +300,8 @@
             hero.style.setProperty("--title-h", head.offsetHeight + "px");
             hero.style.setProperty("--text-right", textRight() + "px");
           }).observe(head);
+          const tip = composer ? K.tip("composer", { key: name }) : null;
+          if (tip) scroll.append(tip);
           if (composer?.facts)
             scroll.append(
               el(

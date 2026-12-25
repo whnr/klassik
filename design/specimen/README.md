@@ -30,6 +30,9 @@ The specimen is the design reference of Klassik: what is decided, in light, dark
 - `filter.html`: the Classical Filter page of Settings. Onboarding shows the same page with Continue under the chips. The page is `classical-filter.js` and `classical-filter.css` on the chip paragraph and picker of Search (`filters.js`). `?state=nowork`, `zero`, `empty`, `typing` or `lacks` opens a review state.
 - `settings.html`, `lookup.html`, `storage.html`, `server.html`, `filter.html`, `swipe.html`: Settings and its pages.
 - The swipe of a list row is one shared mock in `specimen.js` and `specimen.css`, marked `MOCK`. iOS draws the real swipe. Every list row with swipe actions uses it: drag a row sideways. `?swipe=lead` or `?swipe=trail` opens the first row of a page that has that edge.
+- `guide.html`: How to Tag, the tagging guide. `?state=signedout` shows it before sign-in, without counts. `?missing=composer`, `work`, `genre`, `movement` or `number` lists the albums that lack a tag.
+- The page tips: one tip on the first opening of the composer, work and recording pages, the player, Chronology, Library, Search and Settings. `?tips=new` opens the tip of a page, also after it was closed. `?tips=on` keeps closed tips closed; links carry it on. Onboarding turns the tips on.
+- The line of the background lookups on Library and Chronology: `?progress=composers`, `performers`, `works`, `covers` or `paused`. A tap on it opens the detail.
 - `tokens.html`: the token sheet: every colour in the four themes, contrast, type scale, spacing, radius, size and motion.
 - `sheet.html`: the shared sheet frame at its two levels, and its rules. `sheet.css` and `sheet.js` hold the frame. `filters.js` and `filters.css` hold the filter sheet that Search and the Library edit sheet share.
 - `menu.html`: the page menu, one page per variant, drawn open. `?for=recording`, `album`, `work`, `player` or `person`; `?state=none`, `downloading`, `downloaded` or `offline`.
@@ -41,6 +44,7 @@ The island at the top belongs to the specimen, not to the app: a fake Dynamic Is
 - `specimen.css`, `specimen.js`: the frame and the components. Pages read tokens only; a fixed value is chrome that iOS fixes.
 - `island.css`, `island.js`: the specimen island and its menu.
 - `page-menu.css`, `page-menu.js`: the page menu. The work, player and person pages always have it.
+- `tips.*`: the page tips and their texts. `progress-line.js`: the line of the background lookups and its detail.
 - `page-lines.js`: the rich page line of a person, work, album or recording, which list pages and Search share.
 - `library.*`, `pill.*`, `overlay.*`, `timeline.css`, `cover.*`, `picture.*`: the Library rows, the mini player, the player overlay, the timeline, the cover room and the person picture.
 - `../tokens.css`: written by `design/scripts/tokens.py` from the token files. `design/scripts/palette.py` solves the colours from their contrast targets; `check.py` proves the pairs.

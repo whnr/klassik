@@ -28,6 +28,7 @@
         const { group, toggle, link, menu, slider, button } = form;
         scroll.append(
           el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Settings")),
+          K.tip("settings") || "",
           group(
             "Playback",
             [

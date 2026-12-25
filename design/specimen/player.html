@@ -985,13 +985,21 @@
             render.heroKey = heroKey;
             render.hero = hero();
           }
-          body.replaceChildren(...[render.hero, ...sections, tail].filter(Boolean));
+          body.replaceChildren(...[render.hero, tip?.closed ? null : tip, ...sections, tail].filter(Boolean));
         }
 
         function wholeWork(songs) {
           const work = (s) => (s.works?.[0] ? s.works[0].name : null);
           return songs.some((s, i) => i > 0 && work(s) && work(s) === work(songs[i - 1]));
         }
+
+        // The tip stands under the facts and scrolls away with them; it never holds the rows. The recording page shows
+        // the tip on the timeline, the player the one on notes. An album page has none.
+        const tip = K.embedded
+          ? K.tip("player", { key: item.id })
+          : item.kind === "recording"
+            ? K.tip("recording", { key: item.id })
+            : null;
 
         let last = "";
         K.onPlay(() => {

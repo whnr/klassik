@@ -217,7 +217,9 @@ struct NativeRateTests {
         let wrong = zip(output, expected).enumerated().filter { $0.element.0 != $0.element.1 }.map(\.offset)
         let state = "\(wrong.count) wrong frames, \(wrong.first ?? -1)...\(wrong.last ?? -1), join at \(first)"
         #expect(output.count == expected.count)
-        #expect(wrong.isEmpty, Comment(rawValue: state))
+        // A plain flag keeps thousands of frame numbers out of the log.
+        let exact = wrong.isEmpty
+        #expect(exact, Comment(rawValue: state))
     }
 
     /// The engine stops scheduling at the boundary, plays the track before it out, and asks the host to reload. The

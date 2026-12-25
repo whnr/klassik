@@ -282,7 +282,7 @@ const K = (() => {
   const ENSEMBLE_WORDS =
     /orchest|choir|chor|ensemble|quartet|trio|philharm|consort|academy|sinfonia|kammer|soloists|singers|players|band|baroque|musica|collegium|concert/i;
 
-  // The sample library tags no lyricist or arranger, and no tag differs only in letter case. ?library=tagged adds
+  // The specimen library tags no lyricist or arranger, and no tag differs only in letter case. ?library=tagged adds
   // the real lyricists of three works and the arranger of one Requiem album. ?library=case also writes one genre and
   // one subRole in lower case on one album. ?library=plain removes every subRole. Every link carries the setting.
   function sampleTags(data, kind) {
@@ -1442,7 +1442,8 @@ const K = (() => {
         ? el("button", {
             class: "back",
             onclick: () => {
-              if (history.length > 1 && document.referrer) history.back();
+              // A step of Onboarding goes back to the step before it, also when a link opened it.
+              if (!back?.fixed && history.length > 1 && document.referrer) history.back();
               else location.href = href(back ? back.href : "index.html");
             },
             "aria-label": backLabel,
@@ -1510,8 +1511,19 @@ const K = (() => {
     scroll.addEventListener("scroll", draw, { passive: true });
   }
 
+  // A page can open with nothing playing; the first item that starts then draws the timeline and the mini player.
   function buildPlayingChrome() {
+    addEventListener("resize", layoutChrome);
+    onPlay(updatePlayingChrome);
     if (!current()) return;
+    drawPlayingChrome();
+    requestAnimationFrame(() => {
+      layoutChrome();
+      updatePlayingChrome();
+    });
+  }
+
+  function drawPlayingChrome() {
     const tl = el("div", { class: "timeline", role: "slider", "aria-label": "Timeline" }, el("div", { class: "bar" }));
     document.documentElement.classList.add("has-timeline");
     const label = el("div", { class: "scrub-label t-body" });
@@ -1520,12 +1532,6 @@ const K = (() => {
     chrome.scrubLabel = label;
     MINI.build();
     timelineGestures(tl);
-    addEventListener("resize", layoutChrome);
-    onPlay(updatePlayingChrome);
-    requestAnimationFrame(() => {
-      layoutChrome();
-      updatePlayingChrome();
-    });
   }
 
   // The complete pill stays in place above the player overlay.
@@ -1562,10 +1568,16 @@ const K = (() => {
       // When nothing plays, the mini player and the timeline go. The open player closes first.
       if (!chrome.player) {
         MINI.remove();
-        if (chrome.timeline) chrome.timeline.remove();
+        chrome.timeline?.remove();
+        chrome.scrubLabel?.remove();
+        chrome.timeline = null;
         document.documentElement.classList.remove("has-timeline");
       }
       return;
+    }
+    if (!chrome.timeline) {
+      drawPlayingChrome();
+      layoutChrome();
     }
     MINI.update();
   }
@@ -1952,6 +1964,28 @@ const K = (() => {
       el("button", { class: "row form-button" + (destructive ? " destructive" : ""), type: "button", disabled }, label),
   };
 
+  // The buttons of a step, such as those of Onboarding. `main` is the way forward: the big accent button. `other` is
+  // the other choice of the step: the same button on the quiet fill. Each is { label, onclick }. No step has a third
+  // style. `foot` is one centred footnote. Returns the box and its buttons.
+  function stepActions({ main = null, other = null, foot = null }) {
+    const button = (action, filled) =>
+      action &&
+      el(
+        "button",
+        { class: `capsule t-headline${filled ? " filled" : ""}`, type: "button", onclick: action.onclick },
+        action.label,
+      );
+    const buttons = { main: button(main, true), other: button(other, false) };
+    const box = el(
+      "div",
+      { class: "step-actions" },
+      buttons.main,
+      buttons.other,
+      foot ? el("p", { class: "section-foot t-footnote" }, foot) : null,
+    );
+    return { box, ...buttons };
+  }
+
   // The Undo banner and the Library's unopened links use one toast. It fades in; leaveInPlace() fades it out.
   function toast(message, action) {
     return el(
@@ -1991,6 +2025,7 @@ const K = (() => {
     toast,
     page,
     form,
+    stepActions,
     el,
     ICON,
     href,

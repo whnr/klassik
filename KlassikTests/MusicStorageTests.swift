@@ -164,7 +164,7 @@ struct MusicStorageTests {
         await #expect(throws: TrackTransfer.Failure.storage) { try await current.finished() }
         #expect(!FileManager.default.fileExists(atPath: current.partial.path()))
         #expect(store.budget.storedBytes == 0)
-        #expect(TrackTransfer.Failure.storage.localizedDescription.contains("space"))
+        #expect(TrackTransfer.Failure.storage.text.contains("space"))
     }
 
     @Test func aTrackLargerThanTheLimitPlaysFromARollingWindow() async throws {
@@ -220,7 +220,7 @@ struct MusicStorageTests {
         transfer.begin(length: 200, validator: nil)
         await #expect(throws: TrackTransfer.Failure.exceedsStorage) { try await transfer.finished() }
         #expect(!FileManager.default.fileExists(atPath: transfer.partial.path()))
-        #expect(TrackTransfer.Failure.exceedsStorage.localizedDescription.contains("Local Storage"))
+        #expect(TrackTransfer.Failure.exceedsStorage.text.contains("Local Storage"))
     }
 
     @Test func anExplicitDownloadTakesPlaybackBytesOutsideTheLimit() async throws {

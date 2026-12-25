@@ -136,6 +136,32 @@ class SwiftTests(unittest.TestCase):
         self.assertEqual(l10n_check.shape("%lld of %@ on 100%%"), l10n_check.shape("%@ of %@ on 100%%"))
 
 
+class UnusedKeyTests(unittest.TestCase):
+    def unused(self, strings, code, project=""):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "Klassik").mkdir()
+            (root / "Klassik" / "A.swift").write_text(code, encoding="utf-8")
+            (root / "project.yml").write_text(project, encoding="utf-8")
+            return l10n_check.check_unused(root, {"T": catalog(dict.fromkeys(strings, {}))})
+
+    def test_a_key_that_no_code_names_fails(self):
+        problems = self.unused(["Pause", "Old"], 'Text("Pause")')
+        self.assertEqual(problems, ["T: 'Old': no code uses this key; delete it"])
+
+    def test_a_key_in_a_comment_only_fails(self):
+        self.assertEqual(len(self.unused(["Old"], '// "Old"\n')), 1)
+
+    def test_an_interpolation_uses_its_key(self):
+        self.assertEqual(self.unused(["%lld of %@ match"], 'L("\\(count) of \\(total) match")'), [])
+
+    def test_a_literal_that_code_passes_on_is_a_use(self):
+        self.assertEqual(self.unused(["No matches"], 'let title = "No matches"'), [])
+
+    def test_an_entry_of_the_project_is_a_use(self):
+        self.assertEqual(self.unused(["NSUsage"], "", "  NSUsage: text\n"), [])
+
+
 class RepositoryTests(unittest.TestCase):
     def test_the_app_passes_its_own_check(self):
         self.assertEqual(l10n_check.main([]), 0)
@@ -283,10 +309,10 @@ class ReviewTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 l10n_check.main(arguments)
 
-    def test_a_key_of_the_engine_or_of_the_info_plist_has_a_place_of_use(self):
+    def test_a_failure_text_and_a_key_of_the_info_plist_have_a_place_of_use(self):
         places = l10n_check.usages(l10n_check.ROOT)
         for key, file in (
-            ("This iPhone could not read the track.", "KlassikEngine/"),
+            ("This iPhone could not read the track.", "Klassik/PlaybackFailureText.swift"),
             ("NSLocalNetworkUsageDescription", "project.yml"),
         ):
             self.assertIn(file, " ".join(l10n_check.places_of(places, key)))

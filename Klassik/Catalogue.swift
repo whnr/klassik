@@ -11,22 +11,48 @@ struct CatalogueNumber: Equatable, Sendable {
     var text: String { "\(prefix) \(number)" }
 
     /// Thematic catalogues come first: they name one work, an opus can hold several.
-    private static let prefixes: [(pattern: String, prefix: String)] = [
+    private static let catalogues = [
         ("BWV", "BWV"), ("RV", "RV"), ("HWV", "HWV"), ("TWV", "TWV"), ("Hob\\.?", "Hob."), ("KV|K\\.?", "K."),
         ("D\\.?", "D."), ("KK", "KK"), ("S\\.", "S."), ("BB", "BB"), ("Sz\\.?", "Sz."), ("Wq\\.?", "Wq."),
-        ("WoO", "WoO"), ("[Oo]p(?:us|\\.)?", "op."),
-    ]
+        ("WoO", "WoO"),
+    ].map { Reader(pattern: $0.0, prefix: $0.1) }
+    private static let opusReader = Reader(pattern: "[Oo]p(?:us|\\.)?", prefix: "op.")
+    private static let seriesExpression = try! NSRegularExpression(
+        pattern: "(?<![Oo]p(?:us|\\.)?\\s{0,2}[0-9]{1,3}[a-z]?[,:]?\\s{0,2})\\b[Nn][or]\\.?\\s*([0-9]+)")
 
-    /// The first catalogue number in the title, in the order of `prefixes`.
+    /// The first catalogue number in the title, in the order of `catalogues`, then the opus.
     static func find(in title: String) -> CatalogueNumber? {
-        for (pattern, prefix) in prefixes {
+        for catalogue in catalogues {
+            if let number = catalogue.find(in: title) { return number }
+        }
+        return opus(in: title)
+    }
+
+    /// The opus in the title, also when a thematic catalogue names the work too.
+    static func opus(in title: String) -> CatalogueNumber? { opusReader.find(in: title) }
+
+    /// 5 in "Symphony No. 5, Op. 67". The number in an opus, as in "Op. 8 No. 1", is part of the opus.
+    static func seriesNumber(in title: String) -> Int? {
+        seriesExpression.firstMatch(in: title, range: NSRange(title.startIndex..., in: title))
+            .flatMap { Range($0.range(at: 1), in: title) }.flatMap { Int(title[$0]) }
+    }
+
+    /// Finds the numbers of one catalogue. It keeps the expression, because a page reads the titles of many works.
+    private struct Reader: Sendable {
+        let prefix: String
+        let expression: NSRegularExpression
+
+        init(pattern: String, prefix: String) {
+            self.prefix = prefix
             // A number starts with a digit or a Roman numeral, so "D major" and "Opera" do not match.
-            let expression =
-                "(?<![\\p{L}])(?:\(pattern))\\s*([0-9]+[a-z]?|[IVXL]+[a-z]?(?=[:/ ]))((?:[:/][0-9IVXa-z]+)*)"
-                + "(?:,?\\s*[Nn]o\\.?\\s*([0-9]+))?"
-            guard let regex = try? NSRegularExpression(pattern: expression),
-                let match = regex.firstMatch(in: title, range: NSRange(title.startIndex..., in: title))
-            else { continue }
+            expression = try! NSRegularExpression(
+                pattern: "(?<![\\p{L}])(?:\(pattern))\\s*([0-9]+[a-z]?|[IVXL]+[a-z]?(?=[:/ ]))((?:[:/][0-9IVXa-z]+)*)"
+                    + "(?:[,:]?\\s*[Nn][or]\\.?\\s*([0-9]+))?")
+        }
+
+        func find(in title: String) -> CatalogueNumber? {
+            guard let match = expression.firstMatch(in: title, range: NSRange(title.startIndex..., in: title))
+            else { return nil }
             func group(_ index: Int) -> String? {
                 Range(match.range(at: index), in: title).map { String(title[$0]) }.flatMap { $0.isEmpty ? nil : $0 }
             }
@@ -34,7 +60,6 @@ struct CatalogueNumber: Equatable, Sendable {
             if let item = group(3) { number += " no. \(item)" }
             return CatalogueNumber(prefix: prefix, number: number)
         }
-        return nil
     }
 
     /// True if a MusicBrainz title names this number. MusicBrainz writes "op. 10 no. 1" and "KKIVa/16" alike.

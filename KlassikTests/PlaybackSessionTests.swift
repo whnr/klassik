@@ -978,8 +978,8 @@ struct PlaybackSessionTests {
     @Test func aProblemShowsWhilePlaybackGoesOn() throws {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 2))
-        engine.report(.problem("Movement 2 has a different audio format."))
-        #expect(session.state.error == "Movement 2 has a different audio format.")
+        engine.report(.problem(.unplayableFormat))
+        #expect(session.state.error == "The audio format cannot be played.")
         #expect(!session.state.isPaused)
     }
 
@@ -1021,7 +1021,7 @@ struct PlaybackSessionTests {
             TrackTransfer.Failure.cancelled, TrackTransfer.Failure.invalidRead, StreamDecoder.Failure.unsupported,
             StreamDecoder.Failure.prematureEnd(expected: 2, actual: 1), TrackStore.Failure.offline,
         ]
-        for failure in failures { #expect(!failure.localizedDescription.contains("Klassik."), "\(failure)") }
+        for failure in failures { #expect(!PlaybackFailure(failure).text.contains("Failure"), "\(failure)") }
     }
 
     /// The public part of the failure log names the kind and reason, and no text that can hold user data.
@@ -1035,9 +1035,9 @@ struct PlaybackSessionTests {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 2))
         engine.playing = (1, 3)
-        engine.report(.failed("The file is damaged."))
+        engine.report(.failed(.undecodable))
         #expect(session.state.isPaused)
-        #expect(session.state.error == "The file is damaged.")
+        #expect(session.state.error == "This iPhone could not decode the track.")
         session.resume()
         #expect(!session.state.isPaused)
         #expect(session.state.error == nil)
@@ -1459,7 +1459,7 @@ struct PlaybackSessionTests {
         expectShown(false, "interruption")
         session.resume()
         expectShown(true, "resume after the interruption")
-        engine.report(.failed("The output stopped."))
+        engine.report(.failed(.other("The output stopped.")))
         expectShown(false, "engine failure")
         session.resume()
         expectShown(true, "resume after the failure")

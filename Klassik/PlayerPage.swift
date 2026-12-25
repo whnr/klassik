@@ -49,11 +49,11 @@ struct PlayerPage: Sendable {
         if let length = WorkIndex.Recording.duration(seconds) { measures.append(length) }
         let count = recording.songs.count
         if recording.isAlbum {
-            measures.append(WorkIndex.Recording.count(count, "track"))
+            measures.append(WorkIndex.Recording.count(count, .track))
         } else if let completeness = recording.completeness {
             measures.append(completeness)
         } else if count > 1 {
-            measures.append(WorkIndex.Recording.count(count, "movement"))
+            measures.append(WorkIndex.Recording.count(count, .movement))
         }
         if !measures.isEmpty { sentences.append(measures.joined(separator: ", ") + ".") }
         return sentences.joined(separator: " ")

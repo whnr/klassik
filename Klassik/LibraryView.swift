@@ -398,8 +398,8 @@ struct LibraryCardFact: View {
         switch fact {
         case .text(let text): Text(verbatim: text).lineLimit(1)
         case .label(let text): Text(verbatim: text)
-        case .works(let count): Text(verbatim: L("%lld works", count: count))
-        case .recordings(let count): Text(verbatim: L("%lld recordings", count: count))
+        case .works(let count): Text(verbatim: L("\(count) works"))
+        case .recordings(let count): Text(verbatim: L("\(count) recordings"))
         }
     }
 }

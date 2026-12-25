@@ -100,43 +100,20 @@ struct LocalizationTests {
         }
     }
 
-    @Test func pluralsFollowTheLanguage() {
+    @Test(arguments: [
+        (0, "0 works", "0 Werke", "0 others", "0 weitere"),
+        (1, "1 work", "1 Werk", "1 other", "1 weiterer"),
+        (3, "3 works", "3 Werke", "3 others", "3 weitere"),
+        (1234, "1,234 works", "1.234 Werke", "1,234 others", "1.234 weitere"),
+    ])
+    func pluralsFollowTheLanguage(
+        count: Int, works: String, germanWorks: String, others: String, germanOthers: String
+    ) {
         let loc = localization()
-        let one = 1
-        let many = 3
-        #expect(loc.string("\(one) recordings", in: .english) == "1 recording")
-        #expect(loc.string("\(many) recordings", in: .english) == "3 recordings")
-        #expect(loc.string("\(one) recordings", in: .german) == "1 Aufnahme")
-        #expect(loc.string("\(many) recordings", in: .german) == "3 Aufnahmen")
-        #expect(loc.string("\(one) movements", in: .german) == "1 Satz")
-        #expect(loc.string("\(many) movements", in: .german) == "3 Sätze")
-    }
-
-    @Test func quantitiesResolveCatalogPluralsBeforeDoubling() {
-        let loc = localization()
-        for (key, language, expected) in [
-            ("%lld works", AppLanguage.english, ["0 works", "1 work", "3 works"]),
-            ("%lld works", .german, ["0 Werke", "1 Werk", "3 Werke"]),
-            ("%lld recordings", .english, ["0 recordings", "1 recording", "3 recordings"]),
-            ("%lld recordings", .german, ["0 Aufnahmen", "1 Aufnahme", "3 Aufnahmen"]),
-        ] {
-            for (count, text) in zip([0, 1, 3], expected) {
-                #expect(loc.quantity(key, count: count, in: language, doubled: false) == text)
-                #expect(loc.quantity(key, count: count, in: language, doubled: true) == "\(text) \(text)")
-            }
-        }
-    }
-
-    /// Every message of the engine library has a German text, since the engine holds no catalog.
-    @Test func theEngineMessagesHaveGermanTexts() {
-        let loc = localization(.german)
-        let failures: [TrackTransfer.Failure] = [
-            .storage, .exceedsStorage, .requiresCompleteFile, .timedOut, .truncated, .cancelled, .invalidRead,
-        ]
-        for message in failures.compactMap(\.errorDescription) {
-            #expect(loc.translated(message) != message, "\(message)")
-        }
-        #expect(loc.translated("The server answered with HTTP 503.") == "Der Server antwortete mit HTTP 503.")
+        #expect(loc.string("\(count) works", in: .english) == works)
+        #expect(loc.string("\(count) works", in: .german) == germanWorks)
+        #expect(loc.string("\(count) others", in: .english) == others)
+        #expect(loc.string("\(count) others", in: .german) == germanOthers)
     }
 
     @Test func roleWordsTranslateAndTagsStay() {

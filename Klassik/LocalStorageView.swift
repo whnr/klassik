@@ -59,9 +59,7 @@ struct LocalStorageView: View {
             } header: {
                 Text("Music")
             } footer: {
-                Text(
-                    "Every track that plays stays here. When the cache is full, the tracks played longest ago go first."
-                )
+                Text("Played tracks stay here. At the limit, the tracks played longest ago go first.")
             }
 
             Section {
@@ -91,7 +89,7 @@ struct LocalStorageView: View {
             } header: {
                 Text("Downloads")
             } footer: {
-                Text("A download stays until you remove it. The music limit does not count it. Signing out removes it.")
+                Text("Downloads stay until you remove them or sign out. They do not count towards the music limit.")
             }
         }
         .pageTitle(L("Local Storage"))

@@ -214,7 +214,7 @@ struct Chronology: Sendable {
 
         /// Undated works always have a count and open a list.
         var title: String {
-            opensList ? WorkIndex.Recording.counted(works.count, "work") : works[0].title
+            opensList ? WorkIndex.Recording.counted(works.count, .work) : works[0].title
         }
     }
 

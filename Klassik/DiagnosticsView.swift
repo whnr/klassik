@@ -106,7 +106,7 @@ struct DiagnosticsView: View {
             } header: {
                 Text("Recording")
             } footer: {
-                Text("Shows a circle at each touch, so a screen recording shows where you tap.")
+                Text("Draws a circle at each touch, for screen recordings.")
             }
 
             Section("App") {

@@ -74,10 +74,10 @@ struct FailureMapperTests {
         defer { engine.discard() }
         for _ in 0..<200 where recorder.ends.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         #expect(recorder.ends.count == 1)
-        guard case .failed(let text)? = recorder.ends.first else {
+        guard case .failed(let failure)? = recorder.ends.first else {
             Issue.record("Expected a failure text, got \(recorder.events)")
             return
         }
-        #expect(text == TrackStore.Failure.offline.localizedDescription)
+        #expect(failure == .other(TrackStore.Failure.offline.localizedDescription))
     }
 }

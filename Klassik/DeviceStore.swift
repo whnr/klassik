@@ -32,6 +32,10 @@ struct DeviceStore {
         /// Imported recordings with notes that this server does not hold, each with its description. The listener may
         /// sign in to another server, so the import keeps them instead of dropping them.
         var unplaced: [Backup.Recording] = []
+        /// For the key of an unplaced recording: the other recordings of its work in its file, without notes. One of
+        /// them can be the recording that a sync brings, so the notes of the unplaced one must not go there.
+        /// Nil without rivals, so that the file of a listener without them keeps the form of older releases.
+        var unplacedRivals: [String: [Backup.Recording]]?
 
         /// Keeps one change for each target: the server must get the newest choice.
         mutating func queue(_ change: FavouriteChange) {
@@ -154,8 +158,8 @@ extension DeviceStore.FavouriteChange: Codable {
 
 extension DeviceStore.Data {
     /// A file from an older build has no album stars, no queue, no notes, no recent searches, no Library rows and no
-    /// unplaced notes. Without `workIDNotes`, every note under a work ID can count tracks without a composer. Without
-    /// `exactRoleNotes`, every other note can be under the ID of the exact role tag.
+    /// unplaced notes or rivals. Without `workIDNotes`, every note under a work ID can count tracks without a
+    /// composer. Without `exactRoleNotes`, every other note can be under the ID of the exact role tag.
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         favouriteWorks = try values.decode(Set<String>.self, forKey: .favouriteWorks)
@@ -173,6 +177,7 @@ extension DeviceStore.Data {
         recentSearches = try values.decodeIfPresent([RecentSearch].self, forKey: .recentSearches) ?? []
         library = try values.decodeIfPresent(LibrarySetup.self, forKey: .library)
         unplaced = try values.decodeIfPresent([Backup.Recording].self, forKey: .unplaced) ?? []
+        unplacedRivals = try values.decodeIfPresent([String: [Backup.Recording]].self, forKey: .unplacedRivals)
     }
 }
 

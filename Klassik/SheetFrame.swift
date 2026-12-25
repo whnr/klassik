@@ -138,8 +138,21 @@ extension View {
             .presentationBackground(background)
     }
 
-    /// Presents the content in the fixed half-height frame: no other height.
+    /// Presents the content in the frame of `SheetFrameHeight`: one height, which the listener cannot drag.
     func sheetFrame() -> some View {
-        systemSheet([.fraction(Layout.frameHeightRatio)], background: Palette.backgroundGrouped)
+        modifier(SheetFrameHeight())
+    }
+}
+
+/// The height of the shared frame: half the screen, and more at the accessibility text sizes.
+struct SheetFrameHeight: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    static func ratio(at size: DynamicTypeSize) -> CGFloat {
+        size.isAccessibilitySize ? Layout.frameHeightRatioAccessibility : Layout.frameHeightRatio
+    }
+
+    func body(content: Content) -> some View {
+        content.systemSheet([.fraction(Self.ratio(at: typeSize))], background: Palette.backgroundGrouped)
     }
 }

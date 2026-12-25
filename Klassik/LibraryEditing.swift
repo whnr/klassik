@@ -24,7 +24,60 @@ struct LibraryChoice: Identifiable, Equatable, Sendable {
     var isCurrent: Bool
 }
 
+/// A link that the settings of a link list offer. The raw value is the stored name. A stored setup can hold other
+/// names, such as Works and Playlists of an older build: no tile and no line shows them.
+enum LibraryLink: String, CaseIterable, Identifiable, Sendable {
+    case composers, performers, albums, genres, roles, favourites
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .composers: L("Composers")
+        case .performers: L("Performers")
+        case .albums: L("Albums")
+        case .genres: L("Genres")
+        case .roles: L("Roles")
+        case .favourites: L("Favourites")
+        }
+    }
+}
+
 extension LibraryRowSetup {
+    // MARK: Links
+
+    /// The links in the order of the settings. An unchecked link keeps its place. Until the first edit of the links,
+    /// the checked ones come first.
+    var offeredLinks: [LibraryLink] { everyLink.compactMap(LibraryLink.init(rawValue:)) }
+
+    func isChecked(_ link: LibraryLink) -> Bool { links.contains(link.rawValue) }
+
+    /// Checks or unchecks a link. The tab shows the checked ones in the order of the settings.
+    mutating func toggle(_ link: LibraryLink) {
+        let order = everyLink
+        let wasChecked = isChecked(link)
+        links = order.filter { $0 == link.rawValue ? !wasChecked : links.contains($0) }
+        linkOrder = order
+    }
+
+    /// Moves a link as `onMove` of the settings list says.
+    mutating func moveLinks(fromOffsets source: IndexSet, toOffset destination: Int) {
+        let order = everyLink.moved(
+            fromOffsets: source, toOffset: destination, among: offeredLinks.map(\.rawValue))
+        links = order.filter { links.contains($0) }
+        linkOrder = order
+    }
+
+    /// Every stored and every offered name. A name that this build does not offer keeps its place, so that an edit
+    /// never drops it. The checked links decide the tab, so an order that contradicts them does not count.
+    private var everyLink: [String] {
+        let kept = linkOrder.flatMap { order in order.filter { links.contains($0) } == links ? order : nil }
+        var seen = Set<String>()
+        return ((kept ?? links) + LibraryLink.allCases.map(\.rawValue)).filter { seen.insert($0).inserted }
+    }
+
+    // MARK: Settings
+
     /// The kinds that Add row offers, in order. A saved search waits for its own work (Flo 2026-11-27).
     static let addable: [LibraryRowKind] = [
         .pick, .composers, .performers, .recordings, .albums, .favourites, .added, .heard, .links, .iphone,
@@ -150,7 +203,7 @@ extension LibraryRowSetup {
         case .pick:
             return L("Sentence, from the whole library")
         case .links:
-            let titles = links.compactMap(Self.linkTitle)
+            let titles = links.compactMap { LibraryLink(rawValue: $0)?.title }
             return titles.isEmpty ? L("No links") : Self.joined(titles)
         default:
             break
@@ -175,19 +228,6 @@ extension LibraryRowSetup {
     private static func joined(_ parts: [String]) -> String {
         guard let first = parts.first else { return "" }
         return parts.dropFirst().reduce(first) { L("\($0), \($1)") }
-    }
-
-    /// Nil for a link that the tab does not draw: a stored setup can still name Works and Playlists.
-    private static func linkTitle(_ id: String) -> String? {
-        switch id {
-        case "composers": L("Composers")
-        case "favourites": L("Favourites")
-        case "albums": L("Albums")
-        case "performers": L("Performers")
-        case "genres": L("Genres")
-        case "roles": L("Roles")
-        default: nil
-        }
     }
 
     /// The name that starts a line or fills a choice.
@@ -282,6 +322,14 @@ final class LibraryEditor {
 
     func choose(_ choice: String, for field: LibraryEditField, ofRow id: String) {
         rows.update(id) { $0.choose(choice, for: field) }
+    }
+
+    func toggle(_ link: LibraryLink, ofRow id: String) {
+        rows.update(id) { $0.toggle(link) }
+    }
+
+    func moveLinks(fromOffsets source: IndexSet, toOffset destination: Int, ofRow id: String) {
+        rows.update(id) { $0.moveLinks(fromOffsets: source, toOffset: destination) }
     }
 
     func filter(_ conditions: [Search.Condition], ofRow id: String) {

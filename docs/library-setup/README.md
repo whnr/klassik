@@ -28,6 +28,7 @@ JSON, so that an export or the iCloud sync can carry it without code from the ap
 | `form`       | `faces`, `covers` or `tiles`.                                                                   |
 | `count`      | Items shown: 6, 9 or 12 for a strip, 3, 6 or 9 for tiles.                                        |
 | `links`      | The checked links of a link list, in order. Empty for other kinds.                              |
+| `linkOrder`  | Optional. Every link of a link list, checked or not, in the order of its settings, so that an unchecked link keeps its place. The app writes it at the first edit of the links. When it is missing, or its order differs from `links`, the checked links come first. |
 | `page`       | Optional. The form of the list page that the row title opens: `grid`, `rich` or `compact`. A missing value, or a form that the page does not offer, opens the page's standard form. |
 
 A document holds at most one row of kind `pick`.

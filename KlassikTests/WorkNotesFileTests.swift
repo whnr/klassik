@@ -183,21 +183,37 @@ struct WorkNotesFileTests {
         #expect(try newer.importNotes(into: &data, work: here, server: here) == Backup.Report(skipped: 1))
     }
 
-    /// A matched recording can lack a movement of the file. The note waits when the file names its track. Without a
-    /// track ID nothing can bring the movement, so the note stays out and the result says so.
-    @Test func aNoteOnAMovementThatIsNotHereWaitsByItsTrack() throws {
-        var short = Self.candidate(Self.kleiber)
+    /// A matched recording can lack a movement of the file. The note waits, with and without a track ID, and a sync
+    /// that brings the movement places it.
+    @Test(arguments: [Self.track(2), nil] as [String?])
+    func aNoteOnAMovementThatIsNotHereWaits(_ track: String?) throws {
+        var described = Self.kleiber
+        described.movements[1].musicBrainz = track
+        let file = try file([described])
+        var backup = file
+        backup.scope = .device
+        var short = Self.candidate(described)
         short.tracks = [Self.track(1)]
-        var data = DeviceStore.Data()
-        let named = try file([Self.kleiber]).importNotes(into: &data, work: [short], server: [short])
-        #expect(named == Backup.Report(unplaced: 1))
 
-        var untagged = Self.kleiber
-        untagged.movements[1].musicBrainz = nil
-        data = DeviceStore.Data()
-        let unnamed = try file([untagged]).importNotes(into: &data, work: [short], server: [short])
-        #expect(unnamed == Backup.Report(dropped: 1))
-        #expect(data == DeviceStore.Data())
+        var imported = DeviceStore.Data()
+        #expect(
+            try file.importNotes(into: &imported, work: [short], server: [short]) == Backup.Report(unplaced: 1))
+        var restored = DeviceStore.Data()
+        #expect(try backup.restore(into: &restored, recordings: [short]) == Backup.Report(unplaced: 1))
+        #expect(try backup.restore(into: &restored, recordings: [short]) == Backup.Report(skipped: 1))
+        // The recording is not here at first, and a sync brings it without the movement.
+        var synced = DeviceStore.Data()
+        #expect(try backup.restore(into: &synced, recordings: []) == Backup.Report(unplaced: 1))
+
+        for var data in [imported, restored, synced] {
+            #expect(Backup.placeUnplaced(in: &data, recordings: [short]) == Backup.Report(unplaced: 1))
+            #expect(data.notes.isEmpty)
+            #expect(data.unplaced.map(\.noteCount) == [1])
+            #expect(
+                Backup.placeUnplaced(in: &data, recordings: [Self.candidate(described)]) == Backup.Report(added: 1))
+            #expect(data.notes == ["kleiber": [Self.horns]])
+            #expect(data.unplaced.isEmpty)
+        }
     }
 
     /// None of the recordings is here, but the file names the work of the page.
@@ -317,6 +333,184 @@ struct WorkNotesFileTests {
         let reissue = kleiber + [Self.candidate(Self.untagged("y", performers: ["Karl Böhm"], year: 1995))]
         #expect(Backup.placeUnplaced(in: &data, recordings: reissue) == Backup.Report(added: 1))
         #expect(data.notes == ["y": [Self.horns]])
+    }
+
+    /// Two recordings of a file that both fit the one recording here by name, and the one that it is. Nil when the
+    /// performers and the years do not tell.
+    struct Rivals: Sendable {
+        var a: Backup.Recording
+        var b: Backup.Recording
+        var here: Backup.Recording
+        var winner: String?
+    }
+
+    private static let rivals: [Rivals] = [
+        // Only one of them has the performers of the recording here. A year is missing, or both are equal.
+        Rivals(
+            a: untagged("a", performers: ["Carlos Kleiber"]), b: untagged("b", performers: ["Karl Böhm"]),
+            here: untagged("x", performers: ["Karl Böhm"], year: 1975), winner: "b"),
+        Rivals(
+            a: untagged("a", performers: ["Carlos Kleiber"], year: 1975),
+            b: untagged("b", performers: ["Karl Böhm"], year: 1975),
+            here: untagged("x", performers: ["Carlos Kleiber"], year: 1975), winner: "a"),
+        Rivals(a: untagged("a", year: 1975), b: untagged("b"), here: untagged("x", year: 1975), winner: "a"),
+        Rivals(a: untagged("a"), b: untagged("b"), here: untagged("x", year: 1975), winner: nil),
+        // The recording ID names it, whatever the names say about the other one.
+        Rivals(
+            a: untagged("x"), b: untagged("b", performers: ["Karl Böhm"], year: 1975),
+            here: untagged("x", performers: ["Karl Böhm"], year: 1975), winner: "x"),
+    ]
+
+    /// At most one recording of a file goes to one recording here. The other one waits, at the import and at every
+    /// later sync, also when the sync brings the recording. A restore uses the same rule.
+    @Test(arguments: Self.rivals)
+    func twoRecordingsOfAFileNeverShareOneHere(_ rivals: Rivals) throws {
+        let recordings = [rivals.a, rivals.b]
+        let notes = [rivals.a.key: [Self.horns], rivals.b.key: [Self.faster]]
+        let here = [Self.candidate(rivals.here)]
+        let placed = rivals.winner.flatMap { notes[$0] }.map { ["x": $0] } ?? [:]
+        let waiting = recordings.map(\.key).filter { $0 != rivals.winner }
+        let result = Backup.Report(added: 2 - waiting.count, unplaced: waiting.count)
+        for order in [recordings, recordings.reversed()] {
+            let file = try file(order, notes: notes)
+            var backup = file
+            backup.scope = .device
+
+            var imported = DeviceStore.Data()
+            #expect(try file.importNotes(into: &imported, work: here, server: here) == result)
+            var restored = DeviceStore.Data()
+            #expect(try backup.restore(into: &restored, recordings: here) == result)
+            var synced = DeviceStore.Data()
+            #expect(try backup.restore(into: &synced, recordings: []) == Backup.Report(unplaced: 2))
+            #expect(Backup.placeUnplaced(in: &synced, recordings: here) == result)
+
+            for var data in [imported, restored, synced] {
+                // The next sync reads the device file again.
+                data = try JSONDecoder().decode(DeviceStore.Data.self, from: JSONEncoder().encode(data))
+                #expect(
+                    Backup.placeUnplaced(in: &data, recordings: here) == Backup.Report(unplaced: waiting.count))
+                #expect(data.notes == placed)
+                #expect(data.unplaced.map(\.key).sorted() == waiting)
+            }
+        }
+    }
+
+    /// The full backup of a device, as the next device reads it.
+    private func backup(of data: DeviceStore.Data, describe: (String) -> Backup.Recording) throws -> Backup {
+        let file = Backup.device(
+            data, settings: [:],
+            listener: ServerCredentials(
+                url: URL(string: "https://music.example.org")!, username: "listener", password: "secret"),
+            describe: describe, exported: Self.exported, app: "0.31.0")
+        return try Backup.read(file.encoded())
+    }
+
+    /// The file lists the recording that is here without a note. The notes of the other one still wait.
+    @Test func aRecordingWithoutNotesKeepsItsPlace() throws {
+        let kleiber = Self.untagged("a", performers: ["Carlos Kleiber"])
+        let boehm = Self.untagged("b", performers: ["Karl Böhm"])
+        let file = try file([kleiber, boehm], notes: ["b": [Self.horns]])
+        let here = [Self.candidate(Self.untagged("x", performers: ["Carlos Kleiber"], year: 1975))]
+        var data = DeviceStore.Data()
+        #expect(try file.importNotes(into: &data, work: here, server: here) == Backup.Report(unplaced: 1))
+
+        // The backup of this device tells the next one the same.
+        let next = try backup(of: data) { Backup.Recording(key: $0, movements: []) }
+        #expect(next.recordings?.map(\.key) == ["b", "a"])
+        var restored = DeviceStore.Data()
+        #expect(try next.restore(into: &restored, recordings: here) == Backup.Report(unplaced: 1))
+        #expect(Backup.placeUnplaced(in: &restored, recordings: here) == Backup.Report(unplaced: 1))
+
+        let synced = here + [Self.candidate(Self.untagged("y", performers: ["Karl Böhm"]))]
+        #expect(Backup.placeUnplaced(in: &restored, recordings: synced) == Backup.Report(added: 1))
+        #expect(restored.notes == ["y": [Self.horns]])
+        #expect(restored.unplacedRivals == nil)
+    }
+
+    /// The recording `a` of the file is the recording here. The two have the same tags, or one has no year.
+    private static let describedRivals: [Rivals] = [
+        Rivals(
+            a: untagged("a", performers: ["Carlos Kleiber"], year: 1975),
+            b: untagged("b", performers: ["Karl Böhm"], year: 1975),
+            here: untagged("x", performers: ["Carlos Kleiber"], year: 1975)),
+        Rivals(
+            a: untagged("a", performers: ["Carlos Kleiber"], year: 1975),
+            b: untagged("b", performers: ["Karl Böhm"]), here: untagged("x", performers: ["Carlos Kleiber"])),
+        Rivals(a: untagged("a", year: 1975), b: untagged("b", year: 1963), here: untagged("x", year: 1975)),
+    ]
+
+    /// The recording `a` of a file is the recording here, so the backup describes it once, with its notes. A second
+    /// description would block these notes on every server that gives the recording another ID.
+    @Test(arguments: Self.describedRivals)
+    func aRestoreOnAnotherServerPlacesTheNotesOfTheRecordingHere(_ rivals: Rivals) throws {
+        func here(_ id: String) -> Backup.Recording {
+            var recording = rivals.here
+            recording.key = id
+            return recording
+        }
+        let file = try file([rivals.a, rivals.b], notes: ["a": [Self.horns], "b": [Self.faster]])
+        var data = DeviceStore.Data()
+        data.notes = ["x": [ListeningNote(movement: 0, at: 9, text: "Mine")]]
+        let first = [Self.candidate(here("x"))]
+        #expect(
+            try file.importNotes(into: &data, work: first, server: first) == Backup.Report(added: 1, unplaced: 1))
+
+        // The second server proves that the first restore stored nothing that blocks the next one.
+        var from = "x"
+        for id in ["second", "third"] {
+            let backup = try backup(of: data, describe: here)
+            #expect(backup.recordings?.map(\.key) == [from, "b"])
+            let server = [Self.candidate(here(id))]
+            data = DeviceStore.Data()
+            #expect(try backup.restore(into: &data, recordings: server) == Backup.Report(added: 2, unplaced: 1))
+            #expect(Backup.placeUnplaced(in: &data, recordings: server) == Backup.Report(unplaced: 1))
+            #expect(Set(data.notes.keys) == [id])
+            #expect(texts(data, id) == ["Horns", "Mine"])
+            #expect(data.unplaced.map(\.key) == ["b"])
+            from = id
+        }
+
+        let synced = [Self.candidate(here("third")), Self.candidate(rivals.b, id: "y")]
+        #expect(Backup.placeUnplaced(in: &data, recordings: synced) == Backup.Report(added: 1))
+        #expect(data.notes["y"] == [Self.faster])
+        #expect(texts(data, "third") == ["Horns", "Mine"])
+    }
+
+    /// The notes of one recording wait from one file. Another file lists that recording without notes, beside `b`.
+    @Test func aBackupKeepsWaitingNotesApartFromTheRivalsOfAnotherFile() throws {
+        let kleiber = Self.untagged("a", performers: ["Carlos Kleiber"], year: 1975)
+        let boehm = Self.untagged("b", performers: ["Karl Böhm"], year: 1975)
+        var same = kleiber
+        same.key = "c"
+        let page = [Self.candidate(Self.kleiber)]
+        var data = DeviceStore.Data()
+        let first = try file([same], notes: ["c": [Self.horns]])
+        #expect(try first.importNotes(into: &data, work: page, server: page) == Backup.Report(unplaced: 1))
+        let second = try file([kleiber, boehm], notes: ["b": [Self.faster]])
+        #expect(try second.importNotes(into: &data, work: page, server: page) == Backup.Report(unplaced: 1))
+
+        var restored = DeviceStore.Data()
+        let backup = try backup(of: data) { Backup.Recording(key: $0, movements: []) }
+        #expect(try backup.restore(into: &restored, recordings: page) == Backup.Report(unplaced: 2))
+        let synced = page + [Self.candidate(kleiber, id: "x")]
+        for var data in [data, restored] {
+            #expect(Backup.placeUnplaced(in: &data, recordings: synced) == Backup.Report(added: 1, unplaced: 1))
+            #expect(data.notes == ["x": [Self.horns]])
+            #expect(data.unplaced.map(\.key) == ["b"])
+        }
+    }
+
+    /// Two people describe one recording, each in a file of their own. Both notes belong on it.
+    @Test func recordingsOfTwoFilesCanBeTheSameOne() throws {
+        var data = DeviceStore.Data()
+        let page = [Self.candidate(Self.kleiber)]
+        for (key, note) in [("a", Self.horns), ("b", Self.faster)] {
+            let file = try file([Self.untagged(key, year: 1975)], notes: [key: [note]])
+            #expect(try file.importNotes(into: &data, work: page, server: page) == Backup.Report(unplaced: 1))
+        }
+        let synced = page + [Self.candidate(Self.untagged("x", year: 1975))]
+        #expect(Backup.placeUnplaced(in: &data, recordings: synced) == Backup.Report(added: 2))
+        #expect(texts(data, "x") == ["Faster here", "Horns"])
     }
 
     // MARK: The recording page

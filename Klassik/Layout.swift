@@ -195,9 +195,12 @@ enum Layout {
 
     // MARK: Sheet frame
 
-    /// The frame that the edit sheet and the filter sheet share: half the screen height, no detents.
+    /// The frame that the edit sheet and the filter sheet share: half the screen height, one detent.
     /// css: sheet.css .hsheet | height | 50%
     static let frameHeightRatio: CGFloat = 0.5
+    /// The accessibility text sizes need room for the head and the lines at the same time.
+    /// css: sheet.css :root[data-type-size^="AX"] .hsheet:not(.drawn) | height | 85%
+    static let frameHeightRatioAccessibility: CGFloat = 0.85
     /// css: sheet.css .hsheet .hs-grab | width
     static let frameGrabberWidth: CGFloat = 36
     /// css: sheet.css .hsheet .hs-grab | height

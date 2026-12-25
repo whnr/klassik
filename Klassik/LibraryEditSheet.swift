@@ -29,7 +29,7 @@ struct LibraryEditSheet: View {
         } else {
             SheetFrame(
                 title: LocalizedStringKey(heading(of: level)), count: count(of: level), back: back(of: level),
-                done: { dismiss() }, identifier: "edit", scrolls: level != .list
+                done: { dismiss() }, identifier: "edit", scrolls: !drawsList(level)
             ) {
                 switch level {
                 case .list:
@@ -45,6 +45,15 @@ struct LibraryEditSheet: View {
             .sheetFrame()
             // The tab behind the sheet stays live: a tap on a row selects it.
             .presentationBackgroundInteraction(.enabled)
+        }
+    }
+
+    /// A level whose lines reorder draws a system list, which scrolls by itself.
+    private func drawsList(_ level: LibraryEditor.Level) -> Bool {
+        switch level {
+        case .list: true
+        case .row(let id): row(id)?.kind == .links
+        case .add, .choice: false
         }
     }
 
@@ -106,6 +115,40 @@ private struct Foot: View {
     }
 }
 
+/// The check mark before a choice or a link. It keeps its place when the line is not checked.
+/// The glyph has a fixed size. If it grew with the text, it would leave its column and touch the name.
+private struct CheckMark: View {
+    let isOn: Bool
+
+    var body: some View {
+        Image(systemName: "checkmark")
+            .resizable()
+            .scaledToFit()
+            .fontWeight(.semibold)
+            .foregroundStyle(Palette.tint)
+            .frame(width: Layout.editCheckGlyph)
+            .frame(width: Layout.editCheckWidth)
+            .opacity(isOn ? 1 : 0)
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// The look of a system list in the sheet, as `EditCard` draws the other levels.
+    fileprivate func editListLook() -> some View {
+        listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .listSectionSpacing(Layout.editSectionTop)
+            .contentMargins(.top, Layout.editSectionTop, for: .scrollContent)
+            .environment(\.defaultMinListRowHeight, Layout.editLineHeight)
+    }
+
+    fileprivate func editLineInsets() -> some View {
+        listRowInsets(
+            EdgeInsets(top: 0, leading: Layout.editLineInset, bottom: 0, trailing: Layout.editLineInset))
+    }
+}
+
 // MARK: Level 1: the rows
 
 /// The rows as a system list: a swipe to the left deletes a row, and a long press drags it to a new place.
@@ -128,7 +171,7 @@ private struct EditList: View {
                 }
                 .accessibilityIdentifier("edit-add")
             }
-            .listRowInsets(insets)
+            .editLineInsets()
             .listRowBackground(Rectangle().fill(Palette.backgroundRow))
             Section {
                 ForEach(rows) { row in
@@ -140,18 +183,10 @@ private struct EditList: View {
                 .onDelete { offsets in
                     for id in offsets.map({ rows[$0].id }) { editor.delete(id) }
                 }
-                .listRowInsets(insets)
+                .editLineInsets()
             }
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .listSectionSpacing(Layout.editSectionTop)
-        .contentMargins(.top, Layout.editSectionTop, for: .scrollContent)
-        .environment(\.defaultMinListRowHeight, Layout.editLineHeight)
-    }
-
-    private var insets: EdgeInsets {
-        EdgeInsets(top: 0, leading: Layout.editLineInset, bottom: 0, trailing: Layout.editLineInset)
+        .editListLook()
     }
 }
 
@@ -329,8 +364,8 @@ private struct RowSettings: View {
     let row: LibraryRowSetup
 
     var body: some View {
-        if row.fields.isEmpty {
-            Foot(text: L("Nothing to set up yet."))
+        if row.kind == .links {
+            LinkSettings(editor: editor, row: row)
         } else {
             EditCard {
                 ForEach(Array(rowFields.enumerated()), id: \.element) { position, field in
@@ -402,6 +437,78 @@ private struct RowSettings: View {
     }
 }
 
+/// The links of a link list, as a system list in edit mode: a tap checks or unchecks a link, and the system handle
+/// reorders it.
+private struct LinkSettings: View {
+    let editor: LibraryEditor
+    let row: LibraryRowSetup
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(row.offeredLinks) { link in
+                    LinkLine(link: link, isChecked: row.isChecked(link)) { editor.toggle(link, ofRow: row.id) }
+                }
+                .onMove { editor.moveLinks(fromOffsets: $0, toOffset: $1, ofRow: row.id) }
+                .editLineInsets()
+                .listRowBackground(Rectangle().fill(Palette.backgroundRow))
+            } footer: {
+                Text("Check a link to show it. Drag the handle to reorder.")
+                    .typeStyle(.footnote)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+        }
+        .editListLook()
+        // The handles show without a touch and hold.
+        .environment(\.editMode, .constant(.active))
+    }
+}
+
+private struct LinkLine: View {
+    let link: LibraryLink
+    let isChecked: Bool
+    let toggle: () -> Void
+    @State private var nameWidth: CGFloat?
+    /// The point size of the name, scaled as `typeStyle` scales it.
+    @ScaledMetric(relativeTo: TypeStyle.body.textStyle) private var nameSize = TypeStyle.body.size
+    @Environment(\.legibilityWeight) private var legibilityWeight
+
+    /// The name with break points only in a word that is wider than the space before the handle.
+    private var name: String {
+        // The measuring font matches the drawn one, also with Bold Text.
+        let font = UIFont.systemFont(ofSize: nameSize, weight: legibilityWeight == .bold ? .semibold : .regular)
+        return Hyphenation.soften(
+            link.title, locale: Localization.shared.locale, width: nameWidth ?? .infinity, font: font)
+    }
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: Layout.editLineGap) {
+                CheckMark(isOn: isChecked)
+                Text(verbatim: name)
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .keepsEveryLine()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.width
+                    } action: {
+                        nameWidth = $0
+                    }
+            }
+            .frame(minHeight: Layout.editLineHeight)
+            .contentShape(.rect)
+        }
+        // In edit mode the list takes the taps of a button with the automatic style.
+        .buttonStyle(FlatPress())
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+        .accessibilityLabel(Text(verbatim: link.title))
+        .accessibilityAddTraits(isChecked ? .isSelected : [])
+        .accessibilityIdentifier("edit-link-\(link.rawValue)")
+    }
+}
+
 /// Level 3: the values of one setting. A tap sets the value and goes back to the row.
 private struct Choices: View {
     let editor: LibraryEditor
@@ -416,12 +523,7 @@ private struct Choices: View {
                     editor.level = .row(row.id)
                 } label: {
                     HStack(spacing: Layout.editLineGap) {
-                        Image(systemName: "checkmark")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Palette.tint)
-                            .frame(width: Layout.editCheckWidth)
-                            .opacity(choice.isCurrent ? 1 : 0)
-                            .accessibilityHidden(true)
+                        CheckMark(isOn: choice.isCurrent)
                         Text(verbatim: choice.title)
                             .typeStyle(.body)
                             .foregroundStyle(Palette.textPrimary)

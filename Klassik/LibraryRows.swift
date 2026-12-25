@@ -62,6 +62,8 @@ struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
     var count: Int
     /// The checked links of a link list, in the order the tab shows them.
     var links: [String]
+    /// Every link of a link list, checked or not, in the order of its settings. Nil until the listener edits the links.
+    var linkOrder: [String]?
     /// The form of the list page that the title opens. Nil opens the page's standard form.
     var page: ListPageForm?
 
@@ -98,7 +100,7 @@ struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, source, searchText, conditions, sort, form, count, links, page
+        case id, kind, source, searchText, conditions, sort, form, count, links, linkOrder, page
     }
 
     /// A field that the file lacks keeps the start value of its kind. A name that this build does not know fails
@@ -115,6 +117,7 @@ struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
         form = try values.decodeIfPresent(LibraryForm.self, forKey: .form) ?? form
         count = try values.decodeIfPresent(Int.self, forKey: .count) ?? count
         links = try values.decodeIfPresent([String].self, forKey: .links) ?? links
+        linkOrder = try values.decodeIfPresent([String].self, forKey: .linkOrder)
         // A form that the row's page does not offer opens the standard form.
         let page = try values.decodeIfPresent(ListPageForm.self, forKey: .page)
         self.page = page.flatMap { pageForms.contains($0) ? $0 : nil }
@@ -216,6 +219,22 @@ struct LibrarySetup: Codable, Equatable, Sendable {
     }
 }
 
+extension [String] {
+    /// The names after a move, as `onMove` of a list says: `destination` counts in the list before the move. The list
+    /// shows only the names in `visible`; the other names stay where they are.
+    func moved(fromOffsets source: IndexSet, toOffset destination: Int, among visible: [String]) -> [String] {
+        let shown = visible.filter { contains($0) }
+        var order = shown
+        let moved = source.filter { order.indices.contains($0) }.map { order[$0] }
+        let before = source.filter { $0 < destination }.count
+        for index in source.sorted(by: >) where order.indices.contains(index) { order.remove(at: index) }
+        order.insert(contentsOf: moved, at: Swift.min(Swift.max(destination - before, 0), order.count))
+        var result = self
+        for (slot, name) in zip(indices.filter { shown.contains(self[$0]) }, order) { result[slot] = name }
+        return result
+    }
+}
+
 /// The rows of the Library. The listener sets them up, and they stay in the device file of the server account,
 /// next to favourites and notes.
 @MainActor @Observable
@@ -280,16 +299,9 @@ final class LibraryRows {
     /// only some rows passes their identities in `among`; the other rows stay where they are.
     func move(fromOffsets source: IndexSet, toOffset destination: Int, among visible: [String]? = nil) {
         change { list in
-            let present = Set(list.map(\.id))
-            let shown = (visible ?? list.map(\.id)).filter { present.contains($0) }
-            var order = shown
-            let moved = source.filter { order.indices.contains($0) }.map { order[$0] }
-            let before = source.filter { $0 < destination }.count
-            for index in source.sorted(by: >) where order.indices.contains(index) { order.remove(at: index) }
-            order.insert(contentsOf: moved, at: min(max(destination - before, 0), order.count))
+            let ids = list.map(\.id)
             let byID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            let slots = list.indices.filter { shown.contains(list[$0].id) }
-            for (slot, id) in zip(slots, order) { list[slot] = byID[id] ?? list[slot] }
+            list = ids.moved(fromOffsets: source, toOffset: destination, among: visible ?? ids).compactMap { byID[$0] }
         }
     }
 

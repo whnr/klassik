@@ -38,9 +38,16 @@ struct ComposerWorks: Sendable {
     }
 
     let works: [WorkIndex.Work]
+    /// The places of the works that carry a set, by work ID.
+    private let places: [String: SetPlace]
 
-    init(_ composer: WorkIndex.Composer) {
+    /// `facts` gives what the device already knows from MusicBrainz. A set reads its order from it.
+    init(_ composer: WorkIndex.Composer, facts: (WorkIndex.Work) -> WorkFacts?) {
         works = composer.works
+        // The places come from the whole set, so a genre chip does not move the works that it keeps.
+        places = Dictionary(
+            uniqueKeysWithValues: composer.sets.flatMap { SetPlace.places(of: $0.works, facts: facts) }
+                .map { ($0.id, $0) })
     }
 
     /// The genres of a work: every genre tag of every track of every recording.
@@ -89,7 +96,7 @@ struct ComposerWorks: Sendable {
         }
         for (name, works) in sets.sorted(by: { Self.before($0.key, $1.key) }) {
             // A set of one work is a work: a row that opens to a single line says nothing.
-            rows.append(works.count == 1 ? .work(works[0]) : .set(name: name, works: Self.sorted(works)))
+            rows.append(works.count == 1 ? .work(works[0]) : .set(name: name, works: inSetOrder(works)))
         }
         return rows.filter { row in
             guard let partial else { return true }
@@ -135,6 +142,12 @@ struct ComposerWorks: Sendable {
         }
         let visible = parts.filter { !$0.rows.isEmpty }
         return visible.isEmpty ? [parts[1]] : visible
+    }
+
+    private func inSetOrder(_ works: [WorkIndex.Work]) -> [WorkIndex.Work] {
+        works.compactMap { work in places[work.id].map { (work: work, place: $0) } }
+            .sorted { $0.place.isBefore($1.place) }
+            .map(\.work)
     }
 
     static func sorted(_ works: [WorkIndex.Work]) -> [WorkIndex.Work] {

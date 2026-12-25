@@ -4,12 +4,14 @@
 # dependencies = []
 # ///
 
+import io
 import json
 import os
 import pathlib
 import re
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import Mock, patch
 
 import ci_summary as ci
@@ -25,6 +27,24 @@ MAIN_PUSH = {
 def main_client():
     client = Mock()
     client.repo = "whnr/klassik"
+    return client
+
+
+def stored_client(*artifacts):
+    """A GitHub client whose run holds one ci-summary per (id, created_at, report), in the order of the API list."""
+    client = ci.GitHub("whnr/klassik")
+    archives = {}
+    for number, _, report in artifacts:
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            archive.writestr("ci-summary.json", json.dumps(report))
+        archives[f"actions/artifacts/{number}/zip"] = data.getvalue()
+    listed = [
+        {"id": number, "name": "ci-summary", "created_at": created, "expired": False}
+        for number, created, _ in artifacts
+    ]
+    client.pages = Mock(return_value=listed)
+    client.raw = Mock(side_effect=archives.__getitem__)
     return client
 
 
@@ -861,11 +881,47 @@ class CollectionTests(unittest.TestCase):
         client.log.return_value = "Klassik/A.swift:1: warning: old"
         self.assertEqual(ci.baseline(client, 42)[1], [{"file": "Klassik/A.swift", "message": "old"}])
 
-    def test_bad_baseline_summary_cannot_silently_clear_warnings(self):
-        client = Mock()
-        client.summary.return_value = {"errors": ["Missing log"], "warnings": []}
-        with self.assertRaisesRegex(RuntimeError, "baseline summary"):
+    # Lab run 51678223741: attempt 1 got no Mac runner, attempt 2 passed. The API lists attempt 1 first.
+    NO_RUNNER = {
+        "run_attempt": 1,
+        "errors": ["Cannot read job lab: no Mac runner, GitHub cancelled the job"],
+        "warnings": [],
+    }
+    OLD_WARNING = [{"file": "A.swift", "message": "old"}]
+
+    def test_baseline_of_a_rerun_reads_the_newest_attempt(self):
+        rerun = {"run_attempt": 2, "errors": [], "warnings": self.OLD_WARNING}
+        for name, first in (
+            ("incomplete first attempt", self.NO_RUNNER),
+            ("complete first attempt", {"run_attempt": 1, "errors": [], "warnings": []}),
+        ):
+            artifacts = [
+                (17806576360, "2026-12-24T22:42:25Z", first),
+                (17806503332, "2026-12-24T22:52:07Z", rerun),
+            ]
+            for order in (artifacts, artifacts[::-1]):
+                with self.subTest(name, first=order[0][0]):
+                    self.assertEqual(ci.baseline_warnings(stored_client(*order), 7, 42), self.OLD_WARNING)
+
+    def test_baseline_skips_a_newer_incomplete_attempt(self):
+        client = stored_client(
+            (1, "2026-12-24T22:42:25Z", {"run_attempt": 1, "errors": [], "warnings": self.OLD_WARNING}),
+            (2, "2026-12-24T22:52:07Z", {"run_attempt": 2, "errors": ["Missing log"], "warnings": []}),
+        )
+        self.assertEqual(ci.baseline_warnings(client, 7, 42), self.OLD_WARNING)
+
+    def test_baseline_without_a_complete_attempt_is_refused(self):
+        client = stored_client(
+            (1, "2026-12-24T22:42:25Z", self.NO_RUNNER),
+            (2, "2026-12-24T22:52:07Z", {"run_attempt": 2, "errors": []}),
+        )
+        with self.assertRaises(RuntimeError) as refused:
             ci.baseline_warnings(client, 7, 42)
+        self.assertEqual(
+            str(refused.exception),
+            "Baseline run 7 has no complete ci-summary. Attempt 2: no warning list. "
+            "Attempt 1: Cannot read job lab: no Mac runner, GitHub cancelled the job.",
+        )
 
     def test_skipped_lab_build_inherits_previous_green_main_warnings(self):
         client = main_client()

@@ -1,7 +1,7 @@
 {
-  "sha": "38f71e196c516bee5349166c8d8ebbd7deb7d77c",
+  "sha": "ca7bad8b1e6fc7ca7e6e843a4150879e7db6dce3",
   "branch": "main",
   "path": "main",
-  "subject": "[sz-go34] Add settings to the link list (#528)",
-  "ts": 1798190818
+  "subject": "[sz-02gn] Fix waiting notes that get lost or share a recording (#542)",
+  "ts": 1798192404
 }

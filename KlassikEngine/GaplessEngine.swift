@@ -1160,6 +1160,7 @@ public final class GaplessEngine: PlaybackEngine {
         started = true
         starved = false
         if playing, let node {
+            prepareFirstPass(node)
             if let wait = soundWait() {
                 startLater(node, after: wait)
             } else {
@@ -1167,6 +1168,15 @@ public final class GaplessEngine: PlaybackEngine {
             }
         }
         report()
+    }
+
+    /// Waits until a node that does not play yet holds the start of its audio. The node takes scheduled audio on its
+    /// own thread. A start before that plays silence in place of the first pass, and those frames are lost.
+    private func prepareFirstPass(_ node: AVAudioPlayerNode) {
+        let waiting = scheduledEnd - (playedSamples() ?? 0)
+        guard !node.isPlaying, waiting > 0 else { return }
+        // More than one render pass of any device, and little enough to read a file without a delay.
+        node.prepare(withFrameCount: AVAudioFrameCount(min(waiting, Int64(sampleRate * Self.chunkSeconds))))
     }
 
     /// How long the first sound still waits for the fade-out and the gap. Nil when it may start now.

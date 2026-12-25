@@ -176,6 +176,52 @@ struct NativeRateTests {
         expectExact(played.tap, channel: 0, signal + signal, rate: 96_000)
     }
 
+    /// A stream whose bytes are all here.
+    private func arrived(_ data: Data, id: String) -> TrackTransfer {
+        let transfer = TrackTransfer(
+            songID: id, partial: root.appending(path: "\(id).partial"), target: root.appending(path: "\(id).wav"),
+            url: nil)
+        transfer.begin(length: Int64(data.count), validator: nil)
+        transfer.append(data)
+        transfer.finish(nil)
+        return transfer
+    }
+
+    /// The node can start before it holds its first buffer. The render follows the start in the same turn of the main
+    /// actor. One load meets that order only by chance (about 1 in 10), so the test repeats the load.
+    @MainActor @Test func everyLoadKeepsItsFirstFrames() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let rate = 44_100.0
+        let count = 4_410
+        let loads = 100
+        let data = try Data(contentsOf: try wav("first.wav", rate: rate, channels: 2, count: count))
+        let expected = Self.signal(count)
+        var damaged: [String] = []
+        for load in 0..<loads {
+            let transfer = arrived(data, id: "load\(load)")
+            let tap = Tap()
+            let engine = GaplessEngine(
+                rendered: { tap.record($0) }, manualRendering: true, gainNode: false, fadeSeconds: 0,
+                watchesStarvation: false, renderOnDemand: true)
+            defer { engine.discard() }
+            engine.onEvent = { [weak engine] event in
+                // The tap delivers whole blocks, so silence after the audio pushes its last block out.
+                if case .scheduled(0) = event { engine?.render(frames: count + Int(rate)) }
+            }
+            engine.load([PlaybackTrack(id: "0", duration: 1, suffix: "wav")], from: 0, offset: 0) { _ in
+                .stream(transfer)
+            }
+            for _ in 0..<500 where tap.channel(0).count < count {
+                try await Task.sleep(for: .milliseconds(2))
+            }
+            let heard = tap.channel(0)
+            guard Array(heard.prefix(count)) != expected else { continue }
+            damaged.append("load \(load): \(heard.count) frames, sound at \(heard.firstIndex { $0 != 0 } ?? -1)")
+        }
+        print("first frames: \(damaged.count) of \(loads) loads damaged")
+        #expect(damaged.isEmpty, "\(damaged.count) of \(loads) loads damaged: \(damaged.prefix(5))")
+    }
+
     /// The end of a stream can arrive so late that the next track, a complete file, has to sound at once. The render
     /// here follows the scheduling in the same turn of the main actor, so nothing gives the node time to read the file.
     @MainActor @Test func aFileThatFollowsADrainedStreamKeepsItsFirstFrames() async throws {
@@ -184,11 +230,7 @@ struct NativeRateTests {
         let (first, second) = (4_410, 22_050)
         let data = try Data(contentsOf: try wav("late.wav", rate: rate, channels: 2, count: first))
         let file = try wav("next.wav", rate: rate, channels: 2, count: second)
-        let transfer = TrackTransfer(
-            songID: "0", partial: root.appending(path: "0.partial"), target: root.appending(path: "0.wav"), url: nil)
-        transfer.begin(length: Int64(data.count), validator: nil)
-        transfer.append(data)
-        transfer.finish(nil)
+        let transfer = arrived(data, id: "0")
         let tap = Tap()
         let events = Events()
         let engine = GaplessEngine(

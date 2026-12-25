@@ -74,6 +74,7 @@
         "form": { "enum": ["faces", "covers", "tiles"] },
         "count": { "enum": [3, 6, 9, 12] },
         "links": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "linkOrder": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
         "page": { "enum": ["grid", "rich", "compact"] }
       }
     },

@@ -106,6 +106,8 @@ struct StepActions<Foot: View>: View {
                 .foregroundStyle(Palette.textSecondary)
                 .multilineTextAlignment(.center)
                 .keepsEveryLine()
+                .padding(.horizontal, Layout.stepFootInset)
+                .padding(.bottom, Layout.footTop)
         }
         .frame(maxWidth: .infinity)
         .listRowInsets(EdgeInsets(top: Layout.stepActionsTop, leading: 0, bottom: 0, trailing: 0))

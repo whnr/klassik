@@ -353,6 +353,9 @@ enum Layout {
     /// The gap between the buttons of a step, and above the line under them.
     /// css: specimen.css .step-actions | gap
     static let stepActionsGap = Space.m.points
+    /// The side inset of the line under the buttons. The list cuts the corners of the row.
+    /// css: specimen.css .section-foot | padding-left
+    static let stepFootInset = Space.l.points
     /// A label of several lines keeps this space to the edge of its button.
     /// css: specimen.css .step-actions .capsule | padding-block
     static let stepButtonPadding = Space.s.points

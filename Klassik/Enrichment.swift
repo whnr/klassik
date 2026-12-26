@@ -106,6 +106,9 @@ final class Enrichment {
     private(set) var progress: Progress?
     /// How many tagged works of the library need no lookup any more, for the lookup line. Nil before the first pass.
     private(set) var count: LookupCount?
+    /// True when the last pass also got every date that `count` does not show: the life dates of the composers and
+    /// the work dates that only Wikidata has.
+    private(set) var hasAllDates = false
     private(set) var lastError: String?
     /// Requests sent since the app started, to show how much the lookup costs.
     private(set) var requests = 0
@@ -262,15 +265,21 @@ final class Enrichment {
             return
         }
         isPassRunning = true
-        var tagged = 0
+        hasAllDates = false
+        var planned = LookupCount(done: 0, total: 0)
         let open = index.composers.map { composer in
-            let works = composer.works.filter(\.isTagged)
-            tagged += works.count
-            return (composer, works.filter { needsLookUp($0) })
+            let works = composer.works.filter { work in
+                guard work.isTagged else { return false }
+                planned.total += 1
+                if needsLookUp(work) { return true }
+                planned.done += 1
+                return false
+            }
+            return (composer, works)
         }
-        let total = open.map(\.1.count).reduce(0, +)
-        progress = Progress(done: 0, total: total)
-        count = index.composers.isEmpty ? nil : LookupCount(done: tagged - total, total: tagged)
+        progress = Progress(done: 0, total: planned.total - planned.done)
+        // An empty library says nothing about its works. A library without a tagged work has none to look up.
+        count = index.albums.isEmpty ? nil : planned
         await run {
             for (composer, works) in open {
                 self.progress?.composer = composer.name
@@ -278,7 +287,9 @@ final class Enrichment {
                 self.save()
             }
             self.progress?.composer = nil
-            try await self.askWikidata()
+            let answered = try await self.askWikidata()
+            // A queued pass has newer works.
+            self.hasAllDates = answered && self.queued == nil
         }
         progress = nil
         isPassRunning = false
@@ -291,6 +302,7 @@ final class Enrichment {
     /// Another account has other works.
     func forgetCount() {
         count = nil
+        hasAllDates = false
     }
 
     private func needsLookUp(_ work: WorkIndex.Work) -> Bool {
@@ -403,15 +415,20 @@ final class Enrichment {
         if let found = try await musicBrainz.composer(id: id) { cache.composers[id] = found }
     }
 
-    /// Asks Wikidata for the works that MusicBrainz has no date for, many works in one query.
-    private func askWikidata() async throws {
+    /// Asks Wikidata for the works that MusicBrainz has no date for, many works in one query. Returns false when a
+    /// query got no answer.
+    @discardableResult private func askWikidata() async throws -> Bool {
+        var answered = true
         let undated = cache.works.values.filter { $0.composed == nil && !cache.askedWikidata.contains($0.id) }
             .map(\.id)
         for start in stride(from: 0, to: undated.count, by: Wikidata.batchSize) {
             let batch = Array(undated[start..<min(start + Wikidata.batchSize, undated.count)])
             requests += 1
             // Wikidata only fills gaps, so its failure does not end the pass.
-            guard let years = try? await wikidata.published(musicBrainzIDs: batch) else { continue }
+            guard let years = try? await wikidata.published(musicBrainzIDs: batch) else {
+                answered = false
+                continue
+            }
             for key in cache.works.keys {
                 guard let facts = cache.works[key], facts.composed == nil, let year = years[facts.id] else { continue }
                 cache.works[key]?.composed = YearSpan(year)
@@ -419,6 +436,7 @@ final class Enrichment {
             }
             cache.askedWikidata.formUnion(batch)
         }
+        return answered
     }
 
     private func run(_ body: @MainActor () async throws -> Void) async {

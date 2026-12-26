@@ -20,6 +20,8 @@ struct LookupJob: Equatable, Identifiable, Sendable {
         /// Low Data Mode lets only the cover of what plays load (ADR 0059).
         case lowData
         case server
+        /// Every job waits then, and the offline line has the place of the lookup line.
+        case offline(OfflineState.Cause)
     }
 
     enum State: Equatable, Sendable {
@@ -33,10 +35,19 @@ struct LookupJob: Equatable, Identifiable, Sendable {
     /// Nil until the job has counted its work.
     var count: LookupCount?
     var state: State
+    /// True while work is open that the count does not show, such as dates that arrive after the works.
+    var owesMore = false
 
     var id: Kind { kind }
-    var isDone: Bool { count.map { $0.done >= $0.total } ?? false }
+    /// A counted job without any work is done.
+    var isDone: Bool { count.map { $0.done >= $0.total && !owesMore } ?? false }
     var isWaiting: Bool { if case .waiting = state { true } else { false } }
+    /// The share of the bar.
+    var share: Double {
+        if isDone { return 1 }
+        guard let count, count.total > 0 else { return 0 }
+        return Double(count.done) / Double(count.total)
+    }
 }
 
 /// What all passes say at one moment. It reads them and starts nothing.
@@ -45,10 +56,23 @@ struct LookupReading: Equatable, Sendable {
 
     var isDone: Bool { jobs.allSatisfy(\.isDone) }
 
-    /// The job that the line names: the first that runs. When nothing runs, the first that waits.
+    /// The job that the line names: the first that runs. When nothing runs, the first that waits. A job without a
+    /// number to show gives no line.
     var current: LookupJob? {
-        let open = jobs.filter { $0.count != nil && !$0.isDone }
-        return open.first { $0.state == .running } ?? open.first(where: \.isWaiting)
+        let open = jobs.filter { !$0.isDone && ($0.count?.total ?? 0) > 0 }
+        return open.first { $0.state == .running }
+            ?? open.first { if case .waiting(.offline) = $0.state { false } else { $0.isWaiting } }
+    }
+
+    /// Offline, each open job keeps its count and waits for the one cause.
+    func paused(by offline: OfflineState) -> LookupReading {
+        guard case .offline(let cause) = offline else { return self }
+        return LookupReading(
+            jobs: jobs.map { job in
+                var job = job
+                if !job.isDone { job.state = .waiting(.offline(cause)) }
+                return job
+            })
     }
 
     /// Each reason once, in the order of the jobs.
@@ -64,7 +88,8 @@ extension LookupJob.State {
     static let shortPause: TimeInterval = 30
 
     static func people(_ state: PersonSweep.State, isRunning: Bool, suitsLongRuns: Bool, now: Date) -> Self {
-        guard isRunning else { return .idle }
+        // People that a pass left open, such as those without their picture, also wait for the better connection.
+        guard isRunning else { return suitsLongRuns ? .idle : .waiting(.metered) }
         return switch state {
         // The pass looks at the connection only from time to time, so the connection itself decides here.
         case .paused(.connection): suitsLongRuns ? .running : .waiting(.metered)
@@ -123,13 +148,14 @@ extension LookupJob {
         case .musicBrainz: return L("Works wait for MusicBrainz: \(done) of \(total).")
         case .lowData: return L("Covers wait while Low Data Mode is on: \(done) of \(total).")
         case .server: return L("Covers wait for the server: \(done) of \(total).")
+        case .offline: return wait.reason
         }
     }
 
     /// The value at the end of a detail row.
     var trail: String {
         if isDone { return L("Done") }
-        guard let count else { return L("Waiting") }
+        guard let count, count.total > 0 else { return L("Waiting") }
         return isWaiting ? L("Waiting, \(count.done) of \(count.total)") : L("\(count.done) of \(count.total)")
     }
 }
@@ -143,6 +169,7 @@ extension LookupJob.Wait {
         case .musicBrainz: L("Works wait for MusicBrainz.")
         case .lowData: L("Covers wait while Low Data Mode is on.")
         case .server: L("Covers wait for the server.")
+        case .offline(let cause): OfflineState.offline(cause).line ?? ""
         }
     }
 }
@@ -186,8 +213,8 @@ final class LookupProgress {
         self.defaults = defaults
     }
 
-    /// Follows the passes of an account. `read` gives nil while there is no library or no connection. Signing out
-    /// forgets that the first pass was done, because the covers leave the device with the account.
+    /// Follows the passes of an account. `read` gives nil while there is no library. Signing out forgets that
+    /// the first pass was done, because the covers leave the device with the account.
     func attach(_ account: String?, read: @escaping @MainActor () -> LookupReading?) {
         guard account != self.account || account == nil else { return }
         stop()

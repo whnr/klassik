@@ -388,8 +388,9 @@ final class AppModel {
     private static func start(_ sweep: PersonSweep, over index: WorkIndex) {
         let people = PersonSweep.people(of: index)
         sweep.invalidateStaleTexts()
-        sweep.measure(people)
         sweep.start(people)
+        // Without this, the first sync would find the people of the empty library done.
+        if index.albums.isEmpty { sweep.forgetCounts() }
     }
 
     /// The pass that the system starts while Klassik is in the background. It ends when the pass ends or the
@@ -482,23 +483,28 @@ final class AppModel {
             isOffline: offline.isOffline)
     }
 
-    /// How far the passes are. Nil without a library, and offline, where the offline line says why they wait.
+    /// How far the passes are. Nil without a library.
     var lookupReading: LookupReading? {
-        guard library.syncedAt != nil, !library.classical.isEmpty, !offline.isOffline else { return nil }
-        let people = LookupJob.State.people(
-            sweep.state, isRunning: sweep.isRunning, suitsLongRuns: connection.suitsLongRuns, now: .now)
-        return LookupReading(jobs: [
-            LookupJob(kind: .composers, count: sweep.counts[.composer], state: people),
-            LookupJob(kind: .performers, count: sweep.counts[.performer], state: people),
+        guard library.syncedAt != nil, !library.classical.isEmpty else { return nil }
+        func people(_ kind: Person.Kind) -> LookupJob.State {
+            .people(
+                sweep.state, isRunning: sweep.isWorking(on: kind), suitsLongRuns: connection.suitsLongRuns, now: .now)
+        }
+        let reading = LookupReading(jobs: [
+            LookupJob(kind: .composers, count: sweep.counts[.composer], state: people(.composer)),
+            LookupJob(kind: .performers, count: sweep.counts[.performer], state: people(.performer)),
             LookupJob(
                 kind: .works, count: enrichment.count,
-                state: .works(isRunning: enrichment.isBusy, hasFailed: enrichment.lastError != nil)),
+                state: .works(isRunning: enrichment.isBusy, hasFailed: enrichment.lastError != nil),
+                owesMore: !enrichment.hasAllDates),
             LookupJob(
                 kind: .covers, count: albumCovers.count,
                 state: .covers(
                     isRunning: albumCovers.isFetching, isConstrained: connection.network.constrained,
-                    isUnanswered: albumCovers.isUnanswered)),
+                    isUnanswered: albumCovers.isUnanswered),
+                owesMore: !albumCovers.isChecked),
         ])
+        return reading.paused(by: offline)
     }
 
     func check() async {

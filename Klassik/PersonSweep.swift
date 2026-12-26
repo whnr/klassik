@@ -1,6 +1,15 @@
 import Foundation
 import Observation
 
+/// How the download of a found picture ended.
+enum PictureKeep: Equatable, Sendable {
+    case kept
+    /// The source has no usable picture for sure.
+    case missing
+    /// No answer, a fault of the source or of the device. A later try can work.
+    case failed
+}
+
 /// Looks up every composer and performer of the library on Wikidata, in the background, and asks again for
 /// facts that can change (ADR 0042). The saved state lives in `PersonFactsStore.Cache.checked`.
 @MainActor @Observable
@@ -16,6 +25,9 @@ final class PersonSweep {
         case paused(PauseReason)
         case upToDate
     }
+
+    /// Keeps a found picture on the device, given the picture that the person had before the lookup.
+    typealias KeepPicture = @MainActor @Sendable (PersonPortrait, PersonPortrait?) async -> PictureKeep
 
     /// How long facts stay fresh, in days (ADR 0042). A living person can change; a dead one rarely does.
     static let livingDays = 30
@@ -41,19 +53,24 @@ final class PersonSweep {
     /// The persons that have no check yet, and the persons whose check is due.
     private(set) var newCount = 0
     private(set) var dueCount = 0
-    /// How far the first check of each kind of person is, for the lookup line. A person whose tries all failed
-    /// counts as done, because a later pass asks again.
+    /// How far the first check of each kind of person is, with their pictures, for the lookup line. A person whose
+    /// tries all failed counts as done, because a later pass asks again.
     private(set) var counts: [Person.Kind: LookupCount] = [:]
-    /// The persons that no pass has settled yet.
+    /// The persons that `counts` holds as not done.
     @ObservationIgnored private var open: Set<Person> = []
+    /// Persons whose picture the source does not have. Each pass asks again, but no count waits for them.
+    @ObservationIgnored private var withoutPicture: Set<Person> = []
+    /// How many persons of each kind the running pass still has to settle. Nil before its plan.
+    private var remaining: [Person.Kind: Int]?
+    /// How many pictures of each kind wait or load beside the pass.
+    private var loadingPictures: [Person.Kind: Int] = [:]
 
     private let store: PersonFactsStore
     private let isConnectionGood: @MainActor @Sendable () -> Bool
     private let now: @Sendable () -> Date
     private let sleep: @Sendable (Duration) async -> Void
     private let jitter: @Sendable () -> Double
-    /// Keeps a found picture on the device, given the picture that the person had before the lookup.
-    private let keepPicture: @MainActor @Sendable (PersonPortrait, PersonPortrait?) async -> Bool
+    private let keepPicture: KeepPicture
     private let hasPicture: @MainActor @Sendable (PersonPortrait) async -> Bool
     private var task: Task<Void, Never>?
     /// Picture downloads run one after the other beside the lookup, so that they never slow it down.
@@ -69,7 +86,7 @@ final class PersonSweep {
         jitter: @escaping @Sendable () -> Double = {
             Double.random(in: -PersonSweep.jitterDays...PersonSweep.jitterDays)
         },
-        pictures: @escaping @MainActor @Sendable (PersonPortrait, PersonPortrait?) async -> Bool = { _, _ in true },
+        pictures: @escaping KeepPicture = { _, _ in .kept },
         hasPicture: @escaping @MainActor @Sendable (PersonPortrait) async -> Bool = { _ in true }
     ) {
         self.store = store
@@ -96,12 +113,26 @@ final class PersonSweep {
         return facts.died == nil ? Self.livingDays : Self.deadDays
     }
 
-    /// The persons to look up, new ones in library order, and due ones with the longest wait first.
-    func plan(_ people: [Person]) -> (new: [Person], due: [Person]) {
+    struct Plan {
+        /// The persons to look up: new ones in library order, and due ones with the longest wait first.
+        var new: [Person] = []
+        var due: [Person] = []
+        /// The persons whose first check or picture is open, whether or not this pass asks for them.
+        var open: Set<Person> = []
+        var counts: [Person.Kind: LookupCount] = [
+            .composer: LookupCount(done: 0, total: 0), .performer: LookupCount(done: 0, total: 0),
+        ]
+    }
+
+    /// Reads the people once, for the pass, for Settings and for the lookup line.
+    func plan(_ people: [Person]) -> Plan {
         let current = now()
+        var found = Plan()
         var new: [Person] = []
         var due: [(person: Person, overdue: TimeInterval)] = []
         for person in people {
+            found.counts[person.kind]?.total += 1
+            if isOpen(person) { found.open.insert(person) } else { found.counts[person.kind]?.done += 1 }
             // A picture that Commons did not answer goes first after its short wait, whatever the check says.
             if missesPicture(person) {
                 if let wait = store.cache.pictureWait[person.key], wait > current { continue }
@@ -121,7 +152,16 @@ final class PersonSweep {
             let expires = store.cache.due[person.key] ?? last.addingTimeInterval(Double(interval(of: person)) * 86_400)
             if expires <= current { due.append((person, current.timeIntervalSince(expires))) }
         }
-        return (new, due.sorted { $0.overdue > $1.overdue }.map(\.person))
+        found.new = new
+        found.due = due.sorted { $0.overdue > $1.overdue }.map(\.person)
+        return found
+    }
+
+    /// True until the person has a first check and their picture. A person that failed every try has a due time.
+    private func isOpen(_ person: Person) -> Bool {
+        if store.cache.checked[person.key] == nil, store.cache.due[person.key] == nil { return true }
+        if missesPicture(person) { return true }
+        return store.cache.picturePending[person.key] != nil && !withoutPicture.contains(person)
     }
 
     /// The order of a pass: all composers before all performers, new ones before due ones in each group.
@@ -147,9 +187,15 @@ final class PersonSweep {
         store.invalidateTexts()
     }
 
-    /// Counts what waits, for Settings.
+    /// Counts what waits, for Settings and the lookup line.
     func measure(_ people: [Person]) {
         let found = plan(people)
+        open = found.open
+        counts = found.counts
+        show(found)
+    }
+
+    private func show(_ found: Plan) {
         newCount = found.new.count
         dueCount = found.due.count
         if case .running = state { return }
@@ -157,20 +203,19 @@ final class PersonSweep {
         state = found.new.isEmpty && found.due.isEmpty ? .upToDate : .idle
     }
 
-    private func count(_ people: [Person]) {
-        guard !people.isEmpty else { return forgetCounts() }
-        let all = Set(people)
-        let cache = store.cache
-        open = all.filter {
-            cache.checked[$0.key] == nil && cache.due[$0.key] == nil && cache.pictureWait[$0.key] == nil
-        }
-        for kind in [Person.Kind.composer, .performer] {
-            let total = all.count { $0.kind == kind }
-            counts[kind] = LookupCount(done: total - open.count { $0.kind == kind }, total: total)
-        }
+    /// Counts the person as done when nothing of them is open any more.
+    private func close(_ person: Person) {
+        guard !isOpen(person), open.remove(person) != nil else { return }
+        counts[person.kind]?.done += 1
     }
 
-    /// Another account has other people.
+    /// The picture of a counted person is no longer on the device.
+    private func reopen(_ person: Person) {
+        guard counts[person.kind] != nil, open.insert(person).inserted else { return }
+        counts[person.kind]?.done -= 1
+    }
+
+    /// Another account has other people, and an empty library says nothing about its people.
     func forgetCounts() {
         open = []
         counts = [:]
@@ -180,10 +225,19 @@ final class PersonSweep {
 
     var isRunning: Bool { task != nil }
 
-    /// Starts a pass over the persons. A pass that runs already keeps going.
+    /// True while the pass still has persons of this kind or their pictures load. Before its plan a pass can have
+    /// both kinds.
+    func isWorking(on kind: Person.Kind) -> Bool {
+        if loadingPictures[kind, default: 0] > 0 { return true }
+        guard isRunning else { return false }
+        return remaining.map { $0[kind, default: 0] > 0 } ?? true
+    }
+
+    /// Counts the persons and starts a pass over them. A pass that runs already keeps going.
     func start(_ people: [Person]) {
-        count(people)
+        measure(people)
         guard task == nil else { return }
+        remaining = nil
         task = Task { [weak self] in
             await self?.run(people)
             self?.task = nil
@@ -214,15 +268,18 @@ final class PersonSweep {
                 let kept = await hasPicture(found)
                 if store.cache.picturePending[person.key] == nil, !kept {
                     store.queuePicture(person.key, portrait: found, old: nil)
+                    reopen(person)
                 }
             }
-            if let work = store.cache.picturePending[person.key] { queuePicture(person.key, work: work) }
+            if let work = store.cache.picturePending[person.key] { queuePicture(of: person, work: work) }
         }
         let found = plan(people)
         let jobs = order(people)
         let newOnes = Set(found.new)
         newCount = found.new.count
         dueCount = found.due.count
+        let composers = jobs.count { $0.kind == .composer }
+        remaining = [.composer: composers, .performer: jobs.count - composers]
         guard !jobs.isEmpty else {
             state = .upToDate
             return
@@ -266,11 +323,13 @@ final class PersonSweep {
                 if retries { continue }
             }
             done += 1
-            if open.remove(person) != nil { counts[person.kind]?.done += 1 }
+            remaining?[person.kind, default: 0] -= 1
+            close(person)
             if newOnes.contains(person) { newCount -= 1 } else { dueCount -= 1 }
         }
         state = .idle
-        measure(people)
+        // The counts stay: they can already hold persons that a sync added during this pass.
+        show(plan(people))
     }
 
     /// The place of the first shown performer that waits in the queue and has no try in this pass. A failed
@@ -345,7 +404,7 @@ final class PersonSweep {
         // Each lookup fetches the picture, so a page never waits for it and a changed one replaces the old (ADR 0059).
         if ok, let found = portrait(of: person) {
             store.queuePicture(person.key, portrait: found, old: before)
-            if let work = store.cache.picturePending[person.key] { queuePicture(person.key, work: work) }
+            if let work = store.cache.picturePending[person.key] { queuePicture(of: person, work: work) }
         }
         return ok
     }
@@ -362,17 +421,24 @@ final class PersonSweep {
         store.facts(of: person)?.pageViewsUnread == true
     }
 
-    private func queuePicture(_ key: String, work: PersonFactsStore.PictureWork) {
+    private func queuePicture(of person: Person, work: PersonFactsStore.PictureWork) {
         let previous = pictureWork
         let keep = keepPicture
         let id = pictureID
+        loadingPictures[person.kind, default: 0] += 1
         pictureWork = Task {
+            defer { loadingPictures[person.kind, default: 0] -= 1 }
             await previous?.value
             await store.saved()
             guard !Task.isCancelled, pictureID == id, isConnectionGood() else { return }
-            if await keep(work.portrait, work.old), !Task.isCancelled, pictureID == id {
-                store.finishPicture(key, work: work)
+            let result = await keep(work.portrait, work.old)
+            guard !Task.isCancelled, pictureID == id else { return }
+            switch result {
+            case .kept: store.finishPicture(person.key, work: work)
+            case .missing: withoutPicture.insert(person)
+            case .failed: return
             }
+            close(person)
         }
     }
 }

@@ -37,6 +37,10 @@ import UIKit
         private static func key(_ hash: String, _ pixels: Int) -> NSString { "\(hash)/\(pixels)" as NSString }
     }
 
+    /// True for a status that says for sure that there is no file. Any other failure can pass, so the request can
+    /// work later.
+    nonisolated static func hasNoFile(status: Int) -> Bool { status == 404 || status == 410 }
+
     /// The art that an audio file holds, as one kept copy, or nil when the file holds no valid image.
     static func embeddedCover(in file: URL) async -> Data? {
         let flac = await Task.detached(priority: .utility) { FLACArtwork.data(in: file) }.value
@@ -292,11 +296,15 @@ final class AlbumCovers {
     private(set) var arrivals: [String: Int] = [:]
     /// How many planned discs have their cover, for the lookup line. Nil without a plan.
     private(set) var count: LookupCount?
-    /// True after a request without an answer, until a cover arrives.
+    /// True after a request without a usable answer, until the server answers for a cover.
     private(set) var isUnanswered = false
-    /// The planned discs without the cover of their cover ID. A disc whose image the server does not have leaves
+    /// The planned discs without a file of their cover ID. A disc whose image the server does not have leaves
     /// them too. A full sync opens none: the old cover shows meanwhile.
     @ObservationIgnored private var open: Set<String> = []
+    /// Discs that a plan counted by their link alone, because the store had not read its folder yet.
+    private var unchecked: Set<String> = []
+    /// False while `count` holds links whose files no one has looked for.
+    var isChecked: Bool { unchecked.isEmpty }
 
     @ObservationIgnored private var jobs: [String: CoverJob] = [:]
     @ObservationIgnored private var order: [String] = []
@@ -345,6 +353,7 @@ final class AlbumCovers {
         links = next.flatMap { try? JSONDecoder().decode(CoverLinks.self, from: Data(contentsOf: $0)) } ?? CoverLinks()
         arrivals = [:]
         open = []
+        unchecked = []
         count = nil
         isUnanswered = false
         jobs = [:]
@@ -373,6 +382,9 @@ final class AlbumCovers {
         links = CoverLinks()
         arrivals = [:]
         inspected = []
+        open = Set(order)
+        unchecked = []
+        count?.done = 0
         scheduleSave()
     }
 
@@ -388,12 +400,22 @@ final class AlbumCovers {
 
     /// The discs to keep: those of the classical albums. Every other cover stays off the device.
     func plan(classical: [Song], library: [Song]) {
-        let planned = CoverPlan.jobs(classical)
-        jobs = Dictionary(planned.map { ($0.key, $0) }) { first, _ in first }
-        order = planned.map(\.key)
+        jobs = [:]
+        order = []
+        open = []
+        var trusted: Set<String> = []
+        for job in CoverPlan.jobs(classical) {
+            jobs[job.key] = job
+            order.append(job.key)
+            if store.isLoaded ? !isStored(job) : links.discs[job.key]?.source != job.source {
+                open.insert(job.key)
+            } else if !store.isLoaded {
+                trusted.insert(job.key)
+            }
+        }
+        unchecked = trusted
         libraryAlbums = Set(library.map(\.albumKey))
         eligibleAlbums = Set(classical.map(\.albumKey))
-        open = Set(order.filter { links.discs[$0]?.source != jobs[$0]?.source })
         count = classical.isEmpty ? nil : LookupCount(done: order.count - open.count, total: order.count)
         keepAll()
     }
@@ -494,6 +516,12 @@ final class AlbumCovers {
 
     // MARK: Work
 
+    /// True when the disc has a file of its cover ID. The store holds only bytes that were a valid image.
+    private func isStored(_ job: CoverJob) -> Bool {
+        guard let link = links.discs[job.key], link.source == job.source else { return false }
+        return store.contains(named: link.hash)
+    }
+
     private func run() {
         guard networkAllowed, worker == nil, !queue.isEmpty else { return }
         let id = UUID()
@@ -510,9 +538,11 @@ final class AlbumCovers {
         while !Task.isCancelled, let next = queue.pop() {
             let key = next.key
             guard let job = jobs[key] else { continue }
-            let refresh = links.refresh.contains(key)
-            if !refresh, let link = links.discs[key], link.source == job.source, store.contains(named: link.hash) {
-                continue
+            if isStored(job) {
+                settle(key)
+                if !links.refresh.contains(key) { continue }
+            } else if links.discs[key]?.source == job.source {
+                reopen(key)
             }
             if let hash = passSources[job.source], store.contains(named: hash) {
                 link(key, to: hash, source: job.source)
@@ -525,8 +555,11 @@ final class AlbumCovers {
                 isUnanswered = false
                 passSources[job.source] = hash
                 link(key, to: hash, source: job.source)
-            case .invalid:
+            case .missing:
+                isUnanswered = false
                 settle(key)
+            case .fault:
+                isUnanswered = true
             case .stopped:
                 isUnanswered = true
                 if next.reason == .pass { queue.dropPass() }
@@ -538,8 +571,11 @@ final class AlbumCovers {
 
     private enum Outcome {
         case stored(String)
-        /// The server has no valid image. The old cover stays.
-        case invalid
+        /// The server has no valid image for sure. The old cover stays.
+        case missing
+        /// The server answered without saying whether it has an image, such as HTTP 500. The disc waits for the next
+        /// pass, and the other discs go on: the fault can belong to this cover alone.
+        case fault
         /// No answer. The work waits for the next pass or page.
         case stopped
         /// The device did not write the file.
@@ -553,9 +589,14 @@ final class AlbumCovers {
         request.allowsConstrainedNetworkAccess = reason == .playback
         guard let answer = try? await fetch(request) else { return .stopped }
         let data = answer.0
-        guard let http = answer.1 as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-            UIImage(data: data) != nil
-        else { return .invalid }
+        guard let http = answer.1 as? HTTPURLResponse else { return .fault }
+        guard (200..<300).contains(http.statusCode) else {
+            return CoverArt.hasNoFile(status: http.statusCode) ? .missing : .fault
+        }
+        guard UIImage(data: data) != nil else {
+            let isBrokenImage = http.mimeType?.hasPrefix("image/") == true
+            return isBrokenImage || SubsonicClient.saysNotFound(data) ? .missing : .fault
+        }
         guard let hash = await store.store(content: data) else { return .storage }
         return .stored(hash)
     }
@@ -572,7 +613,14 @@ final class AlbumCovers {
     }
 
     private func settle(_ key: String) {
+        if !unchecked.isEmpty { unchecked.remove(key) }
         if open.remove(key) != nil { count?.done += 1 }
+    }
+
+    /// The file of a counted link is gone.
+    private func reopen(_ key: String) {
+        if open.insert(key).inserted { count?.done -= 1 }
+        if !unchecked.isEmpty { unchecked.remove(key) }
     }
 
     private func release(_ hash: String) {

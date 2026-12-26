@@ -175,13 +175,6 @@ private struct LookupDetailSheet: View {
 private struct LookupJobRow: View {
     let job: LookupJob
 
-    /// A job without any work is done, so its bar is full.
-    private var share: Double {
-        if job.isDone { return 1 }
-        guard let count = job.count else { return 0 }
-        return Double(count.done) / Double(count.total)
-    }
-
     var body: some View {
         LabeledContent {
             Text(verbatim: job.trail)
@@ -192,7 +185,7 @@ private struct LookupJobRow: View {
                 Text(verbatim: job.title)
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textPrimary)
-                ProgressView(value: share)
+                ProgressView(value: job.share)
             }
         }
         .labeledContentStyle(TrailingValue(alignment: .center))

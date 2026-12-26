@@ -97,7 +97,7 @@ struct PersonSweepTests {
             store: store, now: { clock.now }, jitter: { 0 },
             pictures: { portrait, old in
                 log.add(portrait, old)
-                return true
+                return .kept
             })
         await sweep.run([Self.bach])
         await sweep.finish()
@@ -123,7 +123,7 @@ struct PersonSweepTests {
             store: store, now: { Self.start },
             pictures: { portrait, old in
                 log.add(portrait, old)
-                return true
+                return .kept
             }, hasPicture: { _ in false })
         await sweep.run([Self.bach])
         await sweep.finish()
@@ -144,7 +144,7 @@ struct PersonSweepTests {
             store: store, now: { Self.start },
             pictures: { portrait, old in
                 log.add(portrait, old)
-                return true
+                return .kept
             }, hasPicture: { _ in kept.value })
         await sweep.run([Self.bach])
         await sweep.finish()
@@ -161,7 +161,7 @@ struct PersonSweepTests {
         let sweep = PersonSweep(
             store: store, now: { Self.start },
             pictures: { _, _ in
-                attempts.next() > 0
+                attempts.next() > 0 ? .kept : .failed
             })
         await sweep.run([Self.bach])
         await sweep.finish()
@@ -194,7 +194,7 @@ struct PersonSweepTests {
             store: store, now: { clock.now }, sleep: { _ in },
             pictures: { portrait, old in
                 log.add(portrait, old)
-                return true
+                return .kept
             })
         await sweep.run([Self.bach])
         await sweep.finish()
@@ -385,8 +385,8 @@ struct PersonSweepTests {
             store: store, now: { Self.start },
             pictures: { _, _ in
                 started.open()
-                do { try await Task.sleep(for: .seconds(60)) } catch { return false }
-                return false
+                do { try await Task.sleep(for: .seconds(60)) } catch { return .failed }
+                return .failed
             })
         await sweep.run([Self.bach])
         for _ in 0..<300 where !started.isOpen { try await Task.sleep(for: .milliseconds(10)) }
@@ -402,7 +402,7 @@ struct PersonSweepTests {
             store: restored, now: { Self.start },
             pictures: { portrait, old in
                 log.add(portrait, old)
-                return true
+                return .kept
             })
         await retry.run([Self.bach])
         await retry.finish()

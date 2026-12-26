@@ -27,11 +27,9 @@ struct ChronologyView: View {
                 .frame(minHeight: Layout.chronologyHeadHeight, alignment: .topLeading)
             // The chart takes the room below the line and grows when the line goes.
             Group {
-                if waitsOffline {
-                    OfflineLine().padding(.top, Layout.statusChronologyTop)
-                } else {
-                    StatusLine(top: Layout.statusChronologyTop)
-                }
+                if waitsOffline { OfflineLine().padding(.top, Layout.statusChronologyTop) }
+                // It is empty offline, but it stays: the open sheet of the four jobs belongs to it.
+                StatusLine(top: Layout.statusChronologyTop)
             }
             .padding(.leading, insets.left)
             .padding(.trailing, insets.right)

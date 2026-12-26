@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// The way from the first launch to the app: Welcome, Connect, then the Classical Filter. The model names the step
-/// that a listener comes back to. The pages before it stay behind the back button.
+/// The way from the first launch to the app: Welcome, Connect, Classical Filter, first composer. The model names the
+/// step that a listener comes back to. The pages before it stay behind the back button.
 struct OnboardingView: View {
     private enum Page: Hashable {
-        case connect, filter
+        case connect, filter, composer
     }
 
     @Environment(AppModel.self) private var model
@@ -14,7 +14,13 @@ struct OnboardingView: View {
 
     init(step: OnboardingStep, login: ServerCredentials?) {
         _entry = State(initialValue: LoginEntry(login: login))
-        _path = State(initialValue: step == .filter ? [.connect, .filter] : [])
+        let pages: [Page] =
+            switch step {
+            case .welcome: []
+            case .filter: [.connect, .filter]
+            case .composer: [.connect, .filter, .composer]
+            }
+        _path = State(initialValue: pages)
     }
 
     var body: some View {
@@ -30,14 +36,27 @@ struct OnboardingView: View {
                                 if path == [.connect] { path.append(.filter) }
                             }
                         case .filter:
-                            ClassicalFilterView { Task { await model.setFilter() } }
+                            ClassicalFilterView { Task { await proceed() } }
+                        case .composer:
+                            FirstComposerView()
                         }
                     }
                     .onboardingPage()
                 }
         }
-        // Continue replaces this view while the library can still sync, and a cancelled sync would show as failed.
+        .onChange(of: path) { old, new in
+            if old.last == .composer, new.last != .composer { model.reopenFilter() }
+        }
+        // Continue can replace this view while the library can still sync, and a cancelled sync would show as failed.
         .task { Task { await model.start() } }
+    }
+
+    /// Continue. Without a first composer to pick, the app replaces this view and starts by itself.
+    private func proceed() async {
+        await model.setFilter()
+        guard model.onboarding == .composer else { return }
+        if path.last == .filter { path.append(.composer) }
+        await model.start()
     }
 }
 
@@ -90,6 +109,43 @@ private struct WelcomeView: View {
     }
 }
 
+/// The composers with the most works, as a row of the Library. A face or the title of the row opens its page in the
+/// app.
+private struct FirstComposerView: View {
+    @Environment(AppModel.self) private var model
+    /// Takes the page that the row opens. The app then starts with that page on the Library stack.
+    @State private var navigator = AppNavigator()
+
+    var body: some View {
+        PageList(ground: .backgroundGrouped) {
+            Text("Select a composer to continue learning about the app. These have the most works in your library.")
+                .typeStyle(Layout.onboardingIntro)
+                .foregroundStyle(Palette.textPrimary)
+                .keepsEveryLine()
+                .pageEdges(top: Layout.onboardingIntroTop)
+                .listRowSeparator(.hidden)
+
+            if let row = LibraryPage.firstComposerRow(in: model.library.index) {
+                LibrarySectionView(section: row)
+                    .padding(.top, Layout.firstComposersTop)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+            }
+
+            StepActions(
+                title: "Or go to Library", identifier: "first-composer-library", role: .other,
+                action: { model.openLibrary() }
+            ) {}
+            .pagePadding()
+        }
+        .environment(navigator)
+        .onChange(of: navigator.pages(in: .library)) { _, pages in
+            if let page = pages.first { model.openLibrary(at: page) }
+        }
+        .pageTitle(L("Start with a Composer"))
+    }
+}
+
 /// The section of a step whose way forward ends the page.
 struct StepSection<Row: View>: View {
     @ViewBuilder let row: Row
@@ -102,10 +158,14 @@ struct StepSection<Row: View>: View {
     }
 }
 
-/// The way forward of a step: one big accent button, and a line under it that says what happens or what is missing.
+/// The big button of a step, and a line under it that says what happens or what is missing. The way forward takes the
+/// accent, the other choice the quiet fill.
 struct StepActions<Foot: View>: View {
+    enum Role { case forward, other }
+
     let title: String
     let identifier: String
+    var role: Role = .forward
     let action: () -> Void
     @ViewBuilder let foot: Foot
 
@@ -113,7 +173,7 @@ struct StepActions<Foot: View>: View {
         VStack(spacing: Layout.stepActionsGap) {
             Button(action: action) {
                 CapsuleLabel(
-                    title: title, systemImage: nil, filled: true, verticalPadding: Layout.stepButtonPadding)
+                    title: title, systemImage: nil, filled: role == .forward, verticalPadding: Layout.stepButtonPadding)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier(identifier)

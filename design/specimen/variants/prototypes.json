@@ -8,5 +8,10 @@
     "label": "Quiet background of the sync and lookup line",
     "css": "line-ground.css",
     "pages": ["library", "chronology"]
+  },
+  "forwardswipe": {
+    "label": "Forward swipe from the right edge",
+    "css": "forward-swipe.css",
+    "js": "forward-swipe.js"
   }
 }

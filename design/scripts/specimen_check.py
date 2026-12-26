@@ -51,6 +51,8 @@ It checks Chronology: playing tint during scrubbing, picked dots at focus size, 
 It checks Chronology favourites: the default favourite works, the accent and the top place in their year, on focus
 and contemporary lines, while scrubbing, after cancel and release, under the playing mark, in English and German and at
 AX5, the favourite dots of the overview, and a favourite set on a work page that shows after Back and from a frame.
+It checks the forward button: it shows after Back, survives a change of tab, goes when another page opens, and stands
+beside a dimmed Back on the first page. It checks the forward swipe under review on both timeline edges.
 It checks the timeline: a vertical brush of less than 24 pt plays the movement as a tap does, and a longer drag scrubs.
 It measures -apple-system text in Liberation Sans (fonts.conf) on Linux, and fails when that font is missing.
 It cannot judge looks or Safari.
@@ -615,8 +617,11 @@ def check_menu(context, base, failures):
     if page.locator("#specimen-menu").is_visible():
         failures.append("island: the menu must start closed")
     open_menu(page)
-    if page.evaluate(MENU) != ["Every page"]:
-        failures.append(f"menu on index: a page without prototypes has no divider: {page.evaluate(MENU)}")
+    # A prototype without pages shows on every page. Without one, this page has no prototypes and no divider.
+    registry = json.loads((DESIGN / "specimen/variants/prototypes.json").read_text())
+    everywhere = any("pages" not in prototype for prototype in registry.values())
+    if page.evaluate(MENU) != (["Prototypes", "---"] if everywhere else []) + ["Every page"]:
+        failures.append(f"menu on index: wrong sections: {page.evaluate(MENU)}")
     # A live state keeps the menu open and lands in the URL.
     page.locator("#specimen-menu").get_by_label("Dark", exact=True).tap()
     if page.evaluate("document.documentElement.dataset.theme") != "dark" or "theme=dark" not in page.url:
@@ -2734,6 +2739,116 @@ def check_timeline_scrub(context, base, failures):
     page.close()
 
 
+def check_forward(context, base, failures):
+    """After Back the pages come again in order. Another page ends that, a change of tab does not."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+    page = context.new_page()
+    label = "() => document.querySelector('.nav .forward')?.getAttribute('aria-label') ?? null"
+
+    def expect(step, file, forward):
+        page.wait_for_function(
+            "([file, forward]) => location.pathname.endsWith(file) && document.querySelector('.tabbar') &&"
+            " (document.querySelector('.nav .forward')?.getAttribute('aria-label') ?? null) === forward",
+            arg=[file, forward],
+            timeout=5000,
+        )
+        page.wait_for_selector(".scroll > *", state="attached", timeout=5000)
+        print(f"  forward: {step}", flush=True)
+
+    def row(text):
+        page.locator(".scroll a.row", has_text=text).first.click()
+
+    def tab(name):
+        page.locator(f".tabbar a[aria-label='{name}']").click()
+
+    def drag(x0, x1, y=430):
+        page.mouse.move(x0, y)
+        page.mouse.down()
+        page.mouse.move(x1, y, steps=8)
+        # A finger that rests before it lifts makes no fling.
+        page.wait_for_timeout(100)
+        page.mouse.up()
+
+    back = page.locator(".nav .back")
+    ahead = page.locator(".nav .forward")
+    beethoven, work = "Forward, Ludwig van Beethoven", "Forward, Symphony No. 5 in C minor, Op. 67"
+    try:
+        page.goto(f"{base}index.html", wait_until="load")
+        expect("a first page has none", "index.html", None)
+        row("Work page")
+        expect("an opened page has none", "work.html", None)
+        page.locator(".scroll a[href*='person.html']", has_text="Beethoven").first.click()
+        expect("nor has the page after it", "person.html", None)
+        back.click()
+        expect("Back keeps the page", "work.html", beethoven)
+        back.click()
+        expect("a second Back keeps both, the nearest first", "index.html", work)
+        if not back.is_disabled():
+            failures.append("forward: Back must show dimmed on the first page")
+        first = ahead.bounding_box()
+        tab("Search")
+        expect("another tab has its own way", "search.html", None)
+        tab("Library")
+        expect("the first tab kept its way", "index.html", work)
+        ahead.click()
+        expect("Forward goes one page", "work.html", beethoven)
+        if ahead.bounding_box() != first:
+            failures.append(f"forward: the button moved from {first} to {ahead.bounding_box()}")
+        ahead.click()
+        expect("and one more", "person.html", None)
+        tab("Library")
+        expect("a tap on the current tab keeps the pages", "index.html", work)
+        ahead.click()
+        expect("in their order", "work.html", beethoven)
+        back.click()
+        expect("Back after that", "index.html", work)
+        row("Kurt Masur")
+        expect("another page ends it", "person.html", None)
+        back.click()
+        expect("only the new page is ahead", "index.html", "Forward, Kurt Masur")
+        page.reload()
+        expect("a reload changes nothing", "index.html", "Forward, Kurt Masur")
+        for side in ("right", "left"):
+            page.goto(f"{base}index.html?forwardswipe=on&side={side}", wait_until="load")
+            expect(f"swipe, timeline {side}", "index.html", None)
+            drag(388, 90)
+            row("Work page")
+            expect("a drag without a page ahead does nothing", "work.html", None)
+            back.click()
+            expect("Back", "index.html", work)
+            page.wait_for_timeout(400)
+            played = page.evaluate("() => K.P.index")
+            drag(388, 330)
+            rest(page)
+            expect("a short drag puts the page back", "index.html", work)
+            if page.locator(".forward-page").count() or page.evaluate("() => K.P.index") != played:
+                failures.append(f"forward: a short swipe left a trace, timeline {side}")
+            drag(388, 90)
+            expect("a long drag opens the page", "work.html", None)
+            back.click()
+            expect("Back again", "index.html", work)
+        page.goto(f"{base}index.html?forwardswipe=on", wait_until="load")
+        row("Work page")
+        expect("scrub", "work.html", None)
+        back.click()
+        expect("scrub, page ahead", "index.html", work)
+        page.wait_for_selector(".timeline .seg")
+        page.wait_for_timeout(400)
+        page.mouse.move(388, 300)
+        page.mouse.down()
+        page.mouse.move(386, 360, steps=8)
+        if not page.locator(".scrub-label.on").count() or page.locator(".forward-page").count():
+            failures.append("forward: a vertical drag on the timeline must scrub")
+        page.mouse.move(150, 360, steps=8)
+        if page.locator(".forward-page").count():
+            failures.append("forward: a scrub that goes sideways must stay a scrub")
+        page.mouse.up()
+    except PlaywrightTimeout:
+        failures.append(f"forward: at {page.url} the button reads {page.evaluate(label)}")
+    page.close()
+
+
 def main(argv):
     # Imported here so the page selection runs without Playwright installed.
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -2800,6 +2915,9 @@ def main(argv):
         if "search.html" in names:
             print("search filters closed", flush=True)
             check_search_closed(context, base, failures)
+        if "index.html" in names:
+            print("forward", flush=True)
+            check_forward(context, base, failures)
         if "values.html" in names:
             print("genres and roles", flush=True)
             check_values(context, base, failures)

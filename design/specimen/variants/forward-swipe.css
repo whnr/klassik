@@ -1,0 +1,12 @@
+.app {
+  touch-action: pan-y;
+}
+/* It lies over the page and under the timeline, the mini player and the tab bar. */
+.forward-page {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  padding-top: calc(var(--chrome-top) + var(--size-hitTarget));
+  background: var(--color-background-page);
+  box-shadow: 0 0 24px rgb(0 0 0 / 0.18);
+}

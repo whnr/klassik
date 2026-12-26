@@ -262,9 +262,43 @@ def check_cache_stamps(root=ROOT):
     return problems
 
 
+DECLARED = re.compile(r"(?<![\w-])(?:transition|animation)(?:-duration|-timing-function|-delay)?:\s*([^;`]*)")
+OWN_TIMING = re.compile(r"[\d.]+m?s\b|\b(?:ease|linear|steps|cubic-bezier)\b")
+OWN_SCRIPT = re.compile(r"""behavior: "smooth"|\.animate\([^;]*?\b(?:duration: [\d.]+|easing: "(?!var))""")
+
+
+def motion_problems(text):
+    """The lines of a specimen file that give a motion its own time or curve. An endless loop is no motion type."""
+    starts = [
+        match.start()
+        for match in DECLARED.finditer(text)
+        if OWN_TIMING.search(re.sub(r"var\(.*?\)(?=[\s,]|$)", "", match[1])) and "infinite" not in match[1]
+    ]
+    starts += [match.start() for match in OWN_SCRIPT.finditer(text)]
+    return sorted(text.count("\n", 0, start) + 1 for start in starts)
+
+
+def check_motion(root=ROOT):
+    """Every motion of the specimen runs on a type of the token file."""
+    problems = []
+    for page in sorted((root / "design/specimen").rglob("*")):
+        if page.suffix in (".html", ".css", ".js"):
+            for number in motion_problems(page.read_text()):
+                problems.append(f"{page.relative_to(root)}:{number}: a motion has its own time or curve; use a type")
+    return problems
+
+
 def main():
     failures = check_contrast()
-    broken = check_links() + check_chain() + check_mentions() + check_vague() + check_tags() + check_cache_stamps()
+    broken = (
+        check_links()
+        + check_chain()
+        + check_mentions()
+        + check_vague()
+        + check_tags()
+        + check_cache_stamps()
+        + check_motion()
+    )
     for line in failures:
         print(f"FAIL contrast: {line}")
     for line in broken:

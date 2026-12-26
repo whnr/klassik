@@ -61,21 +61,23 @@ struct PageLines<Row: ViewModifier>: View {
                 let opensGroup =
                     lines.indices.contains(position + 1) && lines[position + 1].isIndented && !line.isIndented
                 let inGroup = line.isIndented && position > 0 && !lines[position - 1].isIndented
+                let isLast = position == lines.count - 1
+                let members = form == .grouped ? line.children : []
                 link(line) { label(line, compact: form == .compact) }
                     .personActions(line.destination.person)
                     .modifier(row(line))
-                    .padding(.top, form == .grouped && position > 0 ? Layout.listGroupGap : 0)
                     .valueIndent(line.isIndented)
                     .itemSeparator(
-                        first: position == 0 || inGroup,
-                        last: position == lines.count - 1 || form == .grouped || opensGroup)
-                if form == .grouped, !line.children.isEmpty {
-                    ForEach(line.children) { child in
-                        member(child)
-                            .padding(.leading, Layout.listGroupIndent)
-                            .itemSeparator(
-                                first: child.id == line.children.first?.id, last: child.id == line.children.last?.id)
-                    }
+                        first: position == 0 || inGroup, last: (isLast && members.isEmpty) || opensGroup
+                    )
+                    .hairlineStart(members.isEmpty ? 0 : Layout.listGroupLineStart)
+                // Members are rows of the same list. The system draws a hairline as the edge of its upper row, so
+                // each row above a member starts its hairline at the member names.
+                ForEach(members) { child in
+                    member(child)
+                        .padding(.leading, Layout.listGroupIndent)
+                        .itemSeparator(first: false, last: isLast && child.id == members.last?.id)
+                        .hairlineStart(child.id == members.last?.id ? 0 : Layout.listGroupLineStart)
                 }
             }
         }

@@ -5,6 +5,7 @@ struct ListPageFrame: View {
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let page: ListPage
     @Binding var visit: ListPageVisit
     @State private var showsFilters = false
@@ -55,10 +56,12 @@ struct ListPageFrame: View {
                         fold: (
                             folded.contains(section.id),
                             {
-                                if folded.contains(section.id) {
-                                    folded.remove(section.id)
-                                } else {
-                                    folded.insert(section.id)
+                                withAnimation(Motion.open.animation(reduceMotion: reduceMotion)) {
+                                    if folded.contains(section.id) {
+                                        folded.remove(section.id)
+                                    } else {
+                                        folded.insert(section.id)
+                                    }
                                 }
                             }
                         ),
@@ -123,12 +126,13 @@ struct ListPageFrame: View {
             style: LinkStyle(contrast: contrast))
     }
 
-    /// A tap on a count unfolds its section and scrolls its heading to the top.
+    /// A tap on a count unfolds its section and brings its heading to the top.
     private func open(_ id: ListPage.Section.ID, _ proxy: ScrollViewProxy) {
-        folded.remove(id)
+        withAnimation(Motion.open.animation(reduceMotion: reduceMotion)) { _ = folded.remove(id) }
+        let rows = page.rows(above: id, folded: folded)
         Task {
             await Task.yield()
-            proxy.scrollTo(id, anchor: .top)
+            Motion.scroll(passing: rows, reduceMotion: reduceMotion) { proxy.scrollTo(id, anchor: .top) }
         }
     }
 

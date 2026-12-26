@@ -603,7 +603,10 @@ private final class MusicServer: URLProtocol {
             return failure(code: 40, "Wrong username or password")
         }
         if endpoint == "getIndexes" {
-            return #"{"subsonic-response":{"status":"ok","version":"1.16.1","indexes":{"lastModified":\#(script.lastModified)}}}"#
+            return """
+                {"subsonic-response":{"status":"ok","version":"1.16.1",
+                "indexes":{"lastModified":\(script.lastModified)}}}
+                """
         }
         if endpoint == "getPlayQueue", let current = script.queue.first {
             let entry = json(script.songs.filter { script.queue.contains($0.id) })

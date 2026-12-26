@@ -44,9 +44,8 @@ that note on the device.
 ## Where a file imports
 
 - Import Notes is in the menu of a recording page. The file must hold the notes of that recording.
-- A file of a whole work, which Klassik 0.31.0 wrote, imports there too: the page takes the notes of its own recording
-  and leaves out the others. Import the file on the page of each recording. When several recordings of the file fit the
-  page by name and neither the performers nor the year decide, nothing imports.
+- A file of another recording changes nothing. A file with several recordings changes nothing either, so that no note is
+  left out. Klassik 0.31.0 wrote such a file from a work page.
 - An import adds and updates notes. It removes none. A note on a movement that the recording does not have is left out,
   and the result says so.
 - Restore Backup finds the recording of each note by itself. A note waits when its recording or its movement is not on

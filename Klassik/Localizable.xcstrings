@@ -5841,6 +5841,16 @@
         }
       }
     },
+    "This file holds the notes of several recordings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei enthält die Hörnotizen mehrerer Aufnahmen."
+          }
+        }
+      }
+    },
     "a required field is missing.": {
       "localizations": {
         "de": {

@@ -334,6 +334,9 @@ enum BackupError: Error, Equatable {
     case wrongScope(Backup.Scope)
     /// The notes file describes another recording than the page.
     case otherRecording(String)
+    /// A notes file with several recordings, as Klassik 0.31.0 wrote for a work. An import on the page of one of them
+    /// would leave out the notes of the others.
+    case severalRecordings
 }
 
 /// A rule of `docs/backup/klassik-data.cue`.
@@ -369,6 +372,7 @@ extension BackupError: LocalizedError {
         case .wrongScope(.notes):
             L("This file holds listening notes. Import it from the menu of the recording.")
         case .otherRecording(let name): L("This file holds the notes of another recording: \(name).")
+        case .severalRecordings: L("This file holds the notes of several recordings.")
         }
     }
 

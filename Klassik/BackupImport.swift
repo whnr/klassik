@@ -31,16 +31,14 @@ extension Backup {
         var dropped = 0
     }
 
-    /// Imports a notes file onto one recording of this server. The file must describe this recording. A file that
-    /// Klassik 0.31.0 wrote on a work page holds several recordings: the notes of the others stay out. A note with the
-    /// ID of a note on the device updates that note; no note on the device is deleted.
+    /// Imports a notes file onto one recording of this server. The file must describe this recording. A note with
+    /// the ID of a note on the device updates that note; no note on the device is deleted.
     func importNotes(into data: inout DeviceStore.Data, recording candidate: Candidate) throws -> Report {
-        guard scope == .notes, let recordings, let first = recordings.first else {
+        guard scope == .notes, let recordings, let recording = recordings.first else {
             throw BackupError.wrongScope(scope)
         }
-        guard let recording = Self.description(of: candidate, in: recordings) else {
-            throw BackupError.otherRecording(first.name)
-        }
+        guard recordings.count == 1 else { throw BackupError.severalRecordings }
+        guard Self.matches(recording, candidate) else { throw BackupError.otherRecording(recording.name) }
         var report = Report()
         for movement in recording.movements {
             let notes = movement.notes ?? []
@@ -342,18 +340,9 @@ extension Backup {
         },
     ]
 
-    /// The recording of a notes file that describes this recording of the server. The listener chose the page, so the
-    /// names suffice for the one recording of a file. Between several, the performers and the year decide, as in a
-    /// restore.
-    private static func description(of candidate: Candidate, in recordings: [Recording]) -> Recording? {
-        for rule in idRules {
-            if let found = recordings.first(where: { rule($0, candidate) }) { return found }
-        }
-        let fitting = recordings.filter { recording in nameRules.contains { $0(recording, candidate) } }
-        if fitting.count > 1 {
-            return closest(fitting.map { (recording: $0, candidate: candidate) }).map { fitting[$0] }
-        }
-        return fitting.first { recordings.count == 1 || !isOther($0, candidate) }
+    /// Whether a recording of a file is this recording of the server.
+    static func matches(_ recording: Recording, _ candidate: Candidate) -> Bool {
+        (idRules + nameRules).contains { $0(recording, candidate) }
     }
 
     /// What this server holds for a recording of a file.

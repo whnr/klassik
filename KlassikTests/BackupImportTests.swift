@@ -3,8 +3,8 @@ import Testing
 
 @testable import Klassik
 
-/// A file with several recordings: each finds its own recording at a restore, and Import Notes on a recording page
-/// takes the notes of that recording.
+/// A file with several recordings: each finds its own recording at a restore. Import Notes on a recording page
+/// refuses it.
 struct BackupImportTests {
     private static let workID = "6ad2b2c5-0b0c-4b1b-9f0e-0c5a3d1e2f40"
     private static let exported = Date(timeIntervalSince1970: 1_795_000_000)
@@ -48,13 +48,6 @@ struct BackupImportTests {
             listener: .init(server: "https://music.example.org", username: "listener"),
             recordings: recordings.map { $0.filled(with: notes[$0.key] ?? []) })
         return try Backup.read(backup.encoded())
-    }
-
-    /// The same recordings in the file that the work page of Klassik 0.31.0 wrote.
-    private func workFile(_ recordings: [Backup.Recording], notes: [String: [ListeningNote]]) throws -> Backup {
-        var file = try file(recordings, notes: notes)
-        (file.scope, file.listener) = (.notes, nil)
-        return try Backup.read(file.encoded())
     }
 
     private func texts(_ data: DeviceStore.Data, _ key: String) -> [String] {
@@ -230,7 +223,8 @@ struct BackupImportTests {
         #expect(data.unplaced.map(\.key) == ["a"])
         #expect(try file.restore(into: &data, recordings: here) == Backup.Report(skipped: 1))
 
-        let notes = try workFile([Self.untagged("a")], notes: ["a": [Self.horns]])
+        let notes = Backup.notes(
+            of: Self.untagged("a"), notes: [Self.horns], exported: Self.exported, app: "0.31.0")
         #expect(try notes.importNotes(into: &data, recording: here[1]) == Backup.Report(added: 1))
         #expect(data.notes == ["y": [Self.horns]])
         #expect(data.unplaced.isEmpty)
@@ -423,52 +417,50 @@ struct BackupImportTests {
         #expect(texts(data, "x") == ["Faster here", "Horns"])
     }
 
-    // MARK: Import Notes of a file with several recordings
+    // MARK: Import Notes
 
-    /// Klassik 0.31.0 wrote one file for a whole work. A recording page takes the notes of its own recording and leaves
-    /// the others out.
-    @Test func theRecordingPageTakesItsOwnNotesOfAWorkFile() throws {
-        let file = try workFile(
-            [Self.kleiber, Self.karajan], notes: ["kleiber": [Self.horns], "karajan": [Self.faster]])
-        for (recording, note) in [(Self.kleiber, Self.horns), (Self.karajan, Self.faster)] {
-            var data = DeviceStore.Data()
-            // Another server gives the recording another ID, so its tracks name it.
-            let here = Self.candidate(recording, id: "here")
-            #expect(try file.importNotes(into: &data, recording: here) == Backup.Report(added: 1))
-            #expect(data.notes == ["here": [note]])
-            #expect(data.unplaced.isEmpty)
-            #expect(try file.importNotes(into: &data, recording: here) == Backup.Report(skipped: 1))
+    /// An import on the page of one recording would leave out the notes of the others.
+    @Test func aNotesFileOfSeveralRecordingsIsRefused() throws {
+        var file = try file()
+        (file.scope, file.listener) = (.notes, nil)
+        file = try Backup.read(file.encoded())
+        var data = DeviceStore.Data()
+        data.notes = ["kleiber": [Self.faster]]
+        let before = data
+        #expect(throws: BackupError.severalRecordings) {
+            try file.importNotes(into: &data, recording: Self.candidate(Self.kleiber))
         }
+        #expect(data == before)
+        #expect(
+            BackupError.severalRecordings.localizedDescription == "This file holds the notes of several recordings.")
     }
 
-    /// Two recordings of the file can have the names of the page. Only a clear one gives its notes.
-    @Test(arguments: Self.rivals)
-    func aWorkFileGivesOnlyTheNotesOfTheClearRecording(_ rivals: Rivals) throws {
-        let notes = [rivals.a.key: [Self.horns], rivals.b.key: [Self.faster]]
-        let file = try workFile([rivals.a, rivals.b], notes: notes)
-        let here = Self.candidate(rivals.here)
-        var data = DeviceStore.Data()
-        if let winner = rivals.winner {
-            #expect(try file.importNotes(into: &data, recording: here) == Backup.Report(added: 1))
-            #expect(data.notes["x"] == notes[winner])
-        } else {
-            #expect(throws: BackupError.otherRecording(rivals.a.name)) {
-                try file.importNotes(into: &data, recording: here)
-            }
-            #expect(data == DeviceStore.Data())
-        }
-    }
+    @MainActor
+    @Test func theAppExportsAndImportsTheNotesOfARecording() throws {
+        let model = AppModel(
+            store: CredentialStore(), library: Library(), listener: ListenerData(),
+            defaults: UserDefaults(suiteName: "BackupImportTests.\(UUID().uuidString)")!)
+        let recording = WorkIndex.Recording(
+            id: "a", album: "Album",
+            songs: (1...2).map { Song(id: "a-\($0)", title: "Movement \($0)", duration: 300) })
+        let work = WorkIndex.Work(
+            id: "w", title: "Symphony No. 5", composer: "Ludwig van Beethoven", isTagged: true,
+            recordings: [recording])
+        #expect(model.notesFile(of: recording, in: work).recordings?.map(\.noteCount) == [0])
 
-    /// The one recording of the file with the names of the page has other performers and another year.
-    @Test func aWorkFileWithoutTheRecordingIsRefused() throws {
-        let boehm = Self.untagged("a", performers: ["Karl Böhm"], year: 1963)
-        let file = try workFile([boehm, Self.karajan], notes: ["a": [Self.horns]])
-        let here = Self.candidate(Self.untagged("x", performers: ["Carlos Kleiber"], year: 1975))
-        var data = DeviceStore.Data()
-        #expect(throws: BackupError.otherRecording(boehm.name)) {
-            try file.importNotes(into: &data, recording: here)
+        let filled = Backup.notes(
+            of: Backup.Recording(recording, of: work), notes: [Self.horns], exported: Self.exported, app: "0.31.0")
+        #expect(try model.importNotes(filled.encoded(), to: recording, in: work) == Backup.Report(added: 1))
+        #expect(model.notesFile(of: recording, in: work).recordings == filled.recordings)
+
+        // One broken note: the whole file is refused, also its good note.
+        var damaged = filled
+        damaged.recordings?[0].movements[0].notes = [.init(at: 5, text: "Good")]
+        damaged.recordings?[0].movements[1].notes = [.init(at: 5, end: 4, text: "Broken")]
+        #expect(throws: BackupError.invalid("recordings.0.movements.1.notes.0.end", .endNotAfterStart)) {
+            try model.importNotes(damaged.encoded(), to: recording, in: work)
         }
-        #expect(data == DeviceStore.Data())
+        #expect(model.notesFile(of: recording, in: work).recordings == filled.recordings)
     }
 }
 

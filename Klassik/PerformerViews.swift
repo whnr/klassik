@@ -88,7 +88,9 @@ struct PageTabs<Tab: Hashable>: View {
                 atEnd = end
             }
             .onAppear { proxy.scrollTo(selection, anchor: .leading) }
-            .onChange(of: selection) { proxy.scrollTo(selection, anchor: .leading) }
+            .onChange(of: selection) {
+                Motion.scroll(reduceMotion: reduceMotion) { proxy.scrollTo(selection, anchor: .leading) }
+            }
         }
         .background(Palette.fillQuiet, in: RoundedRectangle(cornerRadius: style.corner))
         .clipShape(RoundedRectangle(cornerRadius: style.corner))
@@ -130,7 +132,7 @@ struct PageTabs<Tab: Hashable>: View {
                     .shadow(color: .black.opacity(0.12), radius: Layout.segmentedShadow, y: Layout.segmentedShadowY)
                     .frame(width: width, height: proxy.size.height)
                     .offset(x: width * CGFloat(chosen))
-                    .animation(Motion.open.animation(reduceMotion: reduceMotion), value: chosen)
+                    .animation(Motion.glide.animation(reduceMotion: reduceMotion), value: chosen)
             }
             .accessibilityHidden(true)
         }

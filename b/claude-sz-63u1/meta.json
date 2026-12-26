@@ -1,7 +1,7 @@
 {
-  "sha": "536fe1c45cbd83cd8ef96fd3e94700a0c5c3a8da",
+  "sha": "65beebe287d017205548098476769aadc76adb06",
   "branch": "claude-sz-63u1",
   "path": "claude-sz-63u1",
-  "subject": "Skip the row tap under the notes file sheet",
-  "ts": 1798272043
+  "subject": "Refuse a notes file with several recordings",
+  "ts": 1798274818
 }

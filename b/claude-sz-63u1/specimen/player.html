@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Player</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=536fe1c45cbd83cd8ef96fd3e94700a0c5c3a8da" />
-    <link rel="stylesheet" href="specimen.css?v=536fe1c45cbd83cd8ef96fd3e94700a0c5c3a8da" />
-    <link rel="stylesheet" href="page-menu.css?v=536fe1c45cbd83cd8ef96fd3e94700a0c5c3a8da" />
-    <link rel="stylesheet" href="notes.css?v=536fe1c45cbd83cd8ef96fd3e94700a0c5c3a8da" />
-    <script src="specimen.js?v=536fe1c45cbd83cd8ef96fd3e94700a0c5c3a8da"></script>
-    <script src="page-menu.js?v=536fe1c45cbd83cd8ef96fd3e94700a0c5c3a8da"></script>
-    <script src="notes.js?v=536fe1c45cbd83cd8ef96fd3e94700a0c5c3a8da"></script>
+    <link rel="stylesheet" href="../tokens.css?v=65beebe287d017205548098476769aadc76adb06" />
+    <link rel="stylesheet" href="specimen.css?v=65beebe287d017205548098476769aadc76adb06" />
+    <link rel="stylesheet" href="page-menu.css?v=65beebe287d017205548098476769aadc76adb06" />
+    <link rel="stylesheet" href="notes.css?v=65beebe287d017205548098476769aadc76adb06" />
+    <script src="specimen.js?v=65beebe287d017205548098476769aadc76adb06"></script>
+    <script src="page-menu.js?v=65beebe287d017205548098476769aadc76adb06"></script>
+    <script src="notes.js?v=65beebe287d017205548098476769aadc76adb06"></script>
   </head>
   <body>
     <!--
@@ -35,7 +35,8 @@
   - For approval: ?note=create or ?note=edit opens a draft.
   - Notes sit on a recording, so only the recording page exports and imports them. An import adds and updates notes and
     removes none. The same file twice adds nothing. A file of another recording changes nothing.
-  - Klassik 0.31.0 wrote files with every recording of a work. Of such a file, the page takes the notes of its recording.
+  - A file with several recordings changes nothing either: the page would leave out the notes of the others.
+  - Export and import work offline. iOS draws the share sheet, the file dialog and the result alert.
   - ?notes=export, import, imported or refused opens a step of the notes file.
   - A tap on the cover opens the cover full screen, on the recording page, the album page and the player.
     It is the one picture viewer, also for a person picture: a full-screen cover that rises from the bottom edge,

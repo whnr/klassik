@@ -1,7 +1,7 @@
 {
-  "sha": "2b777d88b7fb1df8ad9086a77de2e76cd6c5467f",
+  "sha": "8b5230bd8da085971a6bbe83ee4afd95e6ae40a4",
   "branch": "claude-sz-rs30.1.118.17",
   "path": "claude-sz-rs30.1.118.17",
-  "subject": "[sz-rs30.1.118.17] Merge the lookups and the guide",
-  "ts": 1798284879
+  "subject": "[sz-rs30.1.118.17] Indent the Welcome chain",
+  "ts": 1798285155
 }

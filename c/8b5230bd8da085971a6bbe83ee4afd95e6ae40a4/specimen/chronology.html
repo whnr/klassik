@@ -1,0 +1,870 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Chronology</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../tokens.css?v=8b5230bd8da085971a6bbe83ee4afd95e6ae40a4" />
+    <link rel="stylesheet" href="specimen.css?v=8b5230bd8da085971a6bbe83ee4afd95e6ae40a4" />
+    <script src="specimen.js?v=8b5230bd8da085971a6bbe83ee4afd95e6ae40a4"></script>
+    <script src="library-sync.js?v=8b5230bd8da085971a6bbe83ee4afd95e6ae40a4"></script>
+    <script src="progress-line.js?v=8b5230bd8da085971a6bbe83ee4afd95e6ae40a4"></script>
+  </head>
+  <body>
+    <!--
+  - Years run down the screen, composers across it in overview order. A composer's life fits one screen.
+  - The chart is one picture behind a window. Each composer has one lane and each year one height, and both stay.
+  - A sideways drag moves nothing. The way of the finger from where it went down picks a line: 12 points for each line on
+    the screen, the same to the left and to the right, from any start. It begins at the composer in the middle and ends
+    at the last line on each side. Only the picked line is bold, with its dots. A drag also stops a chart that still moves.
+  - In All the drag begins at the line under the finger. A line takes three quarters of the space between two lines, so
+    that the last ones come before the edge of the screen.
+  - The label names the picked composer. It stands over the picked line and not over the finger, at the height of the
+    finger, so that the name and the line are seen in one look.
+  - On release the chart makes one motion to that composer: it slides sideways until their lane stands in the middle,
+    and its years move and zoom until their life fits. A tap in All and the Chronology tab run the same motion.
+    Lanes never zoom. Axis, lines and dots take their place from the same camera in each frame.
+  - The works do not travel. They fade out where they are, then the next ones fade in at their final place. The two
+    fades are one motion in place, which runs with the chart. So the works of two composers never show together.
+  - Between composers no line or dot comes, goes or fades into another. Only its ink changes softly, between plain, dim
+    and focus. An axis year grows faint where the edge of the chart would cut it.
+  - A new target during a motion goes on from the present place and speed.
+  - All and One composer show the same lines and dots, which move. Only the eras and the axis years fade, because each
+    belongs to one of the two.
+  - Reduce Motion: the new place shows at once with the short cross-fade. Nothing slides or zooms.
+  - A second tap on the Chronology tab goes to the composer of what plays. With `?to=<composer>` it goes there and back.
+  - Contemporaries are plain lines without names. Whoever else lives in the window is dim.
+  - The window shows seven lanes on each side of the focus. All reaches everyone else.
+  - Each work has its own row while the rows fit. Rows merge only when they would run past the end of the life.
+  - A single work row has no swipe actions: sideways drags scrub. Its native long-press menu stays.
+  - A favourite work's dot is always the favourite accent, on every line, also while scrubbing. Only the mark of the playing work covers it.
+  - Where several dots of one line share a year, a favourite dot lies on top. The rows keep their order.
+  - The overview (All) draws only the favourite dots, on their composer's line at their year.
+  - A favourite set on any page shows at once, without a reload. The specimen library starts with some favourite works.
+-->
+    <style>
+      .scroll {
+        overflow: hidden;
+      }
+      /* The status line stands closer to the head here: the chart brings its own room. */
+      .chrono-lines .status-line {
+        margin-top: var(--space-s);
+        margin-bottom: 0;
+      }
+      .chrono-head {
+        padding: var(--space-xs) var(--pad-right) 0 var(--pad-left);
+        min-height: 64px;
+      }
+      .chrono-head h1 {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .chart {
+        position: absolute;
+        isolation: isolate;
+        overflow: hidden;
+        left: 0;
+        right: calc(var(--size-timeline) + var(--space-s));
+        touch-action: pan-y;
+      }
+      [data-side="left"] .chart {
+        left: calc(var(--size-timeline) + var(--space-s));
+        right: 0;
+      }
+      .chart > *,
+      .chart > * > * {
+        position: absolute;
+      }
+      .axis,
+      .eras,
+      .lanes {
+        inset: 0;
+      }
+      .rows {
+        top: 0;
+        bottom: 0;
+        right: 0;
+        overflow: hidden;
+      }
+      /* The camera sets every place. Only the ink of a mark and the two backgrounds change by themselves. */
+      .axis,
+      .eras,
+      .line,
+      .dot {
+        transition: all var(--motion-transition-glide-duration) var(--motion-transition-glide-easing);
+        transition-property: opacity, background-color, box-shadow, width, margin;
+      }
+      .dot {
+        transition-property: opacity, background-color, box-shadow, width, height, margin;
+      }
+      /* Under a finger the bold line changes at once, so that it leaves no trail, and nothing else changes. */
+      .chart.held .axis,
+      .chart.held .eras,
+      .chart.held .line,
+      .chart.held .dot,
+      .chart.still .axis,
+      .chart.still .eras,
+      .chart.still .line,
+      .chart.still .dot {
+        transition: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .axis,
+        .eras,
+        .line,
+        .dot {
+          transition: none;
+        }
+      }
+      .chart.overview .axis,
+      .chart:not(.overview) .eras {
+        opacity: 0;
+      }
+      .band {
+        left: 0;
+        right: 0;
+        background: var(--color-fill-quiet);
+      }
+      .band.odd {
+        background: transparent;
+      }
+      .band-label {
+        left: var(--space-l);
+        color: var(--color-text-secondary);
+      }
+      .tick {
+        color: var(--color-text-secondary);
+        width: 36px;
+        text-align: right;
+      }
+      .line {
+        width: 2px;
+        margin-left: -1px;
+        border-radius: 1px;
+        background: var(--color-text-tertiary);
+      }
+      /* Playing lies over picked, then focus or last opened, then others. Rows stay above all marks. */
+      .axis,
+      .eras {
+        z-index: -1;
+      }
+      .lanes {
+        isolation: isolate;
+        z-index: 0;
+      }
+      .rows {
+        z-index: 1;
+      }
+      .line,
+      .dot {
+        z-index: 0;
+      }
+      .line.focus,
+      .line.last,
+      .dot.focus {
+        z-index: 1;
+      }
+      .line.picked,
+      .dot.picked {
+        z-index: 2;
+      }
+      .line.playing,
+      .dot.playing {
+        z-index: 3;
+      }
+      .line.focus,
+      .line.last {
+        width: 4px;
+        margin-left: -2px;
+        background: var(--color-text-primary);
+      }
+      .line.dim {
+        opacity: 0.35;
+      }
+      .dot.dim {
+        opacity: 0.35;
+      }
+      .line.unseen,
+      .dot.unseen {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .line.playing {
+        width: 4px;
+        margin-left: -2px;
+        background: var(--color-tint);
+      }
+      .line.picked {
+        width: 6px;
+        margin-left: -3px;
+        opacity: 1;
+        background: var(--color-text-primary);
+      }
+      .line.picked.playing {
+        background: var(--color-tint);
+      }
+      .chrono-head h1 a {
+        color: inherit;
+      }
+      .dot {
+        width: 5px;
+        height: 5px;
+        margin: -2.5px 0 0 -2.5px;
+        border-radius: 50%;
+        background: var(--color-text-tertiary);
+      }
+      .dot.focus,
+      .dot.picked {
+        width: 9px;
+        height: 9px;
+        margin: -4.5px 0 0 -4.5px;
+        background: var(--color-text-primary);
+        box-shadow: 0 0 0 2px var(--color-background-grouped);
+      }
+      .dot.playing {
+        background: var(--color-tint);
+      }
+      /* A favourite dot lies over the playing line and its dots, and only the mark of the playing work lies over it. */
+      .dot.favourite {
+        z-index: 4;
+        background: var(--color-favourite);
+      }
+      .dot.marked {
+        z-index: 5;
+        width: 15px;
+        height: 15px;
+        margin: -7.5px 0 0 -7.5px;
+        background: var(--color-background-grouped);
+        box-shadow: inset 0 0 0 4px var(--color-tint);
+      }
+      .wrow {
+        left: 0;
+        right: 0;
+        display: flex;
+        gap: var(--space-s);
+        align-items: baseline;
+        white-space: nowrap;
+        overflow: hidden;
+        padding: 0 var(--space-xs);
+        border-radius: var(--radius-s);
+      }
+      .wrow:active {
+        background: var(--color-fill-quiet);
+      }
+      .chart.held .wrow {
+        background: none;
+      }
+      .wrow .y {
+        flex: none;
+        color: var(--color-text-secondary);
+        font-variant-numeric: tabular-nums;
+      }
+      .wrow .n {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .wrow.marked .n {
+        color: var(--color-tint);
+      }
+      .pick-label {
+        --pick-above: 64px;
+        position: fixed;
+        z-index: 45;
+        padding: var(--space-xs) var(--space-s);
+        border-radius: var(--radius-s);
+        pointer-events: none;
+        background: var(--color-background-elevated);
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.18);
+        transform: translate(-50%, -100%);
+        opacity: 0;
+        transition: opacity var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
+      }
+      .pick-label.on {
+        opacity: 1;
+      }
+      .card-actions {
+        display: flex;
+        gap: var(--space-m);
+        padding: var(--space-m) var(--space-l) 0;
+      }
+    </style>
+    <script>
+      K.start(() => {
+        const { el, href, M } = K;
+        const PERIODS = [
+          ["Renaissance", 1400, 1600],
+          ["Baroque", 1600, 1750],
+          ["Classical", 1750, 1820],
+          ["Romantic", 1820, 1910],
+          ["Modern", 1910, 2030],
+        ];
+        const composers = [...M.composers.values()]
+          .filter((c) => c.facts?.born)
+          .sort((a, b) => a.facts.born - b.facts.born || a.name.localeCompare(b.name));
+        const byName = new Map(composers.map((c) => [c.name, c]));
+        const SIDE = 7;
+        const fav = (w) => (K.isFavourite("work:" + w.id) ? 1 : 0);
+        const playingWork = () => {
+          const r = K.current()?.recording;
+          const s = K.song();
+          return r ? r.workRef : s?.works?.[0] ? M.works.get(`${s.displayComposer}|${s.works[0].name}`) : null;
+        };
+
+        // Opens on the composer of what plays; with nothing playing, where the listener left it.
+        const opening =
+          playingWork() && byName.get(playingWork().composer)
+            ? playingWork().composer
+            : K.store("chronology") || "Frédéric Chopin";
+        const indexOf = new Map(composers.map((c, i) => [c, i]));
+        const died = (c) => c.facts.died || 2025;
+        let state = {
+          picked: null,
+          level: K.params.get("level") === "overview" ? "overview" : "composer",
+          focus: byName.get(K.params.get("composer")) || byName.get(opening) || composers[0],
+        };
+
+        const overviewBtn = {
+          label: "All",
+          onClick: () => {
+            show(state.focus, state.level === "overview" ? "composer" : "overview");
+          },
+        };
+        const { scroll, nav } = K.page({
+          tab: "chronology",
+          title: "Chronology",
+          back: { label: "Library", href: "index.html" },
+          actions: [overviewBtn],
+          tabAgain: () => {
+            const to = byName.get(K.params.get("to"));
+            const now = byName.get(playingWork()?.composer || K.store("chronology")) || state.focus;
+            const start = byName.get(K.params.get("composer")) || now;
+            show(to && state.focus !== to ? to : to ? start : now);
+          },
+        });
+        K.states([{ label: "Level", param: "level", options: { "": "One composer", overview: "Overview" } }]);
+        const head = el(
+          "div",
+          { class: "chrono-head" },
+          el("h1", { class: "t-title2" }),
+          el("div", { class: "t-subheadline secondary" }),
+        );
+        const axis = el("div", { class: "axis" });
+        const eras = el("div", { class: "eras" });
+        const lanes = el("div", { class: "lanes" });
+        const rows = el("div", { class: "rows" });
+        const chart = el("div", { class: "chart" }, eras, axis, lanes, rows);
+        const pick = el("div", { class: "pick-label t-footnote" });
+        // The status line stands between the head and the chart: a sync that runs, else the lookups. The chart takes the
+        // room below it and grows when it goes. A pull starts no sync here.
+        const syncLine = LibrarySync.line();
+        const lines = el("div", { class: "chrono-lines" }, syncLine, K.progressLine() || "");
+        scroll.append(head, lines, chart);
+        LibrarySync.mount(scroll, syncLine, { pulls: false });
+        // The tip points at the line of the composer, in the overview at the first line, and leaves the chart free.
+        K.tip("lines", {
+          anchor: () =>
+            state.level === "composer" ? people[indexOf.get(state.focus)].line : chart.querySelector(".line"),
+        });
+        document.body.append(pick);
+
+        // ---------- The picture: one node for each mark of the library, for the whole life of the page ----------
+        const mark = (parent, key, cls, text) => {
+          const node = el("div", { class: cls }, text);
+          node.dataset.key = key;
+          parent.append(node);
+          return node;
+        };
+        const first = composers[0].facts.born - 10;
+        const last = Math.max(...composers.map(died)) + 5;
+        const ticks = [];
+        for (let y = Math.floor(first / 10) * 10; y <= last; y += 10)
+          ticks.push({ y, node: mark(axis, "tick:" + y, "tick t-caption2 nums", String(y)) });
+        const bands = PERIODS.filter(([, a, b]) => b >= first && a <= last).map(([name, a, b]) => {
+          const odd = PERIODS.findIndex((p) => p[0] === name) % 2;
+          return {
+            from: Math.max(a, first),
+            to: Math.min(b, last),
+            node: mark(eras, "band:" + name, "band" + (odd ? " odd" : "")),
+            label: mark(eras, "bandl:" + name, "band-label t-caption2", name),
+          };
+        });
+        const people = composers.map((c) => ({
+          c,
+          line: mark(lanes, "line:" + c.name, "line"),
+          // The dim line runs on under the active line, which lies on top: the two never meet end to end.
+          active: c.facts.activeFrom ? mark(lanes, "linea:" + c.name, "line") : null,
+          dots: [...c.works].filter((w) => w.year).map((w) => ({ w, node: mark(lanes, "dot:" + w.id, "dot") })),
+        }));
+
+        // ---------- The camera: which part of the picture the window shows ----------
+        // x0: the place of the first lane. pitch: from lane to lane. left, right: the edges of the lanes.
+        // t0: the year at the top edge. years: how many years fit the height.
+        // works: the fade of the rows. It runs from -1 through 0, where the rows of the next composer take over, to 1.
+        let cam = null;
+        const X = (i) => cam.x0 + i * cam.pitch;
+        const Y = (y) => ((y - cam.t0) / cam.years) * size.H;
+        const at = (node, x, y, more = "") => {
+          node.style.transform = `translate(${x}px, ${y}px)${more}`;
+        };
+        function render() {
+          const { H } = size;
+          for (const t of ticks) {
+            const y = Y(t.y);
+            at(t.node, 0, y, " translateY(-50%)");
+            t.node.style.opacity = Math.min(1, Math.max(0, (4 * Math.min(y, H - y)) / size.rh - 1));
+          }
+          for (const b of bands) {
+            at(b.node, 0, Y(b.from));
+            b.node.style.height = Y(b.to) - Y(b.from) + "px";
+            at(b.label, 0, Y(b.from) + 4);
+          }
+          lanes.style.clipPath = `inset(0 ${size.W - cam.right}px 0 ${cam.left}px)`;
+          people.forEach(({ c, line, active, dots }, i) => {
+            const x = X(i);
+            const end = Y(died(c));
+            for (const [node, from] of [
+              [line, c.facts.born],
+              [active, c.facts.activeFrom],
+            ]) {
+              if (!node) continue;
+              at(node, x, Y(from));
+              node.style.height = end - Y(from) + "px";
+            }
+            for (const d of dots) at(d.node, x, Y(d.w.year));
+          });
+          if (cam.works >= 0 && filled !== wanted()) fill(wanted());
+          rows.style.opacity = Math.abs(cam.works);
+        }
+
+        // The spring of each part of the camera that moves. A part keeps its speed when its target changes.
+        const ways = new Map();
+        let frame = null;
+        function glide(target) {
+          for (const [part, to] of Object.entries(target)) {
+            const run = ways.get(part);
+            if (!run && cam[part] === to) continue;
+            // A part that moves goes on from its last frame, so that no frame stands still.
+            const start = run?.start == null ? null : frame;
+            const speed = start == null ? 0 : run.way.speedAt(frame - run.start);
+            ways.set(part, { to, way: K.spring(cam[part], to, speed), start });
+          }
+          if (!ways.size || frame != null) return;
+          chart.classList.add("moving");
+          frame = performance.now();
+          requestAnimationFrame(step);
+        }
+        // A part rests when the way that it has left is too short to see, so that no long way ends in a jump.
+        const UNSEEN = 0.25;
+        /** The most points that a mark in the window moves when a part of the camera changes by one. */
+        function reach(part) {
+          if (part === "t0" || part === "years") return size.H / cam.years;
+          return part === "pitch" ? composers.length : 1;
+        }
+        function step(time) {
+          frame = time;
+          const { duration } = K.motion("glide");
+          for (const [part, run] of ways) {
+            run.start ??= time;
+            const ms = time - run.start;
+            cam[part] = run.way.at(ms);
+            if (ms < duration || Math.abs(cam[part] - run.to) * reach(part) > UNSEEN) continue;
+            cam[part] = run.to;
+            ways.delete(part);
+          }
+          render();
+          if (ways.size) return requestAnimationFrame(step);
+          frame = null;
+          chart.classList.remove("moving");
+        }
+        function cut(target) {
+          ways.clear();
+          cam = target;
+          render();
+        }
+
+        // ---------- The places to rest ----------
+        const css = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
+        const GUTTER = 44;
+        let size = null;
+        function facts(c) {
+          const f = c.facts;
+          return [
+            f.died ? `${f.born}–${f.died}` : `born ${f.born}`,
+            K.count(c.works.size, "work"),
+            f.activeFrom ? `active from ${f.activeFrom}` : null,
+          ]
+            .filter(Boolean)
+            .join(", ");
+        }
+        function measure() {
+          // The head keeps the height of its longest line, so that no composer moves the top of the chart.
+          head.style.height = "";
+          const line = head.lastChild;
+          const text = line.textContent;
+          let tallest = 0;
+          for (const c of composers) {
+            line.textContent = facts(c);
+            tallest = Math.max(tallest, head.offsetHeight);
+          }
+          line.textContent = text;
+          head.style.height = tallest + "px";
+          const top = lines.offsetTop + lines.offsetHeight + css("--space-s");
+          const mini = document.querySelector(".mini") || document.querySelector(".tabbar");
+          const bottom =
+            (mini ? mini.getBoundingClientRect().top : innerHeight) -
+            scroll.getBoundingClientRect().top -
+            css("--space-s");
+          const H = Math.max(200, bottom - top);
+          chart.style.top = top + "px";
+          chart.style.height = H + "px";
+          const W = chart.clientWidth;
+          const lanesLeft = GUTTER + 8;
+          const lanesRight = GUTTER + (W - GUTTER) * 0.42;
+          const rowsLeft = lanesRight + 8;
+          rows.style.left = rowsLeft + "px";
+          const rh = css("--type-footnote-size") * css("--type-footnote-line-height") + 8;
+          size = { W, H, rh, lanesLeft, lanesRight };
+        }
+
+        /** The part of the camera that shows the life of a composer. */
+        function life(c) {
+          const { H, rh } = size;
+          const perYear = (H - rh * 2) / (died(c) - c.facts.born);
+          return { t0: c.facts.born - rh / 2 / perYear, years: H / perYear };
+        }
+        const pitch = () => (size.lanesRight - size.lanesLeft) / (2 * SIDE + 1);
+        const focusX = () => (size.lanesLeft + size.lanesRight) / 2;
+        function place({ level, focus }) {
+          if (level === "overview") {
+            const across = (size.W - GUTTER - 40) / composers.length;
+            return {
+              x0: GUTTER + 40 + across / 2,
+              pitch: across,
+              left: 0,
+              right: size.W,
+              t0: first,
+              years: last - first,
+              works: 1,
+            };
+          }
+          return {
+            x0: focusX() - indexOf.get(focus) * pitch(),
+            pitch: pitch(),
+            left: size.lanesLeft,
+            right: size.lanesRight,
+            ...life(focus),
+            works: 1,
+          };
+        }
+
+        function contemporaries(focus) {
+          // A contemporary's active years overlap the focus window. Work dates do not decide.
+          const f = focus.facts,
+            from = f.activeFrom ? f.activeFrom - 10 : f.born,
+            to = f.activeFrom ? (f.died || 2030) + 10 : f.died || 2030;
+          return new Set(
+            composers.filter(
+              (c) => c === focus || ((c.facts.activeFrom || c.facts.born) <= to && (c.facts.died || 2030) >= from),
+            ),
+          );
+        }
+
+        // ---------- Ink ----------
+        function ink() {
+          const { level, focus, picked } = state;
+          const overview = level === "overview";
+          chart.classList.toggle("overview", overview);
+          // The overview marks the composer of what plays and the composer last opened.
+          const playing = playingWork(),
+            opened = byName.get(K.store("chronology")),
+            near = contemporaries(focus);
+          for (const { c, line, active, dots } of people) {
+            const isFocus = !overview && c === focus,
+              plays = c.name === playing?.composer,
+              dim = overview || isFocus || c === picked || near.has(c) ? "" : " dim",
+              hand = c === picked ? " picked" : "";
+            const own = (plays ? " playing" : isFocus ? " focus" : overview && c === opened ? " last" : "") + hand;
+            line.className = "line" + (isFocus && active ? " dim" : dim) + own;
+            if (active) active.className = "line" + (isFocus ? "" : " unseen") + own;
+            for (const { w, node } of dots)
+              node.className =
+                "dot" +
+                (isFocus ? " focus" : "") +
+                (plays ? " playing" : "") +
+                (fav(w) ? " favourite" : overview ? " unseen" : dim) +
+                (playing === w && !overview ? " marked" : "") +
+                hand;
+          }
+        }
+
+        // ---------- Rows ----------
+        // The composer whose works the rows show, or null in the overview.
+        let filled;
+        const wanted = () => (state.level === "composer" ? state.focus : null);
+
+        // Rows: one per work. A row sits at its year, or one row below the row before it, never above its year.
+        // While the last row runs past the end of the life, the stack that pushes it merges its two neighbouring
+        // rows with the shortest span of years (then the fewest works, then the earliest). A merged row has a count.
+        function rowsOf(focus) {
+          const { H, rh } = size;
+          const y0 = focus.facts.born,
+            y1 = died(focus),
+            { t0, years } = life(focus);
+          const Y = (y) => ((y - t0) / years) * H;
+          const span = H - rh * 1.5;
+          const dated = [...focus.works]
+            .filter((w) => w.year)
+            .sort((a, b) => a.year - b.year || a.name.localeCompare(b.name));
+          // Source dates can fall outside the life. Their labels stay; their rows fit inside the chart.
+          const rowY = (y) => Y(Math.min(Math.max(y, y0), y1));
+          const list = dated.map((w) => ({ from: w.year, to: w.year, works: [w] }));
+          const stack = () => {
+            let prev = -Infinity;
+            for (const r of list) {
+              const own = rowY((r.from + r.to) / 2);
+              r.y = Math.max(own, prev + rh);
+              r.pushed = r.y > own;
+              prev = r.y;
+            }
+          };
+          stack();
+          while (list.length > 1 && list.at(-1).y > span + 0.01) {
+            let top = list.length - 1;
+            while (top > 0 && list[top].pushed) top--;
+            const cost = (i) => [list[i + 1].to - list[i].from, list[i].works.length + list[i + 1].works.length];
+            let best = top;
+            for (let i = top + 1; i < list.length - 1; i++) {
+              const [s, n] = cost(i),
+                [bs, bn] = cost(best);
+              if (s < bs || (s === bs && n < bn)) best = i;
+            }
+            const [a, b] = list.splice(best, 2);
+            list.splice(best, 0, { from: a.from, to: b.to, works: [...a.works, ...b.works] });
+            stack();
+          }
+          const out = list.map((b) => ({
+            cls: "wrow t-footnote" + (b.works.includes(playingWork()) ? " marked" : ""),
+            text: [
+              b.from === b.to
+                ? String(b.from)
+                : `${b.from}–${String(b.to).slice(b.from.toString().slice(0, 2) === b.to.toString().slice(0, 2) ? 2 : 0)}`,
+              b.works.length === 1 ? b.works[0].name : `${b.works.length} works`,
+            ],
+            y: b.y,
+            pushed: b.pushed,
+            works: b.works,
+          }));
+          const undated = [...focus.works].filter((w) => !w.year);
+          if (undated.length)
+            out.push({
+              cls: "wrow t-footnote",
+              text: ["No date", `${undated.length} ${undated.length === 1 ? "work" : "works"}`],
+              y: span + rh,
+              works: undated,
+            });
+          return out;
+        }
+        /** Draws the rows of a composer at their final place, or none. */
+        function fill(focus) {
+          filled = focus;
+          rows.replaceChildren();
+          if (!focus) return;
+          for (const s of rowsOf(focus)) {
+            const node = el(
+              "div",
+              { class: s.cls },
+              el("span", { class: "y" }, s.text[0]),
+              el("span", { class: "n" }, s.text[1]),
+            );
+            at(node, 0, s.y, " translateY(-50%)");
+            node._spec = s;
+            rows.append(node);
+          }
+        }
+
+        // ---------- Moving ----------
+        function title() {
+          const overview = state.level === "overview";
+          nav.querySelector(".actions button").textContent = overview ? "Composer" : "All";
+          head.firstChild.replaceChildren(
+            overview
+              ? "All composers"
+              : el("a", { href: K.personHref(state.focus.name, { back: "Chronology" }) }, state.focus.name),
+          );
+          head.lastChild.textContent = overview
+            ? `${K.count(composers.length, "composer")}, ${first + 10}–${last - 5}`
+            : facts(state.focus);
+        }
+        /** Goes to a composer or to the overview, from wherever the chart is. */
+        function show(focus, level = "composer") {
+          state = { level, focus, picked: null };
+          title();
+          if (level === "composer") K.store("chronology", focus.name);
+          ink();
+          const stays = filled === wanted();
+          if (K.reducesMotion()) {
+            cut(place(state));
+            if (!stays) chart.animate({ opacity: [0, 1] }, K.motion("glide"));
+            return;
+          }
+          // The rows fade from what shows now: back in when they are the right ones, else out first.
+          ways.delete("works");
+          cam.works = Math.abs(cam.works) * (stays ? 1 : -1);
+          glide(place(state));
+        }
+        /** Draws the chart at rest: on load, and when its size changes. */
+        function draw() {
+          title();
+          measure();
+          chart.classList.add("still");
+          if (state.level === "composer") K.store("chronology", state.focus.name);
+          filled = undefined;
+          ink();
+          cut(place(state));
+          // The marks take their ink before the transitions are on again.
+          void chart.offsetWidth;
+          chart.classList.remove("still");
+        }
+        /** Draws new facts where the chart is, also while it moves. */
+        function refresh() {
+          if (!cam) return;
+          ink();
+          fill(filled);
+        }
+
+        // A work opens its work page.
+        function openWork(w) {
+          location.href = href("work.html", { work: w.id, back: "Chronology" });
+        }
+
+        function listWorks(title, works) {
+          const close = K.sheet(
+            title,
+            el(
+              "div",
+              { class: "section" },
+              el(
+                "div",
+                { class: "list" },
+                ...works.map((w) =>
+                  el(
+                    "button",
+                    {
+                      class: "row",
+                      onclick: () => {
+                        close();
+                        openWork(w);
+                      },
+                    },
+                    el(
+                      "div",
+                      { class: "main" },
+                      el("div", { class: "t-body" }, w.name),
+                      el("div", { class: "t-footnote secondary" }, w.year || "No date"),
+                    ),
+                    el("span", { html: K.ICON.chevron }),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        // Gestures: a sideways drag scrubs across the lines on the screen, in order. The chart stands still until release.
+        // A tap picks a work of the focus composer.
+        const WAY = 12;
+        let g = null;
+        /** What a drag that starts now can pick: the lines on the screen, the one it begins at, and the way for each. */
+        function reachable(x) {
+          const overview = state.level === "overview";
+          const shown = composers.filter(
+            (c, i) => X(i) >= cam.left && X(i) <= cam.right && c.facts.born < cam.t0 + cam.years && died(c) > cam.t0,
+          );
+          const off = (c) => Math.abs(X(indexOf.get(c)) - (overview ? x : focusX()));
+          const nearest = shown.toSorted((a, b) => off(a) - off(b))[0];
+          return { shown, from: shown.indexOf(nearest), way: overview ? cam.pitch * 0.75 : WAY };
+        }
+        chart.addEventListener("pointerdown", (e) => {
+          g = { x: e.clientX, y: e.clientY, side: false };
+        });
+        chart.addEventListener("pointermove", (e) => {
+          if (!g) return;
+          if (!g.side && Math.abs(e.clientX - g.x) > 10 && Math.abs(e.clientX - g.x) > Math.abs(e.clientY - g.y)) {
+            g.side = true;
+            chart.classList.add("held");
+            chart.setPointerCapture(e.pointerId);
+            ways.clear();
+            Object.assign(g, reachable(g.x - chart.getBoundingClientRect().left));
+          }
+          if (!g.side) return;
+          // Truncation, not rounding down: the finger needs the same way to the left and to the right.
+          const i = g.from + Math.trunc((e.clientX - g.x) / g.way);
+          const c = g.shown[Math.max(0, Math.min(g.shown.length - 1, i))];
+          // A chart that a finger stops between two distant lives can show no line.
+          if (!c) return;
+          pick.textContent = c.name;
+          const line = chart.getBoundingClientRect().left + X(indexOf.get(c));
+          const inset = pick.offsetWidth / 2 + css("--space-xs");
+          pick.style.left = Math.min(innerWidth - inset, Math.max(inset, line)) + "px";
+          pick.style.top = e.clientY - parseFloat(getComputedStyle(pick).getPropertyValue("--pick-above")) + "px";
+          pick.classList.add("on");
+          if (state.picked === c) return;
+          state.picked = c;
+          ink();
+        });
+        const end = (e) => {
+          if (!g) return;
+          const { side, x, y } = g;
+          const lifted = e.type === "pointerup";
+          g = null;
+          pick.classList.remove("on");
+          chart.classList.remove("held");
+          if (side) lifted && state.picked ? show(state.picked) : show(state.focus, state.level);
+          else if (lifted && Math.abs(e.clientX - x) < 10 && Math.abs(e.clientY - y) < 10) onTap(e);
+        };
+        chart.addEventListener("pointerup", end);
+        chart.addEventListener("pointercancel", end);
+
+        function onTap(e) {
+          const r = chart.getBoundingClientRect(),
+            x = e.clientX - r.left,
+            y = e.clientY - r.top;
+          if (state.level === "overview") {
+            const i = Math.round((x - cam.x0) / cam.pitch);
+            return show(composers[Math.min(composers.length - 1, Math.max(0, i))]);
+          }
+          const row = e.target.closest(".wrow");
+          if (row) {
+            const w = row._spec.works;
+            return w.length === 1
+              ? openWork(w[0])
+              : listWorks(row.textContent.replace(/(\d)(\d+\s?works?)/, "$1, $2"), w);
+          }
+          const { dots } = people[indexOf.get(state.focus)];
+          const dot = dots.find((d) => d.node === e.target);
+          if (dot) return openWork(dot.w);
+          if (Math.abs(x - focusX()) < 22) {
+            const off = (d) => Math.abs(Y(d.w.year) - y);
+            const near = dots.toSorted((a, b) => off(a) - off(b))[0];
+            if (near && off(near) < 24) openWork(near.w);
+          }
+        }
+
+        addEventListener("resize", draw);
+        new ResizeObserver(draw).observe(lines);
+        K.onFavourites(refresh);
+        let played = playingWork();
+        K.onPlay(() => {
+          const w = playingWork();
+          if (w !== played) {
+            played = w;
+            refresh();
+          }
+        });
+        requestAnimationFrame(() => requestAnimationFrame(draw));
+      });
+    </script>
+  </body>
+</html>

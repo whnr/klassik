@@ -54,6 +54,8 @@ The catalog keys have no comments. Before a third language or an outside transla
 | listening data | Hördaten | |
 | listening note | Hörnotiz | "Notiz" where the context is clear |
 | look up, lookup | abfragen, Abfrage | |
+| Low Data Mode | Datensparmodus | The iOS name |
+| metered (connection) | mit Datenlimit | "ohne Datenlimit" for "not metered" |
 | movement | Satz, Sätze | |
 | movement name, movement number | Satzname, Satznummer | |
 | movement total | Gesamtzahl der Sätze | "Gesamtzahl" after "Satznummer und" |

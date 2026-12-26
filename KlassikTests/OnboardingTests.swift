@@ -25,11 +25,15 @@ struct OnboardingTests {
             URLProtocol.registerClass(MusicServer.self)
         }
 
-        /// Starts the app. A second launch finds what the first one saved.
-        func launch() -> AppModel {
+        /// Starts the app. A second launch finds what the first one saved. `peopleHold` holds each lookup of a person.
+        func launch(peopleHold: HeldSleep? = nil) -> AppModel {
             let lookUp: MusicBrainz.Fetch = { request in
                 await self.note(request)
                 return (Data(), 404)
+            }
+            let lookUpPerson: MusicBrainz.Fetch = { request in
+                await peopleHold?.sleep(.seconds(1))
+                return try await lookUp(request)
             }
             let covers = AlbumCovers(
                 store: ImageStore(folder: root.appending(path: "art")), folder: root.appending(path: "covers"),
@@ -43,7 +47,7 @@ struct OnboardingTests {
                     wikidata: Wikidata(fetch: lookUp, pacer: Pacer(interval: 0)),
                     cacheURL: root.appending(path: "enrichment.json")),
                 people: PersonFactsStore(
-                    service: PersonFactsService(fetch: lookUp, pacer: WikimediaPacer(interval: .zero)),
+                    service: PersonFactsService(fetch: lookUpPerson, pacer: WikimediaPacer(interval: .zero)),
                     cacheURL: root.appending(path: "people.json")))
         }
 
@@ -249,6 +253,23 @@ struct OnboardingTests {
         #expect(model.onboarding == nil)
     }
 
+    /// The works pass tries again by itself after a failure. Back ends that too, until the next Continue.
+    @Test func backToTheFilterDropsTheWorksPass() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        await model.start()
+        #expect(model.onboarding == .composer)
+        #expect(model.enrichment.count?.total == 1)
+
+        model.reopenFilter()
+        #expect(model.enrichment.count == nil)
+        #expect(model.enrichment.retry == nil)
+    }
+
     /// The lookups run while the step shows. The queue of the server waits, because Onboarding shows no player.
     @Test func theQueueWaitsForTheEndOfOnboarding() async throws {
         let phone = try Phone()
@@ -294,6 +315,103 @@ struct OnboardingTests {
         model.sweep.stop()
         #expect(Set(phone.covers) == ["cover-sonata"])
         #expect(!phone.lookups.isEmpty)
+    }
+
+    /// The lookup line has nothing to count before Continue. After it, each job counts what the filter lets through.
+    @Test func theLookupLineCountsAfterContinue() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        model.lookups.appear = .zero
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.checkForChanges()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(model.sweep.counts.isEmpty)
+        #expect(model.enrichment.count == nil)
+        #expect(model.albumCovers.count == LookupCount(done: 0, total: 1))
+        #expect(model.lookups.isUnfinished)
+
+        await model.setFilter()
+        await model.start()
+        await model.albumCovers.idle()
+        model.sweep.stop()
+        #expect(model.sweep.counts[.composer]?.total == 1)
+        #expect(model.enrichment.count?.total == 1)
+        // The server answered that it has no image, so the cover needs no more work.
+        #expect(model.albumCovers.count == LookupCount(done: 1, total: 1))
+        let reading = try #require(model.lookupReading)
+        #expect(reading.jobs.allSatisfy { $0.count != nil })
+    }
+
+    /// A return to the app or a reconnect can bring a changed library. Only after Continue does it start the lookups.
+    @Test func aSyncLooksUpOnlyAfterContinue() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        let clara = Self.song("trio", genre: "Classical", work: "Piano Trio", composer: "Clara Schumann")
+        MusicServer.set(host(of: login)) {
+            $0.songs.append(clara)
+            $0.lastModified = 2
+        }
+        // The first network path of the launch can run a check of its own, and then this one gives way.
+        for _ in 0..<300 where model.library.songs.count < 3 {
+            await model.checkForChanges()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.library.songs.count == 3)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(phone.covers.isEmpty)
+        #expect(phone.lookups.isEmpty)
+        #expect(model.sweep.counts.isEmpty)
+        #expect(model.enrichment.count == nil)
+
+        await model.setFilter()
+        await model.start()
+        #expect(model.enrichment.count?.total == 2)
+        let fanny = Self.song("songs", genre: "Classical", work: "Six Songs", composer: "Fanny Hensel")
+        MusicServer.set(host(of: login)) {
+            $0.songs.append(fanny)
+            $0.lastModified = 3
+        }
+        for _ in 0..<300 where model.enrichment.count?.total != 3 {
+            await model.checkForChanges()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        model.sweep.stop()
+        #expect(model.library.songs.count == 4)
+        #expect(model.enrichment.count?.total == 3)
+        #expect(model.sweep.counts[.composer]?.total == 3)
+        model.enrichment.forgetCount()
+    }
+
+    /// A pull hands the persons that its sync adds to the pass that runs. They do not wait for its end.
+    @Test func aPullJoinsTheRunningPeoplePass() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let hold = HeldSleep()
+        let model = phone.launch(peopleHold: hold)
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        await model.start()
+        // No lookup of a person gets an answer in this test, so the pass cannot end.
+        #expect(model.sweep.isRunning)
+        #expect(model.sweep.counts[.composer]?.total == 1)
+        let clara = Self.song("trio", genre: "Classical", work: "Piano Trio", composer: "Clara Schumann")
+        MusicServer.set(host(of: login)) { $0.songs.append(clara) }
+        // The first network path of the launch can run a sync of its own, and then the pull gives way.
+        for _ in 0..<300 where model.sweep.counts[.composer]?.total != 2 {
+            await model.fullSync()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.sweep.isRunning)
+        #expect(model.sweep.counts[.composer]?.total == 2)
+        // Signed out, the pass that waits for the end of this one starts nothing.
+        model.signOut()
+        model.sweep.stop()
     }
 
     /// The index follows an edit later than the page. Nothing loads for the album that the edit keeps out.
@@ -544,6 +662,7 @@ struct OnboardingTests {
 private final class MusicServer: URLProtocol {
     struct Script {
         var songs: [Song] = []
+        /// Another date makes the app sync again.
         var lastModified = 1
         var refusesLogin = false
         var refusesLibrary = false

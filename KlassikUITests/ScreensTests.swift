@@ -1483,9 +1483,6 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertFalse(tip.waitUntilExists(timeout: 3), "The first page shows the tip again")
     }
 
-    /// The tips that `Klassik/Tips.json` holds, by ID.
-    private static let tips = ["timeline", "favourite", "recordings", "note", "lines", "rows", "filters"]
-
     /// Starts the connected app again as a listener has it, with only these tips still to come.
     @MainActor
     private func launchWithTips(_ app: XCUIApplication, only wanted: [String], arguments: [String] = []) {
@@ -1493,31 +1490,6 @@ final class PlacesScreens: ScreensTestCase {
         app.terminate()
         app.launchArguments = ["-tips.shown", "(\(shown.joined(separator: ",")))"] + arguments
         app.launch()
-    }
-
-    @MainActor
-    private func bubble(_ app: XCUIApplication, _ id: String) -> XCUIElement {
-        app.descendants(matching: .any)["tip-\(id)"].firstMatch
-    }
-
-    /// Waits for a tip. It must be the only one, with all of it on the screen.
-    @MainActor
-    private func expectTip(_ app: XCUIApplication, _ id: String, title: String) {
-        let tip = bubble(app, id)
-        XCTAssertTrue(tip.waitUntilExists(timeout: 30), "The tip \(id) does not show")
-        XCTAssertTrue(tip.label.contains(title), "The tip \(id) reads \"\(tip.label)\"")
-        XCTAssertTrue(waitUntilStill(tip), "The tip \(id) kept moving")
-        XCTAssertTrue(app.frame.insetBy(dx: -1, dy: -1).contains(tip.frame), "The tip \(id) leaves the screen")
-        for other in Self.tips where other != id {
-            XCTAssertFalse(bubble(app, other).exists, "The tips \(id) and \(other) show together")
-        }
-        XCTAssertFalse(app.staticTexts["Hold Back to Go Further"].exists, "The back button tip shows beside \(id)")
-    }
-
-    @MainActor
-    private func closeTip(_ app: XCUIApplication, _ id: String) {
-        app.buttons["tip-close"].tap()
-        XCTAssertTrue(bubble(app, id).waitUntilGone(timeout: 10), "The tip \(id) did not close")
     }
 
     /// Each page shows the tip of its control once, at its first opening.
@@ -2063,6 +2035,39 @@ final class BrowseScreens: ScreensTestCase {
         app.buttons["filter-done"].tap()
         XCTAssertTrue(app.buttons["filter-done"].waitUntilGone(timeout: 5))
         XCTAssertTrue(field.isHittable, "Done left Search")
+    }
+
+    /// The sheets lie above the page in the dark room too: the live edit sheet, its row kinds, and the dimmed
+    /// filter sheet with a chip.
+    @MainActor
+    func testSheetsInTheDarkRoom() throws {
+        let app = try launchAndConnect(openComposers: false, arguments: ["-darkRoom"])
+        let edit = app.buttons["library-edit"]
+        XCTAssertTrue(edit.waitUntilExists(timeout: 10))
+        edit.tap()
+        let done = app.buttons["edit-done"]
+        XCTAssertTrue(waitUntilStill(done, timeout: 10), "The edit sheet does not show")
+        snap(app, "02u-library-edit-list-dark")
+        app.buttons["edit-add"].tap()
+        XCTAssertTrue(app.buttons["edit-back"].waitUntilExists(timeout: 5), "Add row does not open")
+        snap(app, "02u-library-edit-add-dark")
+        done.tap()
+        XCTAssertTrue(done.waitUntilGone(timeout: 5))
+
+        openPlace(app, "Search")
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitUntilExists(timeout: 10))
+        field.tap()
+        field.typeText("chopin\n")
+        XCTAssertTrue(app.buttons.matching(identifier: "search-work").firstMatch.waitUntilExists(timeout: 10))
+        app.buttons["search-filters"].tap()
+        let term = app.buttons.matching(identifier: "filter-term").firstMatch
+        XCTAssertTrue(term.waitUntilExists(timeout: 10), "The filter sheet shows no term")
+        term.tap()
+        XCTAssertTrue(
+            app.buttons.matching(identifier: "filter-chip").firstMatch.waitUntilExists(timeout: 5),
+            "A tap on a term adds no chip")
+        snap(app, "19d-search-filter-sheet-dark")
     }
 
     /// Search shows its results in typed sections: Composers, Works, Albums, then Performers. Albums holds only
@@ -5937,6 +5942,34 @@ class ScreensTestCase: XCTestCase {
         return app
     }
 
+    /// The tips that `Klassik/Tips.json` holds, by ID.
+    static let tips = ["timeline", "favourite", "recordings", "note", "lines", "rows", "filters"]
+
+    @MainActor
+    func bubble(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)["tip-\(id)"].firstMatch
+    }
+
+    /// Waits for a tip. It must be the only one, with all of it on the screen.
+    @MainActor
+    func expectTip(_ app: XCUIApplication, _ id: String, title: String) {
+        let tip = bubble(app, id)
+        XCTAssertTrue(tip.waitUntilExists(timeout: 30), "The tip \(id) does not show")
+        XCTAssertTrue(tip.label.contains(title), "The tip \(id) reads \"\(tip.label)\"")
+        XCTAssertTrue(waitUntilStill(tip), "The tip \(id) kept moving")
+        XCTAssertTrue(app.frame.insetBy(dx: -1, dy: -1).contains(tip.frame), "The tip \(id) leaves the screen")
+        for other in Self.tips where other != id {
+            XCTAssertFalse(bubble(app, other).exists, "The tips \(id) and \(other) show together")
+        }
+        XCTAssertFalse(app.staticTexts["Hold Back to Go Further"].exists, "The back button tip shows beside \(id)")
+    }
+
+    @MainActor
+    func closeTip(_ app: XCUIApplication, _ id: String) {
+        app.buttons["tip-close"].tap()
+        XCTAssertTrue(bubble(app, id).waitUntilGone(timeout: 10), "The tip \(id) did not close")
+    }
+
     /// Launches the app and goes through Onboarding with the fixture login and the default filter.
     @MainActor
     func launchAndConnect(
@@ -5951,7 +5984,7 @@ class ScreensTestCase: XCTestCase {
         revealStep(connect, in: app)
         if snapConnect { snap(app, "01-connect") }
         signIn(app)
-        app.buttons["filter-continue"].tap()
+        skipFirstComposer(app)
         let composers = app.buttons["library-composers"]
         // At the largest text size the Daily pick above the Composers row can fill the screen.
         let rows = app.descendants(matching: .any)
@@ -5964,6 +5997,18 @@ class ScreensTestCase: XCTestCase {
             XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 30))
         }
         return app
+    }
+
+    /// Continue on the Classical Filter page, then Go to Library on the step after it.
+    @MainActor
+    func skipFirstComposer(_ app: XCUIApplication) {
+        app.buttons["filter-continue"].tap()
+        let library = app.buttons["first-composer-library"]
+        revealStep(library, in: app)
+        reveal(library, in: app).tap()
+        // The step shows a Composers row too, so only the tab bar tells that the Library is open.
+        XCTAssertTrue(
+            app.tabBars["tab-row"].waitUntilExists(timeout: 30), "No Library. On screen: \(visibleTexts(app))")
     }
 
     /// Waits for the button of an Onboarding step and brings it on the screen.
@@ -7238,11 +7283,12 @@ extension XCUIElement {
     }
 }
 
-/// The way from the first launch to the Library.
+/// The way from the first launch to the first composer page.
 final class OnboardingScreens: ScreensTestCase {
-    /// Welcome, Connect with a refused login, then the Classical Filter with Continue off and on, then the Library.
+    /// Welcome, Connect with a refused login, then the Classical Filter with Continue off and on, then the first
+    /// composer, whose page has the Library behind it.
     @MainActor
-    func testFirstLaunchLeadsToTheLibrary() throws {
+    func testFirstLaunchLeadsToTheFirstComposer() throws {
         let app = try launchFresh()
         let welcome = app.buttons["welcome-connect"]
         XCTAssertTrue(welcome.waitUntilExists(timeout: 10), "A fresh install does not open Welcome")
@@ -7312,23 +7358,63 @@ final class OnboardingScreens: ScreensTestCase {
         reveal(contains, in: app).tap()
         for _ in 0..<6 where !proceed.isHittable { app.swipeDown() }
         XCTAssertTrue(eventually(timeout: 10) { proceed.isEnabled }, "Continue stays off with an album")
-        let closeTip = app.buttons["tip-close"]
-        XCTAssertFalse(closeTip.exists, "A tip shows before Continue")
+        let closeButton = app.buttons["tip-close"]
+        XCTAssertFalse(closeButton.exists, "A tip shows before Continue")
         proceed.tap()
-        XCTAssertTrue(app.buttons["library-composers"].waitUntilExists(timeout: 30), "Continue opens no Library")
-        XCTAssertTrue(closeTip.waitUntilExists(timeout: 30), "The Library shows no tip after Continue")
-        XCTAssertTrue(waitUntilStill(closeTip), "The tip kept moving")
-        closeTip.tap()
-        XCTAssertTrue(closeTip.waitUntilGone(timeout: 10), "The tip did not close")
-        XCTAssertTrue(app.tabBars["tab-row"].exists)
-        snap(app, "00f-library-after-continue")
+
+        // The first composer. Its pictures arrive while the page shows, and nothing moves.
+        let skip = app.buttons["first-composer-library"]
+        XCTAssertTrue(skip.waitUntilExists(timeout: 30), "Continue opens no first composer")
+        XCTAssertTrue(waitUntilStill(skip))
+        XCTAssertFalse(app.tabBars["tab-row"].exists, "Onboarding shows the tab bar")
+        XCTAssertEqual(app.staticTexts["page-heading"].label, "Start with a Composer")
+        let cards = app.buttons.matching(identifier: "library-card")
+        let mendelssohn = cards.matching(NSPredicate(format: "label CONTAINS %@", "Felix Mendelssohn")).firstMatch
+        XCTAssertTrue(mendelssohn.exists, "The row lacks a composer. On screen: \(visibleTexts(app))")
+        // Chopin has the most works of the fixture library. Mendelssohn is the first composer with one work.
+        XCTAssertTrue(cards.firstMatch.label.contains("Chopin"), "First is \(cards.firstMatch.label)")
+        let card = cards.firstMatch.frame
+        let button = skip.frame
+        // The tips wait for the end of Onboarding, longer than a page rests before its tip opens.
+        XCTAssertFalse(closeButton.waitUntilExists(timeout: 3), "A tip shows on the first composer step")
+        snap(app, "00p-first-composer")
+
+        // Back keeps the filter, and a listener who quits comes back to this step.
+        back(app)
+        XCTAssertTrue(waitUntilStill(proceed), "Back does not open the Classical Filter")
+        for _ in 0..<6 where !proceed.isHittable { app.swipeDown() }
+        XCTAssertTrue(eventually(timeout: 10) { proceed.isEnabled }, "Back lost the filter")
+        proceed.tap()
+        XCTAssertTrue(skip.waitUntilExists(timeout: 30), "Continue opens no first composer again")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(skip.waitUntilExists(timeout: 30), "A restart does not return to the first composer")
+        XCTAssertTrue(mendelssohn.waitUntilExists(timeout: 30), "No row after a restart")
+        XCTAssertTrue(waitUntilStill(skip))
+        XCTAssertEqual(cards.firstMatch.frame, card, "The row moved")
+        XCTAssertEqual(skip.frame, button, "The button moved")
+
+        mendelssohn.tap()
+        // The page waits behind an open tip, so the tip goes first.
+        expectTip(app, "favourite", title: "A Fermata for Your Favourites")
+        closeTip(app, "favourite")
+        XCTAssertTrue(
+            app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 30), "The face opens no composer page")
+        XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(tab(app, "Library").isSelected)
+        snap(app, "00q-first-composer-page")
+        back(app)
+        expectTip(app, "rows", title: "Make the Library Your Own")
+        closeTip(app, "rows")
+        XCTAssertTrue(app.buttons["library-settings"].waitUntilExists(timeout: 10), "Back does not open the Library")
+        snap(app, "00f-library-after-onboarding")
 
         app.terminate()
         app.launch()
         XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 30), "Onboarding shows again")
     }
 
-    /// The three steps in the walk language.
+    /// The steps in the walk language.
     @MainActor
     func testOnboardingInTheAppLanguage() throws {
         let walk = try XCTUnwrap(LanguageScreens.walk, "No catalog to read the walk language from")
@@ -7346,6 +7432,12 @@ final class OnboardingScreens: ScreensTestCase {
         signIn(app)
         XCTAssertEqual(app.buttons["filter-continue"].label, walk.text("Continue"))
         snap(app, "00i-filter-language")
+        app.buttons["filter-continue"].tap()
+        let library = app.buttons["first-composer-library"]
+        revealStep(library, in: app)
+        XCTAssertTrue(waitUntilStill(library))
+        XCTAssertEqual(library.label, walk.text("Or go to Library"))
+        snap(app, "00r-first-composer-language")
     }
 
     /// At the largest text size each step stays readable, and a scroll reaches its button.
@@ -7367,6 +7459,15 @@ final class OnboardingScreens: ScreensTestCase {
         snap(app, "00n-filter-ax5")
         reveal(app.buttons["filter-continue"], in: app)
         snap(app, "00o-filter-button-ax5")
+        app.buttons["filter-continue"].tap()
+        XCTAssertTrue(
+            app.staticTexts["Start with a Composer"].firstMatch.waitUntilExists(timeout: 30),
+            "Continue opens no first composer")
+        snap(app, "00s-first-composer-ax5")
+        let library = reveal(app.buttons["first-composer-library"], in: app)
+        snap(app, "00t-first-composer-button-ax5")
+        library.tap()
+        XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 30), "Go to Library opens no Library")
     }
 
     /// Sign In with the login that the app holds already opens the Classical Filter page.

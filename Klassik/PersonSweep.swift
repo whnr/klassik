@@ -78,11 +78,13 @@ final class PersonSweep {
 
     // MARK: Plan
 
-    /// The persons of the library, composers first, in library order. The lookup reads the name only, so the
+    /// The persons of the library, composers first, in library order. The composers of the first row of Onboarding
+    /// come before all others, so that the row gets its pictures first. The lookup reads the name only, so the
     /// pass needs nothing from the MusicBrainz pass and runs beside it.
     static func people(of index: WorkIndex) -> [Person] {
-        let composers = index.composers.filter { $0.name != Song.unknownComposer }.map { Person.composer($0.name) }
-        return composers + index.performers.map { Person.performer($0.name) }
+        let first = LibraryPage.firstComposers(in: index).map(\.name)
+        let others = index.composers.map(\.name).filter { $0 != Song.unknownComposer && !first.contains($0) }
+        return (first + others).map { Person.composer($0) } + index.performers.map { Person.performer($0.name) }
     }
 
     /// The days after which the person is due again.

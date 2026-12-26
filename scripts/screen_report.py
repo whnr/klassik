@@ -139,7 +139,6 @@ SHARDS = {
     },
     "browse-pages": {
         "places": {
-            "testComposerGridAtAccessibilitySizes",
             "testEveryRowTitleOpensItsPageAndBackKeepsTheRow",
             "testLibraryEditReachesTheLastRow",
             "testLibraryStripsAtAccessibilitySizes",

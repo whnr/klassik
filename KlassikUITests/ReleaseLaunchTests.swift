@@ -23,8 +23,8 @@ final class ReleaseLaunchTests: XCTestCase {
             "KLASSIK_PASSWORD": env["KLASSIK_PASSWORD"] ?? "",
         ]
         app.launch()
-        // Welcome, Connect and the Classical Filter lead to the places.
-        for step in ["welcome-connect", "connect", "filter-continue"] {
+        // Welcome, Connect, the Classical Filter and the first composer lead to the places.
+        for step in ["welcome-connect", "connect", "filter-continue", "first-composer-library"] {
             let button = app.buttons[step]
             XCTAssertTrue(button.waitForExistence(timeout: 60), "No \(step) button")
             button.tap()

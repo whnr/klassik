@@ -300,6 +300,7 @@ final class Library {
     func clear() {
         enqueueCache(nil)
         songs = []
+        starredSongs = []
         classical = []
         syncedAt = nil
         checkedAt = nil

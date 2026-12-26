@@ -967,6 +967,20 @@ const K = (() => {
     easing: motionToken(`transition-${type}-easing`),
   });
 
+  // How quickly the spring closes a gap, per second.
+  const pace = () => (2 * Math.PI * 1000) / parseFloat(motionToken("duration-spring"));
+  /** The spring from one number to another, from a speed per second: the place and the speed after some ms. */
+  function spring(from, to, speed = 0) {
+    const w = pace();
+    const gap = from - to;
+    // A higher speed towards the rest point would carry the view past it. The baseline has no overshoot.
+    const push = Math.sign(gap) * Math.max(Math.sign(gap) * speed, -w * Math.abs(gap)) + w * gap;
+    return {
+      at: (ms) => to + (gap + (push * ms) / 1000) * Math.exp((-w * ms) / 1000),
+      speedAt: (ms) => (push - w * (gap + (push * ms) / 1000)) * Math.exp((-w * ms) / 1000),
+    };
+  }
+
   // The distance in points of a view below its place, also while it moves.
   const below = (node) => new DOMMatrix(getComputedStyle(node).transform).f;
   function put(node, y) {
@@ -985,12 +999,9 @@ const K = (() => {
       run.onfinish = done;
     };
     if (reducesMotion()) return animate(motion("rise"));
-    const pace = (2 * Math.PI * 1000) / parseFloat(motionToken("duration-spring"));
-    // A higher speed towards the rest point would carry the view past it. The baseline has no overshoot.
-    const start = Math.sign(gap) * Math.max(Math.sign(gap) * speed, -pace * Math.abs(gap));
-    const left = (t) => (gap + (start + pace * gap) * t) * Math.exp(-pace * t);
+    const { at } = spring(from, to, speed);
     const way = [];
-    for (let t = 0; !t || Math.abs(left(t)) > 0.5; t += 1 / 60) way.push(1 - left(t) / gap);
+    for (let t = 0; !t || Math.abs(at(t) - to) > 0.5; t += 1000 / 60) way.push((from - at(t)) / gap);
     animate({ duration: (way.length * 1000) / 60, easing: `linear(${way.map((p) => p.toFixed(4)).join(", ")}, 1)` });
   }
   /** Slides a full-screen view up from the bottom edge. Reduce Motion fades it in at its place. */
@@ -1085,7 +1096,7 @@ const K = (() => {
     }
     const from = scroll.scrollTop;
     const { duration } = motion("glide");
-    const pace = (2 * Math.PI) / parseFloat(motionToken("duration-spring"));
+    const { at } = spring(from, top);
     const stopper = new AbortController();
     for (const type of ["pointerdown", "wheel"])
       scroll.addEventListener(type, () => stopper.abort(), { passive: true, signal: stopper.signal });
@@ -1094,7 +1105,7 @@ const K = (() => {
       if (stopper.signal.aborted) return;
       start ??= now;
       const t = now - start;
-      scroll.scrollTop = t < duration ? top + (from - top) * (1 + pace * t) * Math.exp(-pace * t) : top;
+      scroll.scrollTop = t < duration ? at(t) : top;
       if (t < duration) requestAnimationFrame(step);
       else stopper.abort();
     };
@@ -1355,6 +1366,7 @@ const K = (() => {
         onclick: (event) => {
           event.preventDefault();
           const leavingPlayer = chrome.overlay?.isOpen();
+          if (tab === id && !leavingPlayer && chrome.tabAgain) return chrome.tabAgain();
           const go = () => {
             if (leavingPlayer && tab === id) return;
             const current = new URL(location.href);
@@ -1402,6 +1414,8 @@ const K = (() => {
     player = false,
     actions = [],
     tabs = true,
+    // What a tap on the tab of this page does. Without it, the tap loads the root page of the tab.
+    tabAgain = null,
     grouped = false,
   }) {
     // Settings and its pages keep inset grouped lists; content pages use plain lists.
@@ -1451,6 +1465,7 @@ const K = (() => {
     chrome.player = player;
     chrome.app = app;
     chrome.title = title;
+    chrome.tabAgain = tabAgain;
     if (embedded) {
       // The tab under the overlay draws the timeline, the tab bar and the pill; the page keeps clear of them.
       chrome.player = true;
@@ -1982,6 +1997,8 @@ const K = (() => {
 
   return {
     motion,
+    reducesMotion,
+    spring,
     rise,
     sink,
     pullDown,

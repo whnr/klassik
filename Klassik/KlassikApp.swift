@@ -92,8 +92,8 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if model.credentials == nil {
-                ConnectView()
+            if let step = model.onboarding {
+                OnboardingView(step: step, login: model.credentials)
             } else {
                 PlacesView()
                     .task { await model.start() }

@@ -48,7 +48,14 @@ decisions:
 settings:
   accentFamily: Green
   classicalFilter:
-    rules: []
+    conditions:
+    - anyOf:
+      - kind: genreContains
+        name: Classical
+      - kind: genre
+        name: Opera
+    - anyOf:
+      - kind: hasWork
   player:
     scrobbles: false
     tintStrength: 2

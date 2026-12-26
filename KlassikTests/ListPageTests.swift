@@ -476,7 +476,7 @@ struct ListPageTests {
         #expect(page.sentence == "2\u{00A0}Performers; sorted by name")
     }
 
-    /// Four classical albums and one pop album that the standard classical rules keep out. Symphonies was added last and
+    /// Four classical albums and one pop album that the classical filter keeps out. Symphonies was added last and
     /// has no year; Ballades has no added date; only the Cello Suites were heard.
     private var albumIndex: WorkIndex {
         func track(
@@ -507,7 +507,7 @@ struct ListPageTests {
                 "Pop Hits", composer: "Pop Writer", lead: "Pop Band", year: 2020, added: "2026-09-09T10:00:00Z",
                 genre: "Pop"),
         ]
-        return WorkIndex(songs: ClassicalFilter().classical(songs))
+        return WorkIndex(songs: ClassicalFilter([[.genreContains("Classical")]]).classical(songs))
     }
 
     private func albums(_ visit: ListPageVisit, listener: ListPage.Listener = .init()) -> [String] {

@@ -1,0 +1,17 @@
+{
+  "tiplook": {
+    "label": "Look of the tips",
+    "options": { "bubble": "A: glass bubble with an arrow", "card": "B: floating glass card" },
+    "pages": ["library", "chronology", "search", "person", "work", "player"]
+  },
+  "lineground": {
+    "label": "Quiet background of the sync and lookup line",
+    "css": "line-ground.css",
+    "pages": ["library", "chronology"]
+  },
+  "forwardswipe": {
+    "label": "Forward swipe from the right edge",
+    "css": "forward-swipe.css",
+    "js": "forward-swipe.js"
+  }
+}

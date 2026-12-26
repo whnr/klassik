@@ -1,7 +1,7 @@
 {
-  "sha": "ccbb0468017a8674cfa6713ab62a39e03265ae76",
+  "sha": "abb8625f0373e19d8c901fadb975515af83568aa",
   "branch": "main",
   "path": "main",
-  "subject": "Share the area checks over the design shards (#569)",
-  "ts": 1798276396
+  "subject": "Match dark sheet dimming and selection to iOS (#563)",
+  "ts": 1798276554
 }

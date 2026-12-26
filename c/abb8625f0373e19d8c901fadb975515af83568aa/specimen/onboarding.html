@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Onboarding</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../tokens.css?v=abb8625f0373e19d8c901fadb975515af83568aa" />
+    <link rel="stylesheet" href="specimen.css?v=abb8625f0373e19d8c901fadb975515af83568aa" />
+    <link rel="stylesheet" href="filters.css?v=abb8625f0373e19d8c901fadb975515af83568aa" />
+    <link rel="stylesheet" href="classical-filter.css?v=abb8625f0373e19d8c901fadb975515af83568aa" />
+    <link rel="stylesheet" href="library.css?v=abb8625f0373e19d8c901fadb975515af83568aa" />
+    <script src="specimen.js?v=abb8625f0373e19d8c901fadb975515af83568aa"></script>
+    <script src="filters.js?v=abb8625f0373e19d8c901fadb975515af83568aa"></script>
+    <script src="classical-filter.js?v=abb8625f0373e19d8c901fadb975515af83568aa"></script>
+    <script src="library.js?v=abb8625f0373e19d8c901fadb975515af83568aa"></script>
+  </head>
+  <body>
+    <!--
+  Onboarding: the way from the first launch to the first composer page. Welcome, Connect, Classical Filter, first
+  composer. Then the listener is in the app: the composer page, a work, a recording and the player are the pages of
+  the app. Nothing blocks and nothing forces a path.
+  - ?step=welcome, connect, filter or composer opens a step. A tap on the main button of a step opens the next one.
+  - Every step has one style for the way forward, the big accent button, and one for the other choice, the same button
+    on the quiet fill. On First composer the way forward is a face, so the step has only the other choice.
+  - Each step after Welcome has the system back button. It opens the step before it and keeps the entries and the
+    filter. Before the first composer of the sample server stands Welcome.
+  - The app picks the step: no credentials give Welcome; credentials without a set filter give the Classical Filter;
+    then the first composer. A listener who quits in the middle comes back to the step where they stopped.
+  - Onboarding shows no tab bar and no mini player. Nothing plays yet.
+  Welcome:
+  - One sentence on Klassik, the three tags that the files need (Composer, Work, Genre) with How to Tag, the link to
+    the tagging guide, then Connect to Your Server and Try the Sample Server.
+  - Try the Sample Server shows only when the build holds the login of the sample server. It skips the Classical
+    Filter, because all music of the sample server is classical, and opens the first composer.
+  Connect:
+  - The fields of the Server Connection page: Server Address, Username, Password. Sign In reads the library: one
+    footnote line counts the tracks read, as the sync line of the Library does. Then the Classical Filter opens.
+  - A failed sign-in keeps every entry and shows the reason under the fields, in the system's words. ?state=failed.
+  - The web cannot show password autofill: iOS offers the saved login of the server above the keyboard, and the
+    fields fill at once. The specimen shows the fields filled, as autofill leaves them.
+  - The web cannot show the local network prompt: a server address on the local network makes iOS ask for local
+    network access at the first sign-in. Klassik asks nothing before it. A refusal is a failed sign-in with its reason.
+  - The web cannot show the moving keyboard: the keyboard covers the lower half, and the form scrolls so the field
+    with focus and Sign In stay above it. Return moves to the next field; on Password it signs in.
+  Classical Filter:
+  - The page of Settings, with Continue under the chips and above the picker. Continue is off at zero albums, and one
+    line under it says why: remove a condition, or add one when none is left (?state=zero and empty). Continue sets the filter
+    for this server and user. Covers and the lookups start only then. ?state= opens the review states of that page.
+  First composer:
+  - The ten composers with the most works in the library, as a Composers row of the Library. One sentence says that
+    the composer continues the tour of the app. The other choice is Or go to Library.
+  - A tap on a face opens the composer page on the Library stack: Back shows the Library, and the app goes on from
+    there. The specimen opens the composer page with Back labelled Library.
+  VoiceOver: each step title is the first element. The buttons name their action. The track count during sign-in and
+  the totals of the filter are read as they change.
+-->
+    <style>
+      .ob-intro {
+        padding: var(--space-s) var(--pad-right) 0 var(--pad-left);
+      }
+      /* At large text sizes the entry moves under its label. */
+      .ob-row {
+        flex-wrap: wrap;
+      }
+      .ob-row .main {
+        flex: 0 1 auto;
+      }
+      .ob-field {
+        flex: 1 1 min(100%, 8em);
+        min-width: 0;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        text-align: right;
+        font-size: max(16px, var(--type-body-size));
+      }
+      .ob-field::placeholder {
+        color: var(--color-text-tertiary);
+      }
+      .ob-first {
+        margin-top: var(--space-xl);
+      }
+    </style>
+    <script>
+      // Nothing plays during onboarding, and links into the app carry that on.
+      K.params.set("playing", "none");
+      K.store("play", null);
+      // The first lookups run when the listener reaches the Library.
+      K.params.set("progress", "composers");
+      K.start(async () => {
+        const { el, href, form, stepActions } = K;
+        const step = ["connect", "filter", "composer"].includes(K.params.get("step"))
+          ? K.params.get("step")
+          : "welcome";
+        const sample = K.params.get("server") === "sample";
+        const to = (next, extra = {}) => href("onboarding.html", { step: next, ...extra });
+        const back = (label, before) => ({ label, href: to(before), fixed: true });
+        const go = (next, extra) => {
+          location.href = to(next, extra);
+        };
+
+        // A state belongs to one step, so a new step starts without it.
+        K.states([
+          {
+            label: "Step",
+            param: "step",
+            options: { "": "Welcome", connect: "Connect", filter: "Classical Filter", composer: "First composer" },
+            also: () => ({ state: null, server: null }),
+          },
+        ]);
+
+        // The pages after the first composer show their tips, as a new listener meets them. Welcome starts afresh.
+        if (step === "welcome") K.newTips();
+        else K.params.set("tips", "on");
+
+        if (step === "welcome") {
+          const { scroll } = K.page({ title: "Welcome", tabs: false, grouped: true });
+          const guide = el(
+            "a",
+            {
+              class: "link",
+              href: href("guide.html", { step: "welcome" }),
+            },
+            "How to Tag",
+          );
+          scroll.append(
+            el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Klassik")),
+            el(
+              "p",
+              { class: "ob-intro t-body" },
+              "Klassik plays the classical music on your own server, by composer and by work.",
+            ),
+            form.group(
+              "Your files need three tags",
+              [
+                form.value("Composer", "Ludwig van Beethoven"),
+                form.value("Work", "Symphony No. 5"),
+                form.value("Genre", "Classical"),
+              ],
+              el("span", {}, "Klassik finds works through these tags. ", guide),
+            ),
+            stepActions({
+              main: { label: "Connect to Your Server", onclick: () => go("connect") },
+              other: { label: "Try the Sample Server", onclick: () => go("composer", { server: "sample" }) },
+              foot: "The sample server holds free recordings. Your queue, favourites and plays stay on this iPhone.",
+            }).box,
+          );
+        }
+
+        if (step === "connect") {
+          const { scroll } = K.page({
+            title: "Connect",
+            tabs: false,
+            grouped: true,
+            back: back("Welcome", "welcome"),
+          });
+          const failed = K.params.get("state") === "failed";
+          const field = (label, attrs) =>
+            el(
+              "label",
+              { class: "row ob-row" },
+              el("span", { class: "main" }, label),
+              el("input", {
+                class: "ob-field",
+                autocapitalize: "off",
+                autocorrect: "off",
+                spellcheck: "false",
+                ...attrs,
+              }),
+            );
+          const status = el("span", { "aria-live": "polite" });
+          // The server tells no total, so the count only counts up, as on the sync line of the Library.
+          const TOTAL = 25135;
+          const read = () => {
+            signIn.main.disabled = true;
+            status.className = "";
+            let tracks = 0;
+            const tick = () => {
+              tracks = Math.min(TOTAL, tracks + 500);
+              status.textContent = `Syncing… ${tracks.toLocaleString("en")} tracks`;
+              if (tracks < TOTAL) setTimeout(tick, 30);
+              else go("filter");
+            };
+            status.textContent = "Signing in…";
+            setTimeout(tick, 400);
+          };
+          const signIn = stepActions({ main: { label: "Sign In", onclick: read }, foot: status });
+          if (failed) {
+            status.className = "destructive";
+            status.textContent = "Sign-in failed: the server refused the username or password.";
+          }
+          scroll.append(
+            el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Connect to Your Server")),
+            form.group(
+              "Account",
+              [
+                field("Server Address", {
+                  type: "url",
+                  inputmode: "url",
+                  placeholder: "music.example.org",
+                  value: "music.example.org",
+                }),
+                field("Username", { type: "text", autocomplete: "username", placeholder: "Required", value: "flo" }),
+                field("Password", {
+                  type: "password",
+                  autocomplete: "current-password",
+                  placeholder: "Required",
+                  value: failed ? "wrong-password" : "password",
+                }),
+              ],
+              "Enter the address of your OpenSubsonic server and your account.",
+            ),
+            signIn.box,
+          );
+          K.states([{ label: "Sign-in fails", param: "state", on: "failed" }]);
+        }
+
+        if (step === "filter") {
+          const { scroll } = K.page({
+            title: "Classical Filter",
+            tabs: false,
+            grouped: true,
+            back: back("Connect to Your Server", "connect"),
+          });
+          ClassicalFilter.mount(scroll, { onboarding: true, onContinue: () => go("composer") });
+        }
+
+        if (step === "composer") {
+          K.states([{ label: "Sample server", param: "server", on: "sample" }]);
+          await Library.load();
+          const { scroll } = K.page({
+            title: "First Composer",
+            tabs: false,
+            grouped: true,
+            back: sample ? back("Welcome", "welcome") : back("Classical Filter", "filter"),
+          });
+          scroll.append(
+            el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Start with a Composer")),
+            el(
+              "p",
+              { class: "ob-intro t-body" },
+              "Select a composer to continue learning about the app. " +
+                `These have the most works ${sample ? "on the sample server" : "in your library"}.`,
+            ),
+            el("div", { class: "lib-row ob-first" }, Library.firstComposers()),
+            stepActions({
+              other: {
+                label: "Or go to Library",
+                onclick: () => {
+                  location.href = href("library.html", { tab: "library" });
+                },
+              },
+            }).box,
+          );
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1925,6 +1925,16 @@ final class BrowseScreens: ScreensTestCase {
         let done = app.buttons["edit-done"]
         XCTAssertTrue(waitUntilStill(done, timeout: 10), "The edit sheet does not show")
         snap(app, "02u-library-edit-list-dark")
+        let composers = app.buttons.matching(identifier: "edit-line")
+            .matching(NSPredicate(format: "label CONTAINS %@", "Composers")).firstMatch
+        XCTAssertTrue(composers.waitUntilExists(timeout: 5))
+        composers.tap()
+        let back = app.buttons["edit-back"]
+        XCTAssertTrue(back.waitUntilExists(timeout: 5))
+        back.tap()
+        XCTAssertTrue(composers.waitUntilExists(timeout: 5))
+        XCTAssertTrue(composers.isSelected)
+        snap(app, "02u-library-edit-selected-dark")
         app.buttons["edit-add"].tap()
         XCTAssertTrue(app.buttons["edit-back"].waitUntilExists(timeout: 5), "Add row does not open")
         snap(app, "02u-library-edit-add-dark")

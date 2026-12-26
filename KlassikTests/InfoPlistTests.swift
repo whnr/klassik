@@ -18,6 +18,14 @@ struct InfoPlistTests {
         #expect((info["UIBackgroundModes"] as? [String])?.contains("audio") == true)
     }
 
+    /// Each key reads its build setting. A build without the setting holds an empty text, not the name of the setting.
+    @Test func holdsTheLoginOfTheSampleServerOrNothing() {
+        for key in [SampleServer.addressKey, SampleServer.usernameKey, SampleServer.passwordKey] {
+            let value = info[key] as? String
+            #expect(value?.contains("$") == false, "\(key)")
+        }
+    }
+
     @Test func versionIsSemantic() {
         let version = info["CFBundleShortVersionString"] as? String ?? ""
         #expect(version.wholeMatch(of: /\d+\.\d+\.\d+/) != nil)

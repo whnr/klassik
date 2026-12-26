@@ -119,7 +119,8 @@ struct ImageStoreTests {
         let blue = try png(.blue)
         let server = PictureServer((red, 200))
         let fetch: MusicBrainz.Fetch = { await server.fetch($0) }
-        #expect(await PortraitLoader.keep(first, replacing: nil, screen: screen, store: store, fetch: fetch))
+        #expect(
+            await PortraitLoader.keep(first, replacing: nil, screen: screen, store: store, fetch: fetch) == .kept)
         #expect(await store.data(for: first.url.absoluteString) == red)
         #expect(PortraitLoader.ready(first, store: store) != nil)
         #expect(server.requests.allSatisfy { $0.allowsConstrainedNetworkAccess })
@@ -129,22 +130,33 @@ struct ImageStoreTests {
         let shown = try #require(await PortraitLoader.load(first, screen: screen, fetch: read, store: store))
 
         let other = PersonPortrait(url: URL(string: "https://upload.wikimedia.org/c.png")!)
-        #expect(await PortraitLoader.keep(other, replacing: nil, screen: screen, store: store, fetch: fetch))
+        #expect(
+            await PortraitLoader.keep(other, replacing: nil, screen: screen, store: store, fetch: fetch) == .kept)
         #expect(PersonHero.PortraitTask(portrait: first, screen: screen, store: store) == identity)
 
         server.answer = (blue, 200)
-        #expect(await PortraitLoader.keep(first, replacing: first, screen: screen, store: store, fetch: fetch))
+        #expect(
+            await PortraitLoader.keep(first, replacing: first, screen: screen, store: store, fetch: fetch) == .kept)
         #expect(await store.data(for: first.url.absoluteString) == blue)
         let replacement = PersonHero.PortraitTask(portrait: first, screen: screen, store: store)
         #expect(identity != replacement)
         let refreshed = try #require(await PortraitLoader.load(first, screen: screen, fetch: read, store: store))
         #expect(shown.image.pngData() != refreshed.image.pngData())
         server.answer = (Data(), 500)
-        #expect(!(await PortraitLoader.keep(first, replacing: first, screen: screen, store: store, fetch: fetch)))
+        #expect(
+            await PortraitLoader.keep(first, replacing: first, screen: screen, store: store, fetch: fetch) == .failed)
+        // The source says for sure that it has no such picture, or gives a file that is none.
+        for answer in [(Data(), 404), (Data("no picture".utf8), 200)] {
+            server.answer = answer
+            #expect(
+                await PortraitLoader.keep(first, replacing: first, screen: screen, store: store, fetch: fetch)
+                    == .missing)
+        }
         #expect(await store.data(for: first.url.absoluteString) == blue)
 
         server.answer = (red, 200)
-        #expect(await PortraitLoader.keep(second, replacing: first, screen: screen, store: store, fetch: fetch))
+        #expect(
+            await PortraitLoader.keep(second, replacing: first, screen: screen, store: store, fetch: fetch) == .kept)
         #expect(!store.contains(first.url.absoluteString))
         #expect(PortraitLoader.ready(first, store: store) == nil)
         #expect(store.contains(second.url.absoluteString))
@@ -163,7 +175,7 @@ struct ImageStoreTests {
         let server = PictureServer((try png(.red), 200))
         #expect(
             await PortraitLoader.keep(
-                portrait, replacing: nil, screen: device, store: store, fetch: { await server.fetch($0) }))
+                portrait, replacing: nil, screen: device, store: store, fetch: { await server.fetch($0) }) == .kept)
         let offline = PortraitLoader.stored({ _ in throw URLError(.notConnectedToInternet) }, in: { store })
         #expect(await PortraitLoader.load(portrait, screen: page, fetch: offline, store: store, kept: device) != nil)
         store.clear()
@@ -210,18 +222,21 @@ struct ImageStoreTests {
         let second = PersonPortrait(url: URL(string: "https://upload.wikimedia.org/b.png")!)
         let server = PictureServer((try png(.red), 200))
         let fetch: MusicBrainz.Fetch = { await server.fetch($0) }
-        #expect(await PortraitLoader.keep(first, replacing: nil, screen: screen, store: store, fetch: fetch))
+        #expect(
+            await PortraitLoader.keep(first, replacing: nil, screen: screen, store: store, fetch: fetch) == .kept)
         let red = try #require(PortraitLoader.readySmall(first, store: store))
         let revision = PortraitLoader.smallRevision(first, store: store)
 
         server.answer = (try png(.blue), 200)
-        #expect(await PortraitLoader.keep(first, replacing: first, screen: screen, store: store, fetch: fetch))
+        #expect(
+            await PortraitLoader.keep(first, replacing: first, screen: screen, store: store, fetch: fetch) == .kept)
         let blue = try #require(PortraitLoader.readySmall(first, store: store))
         #expect(red.pngData() != blue.pngData())
         #expect(PortraitLoader.smallRevision(first, store: store) != revision)
 
         let files = store.bytes
-        #expect(await PortraitLoader.keep(second, replacing: first, screen: screen, store: store, fetch: fetch))
+        #expect(
+            await PortraitLoader.keep(second, replacing: first, screen: screen, store: store, fetch: fetch) == .kept)
         #expect(PortraitLoader.readySmall(first, store: store) == nil)
         #expect(await PortraitLoader.small(first, store: store) == nil)
         #expect(store.bytes == files)

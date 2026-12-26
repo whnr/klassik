@@ -62,10 +62,6 @@ private final class CheckServerProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
-#if !canImport(FoundationNetworking)
-    extension CheckServerProtocol: @unchecked Sendable {}
-#endif
-
 @MainActor
 struct LibraryCheckTests {
     private func client(_ host: String) -> SubsonicClient {
@@ -320,10 +316,6 @@ private final class StallOnceProtocol: URLProtocol {
     }
     override func stopLoading() {}
 }
-
-#if !canImport(FoundationNetworking)
-    extension StallOnceProtocol: @unchecked Sendable {}
-#endif
 
 struct StalledReadTests {
     private func client(_ host: String) -> SubsonicClient {

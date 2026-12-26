@@ -66,6 +66,43 @@ struct LibraryPageTests {
         #expect(!LibraryRowSetup(kind: .albums).choices(for: .sort).contains { $0.id == "best" })
     }
 
+    /// Onboarding offers the ten composers with the most works. Names decide a tie, and Unknown Composer never shows.
+    @Test func theFirstComposersAreTheTenWithTheMostWorks() throws {
+        var songs = (1...11).map { Self.song("a\($0)", composer: Self.composerName($0), work: "First") }
+        songs += [11, 5].map { Self.song("b\($0)", composer: Self.composerName($0), work: "Second") }
+        songs.append(Self.song("c5", composer: Self.composerName(5), work: "Third"))
+        songs += (1...4).map { Self.song("u\($0)", composer: Song.unknownComposer, work: "Work \($0)") }
+        let row = try #require(LibraryPage.firstComposerRow(in: WorkIndex(songs: songs)))
+        let expected = [5, 11, 1, 2, 3, 4, 6, 7, 8, 9].map { Self.composerName($0) }
+        #expect(row.cards.map(\.name) == expected)
+        #expect(row.cards.prefix(3).map(\.fact) == [.works(3), .works(2), .works(1)])
+        #expect(row.cards.first?.page == .composer(Self.composerName(5)))
+        #expect(row.title == L("Composers"))
+        #expect(row.titlePage == .composers())
+        #expect(row.look == .faces)
+    }
+
+    @Test func withoutAComposerThereIsNoFirstRow() {
+        #expect(LibraryPage.firstComposerRow(in: WorkIndex()) == nil)
+        let uncredited = WorkIndex(songs: [Self.song("a", composer: Song.unknownComposer, work: "Work")])
+        #expect(LibraryPage.firstComposerRow(in: uncredited) == nil)
+    }
+
+    /// The people pass takes the first composers first, then the other composers, then the performers.
+    @Test func thePeoplePassStartsWithTheFirstComposers() {
+        var songs = (1...12).map {
+            Self.song("a\($0)", composer: Self.composerName($0), work: "First", conductor: "Conductor")
+        }
+        songs.append(Self.song("b12", composer: Self.composerName(12), work: "Second"))
+        let people = PersonSweep.people(of: WorkIndex(songs: songs))
+        let expected = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map { Self.composerName($0) }
+        #expect(people.filter { $0.kind == .composer }.map(\.tag) == expected)
+        #expect(people.prefix(12).allSatisfy { $0.kind == .composer })
+        #expect(people.last == .performer("Conductor"))
+    }
+
+    private static func composerName(_ number: Int) -> String { "Composer \(String(format: "%02d", number))" }
+
     static func song(
         _ id: String, composer: String = "Frédéric Chopin", work: String? = nil, album: String? = nil,
         conductor: String? = nil, created: String? = nil, track: Int = 1, playCount: Int? = nil,

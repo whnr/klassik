@@ -23,6 +23,8 @@ final class ImageStore {
 
     @ObservationIgnored private var entries: [String: Entry] = [:]
     @ObservationIgnored private var scan: Task<Void, Never>?
+    /// False until the first read of the folder. `contains` knows no older file before it.
+    @ObservationIgnored private(set) var isLoaded = false
     /// Removals run off the main actor, and every later disk access waits for them, so a removal never deletes a
     /// file written after it.
     @ObservationIgnored private var removal: Task<Void, Never>?
@@ -138,6 +140,7 @@ final class ImageStore {
             return found
         }.value
         entries = found
+        isLoaded = true
         total()
     }
 

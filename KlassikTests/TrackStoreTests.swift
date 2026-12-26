@@ -192,7 +192,7 @@ struct TrackStoreTests {
             background: { _, _ in
                 try await Task.sleep(for: .seconds(30))
                 throw CancellationError()
-            }, backgroundProgress: { counts.snapshot($0) })
+            }, backgroundProgress: { id, _ in counts.snapshot(id) })
         defer { store.clearAll() }
         var small = song("a")
         small.size = 100

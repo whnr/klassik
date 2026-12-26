@@ -238,6 +238,7 @@ struct MusicBrainz: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         for attempt in 0..<3 {
             await pacer.wait(extra: Double(attempt) * 2)
+            try Task.checkCancellation()
             let (data, status) = try await fetch(request)
             switch status {
             case 200..<300: return data

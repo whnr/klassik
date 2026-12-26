@@ -21,8 +21,8 @@ private enum BackupFixtures {
     }
 }
 
-/// The Klassik data file: a full backup and the notes of one recording, in one versioned format. The notes file of a
-/// work is in `WorkNotesFileTests`.
+/// The Klassik data file: a full backup and the notes of one recording, in one versioned format. The files
+/// with several recordings are in `BackupImportTests`.
 struct BackupTests {
     private static let workID = "6ad2b2c5-0b0c-4b1b-9f0e-0c5a3d1e2f40"
     private static let firstTrack = "1b2c3d4e-0000-4000-8000-000000000001"
@@ -75,8 +75,7 @@ struct BackupTests {
     }
 
     private func notesFile(_ notes: [ListeningNote] = [Self.horns]) -> Backup {
-        Backup.notes(
-            of: [Self.symphony], notes: [Self.symphony.key: notes], exported: Self.exported, app: "0.30.0")
+        Backup.notes(of: Self.symphony, notes: notes, exported: Self.exported, app: "0.30.0")
     }
 
     /// The values of a YAML file, as JSON objects.

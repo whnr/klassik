@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks the design and the Python and web code: format, lint, palettes, tokens, contrast, ADR links, specimen pages.
-# `--shard K/N` splits the specimen pages between N runs, and only shard 1 runs the other checks.
+# `--shard K/N` splits the specimen check between N runs, and only shard 1 runs the other checks.
 # Needs uv and Node. Once: uv run --with playwright==1.64.1 playwright install chromium
 # `uvx ruff@0.17.3 format`, `npx prettier@3.9.10 --write` and `npx @biomejs/biome@2.6.3 lint --write` fix most findings.
 set -euo pipefail

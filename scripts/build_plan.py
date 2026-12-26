@@ -15,7 +15,7 @@ import sys
 import green_test_gate as gate
 
 # The app targets of project.yml, and the workflow and scripts that the macOS jobs of test.yml run.
-BUILD_PATHS = ("Klassik/", "KlassikTests/", "KlassikUITests/", "KlassikEngine/", "TaskRegistry/")
+BUILD_PATHS = ("Klassik/", "Config/", "KlassikTests/", "KlassikUITests/", "KlassikEngine/", "TaskRegistry/")
 BUILD_FILES = (
     "project.yml",
     ".github/workflows/test.yml",
@@ -28,6 +28,7 @@ BUILD_FILES = (
     "scripts/install-xcodegen.sh",
     "scripts/name_screenshots.py",
     "scripts/release-launch.sh",
+    "scripts/sample_server.py",
     "scripts/screen_report.py",
     "scripts/screens.sh",
     "scripts/simulator.sh",

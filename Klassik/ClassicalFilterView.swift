@@ -4,6 +4,8 @@ import SwiftUI
 /// Every row scrolls with the page, so nothing sticks under the navigation bar.
 struct ClassicalFilterView: View {
     @Environment(AppModel.self) private var model
+    /// Opens the tagging guide on the stack of this page.
+    let openGuide: () -> Void
     /// Onboarding shows the same page with Continue, and without the return to the default filter.
     var onContinue: (() -> Void)?
     /// The condition that the next term joins with "or".
@@ -57,9 +59,10 @@ struct ClassicalFilterView: View {
                                 bottom: Layout.conditionsBottom, trailing: 0))
                     }
                     if let loss = library.filterSteps.loss {
-                        FilterLoss(loss: loss) {
-                            library.filter.conditions.remove(.hasWork, joining: &joining)
-                        }
+                        FilterLoss(
+                            loss: loss, remove: { library.filter.conditions.remove(.hasWork, joining: &joining) },
+                            openGuide: openGuide
+                        )
                         .listRowInsets(
                             EdgeInsets(top: 0, leading: 0, bottom: Layout.classicalFilterLossBottom, trailing: 0))
                     }
@@ -182,34 +185,45 @@ private struct FilterTotals: View {
     }
 }
 
-/// Says why "has a work" leaves few albums, with a way to remove it.
+/// Says why "has a work" leaves few albums, with a way to remove it and a link to the tagging guide.
 private struct FilterLoss: View {
     @Environment(\.colorSchemeContrast) private var contrast
     let loss: ClassicalFilter.Loss
     let remove: () -> Void
+    let openGuide: () -> Void
 
-    private static let removal = URL(string: "klassik://remove-has-a-work")!
+    private enum Target: String {
+        case remove, guide
+    }
 
     var body: some View {
         let albums = WorkIndex.Recording.counted(loss.before, .album)
         let text = L(
             "Has a work keeps \(loss.kept.localized()) of \(albums). Klassik finds works through the WORK tag of your files."
         )
-        Text(
-            AttributedString(text + " ")
-                + LinkStyle(contrast: contrast).link(AttributedString(L("Remove has a work")), to: Self.removal)
-                + AttributedString(".")
-        )
-        .typeStyle(Layout.classicalFilterLoss)
-        .foregroundStyle(Palette.textSecondary)
-        .keepsEveryLine()
-        .environment(
-            \.openURL,
-            OpenURLAction { _ in
-                remove()
-                return .handled
-            }
-        )
-        .accessibilityIdentifier("filter-loss")
+        let removal = L("Remove has a work")
+        let guide = L("How to Tag")
+        let links = [
+            SectionCount(label: removal, key: Target.remove.rawValue),
+            SectionCount(label: guide, key: Target.guide.rawValue),
+        ]
+        let style = LinkStyle(contrast: contrast)
+        let choice = SectionSentence.link(L("\(removal) or read \(guide)."), counts: links, style: style)
+        Text(AttributedString(text + " ") + choice)
+            .typeStyle(Layout.classicalFilterLoss)
+            .foregroundStyle(Palette.textSecondary)
+            .keepsEveryLine()
+            .environment(
+                \.openURL,
+                OpenURLAction { url in
+                    switch SectionSentence.key(of: url).flatMap(Target.init(rawValue:)) {
+                    case .remove: remove()
+                    case .guide: openGuide()
+                    case nil: return .discarded
+                    }
+                    return .handled
+                }
+            )
+            .accessibilityIdentifier("filter-loss")
     }
 }

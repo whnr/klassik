@@ -8,6 +8,8 @@ import UIKit
 @MainActor final class CoverServer {
     var covers: [String: Data] = [:]
     var isDown = false
+    /// The status and the body that a cover ID answers in place of its cover.
+    var faults: [String: (status: Int, body: Data, type: String?)] = [:]
     private(set) var requests: [URLRequest] = []
 
     var ids: [String] { requests.map(Self.id) }
@@ -22,6 +24,12 @@ import UIKit
         if isDown { throw URLError(.notConnectedToInternet) }
         let data = covers[Self.id(request)]
         let url = try #require(request.url)
+        if let fault = faults[Self.id(request)] {
+            let response = HTTPURLResponse(
+                url: url, statusCode: fault.status, httpVersion: nil,
+                headerFields: fault.type.map { ["Content-Type": $0] })
+            return (fault.body, try #require(response))
+        }
         let status = data == nil ? 404 : 200
         let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)
         return (data ?? Data(), try #require(response))

@@ -60,8 +60,8 @@ struct PageMenu: Equatable, Sendable {
     ///   - needsServer: True when the server is out of reach. Missing tracks then wait for the server.
     ///   - onThisIPhone: Every track is complete locally, so Download needs no server.
     ///   - play: Only the long-press menu of a row has it, on top. A page has its own Play button.
-    ///   - notes: Only the page menu of a recording or a work has the notes file, at the bottom. Notes sit on a
-    ///     recording, never on a whole album.
+    ///   - notes: Only the page menu of a recording has the notes file, at the bottom. Notes sit on a recording,
+    ///     never on a whole album or work.
     init(
         kind: Kind, download: Download, needsServer: Bool, onThisIPhone: Bool = false,
         play: Item? = nil, notes: Bool = false
@@ -78,11 +78,10 @@ struct PageMenu: Equatable, Sendable {
             if let play { queue.insert(play, at: 0) }
             sections.append(queue)
         }
-        if kind != .work {
-            sections.append([Self.item(for: download, needsServer: needsServer, onThisIPhone: onThisIPhone)])
-            sections.append([Item(action: .tags, title: L("Tags and Grouping"), systemImage: "tag")])
-        }
-        guard notes, kind == .recording || kind == .work else { return }
+        guard kind != .work else { return }
+        sections.append([Self.item(for: download, needsServer: needsServer, onThisIPhone: onThisIPhone)])
+        sections.append([Item(action: .tags, title: L("Tags and Grouping"), systemImage: "tag")])
+        guard kind == .recording, notes else { return }
         sections.append([
             Item(action: .exportNotes, title: L("Export Notes"), systemImage: "square.and.arrow.up"),
             Item(action: .importNotes, title: L("Import Notes"), systemImage: "square.and.arrow.down"),
@@ -231,7 +230,7 @@ struct PageMenuButton: View {
     /// The player draws the button flat, in the size and tint of the system bar button, because its bar is no
     /// navigation bar. A page bar keeps the system button.
     var flat = false
-    /// The recording page offers the notes file of its recording, the work page that of all its recordings.
+    /// The recording page offers the notes file of its recording.
     var notes = false
 
     @State private var transfer = DataFileTransfer()
@@ -240,7 +239,8 @@ struct PageMenuButton: View {
         Menu {
             PageMenuItems(menu: target.menu(model, notes: notes)) { action in
                 switch action {
-                case .exportNotes: exportNotes()
+                case .exportNotes:
+                    transfer.export(model.notesFile(of: target.item.recording, in: target.item.work))
                 case .importNotes: transfer.isImporting = true
                 default: target.run(action, model: model, navigator: navigator)
                 }
@@ -260,22 +260,8 @@ struct PageMenuButton: View {
         }
         .accessibilityIdentifier("page-menu")
         .dataFileTransfer($transfer, failure: L("Notes Not Imported")) { data in
-            let item = target.item
-            let report =
-                try target.kind == .work
-                ? model.importNotes(data, to: item.work)
-                : model.importNotes(data, to: item.recording, in: item.work)
+            let report = try model.importNotes(data, to: target.item.recording, in: target.item.work)
             return DataFileTransfer.Notice(title: L("Notes Imported"), message: report.lines)
-        }
-    }
-
-    private func exportNotes() {
-        let item = target.item
-        if target.kind == .work {
-            let file = model.notesFile(of: item.work)
-            transfer.export(file, named: file.workFilename)
-        } else {
-            transfer.export(model.notesFile(of: item.recording, in: item.work))
         }
     }
 }

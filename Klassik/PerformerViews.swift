@@ -29,6 +29,7 @@ struct PageTabs<Tab: Hashable>: View {
     var style = PageTabsStyle.page
     var trailing: AnyView? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isInSheet) private var isInSheet
     /// Dynamic Type scales both heights by the factor of the page height.
     @ScaledMetric(relativeTo: .subheadline) private var scaledHeight = Layout.segmentedHeight
     private var scale: CGFloat { scaledHeight / Layout.segmentedHeight }
@@ -65,7 +66,7 @@ struct PageTabs<Tab: Hashable>: View {
                                 .background {
                                     if tab == selection {
                                         RoundedRectangle(cornerRadius: style.corner - Layout.segmentedPadding)
-                                            .fill(Palette.backgroundRow)
+                                            .fill(isInSheet ? Palette.backgroundElevated : Palette.backgroundRow)
                                             .shadow(
                                                 color: .black.opacity(0.12), radius: Layout.segmentedShadow,
                                                 y: Layout.segmentedShadowY)

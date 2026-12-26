@@ -88,6 +88,7 @@ The report adds no walk, build, release, or version rule.
 - Recovery when the `notes` job failed after a good upload: start `testflight.yml` by hand on the release tag or the merge commit of the uploaded build, with input `notes_build` set to that build number. The version check of `scripts/testflight_notes.py` then matches. Only the `notes` job runs; `due`, `upload` and `release` skip.
 - `.github/workflows/testflight-feedback.yml` runs daily at 06:00 UTC and by hand. It checks the API key secrets (`scripts/asc_check.py`), then lists the new TestFlight notes. The repository is public, so its log and artifacts hold no tester data: only submission IDs, counts and device data. The box-side filer fetches note text, screenshots and crash logs by ID from App Store Connect.
 - Repository secrets: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the text of the `.p8` key). Bundle ID: `de.whnr.klassik`.
+- Optional repository secrets: `KLASSIK_SAMPLE_SERVER_URL`, `KLASSIK_SAMPLE_SERVER_USERNAME` and `KLASSIK_SAMPLE_SERVER_PASSWORD`, the login of the sample server. `scripts/sample_server.py` writes them to `Config/SampleServer.xcconfig`, which Git ignores, and the build puts them into Info.plist. Unless all three are set, Welcome shows no Try the Sample Server. Anyone with the app can read them, so the account reads only and nothing else uses its password. The walk build gets the fixture login the same way.
 
 ## Playback Lab
 

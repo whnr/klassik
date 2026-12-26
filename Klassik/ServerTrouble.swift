@@ -12,11 +12,11 @@ enum ServerTrouble: Equatable, Sendable {
     /// The server answered and did not take a change.
     case refused
 
-    /// What an error says about the server. Nil when it says nothing: the device failed, or the app cancelled the
-    /// request. A policy that forbids the network counts as no answer. So does a Wi-Fi login page, because it
-    /// answers in place of the server.
+    /// What an error says about the server. Nil when it says nothing: the device failed, the app cancelled the
+    /// request, or the sample server must not get it. A policy that forbids the network counts as no answer. So does a
+    /// Wi-Fi login page, because it answers in place of the server.
     init?(_ error: any Error) {
-        if error.isCancellation || error.isFullDevice { return nil }
+        if error.isCancellation || error.isFullDevice || error is SampleServer.Refusal { return nil }
         switch error {
         case SubsonicError.notSubsonic, TrackStore.Failure.offline: self = .unreachable
         case is SubsonicError: self = .refused

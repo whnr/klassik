@@ -352,6 +352,22 @@ enum Layout {
     /// css: classical-filter.js "t-subheadline secondary meta" | class
     static let classicalFilterIntro = TypeStyle.subheadline
 
+    // MARK: Tagging guide
+
+    /// The sentence under the title of the guide, and under the title of the albums that lack a tag.
+    /// css: guide.html "t-subheadline secondary meta" | class
+    static let guideIntro = TypeStyle.subheadline
+    /// css: guide.html "guide-name t-body" | class
+    static let guideTag = TypeStyle.body
+    /// What the tag does, under its name.
+    /// css: guide.html "guide-text t-subheadline secondary" | class
+    static let guidePurpose = TypeStyle.subheadline
+    /// css: guide.html "trail t-subheadline nums" | class
+    static let guideCount = TypeStyle.subheadline
+    /// The least width of the text beside the count, in em of the body text.
+    /// css: guide.css .guide-row .main | flex | 8em
+    static let guideTextBasis: CGFloat = 8
+
     // MARK: Onboarding
 
     /// The sentence on Klassik, under the title of Welcome.
@@ -359,6 +375,9 @@ enum Layout {
     static let onboardingIntro = TypeStyle.body
     /// css: onboarding.html .ob-intro | padding-top
     static let onboardingIntroTop = Space.s.points
+    /// The gap above the row of the first composers.
+    /// css: onboarding.html .ob-first | margin-top
+    static let firstComposersTop = Space.xl.points
     /// The gap above the buttons of a step.
     /// css: specimen.css .step-actions | margin-top
     static let stepActionsTop = Space.xl.points
@@ -627,9 +646,12 @@ enum Layout {
     /// The line under the finger of a scrub.
     /// css: chronology.html .line.picked | width
     static let linePicked: CGFloat = 6
-    /// A line before the work period start.
+    /// A line before the work period start, and a composer who was not active in the years of the focus.
     /// css: chronology.html .line.dim | opacity
     static let lineDim: CGFloat = 0.35
+    /// A work of a composer who was not active in the years of the focus.
+    /// css: chronology.html .dot.dim | opacity
+    static let dotDim: CGFloat = 0.35
     /// A work of a contemporary.
     /// css: chronology.html .dot | width
     static let dot: CGFloat = 5
@@ -692,6 +714,30 @@ enum Layout {
     /// css: specimen.css .storage-dot | width
     static let storageDot = Space.s.points
 
+    // MARK: Status line
+
+    /// The line under the title of Library and Chronology, for a sync and for the lookups.
+    /// css: progress-line.js "progress-line t-footnote secondary status-line" | class
+    static let statusLine = TypeStyle.footnote
+    /// The gap from the mark to the words.
+    /// css: specimen.css .status-line | gap
+    static let statusGap = Space.s.points
+    /// css: specimen.css .status-line | margin-bottom
+    static let statusBottom = Space.m.points
+    /// The spinner and the pause mark follow the footnote size.
+    /// css: specimen.css .status-mark | width | 1.2em
+    static let statusMarkEm: CGFloat = 1.2
+    /// The quiet ground is as wide as the words.
+    /// css: variants/line-ground.css :root[data-lineground] .status-line | padding-top
+    static let statusVertical = Space.s.points
+    /// css: variants/line-ground.css :root[data-lineground] .status-line | padding-left
+    static let statusHorizontal = Space.m.points
+    /// css: variants/line-ground.css :root[data-lineground] .status-line | border-top-left-radius
+    static let statusCorner = Radius.l
+    /// The Chronology sets the line closer to its head, and the chart brings the room below it.
+    /// css: chronology.html .chrono-lines .status-line | margin-top
+    static let statusChronologyTop = Space.s.points
+
     // MARK: Library tab
 
     /// The gap above a row title.
@@ -734,9 +780,6 @@ enum Layout {
     /// The one fact line of a card: the same kind for the whole row.
     /// css: library.js "lib-fact t-footnote secondary" | class
     static let libraryFact = TypeStyle.footnote
-    /// The sync line above the large title, centered under the refresh control.
-    /// css: library-sync.js "lib-sync t-footnote" | class
-    static let pullSyncLine = TypeStyle.footnote
     /// The gap above the link list.
     /// css: library.css .lib-links | margin-top
     static let libraryLinksTop = Space.xxl.points
@@ -803,9 +846,14 @@ enum Layout {
     /// The gap between the lists of the edit sheet.
     /// css: sheet-settings.css .hsheet.settings-sheet .section | margin-top
     static let editSectionTop = Space.s.points
-    /// The share of the tint over a selected line and a selected row of the tab. The tab draws no frame.
+    /// The share of the tint over a selected row of the tab. The tab draws no frame.
     /// css: library-edit.css .le-front.cur | background | 10%
     static let editSelectedTint = 0.1
+    /// The share of the tint over a selected line in the edit sheet.
+    /// css: specimen.css :is(.sheet, .hsheet) .le-front.cur | background | 10%
+    static let editSheetSelectedTint = 0.1
+    /// css: specimen.css [data-theme="dark"] :is(.sheet, .hsheet) .le-front.cur | background | 8%
+    static let editSheetSelectedTintDark = 0.08
     /// A row kind that the tab already holds (a second Daily pick) is dimmed.
     /// css: library-edit.css .le-kind.off | opacity
     static let editKindOff = 0.45

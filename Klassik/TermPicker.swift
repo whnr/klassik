@@ -71,7 +71,7 @@ private struct NarrowField: View {
                 .frame(width: icon, height: icon)
                 .foregroundStyle(Palette.textSecondary)
                 .accessibilityHidden(true)
-            TextField(prompt, text: $text)
+            TextField(prompt, text: $text, prompt: Text(prompt).foregroundStyle(Palette.textSecondary))
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textPrimary)
                 .focused($isFocused)

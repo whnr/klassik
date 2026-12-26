@@ -134,6 +134,27 @@ struct LibraryPage {
         }
     }
 
+    // MARK: First composer
+
+    /// The composers that Onboarding offers, and whom the people pass looks up first: the ones with the most works.
+    /// The index lists no Unknown Composer among its composers.
+    static func firstComposers(in index: WorkIndex) -> [WorkIndex.Composer] {
+        let ordered = index.composers.sorted {
+            if $0.works.count != $1.works.count { return $0.works.count > $1.works.count }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+        return Array(ordered.prefix(10))
+    }
+
+    /// The Composers row of Onboarding. Nil without a composer.
+    static func firstComposerRow(in index: WorkIndex) -> Section? {
+        let cards = firstComposers(in: index).map { composerItem($0).card }
+        guard !cards.isEmpty else { return nil }
+        return Section(
+            id: LibraryRowKind.composers.rawValue, kindName: LibraryRowKind.composers.rawValue, title: L("Composers"),
+            titlePage: .composers(), look: .faces, cards: cards)
+    }
+
     // MARK: Daily pick
 
     static let dailyPickKey = "library.dailyPick"

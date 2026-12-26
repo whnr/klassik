@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 jobs:
-  # One runner needs the whole job timeout for every specimen page. The shards split the pages.
+  # One runner needs the whole job timeout for every specimen page. The shards split the pages and the area checks.
   design:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

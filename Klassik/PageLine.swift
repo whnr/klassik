@@ -50,6 +50,8 @@ struct PageLine: Identifiable, Equatable {
         case genre(String)
         /// A role line opens the people page that it names, with its conditions.
         case role(Page)
+        /// An album that the classical filter keeps out has no page.
+        case closedAlbum
     }
 
     var id: String
@@ -87,7 +89,8 @@ struct PageLine: Identifiable, Equatable {
     func spokenValue(in form: ListPageForm, isDimmed: Bool = false) -> String {
         // values.js reads a value line as its name and the count with its unit.
         if isValue { return count?.spoken ?? "" }
-        let state = isFavourite ? L("Favourite") : L("Not a favourite")
+        // A line without a page takes no favourite mark.
+        let state = destination == .closedAlbum ? "" : isFavourite ? L("Favourite") : L("Not a favourite")
         let shown: String
         switch (form, picture) {
         case (.grid, .cover): shown = factsText

@@ -6,6 +6,17 @@ import Testing
 struct NavigatorTests {
     typealias Origin = Navigator<String>.Origin
 
+    /// The page that Onboarding hands over has the Library behind it.
+    @Test func aFirstPageStandsOnTheLibraryStack() {
+        let navigator = Navigator(opening: "composer")
+        #expect(navigator.selection == .library)
+        #expect(navigator.pages(in: .library) == ["composer"])
+        navigator.back()
+        #expect(navigator.pages(in: .library).isEmpty)
+        #expect(navigator.selection == .library)
+        #expect(navigator.backTarget(for: .library) == nil)
+    }
+
     /// A tab or a link opens Search empty; back from a result keeps the search.
     @Test func aTabOrALinkStartsSearchAfresh() {
         let navigator = Navigator<String>()

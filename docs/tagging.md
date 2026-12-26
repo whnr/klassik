@@ -8,7 +8,7 @@ Needed:
 
 - **Composer**: gives each composer a page with all their works.
 - **Work**: joins the movements, and lists all your recordings of the work.
-- **Genre**: an album shows when more than half of its tracks match. A track matches with `Classical` or `Klassik` in a genre, or with a work and a movement name. Change this in Settings, under Classical Rules.
+- **Genre**: an album shows when more than half of its tracks match. By default a track matches with `Classical` or `Klassik` in a genre, and with a work. Change this in Settings, under Classical Filter.
 
 Nice to have:
 
@@ -16,7 +16,7 @@ Nice to have:
 - **Movement number and total**: show whether a recording is complete. The total counts the whole work, not your tracks.
 - **Performers with a role**: show who plays what, and give each performer a page.
 - **Date**: the year of the recording, not of the release.
-- **Grouping**: folds works into one set, such as `Nocturnes, Op. 9`.
+- **Grouping**: folds works into one set, such as `Nocturnes, Op. 9`. To keep a set in order, number its works with `No.` or `Nr.`, such as `Op. 8 No. 1`. Otherwise composition date, then title, decide.
 
 A work in a single track needs no movement tags.
 
@@ -45,8 +45,8 @@ The other movements differ only in title, track number, movement name and moveme
 ## What you lose without a tag
 
 - **Composer**: the track is only on its album, with no work page.
-- **Work**: all tracks of a composer on one album become one work, named after the album.
-- **Genre**: the album stays hidden, unless its tracks match in another way.
+- **Work**: the album stays hidden, unless you remove “has a work” from the Classical Filter. Then all tracks of a composer on one album become one work, named after the album.
+- **Genre**: the album stays hidden, unless you add a term to the Classical Filter that lets it in.
 - **Movement name**: the track list shows the title, and Navidrome drops the number and total.
 - **Movement number or total**: without a total, Klassik cannot tell whether movements are missing. Without numbers, a total makes all of them count as missing.
 - **Performers with a role**: you see only the artist tag, and its names get no page.

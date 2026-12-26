@@ -1,8 +1,11 @@
 """Checks that the arguments of specimen_check.py select pages and shards, and that shards cover every page."""
 
+import contextlib
 import importlib.util
+import io
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SPEC = importlib.util.spec_from_file_location(
     "specimen_check", Path(__file__).resolve().parents[1] / "design/scripts/specimen_check.py"
@@ -41,6 +44,30 @@ class ShardTests(unittest.TestCase):
         full = [(page, mode) for page in specimen_check.PAGES for mode in specimen_check.MODES]
         shards = [run for index in (1, 2, 3) for run in specimen_check.shard_runs(specimen_check.PAGES, index, 3)]
         self.assertCountEqual(shards, full)
+
+    def area_checks(self, *argv):
+        """The names of the area checks that a run calls, in order, without a browser."""
+        calls = []
+        checks = [name for name in vars(specimen_check) if name.startswith("check_") and name != "check_font"]
+        fakes = {name: mock.Mock(side_effect=lambda *_, name=name: calls.append(name)) for name in checks}
+        playwright = {"playwright": mock.MagicMock(), "playwright.sync_api": mock.MagicMock()}
+        with (
+            mock.patch.dict("sys.modules", playwright),
+            mock.patch.multiple(
+                specimen_check, serve=mock.MagicMock(), check_font=mock.Mock(), shard_runs=lambda *_: [], **fakes
+            ),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            specimen_check.main(list(argv))
+        return calls
+
+    def test_shards_share_every_area_check_once(self):
+        full = self.area_checks()
+        self.assertCountEqual(full, set(full))
+        for count in (1, 2, 3, 4):
+            with self.subTest(count=count):
+                shards = [self.area_checks("--shard", f"{index}/{count}") for index in range(1, count + 1)]
+                self.assertCountEqual([check for shard in shards for check in shard], full)
 
     def test_no_shard_argument_runs_everything(self):
         self.assertEqual(specimen_check.parse_shard(["work.html"]), (1, 1, ["work.html"]))

@@ -25,8 +25,13 @@ enum Page: Hashable {
     case worksToConfirm
     case worksWithoutMatch
     case classicalFilter
+    case taggingGuide
+    /// The albums that the guide counts as lacking a tag.
+    case albumsToTag(GuideTag)
     case localStorage
     case serverConnection
+    /// Sign-in to another server, from the Library of the sample server.
+    case connect
     case swipeActions
     case diagnostics
     case licences
@@ -104,8 +109,11 @@ extension Page {
         case .worksToConfirm: return L("To Confirm")
         case .worksWithoutMatch: return L("No Match")
         case .classicalFilter: return L("Classical Filter")
+        case .taggingGuide: return L("How to Tag")
+        case .albumsToTag: return L("Albums to Tag")
         case .localStorage: return L("Local Storage")
         case .serverConnection: return L("Server Connection")
+        case .connect: return L("Connect to Your Server")
         case .swipeActions: return L("Swipe Actions")
         case .diagnostics: return L("Diagnostics")
         case .licences: return L("Licences")
@@ -304,6 +312,7 @@ extension AppModel {
 /// The view of a page. A page whose thing a sync has removed says so.
 struct PageView: View {
     @Environment(AppModel.self) private var model
+    @Environment(AppNavigator.self) private var navigator
     let page: Page
 
     var body: some View {
@@ -361,11 +370,17 @@ struct PageView: View {
         case .worksWithoutMatch:
             WorkListView(title: L("No Match"), works: model.enrichment.summary(of: index).unmatched)
         case .classicalFilter:
-            ClassicalFilterView()
+            ClassicalFilterView(openGuide: { navigator.open(.taggingGuide, in: navigator.selection) })
+        case .taggingGuide:
+            TaggingGuideView(library: library, albumsToTag: Page.albumsToTag)
+        case .albumsToTag(let tag):
+            AlbumsToTagView(tag: tag, index: index)
         case .localStorage:
             LocalStorageView()
         case .serverConnection:
             ServerConnectionView()
+        case .connect:
+            ConnectOwnServerView()
         case .swipeActions:
             SwipeSettingsView()
         case .diagnostics:

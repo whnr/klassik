@@ -17,10 +17,10 @@ struct DataFileTransfer {
 
     /// Writes `file` when the listener shares, so it holds the state of that moment. The share sheet then sends it.
     /// A failed write opens the alert instead.
-    mutating func export(_ file: Backup, named name: String? = nil, into folder: URL = .temporaryDirectory) {
+    mutating func export(_ file: Backup, into folder: URL = .temporaryDirectory) {
         finishShare()
         do {
-            shared = try file.write(into: folder, named: name)
+            shared = try file.write(into: folder)
         } catch {
             fail(L("Export Failed"), error)
         }
@@ -117,10 +117,6 @@ extension Backup {
         }
     }
 
-    /// "Notes – Ludwig van Beethoven – Symphony No. 5": the notes file of the work page. The file of a work with one
-    /// recording looks like the file of that recording, so the page chooses the name.
-    var workFilename: String { Self.filename([L("Notes"), work?.composer, work?.title]) }
-
     /// A notes file names one work.
     private var work: Recording.Work? { recordings?.first?.work }
 
@@ -130,12 +126,12 @@ extension Backup {
             .map { "/:".contains($0) ? "-" : String($0) }.joined()
     }
 
-    /// Writes the file under `name`, or under its own name, into a new folder inside `folder`, and returns its
-    /// address. The share sheet shows that name, and the own folder keeps two exports with one name apart.
-    func write(into folder: URL, named name: String? = nil) throws -> URL {
+    /// Writes the file under its name into a new folder inside `folder`, and returns its address. The share sheet
+    /// shows that name, and the own folder keeps two exports with one name apart.
+    func write(into folder: URL) throws -> URL {
         let own = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
-        let url = own.appending(path: name ?? filename).appendingPathExtension(for: BackupCoding.contentType)
+        let url = own.appending(path: filename).appendingPathExtension(for: BackupCoding.contentType)
         try encoded().write(to: url)
         return url
     }

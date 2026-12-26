@@ -10,3 +10,4 @@ __pycache__/
 lab-library/
 lab-server/
 KlassikLab/Info.plist
+Config/SampleServer.xcconfig

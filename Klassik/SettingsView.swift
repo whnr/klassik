@@ -84,6 +84,10 @@ struct SettingsView: View {
                     InkLabel("Classical Filter", systemImage: "line.3.horizontal.decrease.circle")
                 }
                 .accessibilityIdentifier("classical-filter")
+                NavigationLink(value: Page.taggingGuide) {
+                    InkLabel("How to Tag", systemImage: "tag")
+                }
+                .accessibilityIdentifier("tagging-guide")
                 Picker("Movement Numbers", selection: $player.movementNumbering) {
                     ForEach(MovementNumbering.allCases) { Text($0.label).tag($0) }
                 }
@@ -216,7 +220,7 @@ struct SettingsView: View {
 
     /// The favourite changes that wait for the server. Diagnostics lists them.
     private var waitingChanges: String {
-        let count = model.recordingOrder.pendingChanges.count
+        let count = model.waitingFavourites.count
         return count == 0 ? "" : L("\(count) waiting")
     }
 

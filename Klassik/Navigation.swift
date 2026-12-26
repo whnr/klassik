@@ -36,6 +36,11 @@ final class Navigator<Page: Hashable> {
     /// Counts the second taps on the Chronology tab, which return the chart to the current composer.
     private(set) var chronologyReturns = 0
 
+    /// The app opens on Library. A first page stands on its stack, so that Back leads to the Library.
+    init(opening first: Page? = nil) {
+        if let first { stacks[.library] = [first] }
+    }
+
     func pages(in place: Place) -> [Page] {
         stacks[place] ?? []
     }

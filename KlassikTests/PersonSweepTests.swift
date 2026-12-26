@@ -97,7 +97,7 @@ struct PersonSweepTests {
             store: store, now: { clock.now }, jitter: { 0 },
             pictures: { portrait, old in
                 log.add(portrait, old)
-                return true
+                return .kept
             })
         await sweep.run([Self.bach])
         await sweep.finish()
@@ -123,7 +123,7 @@ struct PersonSweepTests {
             store: store, now: { Self.start },
             pictures: { portrait, old in
                 log.add(portrait, old)
-                return true
+                return .kept
             }, hasPicture: { _ in false })
         await sweep.run([Self.bach])
         await sweep.finish()
@@ -144,7 +144,7 @@ struct PersonSweepTests {
             store: store, now: { Self.start },
             pictures: { portrait, old in
                 log.add(portrait, old)
-                return true
+                return .kept
             }, hasPicture: { _ in kept.value })
         await sweep.run([Self.bach])
         await sweep.finish()
@@ -161,7 +161,7 @@ struct PersonSweepTests {
         let sweep = PersonSweep(
             store: store, now: { Self.start },
             pictures: { _, _ in
-                attempts.next() > 0
+                attempts.next() > 0 ? .kept : .failed
             })
         await sweep.run([Self.bach])
         await sweep.finish()
@@ -194,7 +194,7 @@ struct PersonSweepTests {
             store: store, now: { clock.now }, sleep: { _ in },
             pictures: { portrait, old in
                 log.add(portrait, old)
-                return true
+                return .kept
             })
         await sweep.run([Self.bach])
         await sweep.finish()
@@ -385,8 +385,8 @@ struct PersonSweepTests {
             store: store, now: { Self.start },
             pictures: { _, _ in
                 started.open()
-                do { try await Task.sleep(for: .seconds(60)) } catch { return false }
-                return false
+                do { try await Task.sleep(for: .seconds(60)) } catch { return .failed }
+                return .failed
             })
         await sweep.run([Self.bach])
         for _ in 0..<300 where !started.isOpen { try await Task.sleep(for: .milliseconds(10)) }
@@ -402,7 +402,7 @@ struct PersonSweepTests {
             store: restored, now: { Self.start },
             pictures: { portrait, old in
                 log.add(portrait, old)
-                return true
+                return .kept
             })
         await retry.run([Self.bach])
         await retry.finish()
@@ -751,6 +751,117 @@ struct PersonSweepTests {
         #expect(sweep.shown == [Self.ma])
     }
 
+    // MARK: Persons that a sync adds
+
+    /// A sweep whose first request waits for the gate, with a signal at each request.
+    private func gatedSweep(
+        log: NameLog, gate: Gate, failing name: String = "nobody", times: Int = 0,
+        isConnectionGood: @escaping @MainActor @Sendable () -> Bool = { true },
+        sleep: @escaping @Sendable (Duration) async -> Void = { _ in }
+    ) throws -> (sweep: PersonSweep, store: PersonFactsStore, requests: AsyncStream<Void>) {
+        let (requests, signal) = AsyncStream.makeStream(of: Void.self)
+        let names = [Self.bach.tag, Self.clara.tag, Self.mutter.tag, Self.ma.tag]
+        let inner = failing(name, times: times, names: names, log: log)
+        let (store, _) = try makeStore(fetch: { request in
+            signal.yield()
+            await gate.wait()
+            return try await inner(request)
+        })
+        let sweep = PersonSweep(
+            store: store, isConnectionGood: isConnectionGood, now: { Self.start }, sleep: sleep, jitter: { 0 })
+        return (sweep, store, requests)
+    }
+
+    static let clara = Person(kind: .composer, tag: "Clara Schumann")
+
+    @Test func aSyncDuringThePassHandsOverItsNewPeople() async throws {
+        let log = NameLog()
+        let gate = Gate()
+        let (sweep, store, requests) = try gatedSweep(log: log, gate: gate)
+        sweep.start([Self.bach, Self.mutter])
+        var asked = requests.makeAsyncIterator()
+        _ = await asked.next()
+        // The sync adds a composer and a performer while Bach is looked up.
+        sweep.start([Self.bach, Self.clara, Self.mutter, Self.ma])
+        #expect(sweep.isWorking(on: .composer))
+        #expect(sweep.counts[.composer] == LookupCount(done: 0, total: 2))
+        gate.open()
+        await sweep.finish()
+        // Each person once, and the new composer before the performers that wait.
+        #expect(lookups(log) == [Self.bach.tag, Self.clara.tag, Self.mutter.tag, Self.ma.tag])
+        #expect(store.cache.checked[Self.clara.key] == Self.start)
+        #expect(store.cache.checked[Self.ma.key] == Self.start)
+        #expect(sweep.counts[.composer] == LookupCount(done: 2, total: 2))
+        #expect(sweep.counts[.performer] == LookupCount(done: 2, total: 2))
+        #expect(sweep.newCount == 0)
+        #expect(sweep.dueCount == 0)
+        #expect(sweep.state == .upToDate)
+        #expect(!sweep.isWorking(on: .composer))
+    }
+
+    @Test func aPersonThatComesDuringTheLastLookupIsNotLost() async throws {
+        let log = NameLog()
+        let gate = Gate()
+        let (sweep, store, requests) = try gatedSweep(log: log, gate: gate)
+        sweep.start([Self.bach])
+        var asked = requests.makeAsyncIterator()
+        _ = await asked.next()
+        sweep.start([Self.bach, Self.clara])
+        // A second sync with the same people adds nobody.
+        sweep.start([Self.bach, Self.clara])
+        gate.open()
+        await sweep.finish()
+        #expect(lookups(log) == [Self.bach.tag, Self.clara.tag])
+        #expect(store.cache.checked[Self.clara.key] == Self.start)
+        #expect(sweep.state == .upToDate)
+    }
+
+    @Test func aPersonThatComesBeforeThePassBeginsIsNotLost() async throws {
+        let (store, _) = try makeStore()
+        let sweep = PersonSweep(store: store, now: { Self.start }, sleep: { _ in })
+        // The task of the pass has not run yet at the second call.
+        sweep.start([Self.bach])
+        sweep.start([Self.bach, Self.clara])
+        await sweep.finish()
+        #expect(store.cache.checked[Self.bach.key] == Self.start)
+        #expect(store.cache.checked[Self.clara.key] == Self.start)
+    }
+
+    @Test func aPersonThatComesInAPauseGoesBeforeThePerformers() async throws {
+        let log = NameLog()
+        let gate = Gate()
+        gate.open()
+        let held = HeldSleep()
+        let connection = KeptFlag(false)
+        let (sweep, _, _) = try gatedSweep(
+            log: log, gate: gate, isConnectionGood: { connection.value }, sleep: { await held.sleep($0) })
+        sweep.start([Self.mutter])
+        #expect(await held.next() == 30)
+        #expect(sweep.state == .paused(.connection))
+        sweep.start([Self.clara, Self.mutter])
+        connection.value = true
+        held.end()
+        await sweep.finish()
+        #expect(lookups(log) == [Self.clara.tag, Self.mutter.tag])
+    }
+
+    @Test func aStoppedPassTakesInNobodyAndTheNextOneTakesAll() async throws {
+        let log = NameLog()
+        let gate = Gate()
+        let (sweep, store, requests) = try gatedSweep(log: log, gate: gate)
+        sweep.start([Self.bach])
+        var asked = requests.makeAsyncIterator()
+        _ = await asked.next()
+        sweep.start([Self.bach, Self.clara])
+        sweep.stop()
+        #expect(!sweep.isWorking(on: .composer))
+        gate.open()
+        sweep.start([Self.bach, Self.clara])
+        await sweep.finish()
+        #expect(store.cache.checked[Self.bach.key] == Self.start)
+        #expect(store.cache.checked[Self.clara.key] == Self.start)
+    }
+
     // MARK: Parallel start and one person per request
 
     @Test func thePersonPassDoesNotWaitForTheMusicBrainzPass() async throws {
@@ -872,6 +983,9 @@ private final class Gate: @unchecked Sendable {
     private var opened = false
     var isOpen: Bool { lock.withLock { opened } }
     func open() { lock.withLock { opened = true } }
+    func wait() async {
+        while !isOpen, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+    }
 }
 
 /// Wikimedia's throttle signals: 429, 503 with Retry-After, and the maxlag error (ADR 0042).

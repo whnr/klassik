@@ -28,6 +28,9 @@ import UIKit
         static let noNetworkArgument = "-noNetwork"
         static var hasNoNetwork: Bool { ProcessInfo.processInfo.arguments.contains(noNetworkArgument) }
 
+        /// The launch argument of a device on a metered connection, on which the people lookup waits.
+        static var isMetered: Bool { ProcessInfo.processInfo.arguments.contains("-meteredNetwork") }
+
         /// The width of the fixture original, in pixels. Its height is 4/3 of it.
         static let originalWidth: CGFloat = 3000
 

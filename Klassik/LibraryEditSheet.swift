@@ -192,6 +192,7 @@ private struct EditList: View {
 
 /// A line: title and subtitle. A tap opens the settings of its row.
 private struct EditLine: View {
+    @Environment(\.colorScheme) private var scheme
     let row: LibraryRowSetup
     let isSelected: Bool
     let isEmpty: Bool
@@ -199,6 +200,7 @@ private struct EditLine: View {
     let move: (Int) -> Void
 
     var body: some View {
+        let tint = scheme == .dark ? Layout.editSheetSelectedTintDark : Layout.editSheetSelectedTint
         Button(action: select) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: LibraryPage.title(of: row))
@@ -213,8 +215,9 @@ private struct EditLine: View {
             .contentShape(.rect)
         }
         .listRowBackground(
-            Rectangle().fill(Palette.backgroundRow)
-                .overlay(Rectangle().fill(Palette.tint.opacity(isSelected ? Layout.editSelectedTint : 0)))
+            // specimen.css: the selected line tints the ground of the sheet.
+            Rectangle().fill(isSelected ? Palette.backgroundElevated : Palette.backgroundRow)
+                .overlay(Rectangle().fill(Palette.tint.opacity(isSelected ? tint : 0)))
         )
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .accessibilityAction(named: Text("Move up")) { move(-1) }
@@ -352,7 +355,7 @@ struct KindPreview: View {
             }
         }
         .frame(width: Layout.editPreviewWidth, height: Layout.editPreviewHeight)
-        .background(Palette.fillQuiet, in: RoundedRectangle(cornerRadius: Layout.editPreviewCorner))
+        .background(Palette.backgroundElevated, in: RoundedRectangle(cornerRadius: Layout.editPreviewCorner))
         .accessibilityHidden(true)
     }
 }

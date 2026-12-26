@@ -46,6 +46,7 @@ final class Library {
     /// A failed pull line ends at the next actual sync, including one that starts on its own.
     @ObservationIgnored var syncStarted: (@MainActor () -> Void)?
     @ObservationIgnored private(set) var isChecking = false
+    @ObservationIgnored private var refreshWaiters: [CheckedContinuation<Void, Never>] = []
     /// Goes up when the library of a listener leaves. A read or a sync that still runs for that listener then changes
     /// nothing.
     @ObservationIgnored private var generation = 0
@@ -77,6 +78,9 @@ final class Library {
     private(set) var defaultFilter = ClassicalFilter.standard(for: [])
     /// What each part of the filter does. It follows an edit together with `totals`.
     private(set) var filterSteps = ClassicalFilter.Steps()
+    /// How many albums have each tag of the tagging guide. It follows the songs and the filter with `filterSteps`, so
+    /// the guide opens with its counts. Nil without a synced library.
+    private(set) var tagCounts: [GuideTag: TaggingGuide.Count]?
     /// The tags of the whole server library. They build off the main actor when the songs change.
     @ObservationIgnored private var albumTags: Task<ClassicalFilter.AlbumTags, Never>?
     /// The running count after a change of the filter or of the songs, and the rebuild after a change of the filter.
@@ -106,6 +110,15 @@ final class Library {
         }.value
     }
 
+    /// The albums that the count of a tag lacks, by title. They build off the main actor.
+    func albums(without tag: GuideTag) async -> [WorkIndex.Album] {
+        let songs = songs
+        let filter = filter
+        return await Task.detached(priority: .userInitiated) {
+            TaggingGuide(songs: songs, filter: filter).albums(without: tag)
+        }.value
+    }
+
     /// The index of a large library takes seconds, so an edit of the filter never waits for it. The totals come first.
     /// A newer edit or a sync ends the build: both cancel it on the main actor, where its results arrive. The index
     /// waits for its search terms, because terms of another index give Search the wrong results.
@@ -122,6 +135,8 @@ final class Library {
                 $0.totals = totals
                 $0.filterSteps = steps
             }
+            let tagCounts = TaggingGuide(songs: songs, filter: filter).counts
+            await self?.finishFilter { $0.tagCounts = tagCounts }
             // The only error is the cancel, and nobody waits for a build that a newer one replaces.
             guard let index = try? WorkIndex(songs: classical, checkpoint: { try Task.checkCancellation() }) else {
                 return
@@ -166,7 +181,7 @@ final class Library {
         classicalChanged?()
     }
 
-    /// Reads the tags of new songs and counts the steps of the filter in them.
+    /// Reads the tags of new songs and counts the steps of the filter and the tags of the guide in them.
     private func countAlbums() {
         let songs = songs
         let filter = filter
@@ -175,6 +190,8 @@ final class Library {
         filterBuild = Task.detached(priority: .userInitiated) { [weak self] in
             let steps = await tags.value.steps(of: filter)
             await self?.finishFilter { $0.filterSteps = steps }
+            let tagCounts = TaggingGuide(songs: songs, filter: filter).counts
+            await self?.finishFilter { $0.tagCounts = tagCounts }
         }
     }
 
@@ -248,6 +265,11 @@ final class Library {
     nonisolated static func filterSetKey(of listener: ServerCredentials) -> String {
         "\(filterKey)Set.\(listener.url.absoluteString)|\(listener.username)"
     }
+    /// Whether a listener who signed in through Onboarding still picks a first composer. An update of the app sets
+    /// nothing, so a listener who knows the app never sees the step. `removeFilters` removes this key too.
+    nonisolated static func firstComposerKey(of listener: ServerCredentials) -> String {
+        "\(filterKey)FirstComposer.\(listener.url.absoluteString)|\(listener.username)"
+    }
     /// Where the filter of the current listener is kept.
     @ObservationIgnored private var storedFilterKey = Library.filterKey
     static let pageSize = 500
@@ -309,13 +331,31 @@ final class Library {
         guard !songs.isEmpty, let known = marker else { return await sync(with: client) }
         isChecking = true
         let generation = generation
-        defer { if generation == self.generation { isChecking = false } }
+        defer {
+            if generation == self.generation {
+                isChecking = false
+                finishRefreshWaiters()
+            }
+        }
         guard let current = try? await client.changeMarker(), generation == self.generation else { return }
         if SubsonicClient.isSameLibrary(known: known, current: current) {
             checkedAt = .now
         } else {
             await sync(with: client)
         }
+    }
+
+    /// The start needs the index from a check or sync that another caller began.
+    func waitForRefresh() async {
+        guard isChecking || isSyncing else { return }
+        await withCheckedContinuation { refreshWaiters.append($0) }
+    }
+
+    private func finishRefreshWaiters() {
+        guard !isChecking, !isSyncing else { return }
+        let waiters = refreshWaiters
+        refreshWaiters.removeAll()
+        for waiter in waiters { waiter.resume() }
     }
 
     /// The time of a check after the last change, when it found no change.
@@ -352,6 +392,7 @@ final class Library {
             if generation == self.generation {
                 isSyncing = false
                 syncStep = nil
+                finishRefreshWaiters()
             }
         }
         do {
@@ -453,19 +494,22 @@ final class Library {
         generation += 1
         isSyncing = false
         isChecking = false
+        finishRefreshWaiters()
         syncStep = nil
         enqueueCache(nil)
         filterBuild?.cancel()
         songs = []
+        starredSongs = []
         albumCount = 0
         albumTags = nil
         totals = ClassicalFilter.Totals()
         filterSteps = ClassicalFilter.Steps()
+        tagCounts = nil
         storedFilterKey = Self.filterKey
         chosenFilter = nil
         defaultFilter = .standard(for: [])
-        publish([], index: WorkIndex())
         syncedAt = nil
+        publish([], index: WorkIndex())
         checkedAt = nil
         syncError = nil
         syncFailure = nil

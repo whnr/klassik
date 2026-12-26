@@ -1521,6 +1521,10 @@ final class PlacesScreens: ScreensTestCase {
 
         openPlace(app, "Chronology")
         expectTip(app, "lines", title: "Each Line Is a Life")
+        let chronologyTip = bubble(app, "lines").frame.union(app.buttons["tip-close"].frame)
+        let chart = app.descendants(matching: .any)["chronology-chart"]
+        XCTAssertTrue(chart.exists)
+        XCTAssertGreaterThanOrEqual(chronologyTip.minY, chart.frame.minY, "The tip covers the heading or Back")
         snap(app, "50d-tip-chronology")
         closeTip(app, "lines")
 

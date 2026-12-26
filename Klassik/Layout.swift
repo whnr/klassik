@@ -869,9 +869,6 @@ enum Layout {
     static let tipGap = Space.m.points
     /// css: tips.css .tip-text p + p | margin-top
     static let tipLineGap = Space.xs.points
-    /// The share of the accent over the glass of the bubble.
-    /// css: tips.css .tip | --tip-glass | 92%
-    static let tipTint = 0.92
 
     // MARK: Text
 

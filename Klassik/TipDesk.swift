@@ -27,7 +27,19 @@ enum TipControl: String, CaseIterable, Codable, Sendable {
         case .addNote:
             // The playback controls stand above this button.
             return below >= room ? .bottom : nil
-        case .recording, .composerLine:
+        case .composerLine:
+            if above >= room { return .top }
+            if below >= room { return .bottom }
+            let left = frame.minX - stage.area.minX
+            let right = stage.area.maxX - frame.maxX
+            let side: Edge = right >= left ? .trailing : .leading
+            if stage.width(beside: frame, edge: side) >= min(room, stage.area.width / 2),
+                stage.lineHeight(beside: frame, edge: side) > 0
+            {
+                return side
+            }
+            return above >= below ? .top : .bottom
+        case .recording:
             return above >= room || above >= below ? .top : .bottom
         case .timeline, .favourite, .libraryEdit, .searchFilters:
             return below >= room || below >= above ? .bottom : .top
@@ -87,6 +99,25 @@ struct TipStage: Equatable {
         }
         return max(0, height - Space.l.points - Space.s.points)
     }
+
+    /// The width available beside a vertical line, including room for the system arrow.
+    func width(beside frame: CGRect, edge: Edge) -> CGFloat {
+        switch edge {
+        case .leading: max(0, frame.minX - area.minX - Space.l.points - Space.s.points)
+        case .trailing: max(0, area.maxX - frame.maxX - Space.l.points - Space.s.points)
+        case .top, .bottom: .infinity
+        }
+    }
+
+    /// A side popover centres on the line. Keep it below the heading and above the tab bar.
+    func lineHeight(beside frame: CGRect, edge: Edge) -> CGFloat {
+        switch edge {
+        case .leading, .trailing:
+            max(0, 2 * min(frame.midY - area.minY, area.maxY - frame.midY) - Space.l.points - Space.s.points)
+        case .top, .bottom:
+            height(beside: frame, edge: edge)
+        }
+    }
 }
 
 /// Where an offered control stands.
@@ -108,6 +139,7 @@ final class TipDesk {
         let anchor: UUID
         let edge: Edge
         var height: CGFloat = .infinity
+        var width: CGFloat = .infinity
 
         /// The arrow lies on the edge of the bubble that faces the control.
         var arrowEdge: Edge {
@@ -261,8 +293,9 @@ final class TipDesk {
                 return nil
             }
             let height = height(of: offer, edge: edge)
-            guard height > 0 else { return nil }
-            return Open(tip: tip, anchor: anchor, edge: edge, height: height)
+            let width = width(of: offer, edge: edge)
+            guard height > 0, width > 0 else { return nil }
+            return Open(tip: tip, anchor: anchor, edge: edge, height: height, width: width)
         }
         .min { $0.tip.order < $1.tip.order }
     }
@@ -284,8 +317,15 @@ final class TipDesk {
         case .bar(_, let frame):
             return frame.map { stage.height(beside: $0, edge: edge) } ?? stage.area.height
         case .page(let frame, _):
-            return stage(for: offer).height(beside: frame, edge: edge)
+            let stage = stage(for: offer)
+            if offer.control == .composerLine { return stage.lineHeight(beside: frame, edge: edge) }
+            return stage.height(beside: frame, edge: edge)
         }
+    }
+
+    private func width(of offer: Offer, edge: Edge) -> CGFloat {
+        guard offer.control == .composerLine, case .page(let frame, _) = offer.position else { return .infinity }
+        return stage(for: offer).width(beside: frame, edge: edge)
     }
 
     private func stage(for offer: Offer) -> TipStage {
@@ -302,8 +342,10 @@ final class TipDesk {
         if let current = open {
             if let offer = offers[current.anchor], edge(of: offer) != nil, !isOnboarding {
                 let height = height(of: offer, edge: current.edge)
-                if height > 0 {
+                let width = width(of: offer, edge: current.edge)
+                if height > 0, width > 0 {
                     if current.height != height { open?.height = height }
+                    if current.width != width { open?.width = width }
                     return
                 }
             }

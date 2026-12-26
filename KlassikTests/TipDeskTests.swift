@@ -169,6 +169,19 @@ struct TipDeskTests {
         #expect(edge(.addNote, y: 600) == nil)
     }
 
+    @Test func theChronologyTipKeepsTheWholeLineAndHeadingFree() throws {
+        let desk = try makeDesk([Self.tip("line", at: .composerLine, order: 1)])
+        let anchor = UUID()
+        let line = CGRect(x: 120, y: 205, width: 2, height: 480)
+        desk.offer(.composerLine, from: anchor, at: .page(line, aboveLimit: 200))
+        desk.settle()
+
+        let open = try #require(desk.open)
+        #expect(open.edge == .trailing)
+        #expect(open.width < 400 - line.maxX)
+        #expect(open.height < 2 * min(line.midY - 200, 700 - line.midY))
+    }
+
     @Test func theArrowFacesTheControl() {
         let tip = Self.tip("timeline", at: .timeline, order: 1)
         let anchor = UUID()

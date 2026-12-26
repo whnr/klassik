@@ -5,15 +5,15 @@
 // does. ?tips=new also forgets the tips that have shown; K.newTips() does the same for a page that starts the route.
 //
 // Two looks are under review (?tiplook=):
-// - bubble: a glass bubble with an arrow that points at the control. The app uses .popoverTip(tip, arrowEdge:), and the
+// - bubble: a glass bubble with an arrow that points at the control. The app uses the system popover, and the
 //   system places the popover. By default iOS holds the page behind it: the first tap outside the bubble closes it and
 //   reaches nothing else.
 // - card: a glass card without an arrow, across the page beside the control. The app uses TipView in an overlay with
 //   .glassEffect(.regular.tint(accent), in: .rect(cornerRadius:)). The page stays usable; the card goes when its control
 //   leaves the screen. The symbol names the control, because no arrow points at it.
-// Both take the accent as their tint: untinted glass takes the colour of the page and hardly stands out from it. A
-// TipViewStyle draws the content. Some iOS versions keep the glass of a popover untinted and ignore its background: check
-// the bubble on the phone first.
+// The system bubble uses its own glass, text colours, arrow and corners. The card alone takes the accent as its tint.
+// The Chronology tip keeps the full line and heading clear. It stands beside the line if neither end has room.
+// If no side holds the full text, the text scrolls.
 //
 // TipKit decides when a tip shows; the specimen only mocks its rules:
 // - Each tip counts one display (MaxDisplayCount 1). After that it never comes back, closed or not.
@@ -96,7 +96,7 @@
     history.replaceState(history.state, "", url.href);
   }
 
-  // Points of a tall control, such as a line of the chart or a long row, that stay free of the tip.
+  // Points of a long row that stay free of the tip.
   const KEEP = 140;
   const css = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
   const card = () => params.get("tiplook") === "card";
@@ -114,8 +114,9 @@
     const box = node.getBoundingClientRect();
     if (!box.width) return null;
     const shift = offer.frame ? offer.frame.getBoundingClientRect().top : 0;
-    const top = box.top + shift;
-    const bottom = Math.min(box.bottom, box.top + KEEP) + shift;
+    const chart = offer.name === "lines" ? node.closest(".chart")?.getBoundingClientRect() : null;
+    const top = (chart ? Math.max(box.top, chart.top) : box.top) + shift;
+    const bottom = (chart ? Math.min(box.bottom, chart.bottom) : Math.min(box.bottom, box.top + KEEP)) + shift;
     return { left: box.left, right: box.right, top, bottom, node };
   }
   const free = () => {
@@ -256,6 +257,7 @@
   function place(box = boxOf(open.offer)) {
     const { node, offer } = open;
     const area = free();
+    if (offer.name === "lines") area.top = Math.max(area.top, box.node.closest(".chart").getBoundingClientRect().top);
     const style = node.style;
     const set = (values) => {
       for (const [k, v] of Object.entries(values)) style.setProperty(k, typeof v === "number" ? `${v}px` : v);
@@ -281,6 +283,21 @@
     set({ width, "max-height": "none" });
     const room = { above: box.top - arrow - area.top, below: area.bottom - box.bottom - arrow };
     const other = side === "above" ? "below" : "above";
+    if (offer.name === "lines" && Math.max(room.above, room.below) < node.offsetHeight) {
+      const leftRoom = box.left - area.left - arrow;
+      const rightRoom = area.right - box.right - arrow;
+      const beside = Math.max(leftRoom, rightRoom);
+      const left = leftRoom > rightRoom;
+      const y = (box.top + box.bottom) / 2;
+      const height = 2 * Math.min(y - area.top, area.bottom - y);
+      if (beside >= Math.min(node.offsetHeight, (area.right - area.left) / 2) && height > 0) {
+        set({ width: Math.min(width, beside), "max-height": height });
+        const top = y - node.offsetHeight / 2;
+        set({ left: left ? box.left - arrow - node.offsetWidth : box.right + arrow, top, "--arrow": y - top });
+        node.dataset.side = left ? "right" : "left";
+        return;
+      }
+    }
     if (room[side] < node.offsetHeight && room[other] > room[side]) side = other;
     set({ "max-height": room[side] });
     const x = (Math.max(box.left, area.left) + Math.min(box.right, area.right)) / 2;

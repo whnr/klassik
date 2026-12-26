@@ -89,6 +89,9 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(TapIndicator.storageKey) private var showTaps = false
+    #if DEBUG
+        @State private var walkSignInError: String?
+    #endif
 
     var body: some View {
         Group {
@@ -101,6 +104,14 @@ struct RootView: View {
                     .id(model.credentials.map(CoverArt.account))
             }
         }
+        #if DEBUG
+            .task { await signInForWalk() }
+            .overlay {
+                if let walkSignInError {
+                    Text(verbatim: walkSignInError).accessibilityIdentifier("walk-sign-in-error")
+                }
+            }
+        #endif
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task { await model.playback.synchronizeListeningData() }
@@ -129,4 +140,53 @@ struct RootView: View {
         // The tint reads the family from the environment, so the family is set outside it.
         .environment(\.accentFamily, AccentChoice.shared.family)
     }
+
+    #if DEBUG
+        /// The walk can skip the taps, but needs the same account, first sync and filter as a listener.
+        private func signInForWalk() async {
+            let arguments = ProcessInfo.processInfo.arguments
+            guard arguments.contains("-walkSignIn"), arguments.contains("-resetServer"),
+                model.onboarding == .welcome, !model.didStartWalkSignIn
+            else { return }
+            // The model lives for the launch, including a return to Welcome after Sign Out.
+            model.didStartWalkSignIn = true
+            guard let login = LoginEntry(login: nil).credentials else {
+                walkSignInError = "Missing fixture login"
+                return
+            }
+            // The reset deletes the cache in the background. Sign In must read a fresh library.
+            await model.library.cacheWrite?.value
+            guard model.library.syncError == nil else {
+                walkSignInError = "Library cache reset failed"
+                return
+            }
+            for attempt in 1...3 {
+                if await model.signIn(login) != nil {
+                    let failure = model.walkSignInFailure
+                    if (failure as? URLError)?.code == .timedOut, attempt < 3 { continue }
+                    // Error descriptions can contain the request URL or server-supplied login data.
+                    if (failure as? URLError)?.code == .timedOut {
+                        walkSignInError = "Sign-in failed: The request timed out."
+                    } else if case .server(let code, _)? = failure as? SubsonicError {
+                        walkSignInError = "Sign-in failed: Subsonic error \(code)"
+                    } else if case .http(let status)? = failure as? SubsonicError {
+                        walkSignInError = "Sign-in failed: HTTP \(status)"
+                    } else if let failure {
+                        let error = failure as NSError
+                        walkSignInError = "Sign-in failed: \(error.domain) (\(error.code))"
+                    } else {
+                        walkSignInError = "Sign-in failed"
+                    }
+                    return
+                }
+                guard model.library.syncedAt != nil, model.library.syncError == nil else {
+                    walkSignInError = "First library sync failed"
+                    return
+                }
+                await model.setFilter()
+                model.openLibrary()
+                return
+            }
+        }
+    #endif
 }

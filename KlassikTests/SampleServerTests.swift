@@ -146,6 +146,7 @@ struct SampleServerTests {
         #expect(model.onboarding == .composer)
         try dropComposers(sample)
         await model.checkForChanges()
+        #expect(model.library.index.composers.isEmpty)
         #expect(model.onboarding == nil)
 
         model.leaveSampleServer()

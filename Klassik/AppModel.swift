@@ -17,6 +17,10 @@ final class AppModel {
     private(set) var lastError: String?
     private(set) var lastErrorDate: Date?
     private(set) var isChecking = false
+    #if DEBUG
+        var didStartWalkSignIn = false
+        private(set) var walkSignInFailure: Error?
+    #endif
     /// True until a start has read the library of the device and asked the server for changes.
     private(set) var isStarting = true
     /// Whether the listener set the classical filter of this server and user with Continue.
@@ -384,10 +388,12 @@ final class AppModel {
         }
         // A listener who was here before goes to the app, which starts by itself.
         guard onboarding == .composer, let client else { return nil }
+        isStarting = true
         await library.load(for: sample)
         await library.syncIfChanged(with: client)
         await library.waitForRefresh()
         guard credentials == sample else { return nil }
+        isStarting = false
         if library.syncedAt == nil {
             let error = library.syncError ?? ""
             leaveSampleServer()
@@ -458,6 +464,9 @@ final class AppModel {
 
     /// Returns the error text if the server rejects the login; nothing changes then.
     func connect(_ login: ServerCredentials) async -> String? {
+        #if DEBUG
+            walkSignInFailure = nil
+        #endif
         let candidate = recognized(login)
         do {
             let info = try await SubsonicClient(credentials: candidate).ping()
@@ -472,6 +481,9 @@ final class AppModel {
             if isNew { staysOffline = false }
             return nil
         } catch {
+            #if DEBUG
+                walkSignInFailure = error
+            #endif
             record(error)
             if case SubsonicError.server(code: SubsonicError.wrongLogin, message: _) = error {
                 return L("Sign-in failed: the server refused the username or password.")

@@ -39,7 +39,11 @@ private struct BarTipAnchor: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .global)
+            } action: {
+                frame = $0
+            }
             .onChange(of: position, initial: true) { _, position in send(position) }
             .onChange(of: isFrontPage ? control : nil) { _, _ in send(position) }
             .onAppear { send(position) }

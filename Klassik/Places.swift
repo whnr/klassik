@@ -550,13 +550,12 @@ struct PlaceStack<Root: View>: View {
                 .navigationDestination(for: Page.self) { page in
                     // From the second page on, the back button has a pages menu behind it.
                     // A repeated copy of the first page gets index 0 and shows no back tip.
+                    let front = isFront(page)
+                    let deep = (navigator.pages(in: place).firstIndex(of: page) ?? 0) >= 1
                     PageView(page: page)
                         .modifier(PlaceInsets())
-                        .modifier(
-                            BackTipOpening(
-                                page: page,
-                                eligible: isFront(page) && (navigator.pages(in: place).firstIndex(of: page) ?? 0) >= 1))
-                        .environment(\.isFrontPage, isFront(page))
+                        .modifier(BackTipOpening(page: page, eligible: front && deep))
+                        .environment(\.isFrontPage, front)
                 }
         }
         .accessibilityHidden(navigator.isPlayerOpen)

@@ -365,7 +365,11 @@ struct WorkView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("play-work")
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { playBottom = $0 }
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.frame(in: .global).maxY
+                    } action: {
+                        playBottom = $0
+                    }
                     .onDisappear { playBottom = nil }
                     .disabled(!playsThisWork && model.rowDimming.dims(.work(work.id)))
                     .accessibilityHint(model.rowDimming.dims(.work(work.id)) ? RowDimming.spoken : "")

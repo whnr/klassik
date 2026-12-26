@@ -219,14 +219,13 @@ struct SubsonicClient: Sendable {
     }
 
     func ping() async throws -> ServerInfo {
-        let response = try await retried { try await get("ping", timeout: Self.quickReadTimeout) }
+        let response = try await get("ping", timeout: Self.quickReadTimeout, retry: .shortRead)
         var info = ServerInfo(
             apiVersion: response.version, type: response.type,
             serverVersion: response.serverVersion, openSubsonic: response.openSubsonic ?? false)
         if info.openSubsonic {
-            let extensions = try await retried {
-                try await get("getOpenSubsonicExtensions", timeout: Self.quickReadTimeout)
-            }
+            let extensions = try await get(
+                "getOpenSubsonicExtensions", timeout: Self.quickReadTimeout, retry: .shortRead)
             info.extensions = extensions.openSubsonicExtensions?.map(\.name) ?? []
         }
         return info
@@ -246,18 +245,16 @@ struct SubsonicClient: Sendable {
 
     /// One page of all tracks. OpenSubsonic servers return the whole library for an empty query.
     func songs(offset: Int, count: Int) async throws -> [Song] {
-        try await retried(onTimeout: false) {
-            try await get(
-                "search3",
-                [
-                    URLQueryItem(name: "query", value: ""),
-                    URLQueryItem(name: "artistCount", value: "0"),
-                    URLQueryItem(name: "albumCount", value: "0"),
-                    URLQueryItem(name: "songCount", value: String(count)),
-                    URLQueryItem(name: "songOffset", value: String(offset)),
-                ]
-            )
-        }.searchResult3?.song ?? []
+        try await get(
+            "search3",
+            [
+                URLQueryItem(name: "query", value: ""),
+                URLQueryItem(name: "artistCount", value: "0"),
+                URLQueryItem(name: "albumCount", value: "0"),
+                URLQueryItem(name: "songCount", value: String(count)),
+                URLQueryItem(name: "songOffset", value: String(offset)),
+            ], retry: .longRead
+        ).searchResult3?.song ?? []
     }
 
     func album(id: String) async throws -> Album {
@@ -271,11 +268,12 @@ struct SubsonicClient: Sendable {
     /// to an existing artist, so the scan date joins it where the server reports one. A failed scan read gives
     /// `unknownScan`, which `isSameLibrary` does not count as a change.
     func changeMarker() async throws -> String {
-        let indexes = try await retried { try await get("getIndexes", timeout: Self.quickReadTimeout) }
+        let indexes = try await get("getIndexes", timeout: Self.quickReadTimeout, retry: .shortRead)
             .indexes?.lastModified
         let scan: String
         do {
-            scan = try await get("getScanStatus", timeout: Self.quickReadTimeout).scanStatus?.lastScan ?? "-"
+            let status = try await get("getScanStatus", timeout: Self.quickReadTimeout, retry: .shortRead)
+            scan = status.scanStatus?.lastScan ?? "-"
         } catch {
             scan = Self.unknownScan
         }
@@ -349,31 +347,27 @@ struct SubsonicClient: Sendable {
         url("stream", [URLQueryItem(name: "id", value: songID), URLQueryItem(name: "format", value: "raw")])
     }
 
-    /// Runs a read once more when the first try lost its connection, or timed out when `onTimeout` is set. Only
-    /// reads may use it: a repeated write could apply twice. A slow query keeps running on the server after the
-    /// client gives up, so a long read is not repeated after a timeout.
-    func retried(onTimeout: Bool = true, _ read: () async throws -> SubsonicResponse) async throws
-        -> SubsonicResponse
-    {
-        do {
-            return try await read()
-        } catch let error as URLError
-            where error.code == .networkConnectionLost || (onTimeout && error.code == .timedOut)
-        {
-            return try await read()
+    enum Retry {
+        case none
+        case shortRead
+        case longRead
+
+        /// A repeated write could apply twice. A long read keeps running on the server after a timeout.
+        func allows(_ error: URLError) -> Bool {
+            self != .none && (error.code == .networkConnectionLost || (self == .shortRead && error.code == .timedOut))
         }
     }
 
-    func get(_ endpoint: String, _ query: [URLQueryItem] = [], timeout: TimeInterval? = nil) async throws
-        -> SubsonicResponse
-    {
+    func get(
+        _ endpoint: String, _ query: [URLQueryItem] = [], timeout: TimeInterval? = nil, retry: Retry = .none
+    ) async throws -> SubsonicResponse {
         guard connection?.allowsRequests != false else { throw URLError(.notConnectedToInternet) }
-        return try await request(endpoint, query, timeout: timeout)
+        return try await request(endpoint, query, timeout: timeout, retry: retry)
     }
 
-    private func request(_ endpoint: String, _ query: [URLQueryItem] = [], timeout: TimeInterval? = nil) async throws
-        -> SubsonicResponse
-    {
+    private func request(
+        _ endpoint: String, _ query: [URLQueryItem] = [], timeout: TimeInterval? = nil, retry: Retry = .none
+    ) async throws -> SubsonicResponse {
         var request = URLRequest(url: url(endpoint, query))
         if let timeout { request.timeoutInterval = timeout }
         do {
@@ -384,6 +378,9 @@ struct SubsonicClient: Sendable {
             let result = try Self.decode(data)
             await connection?.report()
             return result
+        } catch let error as URLError where retry.allows(error) {
+            // The last try reports the result. `get` stops it when the listener chose Stay Offline meanwhile.
+            return try await get(endpoint, query, timeout: timeout)
         } catch {
             await connection?.report(error)
             throw error

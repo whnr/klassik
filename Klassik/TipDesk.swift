@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftUI
+import os
 
 /// The controls that a tip can stand at. `Tips.json` names them.
 enum TipControl: String, CaseIterable, Codable, Sendable {
@@ -51,10 +52,21 @@ struct ControlTip: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// The tips of the app. `TipDeskTests` reads the same file, so a broken one never ships.
-    static let bundled: [ControlTip] = {
-        let file = Bundle.main.url(forResource: "Tips", withExtension: "json")!
-        return try! read(Data(contentsOf: file))
-    }()
+    static let bundled = load(from: Bundle.main.url(forResource: "Tips", withExtension: "json"))
+
+    static func load(from file: URL?) -> [ControlTip] {
+        let log = Logger(subsystem: "de.whnr.klassik", category: "tips")
+        guard let file else {
+            log.error("Missing Tips.json")
+            return []
+        }
+        do {
+            return try read(Data(contentsOf: file))
+        } catch {
+            log.error("Cannot read Tips.json: \(error.localizedDescription)")
+            return []
+        }
+    }
 }
 
 /// The part of the screen between the status bar and the tab row, and the height that a tip needs beside its control.
@@ -64,14 +76,25 @@ struct TipStage: Equatable {
 
     var area: CGRect
     var room: CGFloat
+
+    /// The arrow and the space between the bubble and the bottom controls need room too.
+    func height(beside frame: CGRect, edge: Edge) -> CGFloat {
+        let height: CGFloat
+        switch edge {
+        case .top: height = frame.minY - area.minY
+        case .bottom: height = area.maxY - frame.maxY
+        case .leading, .trailing: height = area.height
+        }
+        return max(0, height - Space.l.points - Space.s.points)
+    }
 }
 
 /// Where an offered control stands.
 enum TipPosition: Equatable {
     /// In a bar, or on the screen edge: always in full view. The tip stands at this edge of it.
-    case bar(Edge)
+    case bar(Edge, frame: CGRect? = nil)
     /// In a page that can scroll: its frame on the screen.
-    case page(CGRect)
+    case page(CGRect, aboveLimit: CGFloat? = nil)
 }
 
 /// Decides which tip shows. A control offers itself while it is on the front page. The desk opens the first tip that
@@ -84,6 +107,7 @@ final class TipDesk {
         let tip: ControlTip
         let anchor: UUID
         let edge: Edge
+        var height: CGFloat = .infinity
 
         /// The arrow lies on the edge of the bubble that faces the control.
         var arrowEdge: Edge {
@@ -96,7 +120,7 @@ final class TipDesk {
         }
     }
 
-    private struct Offer {
+    private struct Offer: Equatable {
         var control: TipControl
         var position: TipPosition
         /// True after another tip took the turn of this opening.
@@ -106,8 +130,16 @@ final class TipDesk {
     private(set) var open: Open?
     /// The IDs of the tips that have shown on this device.
     private var shown: Set<String>
-    /// The controls that have shown a tip since the launch.
-    private var used: Set<TipControl> = []
+
+    private struct BackOffer {
+        let anchor: UUID
+        let control: TipControl?
+        var waits = false
+    }
+
+    private var backOffer: BackOffer?
+    private(set) var backAnchor: UUID?
+
     /// Onboarding shows no tip. A new desk waits until the app says that Onboarding is over.
     var isOnboarding = true {
         didSet { look() }
@@ -144,6 +176,7 @@ final class TipDesk {
     /// A control is on the front page. It calls again when it moves.
     func offer(_ control: TipControl, from anchor: UUID, at position: TipPosition) {
         let offer = Offer(control: control, position: position, waits: offers[anchor]?.waits ?? false)
+        guard offers[anchor] != offer else { return }
         offers[anchor] = offer
         look()
     }
@@ -169,17 +202,34 @@ final class TipDesk {
 
     var hasShown: Bool { tips.contains { shown.contains($0.id) } }
 
-    /// The back button tip stands in the page. It waits for a page that has no other tip, now or since the launch.
-    func allowsBackTip(on control: TipControl?) -> Bool {
-        guard open == nil else { return false }
-        guard let control else { return true }
-        return tip(at: control) == nil && !used.contains(control)
+    /// Back competes for the same turn as a control tip. Its row appears only after the desk settles.
+    func offerBack(from anchor: UUID, beside control: TipControl?) {
+        guard backOffer?.anchor != anchor else { return }
+        backAnchor = nil
+        backOffer = BackOffer(anchor: anchor, control: control)
+        look()
+    }
+
+    func withdrawBack(_ anchor: UUID) {
+        guard backOffer?.anchor == anchor else { return }
+        backOffer = nil
+        backAnchor = nil
+        look()
+    }
+
+    private var nextBack: UUID? {
+        guard let backOffer, !backOffer.waits,
+            backOffer.control.map({ tip(at: $0) == nil }) ?? true,
+            !offers.values.contains(where: { $0.waits && $0.control != .timeline })
+        else { return nil }
+        return backOffer.anchor
     }
 
     /// Settings, Show Tips Again.
     func showAgain() {
         shown = []
-        used = []
+        backOffer?.waits = false
+        backAnchor = nil
         defaults.removeObject(forKey: Self.shownKey)
         for anchor in offers.keys { offers[anchor]?.waits = false }
         look()
@@ -188,14 +238,18 @@ final class TipDesk {
     /// Opens the first tip in turn. True when something holds that tip back, so that the desk must look again.
     @discardableResult
     func settle() -> Bool {
-        guard open == nil, !isOnboarding, let next else { return false }
+        guard open == nil, backAnchor == nil, !isOnboarding else { return false }
+        guard let next else {
+            if let nextBack, !isHeld() { backAnchor = nextBack }
+            return nextBack != nil && backAnchor == nil
+        }
         if isHeld() { return true }
+        backOffer?.waits = true
         // The timeline comes with the music, over any page. The tip of that page then waits for the next opening.
         for anchor in offers.keys where next.tip.control == .timeline || anchor == next.anchor {
             offers[anchor]?.waits = true
         }
         shown.insert(next.tip.id)
-        used.insert(next.tip.control)
         defaults.set(shown.sorted(), forKey: Self.shownKey)
         self.open = next
         return false
@@ -206,7 +260,9 @@ final class TipDesk {
             guard !offer.waits, let tip = self.tip(at: offer.control), let edge = self.edge(of: offer) else {
                 return nil
             }
-            return Open(tip: tip, anchor: anchor, edge: edge)
+            let height = height(of: offer, edge: edge)
+            guard height > 0 else { return nil }
+            return Open(tip: tip, anchor: anchor, edge: edge, height: height)
         }
         .min { $0.tip.order < $1.tip.order }
     }
@@ -214,17 +270,50 @@ final class TipDesk {
     /// Nil while the control is not in full view.
     private func edge(of offer: Offer) -> Edge? {
         switch offer.position {
-        case .bar(let edge): return edge
-        case .page(let frame):
-            guard !frame.isEmpty, frame.minY >= stage.area.minY, frame.maxY <= stage.area.maxY else { return nil }
-            return offer.control.edge(of: frame, on: stage)
+        case .bar(let edge, let frame):
+            guard frame.map({ !$0.isEmpty && stage.area.contains($0) }) ?? true else { return nil }
+            return edge
+        case .page(let frame, _):
+            guard !frame.isEmpty, stage.area.contains(frame) else { return nil }
+            return offer.control.edge(of: frame, on: stage(for: offer))
         }
+    }
+
+    private func height(of offer: Offer, edge: Edge) -> CGFloat {
+        switch offer.position {
+        case .bar(_, let frame):
+            return frame.map { stage.height(beside: $0, edge: edge) } ?? stage.area.height
+        case .page(let frame, _):
+            return stage(for: offer).height(beside: frame, edge: edge)
+        }
+    }
+
+    private func stage(for offer: Offer) -> TipStage {
+        guard case .page(_, let limit) = offer.position, let limit, limit > stage.area.minY else { return stage }
+        var stage = stage
+        stage.area = CGRect(
+            x: stage.area.minX, y: limit, width: stage.area.width, height: max(0, stage.area.maxY - limit))
+        return stage
     }
 
     /// Settles when nothing has changed for the length of `rest`.
     private func look() {
         timer?.cancel()
-        guard open == nil, !isOnboarding, next != nil else { return }
+        if let current = open {
+            if let offer = offers[current.anchor], edge(of: offer) != nil, !isOnboarding {
+                let height = height(of: offer, edge: current.edge)
+                if height > 0 {
+                    if current.height != height { open?.height = height }
+                    return
+                }
+            }
+            open = nil
+        }
+        if backAnchor != nil, next != nil {
+            backAnchor = nil
+            backOffer?.waits = true
+        }
+        guard backAnchor == nil, !isOnboarding, next != nil || nextBack != nil else { return }
         timer = Task { [weak self, rest] in
             repeat {
                 do { try await Task.sleep(for: rest) } catch { return }

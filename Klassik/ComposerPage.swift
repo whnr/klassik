@@ -26,7 +26,6 @@ struct ComposerPage: View {
         PersonPageList { proxy in
             content(proxy: proxy, facts: facts, catalogue: catalogue)
         }
-        .environment(\.pageTip, .favourite)
         .navigationTitle(composer.name)
         .navigationBarTitleDisplayMode(.inline)
         .personMatchMenu(.composer(composer.name))

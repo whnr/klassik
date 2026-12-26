@@ -47,7 +47,8 @@ struct PlacesView: View {
                         tabBarFrame.map { $0.minY - display.frame(in: .global).minY }
                         ?? display.size.height - gap - rowHeight
                     let area = CGRect(
-                        x: 0, y: insets.top, width: display.size.width, height: max(0, rowTop - insets.top))
+                        x: display.frame(in: .global).minX, y: display.frame(in: .global).minY + insets.top,
+                        width: display.size.width, height: max(0, rowTop - insets.top))
                     let stage = TipStage(area: area, room: tipRoom)
                     let inset = MiniPlayer.coverInset(in: display, side: side, bottom: gap, height: rowHeight)
                     ZStack(alignment: .top) {
@@ -551,8 +552,11 @@ struct PlaceStack<Root: View>: View {
                     // A repeated copy of the first page gets index 0 and shows no back tip.
                     PageView(page: page)
                         .modifier(PlaceInsets())
+                        .modifier(
+                            BackTipOpening(
+                                page: page,
+                                eligible: isFront(page) && (navigator.pages(in: place).firstIndex(of: page) ?? 0) >= 1))
                         .environment(\.isFrontPage, isFront(page))
-                        .environment(\.showsBackTip, (navigator.pages(in: place).firstIndex(of: page) ?? 0) >= 1)
                 }
         }
         .accessibilityHidden(navigator.isPlayerOpen)
@@ -593,30 +597,57 @@ struct BackTip: Tip {
     var options: [any TipOption] { [Tips.MaxDisplayCount(1)] }
 }
 
-/// The row of the tip in a list. The row takes no ground of its own, and the tip takes the ground of a row, so
-/// that it does not draw as TipKit's grey card on the ground of the page.
-struct BackTipRow: View {
-    @Environment(\.showsBackTip) private var showsBackTip
-    @Environment(\.pageTip) private var pageTip
-    @Environment(AppModel.self) private var model: AppModel?
+/// Registers a page opening even when its back tip row is not in the list yet.
+private struct BackTipOpening: ViewModifier {
+    @Environment(AppModel.self) private var model
     @AppStorage(BackTip.shownKey) private var hasShown = false
-    @State private var isShowing = false
+    @State private var anchor = UUID()
+    let page: Page
+    let eligible: Bool
 
-    /// One tip shows at a time, so the back button waits for a page without another tip.
-    private var yields: Bool { model?.tips.allowsBackTip(on: pageTip) == false }
-
-    private var showsAllForTesting: Bool {
-        let arguments = ProcessInfo.processInfo.arguments
-        return arguments.contains("-resetServer") && arguments.contains("-showTips")
+    private var control: TipControl? {
+        switch page {
+        case .composer, .performer: .favourite
+        case .work: .recording
+        default: nil
+        }
     }
 
+    private var offersBack: Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        let testing = arguments.contains("-resetServer") && arguments.contains("-showTips")
+        return eligible && (!hasShown || model.tips.backAnchor == anchor || testing)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.backTipAnchor, anchor)
+            .onChange(of: offersBack, initial: true) { _, offers in
+                if offers {
+                    model.tips.offerBack(from: anchor, beside: control)
+                } else {
+                    model.tips.withdrawBack(anchor)
+                }
+            }
+            .onAppear {
+                if offersBack { model.tips.offerBack(from: anchor, beside: control) }
+            }
+            .onDisappear { model.tips.withdrawBack(anchor) }
+    }
+}
+
+/// The row of the tip in a list. The desk gives it the turn of this page opening.
+struct BackTipRow: View {
+    @Environment(\.backTipAnchor) private var anchor
+    @Environment(AppModel.self) private var model: AppModel?
+    @AppStorage(BackTip.shownKey) private var hasShown = false
+
     var body: some View {
-        if showsBackTip && !yields && (!hasShown || isShowing || showsAllForTesting) {
+        if let anchor, model?.tips.backAnchor == anchor {
             TipView(BackTip())
                 .tipViewStyle(
                     PageTipStyle {
                         // TipKit can record its display count after the listener has already left the page.
-                        isShowing = true
                         hasShown = true
                         BackTipProbe.publish()
                     }
@@ -624,7 +655,6 @@ struct BackTipRow: View {
                 .tipBackground(Palette.backgroundRow.color)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-                .onDisappear { isShowing = false }
         }
     }
 }
@@ -691,8 +721,8 @@ private enum BackTipProbe {
 
 extension EnvironmentValues {
     @Entry var placeBackTransition: PlaceBackTransition? = nil
-    /// True on a page that a pages menu sits behind, which is where the tip makes sense.
-    @Entry var showsBackTip = false
+    /// Identifies the page opening whose back tip can take a turn.
+    @Entry var backTipAnchor: UUID? = nil
     /// The height above the bottom safe area that the tab row takes, with its gap.
     @Entry var tabRowClearance = TabRow.clearance(safeArea: 0)
 }

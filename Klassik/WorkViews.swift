@@ -319,6 +319,7 @@ struct WorkRow: View {
 struct WorkView: View {
     @Environment(AppModel.self) private var model
     let work: WorkIndex.Work
+    @State private var playBottom: CGFloat?
 
     @AppStorage(ComposerWorks.separatesPartialKey) private var separatesPartial = true
 
@@ -364,6 +365,8 @@ struct WorkView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("play-work")
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { playBottom = $0 }
+                    .onDisappear { playBottom = nil }
                     .disabled(!playsThisWork && model.rowDimming.dims(.work(work.id)))
                     .accessibilityHint(model.rowDimming.dims(.work(work.id)) ? RowDimming.spoken : "")
                 }
@@ -391,7 +394,6 @@ struct WorkView: View {
         .navigationTitle(work.title)
         .navigationBarTitleDisplayMode(.inline)
         .environment(\.pageHeading, "")
-        .environment(\.pageTip, .recording)
         .toolbar {
             // The menu queues the recording that Play plays: the top of the list.
             if let recording = reference {
@@ -431,7 +433,7 @@ struct WorkView: View {
                     )
                     .rowDimmed(dimming.dims(page))
                 }
-                .tip(row.id == tipRow ? .recording : nil)
+                .tip(row.id == tipRow ? .recording : nil, aboveLimit: playBottom)
                 // The row draws its own trailing control on the top edge (specimen `.row.top`).
                 .navigationLinkIndicatorVisibility(.hidden)
                 // Tint identifies the playing recording while the listener browses.

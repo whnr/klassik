@@ -5,15 +5,15 @@ import UIKit
 extension EnvironmentValues {
     /// False on a page that lies behind another page, another place or the player. Only the front page shows its tip.
     @Entry var isFrontPage = true
-    /// The control of the page that has a tip of its own. The back button tip then waits for another page.
-    @Entry var pageTip: TipControl? = nil
 }
 
 extension View {
     /// Marks a control of a page. `part` is the part of the view that the tip points at; nil is the whole view.
     /// A nil control takes no tip, such as every row after the first.
-    func tip(_ control: TipControl?, at part: CGRect? = nil, when isOffered: Bool = true) -> some View {
-        modifier(PageTipAnchor(control: isOffered ? control : nil, part: part))
+    func tip(
+        _ control: TipControl?, at part: CGRect? = nil, when isOffered: Bool = true, aboveLimit: CGFloat? = nil
+    ) -> some View {
+        modifier(PageTipAnchor(control: isOffered ? control : nil, part: part, aboveLimit: aboveLimit))
     }
 
     /// Marks a control that never scrolls. The tip stands at `edge` of the view, or of `part`.
@@ -28,64 +28,69 @@ extension View {
     }
 }
 
-/// Offers a control that is always in full view on its page.
-private struct TipOffer: ViewModifier {
+private struct BarTipAnchor: ViewModifier {
     @Environment(AppModel.self) private var model: AppModel?
     @Environment(\.isFrontPage) private var isFrontPage
-    /// Nil while the control is away or in use.
     let control: TipControl?
     let edge: Edge
-    let anchor: UUID
-
-    private struct Report: Equatable {
-        var control: TipControl?
-        var edge: Edge
-    }
+    let part: CGRect?
+    @State private var anchor = UUID()
+    @State private var frame = CGRect.zero
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: Report(control: isFrontPage ? control : nil, edge: edge), initial: true) { _, report in
-                send(report)
-            }
-            .onAppear { send(Report(control: isFrontPage ? control : nil, edge: edge)) }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+            .onChange(of: position, initial: true) { _, position in send(position) }
+            .onChange(of: isFrontPage ? control : nil) { _, _ in send(position) }
+            .onAppear { send(position) }
             .onDisappear { model?.tips.withdraw(anchor) }
+            .modifier(TipPopover(anchor: anchor, part: part))
     }
 
-    private func send(_ report: Report) {
-        if let control = report.control {
-            model?.tips.offer(control, from: anchor, at: .bar(report.edge))
+    private var position: TipPosition {
+        let target = part?.offsetBy(dx: frame.minX, dy: frame.minY) ?? frame
+        return .bar(edge, frame: target)
+    }
+
+    private func send(_ position: TipPosition) {
+        if isFrontPage, let control, !frame.isEmpty {
+            model?.tips.offer(control, from: anchor, at: position)
         } else {
             model?.tips.withdraw(anchor)
         }
     }
 }
 
-private struct BarTipAnchor: ViewModifier {
-    let control: TipControl?
-    let edge: Edge
-    let part: CGRect?
-    @State private var anchor = UUID()
-
-    func body(content: Content) -> some View {
-        content
-            .modifier(TipOffer(control: control, edge: edge, anchor: anchor))
-            .modifier(TipPopover(anchor: anchor, part: part))
-    }
-}
-
 private struct ToolbarTipAnchor: ViewModifier {
     @Environment(AppModel.self) private var model: AppModel?
+    @Environment(\.isFrontPage) private var isFrontPage
     let control: TipControl?
     @State private var anchor = UUID()
     @State private var button = ToolbarButton()
+    @State private var frame: CGRect?
 
     func body(content: Content) -> some View {
-        // The bar does not tell the page when it moves its buttons, so each opening reads the place again.
-        let _ = model?.tips.open
         content
             .background { ToolbarButtonProbe(button: button).accessibilityHidden(true) }
-            .modifier(TipOffer(control: control, edge: .bottom, anchor: anchor))
-            .modifier(TipPopover(anchor: anchor, part: button.frame))
+            .task(id: isFrontPage ? control : nil) {
+                guard isFrontPage, let control else {
+                    model?.tips.withdraw(anchor)
+                    return
+                }
+                // UIKit does not report changes to the bar button frame to the SwiftUI page.
+                while !Task.isCancelled {
+                    let measured = button.frame
+                    if frame != measured { frame = measured }
+                    if let frame, let page = button.page {
+                        model?.tips.offer(control, from: anchor, at: .bar(.bottom, frame: page.convert(frame, to: nil)))
+                    } else {
+                        model?.tips.withdraw(anchor)
+                    }
+                    do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+                }
+            }
+            .onDisappear { model?.tips.withdraw(anchor) }
+            .modifier(TipPopover(anchor: anchor, part: frame))
     }
 }
 
@@ -94,18 +99,17 @@ private struct ToolbarTipAnchor: ViewModifier {
 private final class ToolbarButton {
     weak var page: UIView?
 
-    /// In the coordinates of the page. Without a button it is the top edge of the page, below the bar.
-    var frame: CGRect {
-        guard let page else { return .zero }
-        let edge = CGRect(x: 0, y: 0, width: page.bounds.width, height: 0)
+    /// In the coordinates of the page. A button without a frame cannot offer a tip.
+    var frame: CGRect? {
+        guard let page, page.window != nil else { return nil }
         var responder: UIResponder? = page
         while let current = responder, (current as? UIViewController)?.navigationController == nil {
             responder = current.next
         }
         let navigation = (responder as? UIViewController)?.navigationController
-        guard let item = navigation?.navigationBar.topItem else { return edge }
+        guard let item = navigation?.navigationBar.topItem else { return nil }
         let buttons = item.trailingItemGroups.flatMap(\.barButtonItems) + (item.rightBarButtonItems ?? [])
-        return buttons.compactMap { $0.frame(in: page) }.filter { !$0.isEmpty }.min { $0.minX < $1.minX } ?? edge
+        return buttons.compactMap { $0.frame(in: page) }.filter { !$0.isEmpty }.min { $0.minX < $1.minX }
     }
 }
 
@@ -131,18 +135,21 @@ private struct PageTipAnchor: ViewModifier {
     @Environment(\.isFrontPage) private var isFrontPage
     let control: TipControl?
     let part: CGRect?
+    let aboveLimit: CGFloat?
     @State private var anchor = UUID()
     @State private var size = CGSize.zero
     @State private var place = Origin()
 
     /// The view draws nothing from its place on the screen, so a scroll must not redraw it.
     private final class Origin {
-        var point = CGPoint.zero
+        var point: CGPoint?
+        var viewport: CGRect?
     }
 
     private struct Report: Equatable {
         var control: TipControl?
         var target: CGRect
+        var aboveLimit: CGFloat?
     }
 
     private var target: CGRect {
@@ -150,15 +157,27 @@ private struct PageTipAnchor: ViewModifier {
         return CGRect(x: whole.minX, y: whole.minY, width: whole.width, height: min(whole.height, Self.head))
     }
 
-    private var report: Report { Report(control: isFrontPage ? control : nil, target: target) }
+    private var report: Report {
+        Report(control: isFrontPage ? control : nil, target: target, aboveLimit: aboveLimit)
+    }
+
+    private struct Geometry: Equatable, Sendable {
+        let frame: CGRect
+        let viewport: CGRect?
+    }
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .global)
-            } action: { frame in
-                place.point = frame.origin
-                if size != frame.size { size = frame.size }
+            .onGeometryChange(for: Geometry.self) {
+                let frame = $0.frame(in: .scrollView)
+                let viewport = $0.bounds(of: .scrollView).map {
+                    CGRect(x: -frame.minX, y: -frame.minY, width: $0.width, height: $0.height)
+                }
+                return Geometry(frame: $0.frame(in: .global), viewport: viewport)
+            } action: { geometry in
+                place.point = geometry.frame.origin
+                place.viewport = geometry.viewport
+                if size != geometry.frame.size { size = geometry.frame.size }
                 send(report)
             }
             .onChange(of: report, initial: true) { _, report in send(report) }
@@ -168,9 +187,11 @@ private struct PageTipAnchor: ViewModifier {
     }
 
     private func send(_ report: Report) {
-        if let control = report.control {
-            let frame = report.target.offsetBy(dx: place.point.x, dy: place.point.y)
-            model?.tips.offer(control, from: anchor, at: .page(frame))
+        if let control = report.control, let point = place.point,
+            place.viewport?.contains(report.target) ?? true
+        {
+            let frame = report.target.offsetBy(dx: point.x, dy: point.y)
+            model?.tips.offer(control, from: anchor, at: .page(frame, aboveLimit: report.aboveLimit))
         } else {
             model?.tips.withdraw(anchor)
         }
@@ -197,7 +218,7 @@ private struct TipPopover: ViewModifier {
             attachmentAnchor: .rect(source),
             arrowEdge: open?.arrowEdge
         ) { tip in
-            TipBubble(tip: tip) { tips?.close(anchor) }
+            TipBubble(tip: tip, height: open?.height ?? .infinity) { tips?.close(anchor) }
                 // An iPhone turns a popover into a sheet without it.
                 .presentationCompactAdaptation(.popover)
                 // The arrow and the rim lie outside the content. Without it they show as clear glass.
@@ -216,14 +237,16 @@ private struct TipBubble: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var isOpaque
     let tip: ControlTip
+    let height: CGFloat
     let close: () -> Void
 
     var body: some View {
         // The system gives the bubble the room beside its control. A text that needs more scrolls.
         ViewThatFits(in: .vertical) {
             content(words: words)
-            content(words: ScrollView { words })
+            content(words: ScrollView { words }.accessibilityIdentifier("tip-words"))
         }
+        .frame(maxHeight: height)
         .background {
             // iOS can ignore the presentation background of a popover, so the content brings its own tint.
             Rectangle()
@@ -241,11 +264,11 @@ private struct TipBubble: View {
                 // The text takes the whole width, so that no word breaks.
                 VStack(alignment: .trailing, spacing: Layout.tipGap) {
                     closeButton
-                    words
+                    words.accessibilitySortPriority(1)
                 }
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: Layout.tipGap) {
-                    words
+                    words.accessibilitySortPriority(1)
                     closeButton
                 }
             }

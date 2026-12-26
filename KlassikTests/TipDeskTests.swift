@@ -187,17 +187,75 @@ struct TipDeskTests {
 
     @Test func theBackTipWaitsForAPageWithoutAnotherTip() throws {
         let desk = try makeDesk()
-        let anchor = UUID()
-        #expect(desk.allowsBackTip(on: nil))
-        #expect(!desk.allowsBackTip(on: .libraryEdit), "The page still has its own tip to show")
-
-        desk.offer(.libraryEdit, from: anchor, at: .bar(.bottom))
+        let page = UUID()
+        let back = UUID()
+        let timeline = UUID()
+        desk.offerBack(from: back, beside: .libraryEdit)
+        desk.offer(.libraryEdit, from: page, at: .bar(.bottom))
+        desk.offer(.timeline, from: timeline, at: .bar(.leading))
+        #expect(desk.backAnchor == nil, "The timeline is waiting")
         desk.settle()
-        #expect(!desk.allowsBackTip(on: nil), "A tip is open")
+        #expect(desk.open?.tip.id == "early")
+        desk.close(timeline)
+        desk.settle()
+        #expect(desk.backAnchor == nil, "This opening belongs to the timeline")
 
-        desk.close(anchor)
-        #expect(desk.allowsBackTip(on: nil))
-        #expect(!desk.allowsBackTip(on: .libraryEdit), "The page has just shown a tip")
+        desk.withdrawBack(back)
+        desk.withdraw(page)
+        desk.offer(.libraryEdit, from: page, at: .bar(.bottom))
+        desk.offerBack(from: back, beside: .libraryEdit)
+        desk.settle()
+        #expect(desk.open?.tip.id == "page")
+        desk.close(page)
+        desk.settle()
+        #expect(desk.backAnchor == nil, "This opening belongs to the page")
+
+        desk.withdrawBack(back)
+        desk.withdraw(page)
+        desk.offer(.libraryEdit, from: page, at: .bar(.bottom))
+        desk.offerBack(from: back, beside: .libraryEdit)
+        desk.settle()
+        #expect(desk.backAnchor == back, "An already-shown control leaves the turn to Back")
+    }
+
+    @Test func anOpenTipClosesWhenItsControlLeavesTheFreeArea() throws {
+        let desk = try makeDesk([Self.tip("row", at: .recording, order: 1)])
+        let anchor = UUID()
+        desk.offer(.recording, from: anchor, at: .page(CGRect(x: -1, y: 400, width: 100, height: 60)))
+        desk.settle()
+        #expect(desk.open == nil)
+        desk.offer(.recording, from: anchor, at: .page(CGRect(x: 20, y: 400, width: 100, height: 60)))
+        desk.settle()
+        #expect(desk.open != nil)
+        desk.offer(.recording, from: anchor, at: .page(CGRect(x: 20, y: 20, width: 100, height: 60)))
+        #expect(desk.open == nil)
+        #expect(desk.tip(at: .recording) == nil)
+    }
+
+    @Test func aBarTipWaitsForItsFrameAndClosesWhenTheStageShrinks() throws {
+        let desk = try makeDesk()
+        let anchor = UUID()
+        desk.offer(.libraryEdit, from: anchor, at: .bar(.bottom, frame: .zero))
+        desk.settle()
+        #expect(desk.open == nil)
+        desk.offer(.libraryEdit, from: anchor, at: .bar(.bottom, frame: CGRect(x: 300, y: 80, width: 40, height: 40)))
+        desk.settle()
+        #expect(desk.open != nil)
+        desk.stage = TipStage(area: CGRect(x: 0, y: 130, width: 400, height: 570), room: 140)
+        #expect(desk.open == nil)
+    }
+
+    @Test func missingOrBrokenTipFileLeavesTheAppUsable() {
+        #expect(ControlTip.load(from: nil).isEmpty)
+        #expect(ControlTip.load(from: URL(fileURLWithPath: "/missing/Tips.json")).isEmpty)
+    }
+
+    @Test func theBubbleFitsBesideTheControl() {
+        let stage = TipStage(area: CGRect(x: 0, y: 60, width: 400, height: 640), room: 140)
+        let frame = CGRect(x: 100, y: 350, width: 100, height: 40)
+        #expect(stage.height(beside: frame, edge: .bottom) < 310)
+        #expect(stage.height(beside: frame, edge: .top) < 290)
+        #expect(stage.height(beside: frame, edge: .leading) < 640)
     }
 
     // MARK: The file
@@ -236,7 +294,11 @@ struct TipDeskTests {
     @Test func aLaunchCanSwitchTheTipsOff() throws {
         let hidden = TipDesk.forLaunch(arguments: ["-hideTips"], defaults: try defaults())
         #expect(hidden.tip(at: .libraryEdit) == nil)
-        #expect(hidden.allowsBackTip(on: .favourite))
+        let back = UUID()
+        hidden.isOnboarding = false
+        hidden.offerBack(from: back, beside: .favourite)
+        hidden.settle()
+        #expect(hidden.backAnchor == back)
         let shown = TipDesk.forLaunch(arguments: [], defaults: try defaults())
         #expect(shown.tip(at: .libraryEdit) != nil)
     }

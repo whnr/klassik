@@ -195,7 +195,7 @@ struct NativeRateTests {
         var damaged: [String] = []
         for load in 0..<loads {
             let output = try await playDrained(
-                stream, id: "load\(load)", then: file, first: silence + first, second: second)
+                stream, id: "load\(load)", then: file, first: silence + first, second: second, expected: expected)
             let wrong = expected.indices.filter { output[$0] != expected[$0] }
             if wrong.isEmpty { continue }
             let place = "\(wrong.first ?? -1)...\(wrong.last ?? -1)"
@@ -206,6 +206,18 @@ struct NativeRateTests {
             "\(damaged.count) of \(loads) loads damaged, join at \(silence + first): \(damaged.prefix(5))")
     }
 
+    @Test func aMissingJoinStillFailsTheExactComparison() {
+        let expected: [Float] = [0, 0, 1, 2, 3, 4, 5, 6]
+        let burst = 4..<6
+        let silent: [Float] = [0, 0, 1, 2, 0, 0, 5, 6]
+        #expect(Self.canRetrySilentBurst(silent, expected: expected, burst: burst))
+        let damagedStream: [Float] = [0, 0, 0, 2, 0, 0, 5, 6]
+        #expect(!Self.canRetrySilentBurst(damagedStream, expected: expected, burst: burst))
+        let displacedFile: [Float] = [0, 0, 1, 2, 0, 0, 3, 4]
+        #expect(!Self.canRetrySilentBurst(displacedFile, expected: expected, burst: burst))
+        #expect(silent != expected, "A second silent join must fail the exact comparison")
+    }
+
     /// Plays a stream whose bytes are all here and then a file. Returns channel 0 from the start of the engine, as
     /// many frames as the two tracks hold.
     ///
@@ -213,16 +225,24 @@ struct NativeRateTests {
     /// and all of it is silent. A second load tells that chance from an engine that places the file too late, which
     /// loses the join again. Any other damage goes back to the test at once.
     @MainActor private func playDrained(
-        _ data: Data, id: String, then file: URL, first: Int, second: Int
+        _ data: Data, id: String, then file: URL, first: Int, second: Int, expected: [Float]
     ) async throws -> [Float] {
         // Enough to fill the first block of the tap, and less than the first buffer of the file. The node got the
         // last buffer in this turn of the main actor, and a render that reaches it now can find it missing.
         let atOnce = second * 2 / 5
         let output = try await renderDrained(data, id: id, then: file, first: first, second: second, atOnce: atOnce)
-        guard output[first..<(first + atOnce)].allSatisfy({ $0 == 0 }) else { return output }
+        guard Self.canRetrySilentBurst(output, expected: expected, burst: first..<(first + atOnce)) else {
+            return output
+        }
         print("drained stream: \(id) lost the join, one more load")
         return try await renderDrained(
             data, id: "\(id)-again", then: file, first: first, second: second, atOnce: atOnce)
+    }
+
+    /// Only a whole silent render burst with every other frame intact qualifies for one more load.
+    private static func canRetrySilentBurst(_ output: [Float], expected: [Float], burst: Range<Int>) -> Bool {
+        guard output.count == expected.count, output[burst].allSatisfy({ $0 == 0 }) else { return false }
+        return expected.indices.allSatisfy { burst.contains($0) || output[$0] == expected[$0] }
     }
 
     /// Renders `atOnce` frames of the file in the turn that schedules it, and the rest when the tap holds the join.

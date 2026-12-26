@@ -477,27 +477,6 @@ final class PlacesScreens: ScreensTestCase {
 
     /// Records a play of the fixture track `title` on the server, as the app's scrobble does.
     private func scrobble(_ title: String, minutesAgo: Int) throws {
-        let env = ProcessInfo.processInfo.environment
-        guard let server = env["KLASSIK_SERVER_URL"] else { throw XCTSkip("No fixture server configured") }
-        let password = Data((env["KLASSIK_PASSWORD"] ?? "").utf8).map { String(format: "%02x", $0) }.joined()
-        func call(_ method: String, _ query: [URLQueryItem]) throws -> Data {
-            var url = try XCTUnwrap(URLComponents(string: "\(server)/rest/\(method)"))
-            url.queryItems =
-                [
-                    .init(name: "u", value: env["KLASSIK_USERNAME"] ?? ""), .init(name: "p", value: "enc:\(password)"),
-                    .init(name: "v", value: "1.16.1"), .init(name: "c", value: "klassik-walk"),
-                    .init(name: "f", value: "json"),
-                ] + query
-            let request = try XCTUnwrap(url.url)
-            let done = expectation(description: method)
-            nonisolated(unsafe) var body: Data?
-            URLSession.shared.dataTask(with: request) { data, _, _ in
-                body = data
-                done.fulfill()
-            }.resume()
-            wait(for: [done], timeout: 30)
-            return try XCTUnwrap(body, "\(method) gave no answer")
-        }
         struct Found: Decodable {
             struct Response: Decodable {
                 struct Result: Decodable {
@@ -514,10 +493,11 @@ final class PlacesScreens: ScreensTestCase {
         }
         let found = try JSONDecoder().decode(
             Found.self,
-            from: try call("search3", [.init(name: "query", value: title), .init(name: "songCount", value: "5")]))
+            from: try fixtureRequest(
+                "search3", [.init(name: "query", value: title), .init(name: "songCount", value: "5")]))
         let song = try XCTUnwrap(found.response.searchResult3?.song?.first { $0.title == title }, "No track \(title)")
         let time = Int((Date.now.timeIntervalSince1970 - Double(minutesAgo * 60)) * 1000)
-        let answer = try call(
+        let answer = try fixtureRequest(
             "scrobble",
             [
                 .init(name: "id", value: song.id), .init(name: "submission", value: "true"),
@@ -1519,6 +1499,8 @@ final class PlacesScreens: ScreensTestCase {
         let work = reveal(app.buttons.matching(identifier: "work").firstMatch, in: app)
         work.tap()
         expectTip(app, "recordings", title: "Put Your Recording First")
+        let recordingTip = bubble(app, "recordings").frame.union(app.buttons["tip-close"].frame)
+        XCTAssertFalse(recordingTip.intersects(app.buttons["play-work"].frame), "The tip covers Play")
         snap(app, "50c-tip-recording")
         closeTip(app, "recordings")
 
@@ -1590,6 +1572,15 @@ final class PlacesScreens: ScreensTestCase {
         openPlace(app, "Chronology")
         expectCloseInReach(app, "lines")
         snap(app, "50i-tip-chronology-largest-dark")
+        let words = app.scrollViews["tip-words"]
+        XCTAssertTrue(words.exists, "The largest tip needs a scroll")
+        for _ in 0..<6 where bubble(app, "lines").frame.maxY > words.frame.maxY + 1 {
+            words.swipeUp()
+        }
+        XCTAssertTrue(
+            eventually(timeout: 5) { bubble(app, "lines").frame.maxY <= words.frame.maxY + 1 },
+            "The last words cannot be reached")
+        expectCloseInReach(app, "lines")
         closeTip(app, "lines")
     }
 
@@ -1599,6 +1590,12 @@ final class PlacesScreens: ScreensTestCase {
         let close = app.buttons["tip-close"]
         XCTAssertTrue(waitUntilStill(close), "The tip \(id) kept moving")
         XCTAssertTrue(app.frame.contains(close.frame), "The close button of \(id) leaves the screen")
+        let words = app.scrollViews["tip-words"]
+        let content = words.exists ? words.frame : bubble(app, id).frame
+        let tabBar = app.tabBars["tab-row"]
+        XCTAssertTrue(tabBar.exists)
+        XCTAssertLessThanOrEqual(
+            content.union(close.frame).maxY, tabBar.frame.minY, "The tip covers the bottom controls")
     }
 
     /// Every tab stays in the bar when the Search keyboard closes on the Search page before the listener leaves it:
@@ -6033,15 +6030,39 @@ class ScreensTestCase: XCTestCase {
         return String(decoding: try! JSONEncoder().encode(performer + base), as: UTF8.self)
     }()
 
+    func fixtureRequest(_ method: String, _ query: [URLQueryItem]) throws -> Data {
+        let env = ProcessInfo.processInfo.environment
+        guard let server = env["KLASSIK_SERVER_URL"] else { throw XCTSkip("No fixture server configured") }
+        let password = Data((env["KLASSIK_PASSWORD"] ?? "").utf8).map { String(format: "%02x", $0) }.joined()
+        var url = try XCTUnwrap(URLComponents(string: "\(server)/rest/\(method)"))
+        url.queryItems =
+            [
+                .init(name: "u", value: env["KLASSIK_USERNAME"] ?? ""), .init(name: "p", value: "enc:\(password)"),
+                .init(name: "v", value: "1.16.1"), .init(name: "c", value: "klassik-walk"),
+                .init(name: "f", value: "json"),
+            ] + query
+        let request = try XCTUnwrap(url.url)
+        let done = expectation(description: method)
+        nonisolated(unsafe) var body: Data?
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            body = data
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 30)
+        return try XCTUnwrap(body, "\(method) gave no answer")
+    }
+
     /// Launches the app as a fresh install, which opens Welcome.
     @MainActor
-    func launchFresh(arguments: [String] = [], people: String? = nil) throws -> XCUIApplication {
+    func launchFresh(
+        arguments: [String] = [], people: String? = nil, tips: Bool = false
+    ) throws -> XCUIApplication {
         let env = ProcessInfo.processInfo.environment
         guard let server = env["KLASSIK_SERVER_URL"] else { throw XCTSkip("No fixture server configured") }
 
         let app = XCUIApplication()
         // An open tip takes the first tap of a test. `launchWithTips` shows the tips.
-        app.launchArguments = ["-resetServer", "-hideTips"] + arguments
+        app.launchArguments = ["-resetServer"] + (tips ? [] : ["-hideTips"]) + arguments
         // Xcode sets OS_ACTIVITY_DT_MODE, which copies each log message of the app to its stderr. XCTest logs
         // every attribute that a query reads, inside the app. On a busy runner the main thread then blocks on the
         // console pipe: queries time out, frames read as infinite, and the app does not terminate.
@@ -7440,7 +7461,10 @@ final class OnboardingScreens: ScreensTestCase {
     /// composer, whose page has the Library behind it.
     @MainActor
     func testFirstLaunchLeadsToTheFirstComposer() throws {
-        let app = try launchFresh()
+        // The shared fixture account can have a queue from another walk. A fresh listener has no queue.
+        let answer = try fixtureRequest("savePlayQueue", [])
+        XCTAssertTrue(String(decoding: answer, as: UTF8.self).contains("\"ok\""))
+        let app = try launchFresh(tips: true)
         let welcome = app.buttons["welcome-connect"]
         XCTAssertTrue(welcome.waitUntilExists(timeout: 10), "A fresh install does not open Welcome")
         XCTAssertEqual(app.staticTexts["page-heading"].label, "Klassik")

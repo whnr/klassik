@@ -570,7 +570,7 @@ final class PlacesScreens: ScreensTestCase {
 
     @MainActor
     func testLibrary() throws {
-        let app = try launchAndConnect(snapConnect: true, openComposers: false)
+        let app = try launchThroughOnboarding(snapConnect: true)
         for tile in ["performers", "albums", "genres", "roles"] {
             XCTAssertTrue(app.buttons["library-link-\(tile)"].exists, "No \(tile) tile")
         }
@@ -597,7 +597,7 @@ final class PlacesScreens: ScreensTestCase {
     /// A pull on the tab shows the sync line above the large title. The line says the sync is done and closes.
     @MainActor
     func testLibraryPullShowsTheSyncLine() throws {
-        let app = try launchAndConnect(snapConnect: false, openComposers: false, arguments: ["-paceLookups"])
+        let app = try launchAndConnect(openComposers: false, arguments: ["-paceLookups"])
         let line = app.staticTexts["Synced just now."]
         XCTAssertFalse(line.exists, "A sync that starts on its own shows no line")
         // The pull starts on the large title, which no strip covers.
@@ -5790,33 +5790,45 @@ class ScreensTestCase: XCTestCase {
         return app
     }
 
-    /// Launches the app and goes through Onboarding with the fixture login and the default filter.
+    /// Starts from a reset app with the fixture login and the default filter.
     @MainActor
     func launchAndConnect(
-        snapConnect: Bool = false, openComposers: Bool = true, arguments: [String] = [], people: String? = nil
+        openComposers: Bool = true, arguments: [String] = [], people: String? = nil
     ) throws -> XCUIApplication {
-        let app = try launchFresh(arguments: arguments, people: people)
+        let app = try launchFresh(arguments: ["-walkSignIn"] + arguments, people: people)
+        waitForLibrary(app, openComposers: openComposers)
+        return app
+    }
+
+    /// The tests of the first launch use the same buttons as a listener.
+    @MainActor
+    func launchThroughOnboarding(snapConnect: Bool = false, arguments: [String] = []) throws -> XCUIApplication {
+        let app = try launchFresh(arguments: arguments)
         let welcome = app.buttons["welcome-connect"]
         let connect = app.buttons["connect"]
-        // At the largest text size a page is taller than the screen, and its form draws a button only near the screen.
         revealStep(welcome, in: app)
         welcome.tap()
         revealStep(connect, in: app)
         if snapConnect { snap(app, "01-connect") }
         signIn(app)
         app.buttons["filter-continue"].tap()
+        waitForLibrary(app, openComposers: false)
+        return app
+    }
+
+    @MainActor
+    func waitForLibrary(_ app: XCUIApplication, openComposers: Bool) {
         let composers = app.buttons["library-composers"]
         // At the largest text size the Daily pick above the Composers row can fill the screen.
         let rows = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier IN %@", ["library-composers", "library-pick-text"])).firstMatch
-        XCTAssertTrue(rows.waitUntilExists(timeout: 30), "No library after Continue. On screen: \(visibleTexts(app))")
+        XCTAssertTrue(rows.waitUntilExists(timeout: 90), "No library after sign-in. On screen: \(visibleTexts(app))")
         if !composers.waitUntilExists(timeout: 3) { reveal(composers, in: app) }
         XCTAssertTrue(composers.exists, "The library lists no composers. On screen: \(visibleTexts(app))")
         if openComposers {
             composers.tap()
             XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 30))
         }
-        return app
     }
 
     /// Waits for the button of an Onboarding step and brings it on the screen.
@@ -7192,6 +7204,13 @@ final class OnboardingScreens: ScreensTestCase {
         signIn(app)
         XCTAssertEqual(app.buttons["filter-continue"].label, walk.text("Continue"))
         snap(app, "00i-filter-language")
+        app.buttons["filter-continue"].tap()
+        waitForLibrary(app, openComposers: false)
+
+        app.terminate()
+        _ = try launchThroughOnboarding(
+            arguments: LanguageScreens.language
+                + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
     }
 
     /// At the largest text size each step stays readable, and a scroll reaches its button.
@@ -7213,6 +7232,8 @@ final class OnboardingScreens: ScreensTestCase {
         snap(app, "00n-filter-ax5")
         reveal(app.buttons["filter-continue"], in: app)
         snap(app, "00o-filter-button-ax5")
+        app.buttons["filter-continue"].tap()
+        waitForLibrary(app, openComposers: false)
     }
 
     /// Sign In with the login that the app holds already opens the Classical Filter page.

@@ -99,6 +99,9 @@ struct RootView: View {
                     .task { await model.start() }
             }
         }
+        #if DEBUG
+            .task { await signInForWalk() }
+        #endif
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task { await model.playback.synchronizeListeningData() }
@@ -127,4 +130,20 @@ struct RootView: View {
         // The tint reads the family from the environment, so the family is set outside it.
         .environment(\.accentFamily, AccentChoice.shared.family)
     }
+
+    #if DEBUG
+        /// The walk can skip the taps, but needs the same account, first sync and filter as a listener.
+        private func signInForWalk() async {
+            let arguments = ProcessInfo.processInfo.arguments
+            guard arguments.contains("-walkSignIn"), arguments.contains("-resetServer"),
+                model.onboarding == .welcome, let login = LoginEntry(login: nil).credentials
+            else { return }
+            // The reset deletes the cache in the background. Sign In must read a fresh library.
+            await model.library.cacheWrite?.value
+            guard model.library.syncError == nil, await model.signIn(login) == nil,
+                model.library.syncedAt != nil, model.library.syncError == nil
+            else { return }
+            await model.setFilter()
+        }
+    #endif
 }

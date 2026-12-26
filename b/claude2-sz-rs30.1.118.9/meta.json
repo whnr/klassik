@@ -1,7 +1,7 @@
 {
-  "sha": "e15ca6f245c402de427e2d960b39a2aa31a9c819",
+  "sha": "6fe6961b9bd9f17b7e2ab7189ee11bbf817d9546",
   "branch": "claude2-sz-rs30.1.118.9",
   "path": "claude2-sz-rs30.1.118.9",
-  "subject": "Merge the walk sign-in into the tips branch",
-  "ts": 1798275445
+  "subject": "[sz-rs30.1.118.9] Fix tip display rules",
+  "ts": 1798282485
 }

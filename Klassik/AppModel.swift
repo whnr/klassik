@@ -130,6 +130,7 @@ final class AppModel {
             store.clear()
             SavedServerAnswer(defaults: defaults).clear()
             library.clear()
+            Library.removeFilters(from: defaults)
             tracks.clearAll()
             albumArt.clear()
             albumCovers.clear()
@@ -557,7 +558,7 @@ final class AppModel {
     /// The full backup of this server and user: listener data, settings and decisions about matches.
     func backupFile() -> Backup {
         Backup.device(
-            listener.file.data, settings: BackupSettings.read(defaults),
+            listener.file.data, settings: BackupSettings.read(defaults, of: credentials),
             decisions: Backup.Decisions(people: people, enrichment: enrichment), listener: credentials,
             describe: library.index.backupRecording, exported: .now, app: SettingsView.version)
     }
@@ -576,7 +577,7 @@ final class AppModel {
         let report = try file.restore(into: &changed, recordings: library.index.backupCandidates)
         try listener.file.save(changed)
         if let settings = file.settings {
-            BackupSettings.replace(in: defaults, with: settings)
+            BackupSettings.replace(in: defaults, of: credentials, with: settings)
             reloadSettings()
         }
         if let decisions = file.decisions {

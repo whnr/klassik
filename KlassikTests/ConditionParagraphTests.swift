@@ -17,9 +17,9 @@ struct ConditionParagraphTests {
     @Test func conditionsReadAsOneSentence() {
         let paragraph = ConditionParagraph(conditions: Self.conditions, joining: nil)
         let expected: [ConditionParagraph.Kind] = [
-            .chip(condition: 0, term: Self.term("Bach")), .or, .chip(condition: 0, term: Self.term("Chopin")),
+            .chip(condition: 0, term: 0, label: "Bach"), .or, .chip(condition: 0, term: 1, label: "Chopin"),
             .plus(condition: 0, isMarked: false), .and,
-            .chip(condition: 1, term: Self.term("Piano", .genres)), .plus(condition: 1, isMarked: false),
+            .chip(condition: 1, term: 0, label: "Piano"), .plus(condition: 1, isMarked: false),
         ]
         #expect(paragraph.pieces.map(\.kind) == expected)
     }
@@ -33,7 +33,7 @@ struct ConditionParagraphTests {
     }
 
     @Test func noConditionsLeaveNoPieces() {
-        #expect(ConditionParagraph(conditions: [], joining: nil).pieces.isEmpty)
+        #expect(ConditionParagraph(conditions: [Search.Condition](), joining: nil).pieces.isEmpty)
     }
 
     /// A joining index that no condition has marks nothing.

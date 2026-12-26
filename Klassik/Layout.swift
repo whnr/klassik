@@ -322,6 +322,24 @@ enum Layout {
     static let narrowInset = Space.m.points
     /// css: filters.css .narrow svg | width
     static let narrowIcon: CGFloat = 15
+    /// css: filters.css .cond | padding-top
+    static let conditionsTop = Space.xs.points
+    /// css: filters.css .cond | padding-bottom
+    static let conditionsBottom = Space.s.points
+
+    // MARK: Classical Filter
+
+    /// The gap above the chip paragraph, and above the scope strip and the find field.
+    /// css: classical-filter.css .cf-body | margin-top
+    static let classicalFilterPartTop = Space.l.points
+    /// css: classical-filter.js "cf-totals t-title3" | class
+    static let classicalFilterTotals = TypeStyle.title3
+    /// The albums on the server, under the totals.
+    /// css: classical-filter.js "cf-server t-footnote secondary" | class
+    static let classicalFilterServer = TypeStyle.footnote
+
+    // MARK: Search
+
     /// The symbol in front of a recent search.
     /// css: search.html .recent .row svg | width
     static let searchRecentIcon: CGFloat = 16

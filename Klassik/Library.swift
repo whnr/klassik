@@ -5,16 +5,9 @@ import Observation
 @MainActor @Observable
 final class Library {
     private(set) var songs: [Song] = []
-    private(set) var classical: [Song] = [] {
-        didSet {
-            index = WorkIndex(songs: classical)
-            indexVersion += 1
-            otherAlbumCache = nil
-            searchBuild = Self.buildSearch(index)
-            buildFilters()
-            classicalChanged?()
-        }
-    }
+    private(set) var classical: [Song] = []
+    /// What the filter lets through. After an edit of the filter it changes before `classical` and `index` do.
+    private(set) var totals = ClassicalFilter.Totals()
     /// The covers follow the classical part of the library (ADR 0059).
     @ObservationIgnored var classicalChanged: (@MainActor () -> Void)?
     private(set) var index = WorkIndex()
@@ -27,8 +20,9 @@ final class Library {
     @ObservationIgnored private var otherAlbumCache: [WorkIndex.Album]?
     /// The search over the index. It builds off the main actor when the index changes, before anyone types.
     @ObservationIgnored private var searchBuild: Task<Search, Never>?
-    /// The search terms of the index for the filter sheet. They build off the main actor when the index changes, so
-    /// the first tap on Filters never waits. Until a build is done, the sheet keeps the terms of the last index.
+    /// The search terms of the index for the filter sheet. They build off the main actor, so the first tap on Filters
+    /// never waits. An edit of the classical filter changes them together with the index. After a sync, the sheet
+    /// keeps the terms of the last index until the build is done.
     private(set) var searchFilters = SearchFilters(index: WorkIndex())
     @ObservationIgnored private var onThisIPhone = OnThisIPhone.nothing
 
@@ -54,18 +48,98 @@ final class Library {
     private(set) var received = 0
     /// The step of the running sync, for the line that a pull shows.
     private(set) var syncStep: SyncStep?
-    enum SyncStep: Equatable, Sendable { case reading, applyingRules, saving }
+    enum SyncStep: Equatable, Sendable { case reading, applyingFilter, saving }
     private(set) var syncError: String?
     /// The pull's failed line promises unchanged data. A cache error after showing new data cannot make that promise.
     private(set) var syncFailure: String?
     /// What the server reported at the last sync. If it is the same at the next start, nothing changed.
     private var marker: String?
 
+    /// The classical filter of this server and user. A change keeps it on the device at once; the totals and the index
+    /// follow off the main actor.
     var filter: ClassicalFilter {
-        didSet {
-            guard filter != oldValue else { return }
-            if let data = try? JSONEncoder().encode(filter) { defaults.set(data, forKey: Self.filterKey) }
-            classical = filter.classical(songs)
+        get { chosenFilter ?? defaultFilter }
+        set {
+            guard newValue != filter else { return }
+            chosenFilter = newValue
+            if let data = try? JSONEncoder().encode(newValue) { defaults.set(data, forKey: storedFilterKey) }
+            applyFilter()
+        }
+    }
+    /// The filter that the listener chose. Nil follows the default.
+    private var chosenFilter: ClassicalFilter?
+    /// The default follows the genres of the library.
+    private(set) var defaultFilter = ClassicalFilter.standard(for: [])
+    /// The genres of the whole server library, A to Z. They build off the main actor when the songs change.
+    private(set) var genres: [String] = []
+    @ObservationIgnored private var genresBuild: Task<Void, Never>?
+    /// The running rebuild after a change of the filter.
+    @ObservationIgnored private(set) var filterBuild: Task<Void, Never>?
+
+    /// Brings the default back, which follows the genres of the library again.
+    func restoreDefaultFilter() {
+        defaults.removeObject(forKey: storedFilterKey)
+        choose(nil)
+    }
+
+    private func choose(_ filter: ClassicalFilter?) {
+        let old = self.filter
+        chosenFilter = filter
+        if self.filter != old { applyFilter() }
+    }
+
+    /// The terms that the Classical Filter page lists.
+    func filterTerms(in scope: ClassicalFilter.Scope, narrowing: String) -> [ClassicalFilter.Term] {
+        filter.terms(in: scope, narrowing: narrowing, genres: genres)
+    }
+
+    /// The index of a large library takes seconds, so an edit of the filter never waits for it. The totals come first.
+    /// A newer edit or a sync ends the build: both cancel it on the main actor, where its results arrive. The index
+    /// waits for its search terms, because terms of another index give Search the wrong results.
+    private func applyFilter() {
+        filterBuild?.cancel()
+        let filter = filter
+        let songs = songs
+        filterBuild = Task.detached(priority: .userInitiated) { [weak self] in
+            let classical = filter.classical(songs)
+            let totals = ClassicalFilter.Totals(of: classical)
+            await self?.finishFilter { $0.totals = totals }
+            // The only error is the cancel, and nobody waits for a build that a newer one replaces.
+            guard let index = try? WorkIndex(songs: classical, checkpoint: { try Task.checkCancellation() }) else {
+                return
+            }
+            let filters = SearchFilters(index: index)
+            await self?.finishFilter { $0.publish(classical, index: index, filters: filters) }
+        }
+    }
+
+    private func finishFilter(_ change: @MainActor @Sendable (Library) -> Void) {
+        guard !Task.isCancelled else { return }
+        change(self)
+    }
+
+    /// Shows a new classical part of the library with its index. Without `filters`, the search terms follow later.
+    private func publish(_ classical: [Song], index: WorkIndex, filters: SearchFilters? = nil) {
+        let old = (songs: self.classical, index: self.index, filters: searchFilters)
+        self.classical = classical
+        self.index = index
+        // Freeing a large index takes time too, so it happens off the main actor.
+        Task.detached(priority: .utility) { withExtendedLifetime(old) {} }
+        indexVersion += 1
+        otherAlbumCache = nil
+        searchBuild = Self.buildSearch(index)
+        filtersBuild?.cancel()
+        if let filters { show(filters) } else { buildFilters() }
+        classicalChanged?()
+    }
+
+    private func buildGenres() {
+        genresBuild?.cancel()
+        let songs = songs
+        genresBuild = Task { [weak self] in
+            let built = await Task.detached(priority: .userInitiated) { ClassicalFilter.genres(of: songs) }.value
+            guard let self, !Task.isCancelled else { return }
+            self.genres = built
         }
     }
 
@@ -97,15 +171,19 @@ final class Library {
         builtSearchFilters = false
         let index = index
         let version = indexVersion
-        filtersBuild?.cancel()
         filtersBuild = Task { [weak self] in
             let built = await Task.detached(priority: .userInitiated) { SearchFilters(index: index) }.value
             guard let self, !Task.isCancelled, self.indexVersion == version else { return }
-            var current = built
-            current.update(onThisIPhone: self.onThisIPhone)
-            self.searchFilters = current
-            self.builtSearchFilters = true
+            self.show(built)
         }
+    }
+
+    /// Shows the search terms of the current index.
+    private func show(_ filters: SearchFilters) {
+        var current = filters
+        current.update(onThisIPhone: onThisIPhone)
+        searchFilters = current
+        builtSearchFilters = true
     }
 
     /// An album of the index, else one that the filter keeps out of it.
@@ -113,7 +191,9 @@ final class Library {
         index.album(key) ?? otherAlbums.first { $0.keys.contains(key) }
     }
 
-    var albumCount: Int { Set(songs.map(\.albumKey)).count }
+    /// The albums on the server. Kept, because the Classical Filter page reads it at each edit and a count reads every
+    /// track.
+    private(set) var albumCount = 0
     var classicalAlbumCount: Int { Set(classical.map(\.albumKey)).count }
     /// The tracks that the classical filter keeps out.
     var otherTrackCount: Int { max(0, songs.count - classical.count) }
@@ -123,7 +203,13 @@ final class Library {
     private let defaults: UserDefaults
     @ObservationIgnored private(set) var cacheWrite: Task<Void, Never>?
     @ObservationIgnored private var pendingStars: [String: Bool] = [:]
-    nonisolated static let filterKey = "library.filter.rules"
+    /// The setting that holds the classical filter in a backup. The device holds one filter for each server and user.
+    nonisolated static let filterKey = "library.classicalFilter"
+    nonisolated static func deviceFilterKey(of listener: ServerCredentials?) -> String {
+        listener.map { "\(filterKey).\($0.url.absoluteString)|\($0.username)" } ?? filterKey
+    }
+    /// Where the filter of the current listener is kept.
+    @ObservationIgnored private var storedFilterKey = Library.filterKey
     static let pageSize = 500
 
     init(
@@ -131,21 +217,37 @@ final class Library {
     ) {
         self.cacheURL = cacheURL
         self.defaults = defaults
-        filter = Self.storedFilter(defaults)
+        chosenFilter = storedFilter()
     }
 
-    private static func storedFilter(_ defaults: UserDefaults) -> ClassicalFilter {
-        defaults.data(forKey: filterKey).flatMap { try? JSONDecoder().decode(ClassicalFilter.self, from: $0) }
-            ?? ClassicalFilter()
+    /// Nil when the listener chose no filter. A filter of another form gives the default too: no version converts one.
+    private func storedFilter() -> ClassicalFilter? {
+        defaults.data(forKey: storedFilterKey).flatMap { try? JSONDecoder().decode(ClassicalFilter.self, from: $0) }
     }
 
     /// Reads the classical filter again after a restore wrote it.
     func reloadFilter() {
-        filter = Self.storedFilter(defaults)
+        choose(storedFilter())
+    }
+
+    /// Reads the classical filter of a server and user. The songs of that listener are shown after it.
+    private func openFilter(of listener: ServerCredentials) {
+        let key = Self.deviceFilterKey(of: listener)
+        guard key != storedFilterKey else { return }
+        storedFilterKey = key
+        chosenFilter = storedFilter()
+    }
+
+    /// Forgets the filter of every server and user.
+    nonisolated static func removeFilters(from defaults: UserDefaults) {
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(filterKey) {
+            defaults.removeObject(forKey: key)
+        }
     }
 
     /// Loads the cache if it belongs to this server and user.
     func load(for credentials: ServerCredentials) async {
+        openFilter(of: credentials)
         let url = cacheURL
         let cache = await Task.detached { try? LibraryCache.read(from: url) }.value
         guard let cache, cache.server == credentials.url, cache.username == credentials.username, songs.isEmpty else {
@@ -216,9 +318,10 @@ final class Library {
             }
             self.marker = marker
             owner = (client.credentials.url, client.credentials.username)
+            openFilter(of: client.credentials)
             let syncedAt = Date.now
             // The rebuild of the index holds the main actor, so the line must draw its step first.
-            syncStep = .applyingRules
+            syncStep = .applyingFilter
             await Task.yield()
             show(songs, syncedAt: syncedAt)
             checkedAt = syncedAt
@@ -299,8 +402,16 @@ final class Library {
 
     func clear() {
         enqueueCache(nil)
+        filterBuild?.cancel()
+        genresBuild?.cancel()
         songs = []
-        classical = []
+        albumCount = 0
+        genres = []
+        totals = ClassicalFilter.Totals()
+        storedFilterKey = Self.filterKey
+        chosenFilter = nil
+        defaultFilter = .standard(for: [])
+        publish([], index: WorkIndex())
         syncedAt = nil
         checkedAt = nil
         syncError = nil
@@ -326,9 +437,16 @@ final class Library {
             }
         }
         self.songs = songs
+        albumCount = Set(songs.lazy.map(\.albumKey)).count
         starredSongs = Self.starred(songs)
         self.syncedAt = syncedAt
-        classical = filter.classical(songs)
+        // This list replaces what a running change of the filter reads.
+        filterBuild?.cancel()
+        defaultFilter = .standard(for: songs)
+        let classical = filter.classical(songs)
+        totals = ClassicalFilter.Totals(of: classical)
+        publish(classical, index: WorkIndex(songs: classical))
+        buildGenres()
     }
 
     private static func starred(_ songs: [Song]) -> Set<String> {

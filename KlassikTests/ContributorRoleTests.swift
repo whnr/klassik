@@ -50,9 +50,10 @@ struct ContributorRoleTests {
         #expect(WorkIndex(songs: [Self.odd]).composers.map(\.name) == ["Clara Fixture"])
     }
 
-    @Test func theClassicalRuleReadsAnOddComposerTag() {
-        #expect(ClassicalFilter.Check(kind: .hasComposer).matches(Self.odd))
-        #expect(!ClassicalFilter.Check(kind: .hasComposer).matches(Self.song([RolesTests.who("lyricist", "Lou")])))
+    @Test func theClassicalFilterReadsAnOddComposerTag() {
+        let filter = ClassicalFilter([[.hasComposer]])
+        #expect(filter.matches(Self.odd))
+        #expect(!filter.matches(Self.song([RolesTests.who("lyricist", "Lou")])))
     }
 
     @Test func theNameLinesTheRoleFilterAndThePerformerLineAgree() throws {

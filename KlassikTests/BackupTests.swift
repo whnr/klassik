@@ -117,6 +117,7 @@ struct BackupTests {
             ("device-without-listener", .invalid("listener", .missing)),
             ("setting-type", .invalid("settings.player.scrobbles", .form)),
             ("nested-setting-type", .invalid("settings.player.scrobbles", .form)),
+            ("filter-term", .invalid("settings.classicalFilter", .form)),
             ("library-without-version", .invalid("library.version", .missing)),
             ("notes-with-decisions", .invalid("decisions", .notInNotesFile)),
             ("decision-wikidata", .invalid("decisions.composers.0.wikidata", .form)),
@@ -353,11 +354,10 @@ struct BackupTests {
     }
 
     /// Two earlier forms of the settings still read: the stored keys with dots (version 1), and those keys split
-    /// into maps, which doubled a level (`settings: settings:`, `rules: rules:`).
+    /// into maps, which doubled a level (`settings: settings:`). The older classical rules stay out.
     @Test func earlierFormsOfTheSettingsStillRead() throws {
         let expected: [String: JSONValue] = [
-            Localization.fallbackKey: .string("Deutsch"), Library.filterKey: .object(["rules": .array([])]),
-            CoverWash.strengthKey: .int(2),
+            Localization.fallbackKey: .string("Deutsch"), CoverWash.strengthKey: .int(2),
         ]
         let version1 = "  settings.textFallback: Deutsch\n  library.filter.rules:\n    rules: []\n"
         let doubled =
@@ -372,7 +372,7 @@ struct BackupTests {
             let head = try #require(text.components(separatedBy: "\nsettings:\n").first)
             let strength = fixture.hasSuffix("1") ? "  player.tintStrength: 2\n" : "  player:\n    tintStrength: 2\n"
             let file = try Backup.read(Data((head + "\nsettings:\n" + settings + strength).utf8))
-            #expect(file.settings == expected, "\(settings)")
+            #expect(file.settings?.filter { $0.key != Library.filterKey } == expected, "\(settings)")
         }
     }
 
@@ -388,7 +388,9 @@ struct BackupTests {
         #expect(old.settings?[PlaybackSession.scrobblesKey] == .bool(false))
         #expect(old.recentSearches == current.recentSearches)
         #expect(old.library == current.library)
-        #expect(old.settings == current.settings)
+        // Klassik does not convert the classical rules of older versions, so they stay out.
+        #expect(old.settings?[Library.filterKey] == nil)
+        #expect(old.settings == current.settings?.filter { $0.key != Library.filterKey })
 
         var restored = DeviceStore.Data()
         try old.restore(into: &restored, recordings: [])
@@ -705,7 +707,7 @@ struct BackupTests {
         let device = defaults()
         device.set(false, forKey: PlaybackSession.scrobblesKey)
         device.set(["play", ""], forKey: SwipeSettings.trailingKey)
-        device.set(Data(#"{"rules":[]}"#.utf8), forKey: Library.filterKey)
+        device.set(Data(#"{"conditions":[]}"#.utf8), forKey: Library.filterKey)
         device.set(1_000_000, forKey: "store.cacheLimit")
 
         let settings = BackupSettings.read(device)
@@ -713,7 +715,7 @@ struct BackupTests {
             settings == [
                 PlaybackSession.scrobblesKey: .bool(false),
                 SwipeSettings.trailingKey: .array([.string("play"), .string("")]),
-                Library.filterKey: .object(["rules": .array([])]),
+                Library.filterKey: .object(["conditions": .array([])]),
             ])
 
         let restored = defaults()

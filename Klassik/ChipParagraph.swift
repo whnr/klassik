@@ -1,14 +1,31 @@
 import SwiftUI
 import UIKit
 
-/// The conditions of a search as one paragraph of chips that break across lines like text.
+/// The chip paragraph of conditions that the listener edits. A tap on a chip removes its term; a tap on "+ or" marks
+/// the condition that the next term joins. Search and the classical filter share it.
+struct ConditionChips<Term: ConditionTerm>: View {
+    @Binding var conditions: [Condition<Term>]
+    @Binding var joining: Int?
+
+    var body: some View {
+        ChipParagraph(
+            paragraph: ConditionParagraph(conditions: conditions, joining: joining),
+            remove: { conditions.remove(term: $1, of: $0, joining: &joining) },
+            toggle: { joining = joining == $0 ? nil : $0 }
+        )
+        .accessibilityIdentifier("filter-conditions")
+    }
+}
+
+/// Conditions as one paragraph of chips that break across lines like text.
 /// No system component does this, so TextKit lays out the text and the view draws each chip behind its words:
 /// round at the real start and end of a chip, square where a line breaks it, and padded at every end
 /// (the specimen Search filter sheet).
 /// Each chip is one accessibility button with its remove sign; a line break cannot split it.
 struct ChipParagraph: UIViewRepresentable {
     let paragraph: ConditionParagraph
-    let remove: (Int, Search.Term) -> Void
+    /// Takes the position of the condition and of the term in it.
+    let remove: (Int, Int) -> Void
     let toggle: (Int) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -30,10 +47,10 @@ final class ChipParagraphView: UIView {
     private let storage = NSTextStorage()
     private let layoutManager = NSLayoutManager()
     private let container = NSTextContainer()
-    private var paragraph = ConditionParagraph(conditions: [], joining: nil)
+    private var paragraph = ConditionParagraph()
     private var ranges: [NSRange] = []
     private var typeSize: DynamicTypeSize?
-    private var remove: (Int, Search.Term) -> Void = { _, _ in }
+    private var remove: (Int, Int) -> Void = { _, _ in }
     private var toggle: (Int) -> Void = { _ in }
     private var elements: [ChipElement] = []
 
@@ -59,7 +76,7 @@ final class ChipParagraphView: UIView {
     // MARK: Content
 
     func apply(
-        _ paragraph: ConditionParagraph, remove: @escaping (Int, Search.Term) -> Void,
+        _ paragraph: ConditionParagraph, remove: @escaping (Int, Int) -> Void,
         toggle: @escaping (Int) -> Void, typeSize: DynamicTypeSize
     ) {
         self.remove = remove
@@ -267,7 +284,7 @@ final class ChipParagraphView: UIView {
 
     fileprivate func activate(_ piece: ConditionParagraph.Piece) {
         switch piece.kind {
-        case .chip(let condition, let term): remove(condition, term)
+        case .chip(let condition, let term, _): remove(condition, term)
         case .plus(let condition, _): toggle(condition)
         case .and, .or: break
         }

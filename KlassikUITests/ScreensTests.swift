@@ -4866,8 +4866,8 @@ final class PlaybackScreens: ScreensTestCase {
         mark.tap()
         XCTAssertEqual(mark.value as? String, "Favourite")
         snap(app, "05j-offline-album")
-        // Album, Classical Albums, Classical Rules and Settings lie between the album and Library.
-        back(app, times: 4)
+        // The album and Albums lie above Library.
+        back(app, times: 2)
         reveal(app.buttons["library-favourites"], in: app).tap()
         let row = app.buttons["favourite-album-row"]
         XCTAssertTrue(row.waitUntilExists(timeout: 10))
@@ -5214,7 +5214,7 @@ final class SettingsScreens: ScreensTestCase {
         snap(app, "08c-settings-top")
         // Flo's groups: Playback, Library, Colour, Advanced settings, About. Each row follows the one before it.
         let order = [
-            "timeline-side", "replaygain", "audio-quality-setting", "scrobbles", "close-mp3-gaps", "classical-rules",
+            "timeline-side", "replaygain", "audio-quality-setting", "scrobbles", "close-mp3-gaps", "classical-filter",
             "movement-numbers", "partial-works", "swipe-actions",
             "local-storage", "export-backup", "restore-backup", "delete-listening-data", "accent",
             "player-tint-strength",
@@ -5435,8 +5435,8 @@ final class SettingsScreens: ScreensTestCase {
         let app = try launchAndConnect()
         _ = pausedPlayerInLibrary(app)
         openSettings(app)
-        reveal(app.buttons["classical-rules"], in: app).tap()
-        let field = app.textFields.matching(identifier: "check-text").firstMatch
+        reveal(app.buttons["classical-filter"], in: app).tap()
+        let field = app.textFields["filter-narrow"]
         XCTAssertTrue(field.waitUntilExists(timeout: 10))
         let bar = app.tabBars["tab-row"]
         let barFrame = bar.frame
@@ -5476,47 +5476,62 @@ final class SettingsScreens: ScreensTestCase {
         snap(app, "09b-keyboard-closed")
     }
 
+    /// Each edit of the paragraph shows new totals: a tap on a chip removes its term, a tap on a listed term adds it.
     @MainActor
-    func testClassicalAlbums() throws {
+    func testClassicalFilter() throws {
         let app = try launchAndConnect()
-        // Every page title sits at the same gap under the bar: grouped Settings, the Classical Rules form and a
-        // plain list.
+        // Every page title sits at the same gap under the bar: grouped Settings and the Classical Filter form.
         openSettings(app)
         let settingsTitle = titleInk("Settings", in: app)
-        reveal(app.buttons["classical-rules"], in: app).tap()
-        XCTAssertTrue(app.navigationBars["Classical Rules"].waitUntilExists(timeout: 10))
-        let rulesTitle = titleInk("Classical Rules", in: app)
-        // The result comes before the rules.
-        let albums = app.buttons["classical-albums"]
-        XCTAssertTrue(albums.waitUntilExists(timeout: 10))
-        // A row can merge its label and value into one element, so the check reads every element that shows one.
-        let shares = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", " on server"))
-        let shareRows = shares.allElementsBoundByIndex.map(\.frame)
-        XCTAssertGreaterThanOrEqual(Set(shareRows.map { $0.minY.rounded() }).count, 2, "No albums and tracks result")
-        let firstCheck = app.buttons["add-check"].firstMatch
-        XCTAssertTrue(firstCheck.exists)
-        let resultBottom = shareRows.map(\.maxY).max() ?? .infinity
-        XCTAssertLessThan(resultBottom, firstCheck.frame.minY, "The result is not above the rules")
-        snap(app, "09c-classical-rules")
-        albums.tap()
-        let albumsTitle = titleInk("Classical Albums", in: app)
-        XCTAssertEqual(settingsTitle.minY, albumsTitle.minY, accuracy: 2, "Settings title gap")
-        XCTAssertEqual(rulesTitle.minY, albumsTitle.minY, accuracy: 2, "Classical Rules title gap")
-        let concerto = app.buttons.matching(identifier: "album")
-            .matching(NSPredicate(format: "label CONTAINS 'Mendelssohn: Violin Concerto'")).firstMatch
-        XCTAssertTrue(concerto.waitUntilExists(timeout: 10))
-        let encores = app.buttons.matching(identifier: "album")
-            .matching(NSPredicate(format: "label CONTAINS 'Romantic Encores'")).firstMatch
-        XCTAssertTrue(reveal(encores, in: app).isHittable)
-        let performers = ["Carl Fixture", "Daniel Keys", "Sine Wave Chamber Orchestra"]
-        for name in performers { XCTAssertTrue(encores.label.contains(name), encores.label) }
-        snap(app, "10-classical-albums")
-        // A tap opens the album. It does not start to play.
-        encores.tap()
-        XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
-        back(app)
-        XCTAssertTrue(reveal(encores, in: app).isHittable)
-        for name in performers { XCTAssertTrue(encores.label.contains(name), encores.label) }
+        reveal(app.buttons["classical-filter"], in: app).tap()
+        XCTAssertTrue(app.navigationBars["Classical Filter"].waitUntilExists(timeout: 10))
+        let filterTitle = titleInk("Classical Filter", in: app)
+        XCTAssertEqual(settingsTitle.minY, filterTitle.minY, accuracy: 2, "Classical Filter title gap")
+
+        let totals = app.staticTexts["filter-totals"]
+        XCTAssertTrue(totals.waitUntilExists(timeout: 10), "No totals")
+        // A no-break space ties each number to its word.
+        func shown() -> String { totals.label.replacingOccurrences(of: "\u{00A0}", with: " ") }
+        let standard = shown()
+        XCTAssertTrue(standard.hasPrefix("6 composers, "), standard)
+        XCTAssertTrue(standard.hasSuffix(" works, 8 albums"), standard)
+        XCTAssertEqual(app.staticTexts["filter-server-albums"].label, "of 10 albums on the server")
+        let chips = app.buttons.matching(identifier: "filter-chip")
+        XCTAssertEqual(chips.count, 2)
+        let restore = app.buttons["restore-default-filter"]
+        XCTAssertFalse(reveal(restore, in: app).isEnabled, "The default filter offers its return")
+        snap(app, "09c-classical-filter")
+        for _ in 0..<6 where !totals.isHittable { app.swipeDown() }
+
+        chips.firstMatch.tap()
+        XCTAssertTrue(eventually(timeout: 5) { chips.count == 1 }, "A tap on a chip left its term")
+        chips.firstMatch.tap()
+        XCTAssertTrue(
+            eventually(timeout: 10) { shown() == "0 composers, 0 works, 0 albums" },
+            "An empty filter lets \(shown()) through")
+        snap(app, "09d-classical-filter-empty")
+
+        let field = app.textFields["filter-narrow"]
+        let terms = app.buttons.matching(identifier: "filter-term")
+        reveal(field, in: app).tap()
+        field.typeText("classical\n")
+        let contains = terms.matching(NSPredicate(format: "label == %@", "contains classical")).firstMatch
+        XCTAssertTrue(contains.waitUntilExists(timeout: 5), "Typed text offers no contains term")
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 5))
+        snap(app, "09e-classical-filter-typed")
+        reveal(contains, in: app).tap()
+        XCTAssertTrue(eventually(timeout: 5) { chips.count == 1 }, "A tap on a term added no chip")
+        XCTAssertFalse(contains.exists, "A pick left the text in the field")
+
+        app.descendants(matching: .any)["filter-scopes"].firstMatch.buttons["Tags"].tap()
+        for tag in ["has a composer", "has a work"] {
+            reveal(terms.matching(NSPredicate(format: "label == %@", tag)).firstMatch, in: app).tap()
+        }
+        XCTAssertTrue(eventually(timeout: 5) { chips.count == 3 })
+        reveal(restore, in: app).tap()
+        for _ in 0..<6 where !totals.isHittable { app.swipeDown() }
+        XCTAssertTrue(eventually(timeout: 10) { shown() == standard }, "The default filter lets \(shown()) through")
+        XCTAssertEqual(chips.count, 2)
     }
 
     @MainActor
@@ -6040,16 +6055,22 @@ class ScreensTestCase: XCTestCase {
         return identified.exists ? identified : app.tabBars["tab-row"].buttons[name]
     }
 
-    /// Settings belongs to the Library stack, behind its toolbar cog.
+    /// The root of the Library stack.
     @MainActor
-    func openSettings(_ app: XCUIApplication) {
+    func openLibrary(_ app: XCUIApplication) {
         openPlace(app, "Library")
         let cog = app.buttons["library-settings"]
         // A tap on the open tab pops to the root with an animation. A check that does not wait sees neither the
         // cog nor, a moment later, a back button.
         for _ in 0..<10 where !cog.waitUntilExists(timeout: 3) { back(app) }
         XCTAssertTrue(cog.waitUntilExists(timeout: 10))
-        cog.tap()
+    }
+
+    /// Settings belongs to the Library stack, behind its toolbar cog.
+    @MainActor
+    func openSettings(_ app: XCUIApplication) {
+        openLibrary(app)
+        app.buttons["library-settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitUntilExists(timeout: 10))
     }
 
@@ -6064,13 +6085,12 @@ class ScreensTestCase: XCTestCase {
             "Stay Offline did not turn \(on ? "on" : "off")")
     }
 
-    /// The classical albums open from the Result rows of Classical Rules.
+    /// The Albums page of the Library holds every album that the classical filter lets in.
     @MainActor
     func openClassicalAlbums(_ app: XCUIApplication) {
-        openSettings(app)
-        reveal(app.buttons["classical-rules"], in: app).tap()
-        XCTAssertTrue(app.navigationBars["Classical Rules"].waitUntilExists(timeout: 10))
-        reveal(app.buttons["classical-albums"], in: app).tap()
+        openLibrary(app)
+        reveal(app.buttons["library-link-albums"], in: app).tap()
+        XCTAssertTrue(app.staticTexts["list-summary"].waitUntilExists(timeout: 10), "The Albums page did not open")
     }
 
     /// Taps a place in the tab bar.

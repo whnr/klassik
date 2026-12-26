@@ -5,11 +5,20 @@ import UIKit
 /// The system tab controller keeps each place and its stack, with room beside its bar for the mini player.
 struct PlacesView: View {
     @Environment(AppModel.self) private var model
-    @State private var navigator = AppNavigator()
+    @State private var navigator: AppNavigator
     @AppStorage(TimelineSide.storageKey) private var side = TimelineSide.standard
     @State private var backTransition = PlaceBackTransition()
     @State private var tabBarFrame: CGRect?
     @State private var pillInset = Measure.timeline + Space.xs.points
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The mini player and the timeline come from below, as the next item in the player does.
+    private static let rise = AnyTransition.offset(y: Layout.riseIn).combined(with: .opacity)
+
+    /// `first` is the page that the listener chose in Onboarding.
+    init(opening first: Page? = nil) {
+        _navigator = State(initialValue: AppNavigator(opening: first))
+    }
 
     var body: some View {
         let playing = model.showsTimeline
@@ -52,8 +61,10 @@ struct PlacesView: View {
                             // Keyboard safe-area changes must not shorten the timeline above the native bar.
                             .frame(height: max(0, rowTop + rowHeight - insets.top))
                             .padding(.top, insets.top)
+                            .transition(reduceMotion ? .opacity : Self.rise)
                         }
                     }
+                    .motion(.rise, value: playing)
                     .onChange(of: inset, initial: true) { _, value in pillInset = value }
                 }
                 .ignoresSafeArea(.container)
@@ -238,7 +249,7 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let pan = gestureRecognizer as? UIScreenEdgePanGestureRecognizer,
-            backTransition?.isRunning != true, let navigator,
+            backTransition?.isTracking != true, let navigator,
             navigator.pages(in: navigator.selection).isEmpty,
             !navigator.isPlayerOpen, navigator.backTarget(for: navigator.selection) != nil
         else { return false }

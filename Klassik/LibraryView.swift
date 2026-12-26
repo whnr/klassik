@@ -3,6 +3,7 @@ import SwiftUI
 /// The Library place: the listener's own collection, as rows in the order the listener sets.
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pageCache = PageCache()
     /// Set while the edit sheet is up. The tab then selects a row on a tap and opens nothing.
     @State private var editor: LibraryEditor?
@@ -103,7 +104,7 @@ extension LibraryView {
 
     fileprivate func scrollToSelected(_ proxy: ScrollViewProxy) {
         guard let id = editor?.selected else { return }
-        proxy.scrollTo(id, anchor: .top)
+        Motion.scroll(reduceMotion: reduceMotion) { proxy.scrollTo(id, anchor: .top) }
     }
 }
 
@@ -133,8 +134,8 @@ private final class PageCache {
     }
 }
 
-/// One row of the tab: a title, then a strip, tiles or the link list.
-private struct LibrarySectionView: View {
+/// One row of the tab: a title, then a strip, tiles or the link list. Onboarding shows its first composers with it.
+struct LibrarySectionView: View {
     @Environment(AppNavigator.self) private var navigator
     let section: LibraryPage.Section
     var isSelected = false

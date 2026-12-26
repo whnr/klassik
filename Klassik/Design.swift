@@ -111,7 +111,13 @@ struct PageList<Content: View>: View {
     @Environment(\.pageHeading) private var heading
     @Environment(\.playerWash) private var wash
     @Environment(\.washOwner) private var washOwner
-    @ViewBuilder let content: Content
+    private let content: Content
+    private let ground: Palette
+
+    init(ground: Palette = .backgroundPage, @ViewBuilder content: () -> Content) {
+        self.ground = ground
+        self.content = content()
+    }
 
     var body: some View {
         List {
@@ -138,7 +144,7 @@ struct PageList<Content: View>: View {
         }
         .pageContentPosition()
         // The player draws its wash behind the list, so the list keeps a clear ground and reports its scroll.
-        .background(wash == nil ? AnyShapeStyle(Palette.backgroundPage) : AnyShapeStyle(.clear))
+        .background(wash == nil ? AnyShapeStyle(ground) : AnyShapeStyle(.clear))
     }
 }
 
@@ -181,9 +187,17 @@ struct PageForm<Content: View>: View {
 struct SheetHead: View {
     let title: String
     let done: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Accessibility text gives the title its own line, as `SheetFrame` does.
+    private var layout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: Layout.sheetHeadGap))
+            : AnyLayout(HStackLayout(spacing: Layout.sheetHeadGap))
+    }
 
     var body: some View {
-        HStack(spacing: Layout.sheetHeadGap) {
+        layout {
             Text(title)
                 .typeStyle(.headline)
                 .foregroundStyle(Palette.textPrimary)

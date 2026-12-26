@@ -19,40 +19,27 @@ final class PlayerOverlayLayout {
 @MainActor struct PlayerCloseDrag {
     /// How far the finger has pulled the player down. It returns to zero when the finger lifts.
     let pulled: GestureState<CGFloat>
-    /// Where the player stays when a drag closes it, so it leaves from there and does not jump back.
-    let leave: (CGFloat) -> Void
-    let close: () -> Void
+    /// The finger lifted. The player returns or leaves from there, at the speed of the finger.
+    let lifted: (PullLift) -> Void
+    /// Closes the player at a speed in points per second.
+    let close: (CGFloat) -> Void
     /// The pull of a drag that started on the hero, which UIKit tracks and SwiftUI cannot reset by itself.
     let heroPull: Binding<CGFloat>
-
-    /// A pull this far closes the player on release.
-    private static let closingPull: CGFloat = 120
-    /// A fling that would carry the player this far closes it.
-    private static let closingFling: CGFloat = 240
 
     var gesture: some Gesture {
         DragGesture()
             .updating(pulled) { value, state, _ in state = max(0, value.translation.height) }
             .onEnded { value in
-                release(pull: value.translation.height, predicted: value.predictedEndTranslation.height)
+                lifted(PullLift(pull: value.translation.height, speed: value.velocity.height))
             }
     }
 
     /// The drag from the hero. It begins only for a downward move, so an upward drag reaches the page scroll.
     var heroGesture: some UIGestureRecognizerRepresentable { HeroDrag(drag: self) }
 
-    fileprivate func release(pull: CGFloat, predicted: CGFloat) {
-        guard pull > Self.closingPull || predicted > Self.closingFling, pull > 0 else { return }
-        leave(pull)
-        close()
-    }
-
     /// DragGesture cannot refuse a drag once it has started, and a high-priority one then takes the page scroll.
     private struct HeroDrag: UIGestureRecognizerRepresentable {
         let drag: PlayerCloseDrag
-
-        /// The distance a fling carries the player, as the seconds of travel that SwiftUI predicts for its drag.
-        private static let flingSeconds: CGFloat = 0.25
 
         final class Coordinator: NSObject, UIGestureRecognizerDelegate {
             func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
@@ -82,9 +69,8 @@ final class PlayerOverlayLayout {
             case .changed:
                 drag.heroPull.wrappedValue = max(0, pull)
             case .ended:
-                let predicted = pull + pan.velocity(in: pan.view).y * Self.flingSeconds
+                drag.lifted(PullLift(pull: pull, speed: pan.velocity(in: pan.view).y))
                 drag.heroPull.wrappedValue = 0
-                drag.release(pull: pull, predicted: predicted)
             case .cancelled, .failed:
                 drag.heroPull.wrappedValue = 0
             default:
@@ -100,17 +86,32 @@ struct PlayerOverlayLayer: View {
     @Environment(AppNavigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var lastItem: QueueItem?
+    /// The speed of the finger that closes the player. A tap closes it from rest.
+    @State private var closeSpeed: CGFloat = 0
+    @State private var height: CGFloat = 0
 
     var body: some View {
         ZStack {
             if navigator.isPlayerOpen, let item = model.playback.item ?? lastItem {
-                PlayerOverlay(item: item)
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+                PlayerOverlay(item: item) { speed in
+                    closeSpeed = speed
+                    navigator.closePlayer()
+                }
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea(.container)
-        .animation(Motion.rise.animation(reduceMotion: reduceMotion), value: navigator.isPlayerOpen)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            height = $0
+        }
+        .animation(
+            Motion.rise.animation(from: 0, to: height, speed: closeSpeed, reduceMotion: reduceMotion),
+            value: navigator.isPlayerOpen
+        )
+        .onChange(of: navigator.isPlayerOpen) { closeSpeed = 0 }
         .onChange(of: model.playback.item?.id, initial: true) { _, _ in
             // The last item stays in the overlay while it slides away.
             if let item = model.playback.item { lastItem = item }
@@ -125,10 +126,16 @@ private struct PlayerOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PlayerOverlayLayout.self) private var layout
     let item: QueueItem
+    let close: (CGFloat) -> Void
     @GestureState private var dragged: CGFloat = 0
     @State private var heroPulled: CGFloat = 0
+    /// Where and how fast the last finger left the player.
+    @State private var lift = PullLift()
     /// The pull that closed the player. The slide out starts from it.
-    @State private var leaving: CGFloat = 0
+    @State private var leaving: CGFloat?
+
+    /// A fling that would carry the player this far closes it.
+    private static let closingFling = 240.0
 
     /// The specimen's rise: the old content leaves upwards, the next one comes from below.
     private static let rise = AnyTransition.asymmetric(
@@ -144,7 +151,14 @@ private struct PlayerOverlay: View {
 
     private var closeDrag: PlayerCloseDrag {
         PlayerCloseDrag(
-            pulled: $dragged, leave: { leaving = $0 }, close: { navigator.closePlayer() }, heroPull: $heroPulled)
+            pulled: $dragged,
+            lifted: {
+                lift = $0
+                guard $0.leaves(fling: Self.closingFling) else { return }
+                leaving = $0.pull
+                close($0.speed)
+            },
+            close: close, heroPull: $heroPulled)
     }
 
     var body: some View {
@@ -200,9 +214,20 @@ private struct PlayerOverlay: View {
             song: model.playback.item?.id == item.id ? model.playback.coverSong : item.recording.songs.first,
             isPlaying: model.playback.item?.id == item.id
         )
-        .offset(y: pulled + leaving)
+        .offset(y: leaving ?? pulled)
         // The spring runs only when the finger lifts, so the player follows the finger without lag.
-        .animation(pulled == 0 ? Motion.rise.animation(reduceMotion: reduceMotion) : nil, value: pulled)
+        .animation(
+            pulled == 0
+                ? Motion.rise.animation(from: lift.pull, to: 0, speed: lift.speed, reduceMotion: reduceMotion) : nil,
+            value: pulled
+        )
+        // A cancelled drag reports no lift, so the player must not return at the speed of the finger before it.
+        .onChange(of: pulled == 0) { _, rests in
+            if !rests { lift = PullLift() }
+        }
+        .onChange(of: navigator.isPlayerOpen) { _, isOpen in
+            if isOpen { leaving = nil }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player-overlay")
     }

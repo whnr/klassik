@@ -1349,9 +1349,7 @@ final class PlacesScreens: ScreensTestCase {
             let work = app.buttons.matching(identifier: "work").firstMatch
             XCTAssertTrue(work.waitUntilExists(timeout: 10))
             let y = work.frame.midY / app.frame.height
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.001, dy: y))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: y))
-            start.press(forDuration: 0.05, thenDragTo: end)
+            swipeFromLeftEdge(app, y: y)
             XCTAssertTrue(app.staticTexts["page-heading"].waitUntilExists(timeout: 10))
             XCTAssertFalse(app.buttons["play-work"].exists, "The edge drag opened the work row")
             openPlace(app, "Search")
@@ -1401,10 +1399,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(popped, "Three edge swipes did not leave the Chopin page")
         let swipe = backSlideNumber(app)
         // A slow drag gives the probe multiple finger positions before the settling animation begins.
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-        edge.press(
-            forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)),
-            withVelocity: .slow, thenHoldForDuration: 0.5)
+        swipeFromLeftEdge(app, velocity: .slow, hold: 0.5)
         XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
         XCTAssertTrue(tab(app, "Library").isSelected)
         expectSlide(app, after: swipe, following: true)
@@ -6069,11 +6064,15 @@ class ScreensTestCase: XCTestCase {
         XCTAssertLessThan(arrow.frame.width, 64, "The back arrow draws a name: \(arrow.frame.width) points wide")
     }
 
-    /// A swipe from the left screen edge to the middle, as a thumb makes it.
+    /// A full Back swipe needs a margin over UIKit's distance and velocity threshold, even if recognition starts late.
     @MainActor
-    func swipeFromLeftEdge(_ app: XCUIApplication) {
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-        edge.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
+    func swipeFromLeftEdge(
+        _ app: XCUIApplication, y: CGFloat = 0.5, endX: CGFloat = 0.95,
+        velocity: XCUIGestureVelocity = .default, hold: TimeInterval = 0
+    ) {
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: y))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: endX, dy: y))
+        edge.press(forDuration: 0.1, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: hold)
     }
 
     /// Both completed and cancelled drags must preserve playback and each tab's stack.
@@ -6084,12 +6083,10 @@ class ScreensTestCase: XCTestCase {
         composer(app, "Felix Mendelssohn").tap()
         XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
         openPlace(app, "Search")
-        let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.001, dy: 0.4))
-        let short = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.4))
         // Search focuses its field on arrival.
         XCTAssertTrue(app.keyboards.firstMatch.waitUntilExists(timeout: 10), "Search shows no keyboard")
         let shortBack = backSlideNumber(app)
-        origin.press(forDuration: 0.05, thenDragTo: short, withVelocity: .slow, thenHoldForDuration: 1)
+        swipeFromLeftEdge(app, y: 0.4, endX: 0.15, velocity: .slow, hold: 1)
         XCTAssertTrue(eventually(timeout: 5) { tab(app, "Search").isSelected })
         let cancelled = backSlide(app, after: shortBack)
         XCTAssertTrue(cancelled.hasPrefix("cancel"), "The short drag did not return: \(cancelled)")
@@ -6414,7 +6411,12 @@ class ScreensTestCase: XCTestCase {
     /// A tap that starts nothing fails here with the screen and the element tree, not later at a missing button.
     @MainActor
     func startPlaying(_ app: XCUIApplication) {
-        app.buttons["play-recording"].tap()
+        let play = app.buttons["play-recording"]
+        // A temporary loss of the server disables Play while the fixture has no local music.
+        guard eventually(timeout: 15, { play.exists && play.isEnabled }) else {
+            return XCTFail("Play did not become enabled")
+        }
+        play.tap()
         let pill = app.descendants(matching: .any)["mini-player"].firstMatch
         if !pill.waitUntilExists(timeout: 15) {
             let shot = XCTAttachment(screenshot: app.screenshot())

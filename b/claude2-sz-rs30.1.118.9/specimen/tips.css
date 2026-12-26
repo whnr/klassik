@@ -1,21 +1,28 @@
-/* The tips: accent glass that stands out from the page in every room. The bubble has an arrow; the card has none. */
+/* The bubble depicts the native glass. The card takes the accent and has no arrow. */
 .tip {
-  --tip-glass: color-mix(in srgb, var(--color-accent-fill) 92%, transparent);
-  --tip-rim: color-mix(in srgb, var(--color-on-accent) 22%, transparent);
+  --tip-glass: color-mix(in srgb, var(--color-background-elevated) 92%, transparent);
+  --tip-rim: color-mix(in srgb, var(--color-text-primary) 22%, transparent);
   position: fixed;
   z-index: 66;
   display: flex;
   border-radius: 22px;
-  color: var(--color-on-accent);
+  color: var(--color-text-primary);
 }
 /* iOS draws a clear border around glass with Increase Contrast. */
 :root[data-contrast="high"] .tip {
-  --tip-glass: var(--color-accent-fill);
-  --tip-rim: var(--color-on-accent);
+  --tip-glass: var(--color-background-elevated);
+  --tip-rim: var(--color-text-primary);
 }
 /* The card belongs to the page: under the tab bar and the player. The tips of the timeline and the player lie over it. */
 .tip.card {
+  --tip-glass: color-mix(in srgb, var(--color-accent-fill) 92%, transparent);
+  --tip-rim: color-mix(in srgb, var(--color-on-accent) 22%, transparent);
   z-index: 24;
+  color: var(--color-on-accent);
+}
+:root[data-contrast="high"] .tip.card {
+  --tip-glass: var(--color-accent-fill);
+  --tip-rim: var(--color-on-accent);
 }
 .tip.card.over {
   z-index: 40;

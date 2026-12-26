@@ -1,7 +1,7 @@
 {
-  "sha": "a32096c9c7cce88e27cafc36a5cb1323809ae48f",
+  "sha": "3093047d5c8e81b8de59dd036df3e64b7d8d3f01",
   "branch": "claude2-sz-rs30.1.118.9",
   "path": "claude2-sz-rs30.1.118.9",
-  "subject": "Tint the tip arrow and scroll to the bubble edge",
-  "ts": 1798306944
+  "subject": "[sz-rs30.1.118.9] Restore native tip glass",
+  "ts": 1798319704
 }

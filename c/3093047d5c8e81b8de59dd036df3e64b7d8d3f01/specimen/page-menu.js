@@ -214,17 +214,15 @@
   // invented files and counts. A new sheet waits for the one before it to slide out, as iOS does.
   const SHEET_OUT_MS = 400;
 
-  /** The steps of the notes file of a work or a recording page: export, import, imported and refused. */
-  function notesSteps(kind, item) {
+  /** The steps of the notes file of a recording page: export, import, imported and refused. */
+  function notesSteps(item) {
     const { composer, work, album } = item.recording;
-    const isWork = kind === "work";
-    const own = ["Notes", composer, work, isWork ? null : album.name];
+    const own = ["Notes", composer, work, album.name];
     // The refused file never names the composer of the page.
-    const [foreign] = [
+    const [other] = [
       ["Igor Stravinsky", "The Rite of Spring", "Le Sacre du printemps"],
       ["Ludwig van Beethoven", "Symphony No. 5 in C minor, Op. 67", "The Nine Symphonies"],
     ].filter(([name]) => name !== composer);
-    const other = isWork ? foreign.slice(0, 2) : foreign;
     const fileName = (parts) => `${parts.filter(Boolean).join(" – ")}.yaml`;
     const list = (...rows) => el("div", { class: "section" }, el("div", { class: "list" }, ...rows));
     const button = (label, run) =>
@@ -247,25 +245,15 @@
           });
         const close = K.sheet("Files", list(pick(own, steps.imported), pick(["Notes", ...other], steps.refused)));
       },
-      imported: () =>
-        result(
-          "Notes Imported",
-          [
-            "3 notes added.",
-            "1 note was already here.",
-            isWork ? "2 notes wait until their track is on this server." : null,
-          ].filter(Boolean),
-        ),
+      imported: () => result("Notes Imported", ["3 notes added.", "1 note was already here."]),
       refused: () =>
-        result("Notes Not Imported", [
-          `This file holds the notes of another ${isWork ? "work" : "recording"}: ${other.join(", ")}.`,
-        ]),
+        result("Notes Not Imported", [`This file holds the notes of another recording: ${other.join(", ")}.`]),
     };
     return steps;
   }
 
-  function notesSection(kind, item) {
-    const steps = notesSteps(kind, item);
+  function notesSection(item) {
+    const steps = notesSteps(item);
     return {
       items: [
         { label: "Export Notes", icon: "exportNotes", run: steps.export },
@@ -276,13 +264,12 @@
 
   /** The sections of a page's menu, top to bottom: queue, download, tags, notes. The order never changes with the state. */
   function sections(kind, item) {
-    if (kind === "recording")
-      return [queueSection(item), downloadSection(item), tagsSection(item), notesSection(kind, item)];
-    // Notes sit on a recording, never on a whole album.
+    if (kind === "recording") return [queueSection(item), downloadSection(item), tagsSection(item), notesSection(item)];
+    // Notes sit on a recording, never on a whole album or work.
     if (kind === "album") return [queueSection(item), downloadSection(item), tagsSection(item)];
     if (kind === "player") return [downloadSection(item), tagsSection(item)];
-    // The work page queues its top recording; the items carry no line that names it. Its notes file holds every recording.
-    if (kind === "work") return [queueSection(item), notesSection(kind, item)];
+    // The work page queues its top recording; the items carry no line that names it.
+    if (kind === "work") return [queueSection(item)];
     // A person has nothing to queue or download. The one item fixes which person the tag names.
     if (kind === "person") return [{ items: [{ label: "Choose Another Person", icon: "person", run: item.choose }] }];
     return [];

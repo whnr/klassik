@@ -78,12 +78,6 @@ struct Chronology: Sendable {
         }
 
         var dated: [Work] { works.filter { $0.year != nil } }
-
-        /// The dated works in drawing order: favourites last, so that they lie over the other dots of their year.
-        func dots(favourite: (WorkIndex.Work) -> Bool) -> [Work] {
-            let dated = self.dated
-            return dated.filter { !favourite($0.work) } + dated.filter { favourite($0.work) }
-        }
         var undated: [Work] { works.filter { $0.year == nil } }
     }
 
@@ -131,18 +125,6 @@ struct Chronology: Sendable {
     func contemporaries(of focus: Composer) -> [Composer] {
         let window = focus.window(now: now)
         return composers.filter { $0 != focus && $0.activeYears(now: now).overlaps(window) }
-    }
-
-    /// The most lanes on each side of the focus composer: a busy period still leaves each line room for a finger.
-    static let neighbours = 10
-
-    /// The focus composer and the nearest contemporaries, in overview order, so that a lane never swaps with
-    /// the focus. A side with fewer lanes does not borrow from the other side.
-    func lanes(of focus: Composer) -> [Composer] {
-        let names = Set(contemporaries(of: focus).map(\.name) + [focus.name])
-        let all = composers.filter { names.contains($0.name) }
-        guard let at = all.firstIndex(of: focus) else { return all }
-        return Array(all[max(0, at - Self.neighbours)...min(all.count - 1, at + Self.neighbours)])
     }
 
     /// The years of the overview: ten before the first birth to five after the last line end.
@@ -281,12 +263,6 @@ struct Chronology: Sendable {
         }
         return [Segment(from: composer.born, to: end, dim: true), Segment(from: active, to: end, dim: false)]
     }
-
-    /// The lane under a point of a sideways scrub: the chart width maps onto the lines in order.
-    static func lane(at x: CGFloat, width: CGFloat, count: Int) -> Int? {
-        guard count > 0, width > 0 else { return nil }
-        return min(count - 1, max(0, Int((x / width * CGFloat(count)).rounded(.down))))
-    }
 }
 
 /// Where the listener left the Chronology, kept on the device, and the playing work it last opened on.
@@ -357,7 +333,7 @@ extension Chronology {
         static let gutter: CGFloat = 44
         /// The overview starts its lines this far after the gutter.
         static let overviewInset: CGFloat = 40
-        /// The first lane at the composer level starts this far after the gutter.
+        /// The lanes at the composer level start this far after the gutter.
         static let laneInset: CGFloat = 8
         /// The lanes take this share of the chart after the gutter; the rows of works take the rest.
         static let laneShare: CGFloat = 0.42
@@ -367,8 +343,13 @@ extension Chronology {
         static let rowPadding: CGFloat = 8
         /// The gap from the top of a period band to its name.
         static let bandLabelTop: CGFloat = 4
-        /// The centre of the scrub label keeps this distance from each chart edge.
-        static let pickInset: CGFloat = 90
+        /// The lines on each side of the focus composer. The overview reaches everyone else.
+        static let side = 7
+        /// The way of the finger for one line. The last of the seven is 84 points away.
+        static let laneWay: CGFloat = 12
+        /// In the overview a line takes this part of the space between two lines, so that the last ones come before the
+        /// edge of the screen.
+        static let overviewWay: CGFloat = 0.75
         /// A tap this close to the focus line picks its nearest dot.
         static let focusReach: CGFloat = 22
         /// The nearest dot counts only this close to the tap.
@@ -378,27 +359,17 @@ extension Chronology {
         /// A finger that lifts after a scrub must not also tap a row.
         static let tapAfterScrub: TimeInterval = 0.4
 
-        static func overviewX(_ index: Int, count: Int, width: CGFloat) -> CGFloat {
-            let left = gutter + overviewInset
-            return left + (CGFloat(index) + 0.5) * ((width - left) / CGFloat(max(1, count)))
+        static func gutterWidth(for yearWidth: CGFloat) -> CGFloat {
+            gutter + max(0, yearWidth - Layout.tickWidth)
         }
 
-        static func lanesRight(width: CGFloat) -> CGFloat {
-            gutter + (width - gutter) * laneShare
+        static func lanesRight(width: CGFloat, yearWidth: CGFloat = Layout.tickWidth) -> CGFloat {
+            let leading = gutterWidth(for: yearWidth)
+            return leading + (width - leading) * laneShare
         }
 
-        static func laneX(_ index: Int, count: Int, width: CGFloat) -> CGFloat {
-            let left = gutter + laneInset
-            return left + (CGFloat(index) + 0.5) * ((lanesRight(width: width) - left) / CGFloat(max(1, count)))
-        }
-
-        static func rowsX(width: CGFloat) -> CGFloat {
-            lanesRight(width: width) + rowGap
-        }
-
-        /// The overview maps its years onto the whole chart height.
-        static func y(_ year: Int, in years: ClosedRange<Int>, height: CGFloat) -> CGFloat {
-            CGFloat(year - years.lowerBound) / CGFloat(max(1, years.upperBound - years.lowerBound)) * height
+        static func rowsX(width: CGFloat, yearWidth: CGFloat = Layout.tickWidth) -> CGFloat {
+            lanesRight(width: width, yearWidth: yearWidth) + rowGap
         }
     }
 }

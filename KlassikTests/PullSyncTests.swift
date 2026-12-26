@@ -29,7 +29,7 @@ struct PullSyncTests {
     @Test func eachStepHasItsOwnLine() {
         #expect(PullSync.lines(.idle, step: nil, received: 0).isEmpty)
         #expect(PullSync.lines(.syncing, step: .reading, received: 1500) == ["Syncing… 1,500 tracks"])
-        #expect(PullSync.lines(.syncing, step: .applyingRules, received: 9) == ["Applying the classical rules…"])
+        #expect(PullSync.lines(.syncing, step: .applyingFilter, received: 9) == ["Applying the classical filter…"])
         #expect(PullSync.lines(.syncing, step: .saving, received: 9) == ["Saving the library on this iPhone…"])
     }
 

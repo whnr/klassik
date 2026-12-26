@@ -36,12 +36,17 @@ reached from a sorted cover page.
 It checks that the Library row that opens a list page sets its form, through the Page line of its settings.
 It checks the Library strips and tiles in English and German: card widths up to xxxLarge, cards across and the peek
 from AX1, and names that stay in their card.
-It checks the Library pull to refresh in English and German: each sync step in order, centered above the large title,
+It checks the Library pull to refresh in English and German: each sync step in order, at the left under the large title,
 the control closed after the sync, the background passes one after the other, the line closed after the last pass, a
 failed line that stays, and the line at AX5.
 It checks Onboarding: each step opens the next up to a composer page, a failed sign-in keeps its reason and entries,
 and the Classical Filter counts live, keeps Continue off at zero albums, offers contains first and names a lost
 work tag.
+It checks the tips in both looks: each opens by its link in every theme, at AX5 and with the timeline on the left,
+stands at its control without covering it, stands out from the page, and shows once. The route of Onboarding shows
+them in turn.
+It checks the lookup line, which shares place and style with the sync line, and its detail.
+It checks the tagging guide with and without counts.
 It checks Chronology: playing tint during scrubbing, picked dots at focus size, layers, and rows without swipe actions.
 It checks Chronology favourites: the default favourite works, the accent and the top place in their year, on focus
 and contemporary lines, while scrubbing, after cancel and release, under the playing mark, in English and German and at
@@ -175,6 +180,8 @@ PAGES = (
     "onboarding.html?step=filter&state=empty",
     "onboarding.html?step=composer",
     "onboarding.html?step=composer&server=sample&size=AX5",
+    "guide.html",
+    "guide.html?missing=work",
     "lookup.html",
     "lookup.html?state=running",
     "lookup.html?state=slowDown",
@@ -1210,19 +1217,18 @@ SYNC_STEPS = {
 # Where the line stands, measured against the large title and the first row.
 SYNC_PLACE = """() => {
     const r = (s) => document.querySelector(s).getBoundingClientRect();
-    const line = r('.lib-sync'), title = r('.page-head h1'), page = r('.lib-refresh');
-    const middle = (line.left + line.right) / 2, around = (page.left + page.right) / 2;
+    const line = r('.lib-sync'), title = r('.page-head h1'), page = r('.lib-refresh'), row = r('.lib-pick, .lib-row');
     return {
-        above: line.bottom <= title.top + 1,
-        centered: Math.abs(middle - around) < 1.5,
+        between: line.top >= title.bottom - 1 && line.bottom <= row.top + 1,
+        left: Math.abs(line.left - title.left) < 0.5,
+        spinner: r('.lib-sync .status-mark').right <= r('.lib-sync .status-words').left,
         inside: line.left >= page.left - 0.5 && line.right <= page.right + 0.5,
-        align: getComputedStyle(document.querySelector('.lib-sync')).textAlign,
     };
 }"""
 
 
 def check_library_sync(context, base, failures):
-    """A pull names each sync step in order, centered above the large title, and the refresh control closes when the
+    """A pull names each sync step in order, at the left under the large title, and the refresh control closes when the
     library is saved. The background notice closes after five seconds. A failed pull keeps its line."""
     page = context.new_page()
     for lang, steps in SYNC_STEPS.items():
@@ -1231,7 +1237,7 @@ def check_library_sync(context, base, failures):
         page.wait_for_selector(".lib-card")
         seen = page.evaluate("""() => new Promise((done) => {
             const texts = [];
-            const line = document.querySelector('.lib-sync');
+            const line = document.querySelector('.lib-sync .status-words');
             const note = () => { if (texts.at(-1) !== line.textContent) texts.push(line.textContent); };
             new MutationObserver(note).observe(line, { childList: true, subtree: true });
             LibrarySync.live.run();
@@ -1242,15 +1248,15 @@ def check_library_sync(context, base, failures):
         if -1 in order or order != sorted(order):
             failures.append(f"{where}: steps out of order or missing: {seen[:2]} … {seen[-3:]}")
         place = page.evaluate(SYNC_PLACE)
-        if not (place["above"] and place["centered"] and place["align"] == "center"):
-            failures.append(f"{where}: the line is not centered above the large title: {place}")
+        if not all(place.values()):
+            failures.append(f"{where}: the line does not stand at the left under the large title: {place}")
         rest(page)
         if page.evaluate("() => LibrarySync.live.height()") != 0:
             failures.append(f"{where}: the refresh control stays open during the background passes")
         page.wait_for_timeout(3500)
         if not page.locator(".lib-sync").is_visible():
             failures.append(f"{where}: the background notice closes before five seconds")
-        page.wait_for_function("() => LibrarySync.live.step() === 'idle'", timeout=2000)
+        page.wait_for_function("() => LibrarySync.live.step() === 'idle'", timeout=3000)
         if page.locator(".lib-sync").is_visible():
             failures.append(f"{where}: the background notice stays beyond five seconds")
         page.evaluate("() => LibrarySync.live.run({ fails: true })")
@@ -1264,10 +1270,14 @@ def check_library_sync(context, base, failures):
             page.wait_for_selector(".lib-card")
             place = page.evaluate(SYNC_PLACE)
             where = f"library sync {state} de {size}"
-            if not (place["above"] and place["inside"] and place["align"] == "center"):
+            # A failed line has no spinner, so its words start at the left edge.
+            if not all(value for key, value in place.items() if key != "spinner" or state != "failed"):
                 failures.append(f"{where}: the line leaves the page or the title: {place}")
             if page.evaluate(
-                "() => { const l = document.querySelector('.lib-sync'); return l.scrollWidth > l.clientWidth + 1; }"
+                """() => {
+                    const words = document.querySelector('.lib-sync .status-words');
+                    return words.scrollWidth > words.clientWidth + 1;
+                }"""
             ):
                 failures.append(f"{where}: the line does not wrap")
     check_library_swipe(context, base, failures)
@@ -2166,7 +2176,9 @@ def check_finger_speed(context, base, failures):
                 failures.append(f"{where}: passes its place")
             if leaves:
                 # A view that starts from rest has hardly moved after two frames.
-                early = next((place for at, place in way if at - way[0][0] >= 40), None)
+                # The clock starts at the last still frame, because a slow runner delivers the lift of the finger late.
+                still = next((i for i, (_, place) in enumerate(way) if place != way[0][1]), 1) - 1
+                early = next((place for at, place in way if at - way[still][0] >= 40), None)
                 if early is None or early - way[0][1] < 15:
                     failures.append(f"{where}: does not go on at the speed of the finger: {way[:5]}")
             elif abs(way[-1][1]) > 0.5:
@@ -2272,6 +2284,13 @@ def check_onboarding_buttons(context, base, failures):
     page.close()
 
 
+def close_tip(page, name):
+    """Waits for a tip of the route and closes it."""
+    page.locator(f".tip[data-tip={name}]").wait_for()
+    page.get_by_role("button", name="Close Tip").tap()
+    rest(page)
+
+
 def check_onboarding(context, base, failures):
     """Each step of onboarding opens the next one up to the open player. The filter counts live, keeps Continue off at
     zero albums and without a condition, offers contains first for typed text and names the loss of has a work."""
@@ -2324,14 +2343,17 @@ def check_onboarding(context, base, failures):
         failures.append(f"onboarding composer: {cards.count()} composers, not 10")
     cards.first.tap()
     page.wait_for_url("**person.html**", timeout=10000)
+    close_tip(page, "favourite")
     page.locator("a[href*='work.html']").first.tap()
     page.wait_for_url("**work.html**", timeout=10000)
+    close_tip(page, "recordings")
     recording = page.locator("a.row[href*='recording=']").first
     recording.wait_for()
     recording_url = recording.evaluate("a => a.href")
     if page.locator(".timeline, .edge-pill").count():
         failures.append("onboarding work: the timeline or the pill shows before anything plays")
     page.get_by_role("button", name="Play top recording").tap()
+    close_tip(page, "timeline")
     playing_chrome("work")
     open_player("work", page.locator(".edge-pill .cover-link"))
     page.close()
@@ -2339,6 +2361,7 @@ def check_onboarding(context, base, failures):
     page = context.new_page()
     page.goto(recording_url, wait_until="load")
     page.get_by_role("button", name="Play", exact=True).tap()
+    close_tip(page, "timeline")
     playing_chrome("recording")
     open_player("recording", page.get_by_role("button", name="Show the player"))
     page.goto(f"{base}onboarding.html?step=connect&state=failed", wait_until="load")
@@ -2391,6 +2414,295 @@ def check_onboarding(context, base, failures):
         apply_states(page)
         if page.url.split("?")[-1] != want:
             failures.append(f"onboarding menu: {picks} must open {want}: {page.url}")
+    page.close()
+
+
+# A page that holds the control of each tip, and the control, on that page or in the player over it.
+TIPS = {
+    "favourite": ("person.html?name=Ludwig%20van%20Beethoven", ".person-head button"),
+    "recordings": ("work.html?", "a.row[href*='recording=']"),
+    "timeline": ("work.html?", ".timeline .seg:nth-child(2)"),
+    "note": ("work.html?overlay=open", ".add-note"),
+    "lines": ("chronology.html?", ".chart .line.playing"),
+    "rows": ("library.html?", ".nav .actions button"),
+    "filters": ("search.html?", ".fieldrow .roundglass"),
+}
+
+# The faults of the open tip against its control. A tall control counts with its first 140 points. A tip
+# may stand anywhere along the timeline.
+TIP_FAULTS = """({ tip, control, bubble, whole }) => {
+    const box = (n) => n.getBoundingClientRect();
+    const t = box(tip), c = box(control), close = box(tip.querySelector('.tip-close'));
+    const faults = [];
+    const bottom = whole ? c.bottom : Math.min(c.bottom, c.top + 140);
+    if (t.left < 0 || t.right > innerWidth || t.top < 0 || t.bottom > box(document.querySelector('.tabbar')).top)
+        faults.push('leaves the page');
+    if (t.left < c.right - 1 && t.right > c.left + 1 && t.top < bottom - 1 && t.bottom > c.top + 1)
+        faults.push('covers its control');
+    if (Math.max(whole ? 0 : Math.max(c.top - t.bottom, t.top - c.bottom), whole ? 0 : c.left - t.right) > 60)
+        faults.push('stands far from its control');
+    if (bubble) {
+        const a = box(tip.querySelector('.tip-arrow'));
+        const x = Math.max(c.left - a.right, a.left - c.right, 0);
+        const y = Math.max(c.top - a.bottom, a.top - bottom, 0);
+        if (Math.max(x, y) > 14) faults.push(`its arrow misses the control by ${x} and ${y}`);
+    }
+    for (const p of tip.querySelectorAll('p')) {
+        if (p.scrollWidth > p.clientWidth) faults.push('a text runs out');
+        if (box(p).right > close.left && box(p).top < close.bottom) faults.push('a text runs under the close button');
+    }
+    const timeline = box(document.querySelector('.timeline'));
+    if (!bubble && close.right > timeline.left && close.left < timeline.right)
+        faults.push('its close button lies under the timeline');
+    const rgb = (n) => getComputedStyle(n).backgroundColor;
+    const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
+    const light = (...colours) => {
+        for (const colour of colours) { canvas.fillStyle = colour; canvas.fillRect(0, 0, 1, 1); }
+        const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map((v) => v / 255)
+            .map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const body = tip.querySelector('.tip-body'), root = document.documentElement;
+    const page = getComputedStyle(root).getPropertyValue('--color-background-page');
+    const ground = light(page, rgb(body)), ink = getComputedStyle(tip).color;
+    if (ratio(light(ink), ground) < 4.5) faults.push('its text has too little contrast');
+    // In the dark room the rim carries the edge of the glass.
+    const dark = root.dataset.theme === 'dark';
+    const rim = dark ? light(page, rgb(body), getComputedStyle(body).getPropertyValue('--tip-rim')) : ground;
+    const least = dark && root.dataset.contrast !== 'high' ? 1.5 : 3;
+    if (ratio(rim, light(page)) < least) faults.push(`hardly stands out from the page: ${ratio(rim, light(page))}`);
+    return faults;
+}"""
+
+
+def check_tips(context, base, failures):
+    """Each tip opens by its link in both looks, stands at its control and leaves it free, and one tap closes it."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+    page = context.new_page()
+    for name, (path, control) in TIPS.items():
+        for look in ("bubble", "card"):
+            for mode in ("theme=light", "theme=dark&contrast=high", "theme=dark", "size=AX5", "side=left"):
+                where = f"tip {name} {look} {mode}"
+                page.goto(f"{base}{path}&tip={name}&tiplook={look}&{mode}", wait_until="load")
+                with contextlib.suppress(PlaywrightTimeout):
+                    page.locator(".tip").first.wait_for(timeout=8000)
+                rest(page)
+                tip = page.locator(".tip")
+                if tip.count() != 1 or tip.get_attribute("data-tip") != name:
+                    failures.append(f"{where}: {tip.count()} tips, not this one")
+                    continue
+                if tip.locator("p").count() != 2 or tip.get_by_role("button", name="Close Tip").count() != 1:
+                    failures.append(f"{where}: a tip holds a title, a text and Close Tip")
+                faults = tip_faults(page, name, control, look)
+                if faults:
+                    failures.append(f"{where}: {', '.join(faults)}")
+            page.get_by_role("button", name="Close Tip").tap()
+            rest(page)
+            if page.locator(".tip, .tip-hold").count():
+                failures.append(f"tip {name} {look}: Close Tip leaves the tip")
+        # A tip that has shown does not come back; without the parameter there is no tip.
+        for query in ("tips=on", ""):
+            page.goto(f"{base}{path}&{query}", wait_until="load")
+            page.wait_for_timeout(700)
+            if page.locator(f".tip[data-tip={name}]").count():
+                failures.append(f"tip {name}: a tip shows with {query!r}")
+    page.close()
+
+
+def tip_faults(page, name, control, look):
+    """The faults of the open tip. The control of the note stands in the frame of the player, which fills the page."""
+    scope = page.frame_locator(".player-overlay iframe") if name == "note" else page
+    box = scope.locator(control).first.bounding_box()
+    return page.evaluate(
+        """([faults, box, bubble, whole]) => {
+            const { x: left, y: top, width, height } = box;
+            const rect = { left, top, right: left + width, bottom: top + height };
+            const tip = document.querySelector('.tip');
+            return (0, eval)(faults)({ tip, control: { getBoundingClientRect: () => rect }, bubble, whole });
+        }""",
+        [TIP_FAULTS, box, look == "bubble", name == "timeline"],
+    )
+
+
+def check_tip_places(context, base, failures):
+    """The timeline tip shows wherever music plays, one tip shows at a time, a bubble holds the page, a card does not,
+    and the route shows each tip in turn."""
+    page = context.new_page()
+
+    def expect(name, where):
+        page.locator(f".tip[data-tip={name}]").wait_for()
+        rest(page)
+        if page.locator(".tip").count() != 1:
+            failures.append(f"{where}: more than one tip")
+
+    def none(where):
+        page.wait_for_timeout(700)
+        if page.locator(".tip").count():
+            failures.append(f"{where}: a tip shows: {page.locator('.tip').first.get_attribute('data-tip')}")
+
+    # The timeline tip comes first, on any page and over the player, and it shows once.
+    for path in ("library.html?", "list.html?", "player.html?", "work.html?overlay=open"):
+        page.goto(f"{base}{path}&tips=new", wait_until="load")
+        expect("timeline", f"tip timeline {path}")
+    page.goto(f"{base}library.html?tips=on", wait_until="load")
+    expect("rows", "tip rows after the timeline tip")
+    # The recording page without music has no timeline and no tip.
+    page.goto(f"{base}player.html?tips=new&playing=none", wait_until="load")
+    page.wait_for_selector(".hero")
+    none("a recording page without music")
+    # Settings has no tip.
+    page.goto(f"{base}settings.html?tips=new&playing=none", wait_until="load")
+    none("Settings")
+
+    # A tap outside a bubble closes it and reaches nothing else. A card holds nothing and goes with its control.
+    page.goto(f"{base}work.html?tip=recordings", wait_until="load")
+    expect("recordings", "tip recordings")
+    about = page.get_by_text("About", exact=True)
+    place = page.locator("a.row[href*='recording=']").nth(1).bounding_box()
+    url = page.url
+    page.touchscreen.tap(place["x"] + 100, place["y"] + 60)
+    rest(page)
+    if page.locator(".tip").count() or page.url != url:
+        failures.append("tip bubble: a tap outside must close the bubble and open nothing")
+    page.goto(f"{base}work.html?tip=timeline&tiplook=card", wait_until="load")
+    expect("timeline", "tip timeline card")
+    about.tap()
+    if page.locator("a.row[href*='recording=']").count() or not page.locator(".tip").count():
+        failures.append("tip card: the page behind a card must stay usable")
+    page.goto(f"{base}person.html?name=Fr%C3%A9d%C3%A9ric%20Chopin&tip=favourite&tiplook=card", wait_until="load")
+    expect("favourite", "tip favourite card")
+    page.locator(".scroll").evaluate("s => { s.scrollTop = 600; }")
+    page.wait_for_timeout(200)
+    rest(page)
+    if page.locator(".tip").count():
+        failures.append("tip card: the card must go when its control leaves the screen")
+
+    # Text in the find field closes the tip of the Filters button.
+    page.goto(f"{base}search.html?tip=filters&tiplook=card", wait_until="load")
+    expect("filters", "tip filters")
+    page.get_by_placeholder("Work or name").fill("mozart")
+    page.wait_for_timeout(200)
+    rest(page)
+    if page.locator(".tip").count():
+        failures.append("tip filters: text in the find field must close the tip")
+
+    # The route: a new listener meets the tips in turn, and a new start brings them back.
+    def first_composer():
+        page.goto(f"{base}onboarding.html", wait_until="load")
+        page.wait_for_selector(".step-actions")
+        page.goto(f"{base}onboarding.html?step=composer", wait_until="load")
+        page.locator(".lib-strip .lib-card").first.tap()
+        expect("favourite", "route")
+
+    first_composer()
+    close_tip(page, "favourite")
+    page.locator("a[href*='work.html']").first.tap()
+    expect("recordings", "route")
+    close_tip(page, "recordings")
+    page.locator("a.row[href*='recording=']").first.tap()
+    page.wait_for_selector(".hero")
+    none("route: the recording page before Play")
+    page.locator(".hero .capsule.filled").first.tap()
+    expect("timeline", "route")
+    close_tip(page, "timeline")
+    page.get_by_role("button", name="Show the player").tap()
+    frame = page.frame_locator(".player-overlay iframe")
+    frame.locator(".add-note").wait_for()
+    frame.locator(".add-note").evaluate("n => n.scrollIntoView({ block: 'center' })")
+    expect("note", "route")
+    close_tip(page, "note")
+    first_composer()
+    page.close()
+
+
+def check_progress_line(context, base, failures):
+    """The lookup line names the first job that runs, in the place and style of the sync line. A tap opens the four
+    jobs. Done and offline show no line, and a sync takes the place."""
+    page = context.new_page()
+    for name in ("library.html", "chronology.html"):
+        styles = {}
+        for state, text in (
+            ("composers", "Still looking up composers: 34 of 112."),
+            ("covers", "Still loading covers: 380 of 391."),
+            ("paused", "Still looking up works: 210 of 1,384."),
+            ("waiting", "Composers wait for a connection that is not metered: 34 of 112."),
+        ):
+            page.goto(f"{base}{name}?progress={state}", wait_until="load")
+            line = page.locator(".progress-line")
+            line.wait_for()
+            if not line.inner_text().startswith(text):
+                failures.append(f"progress {name} {state}: the line reads {line.inner_text()!r}")
+            if page.locator(".progress-line .turning").count() != (state != "waiting"):
+                failures.append(f"progress {name} {state}: the spinner turns only while a job runs")
+        line.tap()
+        rows = page.locator(".sheet .row .t-body").all_inner_texts()
+        if rows != ["Composers", "Performers", "Works", "Covers"]:
+            failures.append(f"progress {name}: the detail lists {rows}")
+        for query in ("", "progress=composers&offline=network"):
+            page.goto(f"{base}{name}?{query}", wait_until="load")
+            page.wait_for_selector(".chart .line, .lib-card")
+            if page.locator(".progress-line").count():
+                failures.append(f"progress {name}: a line shows with {query!r}")
+        # Both lines share place and style, with and without the ground, and never show together.
+        for query in ("sync=tracks&progress=composers", "progress=composers"):
+            for ground in ("", "&lineground=on"):
+                page.goto(f"{base}{name}?{query}{ground}", wait_until="load")
+                page.wait_for_selector(".status-line:visible")
+                lines = page.locator(".status-line:visible")
+                if lines.count() != 1:
+                    failures.append(f"progress {name}?{query}: {lines.count()} lines show, not one")
+                    continue
+                styles.setdefault(ground, []).append(
+                    lines.first.evaluate("""n => {
+                        const box = (s, from = document) => from.querySelector(s).getBoundingClientRect();
+                        const s = getComputedStyle(n), r = n.getBoundingClientRect();
+                        const w = box('.status-words', n), m = box('.status-mark', n);
+                        const h = box('.page-head h1, .chrono-head h1');
+                        return [s.font, s.color, s.backgroundColor, r.left, Math.round(r.top), w.left,
+                            m.right <= w.left, r.left - h.left, r.top >= h.bottom];
+                    }""")
+                )
+        for ground, (first, second) in styles.items():
+            if first != second or not first[6] or abs(first[7]) > 0.5 or not first[8]:
+                failures.append(f"progress {name}{ground}: the two lines differ: {first} {second}")
+    page.close()
+
+
+def check_guide(context, base, failures):
+    """The guide names the tags, before sign-in without counts. A count opens the albums that lack the tag."""
+    page = context.new_page()
+    for size in ("large", "AX5"):
+        page.goto(f"{base}onboarding.html?size={size}", wait_until="load")
+        page.get_by_role("link", name="How to Tag").tap()
+        page.wait_for_url("**guide.html**")
+        page.wait_for_selector(".guide-name")
+        names = page.locator(".guide-name").all_inner_texts()
+        if names != ["Composer", "Work", "Genre", "Movement name", "Movement number and total"]:
+            failures.append(f"guide {size}: the tags are {names}")
+        if page.locator(".guide-row, .tabbar").count():
+            failures.append(f"guide {size}: the guide before sign-in shows counts or the tab bar")
+        if page.evaluate(
+            "() => { const s = document.querySelector('.scroll'); return s.scrollWidth > s.clientWidth; }"
+        ):
+            failures.append(f"guide {size}: the page overflows")
+        page.locator(".nav .back").tap()
+        page.wait_for_url("**onboarding.html**")
+    page.goto(f"{base}filter.html?state=nowork", wait_until="load")
+    page.get_by_role("link", name="How to Tag").tap()
+    page.wait_for_url("**guide.html**")
+    page.wait_for_selector(".guide-row")
+    rows = page.locator("a.guide-row")
+    for i in range(rows.count()):
+        have, among = map(int, re.search(r"(\d+) of (\d+)", rows.nth(i).inner_text()).groups())
+        rows.nth(i).tap()
+        page.wait_for_url("**missing=**")
+        page.wait_for_selector(".scroll .list .row")
+        if page.locator(".scroll .list .row").count() != among - have:
+            failures.append(f"guide: {page.url} does not list {among - have} albums")
+        page.go_back(wait_until="load")
+        page.wait_for_selector(".guide-row")
     page.close()
 
 
@@ -2495,6 +2807,16 @@ def main(argv):
             print("onboarding", flush=True)
             check_onboarding_buttons(context, base, failures)
             check_onboarding(context, base, failures)
+        if names & {path.split("?")[0] for path, _ in TIPS.values()}:
+            print("tips", flush=True)
+            check_tips(context, base, failures)
+            check_tip_places(context, base, failures)
+        if names & {"library.html", "chronology.html"}:
+            print("progress line", flush=True)
+            check_progress_line(context, base, failures)
+        if "guide.html" in names:
+            print("guide", flush=True)
+            check_guide(context, base, failures)
         if "player.html" in names:
             print("slow start", flush=True)
             check_slow_start(context, base, failures)

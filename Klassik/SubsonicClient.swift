@@ -43,6 +43,9 @@ enum SubsonicError: LocalizedError, Equatable {
     case http(status: Int)
     case notSubsonic
 
+    /// The code of an answer that refuses the username or the password.
+    static let wrongLogin = 40
+
     var errorDescription: String? {
         switch self {
         case .server(let code, let message): L("\(message) (Subsonic error \(code))")

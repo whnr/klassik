@@ -200,7 +200,7 @@ The public server with free recordings that a listener can try without a server 
 _Avoid_: Demo server, demo, trial
 
 **Tip**:
-One hint that a page shows the first time it opens.
+One hint that stands at the control it speaks of, the first time that the control is on the screen.
 _Avoid_: Tooltip, coach mark, popover
 
 **Tagging guide**:

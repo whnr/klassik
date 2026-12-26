@@ -300,6 +300,7 @@
             hero.style.setProperty("--title-h", head.offsetHeight + "px");
             hero.style.setProperty("--text-right", textRight() + "px");
           }).observe(head);
+          K.tip("favourite", { anchor: () => mark });
           if (composer?.facts)
             scroll.append(
               el(

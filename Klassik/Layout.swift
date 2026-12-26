@@ -283,6 +283,11 @@ enum Layout {
     /// The space on each side of an "and" or "or" word between chips.
     /// css: filters.css .cond .w | margin-left
     static let conditionTermGap = Space.inGroup.points
+    /// The albums that an "or" term adds, after its chip.
+    /// css: filters.js "w n t-footnote nums" | class
+    static let conditionAddedLabel = TypeStyle.footnote
+    /// css: classical-filter.css .cond .w.n | margin-right
+    static let conditionAddedGap = Space.xs.points
     /// The height of one line of chips: the tap height of a chip.
     /// css: filters.css .cond | line-height
     static let orButtonHeight = Space.xxxl.points + Space.xs.points
@@ -322,6 +327,57 @@ enum Layout {
     static let narrowInset = Space.m.points
     /// css: filters.css .narrow svg | width
     static let narrowIcon: CGFloat = 15
+    /// css: filters.css .cond | padding-top
+    static let conditionsTop = Space.xs.points
+    /// css: filters.css .cond | padding-bottom
+    static let conditionsBottom = Space.s.points
+
+    // MARK: Classical Filter
+
+    /// The gap above the chip paragraph, and above the scope strip and the find field.
+    /// css: classical-filter.css .cf-body | margin-top
+    static let classicalFilterPartTop = Space.l.points
+    /// css: classical-filter.js "cf-totals t-title3" | class
+    static let classicalFilterTotals = TypeStyle.title3
+    /// The albums on the server, under the totals.
+    /// css: classical-filter.js "cf-server t-footnote secondary" | class
+    static let classicalFilterServer = TypeStyle.footnote
+    /// The line that names the loss at "has a work".
+    /// css: classical-filter.js "{ class: "t-footnote" }" | class
+    static let classicalFilterLoss = TypeStyle.footnote
+    /// css: classical-filter.css .cf-loss p | padding-bottom
+    static let classicalFilterLossBottom = Space.s.points
+
+    /// The sentence under the page title in Onboarding.
+    /// css: classical-filter.js "t-subheadline secondary meta" | class
+    static let classicalFilterIntro = TypeStyle.subheadline
+
+    // MARK: Onboarding
+
+    /// The sentence on Klassik, under the title of Welcome.
+    /// css: onboarding.html "ob-intro t-body" | class
+    static let onboardingIntro = TypeStyle.body
+    /// css: onboarding.html .ob-intro | padding-top
+    static let onboardingIntroTop = Space.s.points
+    /// The gap above the buttons of a step.
+    /// css: specimen.css .step-actions | margin-top
+    static let stepActionsTop = Space.xl.points
+    /// The gap under the buttons of a step that ends its page. The list rounds the last row of a section, and this gap
+    /// keeps the button out of the corners.
+    /// css: specimen.css .step-actions | margin-top
+    static let stepActionsBottom = Space.xl.points
+    /// The gap between the buttons of a step, and above the line under them.
+    /// css: specimen.css .step-actions | gap
+    static let stepActionsGap = Space.m.points
+    /// The side inset of the line under the buttons. The list cuts the corners of the row.
+    /// css: specimen.css .section-foot | padding-left
+    static let stepFootInset = Space.l.points
+    /// A label of several lines keeps this space to the edge of its button.
+    /// css: specimen.css .step-actions .capsule | padding-block
+    static let stepButtonPadding = Space.s.points
+
+    // MARK: Search
+
     /// The symbol in front of a recent search.
     /// css: search.html .recent .row svg | width
     static let searchRecentIcon: CGFloat = 16

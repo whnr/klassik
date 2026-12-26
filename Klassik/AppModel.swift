@@ -17,6 +17,12 @@ final class AppModel {
     private(set) var lastError: String?
     private(set) var lastErrorDate: Date?
     private(set) var isChecking = false
+    /// True until a start has read the library of the device and asked the server for changes.
+    private(set) var isStarting = true
+    /// Whether the listener set the classical filter of this server and user with Continue.
+    private(set) var isFilterSet = false
+    /// Covers and lookups start only for what the set filter lets through (ADR 0059). True once the index follows it.
+    @ObservationIgnored private var startsLookups = false
     /// True while a finger scrubs the timeline or the position bar. The rows of the player stay still until it
     /// lifts.
     var isScrubbing = false
@@ -94,7 +100,8 @@ final class AppModel {
     init(
         store: CredentialStore = CredentialStore(), library: Library = Library(),
         listener: ListenerData = ListenerData(), defaults: UserDefaults = .standard,
-        trackStore: TrackStore? = nil
+        trackStore: TrackStore? = nil, albumCovers: AlbumCovers? = nil, enrichment: Enrichment? = nil,
+        people: PersonFactsStore? = nil
     ) {
         self.store = store
         self.defaults = defaults
@@ -109,11 +116,14 @@ final class AppModel {
         recentSearches = RecentSearches(store: nil)
         libraryRows = LibraryRows(file: ListenerFile(store: nil), defaults: defaults)
         tracks = trackStore ?? Self.makeTrackStore()
-        albumCovers = AlbumCovers(store: ImageStore.albumArt)
+        let albumCovers = albumCovers ?? AlbumCovers(store: ImageStore.albumArt)
+        self.albumCovers = albumCovers
         playback = PlaybackSession(
             engine: GaplessEngine.forApp(tracks: tracks), store: tracks, connection: connection)
-        enrichment = Enrichment.forLaunch()
-        people = PersonFactsStore.forLaunch()
+        let enrichment = enrichment ?? .forLaunch()
+        self.enrichment = enrichment
+        let people = people ?? .forLaunch()
+        self.people = people
         sweep = PersonSweep(
             store: people, isConnectionGood: { connection.suitsLongRuns },
             pictures: { portrait, old in
@@ -124,12 +134,12 @@ final class AppModel {
                 await ImageStore.pictures.loaded()
                 return PortraitLoader.isKept(portrait)
             })
-        albumCovers.networkAllowed = connection.allowsRequests
-        // UI tests start from the connect screen.
+        // UI tests start from the Welcome page.
         if ProcessInfo.processInfo.arguments.contains("-resetServer") {
             store.clear()
             SavedServerAnswer(defaults: defaults).clear()
             library.clear()
+            Library.removeFilters(from: defaults)
             tracks.clearAll()
             albumArt.clear()
             albumCovers.clear()
@@ -143,8 +153,7 @@ final class AppModel {
         serverInfo = savedServerInfo()
         updateServer()
         followOnThisIPhone()
-        tracks.loaded = { [weak self] song, file, playing in
-            guard let self else { return }
+        tracks.loaded = { song, file, playing in
             albumCovers.inspect(song, file: file)
             // Playback fetches its cover in Low Data Mode too (ADR 0059).
             if playing { albumCovers.request(song, playback: true) }
@@ -183,7 +192,7 @@ final class AppModel {
 
     private func offlineChoiceChanged() {
         pullSync.reset()
-        albumCovers.networkAllowed = connection.allowsRequests
+        albumCovers.networkAllowed = allowsLookups
         guard connection.allowsRequests else {
             reconnectSync?.cancel()
             return
@@ -316,10 +325,50 @@ final class AppModel {
         if !ended { record(URLError(.timedOut)) }
     }
 
-    /// Returns the error text if the server rejects the login; nothing is saved then.
+    /// The step of Onboarding that the listener comes to, also after a restart. Nil: the app.
+    var onboarding: OnboardingStep? {
+        if credentials == nil { return .welcome }
+        return isFilterSet ? nil : .filter
+    }
+
+    /// Sign In: checks the login, then reads the library, which the Classical Filter page needs. A listener who has
+    /// set the filter before goes to the app at once. Returns the error text if the server rejects the login.
+    func signIn(_ candidate: ServerCredentials) async -> String? {
+        // Back from the Classical Filter page and forward again: nothing changed, so the page needs no server.
+        if candidate == credentials, library.syncedAt != nil { return nil }
+        if let error = await connect(candidate) { return error }
+        if onboarding == .filter { await readLibrary() }
+        return nil
+    }
+
+    /// Reads the library for the Classical Filter page. Onboarding has no Settings, so the listener could not turn
+    /// off Stay Offline there.
+    func readLibrary() async {
+        staysOffline = false
+        await start()
+        // A new network path can start the sync too. The start then does not wait for it.
+        while library.isSyncing {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+    }
+
+    /// Continue on the Classical Filter page. The app opens, and its start begins the covers and the lookups.
+    func setFilter() async {
+        guard let listener = credentials, await library.hasClassicalAlbum(), listener == credentials else { return }
+        defaults.set(true, forKey: Library.filterSetKey(of: listener))
+        isFilterSet = true
+    }
+
+    /// Whether the login is for another server or user. Its downloads and its library then leave the device.
+    func isAnotherAccount(_ candidate: ServerCredentials) -> Bool {
+        credentials.map { CoverArt.account($0) != CoverArt.account(candidate) } ?? false
+    }
+
+    /// Returns the error text if the server rejects the login; nothing changes then.
     func connect(_ candidate: ServerCredentials) async -> String? {
         do {
             let info = try await SubsonicClient(credentials: candidate).ping()
+            if isAnotherAccount(candidate) { signOut() }
             credentials = candidate
             serverInfo = info
             serverReached = true
@@ -328,12 +377,13 @@ final class AppModel {
             return nil
         } catch {
             record(error)
-            return error.localizedDescription
+            if case SubsonicError.server(code: SubsonicError.wrongLogin, message: _) = error {
+                return L("Sign-in failed: the server refused the username or password.")
+            }
+            return L("Sign-in failed: \(error.localizedDescription)")
         }
     }
 
-    /// Shows the cached library at once, then checks the server and syncs again.
-    /// Then looks up the works on MusicBrainz and the persons on Wikidata, side by side.
     /// Why changes of the listener wait on this iPhone, or why music stopped loading: favourites, scrobbles, the
     /// play queue and playback together.
     var serverTrouble: ServerTrouble? {
@@ -343,22 +393,47 @@ final class AppModel {
     /// Offline or not, and why (ADR 0061).
     var offline: OfflineState { connection.offline }
 
+    /// Shows the cached library at once, then checks the server and syncs again.
+    /// Then looks up the works on MusicBrainz and the persons on Wikidata, side by side.
+    /// Before Continue it ends with the sync: Onboarding shows no player, and the queue would fetch its covers.
     func start() async {
         guard let credentials, let client else { return }
+        isStarting = true
+        defer { isStarting = false }
         tracks.resumeDownloads(client: client)
         await library.load(for: credentials)
+        guard credentials == self.credentials else { return }
+        await openLookups()
         guard connection.allowsRequests else { return }
         sweepPeople()
         // The UI walk requires a fresh player on each reset launch.
-        if !ProcessInfo.processInfo.arguments.contains("-resetServer") {
+        if isFilterSet, !ProcessInfo.processInfo.arguments.contains("-resetServer") {
             await playback.restoreQueue { library.album($0) }
         }
         await check()
+        // Sign In can change the account during a wait, and the old one must not sync into the new library.
+        guard credentials == self.credentials else { return }
         await library.syncIfChanged(with: client)
+        isStarting = false
+        guard credentials == self.credentials, allowsLookups else { return }
         placeUnplacedNotes()
         keepAlbumArt()
         await recordingOrder.refresh()
         await Self.enrich(library.index, enrichment: enrichment, sweep: sweep)
+    }
+
+    /// Whether covers, people and works may load: the filter is set, and Stay Offline is off.
+    private var allowsLookups: Bool { startsLookups && connection.allowsRequests }
+
+    /// Lets the covers and the lookups start when the filter is set. An edit just before Continue can still build the
+    /// index, and nothing may load for an album that the filter keeps out.
+    private func openLookups() async {
+        guard isFilterSet, !startsLookups else { return }
+        let listener = credentials
+        await library.filterSettled()
+        guard isFilterSet, listener == credentials else { return }
+        startsLookups = true
+        albumCovers.networkAllowed = allowsLookups
     }
 
     /// Starts the Wikidata pass over the persons, then runs the MusicBrainz pass beside it (ADR 0042). The person
@@ -376,7 +451,7 @@ final class AppModel {
 
     /// Starts the background pass over the persons of the library. Nothing runs while it runs already.
     func sweepPeople() {
-        guard connection.allowsRequests else { return }
+        guard allowsLookups else { return }
         Self.start(sweep, over: library.index)
     }
 
@@ -391,6 +466,7 @@ final class AppModel {
     /// system takes the time away.
     func sweepPeopleInBackground() async {
         if library.index.albums.isEmpty, let credentials { await library.load(for: credentials) }
+        await openLookups()
         sweepPeople()
         await sweep.finish()
     }
@@ -398,7 +474,7 @@ final class AppModel {
     /// Starts the pass that keeps the cover of every classical album disc on the device (ADR 0059). A full sync
     /// fetches every cover again and keeps each old one until its replacement is stored.
     func keepAlbumArt(full: Bool = false) {
-        guard allowedClient != nil else { return }
+        guard credentials != nil, allowsLookups else { return }
         albumCovers.keepAll(full: full)
     }
 
@@ -469,10 +545,13 @@ final class AppModel {
         isChecking = true
         defer { isChecking = false }
         do {
-            serverInfo = try await client.ping()
+            let info = try await client.ping()
+            guard client.credentials == credentials else { return }
+            serverInfo = info
             serverReached = true
             lastCheck = .now
         } catch {
+            guard client.credentials == credentials else { return }
             serverReached = false
             record(error)
         }
@@ -557,7 +636,7 @@ final class AppModel {
     /// The full backup of this server and user: listener data, settings and decisions about matches.
     func backupFile() -> Backup {
         Backup.device(
-            listener.file.data, settings: BackupSettings.read(defaults),
+            listener.file.data, settings: BackupSettings.read(defaults, of: credentials),
             decisions: Backup.Decisions(people: people, enrichment: enrichment), listener: credentials,
             describe: library.index.backupRecording, exported: .now, app: SettingsView.version)
     }
@@ -576,12 +655,12 @@ final class AppModel {
         let report = try file.restore(into: &changed, recordings: library.index.backupCandidates)
         try listener.file.save(changed)
         if let settings = file.settings {
-            BackupSettings.replace(in: defaults, with: settings)
+            BackupSettings.replace(in: defaults, of: credentials, with: settings)
             reloadSettings()
         }
         if let decisions = file.decisions {
             decisions.restore(into: people, enrichment: enrichment)
-            if connection.allowsRequests {
+            if allowsLookups {
                 Task { await Self.enrich(library.index, enrichment: enrichment, sweep: sweep) }
             }
         }
@@ -624,6 +703,9 @@ final class AppModel {
     /// file of the listener on the device.
     private func updateServer() {
         covers.clear()
+        isFilterSet = credentials.map { defaults.bool(forKey: Library.filterSetKey(of: $0)) } ?? false
+        startsLookups = false
+        albumCovers.networkAllowed = false
         albumCovers.attach(credentials)
         playback.server = client
         let file = listener.attach(credentials)
@@ -651,6 +733,11 @@ final class AppModel {
         lastError = error.localizedDescription
         lastErrorDate = .now
     }
+}
+
+/// The steps of Onboarding that the app keeps. Connect stands between them and saves nothing.
+enum OnboardingStep {
+    case welcome, filter
 }
 
 /// The first of two results wins; the second finds the continuation spent.

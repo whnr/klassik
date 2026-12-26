@@ -31,12 +31,42 @@
         }
       }
     },
-    "%@ of %@ on server": {
+    "of %lld albums on the server": {
       "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "of %lld album on the server"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "of %lld albums on the server"
+                }
+              }
+            }
+          }
+        },
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ von %@ auf dem Server"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "von %lld Album auf dem Server"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "von %lld Alben auf dem Server"
+                }
+              }
+            }
           }
         }
       }
@@ -451,12 +481,12 @@
         }
       }
     },
-    "A track is classical if it passes every check of one rule. If most tracks of an album are classical, the whole album counts.": {
+    "Terms in one condition join with or; conditions join with and. An album counts when more than half of its tracks match; then all of its tracks count. Klassik keeps the filter on this iPhone, for this server and user.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Titel ist klassisch, wenn er alle Prüfungen einer Regel besteht. Sind die meisten Titel eines Albums klassisch, zählt das ganze Album."
+            "value": "Begriffe einer Bedingung verbindet „oder“, Bedingungen verbindet „und“. Ein Album zählt, wenn mehr als die Hälfte seiner Titel passt; dann zählen alle seine Titel. Klassik behält den Filter auf diesem iPhone, für diesen Server und Benutzer."
           }
         }
       }
@@ -521,22 +551,102 @@
         }
       }
     },
-    "Add Check": {
+    "%lld albums": {
       "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld album"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld albums"
+                }
+              }
+            }
+          }
+        },
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prüfung hinzufügen"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Album"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Alben"
+                }
+              }
+            }
           }
         }
       }
     },
-    "Add Rule": {
+    "adds %lld albums": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "adds %lld album"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "adds %lld albums"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "fügt %lld Album hinzu"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "fügt %lld Alben hinzu"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Has a work keeps %@ of %@. Klassik finds works through the WORK tag of your files.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regel hinzufügen"
+            "value": "„hat ein Werk“ behält %@ von %@. Klassik findet Werke über das WORK-Tag deiner Dateien."
+          }
+        }
+      }
+    },
+    "Find in tags": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Tags suchen"
           }
         }
       }
@@ -637,16 +747,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle Komponisten"
-          }
-        }
-      }
-    },
-    "Any OpenSubsonic server, such as Navidrome. Klassik reads your tags and never changes them.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jeder OpenSubsonic-Server, zum Beispiel Navidrome. Klassik liest deine Tags und ändert sie nie."
           }
         }
       }
@@ -871,16 +971,6 @@
         }
       }
     },
-    "Check": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prüfung"
-          }
-        }
-      }
-    },
     "Check Again": {
       "localizations": {
         "de": {
@@ -961,12 +1051,12 @@
         }
       }
     },
-    "Classical Rules": {
+    "Classical Filter": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klassik-Regeln"
+            "value": "Klassik-Filter"
           }
         }
       }
@@ -991,12 +1081,12 @@
         }
       }
     },
-    "The Classical Rules decide which tracks are classical and which are outside the filter.": {
+    "The Classical Filter decides which tracks are classical and which are outside the filter.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Klassik-Regeln entscheiden, welche Titel klassisch sind und welche außerhalb des Filters liegen."
+            "value": "Der Klassik-Filter entscheidet, welche Titel klassisch sind und welche außerhalb des Filters liegen."
           }
         }
       }
@@ -1171,16 +1261,6 @@
         }
       }
     },
-    "Connect": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbinden"
-          }
-        }
-      }
-    },
     "Connected": {
       "localizations": {
         "de": {
@@ -1277,16 +1357,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hördaten löschen?"
-          }
-        }
-      }
-    },
-    "Delete Rule": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regel löschen"
           }
         }
       }
@@ -1651,22 +1721,22 @@
         }
       }
     },
-    "Genre contains": {
+    "contains %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Genre enthält"
+            "value": "enthält %@"
           }
         }
       }
     },
-    "Genre does not contain": {
+    "does not contain %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Genre enthält nicht"
+            "value": "enthält nicht %@"
           }
         }
       }
@@ -1711,32 +1781,32 @@
         }
       }
     },
-    "Has a composer": {
+    "has a composer": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hat einen Komponisten"
+            "value": "hat einen Komponisten"
           }
         }
       }
     },
-    "Has a movement": {
+    "has a movement": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hat einen Satz"
+            "value": "hat einen Satz"
           }
         }
       }
     },
-    "Has a work": {
+    "has a work": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hat ein Werk"
+            "value": "hat ein Werk"
           }
         }
       }
@@ -2241,16 +2311,6 @@
         }
       }
     },
-    "No Albums": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine Alben"
-          }
-        }
-      }
-    },
     "No Composers": {
       "localizations": {
         "de": {
@@ -2547,26 +2607,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Oder"
-          }
-        }
-      }
-    },
-    "Or Rule %lld": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Oder-Regel %lld"
-          }
-        }
-      }
-    },
-    "Other Albums": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Andere Alben"
           }
         }
       }
@@ -3021,6 +3061,16 @@
         }
       }
     },
+    "Remove has a work": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„hat ein Werk“ entfernen"
+          }
+        }
+      }
+    },
     "Renaissance": {
       "localizations": {
         "de": {
@@ -3051,12 +3101,12 @@
         }
       }
     },
-    "Restore Default Rules": {
+    "Restore Default Filter": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Standardregeln wiederherstellen"
+            "value": "Standardfilter wiederherstellen"
           }
         }
       }
@@ -3067,16 +3117,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Standard wiederherstellen"
-          }
-        }
-      }
-    },
-    "Result": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ergebnis"
           }
         }
       }
@@ -3137,16 +3177,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Für Aufnahmen und Alben. Eine Zeile zeigt nur die Aktionen, die sie kann."
-          }
-        }
-      }
-    },
-    "Rule %lld": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regel %lld"
           }
         }
       }
@@ -3237,16 +3267,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Serververbindung"
-          }
-        }
-      }
-    },
-    "Server URL": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server-URL"
           }
         }
       }
@@ -3471,16 +3491,6 @@
         }
       }
     },
-    "Syncing": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchronisiere"
-          }
-        }
-      }
-    },
     "Syncing…": {
       "localizations": {
         "de": {
@@ -3637,6 +3647,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Server hat einige Änderungen nicht angenommen. Sie warten auf diesem iPhone."
+          }
+        }
+      }
+    },
+    "The server has no music. Scan your files on the server, then try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat keine Musik. Scanne deine Dateien auf dem Server und versuche es dann erneut."
           }
         }
       }
@@ -6471,12 +6491,12 @@
         }
       }
     },
-    "Applying the classical rules…": {
+    "Applying the classical filter…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wende die Klassik-Regeln an …"
+            "value": "Wende den Klassik-Filter an …"
           }
         }
       }
@@ -7061,6 +7081,166 @@
           "stringUnit": {
             "state": "translated",
             "value": "never heard"
+          }
+        }
+      }
+    },
+    "Klassik plays the classical music on your own server, by composer and by work.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik spielt die klassische Musik auf deinem eigenen Server, nach Komponist und nach Werk."
+          }
+        }
+      }
+    },
+    "Your files need three tags": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Dateien brauchen drei Tags"
+          }
+        }
+      }
+    },
+    "Klassik finds works through these tags.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik findet Werke über diese Tags."
+          }
+        }
+      }
+    },
+    "Connect to Your Server": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit deinem Server verbinden"
+          }
+        }
+      }
+    },
+    "Welcome": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Willkommen"
+          }
+        }
+      }
+    },
+    "Required": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erforderlich"
+          }
+        }
+      }
+    },
+    "Sign In": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmelden"
+          }
+        }
+      }
+    },
+    "Signing in…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde an …"
+          }
+        }
+      }
+    },
+    "Enter the address of your OpenSubsonic server and your account.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib die Adresse deines OpenSubsonic-Servers und dein Konto ein."
+          }
+        }
+      }
+    },
+    "Sign-in failed: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldung fehlgeschlagen: %@"
+          }
+        }
+      }
+    },
+    "Sign-in failed: the server refused the username or password.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldung fehlgeschlagen: Der Server hat den Benutzernamen oder das Passwort abgelehnt."
+          }
+        }
+      }
+    },
+    "Choose the music that Klassik shows. You can change it later in Settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle die Musik, die Klassik zeigt. Du kannst sie später in den Einstellungen ändern."
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiter"
+          }
+        }
+      }
+    },
+    "No album passes the filter. Remove a condition to continue.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Album passt zum Filter. Entferne eine Bedingung, um fortzufahren."
+          }
+        }
+      }
+    },
+    "The filter has no condition, so no album passes. Add a condition to continue.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Filter hat keine Bedingung, deshalb passt kein Album. Füge eine Bedingung hinzu, um fortzufahren."
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut versuchen"
           }
         }
       }

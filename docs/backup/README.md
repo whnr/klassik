@@ -96,3 +96,6 @@ Before version 3 a notes file held exactly one recording. Version 3 allows sever
 Version 1 wrote a condition as a bare list of terms (`- - kind: genre`) and a setting under its key with dots
 (`player.tintStrength`). Version 2 writes `- anyOf:` and nested maps. The text fallback is `textFallback`, and the
 classical filter is `classicalFilter`. Klassik reads versions 1 to 3 and writes version 3.
+
+The classical filter holds `conditions`. Klassik 0.30.0 and earlier wrote `rules`. Klassik does not convert them: a
+file with `rules` is valid and gives the default filter.

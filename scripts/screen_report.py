@@ -89,7 +89,7 @@ UI_GROUPS = {
     "playback-controls": "playback",
     "places-search": "places,browse",
     "browse-pages": "browse",
-    "settings-timeline": "settings,timeline,language",
+    "settings-timeline": "settings,timeline,language,onboarding",
 }
 
 

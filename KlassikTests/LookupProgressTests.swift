@@ -426,7 +426,7 @@ struct LookupProgressTests {
             url: try #require(URL(string: "https://music.example.org")), username: "listener", password: "fixture")
         let song = Song(
             id: "a", title: "Movement", album: "disc", albumId: "disc", coverArt: "al-disc",
-            works: [.init(name: "Sonata")])
+            genre: "Classical", works: [.init(name: "Sonata")])
         let cache = root.appending(path: "library.json")
         try LibraryCache(server: login.url, username: login.username, syncedAt: .now, songs: [song]).write(to: cache)
         try store.save(login)

@@ -17,11 +17,27 @@ struct ConditionParagraphTests {
     @Test func conditionsReadAsOneSentence() {
         let paragraph = ConditionParagraph(conditions: Self.conditions, joining: nil)
         let expected: [ConditionParagraph.Kind] = [
-            .chip(condition: 0, term: Self.term("Bach")), .or, .chip(condition: 0, term: Self.term("Chopin")),
+            .chip(condition: 0, term: 0, label: "Bach"), .or, .chip(condition: 0, term: 1, label: "Chopin"),
             .plus(condition: 0, isMarked: false), .and,
-            .chip(condition: 1, term: Self.term("Piano", .genres)), .plus(condition: 1, isMarked: false),
+            .chip(condition: 1, term: 0, label: "Piano"), .plus(condition: 1, isMarked: false),
         ]
         #expect(paragraph.pieces.map(\.kind) == expected)
+    }
+
+    /// The count follows the chip of its term. The first term of a condition shows none.
+    @Test func anOrTermShowsTheAlbumsThatItAdds() {
+        let paragraph = ConditionParagraph(
+            conditions: Self.conditions, joining: nil,
+            added: [Self.term("Bach"): 3, Self.term("Chopin"): 1200, Self.term("Piano", .genres): 5])
+        #expect(
+            paragraph.pieces.map(\.kind) == [
+                .chip(condition: 0, term: 0, label: "Bach"), .or, .chip(condition: 0, term: 1, label: "Chopin"),
+                .added(1200), .plus(condition: 0, isMarked: false), .and,
+                .chip(condition: 1, term: 0, label: "Piano"), .plus(condition: 1, isMarked: false),
+            ])
+        #expect(paragraph.pieces[3].text == "+" + 1200.localized())
+        #expect(paragraph.pieces[3].accessibilityLabel == L("adds \(1200) albums"))
+        #expect(!paragraph.pieces[3].isButton)
     }
 
     @Test func theMarkedConditionShowsItsPlusOn() {
@@ -33,7 +49,7 @@ struct ConditionParagraphTests {
     }
 
     @Test func noConditionsLeaveNoPieces() {
-        #expect(ConditionParagraph(conditions: [], joining: nil).pieces.isEmpty)
+        #expect(ConditionParagraph(conditions: [Search.Condition](), joining: nil).pieces.isEmpty)
     }
 
     /// A joining index that no condition has marks nothing.

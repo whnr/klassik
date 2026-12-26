@@ -35,7 +35,7 @@ final class PullSync {
         case .syncing:
             switch step {
             case nil, .reading?: [L("Syncing… \(received) tracks")]
-            case .applyingRules?: [L("Applying the classical rules…")]
+            case .applyingFilter?: [L("Applying the classical filter…")]
             case .saving?: [L("Saving the library on this iPhone…")]
             }
         case .done(let background):

@@ -1,7 +1,7 @@
 {
-  "sha": "80bef36f94156574cd8fca25004259f074877adb",
+  "sha": "1bb986aeefc07fde167887fddadc7cd4166859cd",
   "branch": "codex-sz-qu4t-probe",
   "path": "codex-sz-qu4t-probe",
-  "subject": "[sz-qu4t] Measure the gapless render race",
-  "ts": 1798298460
+  "subject": "[sz-qu4t] Scope probe selection to its build",
+  "ts": 1798298615
 }

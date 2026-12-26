@@ -1,7 +1,0 @@
-{
-  "sha": "7a9d55ab213125e5b1eed292cbbcbb4166081f2a",
-  "branch": "claude-sz-ao42",
-  "path": "claude-sz-ao42",
-  "subject": "[sz-ao42] Limit start loss to one render pass",
-  "ts": 1798241094
-}

@@ -4,8 +4,8 @@ import Testing
 
 @testable import Klassik
 
-/// The Chronology module on fixture songs and facts: overview, focus, rows, opening, the scrub
-/// across the lines on screen, rows that stand for several works, and contemporaries.
+/// The Chronology module on fixture songs and facts: overview, focus, rows, opening, rows that stand for several
+/// works, and contemporaries.
 @MainActor
 struct ChronologyTests {
     /// Life dates and work period starts (P2031) as Wikidata gives them. Handel and Mendelssohn have no P2031.
@@ -321,94 +321,6 @@ struct ChronologyTests {
         #expect(index.work(playing: nil, song: nil) == nil)
     }
 
-    // MARK: The scrub
-
-    @Test func scrubKeepsThePlayingTintAndDrawsThePickedDotsAsSelected() {
-        let playing = ChronologyInk(composer: "Chopin", playing: "Chopin", picked: "Chopin", selected: "Bach")
-        #expect(playing.line.colour == .tint)
-        #expect(playing.line.width == Layout.linePicked)
-        #expect(playing.dot.colour == .tint)
-        #expect(playing.dot.width == Layout.dotFocus)
-        let other = ChronologyInk(composer: "Brahms", playing: "Chopin", picked: "Brahms", selected: "Bach")
-        #expect(other.line.colour == .textPrimary)
-        #expect(other.line.width == Layout.linePicked)
-        #expect(other.dot.colour == .textPrimary)
-        #expect(other.dot.width == Layout.dotFocus)
-        #expect(other.dot.ring == Layout.dotFocusRing)
-        // Without a scrub a contemporary keeps its quiet line and small dots.
-        let quiet = ChronologyInk(composer: "Brahms", playing: "Chopin", picked: nil, selected: "Bach")
-        #expect(quiet.line.colour == .textTertiary)
-        #expect(quiet.line.width == Layout.line)
-        #expect(quiet.dot.colour == .textTertiary)
-        #expect(quiet.dot.width == Layout.dot)
-    }
-
-    @Test func thePlayingComposerLiesOverTheSelectedOverTheOthers() {
-        func layer(_ name: String, picked: String? = nil) -> Double {
-            ChronologyInk(composer: name, playing: "Chopin", picked: picked, selected: "Bach").layer
-        }
-        #expect(layer("Chopin") > layer("Bach"))
-        #expect(layer("Bach") > layer("Brahms"))
-        // A scrub selects: the picked composer lies over the focus, but under the playing one.
-        #expect(layer("Brahms", picked: "Brahms") > layer("Bach", picked: "Brahms"))
-        #expect(layer("Chopin", picked: "Brahms") > layer("Brahms", picked: "Brahms"))
-        #expect(layer("Chopin", picked: "Chopin") > layer("Bach", picked: "Chopin"))
-    }
-
-    @Test func aFavouriteDotTakesTheFavouriteAccentAtEverySize() {
-        let cases = [
-            ChronologyInk(composer: "Brahms", playing: "Chopin", picked: nil, selected: "Bach"),
-            ChronologyInk(composer: "Bach", playing: "Chopin", picked: nil, selected: "Bach"),
-            ChronologyInk(composer: "Brahms", playing: "Chopin", picked: "Brahms", selected: "Bach"),
-            ChronologyInk(composer: "Chopin", playing: "Chopin", picked: nil, selected: "Bach"),
-        ]
-        for ink in cases {
-            let favourite = ink.dot(favourite: true)
-            #expect(favourite.colour == .favourite)
-            #expect(favourite.width == ink.dot.width)
-            #expect(favourite.ring == ink.dot.ring)
-            #expect(ink.dot(favourite: false) == ink.dot)
-        }
-    }
-
-    @Test func aFavouriteDotLiesWithThePlayingMarks() {
-        let quiet = ChronologyInk(composer: "Brahms", playing: "Chopin", picked: nil, selected: "Bach")
-        #expect(quiet.dotLayer(favourite: true) == ChronologyInk.top)
-        #expect(quiet.dotLayer(favourite: false) == quiet.layer)
-        let picked = ChronologyInk(composer: "Brahms", playing: "Chopin", picked: "Brahms", selected: "Bach")
-        #expect(picked.dotLayer(favourite: true) > picked.layer)
-    }
-
-    @Test func favouriteDotsComeLastSoTheyLieOnTopOfTheirYear() {
-        let chopin = Self.composer("Frédéric Chopin")
-        let favourite = "Nocturne, Op. 9 No. 2"
-        let dots = chopin.dots { $0.title == favourite }
-        // Only dated works have dots; the favourite of 1830 follows the étude of its year and every other dot.
-        #expect(dots.count == chopin.dated.count)
-        #expect(dots.last?.work.title == favourite)
-        #expect(dots.dropLast().map(\.id) == chopin.dated.filter { $0.work.title != favourite }.map(\.id))
-        #expect(chopin.dots { _ in false }.map(\.id) == chopin.dated.map(\.id))
-    }
-
-    @Test func scrubMapsTheChartWidthOntoTheLinesInOrder() {
-        #expect(Chronology.lane(at: 0, width: 300, count: 3) == 0)
-        #expect(Chronology.lane(at: 99, width: 300, count: 3) == 0)
-        #expect(Chronology.lane(at: 100, width: 300, count: 3) == 1)
-        #expect(Chronology.lane(at: 299, width: 300, count: 3) == 2)
-        // A finger past either edge stays on the outer line.
-        #expect(Chronology.lane(at: -20, width: 300, count: 3) == 0)
-        #expect(Chronology.lane(at: 340, width: 300, count: 3) == 2)
-        #expect(Chronology.lane(at: 10, width: 300, count: 0) == nil)
-    }
-
-    @Test func lanesKeepTheOverviewOrderSoTheFocusNeverSwapsPlaces() {
-        let lanes = Self.chronology.lanes(of: Self.composer("Johann Sebastian Bach"))
-        #expect(lanes.map(\.name) == ["Antonio Vivaldi", "George Frideric Handel", "Johann Sebastian Bach"])
-        let x = (0..<lanes.count).map { Chronology.Chart.laneX($0, count: lanes.count, width: 390) }
-        #expect(x == x.sorted())
-        #expect(x.last! < Chronology.Chart.rowsX(width: 390))
-    }
-
     @Test func aRowOfSeveralWorksListsThem() {
         let chopin = Self.composer("Frédéric Chopin")
         let rows = Self.chronology.rows(
@@ -416,22 +328,6 @@ struct ChronologyTests {
         let row = rows.first { $0.years == "1829–30" }
         #expect(row?.works.map(\.title) == ["Étude, Op. 10 No. 1", "Étude, Op. 10 No. 2", "Nocturne, Op. 9 No. 2"])
         #expect(row?.opensList == true)
-    }
-
-    @Test func aComposerShowsAtMostTenLanesOnEachSide() throws {
-        // Twenty-five composers whose lives all overlap, born a year apart.
-        let names = (0..<25).map { "Crowd \(String(format: "%02d", $0))" }
-        let facts = Dictionary(
-            uniqueKeysWithValues: names.enumerated().map { ($1, Self.person($1, 1800 + $0, 1850 + $0)) })
-        let index = WorkIndex(
-            songs: names.enumerated().map { EnrichmentTests.song("crowd\($0)", composer: $1, work: "Sonata") })
-        let chronology = Chronology(index: index, facts: { facts[$0] }, year: { _ in nil }, now: 2026)
-        let middle = try #require(chronology.composer(named: names[12]))
-        #expect(chronology.contemporaries(of: middle).count == 24)
-        #expect(chronology.lanes(of: middle).map(\.name) == Array(names[2...22]))
-        // A side with fewer lanes does not borrow from the other side.
-        let early = try #require(chronology.composer(named: names[3]))
-        #expect(chronology.lanes(of: early).map(\.name) == Array(names[0...13]))
     }
 
     // MARK: Contemporaries

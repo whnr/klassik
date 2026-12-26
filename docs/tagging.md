@@ -16,7 +16,7 @@ Nice to have:
 - **Movement number and total**: show whether a recording is complete. The total counts the whole work, not your tracks.
 - **Performers with a role**: show who plays what, and give each performer a page.
 - **Date**: the year of the recording, not of the release.
-- **Grouping**: folds works into one set, such as `Nocturnes, Op. 9`.
+- **Grouping**: folds works into one set, such as `Nocturnes, Op. 9`. To keep a set in order, number its works with `No.` or `Nr.`, such as `Op. 8 No. 1`. Otherwise composition date, then title, decide.
 
 A work in a single track needs no movement tags.
 

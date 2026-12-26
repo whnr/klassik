@@ -55,15 +55,6 @@ DYNAMIC_TYPE = {
 }
 DEFAULT_SIZE = DYNAMIC_TYPE_SIZES.index("large")
 
-# The specimen shows the spring of the token file. The app keeps these curves until its views take their types,
-# so that a token change alone moves nothing in the app.
-APP_CURVES = {
-    "inPlace": ".timingCurve(0, 0, 0.58, 1, duration: 0.15)",
-    "open": ".timingCurve(0.42, 0, 0.58, 1, duration: 0.25)",
-    "rise": ".timingCurve(0.42, 0, 0.58, 1, duration: 0.4)",
-    "glide": ".timingCurve(0.25, 0.1, 0.25, 1, duration: 0.4)",
-}
-
 
 def load(ref, base):
     return json.loads((base / ref).read_text())
@@ -488,24 +479,31 @@ def seconds(duration):
 
 
 def swift_motion(tokens):
-    names = [
-        path.removeprefix("motion.transition.") for path, token in tokens.items() if token["$type"] == "transition"
-    ]
+    transitions = {
+        path.removeprefix("motion.transition."): token
+        for path, token in tokens.items()
+        if token["$type"] == "transition"
+    }
+    for name, token in transitions.items():
+        if not is_spring(tokens[token["$value"]["timingFunction"][1:-1]]):
+            sys.exit(f"tokens.py: the motion type {name} does not run on the standard spring")
     reduced = seconds(dereference(tokens["motion.duration.quick"]["$value"], tokens))
     return [
         *swift_enum(
             "Motion",
             "CaseIterable, Sendable",
             "A movement. `motion(_:value:)` runs it on a view.",
-            names,
+            list(transitions),
         ),
         "",
-        "    /// The animation. Reduce Motion replaces each one with a short cross-fade.",
+        "    /// The one spring of every movement: the standard iOS spring without bounce.",
+        "    static let spring = Spring.smooth",
+        "    /// The length of the cross-fade that replaces a movement with Reduce Motion.",
+        f"    static let reducedDuration: TimeInterval = {reduced}",
+        "",
+        "    /// The animation of a movement that starts at rest.",
         "    func animation(reduceMotion: Bool) -> Animation {",
-        f"        if reduceMotion {{ return .linear(duration: {reduced}) }}",
-        "        return switch self {",
-        *(f"        case .{name}: {APP_CURVES[name]}" for name in names),
-        "        }",
+        "        reduceMotion ? .linear(duration: Self.reducedDuration) : .spring(Self.spring)",
         "    }",
         "}",
     ]

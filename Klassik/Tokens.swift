@@ -221,14 +221,13 @@ enum Motion: CaseIterable, Sendable {
     case rise
     case glide
 
-    /// The animation. Reduce Motion replaces each one with a short cross-fade.
+    /// The one spring of every movement: the standard iOS spring without bounce.
+    static let spring = Spring.smooth
+    /// The length of the cross-fade that replaces a movement with Reduce Motion.
+    static let reducedDuration: TimeInterval = 0.15
+
+    /// The animation of a movement that starts at rest.
     func animation(reduceMotion: Bool) -> Animation {
-        if reduceMotion { return .linear(duration: 0.15) }
-        return switch self {
-        case .inPlace: .timingCurve(0, 0, 0.58, 1, duration: 0.15)
-        case .open: .timingCurve(0.42, 0, 0.58, 1, duration: 0.25)
-        case .rise: .timingCurve(0.42, 0, 0.58, 1, duration: 0.4)
-        case .glide: .timingCurve(0.25, 0.1, 0.25, 1, duration: 0.4)
-        }
+        reduceMotion ? .linear(duration: Self.reducedDuration) : .spring(Self.spring)
     }
 }

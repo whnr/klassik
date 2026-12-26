@@ -17,14 +17,18 @@ final class PlaceBackTransition {
     private var goBack: (() -> Void)?
     private var distance: CGFloat = 0
     private var width: CGFloat = 0
+    /// Counts the slides. The end of a slide that a newer one replaced must not remove the page of the newer one.
+    private var slide = 0
+    private var completes = false
     var onCompletion: (() -> Void)?
     private let probe = BackSlideProbe.make()
 
     /// `showPrevious` puts a picture of the previous place under the page and returns it. The transition removes it.
     func beginDrag(pageWidth: CGFloat, bottom: CGFloat, showPrevious: () -> UIView, goBack: @escaping () -> Void) {
+        let removed = endSettling()
         guard !isRunning else { return }
         self.goBack = goBack
-        if begin(bottom: bottom) {
+        if begin(bottom: bottom, fresh: removed) {
             previous = showPrevious()
             return
         }
@@ -42,11 +46,13 @@ final class PlaceBackTransition {
         finish(velocity: velocity, cancelled: cancelled, reduceMotion: reduceMotion)
     }
 
-    private func begin(bottom: CGFloat) -> Bool {
+    /// The last frame still shows a page that left in this turn, and a strip of it would travel with the new page.
+    /// `fresh` renders the window again before the snapshot. Without such a page the last frame is right.
+    private func begin(bottom: CGFloat, fresh: Bool) -> Bool {
         guard !isRunning, let window = surface?.window else { return false }
         var rect = window.bounds.inset(by: window.safeAreaInsets).insetBy(dx: Measure.timeline, dy: 0)
         rect.size.height = max(0, window.bounds.maxY - bottom - rect.minY)
-        guard let snapshot = window.resizableSnapshotView(from: rect, afterScreenUpdates: false, withCapInsets: .zero)
+        guard let snapshot = window.resizableSnapshotView(from: rect, afterScreenUpdates: fresh, withCapInsets: .zero)
         else { return false }
         let overlay = UIView(frame: rect)
         overlay.clipsToBounds = true
@@ -77,39 +83,26 @@ final class PlaceBackTransition {
     private func finish(velocity: CGFloat, cancelled: Bool, reduceMotion: Bool) {
         guard isTracking else { return }
         isTracking = false
-        let completes = !cancelled && distance + velocity * 0.2 > width / 2
+        completes = !cancelled && distance + velocity * 0.2 > width / 2
         let goBack = completes ? self.goBack : nil
         self.goBack = nil
         guard let snapshot else {
-            isRunning = false
             goBack?()
-            probe?.ended(completes: completes, in: surface?.window)
-            onCompletion?()
+            end(slide)
             return
         }
         probe?.settling(snapshot)
-        UIView.animate(
-            withDuration: reduceMotion ? 0.15 : 0.25, delay: 0, options: [.curveEaseOut, .beginFromCurrentState],
-            animations: {
-                if reduceMotion && completes {
-                    snapshot.alpha = 0
-                } else {
-                    snapshot.transform = CGAffineTransform(translationX: completes ? self.width : 0, y: 0)
-                }
-            },
-            completion: { _ in
-                // SwiftUI must show the new tab before the picture leaves the window.
-                DispatchQueue.main.async {
-                    self.probe?.ended(completes: completes, in: self.overlay?.window)
-                    self.overlay?.removeFromSuperview()
-                    self.overlay = nil
-                    self.snapshot = nil
-                    self.previous?.removeFromSuperview()
-                    self.previous = nil
-                    self.isRunning = false
-                    self.onCompletion?()
-                }
-            })
+        let fades = reduceMotion && completes
+        let rest = completes ? width : 0
+        let slide = self.slide
+        Motion.glide.animate(
+            from: snapshot.transform.tx, to: rest, speed: velocity, reduceMotion: reduceMotion
+        ) {
+            if fades { snapshot.alpha = 0 } else { snapshot.transform = CGAffineTransform(translationX: rest, y: 0) }
+        } completion: {
+            // SwiftUI must show the new tab before the picture leaves the window.
+            DispatchQueue.main.async { self.end(slide) }
+        }
         if let goBack {
             // The render server must have the animation before the tab change blocks the main thread.
             CATransaction.flush()
@@ -117,8 +110,30 @@ final class PlaceBackTransition {
         }
     }
 
+    /// A spring comes to rest slowly. A new Back does not wait for the last points of the one before.
+    /// True when it removed the page of that Back.
+    private func endSettling() -> Bool {
+        guard isRunning, !isTracking else { return false }
+        end(slide)
+        return true
+    }
+
+    private func end(_ ended: Int) {
+        guard ended == slide, isRunning else { return }
+        slide += 1
+        probe?.ended(completes: completes, in: overlay?.window ?? surface?.window)
+        overlay?.removeFromSuperview()
+        overlay = nil
+        snapshot = nil
+        previous?.removeFromSuperview()
+        previous = nil
+        isRunning = false
+        onCompletion?()
+    }
+
     func perform(reduceMotion: Bool, bottom: CGFloat, action: () -> Void) {
-        if begin(bottom: bottom) {
+        let removed = endSettling()
+        if begin(bottom: bottom, fresh: removed) {
             withoutAnimation(action)
             // The arrow has no finger: the page starts in place and slides the whole width.
             distance = width

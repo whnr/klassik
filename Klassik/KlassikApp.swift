@@ -106,8 +106,7 @@ struct RootView: View {
             .task { await signInForWalk() }
             .overlay {
                 if let walkSignInError {
-                    Text(verbatim: walkSignInError)
-                        .accessibilityIdentifier("walk-sign-in-error")
+                    Text(verbatim: walkSignInError).accessibilityIdentifier("walk-sign-in-error")
                 }
             }
         #endif

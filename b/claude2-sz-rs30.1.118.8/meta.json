@@ -1,7 +1,7 @@
 {
-  "sha": "4ff5f6cd1f25f4520458721bd34f59a4cdc64bba",
+  "sha": "6c905c42ef234258225b27479128e572d1b9e696",
   "branch": "claude2-sz-rs30.1.118.8",
   "path": "claude2-sz-rs30.1.118.8",
-  "subject": "[sz-rs30.1.118.8] Classify guide page pictures",
-  "ts": 1798242843
+  "subject": "[sz-rs30.1.118.8] Wrap the guide count by text size",
+  "ts": 1798254054
 }

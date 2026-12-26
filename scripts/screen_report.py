@@ -137,6 +137,8 @@ SHARDS = {
     "browse-pages": {
         "places": {
             "testEveryRowTitleOpensItsPageAndBackKeepsTheRow",
+            "testForwardAfterASwipeAndAJumpOpensFreshPages",
+            "testForwardOpensThePageThatBackLeft",
             "testLibraryEditReachesTheLastRow",
             "testLibraryStripsAtAccessibilitySizes",
             "testLinkListSettingsAtTheLargestText",

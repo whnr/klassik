@@ -405,3 +405,71 @@ struct NavigatorTests {
         #expect(navigator.pages(in: tapped).isEmpty)
     }
 }
+
+/// A page that Forward opens reads the library at that time. The navigator keeps only the names of the pages.
+@MainActor
+struct ForwardLibraryTests {
+    private func song(_ album: String, genre: String) -> Song {
+        Song(
+            id: album, title: "Movement", album: album, albumId: album, track: 1, genres: [.init(name: genre)],
+            displayComposer: "Fixture",
+            contributors: [.init(role: "conductor", artist: .init(id: "p-\(album)", name: "Person \(album)"))],
+            works: [.init(name: "Work")])
+    }
+
+    private func launch(on device: ClassicalFilterTests.Device) async throws -> Library {
+        try await device.launch([
+            song("a", genre: "Classical > Concerto"), song("b", genre: "Classical > Opera"),
+        ])
+    }
+
+    @Test func forwardShowsTheChangesSinceBack() async throws {
+        let device = try ClassicalFilterTests.Device()
+        defer { device.clear() }
+        let library = try await launch(on: device)
+        let work = try #require(library.index.composers.first?.works.first)
+        #expect(work.recordings.count == 2)
+        let navigator = AppNavigator()
+        navigator.open(.work(work.id), in: .library)
+        navigator.back()
+
+        library.filter = ClassicalFilter([[.genreContains("Concerto")], [.hasWork]])
+        await library.filterSettled()
+        navigator.goForward(in: .library)
+
+        let page = try #require(navigator.pages(in: .library).last)
+        guard case .work(let shown) = page.content(in: library) else {
+            Issue.record("Forward did not open the work")
+            return
+        }
+        #expect(shown.recordings.map(\.album) == ["a"])
+    }
+
+    /// A page without its thing stays on the way and says that it is gone. The pages after it stay in reach.
+    @Test func forwardFindsNothingThatTheLibraryLost() async throws {
+        let device = try ClassicalFilterTests.Device()
+        defer { device.clear() }
+        let library = try await launch(on: device)
+        let work = try #require(library.index.composers.first?.works.first)
+        let recording = try #require(work.recordings.first)
+        let performer = try #require(library.index.performers.first)
+        let album = try #require(recording.songs.first?.albumKey)
+        let pages: [Page] = [
+            .composer(work.composer), .work(work.id), .sources(work: work.id),
+            .recording(work: work.id, recording: recording.id), .rawTags(work: work.id, recording: recording.id),
+            .performer(performer.name), .album(album),
+        ]
+        for page in pages { #expect(page.content(in: library) != nil, "\(page)") }
+        let navigator = AppNavigator()
+        navigator.setPages(pages, in: .library)
+        navigator.selectTab(.library)
+
+        library.clear()
+
+        for page in pages {
+            navigator.goForward(in: .library)
+            #expect(navigator.pages(in: .library).last == page)
+            #expect(page.content(in: library) == nil, "\(page)")
+        }
+    }
+}

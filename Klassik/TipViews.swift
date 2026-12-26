@@ -21,14 +21,10 @@ extension View {
         modifier(BarTipAnchor(control: isOffered ? control : nil, edge: edge, part: part))
     }
 
-    /// Offers a control of the toolbar from its page. The system can draw a toolbar button by itself and then leaves
-    /// out what the button reports. The button takes `tipPopover` with the same anchor.
-    func offersTip(_ control: TipControl, edge: Edge, from anchor: UUID, when isOffered: Bool = true) -> some View {
-        modifier(TipOffer(control: isOffered ? control : nil, edge: edge, anchor: anchor))
-    }
-
-    func tipPopover(from anchor: UUID, at part: CGRect? = nil) -> some View {
-        modifier(TipPopover(anchor: anchor, part: part))
+    /// Marks the first trailing button of the toolbar, from the page below it. The tip stands under the button.
+    /// The page presents it: iOS lets a popover of a toolbar button grow out of the button and cover it.
+    func toolbarTip(_ control: TipControl, when isOffered: Bool = true) -> some View {
+        modifier(ToolbarTipAnchor(control: isOffered ? control : nil))
     }
 }
 
@@ -75,6 +71,55 @@ private struct BarTipAnchor: ViewModifier {
             .modifier(TipOffer(control: control, edge: edge, anchor: anchor))
             .modifier(TipPopover(anchor: anchor, part: part))
     }
+}
+
+private struct ToolbarTipAnchor: ViewModifier {
+    @Environment(AppModel.self) private var model: AppModel?
+    let control: TipControl?
+    @State private var anchor = UUID()
+    @State private var button = ToolbarButton()
+
+    func body(content: Content) -> some View {
+        // The bar does not tell the page when it moves its buttons, so each opening reads the place again.
+        let _ = model?.tips.open
+        content
+            .background { ToolbarButtonProbe(button: button).accessibilityHidden(true) }
+            .modifier(TipOffer(control: control, edge: .bottom, anchor: anchor))
+            .modifier(TipPopover(anchor: anchor, part: button.frame))
+    }
+}
+
+/// Finds the first trailing button of the navigation bar over a page.
+@MainActor
+private final class ToolbarButton {
+    weak var page: UIView?
+
+    /// In the coordinates of the page. Without a button it is the top edge of the page, below the bar.
+    var frame: CGRect {
+        guard let page else { return .zero }
+        let edge = CGRect(x: 0, y: 0, width: page.bounds.width, height: 0)
+        var responder: UIResponder? = page
+        while let current = responder, (current as? UIViewController)?.navigationController == nil {
+            responder = current.next
+        }
+        let navigation = (responder as? UIViewController)?.navigationController
+        guard let item = navigation?.navigationBar.topItem else { return edge }
+        let buttons = item.trailingItemGroups.flatMap(\.barButtonItems) + (item.rightBarButtonItems ?? [])
+        return buttons.compactMap { $0.frame(in: page) }.filter { !$0.isEmpty }.min { $0.minX < $1.minX } ?? edge
+    }
+}
+
+private struct ToolbarButtonProbe: UIViewRepresentable {
+    let button: ToolbarButton
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        button.page = view
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {}
 }
 
 /// Offers a control with its place on the screen, and offers it again when it moves.
@@ -155,14 +200,17 @@ private struct TipPopover: ViewModifier {
             TipBubble(tip: tip) { tips?.close(anchor) }
                 // An iPhone turns a popover into a sheet without it.
                 .presentationCompactAdaptation(.popover)
+                // The arrow and the rim lie outside the content. Without it they show as clear glass.
+                .presentationBackground(Palette.accentFill)
         }
     }
 }
 
 /// The content of a tip: the title, the text and the close button on the accent.
 private struct TipBubble: View {
+    private static let width: CGFloat = 350
     /// The bubble with its arrow fits beside the timeline on the narrowest iPhone.
-    private static let width: CGFloat = 320
+    private static let widthBesideTimeline: CGFloat = 320
 
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
@@ -177,8 +225,7 @@ private struct TipBubble: View {
             content(words: ScrollView { words })
         }
         .background {
-            // iOS draws the popover in clear glass and can ignore a presentation background. The tint therefore belongs
-            // to the content. It reaches past it, because the arrow lies outside.
+            // iOS can ignore the presentation background of a popover, so the content brings its own tint.
             Rectangle()
                 .fill(Palette.accentFill)
                 .opacity(contrast == .increased || isOpaque ? 1 : Layout.tipTint)
@@ -205,8 +252,10 @@ private struct TipBubble: View {
         }
         .foregroundStyle(Palette.onAccent)
         .padding(Layout.tipPadding)
-        .frame(idealWidth: Self.width, maxWidth: Self.width)
+        .frame(idealWidth: width, maxWidth: width)
     }
+
+    private var width: CGFloat { tip.control == .timeline ? Self.widthBesideTimeline : Self.width }
 
     private var words: some View {
         VStack(alignment: .leading, spacing: Layout.tipLineGap) {
@@ -226,6 +275,8 @@ private struct TipBubble: View {
         Button(action: close) {
             Image(systemName: "xmark")
                 .typeStyle(.footnote)
+                // The specimen stops the growth of the cross at 24 points, which it reaches here.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 // The cross is small. Its touch area is that of a system button and takes no room.
                 .padding(Space.l.points)
                 .contentShape(.rect)

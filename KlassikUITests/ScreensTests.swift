@@ -1528,7 +1528,7 @@ final class PlacesScreens: ScreensTestCase {
 
         expectTip(app, "rows", title: "Make the Library Your Own")
         let edit = app.buttons["library-edit"]
-        XCTAssertTrue(edit.exists)
+        XCTAssertTrue(edit.exists, "The tip took the place of Edit")
         let tipContent = bubble(app, "rows").frame.union(app.buttons["tip-close"].frame)
         XCTAssertFalse(tipContent.intersects(edit.frame), "The tip covers Edit")
         snap(app, "50a-tip-library")
@@ -7292,7 +7292,8 @@ final class OnboardingScreens: ScreensTestCase {
         XCTAssertTrue(app.staticTexts["filter-continue-off"].exists, "Continue is off without a reason")
         snap(app, "00e-filter-continue-off")
 
-        // A listener who quits comes back to the same step. Back opens Connect with the entries.
+        // A listener who quits comes back to the same step. Back opens Connect with the entries. These launches have
+        // the tips on, as a listener has them.
         app.terminate()
         app.launchArguments = []
         app.launch()
@@ -7311,8 +7312,14 @@ final class OnboardingScreens: ScreensTestCase {
         reveal(contains, in: app).tap()
         for _ in 0..<6 where !proceed.isHittable { app.swipeDown() }
         XCTAssertTrue(eventually(timeout: 10) { proceed.isEnabled }, "Continue stays off with an album")
+        let closeTip = app.buttons["tip-close"]
+        XCTAssertFalse(closeTip.exists, "A tip shows before Continue")
         proceed.tap()
         XCTAssertTrue(app.buttons["library-composers"].waitUntilExists(timeout: 30), "Continue opens no Library")
+        XCTAssertTrue(closeTip.waitUntilExists(timeout: 30), "The Library shows no tip after Continue")
+        XCTAssertTrue(waitUntilStill(closeTip), "The tip kept moving")
+        closeTip.tap()
+        XCTAssertTrue(closeTip.waitUntilGone(timeout: 10), "The tip did not close")
         XCTAssertTrue(app.tabBars["tab-row"].exists)
         snap(app, "00f-library-after-continue")
 

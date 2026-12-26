@@ -7125,6 +7125,36 @@
         }
       }
     },
+    "Start with a Composer": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit einem Komponisten beginnen"
+          }
+        }
+      }
+    },
+    "Select a composer to continue learning about the app. These have the most works in your library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen Komponisten, um die App weiter kennenzulernen. Diese haben die meisten Werke in deiner Bibliothek."
+          }
+        }
+      }
+    },
+    "Or go to Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oder zur Bibliothek"
+          }
+        }
+      }
+    },
     "Welcome": {
       "localizations": {
         "de": {

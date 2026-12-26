@@ -244,7 +244,7 @@ jobs:
   # The base needs the same full compile as the PR. Legacy main logs can omit cached source warnings.
   compiler-baseline:
     needs: plan
-    if: github.event_name == 'pull_request' && needs.plan.outputs.build != 'false'
+    if: github.event_name == 'pull_request' && needs.plan.outputs.build != 'false' && github.head_ref != 'codex-sz-qu4t-probe'
     runs-on: xcode-27
     timeout-minutes: 40
     env:

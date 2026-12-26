@@ -1345,6 +1345,64 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertFalse(app.buttons["place-back"].exists)
     }
 
+    /// Back leaves a work, and Forward opens it again, also after a visit to another tab. Another page ends that.
+    @MainActor
+    func testForwardOpensThePageThatBackLeft() throws {
+        let app = try launchAndConnect()
+        let forward = app.buttons["page-forward"].firstMatch
+        func expectForward(to name: String, _ message: String) {
+            XCTAssertTrue(eventually(timeout: 10) { forward.exists && forward.label == "Forward, \(name)" }, message)
+            XCTAssertTrue(waitUntilStill(forward), message)
+        }
+        composer(app, "Felix Mendelssohn").tap()
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+        let work = app.buttons.matching(identifier: "work").firstMatch
+        XCTAssertTrue(work.waitUntilExists(timeout: 10))
+        work.tap()
+        XCTAssertTrue(app.buttons["work-composer"].waitUntilExists(timeout: 10))
+        let title = app.navigationBars.firstMatch.identifier
+        XCTAssertFalse(forward.exists, "An opened page shows Forward")
+
+        back(app)
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+        expectForward(to: title, "Back shows no Forward to the work")
+        let systemBack = app.navigationBars.buttons["BackButton"].firstMatch
+        XCTAssertTrue(systemBack.exists, "Forward replaced the back button")
+        XCTAssertGreaterThanOrEqual(forward.frame.minX, systemBack.frame.maxX, "Forward does not stand after Back")
+        snap(app, "02zu-forward-beside-back")
+
+        // The tap on the current tab leaves the composer and the list. Forward brings all three pages in their order.
+        tab(app, "Library").tap()
+        XCTAssertTrue(app.buttons["library-composers"].waitUntilExists(timeout: 10))
+        expectForward(to: "Composers", "The first page shows no Forward")
+        XCTAssertTrue(app.buttons["no-back"].exists, "No Back holds the place before Forward")
+        XCTAssertFalse(app.buttons["no-back"].isEnabled, "Back works on the first page")
+        snap(app, "02zv-forward-on-the-first-page")
+        openPlace(app, "Search")
+        openPlace(app, "Library")
+        expectForward(to: "Composers", "The other tab ended Forward")
+        expectBackArrow(app, to: "Search")
+        snap(app, "02zw-forward-after-another-tab")
+        forward.tap()
+        expectForward(to: "Felix Mendelssohn", "Forward did not open the list")
+        forward.tap()
+        expectForward(to: title, "Forward did not open the composer")
+        forward.tap()
+        XCTAssertTrue(app.buttons["work-composer"].waitUntilExists(timeout: 10), "Forward did not open the work")
+        XCTAssertEqual(app.navigationBars.firstMatch.identifier, title)
+        XCTAssertTrue(forward.waitUntilGone(timeout: 5), "Forward stays without a page ahead")
+
+        back(app)
+        expectForward(to: title, "The second Back shows no Forward")
+        back(app)
+        expectForward(to: "Felix Mendelssohn", "Back to the list shows no Forward")
+        composer(app, "Frédéric Chopin").tap()
+        XCTAssertTrue(app.navigationBars["Frédéric Chopin"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(forward.waitUntilGone(timeout: 5), "Another page kept Forward")
+        back(app)
+        expectForward(to: "Frédéric Chopin", "Forward kept the pages from before the other page")
+    }
+
     @MainActor
     func testSecondTabTapReturnsToRoot() throws {
         let app = try launchAndConnect()

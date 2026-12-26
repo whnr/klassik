@@ -46,6 +46,7 @@ The catalog keys have no comments. Before a third language or an outside transla
 | daily pick | Tipp des Tages | |
 | download | Download; herunterladen | |
 | favourite | Favorit | "Lieblings-" before a noun: "Lieblingsalben". For works: "Favorisierte Werke" |
+| forward (the button beside Back) | Vorwärts | |
 | genre | Genre | |
 | heard | gehört | |
 | library | Bibliothek | Never "Mediathek" |

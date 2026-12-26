@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Player</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=60542e00c432a792a745057622036b5f77d815e5" />
-    <link rel="stylesheet" href="specimen.css?v=60542e00c432a792a745057622036b5f77d815e5" />
-    <link rel="stylesheet" href="page-menu.css?v=60542e00c432a792a745057622036b5f77d815e5" />
-    <link rel="stylesheet" href="notes.css?v=60542e00c432a792a745057622036b5f77d815e5" />
-    <script src="specimen.js?v=60542e00c432a792a745057622036b5f77d815e5"></script>
-    <script src="page-menu.js?v=60542e00c432a792a745057622036b5f77d815e5"></script>
-    <script src="notes.js?v=60542e00c432a792a745057622036b5f77d815e5"></script>
+    <link rel="stylesheet" href="../tokens.css?v=cfe7f9fd4b632b5a9c1fa2f16af86caabee30c81" />
+    <link rel="stylesheet" href="specimen.css?v=cfe7f9fd4b632b5a9c1fa2f16af86caabee30c81" />
+    <link rel="stylesheet" href="page-menu.css?v=cfe7f9fd4b632b5a9c1fa2f16af86caabee30c81" />
+    <link rel="stylesheet" href="notes.css?v=cfe7f9fd4b632b5a9c1fa2f16af86caabee30c81" />
+    <script src="specimen.js?v=cfe7f9fd4b632b5a9c1fa2f16af86caabee30c81"></script>
+    <script src="page-menu.js?v=cfe7f9fd4b632b5a9c1fa2f16af86caabee30c81"></script>
+    <script src="notes.js?v=cfe7f9fd4b632b5a9c1fa2f16af86caabee30c81"></script>
   </head>
   <body>
     <!--
@@ -33,6 +33,11 @@
   - Notes that overlap stack in lanes above the bar, as the app stacks them: each mark takes the lowest free lane,
     9 px above the one below, and the bar's row makes room for the lanes.
   - For approval: ?note=create or ?note=edit opens a draft.
+  - Notes sit on a recording, so only the recording page exports and imports them. An import adds and updates notes and
+    removes none. The same file twice adds nothing. A file of another recording changes nothing.
+  - A file with several recordings changes nothing either: the page would leave out the notes of the others.
+  - Export and import work offline. iOS draws the share sheet, the file dialog and the result alert.
+  - ?notes=export, import, imported or refused opens a step of the notes file.
   - A tap on the cover opens the cover full screen, on the recording page, the album page and the player.
     It is the one picture viewer, also for a person picture: a full-screen cover that rises from the bottom edge,
     with no zoom, on the page ground. The system close button or a swipe down closes it.
@@ -332,6 +337,18 @@
             options: { "": "None", create: "Adding", edit: "Editing" },
             also: (value) => (value ? { playing: "recording", overlay: "open" } : {}),
           },
+          {
+            label: "Notes file",
+            param: "notes",
+            options: {
+              "": "Closed",
+              export: "Export: share sheet",
+              import: "Import: file dialog",
+              imported: "Notes imported",
+              refused: "File of another recording",
+            },
+            also: (value) => (value ? { album: null, overlay: null } : {}),
+          },
           { label: "Cover full screen", param: "cover", on: "open" },
           { label: "Audio quality line", param: "quality", on: "on" },
           // ADR 0060: a play tap on a slow connection; switched off, the connection is fast again.
@@ -363,6 +380,7 @@
           player: K.embedded,
         });
         K.pageMenu.attach(nav, K.embedded ? "player" : item.kind, () => item);
+        if (!K.embedded && item.kind === "recording") K.pageMenu.notesSteps(item)[K.params.get("notes")]?.();
         const body = el("div", { class: "page-body" });
         const wash = el("div", { class: "wash" });
         scroll.append(wash, body);

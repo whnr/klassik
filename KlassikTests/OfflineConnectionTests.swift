@@ -64,6 +64,31 @@ struct OfflineConnectionTests {
         #expect(connection.trouble == .unreachable)
     }
 
+    @Test(arguments: ["slow-", "lost-"])
+    func aRecoveredReadNeverMakesTheAppOffline(prefix: String) async throws {
+        let connection = try self.connection()
+        let host = "\(prefix)\(UUID().uuidString).test"
+        var reconnects = 0
+        connection.onAnswer = { reconnects += 1 }
+
+        _ = try await client(connection, host: host).ping()
+
+        #expect(OfflineProbeProtocol.count(host) == 2)
+        #expect(connection.offline == .online)
+        #expect(reconnects == 0)
+    }
+
+    @Test(arguments: [("timeout-", 2), ("refused-", 1), ("no-network-", 1)])
+    func aFailedReadReportsTheOutage(prefix: String, attempts: Int) async throws {
+        let connection = try self.connection()
+        let host = "\(prefix)\(UUID().uuidString).test"
+
+        await #expect(throws: URLError.self) { try await client(connection, host: host).ping() }
+
+        #expect(OfflineProbeProtocol.count(host) == attempts)
+        #expect(connection.offline == .offline(.serverDoesNotAnswer))
+    }
+
     @Test func aWaitingDownloadFinishesWhenTheServerAnswersAgain() async throws {
         URLProtocol.registerClass(OutageProtocol.self)
         defer { URLProtocol.unregisterClass(OutageProtocol.self) }
@@ -153,9 +178,24 @@ private final class OfflineProbeProtocol: URLProtocol {
 
     override func startLoading() {
         let host = request.url!.host!
-        Self.lock.withLock { Self.counts[host, default: 0] += 1 }
-        if host.hasPrefix("timeout-") {
+        let attempt = Self.lock.withLock {
+            Self.counts[host, default: 0] += 1
+            return Self.counts[host, default: 0]
+        }
+        if host.hasPrefix("timeout-") || (host.hasPrefix("slow-") && attempt == 1) {
             client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+            return
+        }
+        if host.hasPrefix("lost-"), attempt == 1 {
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            return
+        }
+        if host.hasPrefix("refused-") {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+            return
+        }
+        if host.hasPrefix("no-network-") {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             return
         }
         let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!

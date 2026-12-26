@@ -83,7 +83,7 @@ final class AppModel {
 
     /// Downloads load through the system's background session, so they continue while Klassik is suspended.
     static let backgroundLoad: TrackStore.BackgroundLoad = { song, client in
-        try await BackgroundDownloads.shared.load(song.id, from: client.streamURL(songID: song.id))
+        try await BackgroundDownloads.shared.load(song.id, from: client)
     }
 
     private static func makeTrackStore() -> TrackStore {
@@ -91,12 +91,12 @@ final class AppModel {
             if SlowMusic.isOn {
                 return TrackStore(
                     transport: SlowMusic.transport, background: backgroundLoad,
-                    backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
+                    backgroundProgress: { BackgroundDownloads.shared.bytes(of: $0, from: $1) })
             }
         #endif
         return TrackStore(
             background: backgroundLoad,
-            backgroundProgress: { BackgroundDownloads.shared.progress.snapshot($0) })
+            backgroundProgress: { BackgroundDownloads.shared.bytes(of: $0, from: $1) })
     }
 
     var client: SubsonicClient? { credentials.map { SubsonicClient(credentials: $0, connection: connection) } }
@@ -145,6 +145,7 @@ final class AppModel {
         // UI tests start from the Welcome page.
         if ProcessInfo.processInfo.arguments.contains("-resetServer") {
             store.clear()
+            store.forgetAccounts()
             SavedServerAnswer(defaults: defaults).clear()
             library.clear()
             Library.removeFilters(from: defaults)
@@ -157,7 +158,9 @@ final class AppModel {
             defaults.removeObject(forKey: LibraryRows.legacyKey)
             chronology.clear()
         }
-        credentials = store.load().map { markedAsSample($0) }
+        credentials = store.load().map { recognized($0) }
+        // An account of an older build is not in the list yet.
+        if let credentials { store.remember(credentials) }
         serverInfo = savedServerInfo()
         updateServer()
         followOnThisIPhone()
@@ -343,7 +346,7 @@ final class AppModel {
     /// Sign In: checks the login, then reads the library, which the Classical Filter page needs. A listener who has
     /// set the filter before goes to the app at once. Returns the error text if the server rejects the login.
     func signIn(_ login: ServerCredentials) async -> String? {
-        let candidate = markedAsSample(login)
+        let candidate = recognized(login)
         // Back from the Classical Filter page and forward again: nothing changed, so the page needs no server.
         if candidate == credentials, library.syncedAt != nil { return nil }
         let isNew = credentials == nil || isAnotherAccount(candidate)
@@ -377,21 +380,20 @@ final class AppModel {
     /// counts as set, and the first composer comes next. A failure signs out again and returns its text, because
     /// Welcome is the page to try again.
     func trySampleServer() async -> String? {
-        guard let sampleServer else { return nil }
-        if let error = await connect(sampleServer) { return error }
+        guard let sample = sampleServer.map({ recognized($0) }) else { return nil }
+        if let error = await connect(sample) { return error }
         if !isFilterSet {
-            defaults.set(true, forKey: Library.firstComposerKey(of: sampleServer))
-            defaults.set(true, forKey: Library.filterSetKey(of: sampleServer))
+            defaults.set(true, forKey: Library.firstComposerKey(of: sample))
+            defaults.set(true, forKey: Library.filterSetKey(of: sample))
             picksFirstComposer = true
             isFilterSet = true
         }
         // A listener who was here before goes to the app, which starts by itself.
         guard onboarding == .composer, let client else { return nil }
-        staysOffline = false
-        await library.load(for: sampleServer)
+        await library.load(for: sample)
         await library.syncIfChanged(with: client)
         await syncEnded()
-        guard credentials == sampleServer else { return nil }
+        guard credentials == sample else { return nil }
         if library.syncedAt == nil {
             let error = library.syncError ?? ""
             leaveSampleServer()
@@ -410,12 +412,8 @@ final class AppModel {
     }
 
     /// A listener can type the login of the sample server on Connect too, and it is the same shared account.
-    private func markedAsSample(_ login: ServerCredentials) -> ServerCredentials {
-        var login = login
-        if let sampleServer, CoverArt.account(login).lowercased() == CoverArt.account(sampleServer).lowercased() {
-            login.isSample = true
-        }
-        return login
+    private func recognized(_ login: ServerCredentials) -> ServerCredentials {
+        store.recognized(login, sample: sampleServer)
     }
 
     /// The favourite changes that wait for the server. Those of the sample server wait for nothing: they stay here.
@@ -460,20 +458,23 @@ final class AppModel {
 
     /// Whether the login is for another server or user. Its downloads and its library then leave the device.
     func isAnotherAccount(_ candidate: ServerCredentials) -> Bool {
-        credentials.map { CoverArt.account($0) != CoverArt.account(candidate) } ?? false
+        credentials.map { !$0.isSameAccount(as: candidate) } ?? false
     }
 
     /// Returns the error text if the server rejects the login; nothing changes then.
     func connect(_ login: ServerCredentials) async -> String? {
-        let candidate = markedAsSample(login)
+        let candidate = recognized(login)
         do {
             let info = try await SubsonicClient(credentials: candidate).ping()
             if isAnotherAccount(candidate) { signOut() }
+            let isNew = credentials == nil
             credentials = candidate
             serverInfo = info
             serverReached = true
             lastCheck = .now
             do { try store.save(candidate) } catch { record(error) }
+            // Sign-out removed the library, and only the server can bring it back.
+            if isNew { staysOffline = false }
             return nil
         } catch {
             record(error)
@@ -505,12 +506,14 @@ final class AppModel {
         guard credentials == self.credentials else { return }
         await openLookups()
         skipFirstComposerWithoutOne()
-        guard connection.allowsRequests else { return }
         sweepPeople()
-        // The UI walk requires a fresh player on each reset launch.
-        if onboarding == nil, !ProcessInfo.processInfo.arguments.contains("-resetServer") {
+        // A queue that the device keeps needs no server. The UI walk requires a fresh player on each reset launch.
+        if onboarding == nil, connection.allowsRequests || !client.keepsQueue,
+            !ProcessInfo.processInfo.arguments.contains("-resetServer")
+        {
             await playback.restoreQueue { library.album($0) }
         }
+        guard connection.allowsRequests else { return }
         await check()
         // Sign In can change the account during a wait, and the old one must not sync into the new library.
         guard credentials == self.credentials else { return }

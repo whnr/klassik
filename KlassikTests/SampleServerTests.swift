@@ -39,6 +39,28 @@ struct SampleServerTests {
         Set(MusicServer.calls(login.url.host() ?? ""))
     }
 
+    /// Listens to the trio past the half, as the playback session records it: one queue and one play.
+    private func listen(_ model: AppModel, _ client: SubsonicClient) async throws -> QueueItem {
+        let trio = try #require(model.library.index.composer(named: "Louise Farrenc")?.works.first)
+        let item = QueueItem(work: trio, recording: try #require(trio.recordings.first))
+        let history = PlaybackHistory(server: client, defaults: .standard)
+        history.save(items: [item], movement: 0, position: 12.5)
+        history.begin(item: item, movement: 0, position: 0)
+        history.hear(item: item, movement: 0, position: 400, duration: 600, enabled: true)
+        await history.flush()
+        #expect(history.trouble == nil)
+        return item
+    }
+
+    /// What Connect makes of the typed text.
+    private func typed(_ address: String, _ login: ServerCredentials) throws -> ServerCredentials {
+        var entry = LoginEntry(login: nil)
+        entry.address = address
+        entry.username = login.username
+        entry.password = login.password
+        return try #require(entry.credentials)
+    }
+
     /// The playback session keeps the queue in the standard defaults.
     private func forget(_ client: SubsonicClient) {
         for suffix in ["", ".place", ".scrobbles"] {
@@ -161,14 +183,7 @@ struct SampleServerTests {
         for target in [FavouriteTarget.songs(["trio"]), .album("album-trio"), .artist(artist)] {
             await first.recordingOrder.toggle(target)
         }
-        let trio = try #require(first.library.index.composer(named: "Louise Farrenc")?.works.first)
-        let item = QueueItem(work: trio, recording: try #require(trio.recordings.first))
-        let history = PlaybackHistory(server: client, defaults: .standard)
-        history.save(items: [item], movement: 0, position: 12.5)
-        history.begin(item: item, movement: 0, position: 0)
-        history.hear(item: item, movement: 0, position: 400, duration: 600, enabled: true)
-        await history.flush()
-        #expect(history.trouble == nil)
+        let item = try await listen(first, client)
 
         // The next launch has the queue and the favourites from the device.
         let model = phone.launch(sample: sample)
@@ -318,5 +333,145 @@ struct SampleServerTests {
         let own = try makeLogin("own", isSample: false)
         #expect(await update.signIn(own) == nil)
         #expect(phone.launch().credentials?.isSample == false)
+    }
+
+    /// The account stays read only after a sign-out, also in a build that no longer holds its login. The plays that
+    /// wait on the iPhone must not go out either.
+    @Test func theAccountStaysReadOnlyAfterAnUpdateAndANewSignIn() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let sample = try makeLogin("sample", isSample: true)
+        let client = SubsonicClient(credentials: sample)
+        defer { forget(client) }
+        let first = phone.launch(sample: sample)
+        #expect(await first.trySampleServer() == nil)
+        _ = try await listen(first, client)
+
+        let update = phone.launch()
+        let login = try typed(sample.url.absoluteString, sample)
+        // Connect Your Own Server with the login of this account, then the same after a sign-out.
+        for _ in 0..<2 {
+            #expect(await update.signIn(login) == nil)
+            #expect(update.credentials?.isSample == true)
+            await update.recordingOrder.toggle(.album("album-trio"))
+            await update.playback.synchronizeListeningData()
+            #expect(phone.launch().credentials?.isSample == true)
+            update.signOut()
+        }
+        #expect(calls(sample).isSubset(of: Self.reads))
+    }
+
+    /// An address with the default port, or without it, reaches the same server.
+    @Test(arguments: [true, false])
+    func theDefaultPortNamesTheSampleServerToo(isInBuild: Bool) async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        var sample = try makeLogin("sample", isSample: true)
+        let short = sample.url.absoluteString
+        if isInBuild { sample.url = try #require(URL(string: short + ":443")) }
+        let model = phone.launch(sample: sample)
+        let login = try typed(isInBuild ? short : short + ":443/", sample)
+        #expect(await model.signIn(login) == nil)
+        #expect(model.credentials?.isSample == true)
+        await model.recordingOrder.toggle(.album("album-trio"))
+        #expect(calls(sample).isSubset(of: Self.reads))
+
+        // The button opens the account that the listener typed, with its favourites.
+        model.signOut()
+        #expect(await model.trySampleServer() == nil)
+        #expect(model.recordingOrder.isFavourite(album: "album-trio"))
+    }
+
+    @Test(arguments: [
+        "https://Music.Example.org", "HTTPS://music.example.org", "https://music.example.org:443",
+        "https://music.example.org/", "https://MUSIC.example.org:443//",
+    ])
+    func equalAddressesAreOneAccount(address: String) throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let url = try #require(URL(string: "https://music.example.org"))
+        let first = ServerCredentials(url: url, username: "joe", password: "x")
+        phone.store.remember(first)
+        let again = ServerCredentials(url: try #require(URL(string: address)), username: "joe", password: "x")
+        // The first address stays, because the data of the account hangs on it.
+        #expect(phone.store.recognized(again, sample: nil) == first)
+    }
+
+    @Test(arguments: [
+        ("https://music.example.org:8443", "joe"), ("http://music.example.org", "joe"),
+        ("https://music.example.org/navidrome", "joe"), ("https://example.org", "joe"),
+        ("https://music.example.org", "Joe"),
+    ])
+    func anotherAddressOrUserIsAnotherAccount(address: String, username: String) throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let url = try #require(URL(string: "https://music.example.org"))
+        phone.store.remember(ServerCredentials(url: url, username: "joe", password: "x"))
+        let other = ServerCredentials(url: try #require(URL(string: address)), username: username, password: "x")
+        #expect(phone.store.recognized(other, sample: nil) == other)
+    }
+
+    /// A redirect or a second port can lead to the shared account, so every address on its host counts.
+    @Test(arguments: ["http://sample.example.org", "https://sample.example.org:8443", "https://sample.example.org/x"])
+    func everyAddressOnTheSampleHostIsReadOnly(address: String) throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let url = try #require(URL(string: "https://sample.example.org"))
+        let sample = ServerCredentials(url: url, username: "listener", password: "x", isSample: true)
+        let login = ServerCredentials(url: try #require(URL(string: address)), username: "listener", password: "x")
+        #expect(phone.store.recognized(login, sample: sample).isSample)
+        #expect(!phone.store.recognized(login, sample: nil).isSample)
+        phone.store.remember(sample)
+        #expect(phone.store.recognized(login, sample: nil).isSample)
+    }
+
+    // MARK: Stay Offline
+
+    /// The queue is on the iPhone, so it needs no server.
+    @Test func theQueueComesBackInStayOffline() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let sample = try makeLogin("sample", isSample: true)
+        let client = SubsonicClient(credentials: sample)
+        defer { forget(client) }
+        let first = phone.launch(sample: sample)
+        #expect(await first.trySampleServer() == nil)
+        first.openLibrary()
+        let item = try await listen(first, client)
+        first.staysOffline = true
+
+        let model = phone.launch(sample: sample)
+        #expect(model.staysOffline)
+        await model.start()
+        #expect(model.playback.state.item?.id == item.id)
+        #expect(model.playback.state.isPaused)
+        #expect(abs(model.playback.state.position - 12.5) < 0.001)
+    }
+
+    /// Sign-out removed the library, so the next sign-in must read it, whatever the old choice was.
+    @Test(arguments: [true, false])
+    func aNewSignInEndsStayOffline(isSample: Bool) async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let login = try makeLogin("server", isSample: isSample)
+        let model = phone.launch(sample: isSample ? login : nil)
+        func enter() async -> String? {
+            if isSample { return await model.trySampleServer() }
+            return await model.signIn(login)
+        }
+        #expect(await enter() == nil)
+        await model.setFilter()
+        model.openLibrary()
+        model.staysOffline = true
+        model.signOut()
+
+        #expect(await enter() == nil)
+        // The app starts by itself here: the filter of this account is set.
+        #expect(model.onboarding == nil)
+        #expect(!model.staysOffline)
+        await model.start()
+        for _ in 0..<500 where model.library.songs.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        model.sweep.stop()
+        #expect(model.library.songs.count == 2)
     }
 }

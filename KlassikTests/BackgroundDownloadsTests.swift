@@ -152,11 +152,49 @@ struct BackgroundDownloadsTests {
 
     @Test func fileOfATransferWithoutWaiterStaysForTheNextLoad() async throws {
         let downloads = makeDownloads()
-        let task = makeTask("a")
+        let server = InMemoryServer()
+        let task = makeTask(BackgroundDownloads.key("a", of: server))
         downloads.received(try makeFile("bytes"), for: task, response: try answer(200))
         downloads.finish(task, error: nil)
-        let file = try await downloads.load("a", from: URL(string: "https://music.example.org/a")!)
+        let file = try await downloads.load("a", from: server)
         #expect(try String(contentsOf: file, encoding: .utf8) == "bytes")
+    }
+
+    /// Two servers can use one song ID, and the system can deliver a file after the sign-out of its account.
+    @Test func aStagedFileOfAnotherAccountIsNeverTaken() async throws {
+        let downloads = makeDownloads()
+        let own = InMemoryServer()
+        let sample = InMemoryServer()
+        for (server, text) in [(own, "own"), (sample, "sample")] {
+            let task = makeTask(BackgroundDownloads.key("a", of: server))
+            downloads.received(try makeFile(text), for: task, response: try answer(200))
+            downloads.finish(task, error: nil)
+        }
+        let file = try await downloads.load("a", from: own)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "own")
+        // Nothing takes the other file any more, so it leaves the device.
+        let left = root.appending(path: "Application Support/incoming/\(BackgroundDownloads.key("a", of: sample))")
+        #expect(!FileManager.default.fileExists(atPath: left.path(percentEncoded: false)))
+    }
+
+    @Test func aRunningTransferOfAnotherAccountIsNeverJoined() {
+        let own = BackgroundDownloads.key("a", of: InMemoryServer())
+        let sample = BackgroundDownloads.key("a", of: InMemoryServer())
+        let other = makeTask(sample)
+        #expect(BackgroundDownloads.running(own, among: [other]) == nil)
+        let task = makeTask(own)
+        #expect(BackgroundDownloads.running(own, among: [other, task]) === task)
+    }
+
+    @Test func byteCountsBelongToOneAccount() {
+        let downloads = makeDownloads()
+        let own = InMemoryServer()
+        let sample = InMemoryServer()
+        downloads.urlSession(
+            .shared, downloadTask: makeTask(BackgroundDownloads.key("a", of: sample)), didWriteData: 50,
+            totalBytesWritten: 50, totalBytesExpectedToWrite: 100)
+        #expect(downloads.bytes(of: "a", from: sample)?.received == 50)
+        #expect(downloads.bytes(of: "a", from: own) == nil)
     }
 
     @Test func byteCountsFollowDelegateDeliveryAndClearOnFailure() {

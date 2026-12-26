@@ -29,6 +29,28 @@ struct ServerCredentials: Equatable, Sendable {
         while text.hasSuffix("/") { text.removeLast() }
         return URL(string: text)
     }
+
+    /// The address in one spelling. The case of the scheme and the host, a default port and a closing slash do not
+    /// change the server.
+    private var server: String {
+        let scheme = url.scheme?.lowercased() ?? ""
+        var path = url.path(percentEncoded: true)
+        while path.hasSuffix("/") { path.removeLast() }
+        return "\(scheme)://\(host):\(url.port ?? (scheme == "http" ? 80 : 443))\(path)"
+    }
+
+    private var host: String { url.host()?.lowercased() ?? "" }
+
+    /// The same server and user. The password does not count.
+    func isSameAccount(as other: ServerCredentials) -> Bool {
+        server == other.server && username == other.username
+    }
+
+    /// Wider than `isSameAccount`, because a missed match sends writes to the shared account: any address on the host
+    /// of the sample server, and any case of the username.
+    func opensSample(_ sample: ServerCredentials) -> Bool {
+        host == sample.host && username.lowercased() == sample.username.lowercased()
+    }
 }
 
 /// What the server reports about itself.

@@ -334,6 +334,8 @@ struct PersonHero: View {
     @State private var textHeight: CGFloat = 96
     /// The right edge of the longest text line in the hero. Blur and scrim end beside it.
     @State private var textRight: CGFloat?
+    /// The fermata after the name, in the frame of the name.
+    @State private var mark: CGRect?
     @ScaledMetric(space: .inGroup) private var gap: CGFloat
     @ScaledMetric(relativeTo: .title) private var nameSize = TypeStyle.pageTitle.size
 
@@ -424,11 +426,13 @@ struct PersonHero: View {
                     title: shownName, isSet: model.recordingOrder.isFavourite(favourite),
                     action: { model.recordingOrder.toggleAtOnce(favourite) },
                     textIdentifier: "\(kind.rawValue)-title",
-                    ink: portrait == nil ? Palette.textPrimary.color : paper, minimumHeight: nil
+                    ink: portrait == nil ? Palette.textPrimary.color : paper, minimumHeight: nil,
+                    onMark: { mark = $0.isNull ? nil : $0 }
                 )
                 // The portrait scrim uses the dark room's ink and favourite colours.
                 .environment(\.colorScheme, portrait == nil ? scheme : .dark)
                 .accessibilityIdentifier("favourite-\(kind.rawValue)")
+                .tip(.favourite, at: mark, when: mark != nil)
             } else {
                 Text(shownName)
                     .typeStyle(Layout.pageTitle)

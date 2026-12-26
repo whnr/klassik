@@ -1,0 +1,401 @@
+import SwiftUI
+import TipKit
+import UIKit
+
+extension EnvironmentValues {
+    /// False on a page that lies behind another page, another place or the player. Only the front page shows its tip.
+    @Entry var isFrontPage = true
+}
+
+extension View {
+    /// Marks a control of a page. `part` is the part of the view that the tip points at; nil is the whole view.
+    /// A nil control takes no tip, such as every row after the first.
+    func tip(
+        _ control: TipControl?, at part: CGRect? = nil, when isOffered: Bool = true, aboveLimit: CGFloat? = nil
+    ) -> some View {
+        modifier(PageTipAnchor(control: isOffered ? control : nil, part: part, aboveLimit: aboveLimit))
+    }
+
+    /// Marks a control that never scrolls. The tip stands at `edge` of the view, or of `part`.
+    func barTip(_ control: TipControl, edge: Edge, at part: CGRect? = nil, when isOffered: Bool = true) -> some View {
+        modifier(BarTipAnchor(control: isOffered ? control : nil, edge: edge, part: part))
+    }
+
+    /// Marks the first trailing button of the toolbar, from the page below it. The tip stands under the button.
+    /// The page presents it: iOS lets a popover of a toolbar button grow out of the button and cover it.
+    func toolbarTip(_ control: TipControl, when isOffered: Bool = true) -> some View {
+        modifier(ToolbarTipAnchor(control: isOffered ? control : nil))
+    }
+}
+
+private struct BarTipAnchor: ViewModifier {
+    @Environment(AppModel.self) private var model: AppModel?
+    @Environment(\.isFrontPage) private var isFrontPage
+    let control: TipControl?
+    let edge: Edge
+    let part: CGRect?
+    @State private var anchor = UUID()
+    @State private var frame = CGRect.zero
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .global)
+            } action: {
+                frame = $0
+            }
+            .onChange(of: position, initial: true) { _, position in send(position) }
+            .onChange(of: isFrontPage ? control : nil) { _, _ in send(position) }
+            .onAppear { send(position) }
+            .onDisappear { model?.tips.withdraw(anchor) }
+            .modifier(TipPopover(anchor: anchor, part: part))
+    }
+
+    private var position: TipPosition {
+        let target = part?.offsetBy(dx: frame.minX, dy: frame.minY) ?? frame
+        return .bar(edge, frame: target)
+    }
+
+    private func send(_ position: TipPosition) {
+        if isFrontPage, let control, !frame.isEmpty {
+            model?.tips.offer(control, from: anchor, at: position)
+        } else {
+            model?.tips.withdraw(anchor)
+        }
+    }
+}
+
+private struct ToolbarTipAnchor: ViewModifier {
+    @Environment(AppModel.self) private var model: AppModel?
+    @Environment(\.isFrontPage) private var isFrontPage
+    let control: TipControl?
+    @State private var anchor = UUID()
+    @State private var button = ToolbarButton()
+    @State private var frame: CGRect?
+
+    func body(content: Content) -> some View {
+        content
+            .background { ToolbarButtonProbe(button: button).accessibilityHidden(true) }
+            .task(id: isFrontPage ? control : nil) {
+                guard isFrontPage, let control else {
+                    model?.tips.withdraw(anchor)
+                    return
+                }
+                // UIKit does not report changes to the bar button frame to the SwiftUI page.
+                while !Task.isCancelled {
+                    let measured = button.frame
+                    if frame != measured { frame = measured }
+                    if let frame, let page = button.page {
+                        model?.tips.offer(control, from: anchor, at: .bar(.bottom, frame: page.convert(frame, to: nil)))
+                    } else {
+                        model?.tips.withdraw(anchor)
+                    }
+                    do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+                }
+            }
+            .onDisappear { model?.tips.withdraw(anchor) }
+            .modifier(TipPopover(anchor: anchor, part: frame))
+    }
+}
+
+/// Finds the first trailing button of the navigation bar over a page.
+@MainActor
+private final class ToolbarButton {
+    weak var page: UIView?
+
+    /// In the coordinates of the page. A button without a frame cannot offer a tip.
+    var frame: CGRect? {
+        guard let page, page.window != nil else { return nil }
+        var responder: UIResponder? = page
+        while let current = responder, (current as? UIViewController)?.navigationController == nil {
+            responder = current.next
+        }
+        let navigation = (responder as? UIViewController)?.navigationController
+        guard let item = navigation?.navigationBar.topItem else { return nil }
+        let buttons = item.trailingItemGroups.flatMap(\.barButtonItems) + (item.rightBarButtonItems ?? [])
+        return buttons.compactMap { $0.frame(in: page) }.filter { !$0.isEmpty }.min { $0.minX < $1.minX }
+    }
+}
+
+private struct ToolbarButtonProbe: UIViewRepresentable {
+    let button: ToolbarButton
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        button.page = view
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {}
+}
+
+/// Offers a control with its place on the screen, and offers it again when it moves.
+private struct PageTipAnchor: ViewModifier {
+    /// The top of a tall control, such as a line of the chart, that the tip points at and keeps free.
+    private static let head: CGFloat = 140
+
+    @Environment(AppModel.self) private var model: AppModel?
+    @Environment(\.isFrontPage) private var isFrontPage
+    let control: TipControl?
+    let part: CGRect?
+    let aboveLimit: CGFloat?
+    @State private var anchor = UUID()
+    @State private var size = CGSize.zero
+    @State private var place = Origin()
+
+    /// The view draws nothing from its place on the screen, so a scroll must not redraw it.
+    private final class Origin {
+        var point: CGPoint?
+        var viewport: CGRect?
+    }
+
+    private struct Report: Equatable {
+        var control: TipControl?
+        var target: CGRect
+        var aboveLimit: CGFloat?
+    }
+
+    private var target: CGRect {
+        let whole = part ?? CGRect(origin: .zero, size: size)
+        return CGRect(x: whole.minX, y: whole.minY, width: whole.width, height: min(whole.height, Self.head))
+    }
+
+    private var report: Report {
+        Report(control: isFrontPage ? control : nil, target: target, aboveLimit: aboveLimit)
+    }
+
+    private struct Geometry: Equatable, Sendable {
+        let frame: CGRect
+        let viewport: CGRect?
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: Geometry.self) {
+                let frame = $0.frame(in: .scrollView)
+                let viewport = $0.bounds(of: .scrollView).map {
+                    CGRect(x: -frame.minX, y: -frame.minY, width: $0.width, height: $0.height)
+                }
+                return Geometry(frame: $0.frame(in: .global), viewport: viewport)
+            } action: { geometry in
+                place.point = geometry.frame.origin
+                place.viewport = geometry.viewport
+                if size != geometry.frame.size { size = geometry.frame.size }
+                send(report)
+            }
+            .onChange(of: report, initial: true) { _, report in send(report) }
+            .onAppear { send(report) }
+            .onDisappear { model?.tips.withdraw(anchor) }
+            .modifier(TipPopover(anchor: anchor, part: target))
+    }
+
+    private func send(_ report: Report) {
+        if let control = report.control, let point = place.point,
+            place.viewport?.contains(report.target) ?? true
+        {
+            let frame = report.target.offsetBy(dx: point.x, dy: point.y)
+            model?.tips.offer(control, from: anchor, at: .page(frame, aboveLimit: report.aboveLimit))
+        } else {
+            model?.tips.withdraw(anchor)
+        }
+    }
+}
+
+/// The system popover with an arrow. The page behind it waits: the first tap outside closes it and does nothing else.
+private struct TipPopover: ViewModifier {
+    @Environment(AppModel.self) private var model: AppModel?
+    let anchor: UUID
+    let part: CGRect?
+
+    private var source: Anchor<CGRect>.Source {
+        guard let part else { return .bounds }
+        return .rect(part)
+    }
+
+    func body(content: Content) -> some View {
+        let tips = model?.tips
+        let open = tips?.open.flatMap { $0.anchor == anchor ? $0 : nil }
+        let shown = open?.tip
+        content.popover(
+            item: Binding(get: { shown }, set: { if $0 == nil { tips?.close(anchor) } }),
+            attachmentAnchor: .rect(source),
+            arrowEdge: open?.arrowEdge
+        ) { tip in
+            TipBubble(tip: tip, height: open?.height ?? .infinity) { tips?.close(anchor) }
+                // An iPhone turns a popover into a sheet without it.
+                .presentationCompactAdaptation(.popover)
+                .presentationBackground(Palette.accentFill)
+        }
+    }
+}
+
+/// The content of a tip: the title, the text and the close button on the accent.
+private struct TipBubble: View {
+    private static let width: CGFloat = 350
+    /// The bubble with its arrow fits beside the timeline on the narrowest iPhone.
+    private static let widthBesideTimeline: CGFloat = 320
+
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var isOpaque
+    let tip: ControlTip
+    let height: CGFloat
+    let close: () -> Void
+
+    var body: some View {
+        // The system gives the bubble the room beside its control. A text that needs more scrolls.
+        content(words: fittingWords)
+            .frame(maxHeight: height)
+            .background {
+                // iOS can ignore the presentation background of a popover, so the content brings its own tint.
+                Rectangle()
+                    .fill(Palette.accentFill)
+                    .opacity(tint)
+                    .padding(-Space.xxl.points)
+                    .accessibilityHidden(true)
+            }
+            .background { PopoverTint(opacity: tint).accessibilityHidden(true) }
+            .accessibilityAction(.escape, close)
+    }
+
+    private var tint: Double { contrast == .increased || isOpaque ? 1 : Layout.tipTint }
+
+    private var fittingWords: some View {
+        ViewThatFits(in: .vertical) {
+            words
+            ScrollView {
+                words.padding(.bottom, Layout.tipPadding)
+            }
+            // The words scroll out at the edge of the bubble, not at its padding.
+            .padding(.bottom, -Layout.tipPadding)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("tip-words")
+        }
+    }
+
+    private func content(words: some View) -> some View {
+        Group {
+            if textSize.isAccessibilitySize {
+                // The text takes the whole width, so that no word breaks.
+                VStack(alignment: .trailing, spacing: Layout.tipGap) {
+                    closeButton
+                    words.accessibilitySortPriority(1)
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: Layout.tipGap) {
+                    words.accessibilitySortPriority(1)
+                    closeButton
+                }
+            }
+        }
+        .foregroundStyle(Palette.onAccent)
+        .padding(Layout.tipPadding)
+        .frame(idealWidth: width, maxWidth: width)
+    }
+
+    private var width: CGFloat { tip.control == .timeline ? Self.widthBesideTimeline : Self.width }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: Layout.tipLineGap) {
+            Text(LocalizedStringKey(tip.title))
+                .typeStyle(.headline)
+            Text(LocalizedStringKey(tip.text))
+                .typeStyle(.subheadline)
+        }
+        .multilineTextAlignment(.leading)
+        .keepsEveryLine()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("tip-\(tip.id)")
+    }
+
+    private var closeButton: some View {
+        Button(action: close) {
+            Image(systemName: "xmark")
+                .typeStyle(.footnote)
+                // The specimen stops the growth of the cross at 24 points, which it reaches here.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                // The cross is small. Its touch area is that of a system button and takes no room.
+                .padding(Space.l.points)
+                .contentShape(.rect)
+                .padding(-Space.l.points)
+        }
+        .buttonStyle(FlatPress())
+        .accessibilityLabel("Close Tip")
+        .accessibilityIdentifier("tip-close")
+    }
+}
+
+/// Tints the arrow of the popover around it. iOS draws the arrow outside the content, where SwiftUI sets no colour.
+private struct PopoverTint: UIViewControllerRepresentable {
+    let opacity: Double
+
+    func makeUIViewController(context: Context) -> Probe { Probe() }
+
+    func updateUIViewController(_ probe: Probe, context: Context) {
+        let accent = UIColor(Color(Palette.accentFill.resolve(in: context.environment)))
+        probe.color = accent.withAlphaComponent(opacity)
+    }
+
+    final class Probe: UIViewController {
+        var color: UIColor? {
+            didSet { tint() }
+        }
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            tint()
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            tint()
+        }
+
+        private func tint() {
+            guard var top = parent else { return }
+            while let next = top.parent { top = next }
+            guard top.presentingViewController != nil else { return }
+            top.popoverPresentationController?.backgroundColor = color
+        }
+    }
+}
+
+/// Settings: every tip comes again, the one of the back button too.
+struct ShowTipsAgainButton: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(BackTip.shownKey) private var backTipShown = false
+
+    var body: some View {
+        Button {
+            backTipShown = false
+            Task { await BackTip().resetEligibility() }
+            model.tips.showAgain()
+        } label: {
+            InkLabel("Show Tips Again", systemImage: "lightbulb")
+        }
+        // Off means that every tip is still to come.
+        .disabled(!model.tips.hasShown && !backTipShown)
+        .accessibilityIdentifier("show-tips-again")
+    }
+}
+
+/// What the system presents over the app: a sheet, an alert, a dialog or a popover.
+@MainActor
+enum SystemPresentation {
+    static var isUp: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+            .contains(where: presents)
+    }
+
+    private static func presents(_ controller: UIViewController) -> Bool {
+        controller.presentedViewController != nil || controller.children.contains(where: presents)
+    }
+}

@@ -118,6 +118,17 @@ struct OnboardingTests {
 
     private func host(of login: ServerCredentials) -> String { login.url.host() ?? "" }
 
+    @Test func tipsUseThePhonesSettings() throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        phone.defaults.set(["rows"], forKey: TipDesk.shownKey)
+        let model = phone.launch()
+        #expect(model.tips.tip(at: .libraryEdit) == nil)
+        model.tips.showAgain()
+        #expect(phone.defaults.stringArray(forKey: TipDesk.shownKey) == nil)
+        #expect(model.tips.tip(at: .libraryEdit) != nil)
+    }
+
     @Test func aFreshInstallGoesFromWelcomeToTheApp() async throws {
         let phone = try Phone()
         defer { phone.clear() }

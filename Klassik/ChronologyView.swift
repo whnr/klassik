@@ -26,6 +26,7 @@ private struct ChronologyPage: View {
     @AppStorage(TimelineSide.storageKey) private var side = TimelineSide.standard
     @State private var position = Chronology.Position(level: .overview, composer: nil)
     @State private var listed: ListedWorks?
+    @State private var tipLine = ChronologyTipLine()
     /// The footnote line of a row of works, scaled with Dynamic Type.
     @ScaledMetric(relativeTo: .footnote) private var rowLine = TypeStyle.footnote.size * TypeStyle.footnote.lineHeight
 
@@ -58,7 +59,7 @@ private struct ChronologyPage: View {
                 ChronologyChart(
                     chronology: chronology, focus: focus, playing: playing, lines: lines,
                     lastOpened: model.chronology.lastOpened, size: proxy.size, rowHeight: rowHeight, gaps: gaps,
-                    move: move, list: list
+                    tipLine: tipLine, move: move, list: list
                 )
                 // The works stand at their final place at once, so lines and dots must not glide to a new height.
                 .transaction(value: proxy.size) { $0.animation = nil }
@@ -66,6 +67,8 @@ private struct ChronologyPage: View {
                 .id(chronology.composers.map(\.name))
                 .transition(.identity)
             }
+            // The chart is a new view when a lookup adds a composer. The tip stays with the page and keeps its turn.
+            .modifier(ComposerLineTip(line: tipLine, isOffered: !chronology.composers.isEmpty))
             .overlay {
                 if chronology.composers.isEmpty {
                     ContentUnavailableView(
@@ -264,6 +267,7 @@ private struct ChronologyChart: View {
     let rowHeight: CGFloat
     /// The room beside the chart up to the edges of the screen.
     let gaps: (left: CGFloat, right: CGFloat)
+    let tipLine: ChronologyTipLine
     let move: (Chronology.Position) -> Void
     let list: (Chronology.Row) -> Void
 
@@ -289,6 +293,7 @@ private struct ChronologyChart: View {
         let rest = chronology.pose(at: camera, focus: focus, lastOpened: lastOpened, picked: nil)
         let pose = scrub.held?.picking(scrub.lane) ?? rest
         let columns = workColumns(from: shown.pose, to: rest)
+        let restingLine = scrub.isRunning ? nil : chronology.tipLine(in: rest, focus: focus)
         ChronologyFrame(pose: pose, shown: shown) { frame in
             ZStack(alignment: .topLeading) {
                 ChronologyPicture(
@@ -303,6 +308,8 @@ private struct ChronologyChart: View {
                 elements(at: frame)
             }
             .transaction { $0.animation = nil }
+            // Only a frame at rest has its lines where the tip expects them.
+            .onChange(of: frame == rest ? restingLine : nil, initial: true) { _, line in tipLine.frame = line }
         }
         .id(scrub.catches)
         // Each place cross-fades as a whole when Reduce Motion is on.

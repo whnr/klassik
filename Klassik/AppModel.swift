@@ -75,6 +75,7 @@ final class AppModel {
     let people: PersonFactsStore
     let sweep: PersonSweep
     let swipes = SwipeSettings()
+    let tips: TipDesk
     /// The pictures of the places can show listening data, so they go with it.
     @ObservationIgnored var listeningDataDeleted: (@MainActor () -> Void)?
     /// The Library rows share the device file too.
@@ -119,6 +120,7 @@ final class AppModel {
         self.store = store
         self.sampleServer = sampleServer
         self.defaults = defaults
+        tips = TipDesk.forLaunch(defaults: defaults)
         self.listener = listener
         self.library = library
         let resetsServer = ProcessInfo.processInfo.arguments.contains("-resetServer")
@@ -170,6 +172,7 @@ final class AppModel {
         if let credentials { store.remember(credentials) }
         serverInfo = savedServerInfo()
         updateServer()
+        tips.isHeld = { [weak self] in self?.isScrubbing == true || SystemPresentation.isUp }
         followOnThisIPhone()
         tracks.loaded = { song, file, playing in
             albumCovers.inspect(song, file: file)

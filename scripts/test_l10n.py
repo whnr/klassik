@@ -136,6 +136,30 @@ class SwiftTests(unittest.TestCase):
         self.assertEqual(l10n_check.shape("%lld of %@ on 100%%"), l10n_check.shape("%@ of %@ on 100%%"))
 
 
+class TipTests(unittest.TestCase):
+    def root(self, directory, *tips):
+        root = pathlib.Path(directory)
+        (root / "Klassik").mkdir()
+        (root / "Klassik" / "Tips.json").write_text(json.dumps(tips, indent=2), encoding="utf-8")
+        return root
+
+    def test_a_tip_text_without_a_catalog_key_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.root(directory, {"id": "rows", "title": "Known", "text": "Unknown"})
+            problems = l10n_check.check_tips(root, {"Known"})
+        self.assertEqual(problems, ["Klassik/Tips.json:5: 'Unknown' is not in the catalog"])
+
+    def test_a_tip_names_its_keys_and_nothing_else(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.root(directory, {"id": "rows", "symbol": "star", "title": "Title", "text": "Text"})
+            strings = catalog(dict.fromkeys(["Title", "Text", "star"], {}))
+            problems = l10n_check.check_unused(root, {"T": strings})
+        self.assertEqual(problems, ["T: 'star': no code uses this key; delete it"])
+
+    def test_the_tips_of_the_app_are_read(self):
+        self.assertGreaterEqual(len(l10n_check.tip_keys(l10n_check.ROOT)), 14)
+
+
 class UnusedKeyTests(unittest.TestCase):
     def unused(self, strings, code, project=""):
         with tempfile.TemporaryDirectory() as directory:

@@ -21,3 +21,7 @@ Klassik/Chronology.swift | static let overviewWay: CGFloat = 0.75 | A placement 
 Klassik/Chronology.swift | static let focusReach: CGFloat = 22 | A placement of the chronology page script, which has no CSS rule for it.
 Klassik/Chronology.swift | static let dotReach: CGFloat = 24 | A placement of the chronology page script, which has no CSS rule for it.
 Klassik/Chronology.swift | static let scrubStart: CGFloat = 10 | A placement of the chronology page script, which has no CSS rule for it.
+Klassik/TipDesk.swift | static let standardRoom: CGFloat = 132 | The height that a tip needs to open beside its control. It places the tip and sizes nothing.
+Klassik/TipViews.swift | private static let head: CGFloat = 140 | KEEP in tips.js, which has no CSS rule for it: the top of a tall control that the tip points at.
+Klassik/TipViews.swift | private static let width: CGFloat = 350 | The width of the bubble in tips.js, which has no CSS rule for it.
+Klassik/TipViews.swift | private static let widthBesideTimeline: CGFloat = 320 | The width of the bubble beside the timeline in tips.js, which has no CSS rule for it.

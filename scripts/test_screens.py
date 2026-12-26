@@ -840,7 +840,14 @@ class PlanTests(unittest.TestCase):
             self.groups("pull_request", messages=messages),
             (
                 "playback,browse",
-                ["playback-queue", "playback-overlay", "playback-controls", "places-search", "browse-pages"],
+                [
+                    "playback-queue",
+                    "playback-overlay",
+                    "playback-controls",
+                    "places-search",
+                    "browse-pages",
+                    "onboarding-language",
+                ],
             ),
         )
 
@@ -851,7 +858,10 @@ class PlanTests(unittest.TestCase):
     def test_pull_request_warns_and_keeps_valid_requests(self):
         for messages, expected in (
             ("[ui: brwse]", ("false", [])),
-            ("[ui: places,library]\n[ui: performers]", ("places", ["places-search", "browse-pages"])),
+            (
+                "[ui: places,library]\n[ui: performers]",
+                ("places", ["places-search", "browse-pages", "onboarding-language"]),
+            ),
             ("[ui: all]\n[ui: brwse]", ("all", list(screen_report.UI_GROUPS))),
         ):
             with self.subTest(messages=messages), contextlib.redirect_stderr(io.StringIO()) as warnings:
@@ -869,7 +879,8 @@ class PlanTests(unittest.TestCase):
     def test_only_requested_areas_block(self):
         _, matrix = screen_report.plan("pull_request", "", "Fix\n\n[ui: browse]\n")
         self.assertEqual(
-            {e["group"]: e["required"] for e in matrix["include"]}, {"places-search": "true", "browse-pages": "true"}
+            {e["group"]: e["required"] for e in matrix["include"]},
+            {"places-search": "true", "browse-pages": "true", "onboarding-language": "true"},
         )
 
     def test_feature_release_requests_every_area_and_blocks(self):
@@ -886,7 +897,7 @@ class PlanTests(unittest.TestCase):
             "pull_request", "", "[ui: browse]", "Release Klassik 0.16.1", project=self.project('"0.16.1"')
         )
         required = {e["group"]: e["required"] for e in matrix["include"]}
-        self.assertEqual(required, {"places-search": "true", "browse-pages": "true"})
+        self.assertEqual(required, {"places-search": "true", "browse-pages": "true", "onboarding-language": "true"})
 
     def test_nightly_and_dispatch_walks_only_report(self):
         for args in (
@@ -929,7 +940,8 @@ class PlanTests(unittest.TestCase):
                 project = self.project(f'"{version}"')
                 ui, matrix = screen_report.plan("pull_request", "", "Fix\n\n[ui: browse]\n", title, project=project)
                 self.assertEqual(
-                    (ui, [entry["group"] for entry in matrix["include"]]), ("browse", ["places-search", "browse-pages"])
+                    (ui, [entry["group"] for entry in matrix["include"]]),
+                    ("browse", ["places-search", "browse-pages", "onboarding-language"]),
                 )
                 self.assertEqual(warnings.getvalue(), "")
 
@@ -1044,9 +1056,28 @@ class PlanTests(unittest.TestCase):
         self.assertIn("PlacesScreens/testLibraryEditReachesTheLastRow", moved)
         self.assertTrue(all(entry.startswith("PlacesScreens/") for entry in moved))
         self.assertNotIn("PlacesScreens/testLibrary", moved)
+        self.assertEqual(screen_report.group_tests("settings-timeline", "settings"), ["SettingsScreens"])
         self.assertEqual(
             screen_report.group_tests("settings-timeline"),
-            ["SettingsScreens", "TimelineScreens", "LanguageScreens", "OnboardingScreens"],
+            ["SettingsScreens", "TimelineScreens"],
+        )
+
+    def test_onboarding_language_tips_and_chronology_share_a_walk(self):
+        self.assertEqual(
+            screen_report.group_tests("onboarding-language"),
+            [
+                "LanguageScreens",
+                "OnboardingScreens",
+                "PlacesScreens/testTipsAtTheLargestTextInTheDark",
+                "PlacesScreens/testTipsOfTheMusic",
+                "PlacesScreens/testTipsOfThePages",
+                "BrowseScreens/testChronology",
+                "BrowseScreens/testSwipeDownClosesTheChronologyWorks",
+            ],
+        )
+        self.assertEqual(
+            self.groups("pull_request", messages="[ui: settings-timeline,onboarding-language]"),
+            ("settings-timeline,onboarding-language", ["settings-timeline", "onboarding-language"]),
         )
 
     def test_each_shard_requires_only_its_own_screenshots(self):

@@ -195,6 +195,7 @@ struct SettingsView: View {
                     InkLabel("Source Code on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
                 }
                 .accessibilityIdentifier("source-code")
+                ShowTipsAgainButton()
             } header: {
                 SectionHeading("About")
             } footer: {

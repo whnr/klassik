@@ -66,6 +66,8 @@ struct FavouriteTitle: View {
     var textIdentifier = "page-heading"
     var ink: Color?
     var minimumHeight: CGFloat? = Measure.hitTarget
+    /// Reports the frame of the mark in this view, for a tip that points at it.
+    var onMark: ((CGRect) -> Void)?
     @ScaledMetric(relativeTo: .title) private var em = TypeStyle.pageTitle.size
     @Environment(\.displayScale) private var scale
     @Environment(\.colorScheme) private var scheme
@@ -95,6 +97,7 @@ struct FavouriteTitle: View {
                 if isEnabled { action() }
             }
             .modifier(MarkActivation(mark: markFrame.rect))
+            .onChange(of: markFrame.rect, initial: true) { _, rect in onMark?(rect) }
             .frame(minHeight: minimumHeight)
             .keepsEveryLine()
     }

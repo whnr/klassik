@@ -10,6 +10,7 @@ struct PlacesView: View {
     @State private var backTransition = PlaceBackTransition()
     @State private var tabBarFrame: CGRect?
     @State private var pillInset = Measure.timeline + Space.xs.points
+    @ScaledMetric(relativeTo: .body) private var tipRoom = TipStage.standardRoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The mini player and the timeline come from below, as the next item in the player does.
@@ -45,6 +46,10 @@ struct PlacesView: View {
                     let rowTop =
                         tabBarFrame.map { $0.minY - display.frame(in: .global).minY }
                         ?? display.size.height - gap - rowHeight
+                    let area = CGRect(
+                        x: display.frame(in: .global).minX, y: display.frame(in: .global).minY + insets.top,
+                        width: display.size.width, height: max(0, rowTop - insets.top))
+                    let stage = TipStage(area: area, room: tipRoom)
                     let inset = MiniPlayer.coverInset(in: display, side: side, bottom: gap, height: rowHeight)
                     ZStack(alignment: .top) {
                         if playing {
@@ -66,6 +71,7 @@ struct PlacesView: View {
                     }
                     .motion(.rise, value: playing)
                     .onChange(of: inset, initial: true) { _, value in pillInset = value }
+                    .onChange(of: stage, initial: true) { _, stage in model.tips.stage = stage }
                 }
                 .ignoresSafeArea(.container)
             }
@@ -500,6 +506,11 @@ struct PlaceStack<Root: View>: View {
     let place: Place
     @ViewBuilder let root: Root
 
+    /// True for the page on top of the place that shows, while the player is closed. A nil page is the root.
+    private func isFront(_ page: Page?) -> Bool {
+        navigator.selection == place && !navigator.isPlayerOpen && navigator.pages(in: place).last == page
+    }
+
     var body: some View {
         let target = navigator.backTarget(for: place)
         NavigationStack(
@@ -509,6 +520,7 @@ struct PlaceStack<Root: View>: View {
         ) {
             root
                 .modifier(PlaceInsets())
+                .environment(\.isFrontPage, isFront(nil))
                 .toolbar {
                     if let target {
                         ToolbarItem(placement: .topBarLeading) {
@@ -538,9 +550,12 @@ struct PlaceStack<Root: View>: View {
                 .navigationDestination(for: Page.self) { page in
                     // From the second page on, the back button has a pages menu behind it.
                     // A repeated copy of the first page gets index 0 and shows no back tip.
+                    let front = isFront(page)
+                    let deep = (navigator.pages(in: place).firstIndex(of: page) ?? 0) >= 1
                     PageView(page: page)
                         .modifier(PlaceInsets())
-                        .environment(\.showsBackTip, (navigator.pages(in: place).firstIndex(of: page) ?? 0) >= 1)
+                        .modifier(BackTipOpening(page: page, eligible: front && deep))
+                        .environment(\.isFrontPage, front)
                 }
         }
         .accessibilityHidden(navigator.isPlayerOpen)
@@ -581,25 +596,57 @@ struct BackTip: Tip {
     var options: [any TipOption] { [Tips.MaxDisplayCount(1)] }
 }
 
-/// The row of the tip in a list. The row takes no ground of its own, and the tip takes the ground of a row, so
-/// that it does not draw as TipKit's grey card on the ground of the page.
-struct BackTipRow: View {
-    @Environment(\.showsBackTip) private var showsBackTip
+/// Registers a page opening even when its back tip row is not in the list yet.
+private struct BackTipOpening: ViewModifier {
+    @Environment(AppModel.self) private var model
     @AppStorage(BackTip.shownKey) private var hasShown = false
-    @State private var isShowing = false
+    @State private var anchor = UUID()
+    let page: Page
+    let eligible: Bool
 
-    private var showsAllForTesting: Bool {
-        let arguments = ProcessInfo.processInfo.arguments
-        return arguments.contains("-resetServer") && arguments.contains("-showTips")
+    private var control: TipControl? {
+        switch page {
+        case .composer, .performer: .favourite
+        case .work: .recording
+        default: nil
+        }
     }
 
+    private var offersBack: Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        let testing = arguments.contains("-resetServer") && arguments.contains("-showTips")
+        return eligible && (!hasShown || model.tips.backAnchor == anchor || testing)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.backTipAnchor, anchor)
+            .onChange(of: offersBack, initial: true) { _, offers in
+                if offers {
+                    model.tips.offerBack(from: anchor, beside: control)
+                } else {
+                    model.tips.withdrawBack(anchor)
+                }
+            }
+            .onAppear {
+                if offersBack { model.tips.offerBack(from: anchor, beside: control) }
+            }
+            .onDisappear { model.tips.withdrawBack(anchor) }
+    }
+}
+
+/// The row of the tip in a list. The desk gives it the turn of this page opening.
+struct BackTipRow: View {
+    @Environment(\.backTipAnchor) private var anchor
+    @Environment(AppModel.self) private var model: AppModel?
+    @AppStorage(BackTip.shownKey) private var hasShown = false
+
     var body: some View {
-        if showsBackTip && (!hasShown || isShowing || showsAllForTesting) {
+        if let anchor, model?.tips.backAnchor == anchor {
             TipView(BackTip())
                 .tipViewStyle(
                     PageTipStyle {
                         // TipKit can record its display count after the listener has already left the page.
-                        isShowing = true
                         hasShown = true
                         BackTipProbe.publish()
                     }
@@ -607,7 +654,6 @@ struct BackTipRow: View {
                 .tipBackground(Palette.backgroundRow.color)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-                .onDisappear { isShowing = false }
         }
     }
 }
@@ -674,8 +720,8 @@ private enum BackTipProbe {
 
 extension EnvironmentValues {
     @Entry var placeBackTransition: PlaceBackTransition? = nil
-    /// True on a page that a pages menu sits behind, which is where the tip makes sense.
-    @Entry var showsBackTip = false
+    /// Identifies the page opening whose back tip can take a turn.
+    @Entry var backTipAnchor: UUID? = nil
     /// The height above the bottom safe area that the tab row takes, with its gap.
     @Entry var tabRowClearance = TabRow.clearance(safeArea: 0)
 }

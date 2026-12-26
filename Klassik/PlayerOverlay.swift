@@ -97,6 +97,7 @@ struct PlayerOverlayLayer: View {
                     closeSpeed = speed
                     navigator.closePlayer()
                 }
+                .environment(\.isFrontPage, navigator.isPlayerOpen)
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom))
             }
         }

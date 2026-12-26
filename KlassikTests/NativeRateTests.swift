@@ -63,14 +63,15 @@ struct NativeRateTests {
         (0..<count).map { Float(sin(Double($0) * 0.37 + 1 + Double(channel)) * 0.5) }
     }
 
-    func wav(_ name: String, rate: Double, channels: Int, count: Int) throws -> URL {
+    func wav(_ name: String, rate: Double, channels: Int, count: Int, leadingSilence: Int = 0) throws -> URL {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let format = try #require(
             AVAudioFormat(standardFormatWithSampleRate: rate, channels: AVAudioChannelCount(channels)))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(count)))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(leadingSilence + count)))
         buffer.frameLength = buffer.frameCapacity
         for channel in 0..<channels {
-            for (frame, sample) in Self.signal(count, channel: channel).enumerated() {
+            let samples = Array(repeating: Float.zero, count: leadingSilence) + Self.signal(count, channel: channel)
+            for (frame, sample) in samples.enumerated() {
                 buffer.floatChannelData![channel][frame] = sample
             }
         }
@@ -183,24 +184,38 @@ struct NativeRateTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let rate = 44_100.0
         let (first, second) = (4_410, 22_050)
-        let stream = try Data(contentsOf: try wav("late.wav", rate: rate, channels: 2, count: first))
+        // Offline startup can drop render passes before the node sounds. Let it start inside silence.
+        // The entire signal and the drained join must still arrive at their exact sample positions.
+        let silence = 4_410
+        let stream = try Data(
+            contentsOf: try wav("late.wav", rate: rate, channels: 2, count: first, leadingSilence: silence))
         let file = try wav("next.wav", rate: rate, channels: 2, count: second)
-        let expected = Self.signal(first) + Self.signal(second)
+        let expected = Array(repeating: Float.zero, count: silence) + Self.signal(first) + Self.signal(second)
         let loads = 100
-        var lateStarts = 0
         var damaged: [String] = []
         for load in 0..<loads {
-            let output = try await playDrained(stream, id: "load\(load)", then: file, first: first, second: second)
-            // An offline node can drop exactly its first render pass. Every frame after that must be at its place.
-            let sound = output.firstIndex { $0 != 0 } ?? output.count
-            if sound > 0 { lateStarts += 1 }
-            let wrong = (sound..<expected.count).filter { output[$0] != expected[$0] }
-            if sound == 0 || sound == Int(GaplessEngine.offlineRenderFrames), wrong.isEmpty { continue }
+            let output = try await playDrained(
+                stream, id: "load\(load)", then: file, first: silence + first, second: second, expected: expected)
+            let wrong = expected.indices.filter { output[$0] != expected[$0] }
+            if wrong.isEmpty { continue }
             let place = "\(wrong.first ?? -1)...\(wrong.last ?? -1)"
-            damaged.append("load \(load): sound at \(sound), \(wrong.count) wrong frames, \(place)")
+            damaged.append("load \(load): \(wrong.count) wrong frames, \(place)")
         }
-        print("drained stream: \(damaged.count) of \(loads) loads damaged, \(lateStarts) started late")
-        #expect(damaged.isEmpty, "\(damaged.count) of \(loads) loads damaged, join at \(first): \(damaged.prefix(5))")
+        #expect(
+            damaged.isEmpty,
+            "\(damaged.count) of \(loads) loads damaged, join at \(silence + first): \(damaged.prefix(5))")
+    }
+
+    @Test func aMissingJoinStillFailsTheExactComparison() {
+        let expected: [Float] = [0, 0, 1, 2, 3, 4, 5, 6]
+        let burst = 4..<6
+        let silent: [Float] = [0, 0, 1, 2, 0, 0, 5, 6]
+        #expect(Self.canRetrySilentBurst(silent, expected: expected, burst: burst))
+        let damagedStream: [Float] = [0, 0, 0, 2, 0, 0, 5, 6]
+        #expect(!Self.canRetrySilentBurst(damagedStream, expected: expected, burst: burst))
+        let displacedFile: [Float] = [0, 0, 1, 2, 0, 0, 3, 4]
+        #expect(!Self.canRetrySilentBurst(displacedFile, expected: expected, burst: burst))
+        #expect(silent != expected, "A second silent join must fail the exact comparison")
     }
 
     /// Plays a stream whose bytes are all here and then a file. Returns channel 0 from the start of the engine, as
@@ -210,16 +225,24 @@ struct NativeRateTests {
     /// and all of it is silent. A second load tells that chance from an engine that places the file too late, which
     /// loses the join again. Any other damage goes back to the test at once.
     @MainActor private func playDrained(
-        _ data: Data, id: String, then file: URL, first: Int, second: Int
+        _ data: Data, id: String, then file: URL, first: Int, second: Int, expected: [Float]
     ) async throws -> [Float] {
         // Enough to fill the first block of the tap, and less than the first buffer of the file. The node got the
         // last buffer in this turn of the main actor, and a render that reaches it now can find it missing.
         let atOnce = second * 2 / 5
         let output = try await renderDrained(data, id: id, then: file, first: first, second: second, atOnce: atOnce)
-        guard output[first..<(first + atOnce)].allSatisfy({ $0 == 0 }) else { return output }
+        guard Self.canRetrySilentBurst(output, expected: expected, burst: first..<(first + atOnce)) else {
+            return output
+        }
         print("drained stream: \(id) lost the join, one more load")
         return try await renderDrained(
             data, id: "\(id)-again", then: file, first: first, second: second, atOnce: atOnce)
+    }
+
+    /// Only a whole silent render burst with every other frame intact qualifies for one more load.
+    private static func canRetrySilentBurst(_ output: [Float], expected: [Float], burst: Range<Int>) -> Bool {
+        guard output.count == expected.count, output[burst].allSatisfy({ $0 == 0 }) else { return false }
+        return expected.indices.allSatisfy { burst.contains($0) || output[$0] == expected[$0] }
     }
 
     /// Renders `atOnce` frames of the file in the turn that schedules it, and the rest when the tap holds the join.

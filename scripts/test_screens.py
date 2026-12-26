@@ -1053,12 +1053,20 @@ class PlanTests(unittest.TestCase):
             [
                 "SettingsScreens",
                 "TimelineScreens",
-                "LanguageScreens",
-                "OnboardingScreens",
                 "PlacesScreens/testTipsAtTheLargestTextInTheDark",
                 "PlacesScreens/testTipsOfTheMusic",
                 "PlacesScreens/testTipsOfThePages",
             ],
+        )
+
+    def test_onboarding_and_language_have_their_own_walk(self):
+        self.assertEqual(
+            screen_report.group_tests("onboarding-language"),
+            ["LanguageScreens", "OnboardingScreens"],
+        )
+        self.assertEqual(
+            self.groups("pull_request", messages="[ui: settings-timeline,onboarding-language]"),
+            ("settings-timeline,onboarding-language", ["settings-timeline", "onboarding-language"]),
         )
 
     def test_each_shard_requires_only_its_own_screenshots(self):

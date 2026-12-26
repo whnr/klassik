@@ -95,7 +95,8 @@ UI_GROUPS = {
     "playback-controls": "playback",
     "places-search": "places,browse",
     "browse-pages": "places,browse",
-    "settings-timeline": "settings,timeline,language,onboarding,places",
+    "settings-timeline": "settings,timeline,places",
+    "onboarding-language": "language,onboarding",
 }
 
 

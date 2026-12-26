@@ -246,20 +246,28 @@ private struct TipBubble: View {
 
     var body: some View {
         // The system gives the bubble the room beside its control. A text that needs more scrolls.
+        content(words: fittingWords)
+            .frame(maxHeight: height)
+            .background {
+                // iOS can ignore the presentation background of a popover, so the content brings its own tint.
+                Rectangle()
+                    .fill(Palette.accentFill)
+                    .opacity(contrast == .increased || isOpaque ? 1 : Layout.tipTint)
+                    .padding(-Space.xxl.points)
+                    .accessibilityHidden(true)
+            }
+            .accessibilityAction(.escape, close)
+    }
+
+    private var fittingWords: some View {
         ViewThatFits(in: .vertical) {
-            content(words: words)
-            content(words: ScrollView { words }.accessibilityIdentifier("tip-words"))
+            words
+            ScrollView {
+                words
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("tip-words")
         }
-        .frame(maxHeight: height)
-        .background {
-            // iOS can ignore the presentation background of a popover, so the content brings its own tint.
-            Rectangle()
-                .fill(Palette.accentFill)
-                .opacity(contrast == .increased || isOpaque ? 1 : Layout.tipTint)
-                .padding(-Space.xxl.points)
-                .accessibilityHidden(true)
-        }
-        .accessibilityAction(.escape, close)
     }
 
     private func content(words: some View) -> some View {

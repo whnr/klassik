@@ -1,0 +1,7 @@
+{
+  "sha": "2c24ee00516d34f71bb33640a3008c7a414e660e",
+  "branch": "claude2-sz-gmcp",
+  "path": "claude2-sz-gmcp",
+  "subject": "Keep lookups going after a failure or a sync",
+  "ts": 1798247257
+}

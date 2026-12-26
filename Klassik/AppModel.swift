@@ -163,7 +163,7 @@ final class AppModel {
             if playing { albumCovers.request(song, playback: true) }
         }
         library.classicalChanged = { [weak self] in
-            self?.skipFirstComposerWithoutOne()
+            if self?.isStarting == false { self?.skipFirstComposerWithoutOne() }
             self?.moveNotes()
             self?.moveDownloads()
             self?.planCovers()
@@ -359,10 +359,7 @@ final class AppModel {
     func readLibrary() async {
         staysOffline = false
         await start()
-        // A new network path can start the sync too. The start then does not wait for it.
-        while library.isSyncing {
-            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
-        }
+        await library.waitForRefresh()
     }
 
     /// Continue on the Classical Filter page. The next `start` begins the covers and the lookups.
@@ -445,7 +442,10 @@ final class AppModel {
         await library.load(for: credentials)
         guard credentials == self.credentials else { return }
         await openLookups()
-        guard connection.allowsRequests else { return }
+        guard connection.allowsRequests else {
+            skipFirstComposerWithoutOne()
+            return
+        }
         sweepPeople()
         // The UI walk requires a fresh player on each reset launch.
         if onboarding == nil, !ProcessInfo.processInfo.arguments.contains("-resetServer") {
@@ -455,8 +455,11 @@ final class AppModel {
         // Sign In can change the account during a wait, and the old one must not sync into the new library.
         guard credentials == self.credentials else { return }
         await library.syncIfChanged(with: client)
+        await library.waitForRefresh()
+        guard credentials == self.credentials else { return }
         isStarting = false
-        guard credentials == self.credentials, allowsLookups else { return }
+        skipFirstComposerWithoutOne()
+        guard allowsLookups else { return }
         placeUnplacedNotes()
         keepAlbumArt()
         await recordingOrder.refresh()

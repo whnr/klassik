@@ -1,7 +1,7 @@
 {
-  "sha": "2c24ee00516d34f71bb33640a3008c7a414e660e",
+  "sha": "d41cea77a0eb28dcdd764274e78dae0f474f86d6",
   "branch": "claude2-sz-gmcp",
   "path": "claude2-sz-gmcp",
-  "subject": "Keep lookups going after a failure or a sync",
-  "ts": 1798247257
+  "subject": "Merge the lookup line on the new main",
+  "ts": 1798248808
 }

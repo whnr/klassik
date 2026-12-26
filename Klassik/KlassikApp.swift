@@ -95,7 +95,7 @@ struct RootView: View {
             if let step = model.onboarding {
                 OnboardingView(step: step, login: model.credentials)
             } else {
-                PlacesView()
+                PlacesView(opening: model.firstPage)
                     .task { await model.start() }
             }
         }

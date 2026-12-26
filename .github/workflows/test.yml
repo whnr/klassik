@@ -332,6 +332,7 @@ jobs:
         env:
           KLASSIK_UI: "false"
           KLASSIK_PHASE: all
+          KLASSIK_GAPLESS_PROBE: ${{ github.head_ref == 'codex-sz-qu4t-probe' }}
           TEST_RUNNER_KLASSIK_GAPLESS_SCOPE: ${{ needs.plan.outputs.audio }}
         run: |
           scripts/screens.sh "$RUNNER_TEMP/build-report"

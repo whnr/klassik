@@ -27,11 +27,14 @@ struct AccountSignOutTests {
         try secondFile.save(secondData)
         try store.save(first)
         defaults.set(true, forKey: ServerConnection.staysOfflineKey)
+        for login in [first, second] {
+            defaults.set(true, forKey: Library.filterSetKey(of: login))
+        }
 
         let cache = root.appending(path: "library.json")
         let song = Song(
             id: "shared-track", title: "Movement", albumId: "disc", suffix: "mp3", genre: "Classical",
-            starred: "2026-01-01T00:00:00Z")
+            works: [Song.Work(name: "Sonata")], starred: "2026-01-01T00:00:00Z")
         try LibraryCache(server: url, username: first.username, syncedAt: .now, songs: [song]).write(to: cache)
         let downloadFolder = root.appending(path: "downloads")
         let musicCache = root.appending(path: "music")
@@ -91,8 +94,9 @@ struct AccountSignOutTests {
 
         URLProtocol.registerClass(SignOutServer.self)
         defer { URLProtocol.unregisterClass(SignOutServer.self) }
-        try #require(await model.connect(second) == nil)
+        try #require(await model.signIn(second) == nil)
         #expect(model.credentials == second)
+        #expect(model.onboarding == nil)
         #expect(listener.file.data == secondData)
         #expect(model.notes.notes(at: NotePlace(recording: "recording", movement: 0)) == secondData.notes["recording"])
         #expect(model.recordingOrder.pendingChanges == secondData.pendingFavourites)
@@ -101,8 +105,9 @@ struct AccountSignOutTests {
         await model.library.cacheWrite?.value
         await model.albumArt.loaded()
 
-        try #require(await model.connect(first) == nil)
+        try #require(await model.signIn(first) == nil)
         #expect(model.credentials == first)
+        #expect(model.onboarding == nil)
         #expect(listener.file.data == firstData)
         #expect(model.notes.notes(at: NotePlace(recording: "recording", movement: 0)) == firstData.notes["recording"])
         #expect(model.recordingOrder.pendingChanges == firstData.pendingFavourites)

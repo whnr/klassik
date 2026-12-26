@@ -80,10 +80,10 @@ struct SettingsView: View {
             }
 
             Section {
-                NavigationLink(value: Page.classicalRules) {
-                    InkLabel("Classical Rules", systemImage: "line.3.horizontal.decrease.circle")
+                NavigationLink(value: Page.classicalFilter) {
+                    InkLabel("Classical Filter", systemImage: "line.3.horizontal.decrease.circle")
                 }
-                .accessibilityIdentifier("classical-rules")
+                .accessibilityIdentifier("classical-filter")
                 Picker("Movement Numbers", selection: $player.movementNumbering) {
                     ForEach(MovementNumbering.allCases) { Text($0.label).tag($0) }
                 }
@@ -253,42 +253,6 @@ private struct DeleteListeningDataButton: View {
                     "This removes the favourite works, the listening notes, the recent searches and the changes that wait of this server and user from this iPhone. You cannot undo this."
                 )
             }
-    }
-}
-
-/// Albums of a set of tracks, to check what the filter lets through.
-struct AlbumsView: View {
-    let classical: Bool
-
-    @Environment(AppModel.self) private var model
-
-    private var albums: [WorkIndex.Album] {
-        classical ? model.library.index.albums : model.library.otherAlbums
-    }
-
-    var body: some View {
-        PageList {
-            ForEach(albums) { album in
-                NavigationLink(value: Page.album(album.id)) {
-                    VStack(alignment: .leading) {
-                        Text(album.title)
-                            .ink()
-                        RoleLines(lines: album.recording.names)
-                            .ink()
-                        Text(album.recording.facts(includingAlbum: false))
-                            .typeStyle(.subheadline)
-                            .foregroundStyle(Palette.textSecondary)
-                    }
-                }
-                .itemActions(.album(album))
-                .accessibilityIdentifier("album")
-                .itemSeparator(first: album.id == albums.first?.id, last: album.id == albums.last?.id)
-            }
-        }
-        .overlay {
-            if albums.isEmpty { ContentUnavailableView("No Albums", systemImage: "square.stack") }
-        }
-        .pageTitle(classical ? L("Classical Albums") : L("Other Albums"))
     }
 }
 

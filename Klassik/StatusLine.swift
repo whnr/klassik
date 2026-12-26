@@ -150,19 +150,22 @@ private struct LookupDetailSheet: View {
 
     var body: some View {
         let reading = model.lookupReading
-        GroupedPageList {
+        // Not `GroupedPageList`: its ground and rows have the colours of a page, not of a sheet.
+        List {
             Section {
                 ForEach(reading?.jobs ?? []) { LookupJobRow(job: $0) }
             } footer: {
                 Text(footer(waits: reading?.waits ?? []))
             }
+            .listRowBackground(Rectangle().fill(Palette.backgroundRow))
         }
-        .environment(\.pageHeading, "")
+        .scrollContentBackground(.hidden)
+        .contentMargins(.top, 0, for: .scrollContent)
         .safeAreaInset(edge: .top, spacing: 0) {
             SheetHead(title: L("In the Background"), done: { dismiss() })
-                .background(Palette.backgroundGrouped)
+                .background(Palette.backgroundElevated)
         }
-        .systemSheet([.medium, .large], background: Palette.backgroundGrouped)
+        .systemSheet([.medium, .large])
     }
 
     private func footer(waits: [LookupJob.Wait]) -> String {

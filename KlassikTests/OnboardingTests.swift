@@ -119,7 +119,176 @@ struct OnboardingTests {
         #expect(model.library.totals.albums == 1)
 
         await model.setFilter()
+        #expect(model.onboarding == .composer)
+        #expect(LibraryPage.firstComposers(in: model.library.index).map(\.name) == ["Ludwig van Beethoven"])
+
+        // A tap on a face opens the app on that page. A restart opens the Library.
+        model.openLibrary(at: .composer("Ludwig van Beethoven"))
         #expect(model.onboarding == nil)
+        #expect(model.firstPage == .composer("Ludwig van Beethoven"))
+        let second = phone.launch()
+        #expect(second.onboarding == nil)
+        #expect(second.firstPage == nil)
+    }
+
+    // MARK: First composer
+
+    @Test func goToLibrarySkipsTheFirstComposerForGood() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        model.openLibrary()
+        #expect(model.onboarding == nil)
+        #expect(model.firstPage == nil)
+        #expect(phone.launch().onboarding == nil)
+
+        model.signOut()
+        #expect(await model.signIn(login) == nil)
+        #expect(model.onboarding == nil)
+    }
+
+    /// The page of the last listener must not open for the next one.
+    @Test func aSignOutForgetsTheFirstPage() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        model.openLibrary(at: .composer("Ludwig van Beethoven"))
+        model.signOut()
+        #expect(model.firstPage == nil)
+    }
+
+    /// An edit just before Continue can leave albums without a composer. The step then does not show.
+    @Test func withoutAComposerContinueOpensTheLibrary() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        MusicServer.set(host(of: login)) { $0.songs.append(Self.song("noise", genre: "Noise", work: "Noise")) }
+        #expect(await model.signIn(login) == nil)
+        model.library.filter = ClassicalFilter([[.genre("Noise")]])
+        await model.setFilter()
+        #expect(model.library.index.composers.isEmpty)
+        #expect(model.onboarding == nil)
+        #expect(phone.launch().onboarding == nil)
+    }
+
+    @Test(arguments: [true, false], [true, false]) func aRestartFollowsTheRefreshedComposers(
+        hasCache: Bool, hasComposer: Bool
+    ) async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        #expect(model.onboarding == .composer)
+        if !hasCache { try FileManager.default.removeItem(at: phone.root.appending(path: "library.json")) }
+        MusicServer.set(host(of: login)) {
+            $0.songs = [
+                Self.song("sonata", genre: "Classical", work: "Sonata No. 1", composer: hasComposer ? "Mozart" : nil)
+            ]
+            $0.lastModified = 2
+        }
+
+        let resumed = phone.launch()
+        #expect(resumed.onboarding == .composer)
+        await resumed.start()
+        resumed.sweep.stop()
+        #expect(resumed.library.totals.albums == 1)
+        #expect(resumed.library.index.composers.map(\.name) == (hasComposer ? ["Mozart"] : []))
+        #expect(resumed.onboarding == (hasComposer ? .composer : nil))
+        #expect(phone.launch().onboarding == (hasComposer ? .composer : nil))
+    }
+
+    @Test func aRefreshKeepsTheComposerStepUntilTheLastComposerLeaves() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        MusicServer.set(host(of: login)) {
+            $0.songs = [Self.song("sonata", genre: "Classical", work: "Sonata No. 1", composer: "Mozart")]
+            $0.lastModified = 2
+        }
+        await model.checkForChanges()
+        #expect(model.library.index.composers.map(\.name) == ["Mozart"])
+        #expect(model.onboarding == .composer)
+
+        MusicServer.set(host(of: login)) {
+            $0.songs = [Self.song("sonata", genre: "Classical", work: "Sonata No. 1")]
+            $0.lastModified = 3
+        }
+        await model.checkForChanges()
+        #expect(model.library.index.composers.isEmpty)
+        #expect(model.onboarding == nil)
+    }
+
+    /// Back edits the filter again, so the lookups end and a restart comes back to the Classical Filter.
+    @Test func backToTheFilterAsksForContinueAgain() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        model.reopenFilter()
+        #expect(model.onboarding == .filter)
+        #expect(phone.launch().onboarding == .filter)
+        await model.start()
+        await model.albumCovers.idle()
+        #expect(phone.covers.isEmpty)
+        #expect(phone.lookups.isEmpty)
+
+        await model.setFilter()
+        #expect(model.onboarding == .composer)
+        model.openLibrary()
+        model.reopenFilter()
+        #expect(model.onboarding == nil)
+    }
+
+    /// The works pass tries again by itself after a failure. Back ends that too, until the next Continue.
+    @Test func backToTheFilterDropsTheWorksPass() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        await model.start()
+        #expect(model.onboarding == .composer)
+        #expect(model.enrichment.count?.total == 1)
+
+        model.reopenFilter()
+        #expect(model.enrichment.count == nil)
+        #expect(model.enrichment.retry == nil)
+    }
+
+    /// The lookups run while the step shows. The queue of the server waits, because Onboarding shows no player.
+    @Test func theQueueWaitsForTheEndOfOnboarding() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        MusicServer.set(host(of: login)) { $0.queue = ["sonata"] }
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        await model.start()
+        #expect(model.onboarding == .composer)
+        for _ in 0..<300 where phone.lookups.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!phone.lookups.isEmpty)
+        #expect(model.playback.state.item == nil)
+
+        model.openLibrary()
+        await model.start()
+        model.sweep.stop()
+        #expect(model.playback.state.item?.recording.songs.map(\.id) == ["sonata"])
     }
 
     /// Every way that starts a lookup in the app or in the background waits for Continue (ADR 0059).
@@ -185,7 +354,7 @@ struct OnboardingTests {
         let clara = Self.song("trio", genre: "Classical", work: "Piano Trio", composer: "Clara Schumann")
         MusicServer.set(host(of: login)) {
             $0.songs.append(clara)
-            $0.lastModified = 1
+            $0.lastModified = 2
         }
         // The first network path of the launch can run a check of its own, and then this one gives way.
         for _ in 0..<300 where model.library.songs.count < 3 {
@@ -205,7 +374,7 @@ struct OnboardingTests {
         let fanny = Self.song("songs", genre: "Classical", work: "Six Songs", composer: "Fanny Hensel")
         MusicServer.set(host(of: login)) {
             $0.songs.append(fanny)
-            $0.lastModified = 2
+            $0.lastModified = 3
         }
         for _ in 0..<300 where model.enrichment.count?.total != 3 {
             await model.checkForChanges()
@@ -283,6 +452,12 @@ struct OnboardingTests {
         await second.start()
         #expect(second.library.totals.albums == 1)
         await second.setFilter()
+        let third = phone.launch()
+        #expect(third.onboarding == .composer)
+        await third.start()
+        third.sweep.stop()
+        #expect(third.onboarding == .composer)
+        third.openLibrary()
         #expect(phone.launch().onboarding == nil)
     }
 
@@ -293,6 +468,7 @@ struct OnboardingTests {
         let login = try makeLogin()
         #expect(await model.signIn(login) == nil)
         await model.setFilter()
+        model.openLibrary()
         model.signOut()
         #expect(model.onboarding == .welcome)
         #expect(phone.launch().onboarding == .welcome)
@@ -438,8 +614,8 @@ struct OnboardingTests {
         #expect(model.playback.state.isPaused)
     }
 
-    /// A signed-in listener of an older version sees the Classical Filter once. The login, the library, the downloads
-    /// and the listener data stay, also when the server does not answer.
+    /// A signed-in listener of an older version sees the Classical Filter once, and no first composer. The login, the
+    /// library, the downloads and the listener data stay, also when the server does not answer.
     @Test func anUpdateKeepsTheLoginTheLibraryAndTheDownloads() async throws {
         let phone = try Phone()
         defer { phone.clear() }
@@ -486,11 +662,11 @@ struct OnboardingTests {
 private final class MusicServer: URLProtocol {
     struct Script {
         var songs: [Song] = []
+        /// Another date makes the app sync again.
+        var lastModified = 1
         var refusesLogin = false
         var refusesLibrary = false
         var isDown = false
-        /// Another date makes the app sync again.
-        var lastModified = 0
         /// The IDs of the songs in the saved queue.
         var queue: [String] = []
         /// Seconds before an answer.
@@ -545,17 +721,17 @@ private final class MusicServer: URLProtocol {
         if script.refusesLogin {
             return failure(code: 40, "Wrong username or password")
         }
+        if endpoint == "getIndexes" {
+            return """
+                {"subsonic-response":{"status":"ok","version":"1.16.1",
+                "indexes":{"lastModified":\(script.lastModified)}}}
+                """
+        }
         if endpoint == "getPlayQueue", let current = script.queue.first {
             let entry = json(script.songs.filter { script.queue.contains($0.id) })
             return """
                 {"subsonic-response":{"status":"ok","version":"1.16.1",
                 "playQueue":{"current":"\(current)","entry":\(entry)}}}
-                """
-        }
-        if endpoint == "getIndexes" {
-            return """
-                {"subsonic-response":{"status":"ok","version":"1.16.1",
-                "indexes":{"lastModified":\(script.lastModified)}}}
                 """
         }
         guard endpoint == "search3" else { return #"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"# }

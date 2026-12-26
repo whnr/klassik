@@ -70,9 +70,11 @@ final class TapIndicator {
     fileprivate func hide(_ touches: Set<UITouch>) {
         for touch in touches {
             guard let marker = markers.removeValue(forKey: ObjectIdentifier(touch)) else { continue }
-            let fade = UIViewPropertyAnimator(duration: 0.4, curve: .easeOut) { marker.alpha = 0 }
-            fade.addCompletion { _ in marker.removeFromSuperview() }
-            fade.startAnimation()
+            Motion.inPlace.animate(reduceMotion: UIAccessibility.isReduceMotionEnabled) {
+                marker.alpha = 0
+            } completion: {
+                marker.removeFromSuperview()
+            }
         }
     }
 

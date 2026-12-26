@@ -60,7 +60,6 @@ struct SheetFrame<Content: View>: View {
                     .frame(maxHeight: .infinity)
             }
         }
-        .background(Palette.backgroundGrouped)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("\(identifier)-sheet")
     }
@@ -129,18 +128,39 @@ struct SheetFrame<Content: View>: View {
 }
 
 extension View {
-    /// The one presentation of every sheet: the system grabber and corner over an opaque background. A half sheet
-    /// floats in its own system shape. A custom corner clips only the background inside it, and the page shows
-    /// through at the corners.
-    func systemSheet(_ detents: Set<PresentationDetent>, background: Palette) -> some View {
-        presentationDetents(detents)
-            .presentationDragIndicator(.visible)
-            .presentationBackground(background)
+    /// The one presentation of every sheet: the elevated colour, and the inset, corners, dimming and shadow that iOS
+    /// draws. A custom corner clips only the background inside the system shape, and the page shows through there.
+    func systemSheet(_ detents: Set<PresentationDetent>) -> some View {
+        transformEnvironment(\.self) { environment in
+            environment.paletteOverrides.merge(Palette.sheetGrounds(in: environment)) { $1 }
+            environment.isInSheet = true
+        }
+        .presentationDetents(detents)
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Palette.backgroundElevated)
     }
 
     /// Presents the content in the frame of `SheetFrameHeight`: one height, which the listener cannot drag.
     func sheetFrame() -> some View {
         modifier(SheetFrameHeight())
+    }
+}
+
+extension EnvironmentValues {
+    /// True inside a sheet. A chosen segment then lifts to the ground of the sheet.
+    @Entry var isInSheet = false
+}
+
+extension Palette {
+    /// The grounds inside a sheet, as the shared sheet rule of specimen.css sets them. Rows, fields and chips take
+    /// the grouped colour: secondary text on a quiet fill over the elevated colour is below AA in the dark.
+    static func sheetGrounds(in environment: EnvironmentValues) -> [Palette: Color.Resolved] {
+        let grouped = Palette.backgroundGrouped.resolve(in: environment)
+        return [
+            .backgroundPage: Palette.backgroundElevated.resolve(in: environment),
+            .backgroundRow: grouped,
+            .fillQuiet: grouped,
+        ]
     }
 }
 
@@ -153,6 +173,6 @@ struct SheetFrameHeight: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.systemSheet([.fraction(Self.ratio(at: typeSize))], background: Palette.backgroundGrouped)
+        content.systemSheet([.fraction(Self.ratio(at: typeSize))])
     }
 }

@@ -487,6 +487,7 @@ input {
 .fermata svg {
   display: block;
 }
+/* The system colour of a prompt is below 3:1. The standard text field takes this colour on its prompt text. */
 input::placeholder {
   color: var(--color-text-secondary);
   opacity: 1;
@@ -671,6 +672,10 @@ input::placeholder {
   pointer-events: none;
   transition: opacity var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
 }
+/* The system dims more in the dark, as the simulator shows it. The app sets no dimming. */
+[data-theme="dark"] .scrim {
+  background: rgb(0 0 0 / 0.48);
+}
 .scrim.on {
   opacity: 1;
   pointer-events: auto;
@@ -707,6 +712,10 @@ input::placeholder {
 }
 :is(.sheet, .hsheet) .le-front.cur {
   background: color-mix(in srgb, var(--color-tint) 10%, var(--color-background-elevated));
+}
+/* More tint takes the secondary line of the selected row below 4.5:1 in the dark. The tab keeps its own tint. */
+[data-theme="dark"] :is(.sheet, .hsheet) .le-front.cur {
+  background: color-mix(in srgb, var(--color-tint) 8%, var(--color-background-elevated));
 }
 @media (prefers-reduced-motion: reduce) {
   .sheet {

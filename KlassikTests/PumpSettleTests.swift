@@ -44,6 +44,7 @@ struct PumpSettleTests {
     /// The clock stands still until the test moves it, so runner load cannot change the result.
     @Test func thePumpRendersOnlyWhenTheTimeHasPassed() async throws {
         let files = NativeRateTests()
+        // A folder that stays behind is harmless: its name is unique, and it lies in the temporary directory.
         defer { try? FileManager.default.removeItem(at: files.root) }
         let file = try files.wav("settle.wav", rate: 48_000, channels: 2, count: 4_800)
         let clock = Clock()
@@ -63,8 +64,39 @@ struct PumpSettleTests {
         #expect(engine.decodedSeconds == 0)
     }
 
-    /// An offline node that has not rendered can report a render time without a sample time and a host time. The
-    /// conversion of that time ends the process.
+    private struct FakeTime: RenderTime {
+        var isSampleTimeValid = false
+        var isHostTimeValid = false
+        var sampleTime: Int64 = 0
+    }
+
+    /// The conversion of a time without a sample time and a host time ends the process, so it must not start.
+    @Test func aTimeWithoutAValidValueIsNeverConverted() {
+        var conversions = 0
+        let position = convertedSampleTime(of: FakeTime(sampleTime: 7)) { _ in
+            conversions += 1
+            return FakeTime(isSampleTimeValid: true, sampleTime: 480)
+        }
+        #expect(position == nil)
+        #expect(conversions == 0)
+    }
+
+    @Test(arguments: [(true, false), (false, true), (true, true)])
+    func aTimeWithOneValidValueGivesTheConvertedSample(sample: Bool, host: Bool) {
+        let time = FakeTime(isSampleTimeValid: sample, isHostTimeValid: host, sampleTime: 7)
+        let position = convertedSampleTime(of: time) { _ in FakeTime(isSampleTimeValid: true, sampleTime: 480) }
+        #expect(position == 480)
+    }
+
+    @Test func anUnavailableSampleGivesNoPosition() {
+        let time = FakeTime(isSampleTimeValid: true, isHostTimeValid: true, sampleTime: 7)
+        let unusable = convertedSampleTime(of: time) { _ in FakeTime(isHostTimeValid: true, sampleTime: 480) }
+        let missing = convertedSampleTime(of: time) { _ in nil }
+        #expect(unusable == nil)
+        #expect(missing == nil)
+    }
+
+    /// The real node goes through the same check.
     @Test func aNodeWithoutARenderTimeHasNoPosition() throws {
         let engine = AVAudioEngine()
         let node = AVAudioPlayerNode()

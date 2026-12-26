@@ -16,7 +16,7 @@ Nice to have:
 - **Movement number and total**: show whether a recording is complete. The total counts the whole work, not your tracks.
 - **Performers with a role**: show who plays what, and give each performer a page.
 - **Date**: the year of the recording, not of the release.
-- **Grouping**: folds works into one set, such as `Nocturnes, Op. 9`.
+- **Grouping**: folds works into one set, such as `Nocturnes, Op. 9`. Klassik orders by series number or opus and number (such as `Op. 8 No. 1`), then composition date and title.
 
 A work in a single track needs no movement tags.
 
@@ -40,7 +40,7 @@ The first movement of a symphony in a tagger:
 | Date | `1974` |
 | Genre | `Classical` |
 
-The other movements differ only in title, track number, movement name and movement number. Any language or style works.
+The other movements differ only in title, track number, movement name and movement number. Any language or style works, but set ordering reads only `Op.`, `Opus`, `No.` and `Nr.` for these numbers.
 
 ## What you lose without a tag
 

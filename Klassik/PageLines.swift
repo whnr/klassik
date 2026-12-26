@@ -140,7 +140,7 @@ struct PageLines<Row: ViewModifier>: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if form != .grid {
+            if form != .grid, line.destination != .closedAlbum {
                 Image(systemName: "chevron.right")
                     .typeStyle(.footnote)
                     .foregroundStyle(Palette.textTertiary)
@@ -198,6 +198,12 @@ struct PageLines<Row: ViewModifier>: View {
             ) {
                 label().foregroundStyle(Palette.textPrimary).rowInkDimmed(isDimmed)
             }
+        } else if line.destination == .closedAlbum {
+            label()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(line.name)
+                .accessibilityValue(line.spokenValue(in: form))
+                .accessibilityIdentifier(identifier?(line) ?? line.destination.identifier)
         } else {
             Button {
                 openValue?(line.destination)
@@ -323,7 +329,7 @@ extension PageLine.Destination {
         case .album(let id): .album(id)
         case .recording(let work, let recording): .recording(work: work, recording: recording)
         case .role(let page): page
-        case .genre: nil
+        case .genre, .closedAlbum: nil
         }
     }
 
@@ -345,6 +351,7 @@ extension PageLine.Destination {
         case .recording: "recording"
         case .role: "role"
         case .genre: "genre"
+        case .closedAlbum: "closed-album"
         }
     }
 }

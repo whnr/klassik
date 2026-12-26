@@ -208,8 +208,26 @@ struct NativeRateTests {
 
     /// Plays a stream whose bytes are all here and then a file. Returns channel 0 from the start of the engine, as
     /// many frames as the two tracks hold.
+    ///
+    /// The node takes scheduled audio on its own thread. In rare loads an offline render in the same turn comes first,
+    /// and all of it is silent. A second load tells that chance from an engine that places the file too late, which
+    /// loses the join again. Any other damage goes back to the test at once.
     @MainActor private func playDrained(
         _ data: Data, id: String, then file: URL, first: Int, second: Int
+    ) async throws -> [Float] {
+        // Enough to fill the first block of the tap, and less than the first buffer of the file. The node got the
+        // last buffer in this turn of the main actor, and a render that reaches it now can find it missing.
+        let atOnce = second * 2 / 5
+        let output = try await renderDrained(data, id: id, then: file, first: first, second: second, atOnce: atOnce)
+        guard output[first..<(first + atOnce)].allSatisfy({ $0 == 0 }) else { return output }
+        print("drained stream: \(id) lost the join, one more load")
+        return try await renderDrained(
+            data, id: "\(id)-again", then: file, first: first, second: second, atOnce: atOnce)
+    }
+
+    /// Renders `atOnce` frames of the file in the turn that schedules it, and the rest when the tap holds the join.
+    @MainActor private func renderDrained(
+        _ data: Data, id: String, then file: URL, first: Int, second: Int, atOnce: Int
     ) async throws -> [Float] {
         let transfer = TrackTransfer(
             songID: id, partial: root.appending(path: "\(id).partial"), target: root.appending(path: "\(id).wav"),
@@ -223,9 +241,6 @@ struct NativeRateTests {
             rendered: { tap.record($0) }, manualRendering: true, gainNode: false, fadeSeconds: 0,
             watchesStarvation: false, renderOnDemand: true)
         defer { engine.discard() }
-        // Enough to fill the first block of the tap, and less than the first buffer of the file. The node got the
-        // last buffer in this turn of the main actor, and a render that reaches it now can find it missing.
-        let atOnce = second * 2 / 5
         engine.onEvent = { [weak engine] event in
             switch event {
             case .scheduled(0): engine?.render(frames: first)

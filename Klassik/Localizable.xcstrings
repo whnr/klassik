@@ -7424,6 +7424,416 @@
           }
         }
       }
+    },
+    "How to Tag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So taggst du"
+          }
+        }
+      }
+    },
+    "Albums to Tag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alben zum Taggen"
+          }
+        }
+      }
+    },
+    "%@ or read %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ oder „%@“ lesen."
+          }
+        }
+      }
+    },
+    "Klassik shows what your tags say and never changes your files.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik zeigt, was deine Tags sagen, und ändert nie deine Dateien."
+          }
+        }
+      }
+    },
+    "Three tags that your files need": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drei Tags, die deine Dateien brauchen"
+          }
+        }
+      }
+    },
+    "Albums that have the tag on every track. Tap a row to see the other albums.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alben, die das Tag auf jedem Titel haben. Tippe auf eine Zeile, um die anderen Alben zu sehen."
+          }
+        }
+      }
+    },
+    "For works with several tracks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Werke mit mehreren Titeln"
+          }
+        }
+      }
+    },
+    "A work in a single track needs no movement tags.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Werk in einem einzigen Titel braucht keine Tags für Sätze."
+          }
+        }
+      }
+    },
+    "Example: the first movement of a symphony": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispiel: der erste Satz einer Sinfonie"
+          }
+        }
+      }
+    },
+    "Movement name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Satzname"
+          }
+        }
+      }
+    },
+    "Movement number": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Satznummer"
+          }
+        }
+      }
+    },
+    "Movement total": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesamtzahl der Sätze"
+          }
+        }
+      }
+    },
+    "Movement number and total": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Satznummer und Gesamtzahl"
+          }
+        }
+      }
+    },
+    "Full Guide on GitHub": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vollständige Anleitung auf GitHub"
+          }
+        }
+      }
+    },
+    "It adds performers, dates, the field names of MP3, FLAC and M4A files, and common traps.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dort stehen auch Interpreten, Jahresangaben, die Feldnamen von MP3-, FLAC- und M4A-Dateien und häufige Fallen."
+          }
+        }
+      }
+    },
+    "Gives each composer a page with all their works.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gibt jedem Komponisten eine Seite mit allen Werken."
+          }
+        }
+      }
+    },
+    "Joins the movements and lists all your recordings of the work.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindet die Sätze und zeigt alle deine Aufnahmen des Werks."
+          }
+        }
+      }
+    },
+    "The Classical Filter reads it to decide which albums show.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Klassik-Filter entscheidet damit, welche Alben erscheinen."
+          }
+        }
+      }
+    },
+    "Names the movement in the track list.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benennt den Satz in der Titelliste."
+          }
+        }
+      }
+    },
+    "Show whether a recording is complete. The total counts the whole work, not your tracks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigen, ob eine Aufnahme vollständig ist. Die Gesamtzahl zählt das ganze Werk, nicht deine Titel."
+          }
+        }
+      }
+    },
+    "%lld of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %@"
+          }
+        }
+      }
+    },
+    "%lld albums have a track without Composer.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld album has a track without Composer."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld albums have a track without Composer."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Album hat einen Titel ohne Komponisten."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Alben haben einen Titel ohne Komponisten."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld albums have a track without Work.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld album has a track without Work."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld albums have a track without Work."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Album hat einen Titel ohne Werk."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Alben haben einen Titel ohne Werk."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld albums have a track without Genre.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld album has a track without Genre."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld albums have a track without Genre."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Album hat einen Titel ohne Genre."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Alben haben einen Titel ohne Genre."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld albums have a track without Movement name.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld album has a track without Movement name."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld albums have a track without Movement name."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Album hat einen Titel ohne Satznamen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Alben haben einen Titel ohne Satznamen."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld albums have a track without Movement number and total.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld album has a track without Movement number and total."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld albums have a track without Movement number and total."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Album hat einen Titel ohne Satznummer und Gesamtzahl."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Alben haben einen Titel ohne Satznummer und Gesamtzahl."
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version": "1.0"

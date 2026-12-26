@@ -84,6 +84,10 @@ struct SettingsView: View {
                     InkLabel("Classical Filter", systemImage: "line.3.horizontal.decrease.circle")
                 }
                 .accessibilityIdentifier("classical-filter")
+                NavigationLink(value: Page.taggingGuide) {
+                    InkLabel("How to Tag", systemImage: "tag")
+                }
+                .accessibilityIdentifier("tagging-guide")
                 Picker("Movement Numbers", selection: $player.movementNumbering) {
                     ForEach(MovementNumbering.allCases) { Text($0.label).tag($0) }
                 }

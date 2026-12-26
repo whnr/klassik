@@ -1,0 +1,7 @@
+{
+  "sha": "8866c2a83624c7a0428efaaae82bf0727eed16af",
+  "branch": "claude2-sz-gmcp",
+  "path": "claude2-sz-gmcp",
+  "subject": "End queued lookups on sign-out",
+  "ts": 1798253858
+}

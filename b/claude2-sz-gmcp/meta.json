@@ -1,7 +1,7 @@
 {
-  "sha": "d41cea77a0eb28dcdd764274e78dae0f474f86d6",
+  "sha": "8866c2a83624c7a0428efaaae82bf0727eed16af",
   "branch": "claude2-sz-gmcp",
   "path": "claude2-sz-gmcp",
-  "subject": "Merge the lookup line on the new main",
-  "ts": 1798248808
+  "subject": "End queued lookups on sign-out",
+  "ts": 1798253858
 }

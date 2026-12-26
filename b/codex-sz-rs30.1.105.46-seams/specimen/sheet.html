@@ -5,18 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Sheet frame</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=c4946d3e4ad09c0ec1351621997f08276560dffc" />
-    <link rel="stylesheet" href="specimen.css?v=c4946d3e4ad09c0ec1351621997f08276560dffc" />
-    <link rel="stylesheet" href="sheet.css?v=c4946d3e4ad09c0ec1351621997f08276560dffc" />
-    <script src="specimen.js?v=c4946d3e4ad09c0ec1351621997f08276560dffc"></script>
-    <script src="sheet.js?v=c4946d3e4ad09c0ec1351621997f08276560dffc"></script>
+    <link rel="stylesheet" href="../tokens.css?v=269c913b72f59ccae38dd2a9ea3ca59e257991a1" />
+    <link rel="stylesheet" href="specimen.css?v=269c913b72f59ccae38dd2a9ea3ca59e257991a1" />
+    <link rel="stylesheet" href="sheet.css?v=269c913b72f59ccae38dd2a9ea3ca59e257991a1" />
+    <script src="specimen.js?v=269c913b72f59ccae38dd2a9ea3ca59e257991a1"></script>
+    <script src="sheet.js?v=269c913b72f59ccae38dd2a9ea3ca59e257991a1"></script>
     <style>
       .demo-seg {
         display: flex;
         gap: var(--space-xxs);
         padding: var(--space-xxs);
         border-radius: var(--radius-m);
-        background: var(--color-fill-standard);
+        background: var(--color-fill-quiet);
       }
       .demo-seg button {
         flex: 1;
@@ -24,7 +24,7 @@
         border-radius: var(--radius-s);
       }
       .demo-seg button.on {
-        background: var(--color-background-grouped);
+        background: var(--color-background-elevated);
       }
       .demo-find {
         width: 100%;
@@ -32,7 +32,7 @@
         margin-top: var(--space-xs);
         padding: 0 var(--space-m);
         border-radius: var(--radius-full);
-        background: var(--color-fill-standard);
+        background: var(--color-fill-quiet);
         color: var(--color-text-primary);
       }
       .demo-open {
@@ -138,7 +138,7 @@
             el(
               "p",
               { class: "t-subheadline secondary meta" },
-              "One half-height sheet over the live page. The Library edit sheet and the Search filter sheet build on it.",
+              "One half-height sheet above the page. The Library edit sheet and the Search filter sheet build on it.",
             ),
           ),
           el(
@@ -146,6 +146,12 @@
             { class: "section" },
             el("div", { class: "section-head t-footnote" }, "Live"),
             el("button", { class: "demo-open t-body", onclick: () => Frame.open(demo()) }, "Open the sheet"),
+            el("br"),
+            el(
+              "button",
+              { class: "demo-open t-body", onclick: () => Frame.open(demo(), { live: true }) },
+              "Open it over a live page",
+            ),
           ),
           level("Level 1: title and Done", { title: "Filters", count: "12 results" }, "Genre", "Composer", "Conductor"),
           level(
@@ -162,7 +168,11 @@
             el(
               "ul",
               { class: "section-foot t-footnote" },
-              rule("The sheet has a fixed half height and no detents. The live page stays visible above it."),
+              rule("The sheet has a fixed half height and no detents. The page stays visible above it."),
+              rule("The sheet has the elevated colour. Its rows and fields have the grouped colour."),
+              rule(
+                "iOS dims the page behind the sheet. Only the Library edit sheet keeps its page live, with no dimming.",
+              ),
               rule("The header is one line: the title in the centre and Done on the right."),
               rule("A back chevron on the left shows only one level deeper. Back and Done never sit side by side."),
               rule("The sheet has no Cancel. A change applies at once. Done closes the sheet."),

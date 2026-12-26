@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Onboarding</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=c4946d3e4ad09c0ec1351621997f08276560dffc" />
-    <link rel="stylesheet" href="specimen.css?v=c4946d3e4ad09c0ec1351621997f08276560dffc" />
-    <link rel="stylesheet" href="filters.css?v=c4946d3e4ad09c0ec1351621997f08276560dffc" />
-    <link rel="stylesheet" href="classical-filter.css?v=c4946d3e4ad09c0ec1351621997f08276560dffc" />
-    <link rel="stylesheet" href="library.css?v=c4946d3e4ad09c0ec1351621997f08276560dffc" />
-    <script src="specimen.js?v=c4946d3e4ad09c0ec1351621997f08276560dffc"></script>
-    <script src="filters.js?v=c4946d3e4ad09c0ec1351621997f08276560dffc"></script>
-    <script src="classical-filter.js?v=c4946d3e4ad09c0ec1351621997f08276560dffc"></script>
-    <script src="library.js?v=c4946d3e4ad09c0ec1351621997f08276560dffc"></script>
+    <link rel="stylesheet" href="../tokens.css?v=269c913b72f59ccae38dd2a9ea3ca59e257991a1" />
+    <link rel="stylesheet" href="specimen.css?v=269c913b72f59ccae38dd2a9ea3ca59e257991a1" />
+    <link rel="stylesheet" href="filters.css?v=269c913b72f59ccae38dd2a9ea3ca59e257991a1" />
+    <link rel="stylesheet" href="classical-filter.css?v=269c913b72f59ccae38dd2a9ea3ca59e257991a1" />
+    <link rel="stylesheet" href="library.css?v=269c913b72f59ccae38dd2a9ea3ca59e257991a1" />
+    <script src="specimen.js?v=269c913b72f59ccae38dd2a9ea3ca59e257991a1"></script>
+    <script src="filters.js?v=269c913b72f59ccae38dd2a9ea3ca59e257991a1"></script>
+    <script src="classical-filter.js?v=269c913b72f59ccae38dd2a9ea3ca59e257991a1"></script>
+    <script src="library.js?v=269c913b72f59ccae38dd2a9ea3ca59e257991a1"></script>
   </head>
   <body>
     <!--
@@ -85,6 +85,9 @@
     <script>
       // Nothing plays during onboarding, and links into the app carry that on.
       K.params.set("playing", "none");
+      K.store("play", null);
+      // The first lookups run when the listener reaches the Library.
+      K.params.set("progress", "composers");
       K.start(async () => {
         const { el, href, form, stepActions } = K;
         const step = ["connect", "filter", "composer"].includes(K.params.get("step"))
@@ -95,12 +98,6 @@
         const back = (label, before) => ({ label, href: to(before), fixed: true });
         const go = (next, extra) => {
           location.href = to(next, extra);
-        };
-        const stub = (text) => {
-          document.querySelector(".toast")?.remove();
-          const t = K.toast(text);
-          document.body.append(t);
-          setTimeout(() => K.leaveInPlace(t), 1600);
         };
 
         // A state belongs to one step, so a new step starts without it.
@@ -113,17 +110,17 @@
           },
         ]);
 
+        // The pages after the first composer show their tips, as a new listener meets them. Welcome starts afresh.
+        if (step === "welcome") K.newTips();
+        else K.params.set("tips", "on");
+
         if (step === "welcome") {
           const { scroll } = K.page({ title: "Welcome", tabs: false, grouped: true });
           const guide = el(
             "a",
             {
               class: "link",
-              href: "#",
-              onclick: (e) => {
-                e.preventDefault();
-                stub("The tagging guide is drawn with the tips");
-              },
+              href: href("guide.html", { step: "welcome" }),
             },
             "How to Tag",
           );

@@ -181,6 +181,9 @@ public final class GaplessEngine: PlaybackEngine {
     private var pump: Task<Void, Never>?
     /// Tests only. An offline engine renders when the test asks (`render`), so that a seek lands at a known frame.
     private let renderOnDemand: Bool
+    /// Tests only. The time that the pump reads to leave scheduled audio on the node (`PumpSettle`).
+    private let pumpClock: @MainActor () -> ContinuousClock.Instant
+    private var settle = PumpSettle()
     private var outputTapSource: OutputTapSource?
     /// The sink of the graph that a load builds. It exists from the load on, so that a capture holds back the time
     /// that this graph can still add to, also while the old graph fades out.
@@ -212,8 +215,10 @@ public final class GaplessEngine: PlaybackEngine {
         gainNode: Bool = true,
         fadeSeconds: Double = 0.1,
         watchesStarvation: Bool = true,
-        renderOnDemand: Bool = false
+        renderOnDemand: Bool = false,
+        pumpClock: @escaping @MainActor () -> ContinuousClock.Instant = { .now }
     ) {
+        self.pumpClock = pumpClock
         self.renderOnDemand = renderOnDemand
         self.watchesStarvation = watchesStarvation
         fadeOptions = FadeOptions(outSeconds: fadeSeconds, inSeconds: fadeSeconds)
@@ -373,6 +378,7 @@ public final class GaplessEngine: PlaybackEngine {
         pump?.cancel()
         pump = nil
         pumped = 0
+        settle = PumpSettle()
         halting?.cancel()
         halting = nil
         retireOutgoing()
@@ -448,12 +454,8 @@ public final class GaplessEngine: PlaybackEngine {
     private func playedSamples() -> Int64? {
         if let pausedAt { return pausedAt }
         if manualRendering { return engine == nil ? nil : pumped }
-        guard engine?.isRunning == true, let node, let time = node.lastRenderTime,
-            let playerTime = node.playerTime(forNodeTime: time)
-        else {
-            return nil
-        }
-        return playerTime.sampleTime
+        guard engine?.isRunning == true else { return nil }
+        return node?.playedSampleTime
     }
 
     // Keep graph references out of the scheduler's async frame. A cancelled source can return after retirement,
@@ -758,11 +760,12 @@ public final class GaplessEngine: PlaybackEngine {
                 let waiting = tail.frames(
                     waiting: queued, decoding: self.decoding, playing: node.isPlaying,
                     block: Int64(buffer.frameCapacity))
-                guard node.isPlaying, waiting > 0 else {
+                let step = min(waiting, Int64(buffer.frameCapacity))
+                guard node.isPlaying, step > 0, self.settle.allows(self.pumped + step, at: self.pumpClock()) else {
                     try? await Task.sleep(for: .milliseconds(1))
                     continue
                 }
-                let frames = AVAudioFrameCount(min(waiting, Int64(buffer.frameCapacity)))
+                let frames = AVAudioFrameCount(step)
                 let before = engine.manualRenderingSampleTime
                 // A render that is not a success would stop the pump with no sign, and the test would see only a
                 // timeout.
@@ -969,6 +972,7 @@ public final class GaplessEngine: PlaybackEngine {
             file, startingFrame: range.lowerBound, frameCount: AVAudioFrameCount(range.count),
             at: AVAudioTime(sampleTime: placed.lowerBound, atRate: sampleRate),
             completionCallbackType: completionType, completionHandler: ended(position, generation: generation))
+        if pump != nil { settle.scheduled(from: placed.lowerBound, at: pumpClock()) }
         try sound()
         return true
     }
@@ -1115,6 +1119,7 @@ public final class GaplessEngine: PlaybackEngine {
             buffer, at: AVAudioTime(sampleTime: placed.lowerBound, atRate: sampleRate), options: [],
             completionCallbackType: completionType,
             completionHandler: last ? ended(position, generation: generation) : nil)
+        if pump != nil { settle.scheduled(from: placed.lowerBound, at: pumpClock()) }
         if starved, playing, pausedAt == nil { endStall() }
     }
 

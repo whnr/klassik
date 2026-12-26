@@ -110,7 +110,6 @@ SHARDS = {
             "testFavouriteRecordingOrderIgnoresDrag",
             "testMovementNumbersOfALongWork",
             "testMovementNumbersOfAShortWork",
-            "testOverlayLeavesThroughChronology",
             "testQueue",
             "testRecording",
             "testSeekPopupAtTimelineEdgesAndMiddle",
@@ -122,8 +121,8 @@ SHARDS = {
     "playback-overlay": {
         "playback": {
             "testAlbumWorkHasOneDisclosureOnThePageAndOverlay",
-            "testOverlayLeavesThroughLibrary",
-            "testOverlayLeavesThroughSearch",
+            "testOverlayLeavesThroughChronology",
+            "testOverlayLeavesThroughLibraryAndSearch",
             "testOverlayLinkUsesTheUnderlyingStack",
             "testOverlayOnTheLeft",
             "testOverlayOpensAndSlidesDown",
@@ -132,10 +131,8 @@ SHARDS = {
             "testPlayOnTheWorkPage",
             "testPlayWholeAlbumOnTheRecordingPage",
             "testPlayingRowNamesLinkFromTheOverlay",
-            "testQueueEndsHere",
             "testSlowConnectionLine",
             "testStopClosesThePlayer",
-            "testSwipeDownClosesThePlayer",
         }
     },
     "browse-pages": {
@@ -157,7 +154,6 @@ SHARDS = {
             "testSearchRowActions",
             "testSearchSections",
             "testSearchSheetDimming",
-            "testSwipeDownClosesTheFilterSheet",
         }
     },
     "onboarding-language": {

@@ -3358,9 +3358,9 @@ def main(argv):
                     rest(page)
                     if page.locator(".picture-full").count():
                         failures.append(f"{where}: the close button did not close the full picture")
-            # A movement row that holds something opens in place on a tap.
+            # A movement row that holds something opens in place on a tap. The sheet of the notes file covers the rows.
             rows = page.locator(".row-block.track button.row")
-            if rows.count() and "overlay=" not in page_path:
+            if rows.count() and "overlay=" not in page_path and "notes=" not in page_path:
                 rows.first.tap()
                 page.wait_for_timeout(200)
                 if not page.locator(".track .open-body").count():

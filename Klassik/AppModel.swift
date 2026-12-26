@@ -17,6 +17,10 @@ final class AppModel {
     private(set) var lastError: String?
     private(set) var lastErrorDate: Date?
     private(set) var isChecking = false
+    #if DEBUG
+        var didStartWalkSignIn = false
+        private(set) var walkSignInFailure: Error?
+    #endif
     /// True until a start has read the library of the device and asked the server for changes.
     private(set) var isStarting = true
     /// Whether the listener set the classical filter of this server and user with Continue.
@@ -406,6 +410,9 @@ final class AppModel {
 
     /// Returns the error text if the server rejects the login; nothing changes then.
     func connect(_ candidate: ServerCredentials) async -> String? {
+        #if DEBUG
+            walkSignInFailure = nil
+        #endif
         do {
             let info = try await SubsonicClient(credentials: candidate).ping()
             if isAnotherAccount(candidate) { signOut() }
@@ -416,6 +423,9 @@ final class AppModel {
             do { try store.save(candidate) } catch { record(error) }
             return nil
         } catch {
+            #if DEBUG
+                walkSignInFailure = error
+            #endif
             record(error)
             if case SubsonicError.server(code: SubsonicError.wrongLogin, message: _) = error {
                 return L("Sign-in failed: the server refused the username or password.")

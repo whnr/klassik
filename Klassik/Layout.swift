@@ -352,6 +352,22 @@ enum Layout {
     /// css: classical-filter.js "t-subheadline secondary meta" | class
     static let classicalFilterIntro = TypeStyle.subheadline
 
+    // MARK: Tagging guide
+
+    /// The sentence under the title of the guide, and under the title of the albums that lack a tag.
+    /// css: guide.html "t-subheadline secondary meta" | class
+    static let guideIntro = TypeStyle.subheadline
+    /// css: guide.html "guide-name t-body" | class
+    static let guideTag = TypeStyle.body
+    /// What the tag does, under its name.
+    /// css: guide.html "guide-text t-subheadline secondary" | class
+    static let guidePurpose = TypeStyle.subheadline
+    /// css: guide.html "trail t-subheadline nums" | class
+    static let guideCount = TypeStyle.subheadline
+    /// The least width of the text beside the count, in em of the body text.
+    /// css: guide.css .guide-row .main | flex | 8em
+    static let guideTextBasis: CGFloat = 8
+
     // MARK: Onboarding
 
     /// The sentence on Klassik, under the title of Welcome.

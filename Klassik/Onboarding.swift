@@ -35,31 +35,31 @@ struct OnboardingView: View {
                 openGuide: { path = [.welcomeGuide] }, connect: { path = [.connect] },
                 sampleIsRead: { Task { await openFirstComposer() } }
             )
-                .onboardingPage()
-                .navigationDestination(for: Page.self) { page in
-                    Group {
-                        switch page {
-                        case .connect:
-                            ConnectView(entry: $entry) {
-                                // The listener can go back while the library loads.
-                                if path == [.connect] { path.append(.filter) }
-                            }
-                        case .filter:
-                            ClassicalFilterView(
-                                openGuide: { path.append(.filterGuide) },
-                                onContinue: { Task { await proceed() } })
-                        case .composer:
-                            FirstComposerView()
-                        case .welcomeGuide:
-                            TaggingGuideView(library: nil, albumsToTag: Page.albumsToTag)
-                        case .filterGuide:
-                            TaggingGuideView(library: model.library, albumsToTag: Page.albumsToTag)
-                        case .albumsToTag(let tag):
-                            AlbumsToTagView(tag: tag, index: nil)
+            .onboardingPage()
+            .navigationDestination(for: Page.self) { page in
+                Group {
+                    switch page {
+                    case .connect:
+                        ConnectView(entry: $entry) {
+                            // The listener can go back while the library loads.
+                            if path == [.connect] { path.append(.filter) }
                         }
+                    case .filter:
+                        ClassicalFilterView(
+                            openGuide: { path.append(.filterGuide) },
+                            onContinue: { Task { await proceed() } })
+                    case .composer:
+                        FirstComposerView()
+                    case .welcomeGuide:
+                        TaggingGuideView(library: nil, albumsToTag: Page.albumsToTag)
+                    case .filterGuide:
+                        TaggingGuideView(library: model.library, albumsToTag: Page.albumsToTag)
+                    case .albumsToTag(let tag):
+                        AlbumsToTagView(tag: tag, index: nil)
                     }
-                    .onboardingPage()
                 }
+                .onboardingPage()
+            }
         }
         .onChange(of: path) { old, new in
             guard old.last == .composer, new.last != .composer else { return }

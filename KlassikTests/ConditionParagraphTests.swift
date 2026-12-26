@@ -24,6 +24,22 @@ struct ConditionParagraphTests {
         #expect(paragraph.pieces.map(\.kind) == expected)
     }
 
+    /// The count follows the chip of its term. The first term of a condition shows none.
+    @Test func anOrTermShowsTheAlbumsThatItAdds() {
+        let paragraph = ConditionParagraph(
+            conditions: Self.conditions, joining: nil,
+            added: [Self.term("Bach"): 3, Self.term("Chopin"): 1200, Self.term("Piano", .genres): 5])
+        #expect(
+            paragraph.pieces.map(\.kind) == [
+                .chip(condition: 0, term: 0, label: "Bach"), .or, .chip(condition: 0, term: 1, label: "Chopin"),
+                .added(1200), .plus(condition: 0, isMarked: false), .and,
+                .chip(condition: 1, term: 0, label: "Piano"), .plus(condition: 1, isMarked: false),
+            ])
+        #expect(paragraph.pieces[3].text == "+" + 1200.localized())
+        #expect(paragraph.pieces[3].accessibilityLabel == L("adds \(1200) albums"))
+        #expect(!paragraph.pieces[3].isButton)
+    }
+
     @Test func theMarkedConditionShowsItsPlusOn() {
         let paragraph = ConditionParagraph(conditions: Self.conditions, joining: 1)
         let plus = paragraph.pieces.compactMap { piece -> Bool? in

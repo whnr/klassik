@@ -16,15 +16,20 @@ struct Condition<Term: ConditionTerm>: Hashable, Sendable {
 extension Array {
     /// A term in use goes. A free term joins the open condition with "or", else it starts a condition with "and".
     mutating func toggle<Term>(_ term: Term, joining: inout Int?) where Element == Condition<Term> {
-        for (position, condition) in enumerated() {
-            guard let place = condition.terms.firstIndex(of: term) else { continue }
-            return remove(term: place, of: position, joining: &joining)
-        }
+        if contains(where: { $0.terms.contains(term) }) { return remove(term, joining: &joining) }
         if let open = joining, indices.contains(open) {
             self[open].terms.append(term)
         } else {
             append(Condition(terms: [term]))
             joining = nil
+        }
+    }
+
+    /// Removes a term where it stands first. A term that no condition holds changes nothing.
+    mutating func remove<Term>(_ term: Term, joining: inout Int?) where Element == Condition<Term> {
+        for (position, condition) in enumerated() {
+            guard let place = condition.terms.firstIndex(of: term) else { continue }
+            return remove(term: place, of: position, joining: &joining)
         }
     }
 

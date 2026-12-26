@@ -6,10 +6,12 @@ import UIKit
 struct ConditionChips<Term: ConditionTerm>: View {
     @Binding var conditions: [Condition<Term>]
     @Binding var joining: Int?
+    /// The albums that a term adds to its condition.
+    var added: [Term: Int] = [:]
 
     var body: some View {
         ChipParagraph(
-            paragraph: ConditionParagraph(conditions: conditions, joining: joining),
+            paragraph: ConditionParagraph(conditions: conditions, joining: joining, added: added),
             remove: { conditions.remove(term: $1, of: $0, joining: &joining) },
             toggle: { joining = joining == $0 ? nil : $0 }
         )
@@ -108,11 +110,15 @@ final class ChipParagraphView: UIView {
         UIFont.systemFont(ofSize: scaled(Layout.chipLabel.size), weight: bold ? .semibold : .regular)
     }
 
+    private var addedFont: UIFont {
+        UIFont.monospacedDigitSystemFont(ofSize: scaled(Layout.conditionAddedLabel.size), weight: .regular)
+    }
+
     private func leadingPad(_ kind: ConditionParagraph.Kind) -> CGFloat {
         switch kind {
         case .chip: scaled(Layout.chipPaddingLeading)
         case .plus: scaled(Layout.orButtonPadding)
-        case .and, .or: 0
+        case .added, .and, .or: 0
         }
     }
 
@@ -120,7 +126,7 @@ final class ChipParagraphView: UIView {
         switch kind {
         case .chip: scaled(Layout.chipPaddingTrailing)
         case .plus: scaled(Layout.orButtonPadding)
-        case .and, .or: 0
+        case .added, .and, .or: 0
         }
     }
 
@@ -128,14 +134,23 @@ final class ChipParagraphView: UIView {
         switch kind {
         case .chip: scaled(Layout.chipPaddingVertical)
         case .plus: scaled(Layout.orButtonVertical)
-        case .and, .or: 0
+        case .added, .and, .or: 0
         }
     }
 
-    private func isWord(_ kind: ConditionParagraph.Kind) -> Bool {
+    /// The margin in front of a word. A count follows its chip without one.
+    private func leadingMargin(_ kind: ConditionParagraph.Kind) -> CGFloat {
         switch kind {
-        case .and, .or: true
-        case .chip, .plus: false
+        case .and, .or: scaled(Layout.conditionTermGap)
+        case .chip, .added, .plus: 0
+        }
+    }
+
+    private func trailingMargin(_ kind: ConditionParagraph.Kind) -> CGFloat {
+        switch kind {
+        case .and, .or: scaled(Layout.conditionTermGap)
+        case .added: scaled(Layout.conditionAddedGap)
+        case .chip, .plus: 0
         }
     }
 
@@ -183,13 +198,15 @@ final class ChipParagraphView: UIView {
                     [.foregroundColor: UIColor(Palette.textSecondary.color), .font: font(bold: true)], range: range)
             case .or:
                 result.addAttribute(.foregroundColor, value: UIColor(Palette.textSecondary.color), range: range)
+            case .added:
+                result.addAttributes(
+                    [.foregroundColor: UIColor(Palette.textSecondary.color), .font: addedFont], range: range)
             }
             if index > 0 {
-                // The space before a piece keeps the padding of both neighbours and the margin of a word.
+                // The space before a piece keeps the paddings and the margins of both neighbours.
                 let before = paragraph.pieces[index - 1].kind
-                var gap = trailingPad(before) + leadingPad(piece.kind)
-                if isWord(before) { gap += scaled(Layout.conditionTermGap) }
-                if isWord(piece.kind) { gap += scaled(Layout.conditionTermGap) }
+                let gap =
+                    trailingPad(before) + trailingMargin(before) + leadingMargin(piece.kind) + leadingPad(piece.kind)
                 result.addAttribute(.kern, value: gap, range: NSRange(location: range.location - 1, length: 1))
             }
         }
@@ -256,7 +273,7 @@ final class ChipParagraphView: UIView {
             case .plus(_, let isMarked):
                 guard isMarked else { continue }
                 color = .accentFill
-            case .and, .or: continue
+            case .added, .and, .or: continue
             }
             UIColor(color.color).resolvedColor(with: traitCollection).setFill()
             for part in parts(of: index) {
@@ -286,7 +303,7 @@ final class ChipParagraphView: UIView {
         switch piece.kind {
         case .chip(let condition, let term, _): remove(condition, term)
         case .plus(let condition, _): toggle(condition)
-        case .and, .or: break
+        case .added, .and, .or: break
         }
     }
 
@@ -321,6 +338,9 @@ final class ChipParagraphView: UIView {
             case .plus(_, let isMarked):
                 element.accessibilityTraits = isMarked ? [.button, .selected] : .button
                 element.accessibilityIdentifier = "filter-or"
+            case .added:
+                element.accessibilityTraits = .staticText
+                element.accessibilityIdentifier = "filter-added"
             case .and, .or:
                 element.accessibilityTraits = .staticText
             }

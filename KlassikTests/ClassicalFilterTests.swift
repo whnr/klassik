@@ -8,7 +8,7 @@ import Testing
 struct ClassicalFilterTests {
     /// One device: its settings and the cached library of one listener.
     @MainActor
-    private final class Device {
+    final class Device {
         let suite = "ClassicalFilterTests.\(UUID().uuidString)"
         let defaults: UserDefaults
         let cache = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
@@ -246,19 +246,6 @@ struct ClassicalFilterTests {
     }
 
     // MARK: Edits on the page
-
-    @Test func typedTextOffersContainsBeforeTheGenresThatHoldIt() async throws {
-        let filter = ClassicalFilter([[.genre("Opera"), .hasWork]])
-        let genres = ["Classical", "Chamber Opera", "Opera", "Pop"]
-        #expect(
-            filter.terms(in: .genres, narrowing: "", genres: genres)
-                == [.genre("Opera"), .genre("Classical"), .genre("Chamber Opera"), .genre("Pop")])
-        #expect(
-            filter.terms(in: .genres, narrowing: " oper", genres: genres)
-                == [.genreContains("oper"), .genreDoesNotContain("oper"), .genre("Opera"), .genre("Chamber Opera")])
-        #expect(filter.terms(in: .tags, narrowing: "", genres: genres) == [.hasWork, .hasMovement, .hasComposer])
-        #expect(filter.terms(in: .tags, narrowing: "zzz", genres: genres).isEmpty)
-    }
 
     @Test func aGenreInTwoSpellingsIsOneTerm() {
         let songs = [song("a", genre: "opera"), song("b", genre: "Opera"), song("c", genre: "Opera"), song("d")]

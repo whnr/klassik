@@ -70,10 +70,11 @@ final class Library {
     private var chosenFilter: ClassicalFilter?
     /// The default follows the genres of the library.
     private(set) var defaultFilter = ClassicalFilter.standard(for: [])
-    /// The genres of the whole server library, A to Z. They build off the main actor when the songs change.
-    private(set) var genres: [String] = []
-    @ObservationIgnored private var genresBuild: Task<Void, Never>?
-    /// The running rebuild after a change of the filter.
+    /// What each part of the filter does. It follows an edit together with `totals`.
+    private(set) var filterSteps = ClassicalFilter.Steps()
+    /// The tags of the whole server library. They build off the main actor when the songs change.
+    @ObservationIgnored private var albumTags: Task<ClassicalFilter.AlbumTags, Never>?
+    /// The running count after a change of the filter or of the songs, and the rebuild after a change of the filter.
     @ObservationIgnored private(set) var filterBuild: Task<Void, Never>?
 
     /// Brings the default back, which follows the genres of the library again.
@@ -88,9 +89,16 @@ final class Library {
         if self.filter != old { applyFilter() }
     }
 
-    /// The terms that the Classical Filter page lists.
-    func filterTerms(in scope: ClassicalFilter.Scope, narrowing: String) -> [ClassicalFilter.Term] {
-        filter.terms(in: scope, narrowing: narrowing, genres: genres)
+    /// The terms that the Classical Filter page lists, with their albums. The count runs off the main actor, so neither
+    /// typing nor a tap waits for it. Nil when no synced library is here.
+    func filterChoices(
+        in scope: ClassicalFilter.Scope, narrowing: String, joining: Int?
+    ) async -> [ClassicalFilter.Choice]? {
+        let filter = filter
+        guard let tags = await albumTags?.value else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            tags.choices(in: scope, narrowing: narrowing, of: filter, joining: joining)
+        }.value
     }
 
     /// The index of a large library takes seconds, so an edit of the filter never waits for it. The totals come first.
@@ -100,10 +108,15 @@ final class Library {
         filterBuild?.cancel()
         let filter = filter
         let songs = songs
+        let tags = albumTags
         filterBuild = Task.detached(priority: .userInitiated) { [weak self] in
             let classical = filter.classical(songs)
             let totals = ClassicalFilter.Totals(of: classical)
-            await self?.finishFilter { $0.totals = totals }
+            let steps = await tags?.value.steps(of: filter) ?? ClassicalFilter.Steps()
+            await self?.finishFilter {
+                $0.totals = totals
+                $0.filterSteps = steps
+            }
             // The only error is the cancel, and nobody waits for a build that a newer one replaces.
             guard let index = try? WorkIndex(songs: classical, checkpoint: { try Task.checkCancellation() }) else {
                 return
@@ -133,13 +146,15 @@ final class Library {
         classicalChanged?()
     }
 
-    private func buildGenres() {
-        genresBuild?.cancel()
+    /// Reads the tags of new songs and counts the steps of the filter in them.
+    private func countAlbums() {
         let songs = songs
-        genresBuild = Task { [weak self] in
-            let built = await Task.detached(priority: .userInitiated) { ClassicalFilter.genres(of: songs) }.value
-            guard let self, !Task.isCancelled else { return }
-            self.genres = built
+        let filter = filter
+        let tags = Task.detached(priority: .userInitiated) { ClassicalFilter.AlbumTags(songs) }
+        albumTags = tags
+        filterBuild = Task.detached(priority: .userInitiated) { [weak self] in
+            let steps = await tags.value.steps(of: filter)
+            await self?.finishFilter { $0.filterSteps = steps }
         }
     }
 
@@ -403,11 +418,11 @@ final class Library {
     func clear() {
         enqueueCache(nil)
         filterBuild?.cancel()
-        genresBuild?.cancel()
         songs = []
         albumCount = 0
-        genres = []
+        albumTags = nil
         totals = ClassicalFilter.Totals()
+        filterSteps = ClassicalFilter.Steps()
         storedFilterKey = Self.filterKey
         chosenFilter = nil
         defaultFilter = .standard(for: [])
@@ -446,7 +461,7 @@ final class Library {
         let classical = filter.classical(songs)
         totals = ClassicalFilter.Totals(of: classical)
         publish(classical, index: WorkIndex(songs: classical))
-        buildGenres()
+        countAlbums()
     }
 
     private static func starred(_ songs: [Song]) -> Set<String> {

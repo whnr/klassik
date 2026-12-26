@@ -1,3 +1,4 @@
+// swift-format-ignore-file
 import AVFoundation
 import KlassikEngine
 import MediaPlayer
@@ -709,6 +710,7 @@ final class PlaybackSession {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
                 guard let self else { return }
+                SwipeProbe.shared?.mark("player position poll")
                 self.savePosition()
                 if self.playback.shouldPlay, self.lastQueueSave.duration(to: .now) >= .seconds(5) {
                     self.persistQueue()

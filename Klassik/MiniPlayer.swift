@@ -1,3 +1,4 @@
+// swift-format-ignore-file
 import SwiftUI
 import UIKit
 
@@ -136,6 +137,7 @@ struct CoverImage: View {
     }
 
     var body: some View {
+        let _ = SwipeProbe.shared?.mark("cover body")
         // An openable cover keeps the stored detail ready, so a tap needs no file or network load.
         let pixels = opensWhole ? CoverArt.storedPixels : Int((points * scale).rounded(.up))
         let covers = model.albumCovers
@@ -195,6 +197,7 @@ struct CoverImage: View {
     /// The best kept file shows. Without one, the cover goes to the front of the queue, and its arrival starts
     /// this task again.
     private func show(_ load: Load?) async {
+        SwipeProbe.shared?.mark("cover load")
         guard let load, let song else { return }
         for hash in load.candidates {
             if let image = model.covers.image(hash: hash, pixels: load.pixels) {

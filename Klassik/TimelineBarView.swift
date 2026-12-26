@@ -20,6 +20,7 @@ struct TimelineBarView: View {
     static let touchWidth = Measure.timeline + Space.m.points
 
     var body: some View {
+        let _ = SwipeProbe.shared?.mark("timeline body")
         let player = model.playback
         GeometryReader { proxy in
             let bar = TimelineBar(durations: player.segments, height: proxy.size.height, gap: Space.xxs.points)
@@ -46,17 +47,17 @@ struct TimelineBarView: View {
                         .padding(side == .right ? .trailing : .leading, Layout.scrubLabelEdge)
                         .allowsHitTesting(false)
                 }
-                touchable(
-                    segments(of: bar, played: played)
+                segments(of: bar, played: played)
                     .frame(width: Self.touchWidth, height: proxy.size.height, alignment: alignment)
                     .task(id: "\(proxy.size.height)|\(player.segments.count)") {
                         guard let share = Self.pinnedScrub else { return }
                         finger = share * proxy.size.height
                         scrubbed = bar.place(at: finger)
                     }
-                    .contentShape(.rect), on: bar)
+                    .contentShape(.rect)
+                    .gesture(drag(on: bar))
                     .onChange(of: isTouching) { _, touching in
-                        SwipeProbe.shared?.note("timeline drag isTouching=\(touching)")
+                        SwipeProbe.shared?.mark("timeline touching \(touching)")
                         // A cancelled touch performs nothing, and its decision must not carry into the next touch.
                         if !touching {
                             touch = .undecided
@@ -147,36 +148,12 @@ struct TimelineBarView: View {
         .accessibilityHidden(true)
     }
 
-    @ViewBuilder
-    private func touchable(_ content: some View, on bar: TimelineBar) -> some View {
-        if SwipeProbe.usesTimelineFix {
-            content.gesture(
-                TimelineTouchGesture(
-                    scrub: { y in
-                        SwipeProbe.shared?.note("timeline fix scrubs at \(y)")
-                        finger = y
-                        scrubbed = bar.place(at: y)
-                    },
-                    end: { touch, y, dx in
-                        SwipeProbe.shared?.note("timeline fix ended \(touch) dx=\(dx)")
-                        perform(touch.end(at: bar.place(at: y), dx: dx))
-                        scrubbed = nil
-                    },
-                    cancel: {
-                        SwipeProbe.shared?.note("timeline fix cancelled")
-                        scrubbed = nil
-                    }))
-        } else {
-            content.gesture(drag(on: bar))
-        }
-    }
-
     private func drag(on bar: TimelineBar) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("timeline"))
             .updating($isTouching) { _, state, _ in state = true }
             .onChanged { value in
+                SwipeProbe.shared?.mark("timeline drag")
                 touch = touch.moved(dx: value.translation.width, dy: value.translation.height)
-                SwipeProbe.shared?.note("timeline drag changed \(touch) \(value.translation)")
                 if touch == .scrub {
                     finger = value.location.y
                     scrubbed = bar.place(at: value.location.y)
@@ -185,7 +162,6 @@ struct TimelineBarView: View {
             .onEnded { value in
                 let action = touch.moved(dx: value.translation.width, dy: value.translation.height)
                     .end(at: bar.place(at: value.location.y), dx: value.translation.width)
-                SwipeProbe.shared?.note("timeline drag ended \(touch) \(value.translation)")
                 touch = .undecided
                 perform(action)
                 scrubbed = nil

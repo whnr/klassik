@@ -1,3 +1,4 @@
+// swift-format-ignore-file
 import SwiftUI
 
 /// The name of the favourite action. On a favourite it takes the favourite away.
@@ -333,6 +334,7 @@ struct WorkView: View {
     }
 
     var body: some View {
+        let _ = SwipeProbe.shared?.mark("work page body")
         PageList {
             FavouriteTitle(
                 title: work.title, isSet: model.recordingOrder.isFavourite(work),
@@ -398,6 +400,7 @@ struct WorkView: View {
             }
         }
         .onAppear {
+            SwipeProbe.shared?.mark("work page appears")
             let lists = lists
             model.sweep.prefer(performers: (lists.recordings + lists.partial).flatMap(\.recording.performerNames))
         }
@@ -679,6 +682,7 @@ struct RecordingView: View {
 
     var body: some View {
         let player = model.playback
+        let _ = SwipeProbe.shared?.mark("recording page body")
         let page = PlayerPage(recording: recording)
         let dimmed = model.rowDimming.dimmedTracks(of: recording)
         let labels = recording.rowLabels(on: album, numbering: player.movementNumbering)

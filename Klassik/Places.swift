@@ -213,6 +213,7 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
     /// The timeline is outside the navigation view. The window lets UIKit receive an edge touch through it.
     private func configureBackGesture() {
         guard backTransition?.isTracking != true, let navigator, let window = view.window else { return }
+        SwipeProbe.shared?.mark("places layout")
         SwipeProbe.shared?.noteDuringTouch("layout, native pan state \(nativePan?.state.rawValue ?? -1)")
         if nativePan?.state == .began || nativePan?.state == .changed { return }
         if edgePan == nil {
@@ -499,6 +500,7 @@ struct PlaceStack<Root: View>: View {
             path: Binding(
                 get: { navigator.pages(in: place) },
                 set: {
+                    SwipeProbe.shared?.mark("page stack write")
                     SwipeProbe.shared?.note("setPages \(navigator.pages(in: place).count)>\($0.count)", stack: true)
                     navigator.setPages($0, in: place)
                 })

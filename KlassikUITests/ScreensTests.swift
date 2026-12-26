@@ -5079,67 +5079,92 @@ final class TimelineScreens: ScreensTestCase {
         }
     }
 
+    private static let probeStart = Date()
+
     @MainActor
-    func testA1SwipesOnTheLeft() throws {
-        try probeSwipes("left", arguments: ["-\(timelineSideKey)", "left"])
+    func testA1LateLeft() throws {
+        try probeSwipes("A-late-left", side: "left", arguments: ["-swipeHold", "205"])
     }
 
     @MainActor
-    func testA2SwipesOnTheRight() throws {
-        try probeSwipes("right", arguments: ["-\(timelineSideKey)", "right"])
+    func testA2LateRight() throws {
+        try probeSwipes("B-late-right", side: "right", arguments: ["-swipeHold", "205"])
     }
 
     @MainActor
-    func testA3SwipesOnTheLeftWithTheFix() throws {
-        try probeSwipes("leftfix", arguments: ["-\(timelineSideKey)", "left", "-timelineFix"])
+    func testA3ShortLeft() throws {
+        try probeSwipes("C-short-left", side: "left", end: 0.6)
     }
 
-    /// Counts lost swipes and fails nothing. Two launches of ten swipes, each from the recording page to the work.
     @MainActor
-    private func probeSwipes(_ series: String, arguments: [String]) throws {
-        let deadline = Date().addingTimeInterval(600)
+    func testA4ShortRight() throws {
+        try probeSwipes("D-short-right", side: "right", end: 0.6)
+    }
+
+    @MainActor
+    func testA5PlainLeft() throws {
+        try probeSwipes("E-plain-left", side: "left", launches: 2, limit: 1380)
+    }
+
+    @MainActor
+    func testA6PlainRight() throws {
+        try probeSwipes("F-plain-right", side: "right", launches: 2, limit: 1680)
+    }
+
+    /// Counts lost swipes and fails nothing. Each launch makes ten swipes from the recording page to the work page.
+    /// `limit` is in seconds from the first series, so the job ends inside its time limit.
+    @MainActor
+    private func probeSwipes(
+        _ series: String, side: String, arguments: [String] = [], end: Double = 0.7, launches: Int = 1,
+        limit: TimeInterval = 1500
+    ) throws {
+        let deadline = Self.probeStart.addingTimeInterval(limit)
         var lost = 0
         var made = 0
-        for launch in 1...2 {
+        var missed = 0
+        for launch in 1...launches where Date() < deadline {
             let path = NSTemporaryDirectory() + "swipe-\(series)-\(launch).log"
-            let app = try launchAndConnect(arguments: arguments + ["-swipeLog", path])
+            let app = try launchAndConnect(arguments: ["-\(timelineSideKey)", side, "-swipeLog", path] + arguments)
             openRecording(app)
             playPaused(app)
             let recording = app.buttons.matching(identifier: "recording").firstMatch
+            // The page hides Play Recording while its recording is loaded. The rows after the first keep this button.
             let play = app.buttons["Play from here"].firstMatch
-            for swipe in 1...10 {
-                guard Date() < deadline else {
-                    print("SWIPE \(series) out of time")
-                    break
-                }
-                if recording.exists {
-                    recording.tap()
-                    guard app.buttons["play-recording"].waitUntilExists(timeout: 10) else {
-                        print("SWIPE \(series) \(launch).\(swipe) no recording page")
-                        continue
-                    }
+            var swipes = 0
+            var tries = 0
+            while swipes < 10, tries < 20, Date() < deadline {
+                tries += 1
+                if recording.exists { recording.tap() }
+                guard play.waitUntilExists(timeout: 10), recording.waitUntilGone(timeout: 5) else {
+                    missed += 1
+                    print("SWIPE \(series) \(launch) try \(tries) no recording page")
+                    continue
                 }
                 reveal(play, in: app)
                 let still = waitUntilStill(play)
-                swipeFromLeftEdge(app)
+                let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+                edge.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.5)))
                 _ = recording.waitUntilExists(timeout: 5)
                 RunLoop.current.run(until: Date().addingTimeInterval(1))
                 let back = recording.exists
+                swipes += 1
                 made += 1
                 if !back { lost += 1 }
-                print("SWIPE \(series) \(launch).\(swipe) still=\(still) \(back ? "back" : "LOST")")
+                print("SWIPE \(series) \(launch).\(swipes) still=\(still) \(back ? "back" : "LOST")")
             }
-            // The app writes its lines 1.5 s after the last one.
-            RunLoop.current.run(until: Date().addingTimeInterval(3))
+            // The app writes its lines 1.5 s after the last one, off its main thread.
+            RunLoop.current.run(until: Date().addingTimeInterval(5))
             let log = (try? String(contentsOfFile: path, encoding: .utf8)) ?? "no log at \(path)"
             let attachment = XCTAttachment(string: log)
             attachment.name = "swipe-\(series)-\(launch)"
             attachment.lifetime = .keepAlways
             add(attachment)
-            print("SWIPELOG BEGIN \(series) \(launch)\n\(log)\nSWIPELOG END")
+            for line in log.split(separator: "\n") where line.hasPrefix("RESULT") || line.contains("judge") {
+                print("SWIPELOG \(series) \(launch) \(line)")
+            }
             app.terminate()
         }
-        print("SWIPE TOTAL \(series) lost \(lost) of \(made)")
+        print("SWIPE TOTAL \(series) lost \(lost) of \(made), rounds without a swipe \(missed)")
     }
 
     /// On the left edge, a swipe from the edge goes back a page or a place. It never scrubs.

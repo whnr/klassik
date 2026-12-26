@@ -39,9 +39,6 @@ struct ChronologyPicture: View {
                 let band = CGRect(x: 0, y: top, width: size.width, height: max(0, bottom - top))
                 context.fill(Path(band), with: .color(Palette.fillQuiet.color))
             }
-            // A band too short for its name, such as the edge of a period, shows no name.
-            let room = Chronology.Chart.bandLabelTop + rowHeight - Chronology.Chart.rowPadding
-            guard bottom - top >= room else { continue }
             context.draw(
                 label(period.title),
                 at: CGPoint(x: Layout.bandLabelLeading, y: top + Chronology.Chart.bandLabelTop), anchor: .topLeading)

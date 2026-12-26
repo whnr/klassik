@@ -42,8 +42,8 @@ struct PageMenuTests {
         }
     }
 
-    /// Notes sit on a recording, so the page menus of a recording and of a work offer the notes file, at the bottom.
-    @Test func recordingAndWorkPageMenusEndWithTheNotesFile() {
+    /// Notes sit on a recording, so only the page menu of a recording offers its notes file, at the bottom.
+    @Test func recordingPageMenuEndsWithTheNotesFile() {
         let page = PageMenu(kind: .recording, download: .notDownloaded(bytes: nil), needsServer: true, notes: true)
         #expect(
             titles(page) == [
@@ -52,10 +52,7 @@ struct PageMenuTests {
         // The notes file needs no server.
         #expect(page.sections.last?.allSatisfy { !$0.isDisabled } == true)
         #expect(page.sections.last?.map(\.action.identifier) == ["export-notes", "import-notes"])
-        let work = PageMenu(kind: .work, download: .notDownloaded(bytes: nil), needsServer: true, notes: true)
-        #expect(titles(work) == [["Play Next", "Add to Queue"], ["Export Notes", "Import Notes"]])
-        #expect(work.sections.last?.allSatisfy { !$0.isDisabled } == true)
-        for kind in [PageMenu.Kind.album, .player] {
+        for kind in [PageMenu.Kind.album, .work, .player] {
             let menu = PageMenu(kind: kind, download: .notDownloaded(bytes: nil), needsServer: false, notes: true)
             #expect(!menu.sections.joined().contains { $0.action == .exportNotes || $0.action == .importNotes })
         }

@@ -1,7 +1,7 @@
 {
-  "sha": "cbcb037cc4546ac58b2c12ebdd5d5593b60ee224",
+  "sha": "440e1b10dd1e12b5f98eaa3766e8b1fa58e0d7e5",
   "branch": "codex-sz-6su5",
   "path": "codex-sz-6su5",
-  "subject": "[sz-6su5] Report failed reads after their retry",
-  "ts": 1798282852
+  "subject": "[sz-6su5] Retry a slow scan status read",
+  "ts": 1798284006
 }

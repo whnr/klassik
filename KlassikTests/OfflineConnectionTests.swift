@@ -78,6 +78,35 @@ struct OfflineConnectionTests {
         #expect(reconnects == 0)
     }
 
+    @Test func aSlowScanStatusNeverMakesTheAppOffline() async throws {
+        let connection = try self.connection()
+        let host = "scan-\(UUID().uuidString).test"
+        var reconnects = 0
+        connection.onAnswer = { reconnects += 1 }
+
+        let marker = try await client(connection, host: host).changeMarker()
+
+        #expect(marker == "1|2026-10-18T01:29:20Z")
+        #expect(OfflineProbeProtocol.count(host) == 3)
+        #expect(connection.offline == .online)
+        #expect(reconnects == 0)
+    }
+
+    @Test func stayOfflineBetweenTheTriesStopsTheSecondTry() async throws {
+        let connection = try self.connection()
+        let host = "slow-\(UUID().uuidString).test"
+        OfflineProbeProtocol.duringFirstTry(host) { connection.staysOffline = true }
+
+        let error = await #expect(throws: URLError.self) { try await client(connection, host: host).ping() }
+
+        // Diagnostics shows the text of this error as the last error.
+        #expect(error?.code == .notConnectedToInternet)
+        #expect(OfflineProbeProtocol.count(host) == 1)
+        #expect(connection.trouble == nil)
+        connection.staysOffline = false
+        #expect(connection.offline == .online)
+    }
+
     @Test(arguments: [("timeout-", 2), ("refused-", 1), ("no-network-", 1)])
     func aFailedReadReportsTheOutage(prefix: String, attempts: Int) async throws {
         let connection = try self.connection()
@@ -171,18 +200,29 @@ private final class OutageProtocol: URLProtocol {
 private final class OfflineProbeProtocol: URLProtocol {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var counts: [String: Int] = [:]
+    nonisolated(unsafe) private static var firstTryActions: [String: @MainActor @Sendable () -> Void] = [:]
 
     static func count(_ host: String) -> Int { lock.withLock { counts[host, default: 0] } }
+
+    /// Runs `action` after the first request to `host` starts and before it ends.
+    static func duringFirstTry(_ host: String, _ action: @escaping @MainActor @Sendable () -> Void) {
+        lock.withLock { firstTryActions[host] = action }
+    }
+
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         let host = request.url!.host!
-        let attempt = Self.lock.withLock {
+        let endpoint = request.url!.lastPathComponent
+        let (attempt, action) = Self.lock.withLock {
             Self.counts[host, default: 0] += 1
-            return Self.counts[host, default: 0]
+            return (Self.counts[host, default: 0], Self.firstTryActions.removeValue(forKey: host))
         }
-        if host.hasPrefix("timeout-") || (host.hasPrefix("slow-") && attempt == 1) {
+        if let action { DispatchQueue.main.sync { MainActor.assumeIsolated { action() } } }
+        // The scan status of a change marker is the second request, after the indexes.
+        let isSlowScan = host.hasPrefix("scan-") && endpoint == "getScanStatus" && attempt == 2
+        if host.hasPrefix("timeout-") || (host.hasPrefix("slow-") && attempt == 1) || isSlowScan {
             client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
             return
         }
@@ -200,10 +240,16 @@ private final class OfflineProbeProtocol: URLProtocol {
         }
         let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        let body =
+            switch endpoint {
+            case "getIndexes": #","indexes":{"lastModified":1}"#
+            case "getScanStatus": #","scanStatus":{"scanning":false,"lastScan":"2026-10-18T01:29:20Z"}"#
+            default: ""
+            }
         let text =
             host.hasPrefix("login-")
             ? "<html>Sign in to Wi-Fi</html>"
-            : #"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#
+            : #"{"subsonic-response":{"status":"ok","version":"1.16.1"\#(body)}}"#
         client?.urlProtocol(self, didLoad: Data(text.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }

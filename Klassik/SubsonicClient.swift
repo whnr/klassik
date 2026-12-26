@@ -272,7 +272,8 @@ struct SubsonicClient: Sendable {
             .indexes?.lastModified
         let scan: String
         do {
-            scan = try await get("getScanStatus", timeout: Self.quickReadTimeout).scanStatus?.lastScan ?? "-"
+            let status = try await get("getScanStatus", timeout: Self.quickReadTimeout, retry: .shortRead)
+            scan = status.scanStatus?.lastScan ?? "-"
         } catch {
             scan = Self.unknownScan
         }
@@ -370,27 +371,20 @@ struct SubsonicClient: Sendable {
         var request = URLRequest(url: url(endpoint, query))
         if let timeout { request.timeoutInterval = timeout }
         do {
-            let result: SubsonicResponse
-            do {
-                result = try await read(request)
-            } catch let error as URLError where retry.allows(error) {
-                guard connection?.allowsRequests != false else { throw CancellationError() }
-                result = try await read(request)
+            let (data, response) = try await session.data(for: request)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw SubsonicError.http(status: http.statusCode)
             }
+            let result = try Self.decode(data)
             await connection?.report()
             return result
+        } catch let error as URLError where retry.allows(error) {
+            // The last try reports the result. `get` stops it when the listener chose Stay Offline meanwhile.
+            return try await get(endpoint, query, timeout: timeout)
         } catch {
             await connection?.report(error)
             throw error
         }
-    }
-
-    private func read(_ request: URLRequest) async throws -> SubsonicResponse {
-        let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw SubsonicError.http(status: http.statusCode)
-        }
-        return try Self.decode(data)
     }
 
     /// Token authentication: the password itself never goes over the wire.

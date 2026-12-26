@@ -15,6 +15,8 @@ struct ServerCredentials: Equatable, Sendable {
     var url: URL
     var username: String
     var password: String
+    /// Whether this is the shared account of the sample server. `SubsonicClient` then sends no write.
+    var isSample = false
 
     /// Accepts what people type: a bare host gets https, a trailing slash is dropped.
     static func normalizedURL(from text: String) -> URL? {
@@ -26,6 +28,28 @@ struct ServerCredentials: Equatable, Sendable {
         else { return nil }
         while text.hasSuffix("/") { text.removeLast() }
         return URL(string: text)
+    }
+
+    /// The address in one spelling. The case of the scheme and the host, a default port and a closing slash do not
+    /// change the server.
+    private var server: String {
+        let scheme = url.scheme?.lowercased() ?? ""
+        var path = url.path(percentEncoded: true)
+        while path.hasSuffix("/") { path.removeLast() }
+        return "\(scheme)://\(host):\(url.port ?? (scheme == "http" ? 80 : 443))\(path)"
+    }
+
+    private var host: String { url.host()?.lowercased() ?? "" }
+
+    /// The same server and user. The password does not count.
+    func isSameAccount(as other: ServerCredentials) -> Bool {
+        server == other.server && username == other.username
+    }
+
+    /// Wider than `isSameAccount`, because a missed match sends writes to the shared account: any address on the host
+    /// of the sample server, and any case of the username.
+    func opensSample(_ sample: ServerCredentials) -> Bool {
+        host == sample.host && username.lowercased() == sample.username.lowercased()
     }
 }
 
@@ -197,6 +221,29 @@ struct SubsonicResponse: Decodable, Sendable {
         var album: [Album]?
         var song: [Song]?
     }
+
+    /// The answer without stars and plays: on a shared account they come from other listeners.
+    func withoutListeningData() -> SubsonicResponse {
+        func clean(_ songs: [Song]?) -> [Song]? {
+            songs?.map { song in
+                var song = song
+                song.starred = nil
+                song.playCount = nil
+                song.played = nil
+                return song
+            }
+        }
+        var answer = self
+        answer.song = clean(song.map { [$0] })?.first
+        answer.album?.song = clean(album?.song)
+        answer.searchResult3?.song = clean(searchResult3?.song)
+        answer.searchResult3?.album = searchResult3?.album?.map { album in
+            var album = album
+            album.song = clean(album.song)
+            return album
+        }
+        return answer
+    }
 }
 
 struct SubsonicClient: Sendable {
@@ -365,9 +412,17 @@ struct SubsonicClient: Sendable {
         return try await request(endpoint, query, timeout: timeout, retry: retry)
     }
 
+    /// The only calls that the sample server gets, besides the addresses of covers and streams. The list names the
+    /// reads and not the writes, so that a new call stays on this iPhone until someone adds it here.
+    private static let sampleCalls: Set = [
+        "ping", "getOpenSubsonicExtensions", "getIndexes", "getScanStatus", "search3", "getAlbum",
+    ]
+
+    /// Every call of the API goes through here, so this is the one place that keeps a write from the sample server.
     private func request(
         _ endpoint: String, _ query: [URLQueryItem] = [], timeout: TimeInterval? = nil, retry: Retry = .none
     ) async throws -> SubsonicResponse {
+        guard !credentials.isSample || Self.sampleCalls.contains(endpoint) else { throw SampleServer.Refusal() }
         var request = URLRequest(url: url(endpoint, query))
         if let timeout { request.timeoutInterval = timeout }
         do {
@@ -377,7 +432,7 @@ struct SubsonicClient: Sendable {
             }
             let result = try Self.decode(data)
             await connection?.report()
-            return result
+            return credentials.isSample ? result.withoutListeningData() : result
         } catch let error as URLError where retry.allows(error) {
             // The last try reports the result. `get` stops it when the listener chose Stay Offline meanwhile.
             return try await get(endpoint, query, timeout: timeout)

@@ -91,6 +91,13 @@ jobs:
           printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
       - name: Install XcodeGen
         run: scripts/install-xcodegen.sh
+      # Without the three secrets the build shows no Try the Sample Server.
+      - name: Hand the login of the sample server to the build
+        env:
+          KLASSIK_SAMPLE_SERVER_URL: ${{ secrets.KLASSIK_SAMPLE_SERVER_URL }}
+          KLASSIK_SAMPLE_SERVER_USERNAME: ${{ secrets.KLASSIK_SAMPLE_SERVER_USERNAME }}
+          KLASSIK_SAMPLE_SERVER_PASSWORD: ${{ secrets.KLASSIK_SAMPLE_SERVER_PASSWORD }}
+        run: python3 scripts/sample_server.py
       - name: Generate project
         run: xcodegen generate
       # Unsigned archive: automatic signing would want a development profile,

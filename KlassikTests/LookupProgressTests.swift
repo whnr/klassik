@@ -234,7 +234,7 @@ struct LookupProgressTests {
         #expect(enrichment.count == nil)
         await enrichment.enrich(EnrichmentTests.index)
         #expect(enrichment.count == LookupCount(done: 5, total: 5))
-        enrichment.forgetCount()
+        enrichment.stop()
         #expect(enrichment.count == nil)
         // The second pass finds every work in the cache, so it starts at the end.
         await enrichment.enrich(EnrichmentTests.index)
@@ -358,7 +358,7 @@ struct LookupProgressTests {
         gate.open()
         await pass.value
         #expect(enrichment.hasAllDates)
-        enrichment.forgetCount()
+        enrichment.stop()
         #expect(!enrichment.hasAllDates)
     }
 

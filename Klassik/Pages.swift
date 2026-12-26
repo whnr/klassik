@@ -30,6 +30,8 @@ enum Page: Hashable {
     case albumsToTag(GuideTag)
     case localStorage
     case serverConnection
+    /// Sign-in to another server, from the Library of the sample server.
+    case connect
     case swipeActions
     case diagnostics
     case licences
@@ -111,6 +113,7 @@ extension Page {
         case .albumsToTag: return L("Albums to Tag")
         case .localStorage: return L("Local Storage")
         case .serverConnection: return L("Server Connection")
+        case .connect: return L("Connect to Your Server")
         case .swipeActions: return L("Swipe Actions")
         case .diagnostics: return L("Diagnostics")
         case .licences: return L("Licences")
@@ -376,6 +379,8 @@ struct PageView: View {
             LocalStorageView()
         case .serverConnection:
             ServerConnectionView()
+        case .connect:
+            ConnectOwnServerView()
         case .swipeActions:
             SwipeSettingsView()
         case .diagnostics:

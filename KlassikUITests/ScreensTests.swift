@@ -7337,6 +7337,7 @@ final class OnboardingScreens: ScreensTestCase {
         XCTAssertTrue(welcome.waitUntilExists(timeout: 10), "A fresh install does not open Welcome")
         XCTAssertEqual(app.staticTexts["page-heading"].label, "Klassik")
         XCTAssertFalse(app.tabBars["tab-row"].exists, "Welcome shows the tab bar")
+        XCTAssertTrue(app.buttons["welcome-sample"].exists, "The walk build holds no login of the sample server")
         snap(app, "00a-welcome")
         welcome.tap()
 
@@ -7445,6 +7446,48 @@ final class OnboardingScreens: ScreensTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 30), "Onboarding shows again")
+    }
+
+    /// The sample server without sign-up and without the Classical Filter, then the way to another server. The build
+    /// holds the fixture login as its login.
+    @MainActor
+    func testTheSampleServerLeadsToTheFirstComposer() throws {
+        let app = try launchFresh()
+        let sample = app.buttons["welcome-sample"]
+        XCTAssertTrue(sample.waitUntilExists(timeout: 10), "Welcome does not offer the sample server")
+        sample.tap()
+        let library = app.buttons["first-composer-library"]
+        XCTAssertTrue(library.waitUntilExists(timeout: 60), "No first composer. On screen: \(visibleTexts(app))")
+        XCTAssertTrue(waitUntilStill(library))
+        XCTAssertEqual(app.staticTexts["page-heading"].label, "Start with a Composer")
+        snap(app, "00u-first-composer-sample")
+
+        // Before this step stands Welcome, not the Classical Filter.
+        back(app)
+        XCTAssertTrue(waitUntilStill(sample), "Back does not open Welcome")
+        sample.tap()
+        XCTAssertTrue(library.waitUntilExists(timeout: 60), "The sample server opens only once")
+        XCTAssertTrue(waitUntilStill(library))
+        library.tap()
+
+        let own = app.buttons["connect-own-server"]
+        XCTAssertTrue(own.waitUntilExists(timeout: 30), "The Library has no way to another server")
+        XCTAssertTrue(waitUntilStill(own))
+        snap(app, "00v-library-sample")
+        own.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["connect"]), "The line does not open Connect")
+        snap(app, "00w-connect-own-server")
+        back(app)
+        XCTAssertTrue(waitUntilStill(own), "Back does not open the Library")
+        own.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["connect"]))
+
+        // The address on Connect is another one, so this is the server of the listener.
+        signIn(app)
+        XCTAssertFalse(app.tabBars["tab-row"].exists, "The Classical Filter shows the tab bar")
+        skipFirstComposer(app)
+        XCTAssertTrue(app.buttons["library-settings"].waitUntilExists(timeout: 30), "No Library after Continue")
+        XCTAssertFalse(own.exists, "The Library of an own server offers another one")
     }
 
     /// The guide shows no counts before sign-in. After it, the loss of "has a work" leads to the counts.

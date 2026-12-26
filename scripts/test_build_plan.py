@@ -50,6 +50,7 @@ class NeedsBuildTests(unittest.TestCase):
             "KlassikEngine/GaplessEngine.swift",
             "TaskRegistry/TaskRegistry.swift",
             "project.yml",
+            "Config/Klassik.xcconfig",
             ".github/workflows/test.yml",
             "scripts/screens.sh",
         ):

@@ -348,6 +348,34 @@ enum Layout {
     /// css: classical-filter.css .cf-loss p | padding-bottom
     static let classicalFilterLossBottom = Space.s.points
 
+    /// The sentence under the page title in Onboarding.
+    /// css: classical-filter.js "t-subheadline secondary meta" | class
+    static let classicalFilterIntro = TypeStyle.subheadline
+
+    // MARK: Onboarding
+
+    /// The sentence on Klassik, under the title of Welcome.
+    /// css: onboarding.html "ob-intro t-body" | class
+    static let onboardingIntro = TypeStyle.body
+    /// css: onboarding.html .ob-intro | padding-top
+    static let onboardingIntroTop = Space.s.points
+    /// The gap above the buttons of a step.
+    /// css: specimen.css .step-actions | margin-top
+    static let stepActionsTop = Space.xl.points
+    /// The gap under the buttons of a step that ends its page. The list rounds the last row of a section, and this gap
+    /// keeps the button out of the corners.
+    /// css: specimen.css .step-actions | margin-top
+    static let stepActionsBottom = Space.xl.points
+    /// The gap between the buttons of a step, and above the line under them.
+    /// css: specimen.css .step-actions | gap
+    static let stepActionsGap = Space.m.points
+    /// The side inset of the line under the buttons. The list cuts the corners of the row.
+    /// css: specimen.css .section-foot | padding-left
+    static let stepFootInset = Space.l.points
+    /// A label of several lines keeps this space to the edge of its button.
+    /// css: specimen.css .step-actions .capsule | padding-block
+    static let stepButtonPadding = Space.s.points
+
     // MARK: Search
 
     /// The symbol in front of a recent search.

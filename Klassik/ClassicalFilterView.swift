@@ -4,6 +4,8 @@ import SwiftUI
 /// Every row scrolls with the page, so nothing sticks under the navigation bar.
 struct ClassicalFilterView: View {
     @Environment(AppModel.self) private var model
+    /// Onboarding shows the same page with Continue, and without the return to the default filter.
+    var onContinue: (() -> Void)?
     /// The condition that the next term joins with "or".
     @State private var joining: Int?
     @State private var scope = ClassicalFilter.Scope.genres
@@ -31,10 +33,18 @@ struct ClassicalFilterView: View {
         @Bindable var library = model.library
         let used = Set(library.filter.conditions.flatMap(\.terms))
         PageForm {
-            // One section holds the head, the terms and the foot. The list rounds the first and the last row of a
-            // section, and so it would cut the corners of a find field that ends one.
-            Section {
+            // The rows stand in the section of the page heading. A section of their own would add the system gap under
+            // the heading, and the list would cut the corners of a find field that ends a section.
+            Group {
                 Group {
+                    if onContinue != nil {
+                        Text("Choose the music that Klassik shows. You can change it later in Settings.")
+                            .typeStyle(Layout.classicalFilterIntro)
+                            .foregroundStyle(Palette.textSecondary)
+                            .keepsEveryLine()
+                            .listRowInsets(.top, 0)
+                            .listRowInsets(.bottom, Layout.headBottom)
+                    }
                     FilterTotals(library: library)
                         .listRowInsets(.vertical, 0)
                     if !library.filter.conditions.isEmpty {
@@ -53,6 +63,9 @@ struct ClassicalFilterView: View {
                         .listRowInsets(
                             EdgeInsets(top: 0, leading: 0, bottom: Layout.classicalFilterLossBottom, trailing: 0))
                     }
+                    if let onContinue {
+                        FilterContinue(library: library, action: onContinue)
+                    }
                     TermPickerHead(
                         scopes: ClassicalFilter.Scope.allCases, title: \.title, prompt: scope.findPrompt, scope: $scope,
                         narrowing: $narrowing, style: Self.scopeStyle
@@ -63,8 +76,8 @@ struct ClassicalFilterView: View {
                 }
                 .listRowSeparator(.hidden)
 
-                // Without a synced library the page cannot say what is left. The line at the top names the state.
-                if choices?.isEmpty == true {
+                // Without a synced library, or without music, the page cannot say what is left. The line at the top names the state.
+                if choices?.isEmpty == true, !library.hasNoMusic {
                     Text("No term of this kind is left.")
                         .typeStyle(.subheadline)
                         .foregroundStyle(Palette.textSecondary)
@@ -92,18 +105,21 @@ struct ClassicalFilterView: View {
             }
             .listRowBackground(Color.clear)
 
-            Section {
-                Button("Restore Default Filter") {
-                    joining = nil
-                    library.restoreDefaultFilter()
+            if onContinue == nil {
+                Section {
+                    Button("Restore Default Filter") {
+                        joining = nil
+                        library.restoreDefaultFilter()
+                    }
+                    .disabled(library.filter == library.defaultFilter)
+                    .accessibilityIdentifier("restore-default-filter")
                 }
-                .disabled(library.filter == library.defaultFilter)
-                .accessibilityIdentifier("restore-default-filter")
             }
         }
         // The system minimum of a grouped row is taller than a term of the specimen.
         .environment(\.defaultMinListRowHeight, Measure.hitTarget)
         .pageTitle(L("Classical Filter"))
+        .environment(\.pageHeadingBottom, onContinue == nil ? Layout.headBottom : Layout.metaTop)
         .task(
             id: Question(
                 scope: scope, narrowing: narrowing, joining: joining, filter: library.filter,
@@ -146,10 +162,8 @@ private struct FilterTotals: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if library.syncedAt == nil {
-                Text(library.statusText ?? "")
-                    .typeStyle(Layout.classicalFilterServer)
-                    .foregroundStyle(Palette.textSecondary)
+            if library.syncedAt == nil || library.hasNoMusic {
+                LibraryReadStatus()
             } else {
                 Text(text)
                     .typeStyle(Layout.classicalFilterTotals)

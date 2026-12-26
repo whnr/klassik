@@ -68,6 +68,7 @@ The catalog keys have no comments. Before a third language or an outside transla
 | row (of the Library) | Reihe | |
 | row (of a list) | Zeile | |
 | saved search | Gespeicherte Suche | |
+| sign in, sign out | anmelden, abmelden | |
 | sync | synchronisieren, Synchronisierung | |
 | tag | das Tag, Tags | Neuter. "Der Tag" is a day |
 | term | Begriff | |

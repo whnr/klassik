@@ -191,7 +191,8 @@ struct LibraryTests {
         }
         func settle(on expected: [String]) async throws {
             var waits = 0
-            while composers() != expected, waits < 500 {
+            // The terms of the last index can equal the expected ones, so the wait also asks for the new build.
+            while !library.hasSearchFilters || composers() != expected, waits < 500 {
                 try await Task.sleep(for: .milliseconds(10))
                 waits += 1
             }

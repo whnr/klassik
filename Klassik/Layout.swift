@@ -359,6 +359,9 @@ enum Layout {
     static let onboardingIntro = TypeStyle.body
     /// css: onboarding.html .ob-intro | padding-top
     static let onboardingIntroTop = Space.s.points
+    /// The gap above the row of the first composers.
+    /// css: onboarding.html .ob-first | margin-top
+    static let firstComposersTop = Space.xl.points
     /// The gap above the buttons of a step.
     /// css: specimen.css .step-actions | margin-top
     static let stepActionsTop = Space.xl.points
@@ -806,9 +809,12 @@ enum Layout {
     /// The gap between the lists of the edit sheet.
     /// css: sheet-settings.css .hsheet.settings-sheet .section | margin-top
     static let editSectionTop = Space.s.points
-    /// The share of the tint over a selected line and a selected row of the tab. The tab draws no frame.
+    /// The share of the tint over a selected row of the tab. The tab draws no frame.
     /// css: library-edit.css .le-front.cur | background | 10%
     static let editSelectedTint = 0.1
+    /// The share of the tint over a selected line in the edit sheet.
+    /// css: specimen.css :is(.sheet, .hsheet) .le-front.cur | background | 10%
+    static let editSheetSelectedTint = 0.1
     /// A row kind that the tab already holds (a second Daily pick) is dimmed.
     /// css: library-edit.css .le-kind.off | opacity
     static let editKindOff = 0.45

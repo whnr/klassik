@@ -56,12 +56,16 @@ struct ChronologyPose: VectorArithmetic, Sendable {
 
     private init(numbers: [Double]) { self.numbers = numbers }
 
-    init(camera: ChronologyCamera, overview: Bool, inks: [Weights]) {
+    init(camera: ChronologyCamera, overview: Bool, inks: [Weights], workLane: Int? = nil) {
         let head: [CGFloat] = [
             camera.firstLane, camera.pitch, camera.left, camera.right, camera.top, camera.years, camera.height,
             overview ? 1 : 0,
         ]
-        numbers = (head + inks.flatMap { [$0.focus, $0.picked, $0.dim] }).map { Double($0) }
+        numbers =
+            (head
+            + inks.enumerated().flatMap { lane, ink in
+                [ink.focus, ink.picked, ink.dim, lane == workLane ? 1 : 0]
+            }).map { Double($0) }
     }
 
     var camera: ChronologyCamera {
@@ -74,8 +78,30 @@ struct ChronologyPose: VectorArithmetic, Sendable {
     var overview: CGFloat { numbers[7] }
 
     func ink(of lane: Int) -> Weights {
-        let at = Self.head + lane * 3
+        let at = Self.head + lane * 4
         return Weights(focus: numbers[at], picked: numbers[at + 1], dim: numbers[at + 2])
+    }
+
+    private var lanes: Range<Int> { 0..<max(0, (numbers.count - Self.head) / 4) }
+
+    /// Picking changes only the highlight. The camera, all other ink and the work fade stay where they are.
+    func picking(_ picked: Int?) -> Self {
+        guard let picked, lanes.contains(picked) else { return self }
+        var result = self
+        result.numbers[Self.head + picked * 4 + 1] = 1
+        return result
+    }
+
+    /// A column fades out in the first half of a move and in during the second.
+    var workLane: Int? { lanes.first { numbers[Self.head + $0 * 4 + 3] > 0.5 } }
+
+    var workOpacity: CGFloat {
+        guard let workLane else { return 0 }
+        return min(1, 2 * numbers[Self.head + workLane * 4 + 3] - 1)
+    }
+
+    var focusLane: Int? {
+        lanes.filter { ink(of: $0).focus > 0 }.max { ink(of: $0).focus < ink(of: $1).focus }
     }
 
     static let zero = ChronologyPose(numbers: [])
@@ -90,7 +116,7 @@ struct ChronologyPose: VectorArithmetic, Sendable {
         return ChronologyPose(numbers: (0..<count).map { sum(a.number($0), b.number($0)) })
     }
 
-    /// A missing number counts as 0: a sync can add composers while the chart moves.
+    /// VectorArithmetic also adds and subtracts the empty zero vector.
     private func number(_ index: Int) -> Double { index < numbers.count ? numbers[index] : 0 }
 
     mutating func scale(by factor: Double) {
@@ -134,10 +160,13 @@ extension Chronology {
     }
 
     /// Where the chart rests: on a composer in the middle with their life from top to bottom, or on the overview.
-    func camera(on focus: Composer?, size: CGSize, rowHeight: CGFloat) -> ChronologyCamera {
+    func camera(
+        on focus: Composer?, size: CGSize, rowHeight: CGFloat, yearWidth: CGFloat = Layout.tickWidth
+    ) -> ChronologyCamera {
+        let gutter = Chart.gutterWidth(for: yearWidth)
         guard let focus else {
             let years = overviewYears ?? 0...1
-            let left = Chart.gutter + Chart.overviewInset
+            let left = gutter + Chart.overviewInset
             let pitch = (size.width - left) / CGFloat(max(1, composers.count))
             return ChronologyCamera(
                 firstLane: left + pitch / 2, pitch: pitch, left: 0, right: size.width,
@@ -148,7 +177,8 @@ extension Chronology {
         // A chart that has no height yet must not divide by zero.
         let perYear = max(0.01, scale.y(focus.born + 1) - scale.y(focus.born))
         var camera = ChronologyCamera(
-            firstLane: 0, pitch: 0, left: Chart.gutter + Chart.laneInset, right: Chart.lanesRight(width: size.width),
+            firstLane: 0, pitch: 0, left: gutter + Chart.laneInset,
+            right: Chart.lanesRight(width: size.width, yearWidth: yearWidth),
             top: CGFloat(focus.born) - rowHeight / 2 / perYear, years: max(1, size.height / perYear),
             height: size.height)
         camera.pitch = (camera.right - camera.left) / CGFloat(2 * Chart.side + 1)
@@ -184,6 +214,21 @@ extension Chronology {
                 ChronologyPose.Weights(
                     focus: composer.name == marked ? 1 : 0, picked: lane == picked ? 1 : 0,
                     dim: bright?.contains(composer.name) == false ? 1 : 0)
-            })
+            }, workLane: focus.flatMap { composers.firstIndex(of: $0) }
+        )
+    }
+
+    /// A tap beside a displayed focus line uses that line's actual position and the displayed year scale.
+    func work(at point: CGPoint, in pose: ChronologyPose) -> Work? {
+        let camera = pose.camera
+        guard let lane = pose.focusLane, lanes(in: camera).contains(lane),
+            abs(point.x - camera.x(lane)) < Chart.focusReach
+        else { return nil }
+        let composer = composers[lane]
+        let distance = { (work: Work) in abs(camera.y(work.year ?? composer.born) - point.y) }
+        guard let near = composer.dated.min(by: { distance($0) < distance($1) }),
+            distance(near) < Chart.dotReach
+        else { return nil }
+        return near
     }
 }

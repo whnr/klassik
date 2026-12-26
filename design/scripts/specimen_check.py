@@ -7,8 +7,7 @@
 
 Usage: uv run --with playwright==1.64.1 design/scripts/specimen_check.py [--shard K/N] [page.html ...]
 Page names limit the run to those pages and their URL variants.
-A shard runs every Nth page and mode. Shard 1 also runs the area checks, and shard 2 those of Chronology. All N shards
-together are the full run.
+A shard runs every Nth page and mode, and its share of the area checks. All N shards together are the full run.
 (once: uv run --with playwright==1.64.1 playwright install chromium)
 It also fails when a page draws nothing, the timeline is missing or a tapped movement row does not open.
 It checks the open note and the Undo toast of the notes page:
@@ -241,6 +240,12 @@ def parse_shard(argv):
 
 def shard_runs(pages, index, count):
     return [(page, mode) for page in pages for mode in MODES][index - 1 :: count]
+
+
+def area_names(pages, shard, index, count):
+    """The page names whose area checks belong to `shard`, empty in every other run. The last run takes the shards
+    above the count."""
+    return {page.split("?")[0] for page in pages} if index == min(shard, count) else set()
 
 
 def serve():
@@ -3235,9 +3240,9 @@ def main(argv):
         fixture_images(context)
         if sys.platform == "linux":
             check_font(context, failures)
-        # Each extra check belongs to the page it opens.
-        selected = {page.split("?")[0] for page in pages}
-        names = selected if index == 1 else set()
+        # Each extra check belongs to the page it opens. The shards share the checks by measured time, about three
+        # minutes each, because all of them on one shard reach the time limit of its job.
+        names, chronology_names, tips_names = (area_names(pages, shard, index, count) for shard in (1, 2, 3))
         if "library.html" in names:
             print("library strips", flush=True)
             # The fixed day holds for every page of a context, so the strip check gets its own.
@@ -3251,8 +3256,7 @@ def main(argv):
             check_row_page_form(context, base, failures)
             print("link list", flush=True)
             check_link_list(context, base, failures)
-        # Three minutes: with all other area checks, one shard would reach the time limit of its job.
-        if "chronology.html" in selected and index == min(2, count):
+        if "chronology.html" in chronology_names:
             print("chronology", flush=True)
             check_chronology(context, base, failures)
             print("chronology favourites", flush=True)
@@ -3298,21 +3302,21 @@ def main(argv):
         if "values.html" in names:
             print("genres and roles", flush=True)
             check_values(context, base, failures)
-        if names & {"onboarding.html", "filter.html"}:
+        if tips_names & {"onboarding.html", "filter.html"}:
             print("onboarding", flush=True)
             check_onboarding_buttons(context, base, failures)
             check_onboarding(context, base, failures)
-        if names & {path.split("?")[0] for path, _ in TIPS.values()}:
+        if tips_names & {path.split("?")[0] for path, _ in TIPS.values()}:
             print("tips", flush=True)
             check_tips(context, base, failures)
             check_tip_places(context, base, failures)
         if names & {"library.html", "chronology.html"}:
             print("progress line", flush=True)
             check_progress_line(context, base, failures)
-        if "guide.html" in names:
+        if "guide.html" in tips_names:
             print("guide", flush=True)
             check_guide(context, base, failures)
-        if "player.html" in names:
+        if "player.html" in tips_names:
             print("slow start", flush=True)
             check_slow_start(context, base, failures)
             print("timeline scrub", flush=True)

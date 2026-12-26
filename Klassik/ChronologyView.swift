@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The Chronology place: the overview of all composers, or one composer among the contemporaries.
 /// It sorts the whole library, so it is a view of its own: a move to another composer must not build it again.
@@ -46,14 +47,14 @@ private struct ChronologyPage: View {
                 .transaction { $0.animation = nil }
             GeometryReader { proxy in
                 let rowHeight = rowLine + Chronology.Chart.rowPadding
-                let rows = focus.map {
-                    let scale = chronology.scale(of: $0, height: proxy.size.height, rowHeight: rowHeight)
-                    return chronology.rows(of: $0, scale: scale)
-                }
                 ChronologyChart(
-                    chronology: chronology, focus: focus, playing: playing, lines: lines, rows: rows ?? [],
+                    chronology: chronology, focus: focus, playing: playing, lines: lines,
                     lastOpened: model.chronology.lastOpened, size: proxy.size, rowHeight: rowHeight, gaps: gaps,
-                    move: move, list: list)
+                    move: move, list: list
+                )
+                // Lane offsets belong to one ordered set of composers.
+                .id(chronology.composers.map(\.name))
+                .transition(.identity)
             }
             .padding(.top, Layout.headBottom)
             .padding(.bottom, Layout.headBottom)
@@ -224,10 +225,10 @@ private struct ListedWorksSheet: View {
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
                 SheetHead(title: listed.title, done: { dismiss() })
-                    .background(Palette.backgroundPage)
+                    .background(Palette.backgroundElevated)
             }
         }
-        .systemSheet([.medium, .large], background: Palette.backgroundPage)
+        .systemSheet([.medium, .large])
     }
 }
 
@@ -240,7 +241,6 @@ private struct ChronologyChart: View {
     let focus: Chronology.Composer?
     let playing: WorkIndex.Work?
     let lines: [ChronologyLine]
-    let rows: [Chronology.Row]
     let lastOpened: String?
     let size: CGSize
     let rowHeight: CGFloat
@@ -255,34 +255,48 @@ private struct ChronologyChart: View {
     @State private var scrub = ChronologyScrub()
     /// The height of a scrubbing finger. Only the label reads it, so a drag along one line draws nothing else again.
     @State private var finger: CGFloat = 0
-    @State private var shown = ShownCamera()
+    @State private var shown = ShownPose()
     /// True while a scrubbing finger is down. It turns false on a cancel too, which ends the touch without `onEnded`.
     @GestureState private var isScrubbing = false
     @ScaledMetric(relativeTo: .caption2) private var yearSize = Layout.chronologyYear.size
 
+    private var yearWidth: CGFloat {
+        let font = UIFont.monospacedDigitSystemFont(ofSize: yearSize, weight: .regular)
+        let measured = ("0000" as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
+        return max(Layout.tickWidth, measured)
+    }
+
     var body: some View {
-        let rest = chronology.camera(on: focus, size: size, rowHeight: rowHeight)
-        ZStack(alignment: .topLeading) {
-            ChronologyPicture(
-                lines: lines, years: chronology.overviewYears ?? 0...1,
-                pose: chronology.pose(at: scrub.held ?? rest, focus: focus, lastOpened: lastOpened, picked: scrub.lane),
-                rowHeight: rowHeight, yearSize: yearSize, shown: shown
-            )
-            .id(scrub.catches)
-            // With Reduce Motion each place is a view of its own: the new one shows at once with a cross-fade.
-            .id(reduceMotion ? focus?.name : nil)
-            if let focus {
-                works
-                    .id(focus.name)
-                    .transition(reduceMotion ? AnyTransition.opacity : AnyTransition(WorksFade()))
+        let camera = chronology.camera(on: focus, size: size, rowHeight: rowHeight, yearWidth: yearWidth)
+        let rest = chronology.pose(at: camera, focus: focus, lastOpened: lastOpened, picked: nil)
+        let pose = scrub.held?.picking(scrub.lane) ?? rest
+        let columns = workColumns(from: shown.pose, to: rest)
+        ChronologyFrame(pose: pose, shown: shown) { frame in
+            ZStack(alignment: .topLeading) {
+                ChronologyPicture(
+                    lines: lines, years: chronology.overviewYears ?? 0...1, pose: frame,
+                    rowHeight: rowHeight, yearSize: yearSize, yearWidth: yearWidth)
+                if let lane = frame.workLane, let rows = columns[lane] {
+                    works(rows)
+                        .opacity(frame.workOpacity)
+                        .id(chronology.composers[lane].name)
+                        .transition(.identity)
+                }
+                elements(at: frame)
             }
-            elements(at: rest)
+            .transaction { $0.animation = nil }
         }
+        .id(scrub.catches)
+        // Each place cross-fades as a whole when Reduce Motion is on.
+        .id(reduceMotion ? focus?.name : nil)
+        .transition(.opacity)
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .clipped()
-        .overlay(alignment: .topLeading) { label(at: scrub.held ?? rest) }
+        .overlay(alignment: .topLeading) { label(at: pose.camera) }
         .contentShape(.rect)
-        .onTapGesture(coordinateSpace: .local) { point in tap(at: point, camera: rest) }
+        .onTapGesture(coordinateSpace: .local) { point in
+            tap(at: point, pose: reduceMotion ? rest : shown.pose ?? rest)
+        }
         .simultaneousGesture(scrubGesture(rest: rest))
         .onChange(of: isScrubbing) { _, scrubbing in
             if !scrubbing { cancel() }
@@ -294,8 +308,19 @@ private struct ChronologyChart: View {
         .accessibilityIdentifier("chronology-chart")
     }
 
-    private var works: some View {
-        let left = Chart.rowsX(width: size.width)
+    /// Only the displayed column and the destination can appear during the fade. Lay them out once per change.
+    private func workColumns(from shown: ChronologyPose?, to rest: ChronologyPose) -> [Int: [Chronology.Row]] {
+        let lanes = Set([shown?.workLane, rest.workLane].compactMap { $0 })
+        return Dictionary(
+            uniqueKeysWithValues: lanes.filter { chronology.composers.indices.contains($0) }.map { lane in
+                let composer = chronology.composers[lane]
+                let scale = chronology.scale(of: composer, height: size.height, rowHeight: rowHeight)
+                return (lane, chronology.rows(of: composer, scale: scale))
+            })
+    }
+
+    private func works(_ rows: [Chronology.Row]) -> some View {
+        let left = Chart.rowsX(width: size.width, yearWidth: yearWidth)
         return ZStack(alignment: .topLeading) {
             ForEach(rows) { row in
                 ChronologyRow(row: row, marked: row.works.contains { $0.id == playing?.id }) { open(row) }
@@ -306,10 +331,11 @@ private struct ChronologyChart: View {
     }
 
     /// The lines on the screen as buttons for VoiceOver. The picture is one drawing and has no parts.
-    private func elements(at rest: ChronologyCamera) -> some View {
-        ForEach(chronology.lanes(in: rest), id: \.self) { lane in
+    private func elements(at pose: ChronologyPose) -> some View {
+        let rest = pose.camera
+        return ForEach(chronology.lanes(in: rest), id: \.self) { lane in
             let composer = chronology.composers[lane]
-            if composer != focus {
+            if pose.overview >= 0.5 || lane != pose.focusLane {
                 let top = max(0, rest.y(composer.born))
                 let bottom = min(size.height, rest.y(composer.end(now: chronology.now)))
                 Color.clear
@@ -328,7 +354,7 @@ private struct ChronologyChart: View {
     }
 
     private func label(at camera: ChronologyCamera) -> some View {
-        ZStack {
+        ZStack(alignment: .topLeading) {
             if let lane = scrub.lane, chronology.composers.indices.contains(lane) {
                 ChronologyPickLabel(
                     name: chronology.composers[lane].name, x: camera.x(lane),
@@ -369,24 +395,20 @@ private struct ChronologyChart: View {
 
     /// A tap picks a work of the focus composer on its dot or beside the focus line. In the overview it opens the
     /// nearest line. The rows are buttons of their own.
-    private func tap(at point: CGPoint, camera: ChronologyCamera) {
+    private func tap(at point: CGPoint, pose: ChronologyPose) {
         guard scrub.tapIsLive() else { return }
-        guard let focus else {
-            let distance = { (lane: Int) in abs(camera.x(lane) - point.x) }
-            guard let near = chronology.composers.indices.min(by: { distance($0) < distance($1) }) else { return }
+        if pose.overview >= 0.5 {
+            let distance = { (lane: Int) in abs(pose.camera.x(lane) - point.x) }
+            guard let near = chronology.lanes(in: pose.camera).min(by: { distance($0) < distance($1) }) else { return }
             glide { show(chronology.composers[near]) }
-            return
-        }
-        guard abs(point.x - camera.middle) < Chart.focusReach else { return }
-        let distance = { (work: Chronology.Work) in abs(camera.y(work.year ?? focus.born) - point.y) }
-        if let near = focus.dated.min(by: { distance($0) < distance($1) }), distance(near) < Chart.dotReach {
-            navigator.open(.work(near.id), in: .chronology)
+        } else if let work = chronology.work(at: point, in: pose) {
+            navigator.open(.work(work.id), in: .chronology)
         }
     }
 
     /// A sideways drag scrubs across the lines on the screen. The chart stands still until the finger lifts. Then it
     /// glides to the picked composer.
-    private func scrubGesture(rest: ChronologyCamera) -> some Gesture {
+    private func scrubGesture(rest: ChronologyPose) -> some Gesture {
         DragGesture(minimumDistance: Chart.scrubStart, coordinateSpace: .local)
             .updating($isScrubbing) { _, state, _ in state = true }
             .onChanged { drag in
@@ -395,17 +417,18 @@ private struct ChronologyChart: View {
                     guard drag.startLocation.x >= Layout.edge,
                         abs(drag.translation.width) > abs(drag.translation.height)
                     else { return }
-                    let camera = shown.camera ?? rest
-                    let reach = chronology.reach(from: drag.startLocation.x, inOverview: focus == nil, camera: camera)
-                    scrub.begin(reach, at: camera, moving: camera != rest)
+                    let frame = reduceMotion ? rest : shown.pose ?? rest
+                    let reach = chronology.reach(
+                        from: drag.startLocation.x, inOverview: frame.overview >= 0.5, camera: frame.camera)
+                    scrub.begin(reach, names: chronology.composers.map(\.name), at: frame, moving: frame != rest)
                 }
                 finger = drag.location.y
                 scrub.drag(by: drag.translation.width)
             }
             .onEnded { _ in
                 glide {
-                    guard let lane = scrub.lift(), chronology.composers.indices.contains(lane) else { return }
-                    show(chronology.composers[lane])
+                    guard let name = scrub.lift(names: chronology.composers.map(\.name)) else { return }
+                    move(Chronology.Position(level: .composer, composer: name))
                 }
             }
     }
@@ -422,6 +445,18 @@ private struct ChronologyPickLabel: View {
 
     var body: some View {
         let bottom = finger - Layout.pickLabelAbove
+        ViewThatFits(in: .horizontal) {
+            text.fixedSize()
+            text.fixedSize(horizontal: false, vertical: true)
+        }
+        .visualEffect { [x, left, right] content, label in
+            let place = min(max(x - label.size.width / 2, left), right - label.size.width)
+            return content.offset(x: place, y: bottom - label.size.height)
+        }
+        .frame(maxWidth: right - left, alignment: .leading)
+    }
+
+    private var text: some View {
         Text(name)
             .typeStyle(Layout.workRow)
             .foregroundStyle(Palette.textPrimary)
@@ -432,32 +467,23 @@ private struct ChronologyPickLabel: View {
                 color: .black.opacity(Layout.pickLabelShadowOpacity), radius: Layout.pickLabelShadow / 2,
                 y: Layout.pickLabelShadowY
             )
-            .fixedSize()
-            .visualEffect { [x, left, right] content, label in
-                let place = min(max(x - label.size.width / 2, left), right - label.size.width)
-                return content.offset(x: place, y: bottom - label.size.height)
-            }
     }
 }
 
-/// The works of one composer fade out, then those of the next one fade in at their place. The two run on one spring,
-/// each on its own half of the way, so the works of two composers never show together.
-private struct WorksFade: Transition {
-    func body(content: Content, phase: TransitionPhase) -> some View {
-        content.modifier(SecondHalfFade(shown: phase.isIdentity ? 1 : 0))
-    }
-}
+/// The drawing, the rows and their accessibility elements use the same presentation value.
+private struct ChronologyFrame<Content: View>: View, Animatable {
+    var pose: ChronologyPose
+    let shown: ShownPose
+    let content: (ChronologyPose) -> Content
 
-private struct SecondHalfFade: ViewModifier, Animatable {
-    var shown: Double
-
-    nonisolated var animatableData: Double {
-        get { shown }
-        set { shown = newValue }
+    nonisolated var animatableData: ChronologyPose {
+        get { pose }
+        set { pose = newValue }
     }
 
-    func body(content: Content) -> some View {
-        content.opacity(max(0, 2 * shown - 1))
+    var body: some View {
+        shown.pose = pose
+        return content(pose)
     }
 }
 

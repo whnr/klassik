@@ -8,35 +8,39 @@ struct ChronologyScrub: Equatable {
     /// The lane of the picked line.
     private(set) var lane: Int?
     /// Where the chart stands under the finger.
-    private(set) var held: ChronologyCamera?
+    private(set) var held: ChronologyPose?
     /// How often a finger stopped a moving chart. The picture takes it as its identity: a value that changes without an
     /// animation does not end the one that runs, a new view does.
     private(set) var catches = 0
     private var reach: ChronologyReach?
+    private var names: [String] = []
     private var lifted = Date.distantPast
 
     var isRunning: Bool { reach != nil }
 
-    mutating func begin(_ reach: ChronologyReach, at camera: ChronologyCamera, moving: Bool) {
+    mutating func begin(_ reach: ChronologyReach, names: [String], at pose: ChronologyPose, moving: Bool) {
         self.reach = reach
-        held = camera
+        self.names = names
+        held = pose
         if moving { catches += 1 }
     }
 
     /// The finger is this far to the right of where it went down.
     mutating func drag(by travel: CGFloat) { lane = reach?.lane(after: travel) }
 
-    /// The finger lifted. Returns the lane to move to, or nil when no scrub ran.
-    mutating func lift(at now: Date = .now) -> Int? {
+    /// The finger lifted. A pick is valid only for the ordered composers that the finger saw.
+    mutating func lift(names: [String], at now: Date = .now) -> String? {
         guard isRunning else { return nil }
         defer { cancel() }
         lifted = now
-        return lane
+        guard names == self.names, let lane, names.indices.contains(lane) else { return nil }
+        return names[lane]
     }
 
     /// The touch ended without a lift. The scrub moves nowhere.
     mutating func cancel() {
         reach = nil
+        names = []
         lane = nil
         held = nil
     }

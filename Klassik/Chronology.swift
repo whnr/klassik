@@ -359,12 +359,17 @@ extension Chronology {
         /// A finger that lifts after a scrub must not also tap a row.
         static let tapAfterScrub: TimeInterval = 0.4
 
-        static func lanesRight(width: CGFloat) -> CGFloat {
-            gutter + (width - gutter) * laneShare
+        static func gutterWidth(for yearWidth: CGFloat) -> CGFloat {
+            gutter + max(0, yearWidth - Layout.tickWidth)
         }
 
-        static func rowsX(width: CGFloat) -> CGFloat {
-            lanesRight(width: width) + rowGap
+        static func lanesRight(width: CGFloat, yearWidth: CGFloat = Layout.tickWidth) -> CGFloat {
+            let leading = gutterWidth(for: yearWidth)
+            return leading + (width - leading) * laneShare
+        }
+
+        static func rowsX(width: CGFloat, yearWidth: CGFloat = Layout.tickWidth) -> CGFloat {
+            lanesRight(width: width, yearWidth: yearWidth) + rowGap
         }
     }
 }

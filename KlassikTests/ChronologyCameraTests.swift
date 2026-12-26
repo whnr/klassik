@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Klassik
@@ -158,7 +159,7 @@ import Testing
         #expect(chronology.composers.indices.filter { overview.ink(of: $0).focus == 1 } == [5])
     }
 
-    /// SwiftUI moves the picture through these operations. A sync can add composers on the way.
+    /// SwiftUI moves the picture through these operations.
     @Test func aPoseIsHalfWayBetweenTwoPlaces() {
         let chronology = Self.crowd(5)
         let from = chronology.pose(
@@ -173,6 +174,53 @@ import Testing
         #expect(half.ink(of: 3).focus == 0.5)
         #expect((ChronologyPose.zero + to) == to)
         #expect((to - to).magnitudeSquared == 0)
+    }
+
+    @Test func aCaughtPoseKeepsTheInkAndWorkFadeAtTheirDisplayedValues() {
+        let chronology = Self.crowd(5)
+        let from = chronology.pose(
+            at: Self.rest(chronology, on: 1), focus: chronology.composers[1], lastOpened: nil, picked: nil)
+        let to = chronology.pose(
+            at: Self.rest(chronology, on: 3), focus: chronology.composers[3], lastOpened: nil, picked: nil)
+        var way = to - from
+        way.scale(by: 0.25)
+        let shown = from + way
+        var scrub = ChronologyScrub()
+        let reach = chronology.reach(from: shown.camera.middle, inOverview: false, camera: shown.camera)
+        scrub.begin(reach, names: chronology.composers.map(\.name), at: shown, moving: true)
+        let caught = (scrub.held ?? to).picking(2)
+        #expect(caught.camera == shown.camera)
+        #expect(caught.overview == shown.overview)
+        #expect(caught.ink(of: 1) == shown.ink(of: 1))
+        #expect(caught.ink(of: 2).picked == 1)
+        #expect(caught.workLane == 1)
+        #expect(caught.workOpacity == 0.5)
+        way = to - from
+        way.scale(by: 0.5)
+        #expect((from + way).workLane == nil)
+    }
+
+    @Test func aTapDuringAMoveUsesTheDisplayedLaneAndYear() {
+        let chronology = Self.crowd(5)
+        let focus = chronology.composers[1]
+        let camera = Self.rest(chronology, on: 1)
+        let from = chronology.pose(at: camera, focus: focus, lastOpened: nil, picked: nil)
+        let to = chronology.pose(
+            at: Self.rest(chronology, on: 4), focus: chronology.composers[4], lastOpened: nil, picked: nil)
+        var travel = to - from
+        travel.scale(by: 0.25)
+        let pose = from + travel
+        let point = CGPoint(x: pose.camera.x(1), y: pose.camera.y(1840))
+        #expect(chronology.work(at: point, in: pose)?.id == focus.dated.first?.id)
+        #expect(chronology.work(at: CGPoint(x: point.x, y: -100), in: pose) == nil)
+    }
+
+    @Test func widerYearColumnKeepsTheLaneAndRowsClear() {
+        let chronology = Self.crowd(5)
+        let camera = chronology.camera(
+            on: chronology.composers[2], size: Self.size, rowHeight: Self.rowHeight, yearWidth: 80)
+        #expect(camera.left >= 80 + Chronology.Chart.laneInset)
+        #expect(camera.right < Chronology.Chart.rowsX(width: Self.size.width, yearWidth: 80))
     }
 
     // MARK: Ink
@@ -197,6 +245,7 @@ import Testing
         // A picked line is never dim.
         #expect(Self.ink(picked: 1, dim: 1).lineOpacity(shaded: true) == 1)
         #expect(Self.ink(plays: true).lineWidth == Layout.linePlaying)
+        #expect(Self.ink(plays: true, picked: 1).colour(1) == Palette.tint.color)
         #expect(Self.ink(focus: 1).lineWidth == Layout.lineMarked)
     }
 

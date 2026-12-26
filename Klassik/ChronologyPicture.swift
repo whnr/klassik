@@ -1,30 +1,24 @@
 import SwiftUI
 
 /// The place of the picture in the frame on the screen. A drag that stops a moving chart starts from it.
-@MainActor final class ShownCamera {
-    var camera: ChronologyCamera?
+@MainActor final class ShownPose {
+    var pose: ChronologyPose?
 }
 
 /// The bands, years, lines and dots of the Chronology. SwiftUI gives it the pose of each frame, and it draws only what
 /// stands in the window: with one composer in focus some fifteen lines with their dots.
-struct ChronologyPicture: View, Animatable {
+struct ChronologyPicture: View {
     let lines: [ChronologyLine]
     /// The years of the whole picture.
     let years: ClosedRange<Int>
-    var pose: ChronologyPose
+    let pose: ChronologyPose
     let rowHeight: CGFloat
     /// The text size of the years and the period names, scaled with Dynamic Type.
     let yearSize: CGFloat
-    let shown: ShownCamera
-
-    nonisolated var animatableData: ChronologyPose {
-        get { pose }
-        set { pose = newValue }
-    }
+    let yearWidth: CGFloat
 
     var body: some View {
-        shown.camera = pose.camera
-        return Canvas { context, size in
+        Canvas { context, size in
             drawPeriods(in: context, size: size)
             drawYears(in: context, size: size)
             drawLines(in: context, size: size)
@@ -63,7 +57,7 @@ struct ChronologyPicture: View, Animatable {
             guard opacity > 0 else { continue }
             context.opacity = opacity
             context.draw(
-                label(String(year)).monospacedDigit(), at: CGPoint(x: Layout.tickWidth, y: y), anchor: .trailing)
+                label(String(year)).monospacedDigit(), at: CGPoint(x: yearWidth, y: y), anchor: .trailing)
         }
     }
 

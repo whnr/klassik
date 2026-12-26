@@ -23,6 +23,16 @@ public final class GaplessEngine: PlaybackEngine {
     static let watchInterval = Duration.milliseconds(100)
     nonisolated static let offlineRenderFrames: AVAudioFrameCount = 1_024
 
+    // Temporary measurement hooks for the draft probe.
+    var probeEnqueue: ((Int, Range<Int64>, Range<Int64>, Int64, UInt64, UInt64, [Float]?) -> Void)?
+    var probeRender: (@Sendable (Int64, UInt64, Int32, [Float]) -> Void)?
+    var probeClock: (node: Int64, player: Int64)? {
+        guard let node, let time = node.lastRenderTime, let player = node.playerTime(forNodeTime: time) else {
+            return nil
+        }
+        return (time.sampleTime, player.sampleTime)
+    }
+
     public var onEvent: (@MainActor (PlaybackEngineEvent) -> Void)?
     /// True while the graph can play: its engine runs, or a pause stopped its output.
     public var isRunning: Bool { node != nil && (engine?.isRunning == true || outputPaused) }
@@ -616,6 +626,7 @@ public final class GaplessEngine: PlaybackEngine {
             engine.attach(made.stage)
             try engine.connectNode(node, to: made.stage, format: incoming)
             fade = made.control
+            if !manualRendering { made.control.probeRender = probeRender }
             last = made.stage
         }
         if let gain {
@@ -723,9 +734,21 @@ public final class GaplessEngine: PlaybackEngine {
         var left = frames
         while left > 0 {
             let step = min(left, Int(buffer.frameCapacity))
-            guard (try? engine.renderOffline(AVAudioFrameCount(step), to: buffer)) == .success else { return }
+            let before = engine.manualRenderingSampleTime
+            let time = DispatchTime.now().uptimeNanoseconds
+            let status = try? engine.renderOffline(AVAudioFrameCount(step), to: buffer)
+            traceRender(buffer, start: before, time: time, status: status)
+            guard status == .success else { return }
             left -= step
         }
+    }
+
+    private func traceRender(
+        _ buffer: AVAudioPCMBuffer, start: Int64, time: UInt64, status: AVAudioEngineManualRenderingStatus?
+    ) {
+        guard let probeRender, let channel = buffer.floatChannelData?[0] else { return }
+        let samples = Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+        probeRender(start, time, Int32(status?.rawValue ?? -1), samples)
     }
 
     /// The track at `position` needs another graph format. Nothing after the track before it is scheduled, so that
@@ -767,10 +790,13 @@ public final class GaplessEngine: PlaybackEngine {
                 // A render that is not a success would stop the pump with no sign, and the test would see only a
                 // timeout.
                 let status: AVAudioEngineManualRenderingStatus
+                let time = DispatchTime.now().uptimeNanoseconds
                 do { status = try engine.renderOffline(frames, to: buffer) } catch {
+                    self.traceRender(buffer, start: before, time: time, status: nil)
                     self.onEvent?(.failed(PlaybackFailure(error)))
                     return
                 }
+                self.traceRender(buffer, start: before, time: time, status: status)
                 let moved = engine.manualRenderingSampleTime - before
                 if status == .cannotDoInCurrentContext {
                     self.refusedPasses.refused += 1
@@ -962,13 +988,16 @@ public final class GaplessEngine: PlaybackEngine {
         // A slow download leaves the player idle; the movement then starts at the current position.
         timeline.declare(position, frames: Int64(playable.count))
         let skipped = range.lowerBound - playable.lowerBound
+        let rendered = playedSamples() ?? 0
         let placed = timeline.append(
-            position, audio: skipped..<(skipped + Int64(range.count)), rendered: playedSamples() ?? 0)
+            position, audio: skipped..<(skipped + Int64(range.count)), rendered: rendered)
         scheduledEnd = placed.upperBound
+        let time = DispatchTime.now().uptimeNanoseconds
         node.scheduleSegment(
             file, startingFrame: range.lowerBound, frameCount: AVAudioFrameCount(range.count),
             at: AVAudioTime(sampleTime: placed.lowerBound, atRate: sampleRate),
             completionCallbackType: completionType, completionHandler: ended(position, generation: generation))
+        probeEnqueue?(position, range, placed, rendered, time, DispatchTime.now().uptimeNanoseconds, nil)
         try sound()
         return true
     }
@@ -1108,13 +1137,22 @@ public final class GaplessEngine: PlaybackEngine {
         _ buffer: AVAudioPCMBuffer, position: Int, audioStart: Int64, last: Bool, generation: Int
     ) {
         guard let node else { return }
-        let placed = timeline.append(
-            position, audio: audioStart..<(audioStart + Int64(buffer.frameLength)), rendered: playedSamples() ?? 0)
+        let rendered = playedSamples() ?? 0
+        let audio = audioStart..<(audioStart + Int64(buffer.frameLength))
+        let placed = timeline.append(position, audio: audio, rendered: rendered)
         scheduledEnd = placed.upperBound
+        let pcm: [Float]?
+        if probeEnqueue != nil, let channel = buffer.floatChannelData?[0] {
+            pcm = Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+        } else {
+            pcm = nil
+        }
+        let time = DispatchTime.now().uptimeNanoseconds
         node.scheduleBuffer(
             buffer, at: AVAudioTime(sampleTime: placed.lowerBound, atRate: sampleRate), options: [],
             completionCallbackType: completionType,
             completionHandler: last ? ended(position, generation: generation) : nil)
+        probeEnqueue?(position, audio, placed, rendered, time, DispatchTime.now().uptimeNanoseconds, pcm)
         if starved, playing, pausedAt == nil { endStall() }
     }
 

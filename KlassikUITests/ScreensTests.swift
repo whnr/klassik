@@ -5647,10 +5647,31 @@ final class SettingsScreens: ScreensTestCase {
         snap(app, "09l-tagging-guide-ax5-dark")
         scroll(to: row(app, "guide-composer"))
         snap(app, "09m-tagging-guide-ax5-dark-tag")
+        for tag in ["composer", "work", "movementName"] {
+            let line = row(app, "guide-\(tag)")
+            scroll(to: line)
+            try expectCountUnderText(of: line, in: app)
+        }
         let full = row(app, "full-guide")
         scroll(to: full)
         XCTAssertTrue(full.exists && full.isHittable, "A scroll does not reach the full guide")
         snap(app, "09n-tagging-guide-ax5-dark-bottom")
+    }
+
+    /// VoiceOver reads a guide row as one element, so only the picture shows where the count stands. The last line of
+    /// the row must be a count such as "8 of 8": three words from the leading edge, the outer two one equal digit.
+    @MainActor
+    private func expectCountUnderText(of line: XCUIElement, in app: XCUIApplication) throws {
+        let frame = line.frame
+        // Less than one line of the count at this size, and more than its digits need to show their full width.
+        let lastLine = CGRect(x: frame.minX - 4, y: frame.maxY - 40, width: frame.width + 4, height: 40)
+        // The gaps between letters are narrower than 7 points, and the gaps between words are wider.
+        let words = try XCTUnwrap(ScreenPixels(app)).inkGroups(in: lastLine, gap: 7)
+        let found = "\(line.identifier): the last line has the words \(words) in \(frame)"
+        guard words.count == 3 else { return XCTFail(found) }
+        XCTAssertLessThan(words[0].lowerBound - frame.minX, 8, found)
+        let digits = [words[0], words[2]].map { $0.upperBound - $0.lowerBound }
+        XCTAssertEqual(digits[0], digits[1], accuracy: 1, found)
     }
 
     @MainActor

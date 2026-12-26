@@ -364,6 +364,9 @@ enum Layout {
     static let guidePurpose = TypeStyle.subheadline
     /// css: guide.html "trail t-subheadline nums" | class
     static let guideCount = TypeStyle.subheadline
+    /// The least width of the text beside the count, in em of the body text.
+    /// css: guide.css .guide-row .main | flex | 8em
+    static let guideTextBasis: CGFloat = 8
 
     // MARK: Onboarding
 

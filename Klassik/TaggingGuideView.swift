@@ -79,32 +79,68 @@ struct TaggingGuideView<Route: Hashable>: View {
     }
 }
 
-/// A tag, what it does, and how many albums have it. The count moves under the text when both do not fit.
+/// A tag, what it does, and how many albums have it.
 private struct GuideRow: View {
     let tag: GuideTag
     let count: TaggingGuide.Count?
 
     var body: some View {
-        LabeledContent {
-            if let count {
+        if let count {
+            GuideColumns {
+                text
+            } count: {
                 Text(verbatim: count.shown)
                     .typeStyle(Layout.guideCount)
                     .monospacedDigit()
                     .foregroundStyle(Palette.textSecondary)
             }
-        } label: {
-            VStack(alignment: .leading, spacing: Layout.rowLineGap) {
-                Text(verbatim: tag.name)
-                    .typeStyle(Layout.guideTag)
-                    .foregroundStyle(Palette.textPrimary)
-                Text(verbatim: tag.purpose)
-                    .typeStyle(Layout.guidePurpose)
-                    .foregroundStyle(Palette.textSecondary)
-            }
-            .multilineTextAlignment(.leading)
-            .keepsEveryLine()
+        } else {
+            text
         }
-        .labeledContentStyle(TrailingValue(alignment: .center))
+    }
+
+    private var text: some View {
+        VStack(alignment: .leading, spacing: Layout.rowLineGap) {
+            Text(verbatim: tag.name)
+                .typeStyle(Layout.guideTag)
+                .foregroundStyle(Palette.textPrimary)
+            Text(verbatim: tag.purpose)
+                .typeStyle(Layout.guidePurpose)
+                .foregroundStyle(Palette.textSecondary)
+        }
+        .multilineTextAlignment(.leading)
+        .keepsEveryLine()
+    }
+}
+
+/// The count stands beside the text, and under it when the row leaves the text less than its basis. The basis grows
+/// with the text, so a short count at a large size leaves the tag name its whole line. `TrailingValue` looks only at
+/// the width of the value and would break the name inside a word.
+struct GuideColumns<Main: View, Count: View>: View {
+    private let main: Main
+    private let count: Count
+    @ScaledMetric private var basis: CGFloat
+
+    init(@ViewBuilder main: () -> Main, @ViewBuilder count: () -> Count) {
+        self.main = main()
+        self.count = count()
+        _basis = ScaledMetric(
+            wrappedValue: Layout.guideTextBasis * TypeStyle.body.size, relativeTo: TypeStyle.body.textStyle)
+    }
+
+    var body: some View {
+        // The ideal width of the first form is the basis, the gap and the count.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Layout.rowGap) {
+                main.frame(idealWidth: basis, maxWidth: .infinity, alignment: .leading)
+                count.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: Layout.rowGap) {
+                main
+                count
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

@@ -181,10 +181,14 @@ extension LookupJob.Wait {
 @MainActor @Observable
 final class LookupProgress {
     nonisolated static let doneKey = "lookups.firstPassDone"
-    /// Another job, a pause or a first line must last this long before it shows, so that nothing blinks.
+    /// Another job, a pause or the end of the work must last this long before the line changes, so that nothing blinks.
     nonisolated static let settleTime = Duration.seconds(1)
+    /// Work must last this long before a line comes. The line moves the page, so a short pass would move it down and up
+    /// again under the finger of the listener.
+    nonisolated static let appearTime = Duration.seconds(10)
 
     @ObservationIgnored var settle = LookupProgress.settleTime
+    @ObservationIgnored var appear = LookupProgress.appearTime
     /// The job of the line, or nil for no line. New counts of the same job show at once.
     private(set) var job: LookupJob?
     /// True from the first sign-in of an account until every job of its first pass is done.
@@ -261,11 +265,12 @@ final class LookupProgress {
             if job != next { job = next }
             return
         }
-        if let pending, pending.look == look { return }
+        // Before the first line, a change of the job is still the same wait: the line shows the job of its end.
+        if let pending, pending.look == look || job == nil { return }
         pending?.task.cancel()
-        let settle = settle
+        let wait = job == nil ? appear : settle
         let task = Task { [weak self] in
-            do { try await Task.sleep(for: settle) } catch { return }
+            do { try await Task.sleep(for: wait) } catch { return }
             guard !Task.isCancelled, let self else { return }
             pending = nil
             // The counts can have moved on during the wait.

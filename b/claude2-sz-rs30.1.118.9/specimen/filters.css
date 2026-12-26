@@ -35,7 +35,7 @@
 }
 .cond .tchip .x {
   margin-left: var(--space-xs);
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
 }
 .cond .plus {
   display: inline;

@@ -1,0 +1,8 @@
+/* The sync line and the lookup line on a quiet ground: one capsule as wide as its words. */
+:root[data-lineground] .status-line {
+  width: fit-content;
+  max-width: calc(100% - var(--pad-left) - var(--pad-right));
+  padding: var(--space-s) var(--space-m);
+  border-radius: var(--radius-l);
+  background: var(--color-fill-quiet);
+}

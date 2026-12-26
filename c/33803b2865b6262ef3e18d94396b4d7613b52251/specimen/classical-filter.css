@@ -1,0 +1,28 @@
+/* The Classical Filter page of Onboarding and Settings: the totals, then the chip paragraph and the picker of
+   Search on the page itself, then the term list. */
+.cf-head {
+  padding: 0 var(--pad-right) 0 var(--pad-left);
+}
+/* Each total stays on one line while it fits; at large text sizes it breaks between the number and the word. */
+.cf-totals span {
+  display: inline-block;
+}
+.cf-body {
+  margin: var(--space-l) var(--pad-right) 0 var(--pad-left);
+}
+/* The counts in the paragraph are quiet text between the chips. */
+.cond .w.n {
+  margin: 0 var(--space-xs) 0 0;
+  color: var(--color-text-secondary);
+  font-weight: normal;
+}
+.cf-loss p {
+  padding: 0 0 var(--space-s);
+  color: var(--color-text-secondary);
+}
+.cf-loss .link {
+  font: inherit;
+}
+.cf-foot {
+  margin: 0 var(--pad-right) 0 var(--pad-left);
+}

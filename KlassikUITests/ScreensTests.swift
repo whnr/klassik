@@ -594,7 +594,8 @@ final class PlacesScreens: ScreensTestCase {
         expectHairline(between: rows.element(boundBy: 0), and: rows.element(boundBy: 1), in: app, "Composer hairline")
     }
 
-    /// A pull on the tab shows the sync line above the large title. The line says the sync is done and closes.
+    /// A pull on the tab shows the sync line under the large title, at the left edge. The line says the sync is done
+    /// and closes.
     @MainActor
     func testLibraryPullShowsTheSyncLine() throws {
         let app = try launchAndConnect(openComposers: false, arguments: ["-paceLookups"])
@@ -611,9 +612,44 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(
             app.staticTexts["Other info syncs in the background…"].waitUntilExists(timeout: 5))
         snap(app, "02w-library-sync-line")
-        XCTAssertLessThan(
-            line.frame.maxY, app.staticTexts["page-heading"].frame.minY, "The line is not above the title")
+        XCTAssertGreaterThanOrEqual(line.frame.minY, heading.frame.maxY, "The line is not under the title")
+        XCTAssertLessThan(line.frame.midX, app.frame.midX, "The line does not stand at the left edge")
         XCTAssertTrue(line.waitUntilGone(timeout: 7), "The background notice stays beyond five seconds")
+    }
+
+    /// Until the first lookups are done, Library and Chronology name the running job in one line. A tap opens the
+    /// four jobs. `-holdLookups` keeps the works pass running, and people wait on the metered connection.
+    @MainActor
+    func testLookupLineOpensTheFourJobs() throws {
+        let app = try launchAndConnect(openComposers: false, arguments: ["-holdLookups", "-meteredNetwork"])
+        let line = app.buttons["lookup-line"]
+        XCTAssertTrue(line.waitUntilExists(timeout: 30), "The Library shows no lookup line")
+        let works = NSPredicate(format: "label BEGINSWITH 'Still looking up works: '")
+        let named = expectation(for: works, evaluatedWith: line)
+        XCTAssertEqual(XCTWaiter.wait(for: [named], timeout: 30), .completed, "The line reads \(line.label)")
+        XCTAssertGreaterThanOrEqual(
+            line.frame.minY, app.staticTexts["page-heading"].frame.maxY, "The line is not under the title")
+        snap(app, "02x-library-lookup-line")
+
+        line.tap()
+        XCTAssertTrue(app.staticTexts["In the Background"].waitUntilExists(timeout: 10), "The tap opens no detail")
+        let jobs = app.descendants(matching: .any).matching(identifier: "lookup-job")
+        XCTAssertEqual(jobs.count, 4)
+        let composers = jobs.element(boundBy: 0)
+        XCTAssertEqual(composers.label, "Composers")
+        XCTAssertTrue(
+            (composers.value as? String ?? "").hasPrefix("Waiting, "), "The composers do not wait for a connection")
+        snap(app, "02y-lookup-detail")
+        app.buttons["sheet-done"].tap()
+        XCTAssertTrue(app.staticTexts["In the Background"].waitUntilGone(timeout: 5))
+
+        // No composer has life dates yet, and the line says why the page is empty.
+        openPlace(app, "Chronology")
+        XCTAssertTrue(app.staticTexts["No Composers"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(line.waitUntilExists(timeout: 5), "The Chronology shows no lookup line")
+        XCTAssertGreaterThanOrEqual(
+            line.frame.minY, app.staticTexts["All composers"].frame.maxY, "The line is not under the head")
+        snap(app, "02z-chronology-lookup-line")
     }
 
     /// Edit raises the half-height sheet over the live tab. Add, select, set, move and delete change the tab at once,

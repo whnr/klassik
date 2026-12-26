@@ -45,6 +45,14 @@ private struct ChronologyPage: View {
                 .frame(minHeight: Layout.chronologyHeadHeight, alignment: .topLeading)
                 // Only the chart and the works move. The head names the next composer at once.
                 .transaction { $0.animation = nil }
+            // The chart takes the room below the line and grows when the line goes.
+            Group {
+                if waitsOffline { OfflineLine().padding(.top, Layout.statusChronologyTop) }
+                // It is empty offline, but it stays: the open sheet of the four jobs belongs to it.
+                StatusLine(top: Layout.statusChronologyTop)
+            }
+            .padding(.leading, insets.left)
+            .padding(.trailing, insets.right)
             GeometryReader { proxy in
                 let rowHeight = rowLine + Chronology.Chart.rowPadding
                 ChronologyChart(
@@ -52,23 +60,27 @@ private struct ChronologyPage: View {
                     lastOpened: model.chronology.lastOpened, size: proxy.size, rowHeight: rowHeight, gaps: gaps,
                     move: move, list: list
                 )
+                // The works stand at their final place at once, so lines and dots must not glide to a new height.
+                .transaction(value: proxy.size) { $0.animation = nil }
                 // Lane offsets belong to one ordered set of composers.
                 .id(chronology.composers.map(\.name))
                 .transition(.identity)
+            }
+            .overlay {
+                if chronology.composers.isEmpty {
+                    ContentUnavailableView(
+                        "No Composers", systemImage: "calendar",
+                        description: Text("Composers appear here when Wikidata gives their life dates."))
+                }
             }
             .padding(.top, Layout.headBottom)
             .padding(.bottom, Layout.headBottom)
             .padding(.leading, gaps.left)
             .padding(.trailing, gaps.right)
         }
+        .motion(.glide, value: model.statusLine?.place)
+        .motion(.glide, value: waitsOffline)
         .background(Palette.backgroundPage)
-        .overlay {
-            if chronology.composers.isEmpty {
-                ContentUnavailableView(
-                    "No Composers", systemImage: "calendar",
-                    description: Text("Composers appear here when Wikidata gives their life dates."))
-            }
-        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(focus == nil ? "Composer" : "All") {
@@ -107,6 +119,12 @@ private struct ChronologyPage: View {
                 position = chronology.opening(playing: nil, left: position)
             }
         }
+    }
+
+    /// The offline line says why the first lookups wait. Later the Chronology shows only what is on the device, so it
+    /// needs no line.
+    private var waitsOffline: Bool {
+        model.offline.isOffline && model.lookups.isUnfinished && !model.library.classical.isEmpty
     }
 
     /// The caller sets the motion, so that all that changes with the position runs in the same one.

@@ -1,7 +1,7 @@
 import Observation
 import SwiftUI
 
-/// The line that a pull on the Library tab shows. It names each step of the full
+/// The sync line that a pull on the Library tab starts. `StatusLine` draws it. It names each step of the full
 /// sync while it runs, then briefly says that other info syncs in the background.
 /// Only a pull starts it: a sync that starts on its own stays quiet.
 @MainActor @Observable
@@ -45,8 +45,8 @@ final class PullSync {
         }
     }
 
-    /// Runs the sync for a pull and returns when the library is saved, as the system control closes then. The
-    /// background work continues after the line closes.
+    /// Runs the sync for a pull and returns when the library is saved. The background work continues after the line
+    /// closes.
     func pull(
         library: Library, sync: @MainActor () async -> Void, background: @MainActor () async -> Bool,
         offline: @MainActor () -> Bool = { false }
@@ -98,33 +98,5 @@ final class PullSync {
         try? await Task.sleep(for: hold)
         guard !Task.isCancelled else { return }
         withAnimation(Motion.inPlace.animation(reduceMotion: UIAccessibility.isReduceMotionEnabled)) { phase = .idle }
-    }
-}
-
-/// The line above the large title: centered, footnote, secondary.
-struct PullSyncLine: View {
-    let status: PullSync
-    let library: Library
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let phase = status.phase
-        let lines = PullSync.lines(phase, step: library.syncStep, received: library.received)
-        if !lines.isEmpty {
-            VStack(spacing: 0) {
-                ForEach(lines, id: \.self) { Text($0) }
-            }
-            .typeStyle(Layout.pullSyncLine)
-            .foregroundStyle(Palette.textSecondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .keepsEveryLine()
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .listRowInsets(Layout.edges(side: .standard, timeline: false))
-            // VoiceOver reads the done and the failed line, not each count.
-            .accessibilityHidden(phase == .syncing)
-            .transition(.opacity)
-        }
     }
 }

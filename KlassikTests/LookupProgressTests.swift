@@ -257,7 +257,8 @@ struct LookupProgressTests {
         await sweep.finish()
         // A plan without people has nothing left to do. Only a missing plan is open.
         sweep.start([])
-        #expect(sweep.counts == [.composer: LookupCount(done: 0, total: 0), .performer: LookupCount(done: 0, total: 0)])
+        let nothing = LookupCount(done: 0, total: 0)
+        #expect(sweep.counts == [.composer: nothing, .performer: nothing])
         await sweep.finish()
         sweep.forgetCounts()
         #expect(sweep.counts.isEmpty)

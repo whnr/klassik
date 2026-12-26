@@ -5639,7 +5639,15 @@ final class SettingsScreens: ScreensTestCase {
         openSettings(app)
         // The pages are many screens long at this size, so one call of `reveal` can end too early.
         func scroll(to element: XCUIElement) {
-            for _ in 0..<4 where !(element.exists && app.frame.contains(element.frame)) { reveal(element, in: app) }
+            let tabs = app.descendants(matching: .any)["tab-row"].firstMatch
+            for _ in 0..<4 {
+                if element.exists, app.frame.contains(element.frame),
+                    !tabs.exists || element.frame.maxY <= tabs.frame.minY
+                {
+                    return
+                }
+                reveal(element, in: app)
+            }
         }
         scroll(to: app.buttons["tagging-guide"])
         openTaggingGuide(app)
@@ -5663,13 +5671,16 @@ final class SettingsScreens: ScreensTestCase {
     @MainActor
     private func expectCountUnderText(of line: XCUIElement, in app: XCUIApplication) throws {
         let frame = line.frame
-        // Less than one line of the count at this size, and more than its digits need to show their full width.
-        let lastLine = CGRect(x: frame.minX - 4, y: frame.maxY - 40, width: frame.width + 4, height: 40)
+        // The accessibility frame includes the card padding and divider. Sample inside the card and above the
+        // divider, with enough height for the full digits at AX5.
+        let lastLine = CGRect(x: frame.minX + 16, y: frame.maxY - 64, width: frame.width - 16, height: 56)
+        let tabs = app.descendants(matching: .any)["tab-row"].firstMatch
+        XCTAssertTrue(app.frame.contains(lastLine) && (!tabs.exists || lastLine.maxY <= tabs.frame.minY))
         // The gaps between letters are narrower than 7 points, and the gaps between words are wider.
         let words = try XCTUnwrap(ScreenPixels(app)).inkGroups(in: lastLine, gap: 7)
         let found = "\(line.identifier): the last line has the words \(words) in \(frame)"
         guard words.count == 3 else { return XCTFail(found) }
-        XCTAssertLessThan(words[0].lowerBound - frame.minX, 8, found)
+        XCTAssertEqual(words[0].lowerBound, frame.minX + 20, accuracy: 8, found)
         let digits = [words[0], words[2]].map { $0.upperBound - $0.lowerBound }
         XCTAssertEqual(digits[0], digits[1], accuracy: 1, found)
     }

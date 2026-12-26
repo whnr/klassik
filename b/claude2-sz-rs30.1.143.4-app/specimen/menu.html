@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Page menu</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=5a3694e9e84110c6cee3490fa6f7876d7ed9ebac" />
-    <link rel="stylesheet" href="specimen.css?v=5a3694e9e84110c6cee3490fa6f7876d7ed9ebac" />
-    <link rel="stylesheet" href="page-menu.css?v=5a3694e9e84110c6cee3490fa6f7876d7ed9ebac" />
-    <script src="specimen.js?v=5a3694e9e84110c6cee3490fa6f7876d7ed9ebac"></script>
-    <script src="page-menu.js?v=5a3694e9e84110c6cee3490fa6f7876d7ed9ebac"></script>
+    <link rel="stylesheet" href="../tokens.css?v=76105e057c4e2baba1d28c721eebabf1c57568ec" />
+    <link rel="stylesheet" href="specimen.css?v=76105e057c4e2baba1d28c721eebabf1c57568ec" />
+    <link rel="stylesheet" href="page-menu.css?v=76105e057c4e2baba1d28c721eebabf1c57568ec" />
+    <script src="specimen.js?v=76105e057c4e2baba1d28c721eebabf1c57568ec"></script>
+    <script src="page-menu.js?v=76105e057c4e2baba1d28c721eebabf1c57568ec"></script>
   </head>
   <body>
     <script>
@@ -65,6 +65,7 @@
             title: "Page menu",
             back: { label: "Library", href: "index.html" },
           });
+          const shown = { recording: [...M.recordings.keys()][0] };
           const menu = (title, sub, extra) => row(title, sub, "menu.html", { back: "Page menu", ...extra });
           scroll.append(
             el(
@@ -100,13 +101,7 @@
               "Other pages",
               null,
               menu("Album page", "Play Next, Add to Queue, Download, Tags and Grouping", { for: "album" }),
-              menu(
-                "Work page",
-                "Play Next, Add to Queue of the top recording; Export and Import Notes of every recording",
-                {
-                  for: "work",
-                },
-              ),
+              menu("Work page", "Play Next and Add to Queue of the top recording", { for: "work" }),
               menu("Player", "Download and Tags and Grouping of what plays", { for: "player" }),
               menu("Person page", "Choose Another Person", { for: "person" }),
             ),
@@ -134,7 +129,7 @@
               row("2. Add to Playlist", "When playlists come"),
               row("3. Download", "Not on the work page: a work has several recordings"),
               row("4. Tags and Grouping", "Not on the work page"),
-              row("5. Export Notes, Import Notes", "On the recording page and the work page"),
+              row("5. Export Notes, Import Notes", "Only on the recording page: a note sits on one recording"),
               row("Choose Another Person", "The one item of a composer or performer page"),
             ),
             section(
@@ -150,17 +145,24 @@
             ),
             section(
               "Notes file",
-              "The work page and the recording page use one file format.",
-              row("Share sheet", "Export Notes, with the file", "work.html", { notes: "export", back: "Page menu" }),
-              row("File dialog", "Import Notes, before a file is picked", "work.html", {
+              "The recording page exports and imports the notes of its recording.",
+              row("Share sheet", "Export Notes, with the file", "player.html", {
+                ...shown,
+                notes: "export",
+                back: "Page menu",
+              }),
+              row("File dialog", "Import Notes, before a file is picked", "player.html", {
+                ...shown,
                 notes: "import",
                 back: "Page menu",
               }),
-              row("Notes Imported", "What the import added, found and keeps waiting", "work.html", {
+              row("Notes Imported", "What the import added and what was already here", "player.html", {
+                ...shown,
                 notes: "imported",
                 back: "Page menu",
               }),
-              row("Notes Not Imported", "A file of another work; no note changes", "work.html", {
+              row("Notes Not Imported", "A file of another recording; no note changes", "player.html", {
+                ...shown,
                 notes: "refused",
                 back: "Page menu",
               }),

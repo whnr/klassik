@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Work page</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=5a3694e9e84110c6cee3490fa6f7876d7ed9ebac" />
-    <link rel="stylesheet" href="specimen.css?v=5a3694e9e84110c6cee3490fa6f7876d7ed9ebac" />
-    <link rel="stylesheet" href="page-menu.css?v=5a3694e9e84110c6cee3490fa6f7876d7ed9ebac" />
-    <script src="specimen.js?v=5a3694e9e84110c6cee3490fa6f7876d7ed9ebac"></script>
-    <script src="page-menu.js?v=5a3694e9e84110c6cee3490fa6f7876d7ed9ebac"></script>
+    <link rel="stylesheet" href="../tokens.css?v=76105e057c4e2baba1d28c721eebabf1c57568ec" />
+    <link rel="stylesheet" href="specimen.css?v=76105e057c4e2baba1d28c721eebabf1c57568ec" />
+    <link rel="stylesheet" href="page-menu.css?v=76105e057c4e2baba1d28c721eebabf1c57568ec" />
+    <script src="specimen.js?v=76105e057c4e2baba1d28c721eebabf1c57568ec"></script>
+    <script src="page-menu.js?v=76105e057c4e2baba1d28c721eebabf1c57568ec"></script>
   </head>
   <body>
     <!--
@@ -24,13 +24,6 @@
   - Without a match, About says why in one line. The text shows whole: a long lead makes the page longer.
   - ?work=Igor Stravinsky|The Rite of Spring shows a long lead; ?work=Ralph Vaughan Williams|Fantasia on Greensleeves
     has no MusicBrainz ID; the Vivaldi concertos have one that links no article.
-  - Export Notes writes one file in the format of a recording's notes file. It holds every recording of the work, partial
-    ones too, with every movement, also without notes: a person can fill it in.
-  - Import Notes matches each recording of the file by itself, because a note fits one recording only. The file of one
-    recording of this work works too. Notes of a recording that is not on this server wait until a sync brings it.
-  - An import adds and updates notes and removes none. The same file twice adds nothing. A file of another work changes nothing.
-  - Both work offline. iOS draws the share sheet, the file dialog and the result alert.
-  - ?notes=export, import, imported or refused opens a step.
 -->
     <script>
       K.start(() => {
@@ -43,11 +36,10 @@
           back: { label: work.composer, href: "index.html" },
         });
         // The menu queues the top recording of the list, which the favourites order.
-        const topItem = () => {
+        K.pageMenu.attach(nav, "work", () => {
           const top = K.orderedRecordings(work)[0];
           return K.resolveItem(["recording", top.album.id, top.work]);
-        };
-        K.pageMenu.attach(nav, "work", topItem);
+        });
         // Specimen only: works that show each About case, and About before the background pass.
         K.states([
           {
@@ -65,17 +57,6 @@
             param: "about",
             on: "pending",
             also: (value) => (value ? { tab: "about" } : {}),
-          },
-          {
-            label: "Notes file",
-            param: "notes",
-            options: {
-              "": "Closed",
-              export: "Export: share sheet",
-              import: "Import: file dialog",
-              imported: "Notes imported",
-              refused: "File of another work",
-            },
           },
         ]);
 
@@ -287,7 +268,6 @@
 
         scroll.append(head, buttons, why || "", seg, body);
         K.tip("recordings", { anchor: () => listBox.querySelector(".row") });
-        K.pageMenu.notesSteps("work", topItem())[K.params.get("notes")]?.();
       });
     </script>
   </body>

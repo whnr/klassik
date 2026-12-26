@@ -17,6 +17,11 @@ import screen_baseline  # noqa: E402
 import screen_report  # noqa: E402
 
 WALK = """
+final class PlacesScreens: ScreensTestCase {
+    func testLibrary() throws {
+        launch()
+    }
+}
 final class BrowseScreens: ScreensTestCase {
     func testHome() throws {
         snap(app, "02-home")
@@ -846,7 +851,7 @@ class PlanTests(unittest.TestCase):
     def test_pull_request_warns_and_keeps_valid_requests(self):
         for messages, expected in (
             ("[ui: brwse]", ("false", [])),
-            ("[ui: places,library]\n[ui: performers]", ("places", ["places-search"])),
+            ("[ui: places,library]\n[ui: performers]", ("places", ["places-search", "browse-pages"])),
             ("[ui: all]\n[ui: brwse]", ("all", list(screen_report.UI_GROUPS))),
         ):
             with self.subTest(messages=messages), contextlib.redirect_stderr(io.StringIO()) as warnings:
@@ -1010,6 +1015,17 @@ class PlanTests(unittest.TestCase):
                 self.assertEqual(sum(len(shard) for shard in shots), len(set().union(*shots)))
                 self.assertEqual(set().union(*shots), set(screen_report.expected(source, area)))
 
+    def test_places_shard_owns_screenshots_from_helpers(self):
+        source = screen_report.WALK.read_text()
+        places = screen_report.expected(source, "places", screen_report.group_tests("places-search", "places"))
+        moved = screen_report.expected(source, "places", screen_report.group_tests("browse-pages", "places"))
+        self.assertIn("01-connect", places)
+        self.assertIn("02o-tabs-after-enter", places)
+        self.assertIn("02p-tabs-after-recent", places)
+        self.assertIn("02q-tabs-after-recent-playing", places)
+        self.assertIn("02w-library-edit-links-ax5", moved)
+        self.assertIn("02z-library-edit-sheet-end", moved)
+
     def test_every_listed_shard_method_exists(self):
         source = screen_report.WALK.read_text()
         for group, areas in screen_report.SHARDS.items():
@@ -1018,11 +1034,16 @@ class PlanTests(unittest.TestCase):
                     self.assertLessEqual(methods, screen_report.class_methods(source, screen_report.area_class(area)))
 
     def test_a_shard_runs_only_the_requested_areas(self):
-        self.assertEqual(screen_report.group_tests("places-search", "places"), ["PlacesScreens"])
+        places = screen_report.group_tests("places-search", "places")
+        self.assertIn("PlacesScreens/testLibrary", places)
+        self.assertTrue(all(entry.startswith("PlacesScreens/") for entry in places))
         browse = screen_report.group_tests("places-search", "browse")
         self.assertTrue(browse)
         self.assertTrue(all(entry.startswith("BrowseScreens/") for entry in browse))
-        self.assertEqual(screen_report.group_tests("browse-pages", "places"), [])
+        moved = screen_report.group_tests("browse-pages", "places")
+        self.assertIn("PlacesScreens/testLibraryEditReachesTheLastRow", moved)
+        self.assertTrue(all(entry.startswith("PlacesScreens/") for entry in moved))
+        self.assertNotIn("PlacesScreens/testLibrary", moved)
         self.assertEqual(
             screen_report.group_tests("settings-timeline"),
             ["SettingsScreens", "TimelineScreens", "LanguageScreens", "OnboardingScreens"],

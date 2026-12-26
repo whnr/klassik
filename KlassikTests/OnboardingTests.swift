@@ -25,11 +25,15 @@ struct OnboardingTests {
             URLProtocol.registerClass(MusicServer.self)
         }
 
-        /// Starts the app. A second launch finds what the first one saved.
-        func launch() -> AppModel {
+        /// Starts the app. A second launch finds what the first one saved. `peopleHold` holds each lookup of a person.
+        func launch(peopleHold: HeldSleep? = nil) -> AppModel {
             let lookUp: MusicBrainz.Fetch = { request in
                 await self.note(request)
                 return (Data(), 404)
+            }
+            let lookUpPerson: MusicBrainz.Fetch = { request in
+                await peopleHold?.sleep(.seconds(1))
+                return try await lookUp(request)
             }
             let covers = AlbumCovers(
                 store: ImageStore(folder: root.appending(path: "art")), folder: root.appending(path: "covers"),
@@ -43,7 +47,7 @@ struct OnboardingTests {
                     wikidata: Wikidata(fetch: lookUp, pacer: Pacer(interval: 0)),
                     cacheURL: root.appending(path: "enrichment.json")),
                 people: PersonFactsStore(
-                    service: PersonFactsService(fetch: lookUp, pacer: WikimediaPacer(interval: .zero)),
+                    service: PersonFactsService(fetch: lookUpPerson, pacer: WikimediaPacer(interval: .zero)),
                     cacheURL: root.appending(path: "people.json")))
         }
 
@@ -212,6 +216,33 @@ struct OnboardingTests {
         #expect(model.enrichment.count?.total == 3)
         #expect(model.sweep.counts[.composer]?.total == 3)
         model.enrichment.forgetCount()
+    }
+
+    /// A pull hands the persons that its sync adds to the pass that runs. They do not wait for its end.
+    @Test func aPullJoinsTheRunningPeoplePass() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let hold = HeldSleep()
+        let model = phone.launch(peopleHold: hold)
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        await model.start()
+        // No lookup of a person gets an answer in this test, so the pass cannot end.
+        #expect(model.sweep.isRunning)
+        #expect(model.sweep.counts[.composer]?.total == 1)
+        let clara = Self.song("trio", genre: "Classical", work: "Piano Trio", composer: "Clara Schumann")
+        MusicServer.set(host(of: login)) { $0.songs.append(clara) }
+        // The first network path of the launch can run a sync of its own, and then the pull gives way.
+        for _ in 0..<300 where model.sweep.counts[.composer]?.total != 2 {
+            await model.fullSync()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.sweep.isRunning)
+        #expect(model.sweep.counts[.composer]?.total == 2)
+        // Signed out, the pass that waits for the end of this one starts nothing.
+        model.signOut()
+        model.sweep.stop()
     }
 
     /// The index follows an edit later than the page. Nothing loads for the album that the edit keeps out.

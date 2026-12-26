@@ -10,6 +10,11 @@ struct EnrichmentRetryTests {
         var isGood = true
     }
 
+    /// The library that the app shows now.
+    @MainActor private final class Shown {
+        var index = EnrichmentTests.index
+    }
+
     private let stub = MusicBrainzStub()
     private let held = HeldSleep()
     private let connection = Connection()
@@ -116,6 +121,83 @@ struct EnrichmentRetryTests {
         await waiting?.value
         #expect(stub.requests.count == sent)
         #expect(enrichment.count == nil)
+    }
+
+    @Test func signingOutDropsTheQueuedPass() async {
+        let hold = HeldSleep()
+        let summer = Self.summer
+        let fetch = stub.fetch
+        let held = held
+        let musicBrainz = MusicBrainz(
+            fetch: { request in
+                if Enrichment.stubKey(request.url!) == summer { await hold.sleep(.seconds(1)) }
+                return try await fetch(request)
+            }, pacer: Pacer(interval: 0))
+        let enrichment = Enrichment(
+            musicBrainz: musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL(),
+            sleep: { await held.sleep($0) })
+        let vivaldi = WorkIndex(songs: [
+            EnrichmentTests.song(
+                "1", composer: "Antonio Vivaldi", work: "Summer", workID: MusicBrainzStub.summerFirstMovement)
+        ])
+        let pass = Task { await enrichment.enrich(vivaldi) }
+        #expect(await hold.next() == 1)
+        // A pull during the pass queues the next one, with Chopin.
+        await enrichment.enrich(EnrichmentTests.index)
+        enrichment.forgetCount()
+        hold.end()
+        await pass.value
+        #expect(!stub.requests.contains { $0.contains("Chopin") })
+        #expect(enrichment.count == nil)
+        #expect(enrichment.retry == nil)
+        #expect(!enrichment.isBusy)
+    }
+
+    @Test func theRetryFollowsTheLibraryOfNow() async {
+        stub.fail(Self.summer, status: 500)
+        let shown = Shown()
+        let held = held
+        let enrichment = Enrichment(
+            musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL(),
+            currentIndex: { shown.index }, sleep: { await held.sleep($0) })
+        await enrichment.enrich(EnrichmentTests.index)
+        #expect(await held.next() == 60)
+        // An edit of the classical filter keeps Vivaldi out during the wait.
+        shown.index = WorkIndex(songs: [
+            EnrichmentTests.song("2", composer: "Frédéric Chopin", work: "Étude in C major, Op. 10 No. 1")
+        ])
+        let sent = stub.requests.count
+        let retry = enrichment.retry
+        held.end()
+        await retry?.value
+        #expect(!stub.requests.dropFirst(sent).contains(Self.summer))
+        #expect(enrichment.count == LookupCount(done: 1, total: 1))
+        #expect(enrichment.hasAllDates)
+    }
+
+    @Test func aWorkThatFailsTwiceLetsTheOthersGoFirst() async {
+        // The first work of the first composer.
+        for _ in 0..<3 { stub.fail("work?\"op. 10 no. 1\" AND artist:\"Chopin\"", status: 500) }
+        let enrichment = makeEnrichment()
+        await enrichment.enrich(EnrichmentTests.index)
+        for wait in [60, 120] {
+            #expect(await held.next() == wait)
+            let retry = enrichment.retry
+            held.end()
+            await retry?.value
+        }
+        // The third pass looks up the other works of the composer and the other composer before the failing one.
+        #expect(enrichment.count == LookupCount(done: 4, total: 5))
+        #expect(enrichment.composed(EnrichmentTests.work("Summer"))?.span == YearSpan(1723))
+        #expect(enrichment.link(of: EnrichmentTests.work("Étude in C major, Op. 10 No. 1")) == .pending)
+        // The settled works shorten the wait.
+        #expect(await held.next() == 60)
+        let retry = enrichment.retry
+        held.end()
+        await retry?.value
+        #expect(enrichment.composed(EnrichmentTests.work("Étude in C major, Op. 10 No. 1"))?.span == YearSpan(1829))
+        #expect(enrichment.hasAllDates)
+        #expect(enrichment.retry == nil)
     }
 
     @Test func datesThatWikidataDidNotAnswerAreAskedAgain() async {

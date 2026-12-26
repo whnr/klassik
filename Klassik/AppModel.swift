@@ -123,7 +123,7 @@ final class AppModel {
         playback = PlaybackSession(
             engine: GaplessEngine.forApp(tracks: tracks), store: tracks, connection: connection)
         lookups = LookupProgress(defaults: defaults)
-        let enrichment = enrichment ?? .forLaunch(isConnectionGood: { connection.dataMode != .offline })
+        let enrichment = enrichment ?? .forLaunch(library: library) { connection.dataMode != .offline }
         self.enrichment = enrichment
         let people = people ?? .forLaunch()
         self.people = people

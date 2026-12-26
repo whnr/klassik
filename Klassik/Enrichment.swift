@@ -117,6 +117,8 @@ final class Enrichment {
     private let wikidata: Wikidata
     private let cacheURL: URL
     private let isConnectionGood: @MainActor @Sendable () -> Bool
+    /// The library as it is now, for a pass after a wait. Without it, that pass takes the works of the one before.
+    private let currentIndex: (@MainActor @Sendable () -> WorkIndex)?
     private let sleep: @Sendable (Duration) async -> Void
     /// A pass started while another runs. It runs after that one, with the newer library.
     private var queued: WorkIndex?
@@ -125,6 +127,10 @@ final class Enrichment {
     @ObservationIgnored private(set) var retry: Task<Void, Never>?
     /// The passes in a row that got no work settled before they failed.
     @ObservationIgnored private var failuresInARow = 0
+    /// How often MusicBrainz failed for a work, by Klassik work ID, since its last answer for that work.
+    @ObservationIgnored private var failures: [String: Int] = [:]
+    /// A work that failed this often goes to the end of the pass.
+    private static let failuresInPlace = 2
     /// Changes with the account. A pass over the works of another account starts no retry.
     @ObservationIgnored private var generation = 0
     private var saving: Task<Void, Never>?
@@ -133,9 +139,11 @@ final class Enrichment {
         musicBrainz: MusicBrainz = MusicBrainz(), wikidata: Wikidata = Wikidata(),
         cacheURL: URL = .applicationSupportDirectory.appending(path: "enrichment.json"),
         isConnectionGood: @escaping @MainActor @Sendable () -> Bool = { true },
+        currentIndex: (@MainActor @Sendable () -> WorkIndex)? = nil,
         sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         self.isConnectionGood = isConnectionGood
+        self.currentIndex = currentIndex
         self.sleep = sleep
         self.cacheURL = cacheURL
         self.musicBrainz = musicBrainz
@@ -287,7 +295,7 @@ final class Enrichment {
         isPassRunning = true
         hasAllDates = false
         var planned = LookupCount(done: 0, total: 0)
-        let open = index.composers.map { composer in
+        let open = index.composers.map { composer -> (composer: WorkIndex.Composer, works: [WorkIndex.Work]) in
             let works = composer.works.filter { work in
                 guard work.isTagged else { return false }
                 planned.total += 1
@@ -295,19 +303,20 @@ final class Enrichment {
                 planned.done += 1
                 return false
             }
-            return (composer, works)
+            return (composer, works.sorted { rank(of: [$0]) < rank(of: [$1]) })
         }
+        let onTime = open.filter { rank(of: $0.works) == 0 }
+        let late = open.filter { rank(of: $0.works) > 0 }.sorted { rank(of: $0.works) < rank(of: $1.works) }
         progress = Progress(done: 0, total: planned.total - planned.done)
         // An empty library says nothing about its works. A library without a tagged work has none to look up.
         count = index.albums.isEmpty ? nil : planned
         await run {
-            for (composer, works) in open {
-                self.progress?.composer = composer.name
-                try await self.enrich(composer, works)
-                self.save()
+            try await self.enrich(onTime)
+            var answered = try await self.askWikidata()
+            if !late.isEmpty {
+                try await self.enrich(late)
+                answered = try await self.askWikidata()
             }
-            self.progress?.composer = nil
-            let answered = try await self.askWikidata()
             // A queued pass has newer works.
             self.hasAllDates = answered && self.queued == nil
         }
@@ -330,6 +339,22 @@ final class Enrichment {
         }
     }
 
+    private func enrich(_ composers: [(composer: WorkIndex.Composer, works: [WorkIndex.Work])]) async throws {
+        for (composer, works) in composers {
+            progress?.composer = composer.name
+            try await enrich(composer, works)
+            save()
+        }
+        progress?.composer = nil
+    }
+
+    /// The place of works in a pass: zero keeps the order of the library. Works that keep failing go last, the ones
+    /// with the fewest failures first, so that no work holds up the others.
+    private func rank(of works: [WorkIndex.Work]) -> Int {
+        let most = works.map { failures[$0.id, default: 0] }.max() ?? 0
+        return most < Self.failuresInPlace ? 0 : most
+    }
+
     /// The shortest wait is a minute. MusicBrainz counts requests over about a second, so the wait also ends every
     /// refusal for too many requests.
     private func retryLater(_ index: WorkIndex) {
@@ -340,13 +365,16 @@ final class Enrichment {
             while !Task.isCancelled, self?.isConnectionGood() == false {
                 await sleep(PersonSweep.connectionCheck)
             }
-            guard !Task.isCancelled else { return }
-            await self?.pass(index)
+            guard !Task.isCancelled, let self else { return }
+            // An edit of the classical filter during the wait can keep works out.
+            await self.pass(self.currentIndex?() ?? index)
         }
     }
 
-    /// Another account has other works.
+    /// Another account has other works, so nothing of this one may start later.
     func forgetCount() {
+        queued = nil
+        failures = [:]
         count = nil
         hasAllDates = false
         generation += 1
@@ -395,8 +423,19 @@ final class Enrichment {
         return try await musicBrainz.works(composerID: composerID, offset: offset)
     }
 
-    /// `known` holds listed works of the composer. If `complete`, it holds all of them and no search is needed.
+    /// Looks up one work and counts its failures in a row.
     private func lookUp(_ work: WorkIndex.Work, in known: [String: MusicBrainz.Work], complete: Bool) async throws {
+        do {
+            try await ask(for: work, in: known, complete: complete)
+            failures[work.id] = nil
+        } catch {
+            failures[work.id, default: 0] += 1
+            throw error
+        }
+    }
+
+    /// `known` holds listed works of the composer. If `complete`, it holds all of them and no search is needed.
+    private func ask(for work: WorkIndex.Work, in known: [String: MusicBrainz.Work], complete: Bool) async throws {
         if let id = musicBrainzID(of: work) {
             guard cache.works[id] == nil, !cache.unknownIDs.contains(id) else { return }
             if known[id] == nil { requests += 1 }
@@ -420,12 +459,12 @@ final class Enrichment {
         }
         // A restore can bring the listener's decision while the search runs. The decision wins.
         guard !cache.rejected.contains(work.id) else { return }
-        guard cache.links[work.id] == nil else { return try await lookUp(work, in: known, complete: complete) }
+        guard cache.links[work.id] == nil else { return try await ask(for: work, in: known, complete: complete) }
         // Two works with the same words but no shared catalogue number are two works, not two spellings.
         let best = byCatalogue ? MusicBrainz.confident(found, for: work.title) : (found.count == 1 ? found.first : nil)
         if let best {
             cache.links[work.id] = best.id
-            try await lookUp(work, in: known, complete: complete)
+            try await ask(for: work, in: known, complete: complete)
         } else if found.isEmpty {
             cache.unmatched.insert(work.id)
         } else {
@@ -528,7 +567,7 @@ final class Enrichment {
 extension Enrichment {
     /// UI tests pass MusicBrainz and Wikidata answers in KLASSIK_MUSICBRAINZ_STUB, so the screen walk does not
     /// depend on the network. Release builds always ask the services.
-    static func forLaunch(isConnectionGood: @escaping @MainActor @Sendable () -> Bool) -> Enrichment {
+    static func forLaunch(library: Library, isConnectionGood: @escaping @MainActor @Sendable () -> Bool) -> Enrichment {
         #if DEBUG
             if let json = ProcessInfo.processInfo.environment["KLASSIK_MUSICBRAINZ_STUB"],
                 let bodies = try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))
@@ -545,10 +584,10 @@ extension Enrichment {
                     musicBrainz: MusicBrainz(
                         fetch: fetch, pacer: paced ? .musicBrainz : Pacer(interval: held ? 600 : 0)),
                     wikidata: Wikidata(fetch: fetch, pacer: paced ? .wikidata : Pacer(interval: 0)),
-                    isConnectionGood: isConnectionGood)
+                    isConnectionGood: isConnectionGood, currentIndex: { library.index })
             }
         #endif
-        return Enrichment(isConnectionGood: isConnectionGood)
+        return Enrichment(isConnectionGood: isConnectionGood, currentIndex: { library.index })
     }
 
     #if DEBUG

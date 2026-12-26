@@ -92,7 +92,7 @@ struct EnrichmentRetryTests {
         #expect(stub.requests.count > sent)
         // The second failure of MusicBrainz, however long the connection was gone.
         #expect(await held.next() == 120)
-        enrichment.forgetCount()
+        enrichment.stop()
     }
 
     @Test func aPullDuringTheWaitRunsAtOnceAndReplacesIt() async {
@@ -116,7 +116,7 @@ struct EnrichmentRetryTests {
         #expect(await held.next() == 60)
         let waiting = enrichment.retry
         let sent = stub.requests.count
-        enrichment.forgetCount()
+        enrichment.stop()
         #expect(enrichment.retry == nil)
         await waiting?.value
         #expect(stub.requests.count == sent)
@@ -144,13 +144,61 @@ struct EnrichmentRetryTests {
         #expect(await hold.next() == 1)
         // A pull during the pass queues the next one, with Chopin.
         await enrichment.enrich(EnrichmentTests.index)
-        enrichment.forgetCount()
+        enrichment.stop()
         hold.end()
         await pass.value
         #expect(!stub.requests.contains { $0.contains("Chopin") })
         #expect(enrichment.count == nil)
         #expect(enrichment.retry == nil)
         #expect(!enrichment.isBusy)
+    }
+
+    /// Holds each answer about the movement of "Summer". Its work, the life dates and Wikidata come after it.
+    private func makeHeldEnrichment(_ hold: HeldSleep) -> Enrichment {
+        let summer = Self.summer
+        let fetch = stub.fetch
+        let held = held
+        let musicBrainz = MusicBrainz(
+            fetch: { request in
+                let answer = try await fetch(request)
+                if Enrichment.stubKey(request.url!) == summer { await hold.sleep(.seconds(1)) }
+                return answer
+            }, pacer: Pacer(interval: 0))
+        return Enrichment(
+            musicBrainz: musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL(),
+            sleep: { await held.sleep($0) })
+    }
+
+    @Test func aStopEndsTheRunningPass() async {
+        let hold = HeldSleep()
+        let enrichment = makeHeldEnrichment(hold)
+        let pass = Task { await enrichment.enrich(EnrichmentTests.index) }
+        #expect(await hold.next() == 1)
+        let sent = stub.requests.count
+        enrichment.stop()
+        await pass.value
+        #expect(stub.requests.count == sent)
+        #expect(!enrichment.isBusy)
+        #expect(enrichment.lastError == nil)
+        #expect(enrichment.count == nil)
+        #expect(!enrichment.hasAllDates)
+        #expect(enrichment.retry == nil)
+    }
+
+    @Test func aPassAfterAStopRunsToItsEnd() async {
+        let hold = HeldSleep()
+        let enrichment = makeHeldEnrichment(hold)
+        let pass = Task { await enrichment.enrich(EnrichmentTests.index) }
+        #expect(await hold.next() == 1)
+        enrichment.stop()
+        // The stopped pass still waits for its last answer, so this one starts after it.
+        await enrichment.enrich(EnrichmentTests.index)
+        #expect(await hold.next() == 1)
+        hold.end()
+        await pass.value
+        #expect(enrichment.count == LookupCount(done: 5, total: 5))
+        #expect(enrichment.hasAllDates)
+        #expect(enrichment.retry == nil)
     }
 
     @Test func theRetryFollowsTheLibraryOfNow() async {

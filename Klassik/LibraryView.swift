@@ -33,6 +33,7 @@ struct LibraryView: View {
                     .pageEdges()
                     .listRowSeparator(.hidden)
                 OfflineLine()
+                ConnectOwnServerLine()
                 ForEach(page.sections) { section in
                     LibrarySectionView(
                         section: section, isSelected: editor?.selected == section.id,

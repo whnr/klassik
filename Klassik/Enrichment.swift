@@ -123,6 +123,9 @@ final class Enrichment {
     /// A pass started while another runs. It runs after that one, with the newer library.
     private var queued: WorkIndex?
     private var isPassRunning = false
+    /// The requests of the pass that runs. They have a task of their own, so that `stop` ends them and no lookup that
+    /// the listener asked for.
+    @ObservationIgnored private var passLookups: Task<Void, Never>?
     /// Waits after a pass that left something open, then runs the next one.
     @ObservationIgnored private(set) var retry: Task<Void, Never>?
     /// The passes in a row that got no work settled before they failed.
@@ -131,7 +134,7 @@ final class Enrichment {
     @ObservationIgnored private var failures: [String: Int] = [:]
     /// A work that failed this often goes to the end of the pass.
     private static let failuresInPlace = 2
-    /// Changes with the account. A pass over the works of another account starts no retry.
+    /// Changes with each stop. A stopped pass starts no retry.
     @ObservationIgnored private var generation = 0
     private var saving: Task<Void, Never>?
 
@@ -310,16 +313,22 @@ final class Enrichment {
         progress = Progress(done: 0, total: planned.total - planned.done)
         // An empty library says nothing about its works. A library without a tagged work has none to look up.
         count = index.albums.isEmpty ? nil : planned
-        await run {
-            try await self.enrich(onTime)
-            var answered = try await self.askWikidata()
-            if !late.isEmpty {
-                try await self.enrich(late)
-                answered = try await self.askWikidata()
+        let lookups = Task {
+            await run {
+                try await self.enrich(onTime)
+                var answered = try await self.askWikidata()
+                if !late.isEmpty {
+                    try await self.enrich(late)
+                    answered = try await self.askWikidata()
+                }
+                try Task.checkCancellation()
+                // A queued pass has newer works.
+                self.hasAllDates = answered && self.queued == nil
             }
-            // A queued pass has newer works.
-            self.hasAllDates = answered && self.queued == nil
         }
+        passLookups = lookups
+        await lookups.value
+        passLookups = nil
         if let progress, progress.done > 0 { failuresInARow = 0 }
         progress = nil
         isPassRunning = false
@@ -328,8 +337,7 @@ final class Enrichment {
             await pass(next)
             return
         }
-        // Signing out cancels the pass or changes the generation.
-        guard !Task.isCancelled, generation == self.generation else { return }
+        guard generation == self.generation else { return }
         if hasAllDates {
             failuresInARow = 0
             retry = nil
@@ -371,9 +379,12 @@ final class Enrichment {
         }
     }
 
-    /// Another account has other works, so nothing of this one may start later.
-    func forgetCount() {
+    /// Ends the pass, the one that waits behind it and the wait for the next one, and forgets the counts. No further
+    /// request goes out for these works. The next `enrich` starts after the last answer is in.
+    func stop() {
+        passLookups?.cancel()
         queued = nil
+        lastError = nil
         failures = [:]
         count = nil
         hasAllDates = false
@@ -429,7 +440,8 @@ final class Enrichment {
             try await ask(for: work, in: known, complete: complete)
             failures[work.id] = nil
         } catch {
-            failures[work.id, default: 0] += 1
+            // A stop is no failure of the work.
+            if !Task.isCancelled { failures[work.id, default: 0] += 1 }
             throw error
         }
     }
@@ -511,6 +523,7 @@ final class Enrichment {
         let undated = cache.works.values.filter { $0.composed == nil && !cache.askedWikidata.contains($0.id) }
             .map(\.id)
         for start in stride(from: 0, to: undated.count, by: Wikidata.batchSize) {
+            try Task.checkCancellation()
             let batch = Array(undated[start..<min(start + Wikidata.batchSize, undated.count)])
             requests += 1
             // Wikidata only fills gaps, so its failure does not end the pass.
@@ -538,7 +551,7 @@ final class Enrichment {
             try await body()
             lastError = nil
         } catch {
-            lastError = error.localizedDescription
+            if !Task.isCancelled { lastError = error.localizedDescription }
         }
     }
 

@@ -23,6 +23,8 @@ final class ReleaseLaunchTests: XCTestCase {
             "KLASSIK_PASSWORD": env["KLASSIK_PASSWORD"] ?? "",
         ]
         app.launch()
+        XCTAssertTrue(app.buttons["welcome-connect"].waitForExistence(timeout: 60), "No Welcome")
+        XCTAssertFalse(app.buttons["welcome-sample"].exists, "A build without a login offers the sample server")
         // Welcome, Connect, the Classical Filter and the first composer lead to the places.
         for step in ["welcome-connect", "connect", "filter-continue", "first-composer-library"] {
             let button = app.buttons[step]

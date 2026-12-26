@@ -1,0 +1,5 @@
+// The login of the sample server: KLASSIK_SAMPLE_SERVER_URL, KLASSIK_SAMPLE_SERVER_USERNAME and
+// KLASSIK_SAMPLE_SERVER_PASSWORD. Without the file each one is empty, and Welcome hides Try the Sample Server.
+// scripts/sample_server.py writes the file before a build, and Git ignores it. The values never go on the command
+// line of xcodebuild, because it prints its settings.
+#include? "SampleServer.xcconfig"

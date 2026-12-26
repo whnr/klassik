@@ -2284,6 +2284,7 @@ final class BrowseScreens: ScreensTestCase {
         brahms.tap()
         let undated = app.buttons.matching(identifier: "chronology-works").firstMatch
         XCTAssertTrue(undated.waitUntilExists(timeout: 30), "Brahms shows no counted row")
+        waitForTheChart()
         undated.tap()
         let listed = app.buttons.matching(identifier: "chronology-listed-work").firstMatch
         XCTAssertTrue(listed.waitUntilExists(timeout: 10))
@@ -2329,17 +2330,29 @@ final class BrowseScreens: ScreensTestCase {
             XCTWaiter.wait(for: [four], timeout: 30), .completed, "Chopin shows \(singles.count) single rows, not 4")
         XCTAssertEqual(singles.matching(NSPredicate(format: "label BEGINSWITH '1830, '")).count, 2)
         XCTAssertFalse(app.buttons.matching(identifier: "chronology-works").firstMatch.exists)
+        waitForTheChart()
         snap(app, "02c-chronology-composer")
 
-        // A sideways drag scrubs across the lanes in order; on release the chart moves to the last one, Brahms.
+        // The way of the finger picks the composer: 18 points are one line, to the left and to the right.
         let chart = app.descendants(matching: .any)["chronology-chart"]
         XCTAssertTrue(chart.exists)
-        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-            .press(
-                forDuration: 0.1, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)),
-                withVelocity: .slow, thenHoldForDuration: 0.3)
+        let start = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        for (way, neighbour) in [(-18, "Felix Mendelssohn"), (18, "Frédéric Chopin")] {
+            start.press(
+                forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: way, dy: 0)), withVelocity: .slow,
+                thenHoldForDuration: 0.3)
+            XCTAssertTrue(
+                eventually(timeout: 10) { name.label == neighbour }, "\(way) points moved to \(name.label)")
+            waitForTheChart()
+        }
+
+        // A longer drag ends at the last line on the screen; on release the chart moves to that composer, Brahms.
+        start.press(
+            forDuration: 0.1, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)),
+            withVelocity: .slow, thenHoldForDuration: 0.3)
         let brahms = expectation(for: NSPredicate(format: "label == 'Johannes Brahms'"), evaluatedWith: name)
         XCTAssertEqual(XCTWaiter.wait(for: [brahms], timeout: 10), .completed, "The scrub did not move: \(name.label)")
+        waitForTheChart()
         snap(app, "02e-chronology-scrubbed")
 
         let undated = app.buttons.matching(identifier: "chronology-works").firstMatch
@@ -2381,12 +2394,14 @@ final class BrowseScreens: ScreensTestCase {
         // All goes back to the overview, which marks the composer last opened.
         app.buttons["chronology-level"].tap()
         XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
+        waitForTheChart()
         snap(app, "02h-chronology-last-opened")
 
         // A second tap on the tab returns to the current composer. Nothing plays, so that is Brahms, shown last.
         tab(app, "Chronology").tap()
         XCTAssertTrue(name.waitUntilExists(timeout: 10), "A second tab tap stays on the overview")
         XCTAssertEqual(name.label, "Johannes Brahms")
+        waitForTheChart()
         snap(app, "02k-chronology-tab-again")
         app.buttons["chronology-level"].tap()
         XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
@@ -2397,6 +2412,7 @@ final class BrowseScreens: ScreensTestCase {
         let single = app.buttons.matching(identifier: "chronology-work").firstMatch
         XCTAssertTrue(single.waitUntilExists(timeout: 30), "Mendelssohn shows no single dated work")
         XCTAssertTrue(single.label.contains("Violin Concerto"), single.label)
+        waitForTheChart()
         expectWorkActions(on: single, in: app, "02i-chronology-work-actions")
         // A sideways swipe over the row scrubs the chart: the row shows no swipe actions.
         single.swipeLeft()
@@ -2409,6 +2425,7 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
         lines.matching(NSPredicate(format: "label == 'Felix Mendelssohn'")).firstMatch.tap()
         XCTAssertTrue(eventually(timeout: 10) { name.label == "Felix Mendelssohn" })
+        waitForTheChart()
         single.tap()
         let workMark = app.buttons["favourite-work"]
         XCTAssertTrue(workMark.waitUntilExists(timeout: 10), "The Violin Concerto row opens no work page")
@@ -2419,15 +2436,21 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "02l-chronology-favourite")
         level.tap()
         XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
+        waitForTheChart()
         snap(app, "02m-chronology-overview-favourite")
         // Work favourites stay on the device: clear this one for the other walks.
         lines.matching(NSPredicate(format: "label == 'Felix Mendelssohn'")).firstMatch.tap()
         XCTAssertTrue(eventually(timeout: 10) { name.label == "Felix Mendelssohn" })
+        waitForTheChart()
         single.tap()
         XCTAssertTrue(workMark.waitUntilExists(timeout: 10))
         workMark.tap()
         XCTAssertTrue(eventually(timeout: 10) { workMark.value as? String == "Not a favourite" })
     }
+
+    /// The chart glides for less than a second. Its works fade in last, and a finger stops it on the way.
+    @MainActor
+    private func waitForTheChart() { RunLoop.current.run(until: Date().addingTimeInterval(1)) }
 
     @MainActor
     private func expectWorkActions(on row: XCUIElement, in app: XCUIApplication, _ name: String) {
@@ -2665,16 +2688,27 @@ final class BrowseScreens: ScreensTestCase {
     @MainActor
     func testOfflineRowsDim() throws {
         let app = try launchAndConnect()
-        openRecording(app)
-        pageMenuItem(app, "Download").tap()
+        composer(app, "Felix Mendelssohn").tap()
+        let localWork = app.buttons.matching(identifier: "work").firstMatch
+        XCTAssertTrue(localWork.waitUntilExists(timeout: 10))
+        tapVisible(localWork, in: app)
+        let localRecording = app.buttons.matching(identifier: "recording").firstMatch
+        XCTAssertTrue(localRecording.waitUntilExists(timeout: 10))
+        // The row menu can prepare the download without the simulator's stalled bar menu animation.
+        let download = menuItem(app, "Download")
+        pressForMenu(localRecording, in: app, until: download, "The recording row offers no download")
+        download.tap()
+        XCTAssertTrue(download.waitUntilGone(timeout: 10), "The download choice did not close the menu")
+        let tags = menuItem(app, "Tags and Grouping")
+        let remove = menuItem(app, "Remove Download")
         let downloaded = eventually(timeout: 30) {
-            let remove = pageMenuItem(app, "Remove Download")
-            if remove.exists { return true }
-            closeMenu(app)
-            return false
+            pressForMenu(localRecording, in: app, until: tags, "The recording row menu did not open")
+            let finished = remove.exists
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+            XCTAssertTrue(tags.waitUntilGone(timeout: 5), "The row menu stays open")
+            return finished
         }
         XCTAssertTrue(downloaded, "The download did not finish")
-        closeMenu(app)
 
         // The defaults read the arguments, so Stay Offline holds for this launch only.
         app.terminate()
@@ -3666,41 +3700,57 @@ final class PlaybackScreens: ScreensTestCase {
 
     /// Both the underlying tab and another tab must restore their pushed page.
     @MainActor
-    func testOverlayLeavesThroughEachTab() throws {
+    func testOverlayLeavesThroughLibraryAndSearch() throws {
         let app = try launchAndConnect()
         openRecording(app)
         playPaused(app)
         back(app)
         XCTAssertTrue(app.buttons.matching(identifier: "recording").firstMatch.waitUntilExists(timeout: 10))
         let libraryHeading = app.navigationBars.firstMatch.identifier
+        openPerformer(app, "Carl Fixture")
+        XCTAssertTrue(app.navigationBars["Carl Fixture"].waitUntilExists(timeout: 10))
+        checkPlayerTabPaths(app, destination: "Search", heading: "Carl Fixture", other: "Library")
+        checkPlayerTabPaths(app, destination: "Library", heading: libraryHeading, other: "Search")
+    }
+
+    @MainActor
+    func testOverlayLeavesThroughChronology() throws {
+        let app = try launchAndConnect()
+        openRecording(app)
+        playPaused(app)
+        back(app)
+        XCTAssertTrue(app.buttons.matching(identifier: "recording").firstMatch.waitUntilExists(timeout: 10))
         openPlace(app, "Chronology")
+        XCTAssertTrue(tab(app, "Chronology").isSelected, "Library to Chronology: wrong starting tab")
         // The Chronology opens on the composer of what plays, with that work marked.
         XCTAssertTrue(app.buttons["chronology-name"].waitUntilExists(timeout: 30))
         XCTAssertEqual(app.buttons["chronology-name"].label, "Felix Mendelssohn")
         let work = app.buttons.matching(identifier: "chronology-work").firstMatch
-        XCTAssertTrue(work.waitUntilExists(timeout: 30))
+        XCTAssertTrue(waitUntilStill(work, timeout: 30), "The playing work did not settle")
         XCTAssertTrue(work.isSelected, "The row of the playing work is not marked")
         work.tap()
         XCTAssertTrue(app.buttons.matching(identifier: "recording").firstMatch.waitUntilExists(timeout: 10))
         let chronologyHeading = app.navigationBars.firstMatch.identifier
-        openPerformer(app, "Carl Fixture")
-        XCTAssertTrue(app.navigationBars["Carl Fixture"].waitUntilExists(timeout: 10))
-        let pages = [("Search", "Carl Fixture"), ("Library", libraryHeading), ("Chronology", chronologyHeading)]
-        for (name, heading) in pages {
-            if !tab(app, name).isSelected { openPlace(app, name) }
-            XCTAssertTrue(app.navigationBars[heading].waitUntilExists(timeout: 10))
+        checkPlayerTabPaths(app, destination: "Chronology", heading: chronologyHeading, other: "Library")
+    }
+
+    @MainActor
+    private func checkPlayerTabPaths(
+        _ app: XCUIApplication, destination: String, heading: String, other: String
+    ) {
+        for source in [destination, other] {
+            let path = "\(source) to \(destination)"
+            if !tab(app, source).isSelected { openPlace(app, source) }
+            XCTAssertTrue(tab(app, source).isSelected, "\(path): wrong starting tab")
+            if source == destination {
+                XCTAssertTrue(app.navigationBars[heading].waitUntilExists(timeout: 10), "\(path): wrong starting page")
+            }
             openPlayer(app)
-            tab(app, name).tap()
-            expectPlayerClosed(app)
-            XCTAssertTrue(tab(app, name).isSelected)
-            XCTAssertEqual(app.navigationBars.firstMatch.identifier, heading)
-            let other = name == "Library" ? "Search" : "Library"
-            openPlace(app, other)
-            openPlayer(app)
-            tab(app, name).tap()
-            expectPlayerClosed(app)
-            XCTAssertTrue(tab(app, name).isSelected)
-            XCTAssertEqual(app.navigationBars.firstMatch.identifier, heading)
+            XCTAssertTrue(tab(app, source).isSelected, "\(path): wrong tab with player open")
+            tab(app, destination).tap()
+            XCTAssertTrue(app.buttons["player-handle"].waitUntilGone(timeout: 10), "\(path): player stayed open")
+            XCTAssertTrue(tab(app, destination).isSelected, "\(path): wrong destination tab")
+            XCTAssertEqual(app.navigationBars.firstMatch.identifier, heading, "\(path): wrong restored page")
         }
     }
 
@@ -4577,7 +4627,8 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertFalse(menuItem(app, "Download").exists, "The work menu offers a download")
         XCTAssertFalse(menuItem(app, "Tags and Grouping").exists, "The work menu offers the tags")
         XCTAssertEqual(menuItem(app, "Play Next").label, "Play Next", "The work menu names the top recording")
-        expectOrder(app, ["Play Next", "Add to Queue", "Export Notes", "Import Notes"], "work menu")
+        XCTAssertFalse(menuItem(app, "Export Notes").exists, "The work menu offers a notes file")
+        XCTAssertFalse(menuItem(app, "Import Notes").exists, "The work menu imports a notes file")
         snap(app, "05k-work-menu")
         closeMenuOnEmptyPage(app)
         // A press while the work menu still fades out opens nothing, so the row waits for the menu to be gone.
@@ -4618,36 +4669,26 @@ final class PlaybackScreens: ScreensTestCase {
         closeMenu(app)
     }
 
-    /// Export Notes of the work page and of the recording page opens the share sheet with the notes file. Import Notes
-    /// opens the system dialog that picks a file.
+    /// Export Notes of the recording page opens the share sheet with the notes file. Import Notes opens the system
+    /// dialog that picks a file.
     @MainActor
     func testNotesFileDialogs() throws {
         let app = try launchAndConnect()
         openRecording(app)
-        openNotesDialog(app, "Export Notes", page: "recording")
+        openNotesDialog(app, "Export Notes")
         snap(app, "05x-export-notes")
         closeSystemDialog(systemDialogCancel(app), in: app)
-        openNotesDialog(app, "Import Notes", page: "recording")
+        openNotesDialog(app, "Import Notes")
         snap(app, "05y-import-notes")
         closeSystemDialog(systemDialogCancel(app), in: app)
         XCTAssertTrue(app.buttons["play-recording"].exists, "The dialogs left the recording page")
-
-        back(app, times: 1)
-        XCTAssertTrue(app.buttons["play-work"].waitUntilExists(timeout: 10), "Back does not show the work page")
-        openNotesDialog(app, "Export Notes", page: "work")
-        snap(app, "05x-export-work-notes")
-        closeSystemDialog(systemDialogCancel(app), in: app)
-        openNotesDialog(app, "Import Notes", page: "work")
-        snap(app, "05y-import-work-notes")
-        closeSystemDialog(systemDialogCancel(app), in: app)
-        XCTAssertTrue(app.buttons["play-work"].exists, "The dialogs left the work page")
     }
 
     /// Picks an item of the notes file in the page menu and waits until its system dialog has settled.
     @MainActor
-    private func openNotesDialog(_ app: XCUIApplication, _ title: String, page: String) {
+    private func openNotesDialog(_ app: XCUIApplication, _ title: String) {
         let item = pageMenuItem(app, title)
-        XCTAssertTrue(item.exists, "The \(page) menu has no \(title)")
+        XCTAssertTrue(item.exists, "The recording menu has no \(title)")
         item.tap()
         _ = systemDialogCancel(app)
     }
@@ -7287,6 +7328,7 @@ final class OnboardingScreens: ScreensTestCase {
         XCTAssertTrue(welcome.waitUntilExists(timeout: 10), "A fresh install does not open Welcome")
         XCTAssertEqual(app.staticTexts["page-heading"].label, "Klassik")
         XCTAssertFalse(app.tabBars["tab-row"].exists, "Welcome shows the tab bar")
+        XCTAssertTrue(app.buttons["welcome-sample"].exists, "The walk build holds no login of the sample server")
         snap(app, "00a-welcome")
         welcome.tap()
 
@@ -7395,6 +7437,48 @@ final class OnboardingScreens: ScreensTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 30), "Onboarding shows again")
+    }
+
+    /// The sample server without sign-up and without the Classical Filter, then the way to another server. The build
+    /// holds the fixture login as its login.
+    @MainActor
+    func testTheSampleServerLeadsToTheFirstComposer() throws {
+        let app = try launchFresh()
+        let sample = app.buttons["welcome-sample"]
+        XCTAssertTrue(sample.waitUntilExists(timeout: 10), "Welcome does not offer the sample server")
+        sample.tap()
+        let library = app.buttons["first-composer-library"]
+        XCTAssertTrue(library.waitUntilExists(timeout: 60), "No first composer. On screen: \(visibleTexts(app))")
+        XCTAssertTrue(waitUntilStill(library))
+        XCTAssertEqual(app.staticTexts["page-heading"].label, "Start with a Composer")
+        snap(app, "00u-first-composer-sample")
+
+        // Before this step stands Welcome, not the Classical Filter.
+        back(app)
+        XCTAssertTrue(waitUntilStill(sample), "Back does not open Welcome")
+        sample.tap()
+        XCTAssertTrue(library.waitUntilExists(timeout: 60), "The sample server opens only once")
+        XCTAssertTrue(waitUntilStill(library))
+        library.tap()
+
+        let own = app.buttons["connect-own-server"]
+        XCTAssertTrue(own.waitUntilExists(timeout: 30), "The Library has no way to another server")
+        XCTAssertTrue(waitUntilStill(own))
+        snap(app, "00v-library-sample")
+        own.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["connect"]), "The line does not open Connect")
+        snap(app, "00w-connect-own-server")
+        back(app)
+        XCTAssertTrue(waitUntilStill(own), "Back does not open the Library")
+        own.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["connect"]))
+
+        // The address on Connect is another one, so this is the server of the listener.
+        signIn(app)
+        XCTAssertFalse(app.tabBars["tab-row"].exists, "The Classical Filter shows the tab bar")
+        skipFirstComposer(app)
+        XCTAssertTrue(app.buttons["library-settings"].waitUntilExists(timeout: 30), "No Library after Continue")
+        XCTAssertFalse(own.exists, "The Library of an own server offers another one")
     }
 
     /// The guide shows no counts before sign-in. After it, the loss of "has a work" leads to the counts.

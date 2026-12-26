@@ -120,7 +120,8 @@ SHARDS = {
     "playback-overlay": {
         "playback": {
             "testAlbumWorkHasOneDisclosureOnThePageAndOverlay",
-            "testOverlayLeavesThroughEachTab",
+            "testOverlayLeavesThroughChronology",
+            "testOverlayLeavesThroughLibraryAndSearch",
             "testOverlayLinkUsesTheUnderlyingStack",
             "testOverlayOnTheLeft",
             "testOverlayOpensAndSlidesDown",

@@ -225,7 +225,6 @@ private struct TipPopover: ViewModifier {
             TipBubble(tip: tip, height: open?.height ?? .infinity) { tips?.close(anchor) }
                 // An iPhone turns a popover into a sheet without it.
                 .presentationCompactAdaptation(.popover)
-                // The arrow and the rim lie outside the content. Without it they show as clear glass.
                 .presentationBackground(Palette.accentFill)
         }
     }
@@ -252,19 +251,24 @@ private struct TipBubble: View {
                 // iOS can ignore the presentation background of a popover, so the content brings its own tint.
                 Rectangle()
                     .fill(Palette.accentFill)
-                    .opacity(contrast == .increased || isOpaque ? 1 : Layout.tipTint)
+                    .opacity(tint)
                     .padding(-Space.xxl.points)
                     .accessibilityHidden(true)
             }
+            .background { PopoverTint(opacity: tint).accessibilityHidden(true) }
             .accessibilityAction(.escape, close)
     }
+
+    private var tint: Double { contrast == .increased || isOpaque ? 1 : Layout.tipTint }
 
     private var fittingWords: some View {
         ViewThatFits(in: .vertical) {
             words
             ScrollView {
-                words
+                words.padding(.bottom, Layout.tipPadding)
             }
+            // The words scroll out at the edge of the bubble, not at its padding.
+            .padding(.bottom, -Layout.tipPadding)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("tip-words")
         }
@@ -320,6 +324,46 @@ private struct TipBubble: View {
         .buttonStyle(FlatPress())
         .accessibilityLabel("Close Tip")
         .accessibilityIdentifier("tip-close")
+    }
+}
+
+/// Tints the arrow of the popover around it. iOS draws the arrow outside the content, where SwiftUI sets no colour.
+private struct PopoverTint: UIViewControllerRepresentable {
+    let opacity: Double
+
+    func makeUIViewController(context: Context) -> Probe { Probe() }
+
+    func updateUIViewController(_ probe: Probe, context: Context) {
+        let accent = UIColor(Color(Palette.accentFill.resolve(in: context.environment)))
+        probe.color = accent.withAlphaComponent(opacity)
+    }
+
+    final class Probe: UIViewController {
+        var color: UIColor? {
+            didSet { tint() }
+        }
+
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            tint()
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            tint()
+        }
+
+        private func tint() {
+            guard var top = parent else { return }
+            while let next = top.parent { top = next }
+            guard top.presentingViewController != nil else { return }
+            top.popoverPresentationController?.backgroundColor = color
+        }
     }
 }
 

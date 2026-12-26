@@ -232,6 +232,30 @@ struct TipDeskTests {
         #expect(desk.tip(at: .recording) == nil)
     }
 
+    @Test func aMovingChartHoldsTheTipAndKeepsTheTurnOfItsPage() throws {
+        let desk = try makeDesk([Self.early, Self.tip("line", at: .composerLine, order: 2)])
+        let chart = UUID()
+        let timeline = UUID()
+        let line = CGRect(x: 200, y: 300, width: 2, height: 140)
+        desk.offer(.composerLine, from: chart, at: .page(.zero))
+        desk.settle()
+        #expect(desk.open == nil, "A tip opened on a moving chart")
+
+        desk.offer(.timeline, from: timeline, at: .bar(.leading))
+        desk.settle()
+        desk.close(timeline)
+        desk.offer(.composerLine, from: chart, at: .page(line))
+        desk.settle()
+        #expect(desk.open == nil, "The end of a move is not a new opening of the page")
+
+        desk.withdraw(chart)
+        desk.offer(.composerLine, from: chart, at: .page(line))
+        desk.settle()
+        #expect(desk.open?.tip.id == "line")
+        desk.offer(.composerLine, from: chart, at: .page(.zero))
+        #expect(desk.open == nil, "The tip stayed over a moving chart")
+    }
+
     @Test func aBarTipWaitsForItsFrameAndClosesWhenTheStageShrinks() throws {
         let desk = try makeDesk()
         let anchor = UUID()

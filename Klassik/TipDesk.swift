@@ -71,8 +71,8 @@ struct ControlTip: Codable, Equatable, Identifiable, Sendable {
 
 /// The part of the screen between the status bar and the tab row, and the height that a tip needs beside its control.
 struct TipStage: Equatable {
-    /// A tip of two or three lines with its arrow, at the default text size.
-    static let standardRoom: CGFloat = 140
+    /// A tip of two or three lines with its arrow and the space that `height` keeps, at the default text size.
+    static let standardRoom: CGFloat = 132
 
     var area: CGRect
     var room: CGFloat

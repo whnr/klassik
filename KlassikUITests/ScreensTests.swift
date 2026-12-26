@@ -1591,6 +1591,8 @@ final class PlacesScreens: ScreensTestCase {
     /// The largest text in the dark: the text of a tip scrolls, and its close button stays in reach.
     @MainActor
     func testTipsAtTheLargestTextInTheDark() throws {
+        // The Chronology opens on the overview only while nothing plays.
+        try clearFixtureQueue()
         let app = try launchAndConnect()
         launchWithTips(
             app, only: ["rows", "lines"],
@@ -1605,12 +1607,17 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "50i-tip-chronology-largest-dark")
         let words = app.scrollViews["tip-words"]
         XCTAssertTrue(words.exists, "The largest tip needs a scroll")
+        // UIKit puts a view without a size around the content of a popover. XCTest then sees no visible part of the
+        // scroll view and refuses to swipe it, so a finger drags at its place on the screen.
+        let low = words.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        let high = words.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
         for _ in 0..<6 where bubble(app, "lines").frame.maxY > words.frame.maxY + 1 {
-            words.swipeUp()
+            low.press(forDuration: 0.05, thenDragTo: high)
         }
         XCTAssertTrue(
             eventually(timeout: 5) { bubble(app, "lines").frame.maxY <= words.frame.maxY + 1 },
             "The last words cannot be reached")
+        snap(app, "50j-tip-chronology-largest-dark-end")
         expectCloseInReach(app, "lines")
         closeTip(app, "lines")
     }
@@ -6118,6 +6125,12 @@ class ScreensTestCase: XCTestCase {
         return try XCTUnwrap(body, "\(method) gave no answer")
     }
 
+    /// The walks share one account, and its queue can come from another walk.
+    func clearFixtureQueue() throws {
+        let answer = try fixtureRequest("savePlayQueue", [])
+        XCTAssertTrue(String(decoding: answer, as: UTF8.self).contains("\"ok\""))
+    }
+
     /// Launches the app as a fresh install, which opens Welcome.
     @MainActor
     func launchFresh(
@@ -7535,8 +7548,7 @@ final class OnboardingScreens: ScreensTestCase {
     @MainActor
     func testFirstLaunchLeadsToTheFirstComposer() throws {
         // The shared fixture account can have a queue from another walk. A fresh listener has no queue.
-        let answer = try fixtureRequest("savePlayQueue", [])
-        XCTAssertTrue(String(decoding: answer, as: UTF8.self).contains("\"ok\""))
+        try clearFixtureQueue()
         let app = try launchFresh(tips: true)
         let welcome = app.buttons["welcome-connect"]
         XCTAssertTrue(welcome.waitUntilExists(timeout: 10), "A fresh install does not open Welcome")

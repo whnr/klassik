@@ -483,6 +483,7 @@ final class Library {
         enqueueCache(nil)
         filterBuild?.cancel()
         songs = []
+        starredSongs = []
         albumCount = 0
         albumTags = nil
         totals = ClassicalFilter.Totals()

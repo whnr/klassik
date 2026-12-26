@@ -207,7 +207,7 @@ private struct FirstComposerView: View {
             }
 
             StepActions(
-                title: "Or go to Library", identifier: "first-composer-library", isMain: false,
+                title: "Or go to Library", identifier: "first-composer-library", role: .other,
                 action: { model.openLibrary() }
             ) {}
             .pagePadding()
@@ -242,16 +242,18 @@ struct StepChoice {
 /// The big button of a step, the other choice under it, and a line that says what happens or what is missing. The way
 /// forward takes the accent, the other choice the quiet fill.
 struct StepActions<Foot: View>: View {
+    enum Role { case forward, other }
+
     let title: String
     let identifier: String
-    var isMain = true
+    var role: Role = .forward
     let action: () -> Void
     var other: StepChoice?
     @ViewBuilder let foot: Foot
 
     var body: some View {
         VStack(spacing: Layout.stepActionsGap) {
-            button(StepChoice(title: title, identifier: identifier, action: action), filled: isMain)
+            button(StepChoice(title: title, identifier: identifier, action: action), filled: role == .forward)
             if let other { button(other, filled: false) }
             foot
                 .typeStyle(Layout.footnote)

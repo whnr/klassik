@@ -175,6 +175,58 @@ struct OnboardingTests {
         #expect(phone.launch().onboarding == nil)
     }
 
+    @Test(arguments: [true, false], [true, false]) func aRestartFollowsTheRefreshedComposers(
+        hasCache: Bool, hasComposer: Bool
+    ) async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        #expect(model.onboarding == .composer)
+        if !hasCache { try FileManager.default.removeItem(at: phone.root.appending(path: "library.json")) }
+        MusicServer.set(host(of: login)) {
+            $0.songs = [
+                Self.song("sonata", genre: "Classical", work: "Sonata No. 1", composer: hasComposer ? "Mozart" : nil)
+            ]
+            $0.lastModified = 2
+        }
+
+        let resumed = phone.launch()
+        #expect(resumed.onboarding == .composer)
+        await resumed.start()
+        resumed.sweep.stop()
+        #expect(resumed.library.totals.albums == 1)
+        #expect(resumed.library.index.composers.map(\.name) == (hasComposer ? ["Mozart"] : []))
+        #expect(resumed.onboarding == (hasComposer ? .composer : nil))
+        #expect(phone.launch().onboarding == (hasComposer ? .composer : nil))
+    }
+
+    @Test func aRefreshKeepsTheComposerStepUntilTheLastComposerLeaves() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        MusicServer.set(host(of: login)) {
+            $0.songs = [Self.song("sonata", genre: "Classical", work: "Sonata No. 1", composer: "Mozart")]
+            $0.lastModified = 2
+        }
+        await model.checkForChanges()
+        #expect(model.library.index.composers.map(\.name) == ["Mozart"])
+        #expect(model.onboarding == .composer)
+
+        MusicServer.set(host(of: login)) {
+            $0.songs = [Self.song("sonata", genre: "Classical", work: "Sonata No. 1")]
+            $0.lastModified = 3
+        }
+        await model.checkForChanges()
+        #expect(model.library.index.composers.isEmpty)
+        #expect(model.onboarding == nil)
+    }
+
     /// Back edits the filter again, so the lookups end and a restart comes back to the Classical Filter.
     @Test func backToTheFilterAsksForContinueAgain() async throws {
         let phone = try Phone()
@@ -493,6 +545,7 @@ struct OnboardingTests {
 final class MusicServer: URLProtocol {
     struct Script {
         var songs: [Song] = []
+        var lastModified = 1
         var refusesLogin = false
         var refusesLibrary = false
         var isDown = false
@@ -549,6 +602,12 @@ final class MusicServer: URLProtocol {
     private static func body(of endpoint: String, _ script: Script) -> String {
         if script.refusesLogin {
             return failure(code: 40, "Wrong username or password")
+        }
+        if endpoint == "getIndexes" {
+            return """
+                {"subsonic-response":{"status":"ok","version":"1.16.1",
+                "indexes":{"lastModified":\(script.lastModified)}}}
+                """
         }
         if endpoint == "getPlayQueue", let current = script.queue.first {
             let entry = json(script.songs.filter { script.queue.contains($0.id) })

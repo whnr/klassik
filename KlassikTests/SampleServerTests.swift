@@ -35,6 +35,15 @@ struct SampleServerTests {
         return ServerCredentials(url: url, username: "listener-\(UUID().uuidString)", password: "x", isSample: isSample)
     }
 
+    /// The server changes: its one album names no composer.
+    private func dropComposers(_ login: ServerCredentials) throws {
+        let host = try #require(login.url.host())
+        MusicServer.set(host) {
+            $0.songs = [LibraryTests.song("sonata", genre: "Classical", work: "Sonata No. 1")]
+            $0.lastModified = 2
+        }
+    }
+
     private func calls(_ login: ServerCredentials) -> Set<String> {
         Set(MusicServer.calls(login.url.host() ?? ""))
     }
@@ -107,6 +116,41 @@ struct SampleServerTests {
 
         model.openLibrary()
         #expect(phone.launch(sample: sample).onboarding == nil)
+    }
+
+    /// With nothing to pick, the Library opens at once, also when Connect has read the library before.
+    @Test(arguments: [true, false]) func withoutAComposerTheLibraryOpens(connectsFirst: Bool) async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let sample = try makeLogin("sample", isSample: true)
+        try dropComposers(sample)
+        let model = phone.launch(sample: sample)
+        if connectsFirst {
+            #expect(await model.signIn(sample) == nil)
+            #expect(model.onboarding == .filter)
+        }
+        #expect(await model.trySampleServer() == nil)
+        #expect(model.library.totals.albums == 1)
+        #expect(model.credentials == sample)
+        #expect(model.onboarding == nil)
+        #expect(phone.launch(sample: sample).onboarding == nil)
+    }
+
+    /// The step ends while its page still shows, so a late Back must not sign out.
+    @Test func backAfterTheLastComposerLeftKeepsTheListenerInTheApp() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let sample = try makeLogin("sample", isSample: true)
+        let model = phone.launch(sample: sample)
+        #expect(await model.trySampleServer() == nil)
+        #expect(model.onboarding == .composer)
+        try dropComposers(sample)
+        await model.checkForChanges()
+        #expect(model.onboarding == nil)
+
+        model.leaveSampleServer()
+        #expect(model.credentials == sample)
+        #expect(model.onboarding == nil)
     }
 
     @Test func aFailureStaysOnWelcomeAndCanBeTriedAgain() async throws {

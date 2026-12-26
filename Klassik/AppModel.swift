@@ -170,6 +170,7 @@ final class AppModel {
             if playing { albumCovers.request(song, playback: true) }
         }
         library.classicalChanged = { [weak self] in
+            self?.skipFirstComposerWithoutOne()
             self?.moveNotes()
             self?.moveDownloads()
             self?.planCovers()
@@ -399,14 +400,15 @@ final class AppModel {
             leaveSampleServer()
             return L("Sync failed: \(error)")
         }
+        // A library that Connect read before is not published again here.
         skipFirstComposerWithoutOne()
         return nil
     }
 
     /// Back from the first composer to Welcome. The queue, the favourites, the notes and the plays stay on the device
-    /// for the next visit.
+    /// for the next visit. A sync can end the step first, and the listener is then in the app and stays signed in.
     func leaveSampleServer() {
-        guard credentials?.isSample == true else { return }
+        guard credentials?.isSample == true, onboarding == .composer else { return }
         sweep.stop()
         signOut()
     }
@@ -451,7 +453,7 @@ final class AppModel {
         picksFirstComposer = false
     }
 
-    /// Without a composer there is nothing to pick.
+    /// Without a composer in a loaded library there is nothing to pick.
     private func skipFirstComposerWithoutOne() {
         if onboarding == .composer, library.syncedAt != nil, library.index.composers.isEmpty { openLibrary() }
     }
@@ -505,7 +507,6 @@ final class AppModel {
         await library.load(for: credentials)
         guard credentials == self.credentials else { return }
         await openLookups()
-        skipFirstComposerWithoutOne()
         sweepPeople()
         // A queue that the device keeps needs no server. The UI walk requires a fresh player on each reset launch.
         if onboarding == nil, connection.allowsRequests || !client.keepsQueue,

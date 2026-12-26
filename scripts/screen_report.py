@@ -133,13 +133,7 @@ SHARDS = {
     },
     "places-search": {
         "browse": {
-            "testRecentSearches",
-            "testSearch",
-            "testSearchFilterChipBreaksAtLargeText",
-            "testSearchFilters",
             "testSearchRolesScope",
-            "testSearchRowActions",
-            "testSearchSections",
             "testSearchSheetDimming",
             "testSwipeDownClosesTheFilterSheet",
         }

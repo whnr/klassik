@@ -153,7 +153,7 @@ struct OnboardingTests {
         let phone = try Phone()
         defer { phone.clear() }
         let model = phone.launch()
-        model.lookups.settle = .zero
+        model.lookups.appear = .zero
         let login = try makeLogin()
         #expect(await model.signIn(login) == nil)
         await model.checkForChanges()

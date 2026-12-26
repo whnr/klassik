@@ -115,6 +115,7 @@ struct LookupProgressTests {
         let passes = Passes(reading(job(.composers, 1, 3)))
         let progress = LookupProgress(defaults: defaults)
         progress.settle = .milliseconds(10)
+        progress.appear = .milliseconds(10)
         progress.attach("a") { passes.reading }
         #expect(progress.isUnfinished)
         try await settle { progress.job != nil }
@@ -134,7 +135,7 @@ struct LookupProgressTests {
         try await Task.sleep(for: .milliseconds(50))
         #expect(progress.job == nil)
         let restarted = LookupProgress(defaults: defaults)
-        restarted.settle = .zero
+        restarted.appear = .zero
         restarted.attach("a") { passes.reading }
         try await Task.sleep(for: .milliseconds(50))
         #expect(restarted.job == nil)
@@ -144,18 +145,36 @@ struct LookupProgressTests {
     @Test func aShortFirstPassShowsNoLine() async throws {
         let passes = Passes(reading(job(.covers, 1, 2)))
         let progress = LookupProgress(defaults: try makeDefaults())
-        progress.settle = .seconds(30)
+        progress.settle = .zero
+        progress.appear = .seconds(30)
         progress.attach("a") { passes.reading }
+        passes.reading = reading(job(.composers, 5, 6))
+        try await Task.sleep(for: .milliseconds(50))
         #expect(progress.job == nil)
         passes.reading = reading()
         try await settle { !progress.isUnfinished }
         #expect(progress.job == nil)
     }
 
+    /// The jobs of a long pass can change faster than a line comes.
+    @Test func anotherJobDoesNotStartTheWaitForTheLineAgain() async throws {
+        let passes = Passes(reading(job(.composers, 1, 3)))
+        let progress = LookupProgress(defaults: try makeDefaults())
+        progress.settle = .zero
+        progress.appear = .milliseconds(200)
+        progress.attach("a") { passes.reading }
+        for step in 0..<500 where progress.job == nil {
+            passes.reading = reading(job(step.isMultiple(of: 2) ? .works : .composers, 1, 3))
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(progress.job != nil)
+    }
+
     @Test func aShortPauseDoesNotChangeTheLine() async throws {
         let passes = Passes(reading(job(.composers, 1, 3)))
         let progress = LookupProgress(defaults: try makeDefaults())
         progress.settle = .milliseconds(10)
+        progress.appear = .milliseconds(10)
         progress.attach("a") { passes.reading }
         try await settle { progress.job != nil }
         progress.settle = .seconds(30)
@@ -384,6 +403,7 @@ struct LookupProgressTests {
         let passes = Passes(reading(works))
         let progress = LookupProgress(defaults: try makeDefaults())
         progress.settle = .milliseconds(10)
+        progress.appear = .milliseconds(10)
         progress.attach("a") { passes.reading }
         try await settle { progress.job != nil }
         #expect(progress.isUnfinished)

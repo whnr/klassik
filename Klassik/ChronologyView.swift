@@ -185,10 +185,10 @@ private struct ListedWorksSheet: View {
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
                 SheetHead(title: listed.title, done: { dismiss() })
-                    .background(Palette.backgroundPage)
+                    .background(Palette.backgroundElevated)
             }
         }
-        .systemSheet([.medium, .large], background: Palette.backgroundPage)
+        .systemSheet([.medium, .large])
     }
 }
 

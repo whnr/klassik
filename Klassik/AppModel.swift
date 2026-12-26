@@ -114,7 +114,7 @@ final class AppModel {
         albumCovers = AlbumCovers(store: ImageStore.albumArt)
         playback = PlaybackSession(
             engine: GaplessEngine.forApp(tracks: tracks), store: tracks, connection: connection)
-        enrichment = Enrichment.forLaunch()
+        enrichment = Enrichment.forLaunch(isConnectionGood: { connection.dataMode != .offline })
         lookups = LookupProgress(defaults: defaults)
         people = PersonFactsStore.forLaunch()
         sweep = PersonSweep(
@@ -379,7 +379,7 @@ final class AppModel {
         sweepPeople()
     }
 
-    /// Starts the background pass over the persons of the library. Nothing runs while it runs already.
+    /// Starts the background pass over the persons of the library, or hands new persons to the pass that runs.
     func sweepPeople() {
         guard connection.allowsRequests else { return }
         Self.start(sweep, over: library.index)
@@ -419,7 +419,9 @@ final class AppModel {
         guard let client = allowedClient else { return }
         let before = library.syncedAt
         await Self.checkForChanges(library: library, client: client)
-        if library.syncedAt != before { keepAlbumArt() }
+        guard library.syncedAt != before else { return }
+        keepAlbumArt()
+        await Self.enrich(library.index, enrichment: enrichment, sweep: sweep)
     }
 
     static func checkForChanges(library: Library, client: SubsonicClient) async {
@@ -431,6 +433,8 @@ final class AppModel {
         guard let client = allowedClient else { return }
         await library.sync(with: client)
         keepAlbumArt(full: true)
+        // A running pass takes in the new people now. The next pass asks again for what this one leaves open.
+        if sweep.isRunning { sweepPeople() }
         sweepRestart = Task {
             await sweep.finish()
             sweepPeople()

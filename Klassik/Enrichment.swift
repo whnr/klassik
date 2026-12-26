@@ -116,15 +116,27 @@ final class Enrichment {
     private let musicBrainz: MusicBrainz
     private let wikidata: Wikidata
     private let cacheURL: URL
+    private let isConnectionGood: @MainActor @Sendable () -> Bool
+    private let sleep: @Sendable (Duration) async -> Void
     /// A pass started while another runs. It runs after that one, with the newer library.
     private var queued: WorkIndex?
     private var isPassRunning = false
+    /// Waits after a pass that left something open, then runs the next one.
+    @ObservationIgnored private(set) var retry: Task<Void, Never>?
+    /// The passes in a row that got no work settled before they failed.
+    @ObservationIgnored private var failuresInARow = 0
+    /// Changes with the account. A pass over the works of another account starts no retry.
+    @ObservationIgnored private var generation = 0
     private var saving: Task<Void, Never>?
 
     init(
         musicBrainz: MusicBrainz = MusicBrainz(), wikidata: Wikidata = Wikidata(),
-        cacheURL: URL = .applicationSupportDirectory.appending(path: "enrichment.json")
+        cacheURL: URL = .applicationSupportDirectory.appending(path: "enrichment.json"),
+        isConnectionGood: @escaping @MainActor @Sendable () -> Bool = { true },
+        sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
+        self.isConnectionGood = isConnectionGood
+        self.sleep = sleep
         self.cacheURL = cacheURL
         self.musicBrainz = musicBrainz
         self.wikidata = wikidata
@@ -258,12 +270,20 @@ final class Enrichment {
     // MARK: Lookup
 
     /// Looks up every tagged work and composer that is not in the cache yet, composer by composer.
-    /// A network failure ends the pass; the next start goes on from there.
+    /// A network failure ends the pass. A later one goes on from there by itself, after a growing wait.
     func enrich(_ index: WorkIndex) async {
         guard !isPassRunning else {
             queued = index
             return
         }
+        // This pass takes the place of the one that waits.
+        retry?.cancel()
+        retry = nil
+        await pass(index)
+    }
+
+    private func pass(_ index: WorkIndex) async {
+        let generation = generation
         isPassRunning = true
         hasAllDates = false
         var planned = LookupCount(done: 0, total: 0)
@@ -291,11 +311,37 @@ final class Enrichment {
             // A queued pass has newer works.
             self.hasAllDates = answered && self.queued == nil
         }
+        if let progress, progress.done > 0 { failuresInARow = 0 }
         progress = nil
         isPassRunning = false
         if let next = queued {
             queued = nil
-            await enrich(next)
+            await pass(next)
+            return
+        }
+        // Signing out cancels the pass or changes the generation.
+        guard !Task.isCancelled, generation == self.generation else { return }
+        if hasAllDates {
+            failuresInARow = 0
+            retry = nil
+        } else {
+            failuresInARow += 1
+            retryLater(index)
+        }
+    }
+
+    /// The shortest wait is a minute. MusicBrainz counts requests over about a second, so the wait also ends every
+    /// refusal for too many requests.
+    private func retryLater(_ index: WorkIndex) {
+        let wait = PersonSweep.backOffSeconds(afterFailures: failuresInARow)
+        retry = Task { [weak self, sleep = self.sleep] in
+            await sleep(.seconds(wait))
+            // Without a connection no request goes out, and the wait does not grow.
+            while !Task.isCancelled, self?.isConnectionGood() == false {
+                await sleep(PersonSweep.connectionCheck)
+            }
+            guard !Task.isCancelled else { return }
+            await self?.pass(index)
         }
     }
 
@@ -303,6 +349,10 @@ final class Enrichment {
     func forgetCount() {
         count = nil
         hasAllDates = false
+        generation += 1
+        failuresInARow = 0
+        retry?.cancel()
+        retry = nil
     }
 
     private func needsLookUp(_ work: WorkIndex.Work) -> Bool {
@@ -478,7 +528,7 @@ final class Enrichment {
 extension Enrichment {
     /// UI tests pass MusicBrainz and Wikidata answers in KLASSIK_MUSICBRAINZ_STUB, so the screen walk does not
     /// depend on the network. Release builds always ask the services.
-    static func forLaunch() -> Enrichment {
+    static func forLaunch(isConnectionGood: @escaping @MainActor @Sendable () -> Bool) -> Enrichment {
         #if DEBUG
             if let json = ProcessInfo.processInfo.environment["KLASSIK_MUSICBRAINZ_STUB"],
                 let bodies = try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))
@@ -494,10 +544,11 @@ extension Enrichment {
                 return Enrichment(
                     musicBrainz: MusicBrainz(
                         fetch: fetch, pacer: paced ? .musicBrainz : Pacer(interval: held ? 600 : 0)),
-                    wikidata: Wikidata(fetch: fetch, pacer: paced ? .wikidata : Pacer(interval: 0)))
+                    wikidata: Wikidata(fetch: fetch, pacer: paced ? .wikidata : Pacer(interval: 0)),
+                    isConnectionGood: isConnectionGood)
             }
         #endif
-        return Enrichment()
+        return Enrichment(isConnectionGood: isConnectionGood)
     }
 
     #if DEBUG

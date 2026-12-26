@@ -244,7 +244,7 @@ jobs:
   # The base needs the same full compile as the PR. Legacy main logs can omit cached source warnings.
   compiler-baseline:
     needs: plan
-    if: github.event_name == 'pull_request' && needs.plan.outputs.build != 'false' && github.head_ref != 'codex-sz-qu4t-probe'
+    if: github.event_name == 'pull_request' && needs.plan.outputs.build != 'false' && github.head_ref != 'codex-sz-qu4t-probe2'
     runs-on: xcode-27
     timeout-minutes: 40
     env:
@@ -332,7 +332,7 @@ jobs:
         env:
           KLASSIK_UI: "false"
           KLASSIK_PHASE: all
-          KLASSIK_GAPLESS_PROBE: ${{ github.head_ref == 'codex-sz-qu4t-probe' }}
+          KLASSIK_GAPLESS_PROBE: ${{ github.head_ref == 'codex-sz-qu4t-probe2' }}
           TEST_RUNNER_KLASSIK_GAPLESS_SCOPE: ${{ needs.plan.outputs.audio }}
         run: |
           scripts/screens.sh "$RUNNER_TEMP/build-report"

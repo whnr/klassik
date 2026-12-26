@@ -221,7 +221,12 @@ final class FadeAudioUnit: AUAudioUnit {
                 } else {
                     samples = []
                 }
-                probe(Int64(timestamp.pointee.mSampleTime), time, status, samples)
+                if let sampleTime = Int64(exactly: timestamp.pointee.mSampleTime) {
+                    probe(sampleTime, time, status, samples)
+                } else {
+                    // An invalid timestamp cannot establish render coverage.
+                    probe(0, time, -1, [])
+                }
             }
             return status
         }

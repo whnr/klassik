@@ -80,7 +80,7 @@ struct GaplessProbeTests {
                     var value: UInt64 = 1
                     while !stopped.load(ordering: .relaxed) {
                         for _ in 0..<10_000 { value = value &* 1_664_525 &+ 1_013_904_223 }
-                        _ = iterations.add(value, ordering: .relaxed)
+                        _ = iterations.wrappingAdd(value, ordering: .relaxed)
                     }
                 }
             }
@@ -261,7 +261,8 @@ struct GaplessProbeTests {
             let placementGap = placement.node.lowerBound - nextPlacement
             nextPlacement = placement.node.upperBound
             let audio = Int(placement.audio.lowerBound)..<Int(placement.audio.upperBound)
-            guard expected[placement.movement].indices.contains(audio.lowerBound),
+            guard expected.indices.contains(placement.movement),
+                expected[placement.movement].indices.contains(audio.lowerBound),
                 audio.upperBound <= expected[placement.movement].count
             else {
                 print("PROBE invalid load=\(id) track=\(placement.movement) audio=\(audio)")
@@ -309,7 +310,7 @@ struct GaplessProbeTests {
                     + "wrong=\(wrong.count) firstWrong=\(firstWrong) lastWrong=\(lastWrong) "
                     + "outputHead=\(output.prefix(4))")
             if firstWrong >= 0 {
-                let end = min(firstWrong + 8, output.count)
+                let end = min(firstWrong + 8, output.count, wanted.count)
                 print("PROBE lost load=\(id) input=\(wanted[firstWrong..<end]) output=\(output[firstWrong..<end])")
                 if let offset {
                     let low = placement.node.lowerBound + Int64(firstWrong)

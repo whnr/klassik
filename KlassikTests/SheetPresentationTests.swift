@@ -23,7 +23,7 @@ struct SheetPresentationTests {
         }
     }
 
-    /// The elevated ground must stand apart from the page, and its rows from the ground, in every appearance.
+    /// The elevated ground must stand apart from the page, and its rows from the ground, in light and dark.
     @Test(arguments: [ColorScheme.light, .dark])
     func aSheetLiesAboveThePageWithGroupedRows(scheme: ColorScheme) {
         var page = EnvironmentValues()

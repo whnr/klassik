@@ -28,6 +28,8 @@ const K = (() => {
     "library",
     "offline",
     "iphone",
+    "tips",
+    "progress",
   ];
   const SIZES = [
     "xSmall",
@@ -1331,6 +1333,9 @@ const K = (() => {
     document.head.append(el("link", { rel: "stylesheet", href: "picture.css?v=" + STAMP }));
     await script("cover.js");
     await script("picture.js");
+    // The tips.
+    document.head.append(el("link", { rel: "stylesheet", href: "tips.css?v=" + STAMP }));
+    await script("tips.js");
     // The specimen island and its menu.
     document.head.append(el("link", { rel: "stylesheet", href: "island.css?v=" + STAMP }));
     await script("island.js");

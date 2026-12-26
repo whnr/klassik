@@ -20,13 +20,11 @@ enum Page: Hashable {
     case performer(String)
     case albums(ListPageStart = .init())
     case recordings(ListPageStart = .init())
-    /// The albums that the classical rules let in or keep out, to check the rules.
-    case ruleAlbums(classical: Bool)
     case album(String)
     case dataEnrichment
     case worksToConfirm
     case worksWithoutMatch
-    case classicalRules
+    case classicalFilter
     case localStorage
     case serverConnection
     case swipeActions
@@ -101,12 +99,11 @@ extension Page {
         case .performer(let name): return name
         case .albums: return L("Albums")
         case .recordings: return L("Recordings")
-        case .ruleAlbums(let classical): return classical ? L("Classical Albums") : L("Other Albums")
         case .album(let key): return library.album(key)?.title ?? L("Album")
         case .dataEnrichment: return L("Data Enrichment")
         case .worksToConfirm: return L("To Confirm")
         case .worksWithoutMatch: return L("No Match")
-        case .classicalRules: return L("Classical Rules")
+        case .classicalFilter: return L("Classical Filter")
         case .localStorage: return L("Local Storage")
         case .serverConnection: return L("Server Connection")
         case .swipeActions: return L("Swipe Actions")
@@ -351,8 +348,6 @@ struct PageView: View {
             if let work = index.work(id) { WorkSourcesView(work: work) } else { Gone() }
         case .performer(let name):
             if let performer = index.performer(named: name) { PerformerPage(performer: performer) } else { Gone() }
-        case .ruleAlbums(let classical):
-            AlbumsView(classical: classical)
         case .album(let key):
             if let album = library.album(key) {
                 RecordingView(work: album.work, recording: album.recording, album: album)
@@ -365,8 +360,8 @@ struct PageView: View {
             WorkListView(title: L("To Confirm"), works: model.enrichment.summary(of: index).toConfirm)
         case .worksWithoutMatch:
             WorkListView(title: L("No Match"), works: model.enrichment.summary(of: index).unmatched)
-        case .classicalRules:
-            ClassicalRulesView()
+        case .classicalFilter:
+            ClassicalFilterView()
         case .localStorage:
             LocalStorageView()
         case .serverConnection:

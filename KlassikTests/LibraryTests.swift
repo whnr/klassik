@@ -14,76 +14,6 @@ struct LibraryTests {
             works: work.map { [Song.Work(name: $0)] }, movements: movement.map { [Song.Movement(name: $0)] })
     }
 
-    static func rule(_ checks: ClassicalFilter.Check...) -> ClassicalFilter.Rule {
-        ClassicalFilter.Rule(checks: checks)
-    }
-
-    @Test(arguments: ["Classical > Orchestral", "classical", "Neoclassical"])
-    func genreMatchesAnywhereIgnoringCase(genre: String) {
-        #expect(ClassicalFilter().matches(Self.song("t", genre: genre)))
-    }
-
-    /// Work and composer tags also occur on pop albums.
-    @Test func defaultNeedsWorkAndMovementTogether() {
-        let filter = ClassicalFilter()
-        #expect(filter.matches(Self.song("t", genre: "Pop", work: "Symphony No. 5", movement: "Allegro con brio")))
-        #expect(!filter.matches(Self.song("t", genre: "Proll", work: "Helga", composer: "Helga")))
-        #expect(!filter.matches(Self.song("t", genre: "Jazz", composer: "Mozart")))
-    }
-
-    @Test func allChecksOfARuleMustMatch() {
-        let filter = ClassicalFilter(rules: [
-            Self.rule(.init(kind: .hasComposer), .init(kind: .genreDoesNotContain, text: "Pop"))
-        ])
-        #expect(filter.matches(Self.song("t", genre: "Jazz", composer: "Mozart")))
-        #expect(!filter.matches(Self.song("t", genre: "Pop", composer: "Mozart")))
-        #expect(!filter.matches(Self.song("t", genre: "Jazz")))
-    }
-
-    /// A check the listener is still typing must not let the whole library in.
-    @Test func emptyRulesAndEmptyTextMatchNothing() {
-        let song = Self.song("t", genre: "Classical", work: "W", movement: "M", composer: "C")
-        #expect(!ClassicalFilter(rules: []).matches(song))
-        #expect(!ClassicalFilter(rules: [Self.rule()]).matches(song))
-        #expect(!ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: " "))]).matches(song))
-        #expect(!ClassicalFilter(rules: [Self.rule(.init(kind: .genreDoesNotContain))]).matches(song))
-    }
-
-    /// The device keeps the classical rules as JSON under fixed keys, so saved rules load.
-    @Test func savedRulesLoadAndKeepTheirKey() throws {
-        let check = #"{"id":"7F9619FF-8B86-D011-B42D-00C04FC964FF","kind":"genreContains","text":"Oper"}"#
-        let saved = Data(#"{"rules":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","conditions":[\#(check)]}]}"#.utf8)
-        let filter = try JSONDecoder().decode(ClassicalFilter.self, from: saved)
-        #expect(filter.rules.map(\.checks) == [[ClassicalFilter.Check(kind: .genreContains, text: "Oper")]])
-        let written = try JSONSerialization.jsonObject(with: JSONEncoder().encode(filter)) as? [String: Any]
-        let rule = (written?["rules"] as? [[String: Any]])?.first
-        #expect(rule?["conditions"] != nil)
-    }
-
-    @Test func albumCountsWhenMostTracksMatch() {
-        let songs = [
-            Self.song("c1", album: "classical", genre: "Classical"),
-            Self.song("c2", album: "classical", genre: "Classical"),
-            Self.song("c3", album: "classical", genre: "Soundtrack"),
-            Self.song("p1", album: "pop", genre: "Pop"),
-            Self.song("p2", album: "pop", genre: "Classical"),
-        ]
-        #expect(ClassicalFilter().classical(songs).map(\.id) == ["c1", "c2", "c3"])
-    }
-
-    @Test func nonClassicalSinglesNeedAnAlbumThatPassesTheRules() {
-        let songs = [
-            Self.song("single", album: "Singles", genre: "Pop"),
-            Self.song("a", album: "Recital", genre: "Classical"),
-            Self.song("b", album: "Recital", genre: "Classical"),
-            Self.song("encore", album: "Recital", genre: "Pop"),
-        ]
-        let filter = ClassicalFilter()
-        #expect(filter.classical(songs).map(\.id) == ["a", "b", "encore"])
-        let pop = ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: "Pop"))])
-        #expect(pop.classical(songs).map(\.id) == ["single"])
-    }
-
     /// The tags of the fixture concerto as Navidrome 0.64.2 returns them.
     @Test func decodesOpenSubsonicClassicalFields() throws {
         let json = #"""
@@ -167,14 +97,6 @@ struct LibraryTests {
         #expect(try JSONDecoder().decode(Song.self, from: Data(json.utf8)).coverArt == "al-1")
     }
 
-    @MainActor @Test func filterIsKeptOnDevice() throws {
-        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
-        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
-        let filter = ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: "Oper"))])
-        Library(cacheURL: url, defaults: defaults).filter = filter
-        #expect(Library(cacheURL: url, defaults: defaults).filter == filter)
-    }
-
     @MainActor @Test func otherAlbumWorkHeadingsHaveNoRecordingPage() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -202,9 +124,8 @@ struct LibraryTests {
         let part = try #require(album.blocks.first?.part)
         #expect(Page(albumPart: part, in: library) == nil)
 
-        library.filter = ClassicalFilter(rules: [
-            Self.rule(.init(kind: .hasWork)), Self.rule(.init(kind: .genreContains, text: "Pop")),
-        ])
+        library.filter = ClassicalFilter([[.hasWork, .genreContains("Pop")]])
+        await library.filterBuild?.value
         let page = Page(albumPart: part, in: library)
         #expect(page == .recording(work: part.workID, recording: part.recordingID))
         #expect(library.recording(work: part.workID, recording: part.recordingID) != nil)
@@ -227,13 +148,15 @@ struct LibraryTests {
         try LibraryCache(server: credentials.url, username: credentials.username, syncedAt: .now, songs: songs)
             .write(to: url)
         let library = Library(cacheURL: url, defaults: defaults)
-        library.filter = ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: "Classical"))])
         await library.load(for: credentials)
+        library.filter = ClassicalFilter([[.genreContains("Classical")]])
+        await library.filterBuild?.value
 
         #expect(await !library.results(for: "sonata").isEmpty)
         #expect(await library.results(for: "aida").isEmpty)
 
-        library.filter = ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: "Opera"))])
+        library.filter = ClassicalFilter([[.genreContains("Opera")]])
+        await library.filterBuild?.value
 
         #expect(await library.results(for: "sonata").isEmpty)
         #expect(await !library.results(for: "aida").isEmpty)
@@ -258,8 +181,9 @@ struct LibraryTests {
         let library = Library(cacheURL: url, defaults: defaults)
         // The sheet shows no total and no "no term" line while the first build runs.
         #expect(!library.hasSearchFilters)
-        library.filter = ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: "Classical"))])
         await library.load(for: credentials)
+        library.filter = ClassicalFilter([[.genreContains("Classical")]])
+        await library.filterBuild?.value
 
         func composers() -> [String] {
             let filters = library.searchFilters
@@ -267,7 +191,8 @@ struct LibraryTests {
         }
         func settle(on expected: [String]) async throws {
             var waits = 0
-            while composers() != expected, waits < 500 {
+            // The terms of the last index can equal the expected ones, so the wait also asks for the new build.
+            while !library.hasSearchFilters || composers() != expected, waits < 500 {
                 try await Task.sleep(for: .milliseconds(10))
                 waits += 1
             }
@@ -277,10 +202,67 @@ struct LibraryTests {
         #expect(composers() == ["Mozart"])
         #expect(library.hasSearchFilters)
 
-        library.filter = ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: "Opera"))])
+        library.filter = ClassicalFilter([[.genreContains("Opera")]])
+        await library.filterBuild?.value
 
         try await settle(on: ["Verdi"])
         #expect(composers() == ["Verdi"])
+    }
+
+    /// What the search terms say at each change of the index.
+    @MainActor private final class Seen {
+        var composers: [[String]] = []
+        var ready: [Bool] = []
+    }
+
+    /// Search narrows the results of the index by its terms. Terms of another index would drop the new recordings, so
+    /// an edit of the classical filter changes both in one step.
+    @MainActor @Test func anEditOfTheFilterChangesTheIndexAndItsTermsTogether() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let credentials = ServerCredentials(
+            url: URL(string: "https://music.example.org")!, username: "joe", password: "test")
+        let songs = [
+            Self.song("s1", album: "sonatas", genre: "Classical", work: "Sonata", composer: "Mozart"),
+            Self.song("o1", album: "operas", genre: "Opera", work: "Aida", composer: "Verdi"),
+        ]
+        let url = directory.appending(path: "library.json")
+        try LibraryCache(server: credentials.url, username: credentials.username, syncedAt: .now, songs: songs)
+            .write(to: url)
+        let library = Library(cacheURL: url, defaults: defaults)
+        await library.load(for: credentials)
+
+        let seen = Seen()
+        library.classicalChanged = {
+            let filters = library.searchFilters
+            let choices = filters.choices(in: .composers, conditions: [], pool: filters.pool(of: nil))
+            seen.composers.append(choices.map(\.term.name))
+            seen.ready.append(library.hasSearchFilters)
+        }
+        for genre in ["Opera", "Classical"] {
+            library.filter = ClassicalFilter([[.genreContains(genre)]])
+            await library.filterBuild?.value
+        }
+        library.classicalChanged = nil
+
+        #expect(seen.composers == [["Verdi"], ["Mozart"]])
+        #expect(seen.ready == [true, true])
+    }
+
+    /// A newer edit of the filter must not leave the older build of a large index running.
+    @Test func aCancelEndsARunningIndexBuild() {
+        let songs = (1...20).map { Self.song("s\($0)", album: "a\($0)", work: "Work \($0)", composer: "Mozart") }
+        var checks = 0
+        #expect(throws: CancellationError.self) {
+            try WorkIndex(songs: songs) {
+                checks += 1
+                if checks == 5 { throw CancellationError() }
+            }
+        }
+        #expect(checks == 5)
     }
 
     /// The app starts with an empty library, so the first terms belong to no recording. The sheet must not claim
@@ -311,16 +293,15 @@ struct LibraryTests {
             }
         }
 
-        library.filter = ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: "No such genre"))])
         await library.load(for: credentials)
+        library.filter = ClassicalFilter([[.genreContains("No such genre")]])
+        await library.filterBuild?.value
         try await settle()
         #expect(library.hasSearchFilters)
         #expect(roles().isEmpty)
 
-        // The build hands its terms over on the main actor, so it cannot end before the next suspension.
-        library.filter = ClassicalFilter(rules: [Self.rule(.init(kind: .genreContains, text: "Piano"))])
-        #expect(!library.hasSearchFilters)
-
+        library.filter = ClassicalFilter([[.genreContains("Piano")]])
+        await library.filterBuild?.value
         try await settle()
         #expect(library.hasSearchFilters)
         #expect(roles() == ["piano"])

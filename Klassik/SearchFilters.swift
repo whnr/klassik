@@ -31,7 +31,7 @@ extension Search {
 
     /// A role term names a performer's subRole as tagged, or one of the main roles by its key: the Roles page hands
     /// on "conductor", "lyricist" and "arranger", which the app words.
-    struct Term: Hashable, Sendable {
+    struct Term: ConditionTerm {
         /// A switch term, such as On this iPhone, has no picker scope.
         let scope: Scope?
         let name: String
@@ -64,10 +64,7 @@ extension Search {
         }
     }
 
-    /// One row of a search. Its terms join with "or"; the conditions of a search join with "and".
-    struct Condition: Hashable, Sendable {
-        var terms: [Term]
-    }
+    typealias Condition = Klassik.Condition<Term>
 
     /// A term of the sheet, with what a tap on it does and the result rows that remain after the tap.
     struct Choice: Identifiable, Equatable, Sendable {

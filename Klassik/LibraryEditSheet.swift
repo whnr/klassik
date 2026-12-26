@@ -215,7 +215,7 @@ private struct EditLine: View {
         .listRowBackground(
             // specimen.css: the selected line tints the ground of the sheet.
             Rectangle().fill(isSelected ? Palette.backgroundElevated : Palette.backgroundRow)
-                .overlay(Rectangle().fill(Palette.tint.opacity(isSelected ? Layout.editSelectedTint : 0)))
+                .overlay(Rectangle().fill(Palette.tint.opacity(isSelected ? Layout.editSheetSelectedTint : 0)))
         )
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .accessibilityAction(named: Text("Move up")) { move(-1) }

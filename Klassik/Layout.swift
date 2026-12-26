@@ -849,6 +849,8 @@ enum Layout {
     /// The share of the tint over a selected line in the edit sheet.
     /// css: specimen.css :is(.sheet, .hsheet) .le-front.cur | background | 10%
     static let editSheetSelectedTint = 0.1
+    /// css: specimen.css [data-theme="dark"] :is(.sheet, .hsheet) .le-front.cur | background | 8%
+    static let editSheetSelectedTintDark = 0.08
     /// A row kind that the tab already holds (a second Daily pick) is dimmed.
     /// css: library-edit.css .le-kind.off | opacity
     static let editKindOff = 0.45

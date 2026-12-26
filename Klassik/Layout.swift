@@ -352,6 +352,22 @@ enum Layout {
     /// css: classical-filter.js "t-subheadline secondary meta" | class
     static let classicalFilterIntro = TypeStyle.subheadline
 
+    // MARK: Tagging guide
+
+    /// The sentence under the title of the guide, and under the title of the albums that lack a tag.
+    /// css: guide.html "t-subheadline secondary meta" | class
+    static let guideIntro = TypeStyle.subheadline
+    /// css: guide.html "guide-name t-body" | class
+    static let guideTag = TypeStyle.body
+    /// What the tag does, under its name.
+    /// css: guide.html "guide-text t-subheadline secondary" | class
+    static let guidePurpose = TypeStyle.subheadline
+    /// css: guide.html "trail t-subheadline nums" | class
+    static let guideCount = TypeStyle.subheadline
+    /// The least width of the text beside the count, in em of the body text.
+    /// css: guide.css .guide-row .main | flex | 8em
+    static let guideTextBasis: CGFloat = 8
+
     // MARK: Onboarding
 
     /// The sentence on Klassik, under the title of Welcome.
@@ -815,6 +831,8 @@ enum Layout {
     /// The share of the tint over a selected line in the edit sheet.
     /// css: specimen.css :is(.sheet, .hsheet) .le-front.cur | background | 10%
     static let editSheetSelectedTint = 0.1
+    /// css: specimen.css [data-theme="dark"] :is(.sheet, .hsheet) .le-front.cur | background | 8%
+    static let editSheetSelectedTintDark = 0.08
     /// A row kind that the tab already holds (a second Daily pick) is dimmed.
     /// css: library-edit.css .le-kind.off | opacity
     static let editKindOff = 0.45

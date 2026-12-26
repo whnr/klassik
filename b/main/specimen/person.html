@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Person</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=e3fc2fee8eb460a2d4a3eb9cfc26773d7c433ac8" />
-    <link rel="stylesheet" href="specimen.css?v=e3fc2fee8eb460a2d4a3eb9cfc26773d7c433ac8" />
-    <link rel="stylesheet" href="sheet.css?v=e3fc2fee8eb460a2d4a3eb9cfc26773d7c433ac8" />
-    <link rel="stylesheet" href="sheet-settings.css?v=e3fc2fee8eb460a2d4a3eb9cfc26773d7c433ac8" />
-    <link rel="stylesheet" href="page-menu.css?v=e3fc2fee8eb460a2d4a3eb9cfc26773d7c433ac8" />
-    <script src="specimen.js?v=e3fc2fee8eb460a2d4a3eb9cfc26773d7c433ac8"></script>
-    <script src="sheet.js?v=e3fc2fee8eb460a2d4a3eb9cfc26773d7c433ac8"></script>
-    <script src="page-menu.js?v=e3fc2fee8eb460a2d4a3eb9cfc26773d7c433ac8"></script>
+    <link rel="stylesheet" href="../tokens.css?v=3ce8cb3df96ca4e2d6789d9f1446220d8d979f89" />
+    <link rel="stylesheet" href="specimen.css?v=3ce8cb3df96ca4e2d6789d9f1446220d8d979f89" />
+    <link rel="stylesheet" href="sheet.css?v=3ce8cb3df96ca4e2d6789d9f1446220d8d979f89" />
+    <link rel="stylesheet" href="sheet-settings.css?v=3ce8cb3df96ca4e2d6789d9f1446220d8d979f89" />
+    <link rel="stylesheet" href="page-menu.css?v=3ce8cb3df96ca4e2d6789d9f1446220d8d979f89" />
+    <script src="specimen.js?v=3ce8cb3df96ca4e2d6789d9f1446220d8d979f89"></script>
+    <script src="sheet.js?v=3ce8cb3df96ca4e2d6789d9f1446220d8d979f89"></script>
+    <script src="page-menu.js?v=3ce8cb3df96ca4e2d6789d9f1446220d8d979f89"></script>
   </head>
   <body>
     <!--
@@ -94,15 +94,18 @@
       .no-pic .hero .page-head {
         position: relative;
       }
-      /* On the picture, back and the page menu sit on the same glass disc. */
+      /* On the picture, back, forward and the page menu sit on the same glass disc. */
       .has-pic .nav .actions .menu-button {
         margin-right: var(--space-xs);
       }
       .has-pic .nav .back {
+        width: var(--size-hitTarget);
+        justify-content: center;
         margin-left: var(--space-xs);
-        padding-right: var(--space-m);
+        padding: 0;
       }
       .has-pic .nav .back,
+      .has-pic .nav .forward,
       .has-pic .nav .actions .menu-button {
         border-radius: var(--radius-full);
         background: color-mix(in srgb, var(--color-background-elevated) 72%, transparent);

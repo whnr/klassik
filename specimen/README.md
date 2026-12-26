@@ -43,6 +43,7 @@ The island at the top belongs to the specimen, not to the app: a fake Dynamic Is
 
 - `specimen.css`, `specimen.js`: the frame and the components. Pages read tokens only; a fixed value is chrome that iOS fixes.
 - `island.css`, `island.js`: the specimen island and its menu.
+- `way.js`: the way through the pages of a tab, and the forward button. It shows after Back on every page with a tab bar. `?forwardswipe=on` adds the forward swipe under review.
 - `page-menu.css`, `page-menu.js`: the page menu. The work, player and person pages always have it.
 - `tips.*`: the tips, their texts and their two looks. `library-sync.js`: the pull and the sync line. `progress-line.js`: the lookup line and its detail.
 - `page-lines.js`: the rich page line of a person, work, album or recording, which list pages and Search share.

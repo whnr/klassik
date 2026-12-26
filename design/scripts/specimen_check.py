@@ -7,7 +7,8 @@
 
 Usage: uv run --with playwright==1.64.1 design/scripts/specimen_check.py [--shard K/N] [page.html ...]
 Page names limit the run to those pages and their URL variants.
-A shard runs every Nth page and mode. Shard 1 also runs the area checks. All N shards together are the full run.
+A shard runs every Nth page and mode. Shard 1 also runs the area checks, and shard 2 those of Chronology. All N shards
+together are the full run.
 (once: uv run --with playwright==1.64.1 playwright install chromium)
 It also fails when a page draws nothing, the timeline is missing or a tapped movement row does not open.
 It checks the open note and the Undo toast of the notes page:
@@ -3235,7 +3236,8 @@ def main(argv):
         if sys.platform == "linux":
             check_font(context, failures)
         # Each extra check belongs to the page it opens.
-        names = {page.split("?")[0] for page in pages} if index == 1 else set()
+        selected = {page.split("?")[0] for page in pages}
+        names = selected if index == 1 else set()
         if "library.html" in names:
             print("library strips", flush=True)
             # The fixed day holds for every page of a context, so the strip check gets its own.
@@ -3249,7 +3251,8 @@ def main(argv):
             check_row_page_form(context, base, failures)
             print("link list", flush=True)
             check_link_list(context, base, failures)
-        if "chronology.html" in names:
+        # Three minutes: with all other area checks, one shard would reach the time limit of its job.
+        if "chronology.html" in selected and index == min(2, count):
             print("chronology", flush=True)
             check_chronology(context, base, failures)
             print("chronology favourites", flush=True)

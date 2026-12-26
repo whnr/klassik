@@ -1,7 +1,7 @@
 {
-  "sha": "6c905c42ef234258225b27479128e572d1b9e696",
+  "sha": "2f7ddaec3cc0c952ae3beccef03ab8ebb2069960",
   "branch": "claude2-sz-rs30.1.118.8",
   "path": "claude2-sz-rs30.1.118.8",
-  "subject": "[sz-rs30.1.118.8] Wrap the guide count by text size",
-  "ts": 1798254054
+  "subject": "[sz-rs30.1.118.8] Read the guide count above its rule",
+  "ts": 1798268154
 }

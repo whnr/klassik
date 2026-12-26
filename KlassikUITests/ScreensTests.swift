@@ -5796,7 +5796,7 @@ class ScreensTestCase: XCTestCase {
         openComposers: Bool = true, arguments: [String] = [], people: String? = nil
     ) throws -> XCUIApplication {
         let app = try launchFresh(arguments: ["-walkSignIn"] + arguments, people: people)
-        waitForLibrary(app, openComposers: openComposers)
+        waitForLibrary(app, openComposers: openComposers, timeout: 90)
         return app
     }
 
@@ -5817,12 +5817,19 @@ class ScreensTestCase: XCTestCase {
     }
 
     @MainActor
-    func waitForLibrary(_ app: XCUIApplication, openComposers: Bool) {
+    func waitForLibrary(_ app: XCUIApplication, openComposers: Bool, timeout: TimeInterval = 30) {
         let composers = app.buttons["library-composers"]
         // At the largest text size the Daily pick above the Composers row can fill the screen.
         let rows = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier IN %@", ["library-composers", "library-pick-text"])).firstMatch
-        XCTAssertTrue(rows.waitUntilExists(timeout: 90), "No library after sign-in. On screen: \(visibleTexts(app))")
+            .matching(
+                NSPredicate(format: "identifier IN %@", ["library-composers", "library-pick-text", "walk-sign-in-error"])
+            ).firstMatch
+        XCTAssertTrue(rows.waitUntilExists(timeout: timeout), "No library after sign-in. On screen: \(visibleTexts(app))")
+        let error = app.staticTexts["walk-sign-in-error"]
+        if error.exists {
+            XCTFail(error.label)
+            return
+        }
         if !composers.waitUntilExists(timeout: 3) { reveal(composers, in: app) }
         XCTAssertTrue(composers.exists, "The library lists no composers. On screen: \(visibleTexts(app))")
         if openComposers {
@@ -7211,6 +7218,11 @@ final class OnboardingScreens: ScreensTestCase {
         _ = try launchThroughOnboarding(
             arguments: LanguageScreens.language
                 + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+    }
+
+    @MainActor
+    func testOnboardingInTheDarkRoom() throws {
+        _ = try launchThroughOnboarding(arguments: ["-darkRoom"])
     }
 
     /// At the largest text size each step stays readable, and a scroll reaches its button.

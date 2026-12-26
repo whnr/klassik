@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Player</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=8aa70e2fe3045bd9dc136f62fa1e6017592be670" />
-    <link rel="stylesheet" href="specimen.css?v=8aa70e2fe3045bd9dc136f62fa1e6017592be670" />
-    <link rel="stylesheet" href="page-menu.css?v=8aa70e2fe3045bd9dc136f62fa1e6017592be670" />
-    <link rel="stylesheet" href="notes.css?v=8aa70e2fe3045bd9dc136f62fa1e6017592be670" />
-    <script src="specimen.js?v=8aa70e2fe3045bd9dc136f62fa1e6017592be670"></script>
-    <script src="page-menu.js?v=8aa70e2fe3045bd9dc136f62fa1e6017592be670"></script>
-    <script src="notes.js?v=8aa70e2fe3045bd9dc136f62fa1e6017592be670"></script>
+    <link rel="stylesheet" href="../tokens.css?v=97447a07e75e6307aa1db02b0e9fa7ae1d14fb9b" />
+    <link rel="stylesheet" href="specimen.css?v=97447a07e75e6307aa1db02b0e9fa7ae1d14fb9b" />
+    <link rel="stylesheet" href="page-menu.css?v=97447a07e75e6307aa1db02b0e9fa7ae1d14fb9b" />
+    <link rel="stylesheet" href="notes.css?v=97447a07e75e6307aa1db02b0e9fa7ae1d14fb9b" />
+    <script src="specimen.js?v=97447a07e75e6307aa1db02b0e9fa7ae1d14fb9b"></script>
+    <script src="page-menu.js?v=97447a07e75e6307aa1db02b0e9fa7ae1d14fb9b"></script>
+    <script src="notes.js?v=97447a07e75e6307aa1db02b0e9fa7ae1d14fb9b"></script>
   </head>
   <body>
     <!--
@@ -1009,6 +1009,11 @@
           return songs.some((s, i) => i > 0 && work(s) && work(s) === work(songs[i - 1]));
         }
 
+        // The tip on notes stands at the button of the playing row, so only the player offers it. It shows when that button
+        // is on the screen; the player brings the playing row there by itself after a quiet spell. The recording page has
+        // no tip: the timeline carries its own, wherever music plays.
+        if (K.embedded) K.tip("note", { anchor: () => body.querySelector(".add-note") });
+
         let last = "";
         K.onPlay(() => {
           if (K.P.scrubbing || editing) return tick();
@@ -1024,14 +1029,14 @@
         render();
         if (preview && K.embedded) requestAnimationFrame(() => rowAt(1)?.scrollIntoView({ block: "start" }));
 
-        // After a quiet spell without touches, the view brings the playing row back.
+        // After a quiet spell without touches, the view brings the playing row back. An open tip holds the view.
         var quiet = Date.now();
         ["touchstart", "pointerdown", "wheel"].forEach((t) => {
           scroll.addEventListener(t, () => (quiet = Date.now()), { passive: true });
         });
         const rowAt = (i) => body.querySelectorAll(".track")[i];
         setInterval(() => {
-          if (K.P.scrubbing || editing || !asPlayer() || Date.now() - quiet < 8000) return;
+          if (K.P.scrubbing || editing || K.tipOpen() || !asPlayer() || Date.now() - quiet < 8000) return;
           const row = rowAt(K.P.index),
             prev = rowAt(K.P.index - 1);
           if (!row) return;

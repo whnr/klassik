@@ -1,7 +1,0 @@
-{
-  "sha": "30f3ba074d635b82fc033800d2031721347c8605",
-  "branch": "claude2-sz-rs30.1.118.3",
-  "path": "claude2-sz-rs30.1.118.3",
-  "subject": "Wrap the filter head as the formatter does",
-  "ts": 1798209174
-}

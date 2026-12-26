@@ -176,11 +176,7 @@ window.ClassicalFilter = (() => {
         "a",
         {
           class: "link",
-          href: "#",
-          onclick: (e) => {
-            e.preventDefault();
-            stub("The tagging guide is drawn with the tips");
-          },
+          href: K.href("guide.html", onboarding ? { step: "filter" } : { back: "Classical Filter" }),
         },
         "How to Tag",
       );
@@ -280,13 +276,6 @@ window.ClassicalFilter = (() => {
     draw();
     return fx;
   }
-
-  const stub = (text) => {
-    document.querySelector(".toast")?.remove();
-    const t = K.toast(text);
-    document.body.append(t);
-    setTimeout(() => t.remove(), 1600);
-  };
 
   return { mount, DEFAULT, STATES };
 })();

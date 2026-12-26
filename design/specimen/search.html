@@ -67,7 +67,7 @@
         color: var(--color-text-secondary);
       }
 
-      /* The page stays visible and scrollable above the half sheet. */
+      /* Room for the last result above the half sheet. */
       .search-page.sheet-open .scroll {
         padding-bottom: 50vh;
       }
@@ -473,6 +473,8 @@
         clear.setAttribute("aria-label", text("Clear"));
         // On Search the sentence opens the results, under the pinned find row.
         // ADR 0061: offline, one quiet line opens Search, above the sentence.
+        // The tip stands at the Filters button of the empty page. Text or a condition closes it.
+        if (!resultsPage) K.tip("filters", { anchor: () => (searching() ? null : filtersBtn) });
         if (!resultsPage) scroll.append(K.offlineLine(text) || "", summary);
         scroll.append(resultsBox);
 
@@ -737,6 +739,7 @@
           update();
         }
 
+        const searching = () => Boolean(query.trim() || fx.conds.length);
         function update() {
           clear.style.visibility = input.value ? "visible" : "hidden";
           resetBtn.disabled = !query && !fx.conds.length;

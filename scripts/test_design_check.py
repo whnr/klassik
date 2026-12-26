@@ -31,6 +31,26 @@ class ContrastTests(unittest.TestCase):
             self.assertEqual(output.getvalue().count("FAIL contrast:"), expected)
 
 
+class MotionTests(unittest.TestCase):
+    def test_a_motion_with_its_own_time_or_curve_is_refused(self):
+        for text in (
+            "transition: opacity 0.2s;",
+            "animation: enter var(--motion-transition-open-duration) ease-out;",
+            'page.scrollTo({ top, behavior: "smooth" });',
+            "node.animate({ opacity: 0 }, { duration: 300 });",
+        ):
+            self.assertEqual(design_check.motion_problems(text), [1], text)
+
+    def test_types_loops_and_no_motion_pass(self):
+        for text in (
+            "transition: top var(--motion-transition-glide-duration) var(--motion-transition-glide-easing);",
+            "animation: turn 0.8s steps(8) infinite;",
+            "transition: none;",
+            'node.animate({ opacity: 0 }, motion("inPlace"));',
+        ):
+            self.assertEqual(design_check.motion_problems(text), [], text)
+
+
 # The numbers are joined at run time so that this file holds no dangling reference itself.
 GONE = ("00" + "44", "00" + "46", "00" + "08")
 

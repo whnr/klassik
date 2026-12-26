@@ -170,7 +170,7 @@ final class AppModel {
             if playing { albumCovers.request(song, playback: true) }
         }
         library.classicalChanged = { [weak self] in
-            self?.skipFirstComposerWithoutOne()
+            if self?.isStarting == false { self?.skipFirstComposerWithoutOne() }
             self?.moveNotes()
             self?.moveDownloads()
             self?.planCovers()
@@ -367,14 +367,7 @@ final class AppModel {
     func readLibrary() async {
         staysOffline = false
         await start()
-        await syncEnded()
-    }
-
-    /// A new network path can start the sync too. The caller then does not wait for it by itself.
-    private func syncEnded() async {
-        while library.isSyncing {
-            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
-        }
+        await library.waitForRefresh()
     }
 
     /// Try the Sample Server: signs in and reads the library. All of its music is classical, so the default filter
@@ -393,7 +386,7 @@ final class AppModel {
         guard onboarding == .composer, let client else { return nil }
         await library.load(for: sample)
         await library.syncIfChanged(with: client)
-        await syncEnded()
+        await library.waitForRefresh()
         guard credentials == sample else { return nil }
         if library.syncedAt == nil {
             let error = library.syncError ?? ""
@@ -514,13 +507,19 @@ final class AppModel {
         {
             await playback.restoreQueue { library.album($0) }
         }
-        guard connection.allowsRequests else { return }
+        guard connection.allowsRequests else {
+            skipFirstComposerWithoutOne()
+            return
+        }
         await check()
         // Sign In can change the account during a wait, and the old one must not sync into the new library.
         guard credentials == self.credentials else { return }
         await library.syncIfChanged(with: client)
+        await library.waitForRefresh()
+        guard credentials == self.credentials else { return }
         isStarting = false
-        guard credentials == self.credentials, allowsLookups else { return }
+        skipFirstComposerWithoutOne()
+        guard allowsLookups else { return }
         placeUnplacedNotes()
         keepAlbumArt()
         await recordingOrder.refresh()

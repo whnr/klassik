@@ -1338,6 +1338,11 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02i-back-arrow-to-page")
         app.buttons["place-back"].tap()
         XCTAssertTrue(app.navigationBars["Frédéric Chopin"].waitUntilExists(timeout: 10))
+        openPlace(app, "Search")
+        expectBackArrow(app, to: "Chopin")
+        // Search focuses its field on arrival, and a drag that starts while the keyboard rises can be lost.
+        swipeBack(app, to: "Frédéric Chopin")
+        XCTAssertFalse(app.buttons["place-back"].exists)
     }
 
     @MainActor
@@ -1395,19 +1400,6 @@ final class PlacesScreens: ScreensTestCase {
         }
     }
 
-    /// The previous place shows its page as the listener left it, after the arrow and after the swipe.
-    @MainActor
-    func testBackToThePageAsLeft() throws {
-        let app = try launchAndConnect()
-        composer(app, "Frédéric Chopin").tap()
-        XCTAssertTrue(app.navigationBars["Frédéric Chopin"].waitUntilExists(timeout: 10))
-        openPlace(app, "Search")
-        expectBackArrow(app, to: "Chopin")
-        // Search focuses its field on arrival, and a drag that starts while the keyboard rises can be lost.
-        swipeBack(app, to: "Frédéric Chopin")
-        XCTAssertFalse(app.buttons["place-back"].exists)
-    }
-
     /// Back through the stack of a tab and on from its root: the last swipe slides the page away and shows the page
     /// that the listener left in the previous tab. The arrow slides it too. The landing checks above cannot tell a
     /// slide from a plain tab change, so the walk-only probe reports how the page moved.
@@ -1449,28 +1441,20 @@ final class PlacesScreens: ScreensTestCase {
         expectSlide(app, after: arrow, following: false)
     }
 
-    /// The check of sz-rs30.1.87. It reads the accessibility label of the system back button only. The screenshots
-    /// 02i and 02j show the arrow of a place next to the system back button.
-    @MainActor
-    func testSystemBackButtonAccessibilityLabel() throws {
-        let app = try launchAndConnect()
-        composer(app, "Felix Mendelssohn").tap()
-        let work = app.buttons.matching(identifier: "work").firstMatch
-        XCTAssertTrue(work.waitUntilExists(timeout: 10))
-        work.tap()
-        let back = app.navigationBars.buttons["BackButton"].firstMatch
-        XCTAssertTrue(waitUntilStill(back, timeout: 10))
-        snap(app, "02j-back-names-page")
-        XCTAssertTrue(back.label.contains("Mendelssohn"), "The back button reads \"\(back.label)\"")
-    }
-
     @MainActor
     func testWorkComposerLinkKeepsEachPageInTheStack() throws {
         let app = try launchAndConnect()
         composer(app, "Felix Mendelssohn").tap()
+        let bar = app.navigationBars["Felix Mendelssohn"]
+        XCTAssertTrue(bar.waitUntilExists(timeout: 10))
+        XCTAssertFalse(bar.staticTexts["Felix Mendelssohn"].exists, "The bar shows the page title")
         let work = app.buttons.matching(identifier: "work").firstMatch
         XCTAssertTrue(work.waitUntilExists(timeout: 10))
         work.tap()
+        let systemBack = app.navigationBars.buttons["BackButton"].firstMatch
+        XCTAssertTrue(waitUntilStill(systemBack, timeout: 10))
+        snap(app, "02j-back-names-page")
+        XCTAssertTrue(systemBack.label.contains("Mendelssohn"), "The back button reads \"\(systemBack.label)\"")
         let title = app.navigationBars.firstMatch.identifier
         app.buttons["work-composer"].tap()
         XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
@@ -1616,16 +1600,6 @@ final class PlacesScreens: ScreensTestCase {
         libraryRoot()
         expectTabs("Recent search, then Library")
         if playing { snap(app, "02q-tabs-after-recent-playing") } else { snap(app, "02p-tabs-after-recent") }
-    }
-
-    /// The bar draws no title, and the page still names the back button of the next page.
-    @MainActor
-    func testBarShowsNoTitle() throws {
-        let app = try launchAndConnect()
-        composer(app, "Felix Mendelssohn").tap()
-        let bar = app.navigationBars["Felix Mendelssohn"]
-        XCTAssertTrue(bar.waitUntilExists(timeout: 10))
-        XCTAssertFalse(bar.staticTexts["Felix Mendelssohn"].exists, "The bar shows the page title")
     }
 }
 
@@ -1948,6 +1922,13 @@ final class BrowseScreens: ScreensTestCase {
         app.buttons["filter-done"].tap()
         XCTAssertTrue(app.buttons["filter-done"].waitUntilGone(timeout: 5))
         XCTAssertTrue(field.isHittable, "Done left Search")
+
+        app.buttons["search-filters"].tap()
+        let term = app.buttons.matching(identifier: "filter-term").firstMatch
+        XCTAssertTrue(term.waitUntilExists(timeout: 10))
+        swipeSheetDown(from: term, in: app)
+        XCTAssertTrue(app.buttons["filter-done"].waitUntilGone(timeout: 5), "A swipe down left Filters open")
+        XCTAssertTrue(field.isHittable)
     }
 
     /// The sheets lie above the page in the dark room too: the live edit sheet, its row kinds, and the dimmed
@@ -2293,23 +2274,6 @@ final class BrowseScreens: ScreensTestCase {
     }
 
     /// A swipe down on the rows of a sheet with a grabber closes it, as on every system sheet.
-    @MainActor
-    func testSwipeDownClosesTheFilterSheet() throws {
-        let app = try launchAndConnect(openComposers: false)
-        openPlace(app, "Search")
-        let field = app.textFields["search-field"]
-        XCTAssertTrue(field.waitUntilExists(timeout: 10))
-        field.tap()
-        field.typeText("chopin\n")
-        XCTAssertTrue(app.buttons.matching(identifier: "search-work").firstMatch.waitUntilExists(timeout: 10))
-        app.buttons["search-filters"].tap()
-        let term = app.buttons.matching(identifier: "filter-term").firstMatch
-        XCTAssertTrue(term.waitUntilExists(timeout: 10))
-        swipeSheetDown(from: term, in: app)
-        XCTAssertTrue(app.buttons["filter-done"].waitUntilGone(timeout: 5), "A swipe down left Filters open")
-        XCTAssertTrue(field.isHittable)
-    }
-
     @MainActor
     func testSwipeDownClosesTheChronologyWorks() throws {
         let app = try launchAndConnect()
@@ -3431,6 +3395,23 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(show.waitUntilExists(timeout: 10))
         XCTAssertEqual(show.frame.minY, before.minY, accuracy: 2, "The underlying page scrolled")
         snap(app, "16b-overlay-dismissed")
+
+        // The content at the top also accepts a downward drag, like a system sheet.
+        openPlayer(app)
+        let overlay = app.descendants(matching: .any)["player-overlay"].firstMatch
+        XCTAssertTrue(overlay.exists)
+        let start = overlay.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        start.press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)),
+            withVelocity: .fast, thenHoldForDuration: 0)
+        expectPlayerClosed(app)
+        XCTAssertTrue(app.buttons["show-player"].waitUntilExists(timeout: 10))
+
+        openPlayer(app)
+        let endsHere = reveal(app.descendants(matching: .any)["up-next-end"].firstMatch, in: app)
+        XCTAssertTrue(endsHere.exists, "The player does not say where the queue ends")
+        XCTAssertFalse(app.descendants(matching: .any)["up-next"].firstMatch.exists, "A next row without a next item")
+        snap(app, "08e-queue-ends-here")
     }
 
     /// The pixels of the strip above a pulled player, read inside a held drag.
@@ -3487,23 +3468,6 @@ final class PlaybackScreens: ScreensTestCase {
             strip.ink ?? 0, 50,
             "The strip above the pulled player (top at \(strip.top)) is one flat colour, not the page")
         expectPlayerClosed(app)
-    }
-
-    /// A swipe down on the content of the player closes it when its list is at the top, as a system sheet closes.
-    @MainActor
-    func testSwipeDownClosesThePlayer() throws {
-        let app = try launchAndConnect()
-        openRecording(app)
-        playPaused(app)
-        openPlayer(app)
-        let overlay = app.descendants(matching: .any)["player-overlay"].firstMatch
-        XCTAssertTrue(overlay.exists)
-        let start = overlay.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-        start.press(
-            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)),
-            withVelocity: .fast, thenHoldForDuration: 0)
-        expectPlayerClosed(app)
-        XCTAssertTrue(app.buttons["show-player"].waitUntilExists(timeout: 10))
     }
 
     /// A drag that starts on a row at the top of the list and pulls past the top closes the player. The hero
@@ -3734,53 +3698,60 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(tab(app, "Library").isSelected)
     }
 
-    @MainActor
-    func testOverlayLeavesThroughLibrary() throws {
-        try checkPlayerTab("Library")
-    }
-
-    @MainActor
-    func testOverlayLeavesThroughChronology() throws {
-        try checkPlayerTab("Chronology")
-    }
-
-    @MainActor
-    func testOverlayLeavesThroughSearch() throws {
-        try checkPlayerTab("Search")
-    }
-
     /// Both the underlying tab and another tab must restore their pushed page.
     @MainActor
-    private func checkPlayerTab(_ name: String) throws {
+    func testOverlayLeavesThroughLibraryAndSearch() throws {
         let app = try launchAndConnect()
         openRecording(app)
         playPaused(app)
         back(app)
+        XCTAssertTrue(app.buttons.matching(identifier: "recording").firstMatch.waitUntilExists(timeout: 10))
+        let libraryHeading = app.navigationBars.firstMatch.identifier
+        openPerformer(app, "Carl Fixture")
+        XCTAssertTrue(app.navigationBars["Carl Fixture"].waitUntilExists(timeout: 10))
+        checkPlayerTabPaths(app, destination: "Search", heading: "Carl Fixture", other: "Library")
+        checkPlayerTabPaths(app, destination: "Library", heading: libraryHeading, other: "Search")
+    }
+
+    @MainActor
+    func testOverlayLeavesThroughChronology() throws {
+        let app = try launchAndConnect()
+        openRecording(app)
+        playPaused(app)
+        back(app)
+        XCTAssertTrue(app.buttons.matching(identifier: "recording").firstMatch.waitUntilExists(timeout: 10))
         openPlace(app, "Chronology")
+        XCTAssertTrue(tab(app, "Chronology").isSelected, "Library to Chronology: wrong starting tab")
         // The Chronology opens on the composer of what plays, with that work marked.
         XCTAssertTrue(app.buttons["chronology-name"].waitUntilExists(timeout: 30))
         XCTAssertEqual(app.buttons["chronology-name"].label, "Felix Mendelssohn")
         let work = app.buttons.matching(identifier: "chronology-work").firstMatch
-        XCTAssertTrue(work.waitUntilExists(timeout: 30))
+        XCTAssertTrue(waitUntilStill(work, timeout: 30), "The playing work did not settle")
         XCTAssertTrue(work.isSelected, "The row of the playing work is not marked")
         work.tap()
         XCTAssertTrue(app.buttons.matching(identifier: "recording").firstMatch.waitUntilExists(timeout: 10))
-        openPerformer(app, "Carl Fixture")
-        XCTAssertTrue(app.navigationBars["Carl Fixture"].waitUntilExists(timeout: 10))
-        if name != "Search" { openPlace(app, name) }
-        let heading = app.navigationBars.firstMatch.identifier
-        openPlayer(app)
-        tab(app, name).tap()
-        expectPlayerClosed(app)
-        XCTAssertTrue(tab(app, name).isSelected)
-        XCTAssertEqual(app.navigationBars.firstMatch.identifier, heading)
-        let other = name == "Library" ? "Search" : "Library"
-        openPlace(app, other)
-        openPlayer(app)
-        tab(app, name).tap()
-        expectPlayerClosed(app)
-        XCTAssertTrue(tab(app, name).isSelected)
-        XCTAssertEqual(app.navigationBars.firstMatch.identifier, heading)
+        let chronologyHeading = app.navigationBars.firstMatch.identifier
+        checkPlayerTabPaths(app, destination: "Chronology", heading: chronologyHeading, other: "Library")
+    }
+
+    @MainActor
+    private func checkPlayerTabPaths(
+        _ app: XCUIApplication, destination: String, heading: String, other: String
+    ) {
+        for source in [destination, other] {
+            let path = "\(source) to \(destination)"
+            if !tab(app, source).isSelected { openPlace(app, source) }
+            XCTAssertTrue(tab(app, source).isSelected, "\(path): wrong starting tab")
+            if source == destination {
+                XCTAssertTrue(app.navigationBars[heading].waitUntilExists(timeout: 10), "\(path): wrong starting page")
+            }
+            openPlayer(app)
+            XCTAssertTrue(tab(app, source).isSelected, "\(path): wrong tab with player open")
+            tab(app, destination).tap()
+            XCTAssertTrue(app.buttons["player-handle"].waitUntilGone(timeout: 10), "\(path): player stayed open")
+            XCTAssertTrue(tab(app, destination).isSelected, "\(path): wrong destination tab")
+            XCTAssertEqual(app.navigationBars.firstMatch.identifier, heading, "\(path): wrong restored page")
+        }
     }
 
     /// Search is the way to a performer page: the results list every performer whose name matches.
@@ -4905,20 +4876,6 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(miniPlayer.buttons["mini-player-cover"].exists)
         XCTAssertTrue(reveal(app.descendants(matching: .any)["up-next-end"].firstMatch, in: app).exists)
         snap(app, "08e-next-queue-end")
-    }
-
-    /// With no item after the one that plays, the player ends with a Next section that says where the queue ends
-    ///. After the last item the player closes, as `testStopClosesThePlayer` checks for Stop.
-    @MainActor
-    func testQueueEndsHere() throws {
-        let app = try launchAndConnect()
-        openRecording(app)
-        playPaused(app)
-        openPlayer(app)
-        let endsHere = reveal(app.descendants(matching: .any)["up-next-end"].firstMatch, in: app)
-        XCTAssertTrue(endsHere.exists, "The player does not say where the queue ends")
-        XCTAssertFalse(app.descendants(matching: .any)["up-next"].firstMatch.exists, "A next row without a next item")
-        snap(app, "08e-queue-ends-here")
     }
 
     /// Offline, a favourite changes at the tap and shows no notice. One quiet Server Connection line says why changes wait

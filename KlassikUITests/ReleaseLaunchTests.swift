@@ -23,9 +23,12 @@ final class ReleaseLaunchTests: XCTestCase {
             "KLASSIK_PASSWORD": env["KLASSIK_PASSWORD"] ?? "",
         ]
         app.launch()
-        let connect = app.buttons["connect"]
-        XCTAssertTrue(connect.waitForExistence(timeout: 30), "No connect button")
-        connect.tap()
+        // Welcome, Connect and the Classical Filter lead to the places.
+        for step in ["welcome-connect", "connect", "filter-continue"] {
+            let button = app.buttons[step]
+            XCTAssertTrue(button.waitForExistence(timeout: 60), "No \(step) button")
+            button.tap()
+        }
         expectPlaces(app, "after the login")
 
         // The composers show when the first sync has written the library cache and the device file.

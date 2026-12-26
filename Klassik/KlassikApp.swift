@@ -92,8 +92,8 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if model.credentials == nil {
-                ConnectView()
+            if let step = model.onboarding {
+                OnboardingView(step: step, login: model.credentials)
             } else {
                 PlacesView()
                     .task { await model.start() }
@@ -121,8 +121,8 @@ struct RootView: View {
         } message: {
             Text(model.recordingOrder.error ?? "")
         }
-        // The app without a login is Onboarding, which shows no tip.
-        .onChange(of: model.credentials == nil, initial: true) { _, isOnboarding in
+        // The first tip waits for Continue, the end of Onboarding.
+        .onChange(of: model.onboarding != nil, initial: true) { _, isOnboarding in
             model.tips.isOnboarding = isOnboarding
         }
         .onChange(of: showTaps, initial: true) { TapIndicator.shared.setEnabled(showTaps) }

@@ -1,10 +1,13 @@
 import Foundation
 
-/// The conditions of a search as one paragraph: chips joined by small "and" and "or" words, and a "+ or" button at
-/// the end of each condition. This is the model; `ChipParagraphView` draws it.
+/// The conditions of a search or of the classical filter as one paragraph: chips joined by small "and" and "or" words,
+/// and a "+ or" button at the end of each condition. This is the model; `ChipParagraphView` draws it.
 struct ConditionParagraph: Equatable {
     enum Kind: Equatable {
-        case chip(condition: Int, term: Search.Term)
+        /// The chip of a term, by the positions of its condition and of the term in it.
+        case chip(condition: Int, term: Int, label: String)
+        /// The albums that the term in front of it adds to its condition.
+        case added(Int)
         case plus(condition: Int, isMarked: Bool)
         case and
         case or
@@ -17,7 +20,8 @@ struct ConditionParagraph: Equatable {
         /// A chip and its remove sign are one button for VoiceOver. A line break cannot split it.
         var accessibilityLabel: String {
             switch kind {
-            case .chip(_, let term): L("Remove \(term.label)")
+            case .chip(_, _, let label): L("Remove \(label)")
+            case .added(let count): L("adds \(count) albums")
             case .plus: L("Or")
             case .and: L("and")
             case .or: L("or")
@@ -27,7 +31,7 @@ struct ConditionParagraph: Equatable {
         var isButton: Bool {
             switch kind {
             case .chip, .plus: true
-            case .and, .or: false
+            case .added, .and, .or: false
             }
         }
     }
@@ -38,15 +42,23 @@ struct ConditionParagraph: Equatable {
 
     private(set) var pieces: [Piece] = []
 
-    /// `joining` is the condition that the next term joins with "or". Another index marks nothing.
-    init(conditions: [Search.Condition], joining: Int?) {
+    init() {}
+
+    /// `joining` is the condition that the next term joins with "or". Another index marks nothing. `added` holds the
+    /// albums that a term adds; only the classical filter counts them.
+    init<Term>(conditions: [Condition<Term>], joining: Int?, added: [Term: Int] = [:]) {
         let plus = L("+ or").replacing(" ", with: Self.tie)
         for (position, condition) in conditions.enumerated() {
             if position > 0 { pieces.append(Piece(kind: .and, text: L("and"))) }
             for (offset, term) in condition.terms.enumerated() {
                 if offset > 0 { pieces.append(Piece(kind: .or, text: L("or"))) }
                 pieces.append(
-                    Piece(kind: .chip(condition: position, term: term), text: term.label + Self.tie + Self.remove))
+                    Piece(
+                        kind: .chip(condition: position, term: offset, label: term.label),
+                        text: term.label + Self.tie + Self.remove))
+                if offset > 0, let count = added[term] {
+                    pieces.append(Piece(kind: .added(count), text: "+" + count.localized()))
+                }
             }
             pieces.append(Piece(kind: .plus(condition: position, isMarked: joining == position), text: plus))
         }

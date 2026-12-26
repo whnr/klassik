@@ -46,6 +46,7 @@ final class Library {
     /// A failed pull line ends at the next actual sync, including one that starts on its own.
     @ObservationIgnored var syncStarted: (@MainActor () -> Void)?
     @ObservationIgnored private(set) var isChecking = false
+    @ObservationIgnored private var refreshWaiters: [CheckedContinuation<Void, Never>] = []
     /// Goes up when the library of a listener leaves. A read or a sync that still runs for that listener then changes
     /// nothing.
     @ObservationIgnored private var generation = 0
@@ -248,6 +249,11 @@ final class Library {
     nonisolated static func filterSetKey(of listener: ServerCredentials) -> String {
         "\(filterKey)Set.\(listener.url.absoluteString)|\(listener.username)"
     }
+    /// Whether a listener who signed in through Onboarding still picks a first composer. An update of the app sets
+    /// nothing, so a listener who knows the app never sees the step. `removeFilters` removes this key too.
+    nonisolated static func firstComposerKey(of listener: ServerCredentials) -> String {
+        "\(filterKey)FirstComposer.\(listener.url.absoluteString)|\(listener.username)"
+    }
     /// Where the filter of the current listener is kept.
     @ObservationIgnored private var storedFilterKey = Library.filterKey
     static let pageSize = 500
@@ -309,13 +315,31 @@ final class Library {
         guard !songs.isEmpty, let known = marker else { return await sync(with: client) }
         isChecking = true
         let generation = generation
-        defer { if generation == self.generation { isChecking = false } }
+        defer {
+            if generation == self.generation {
+                isChecking = false
+                finishRefreshWaiters()
+            }
+        }
         guard let current = try? await client.changeMarker(), generation == self.generation else { return }
         if SubsonicClient.isSameLibrary(known: known, current: current) {
             checkedAt = .now
         } else {
             await sync(with: client)
         }
+    }
+
+    /// The start needs the index from a check or sync that another caller began.
+    func waitForRefresh() async {
+        guard isChecking || isSyncing else { return }
+        await withCheckedContinuation { refreshWaiters.append($0) }
+    }
+
+    private func finishRefreshWaiters() {
+        guard !isChecking, !isSyncing else { return }
+        let waiters = refreshWaiters
+        refreshWaiters.removeAll()
+        for waiter in waiters { waiter.resume() }
     }
 
     /// The time of a check after the last change, when it found no change.
@@ -352,6 +376,7 @@ final class Library {
             if generation == self.generation {
                 isSyncing = false
                 syncStep = nil
+                finishRefreshWaiters()
             }
         }
         do {
@@ -453,6 +478,7 @@ final class Library {
         generation += 1
         isSyncing = false
         isChecking = false
+        finishRefreshWaiters()
         syncStep = nil
         enqueueCache(nil)
         filterBuild?.cancel()
@@ -464,8 +490,8 @@ final class Library {
         storedFilterKey = Self.filterKey
         chosenFilter = nil
         defaultFilter = .standard(for: [])
-        publish([], index: WorkIndex())
         syncedAt = nil
+        publish([], index: WorkIndex())
         checkedAt = nil
         syncError = nil
         syncFailure = nil

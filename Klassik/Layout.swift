@@ -359,6 +359,9 @@ enum Layout {
     static let onboardingIntro = TypeStyle.body
     /// css: onboarding.html .ob-intro | padding-top
     static let onboardingIntroTop = Space.s.points
+    /// The gap above the row of the first composers.
+    /// css: onboarding.html .ob-first | margin-top
+    static let firstComposersTop = Space.xl.points
     /// The gap above the buttons of a step.
     /// css: specimen.css .step-actions | margin-top
     static let stepActionsTop = Space.xl.points

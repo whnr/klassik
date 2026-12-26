@@ -5811,7 +5811,7 @@ class ScreensTestCase: XCTestCase {
         revealStep(connect, in: app)
         if snapConnect { snap(app, "01-connect") }
         signIn(app)
-        app.buttons["filter-continue"].tap()
+        skipFirstComposer(app)
         waitForLibrary(app, openComposers: false)
         return app
     }
@@ -5836,6 +5836,18 @@ class ScreensTestCase: XCTestCase {
             composers.tap()
             XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 30))
         }
+    }
+
+    /// Continue on the Classical Filter page, then Go to Library on the step after it.
+    @MainActor
+    func skipFirstComposer(_ app: XCUIApplication) {
+        app.buttons["filter-continue"].tap()
+        let library = app.buttons["first-composer-library"]
+        revealStep(library, in: app)
+        reveal(library, in: app).tap()
+        // The step shows a Composers row too, so only the tab bar tells that the Library is open.
+        XCTAssertTrue(
+            app.tabBars["tab-row"].waitUntilExists(timeout: 30), "No Library. On screen: \(visibleTexts(app))")
     }
 
     /// Waits for the button of an Onboarding step and brings it on the screen.
@@ -7110,11 +7122,12 @@ extension XCUIElement {
     }
 }
 
-/// The way from the first launch to the Library.
+/// The way from the first launch to the first composer page.
 final class OnboardingScreens: ScreensTestCase {
-    /// Welcome, Connect with a refused login, then the Classical Filter with Continue off and on, then the Library.
+    /// Welcome, Connect with a refused login, then the Classical Filter with Continue off and on, then the first
+    /// composer, whose page has the Library behind it.
     @MainActor
-    func testFirstLaunchLeadsToTheLibrary() throws {
+    func testFirstLaunchLeadsToTheFirstComposer() throws {
         let app = try launchFresh()
         let welcome = app.buttons["welcome-connect"]
         XCTAssertTrue(welcome.waitUntilExists(timeout: 10), "A fresh install does not open Welcome")
@@ -7184,16 +7197,53 @@ final class OnboardingScreens: ScreensTestCase {
         for _ in 0..<6 where !proceed.isHittable { app.swipeDown() }
         XCTAssertTrue(eventually(timeout: 10) { proceed.isEnabled }, "Continue stays off with an album")
         proceed.tap()
-        XCTAssertTrue(app.buttons["library-composers"].waitUntilExists(timeout: 30), "Continue opens no Library")
-        XCTAssertTrue(app.tabBars["tab-row"].exists)
-        snap(app, "00f-library-after-continue")
+
+        // The first composer. Its pictures arrive while the page shows, and nothing moves.
+        let skip = app.buttons["first-composer-library"]
+        XCTAssertTrue(skip.waitUntilExists(timeout: 30), "Continue opens no first composer")
+        XCTAssertTrue(waitUntilStill(skip))
+        XCTAssertFalse(app.tabBars["tab-row"].exists, "Onboarding shows the tab bar")
+        XCTAssertEqual(app.staticTexts["page-heading"].label, "Start with a Composer")
+        let cards = app.buttons.matching(identifier: "library-card")
+        let mendelssohn = cards.matching(NSPredicate(format: "label CONTAINS %@", "Felix Mendelssohn")).firstMatch
+        XCTAssertTrue(mendelssohn.exists, "The row lacks a composer. On screen: \(visibleTexts(app))")
+        // Chopin has the most works of the fixture library. Mendelssohn is the first composer with one work.
+        XCTAssertTrue(cards.firstMatch.label.contains("Chopin"), "First is \(cards.firstMatch.label)")
+        let card = cards.firstMatch.frame
+        let button = skip.frame
+        snap(app, "00p-first-composer")
+
+        // Back keeps the filter, and a listener who quits comes back to this step.
+        back(app)
+        XCTAssertTrue(waitUntilStill(proceed), "Back does not open the Classical Filter")
+        for _ in 0..<6 where !proceed.isHittable { app.swipeDown() }
+        XCTAssertTrue(eventually(timeout: 10) { proceed.isEnabled }, "Back lost the filter")
+        proceed.tap()
+        XCTAssertTrue(skip.waitUntilExists(timeout: 30), "Continue opens no first composer again")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(skip.waitUntilExists(timeout: 30), "A restart does not return to the first composer")
+        XCTAssertTrue(mendelssohn.waitUntilExists(timeout: 30), "No row after a restart")
+        XCTAssertTrue(waitUntilStill(skip))
+        XCTAssertEqual(cards.firstMatch.frame, card, "The row moved")
+        XCTAssertEqual(skip.frame, button, "The button moved")
+
+        mendelssohn.tap()
+        XCTAssertTrue(
+            app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 30), "The face opens no composer page")
+        XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(tab(app, "Library").isSelected)
+        snap(app, "00q-first-composer-page")
+        back(app)
+        XCTAssertTrue(app.buttons["library-settings"].waitUntilExists(timeout: 10), "Back does not open the Library")
+        snap(app, "00f-library-after-onboarding")
 
         app.terminate()
         app.launch()
         XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 30), "Onboarding shows again")
     }
 
-    /// The three steps in the walk language.
+    /// The steps in the walk language.
     @MainActor
     func testOnboardingInTheAppLanguage() throws {
         let walk = try XCTUnwrap(LanguageScreens.walk, "No catalog to read the walk language from")
@@ -7212,6 +7262,12 @@ final class OnboardingScreens: ScreensTestCase {
         XCTAssertEqual(app.buttons["filter-continue"].label, walk.text("Continue"))
         snap(app, "00i-filter-language")
         app.buttons["filter-continue"].tap()
+        let library = app.buttons["first-composer-library"]
+        revealStep(library, in: app)
+        XCTAssertTrue(waitUntilStill(library))
+        XCTAssertEqual(library.label, walk.text("Or go to Library"))
+        snap(app, "00r-first-composer-language")
+        library.tap()
         waitForLibrary(app, openComposers: false)
 
         app.terminate()
@@ -7245,6 +7301,14 @@ final class OnboardingScreens: ScreensTestCase {
         reveal(app.buttons["filter-continue"], in: app)
         snap(app, "00o-filter-button-ax5")
         app.buttons["filter-continue"].tap()
+        XCTAssertTrue(
+            app.staticTexts["Start with a Composer"].firstMatch.waitUntilExists(timeout: 30),
+            "Continue opens no first composer")
+        snap(app, "00s-first-composer-ax5")
+        let library = reveal(app.buttons["first-composer-library"], in: app)
+        snap(app, "00t-first-composer-button-ax5")
+        library.tap()
+        XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 30), "Go to Library opens no Library")
         waitForLibrary(app, openComposers: false)
     }
 

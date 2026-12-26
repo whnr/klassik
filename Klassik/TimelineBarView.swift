@@ -25,51 +25,62 @@ struct TimelineBarView: View {
             let shown = scrubbed ?? player.movement.map { TimelineBar.Place(movement: $0, seconds: player.position) }
             let played = shown.map { bar.played(movement: $0.movement, position: $0.seconds) } ?? []
             ZStack(alignment: side == .right ? .topTrailing : .topLeading) {
-                if let scrubbed {
-                    label(scrubbed)
-                        .frame(
-                            maxWidth: proxy.size.width * Layout.scrubLabelWidth,
-                            alignment: side == .right ? .trailing : .leading
-                        )
-                        .fixedSize(horizontal: false, vertical: true)
-                        .onGeometryChange(for: Double.self) {
-                            Double($0.size.height)
-                        } action: {
-                            labelHeight = $0
-                        }
-                        .offset(
-                            y: TimelineBar.labelCentre(
-                                finger: finger, labelHeight: labelHeight, top: 0,
-                                floor: proxy.size.height - Space.s.points) - labelHeight / 2
-                        )
-                        .padding(side == .right ? .trailing : .leading, Layout.scrubLabelEdge)
-                        .allowsHitTesting(false)
+                ZStack {
+                    if let scrubbed {
+                        label(scrubbed)
+                            .frame(
+                                maxWidth: proxy.size.width * Layout.scrubLabelWidth,
+                                alignment: side == .right ? .trailing : .leading
+                            )
+                            .fixedSize(horizontal: false, vertical: true)
+                            .onGeometryChange(for: Double.self) {
+                                Double($0.size.height)
+                            } action: {
+                                labelHeight = $0
+                            }
+                            .offset(
+                                y: TimelineBar.labelCentre(
+                                    finger: finger, labelHeight: labelHeight, top: 0,
+                                    floor: proxy.size.height - Space.s.points) - labelHeight / 2
+                            )
+                            .padding(side == .right ? .trailing : .leading, Layout.scrubLabelEdge)
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
+                    }
                 }
-                segments(of: bar, played: played)
-                    .frame(width: Self.touchWidth, height: proxy.size.height, alignment: alignment)
-                    .task(id: "\(proxy.size.height)|\(player.segments.count)") {
-                        guard let share = Self.pinnedScrub else { return }
-                        finger = share * proxy.size.height
-                        scrubbed = bar.place(at: finger)
+                // Only the label fades. The bar below follows the finger without delay.
+                .motion(.inPlace, value: scrubbed != nil)
+                ZStack {
+                    // The timeline of the next item takes the place of the last one.
+                    segments(of: bar, played: played)
+                        .id(player.item?.id)
+                        .transition(.opacity)
+                }
+                .motion(.inPlace, value: player.item?.id)
+                .frame(width: Self.touchWidth, height: proxy.size.height, alignment: alignment)
+                .task(id: "\(proxy.size.height)|\(player.segments.count)") {
+                    guard let share = Self.pinnedScrub else { return }
+                    finger = share * proxy.size.height
+                    scrubbed = bar.place(at: finger)
+                }
+                .contentShape(.rect)
+                .gesture(drag(on: bar))
+                .onChange(of: isTouching) { _, touching in
+                    // A cancelled touch performs nothing, and its decision must not carry into the next touch.
+                    if !touching {
+                        touch = .undecided
+                        scrubbed = nil
                     }
-                    .contentShape(.rect)
-                    .gesture(drag(on: bar))
-                    .onChange(of: isTouching) { _, touching in
-                        // A cancelled touch performs nothing, and its decision must not carry into the next touch.
-                        if !touching {
-                            touch = .undecided
-                            scrubbed = nil
-                        }
-                    }
-                    .onChange(of: scrubbed != nil) { _, scrubbing in
-                        model.isScrubbing = scrubbing
-                    }
-                    .accessibilityElement()
-                    .accessibilityLabel("Timeline")
-                    .accessibilityValue(accessibilityValue)
-                    .accessibilityHint("Swipe up or down to play the next or the previous movement.")
-                    .accessibilityAdjustableAction(adjust)
-                    .accessibilityIdentifier("timeline")
+                }
+                .onChange(of: scrubbed != nil) { _, scrubbing in
+                    model.isScrubbing = scrubbing
+                }
+                .accessibilityElement()
+                .accessibilityLabel("Timeline")
+                .accessibilityValue(accessibilityValue)
+                .accessibilityHint("Swipe up or down to play the next or the previous movement.")
+                .accessibilityAdjustableAction(adjust)
+                .accessibilityIdentifier("timeline")
             }
             .coordinateSpace(name: "timeline")
             .frame(

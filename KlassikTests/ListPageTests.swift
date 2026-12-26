@@ -822,6 +822,16 @@ struct ListPageTests {
         #expect(page.empty == nil)
     }
 
+    /// Three composers carry four works. Each work is a row of its own; its recordings stand in that row.
+    @Test func aCountPassesTheOpenRowsAboveItsHeading() throws {
+        let page = ListPage(
+            index: recordingIndex, listener: try favouritesListener(), visit: .init(kind: .favourites), date: date)
+        #expect(page.rows(above: .composers, folded: []) == 0)
+        #expect(page.rows(above: .albums, folded: []) == 7)
+        #expect(page.rows(above: .performers, folded: []) == 8)
+        #expect(page.rows(above: .performers, folded: [.composers]) == 1)
+    }
+
     @Test func favouritesBestKnownSortsOnlyThePeople() throws {
         let measures: [String: BestKnown.Measures] = [
             "Johann Sebastian Bach": .init(sitelinks: 100, pageViews: 100),

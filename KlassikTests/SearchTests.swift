@@ -270,6 +270,19 @@ struct SearchTests {
         #expect(lines.sectionCounts.map(\.key) == ["Composers", "Works", "Performers"])
     }
 
+    /// A tap on a count passes the open sections above the heading. A folded one has no rows.
+    @Test func aCountPassesTheOpenRowsAboveItsHeading() {
+        let line = PageLine(id: "x", picture: .none, name: "X", destination: .genre("X"))
+        let lines = Search.Lines(
+            composers: [line], works: Array(repeating: line, count: 3000), albums: [line, line], performers: [line])
+        var folds = SectionFolds()
+        #expect(lines.rows(above: "Composers", folds: folds) == 0)
+        #expect(lines.rows(above: "Works", folds: folds) == 1)
+        #expect(lines.rows(above: "Performers", folds: folds) == 3003)
+        folds.toggle("Works")
+        #expect(lines.rows(above: "Performers", folds: folds) == 3)
+    }
+
     /// A work line reads its composer and recordings, or with conditions the recordings that match, and then the
     /// track title or nickname that found it.
     @Test func aWorkLineReadsComposerRecordingsAndWhatFoundIt() throws {

@@ -744,7 +744,8 @@ struct RecordingView: View {
                 let pull = -(context.geometry.contentOffset.y + context.geometry.contentInsets.top)
                 if phase == .interacting, old != .interacting { dragFromTop = pull >= -1 }
                 if isOverlay, dragFromTop, old == .interacting, phase != .interacting, pull > 60 {
-                    navigator.closePlayer()
+                    // The player leaves downwards. Apple does not document which way the velocity counts as positive.
+                    closeDrag?.close(abs(context.velocity?.dy ?? 0))
                 }
             }
             .onChange(of: model.isScrubbing) { _, scrubbing in spell.hold(scrubbing) }
@@ -758,12 +759,16 @@ struct RecordingView: View {
                 if !Task.isCancelled { removed.clear() }
             }
             .safeAreaInset(edge: .bottom) {
-                if removed.latest != nil {
-                    UndoBanner {
-                        guard let gone = removed.takeLatest() else { return }
-                        model.notes.restore(gone.note, at: gone.place)
+                ZStack {
+                    if removed.latest != nil {
+                        UndoBanner {
+                            guard let gone = removed.takeLatest() else { return }
+                            model.notes.restore(gone.note, at: gone.place)
+                        }
+                        .transition(.opacity)
                     }
                 }
+                .motion(.inPlace, value: removed.latest != nil)
             }
             // Each second, after a quiet spell, the player brings the playing row back.
             .task(id: isOverlay && isPlayingThis) {
@@ -775,7 +780,7 @@ struct RecordingView: View {
                     guard let movement = player.movement, recording.songs.indices.contains(movement),
                         spell.follow()
                     else { continue }
-                    withAnimation(Motion.glide.animation(reduceMotion: reduceMotion)) {
+                    Motion.scroll(reduceMotion: reduceMotion) {
                         proxy.scrollTo(recording.songs[movement].id, anchor: UnitPoint(x: 0.5, y: 0.2))
                     }
                 }
@@ -1079,7 +1084,9 @@ struct RecordingView: View {
             isDimmed: isDimmed,
             toggle: {
                 spell.touch()
-                if opened.contains(index) { opened.remove(index) } else { opened.insert(index) }
+                withAnimation(Motion.open.animation(reduceMotion: reduceMotion)) {
+                    if opened.contains(index) { opened.remove(index) } else { opened.insert(index) }
+                }
             },
             play: { play(from: index) },
             touch: { spell.touch() },
@@ -1230,7 +1237,6 @@ private struct MovementRow: View {
                     .fontWeight(.semibold)
                     .foregroundStyle(Palette.tint)
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
-                    .motion(.inPlace, value: isOpen)
                     .accessibilityHidden(true)
             }
         }

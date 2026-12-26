@@ -63,14 +63,15 @@ struct NativeRateTests {
         (0..<count).map { Float(sin(Double($0) * 0.37 + 1 + Double(channel)) * 0.5) }
     }
 
-    func wav(_ name: String, rate: Double, channels: Int, count: Int) throws -> URL {
+    func wav(_ name: String, rate: Double, channels: Int, count: Int, leadingSilence: Int = 0) throws -> URL {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let format = try #require(
             AVAudioFormat(standardFormatWithSampleRate: rate, channels: AVAudioChannelCount(channels)))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(count)))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(leadingSilence + count)))
         buffer.frameLength = buffer.frameCapacity
         for channel in 0..<channels {
-            for (frame, sample) in Self.signal(count, channel: channel).enumerated() {
+            let samples = Array(repeating: Float.zero, count: leadingSilence) + Self.signal(count, channel: channel)
+            for (frame, sample) in samples.enumerated() {
                 buffer.floatChannelData![channel][frame] = sample
             }
         }
@@ -183,24 +184,26 @@ struct NativeRateTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let rate = 44_100.0
         let (first, second) = (4_410, 22_050)
-        let stream = try Data(contentsOf: try wav("late.wav", rate: rate, channels: 2, count: first))
+        // Offline startup can drop render passes before the node sounds. Let it start inside silence.
+        // The entire signal and the drained join must still arrive at their exact sample positions.
+        let silence = 4_410
+        let stream = try Data(
+            contentsOf: try wav("late.wav", rate: rate, channels: 2, count: first, leadingSilence: silence))
         let file = try wav("next.wav", rate: rate, channels: 2, count: second)
-        let expected = Self.signal(first) + Self.signal(second)
+        let expected = Array(repeating: Float.zero, count: silence) + Self.signal(first) + Self.signal(second)
         let loads = 100
-        var lateStarts = 0
         var damaged: [String] = []
         for load in 0..<loads {
-            let output = try await playDrained(stream, id: "load\(load)", then: file, first: first, second: second)
-            // An offline node can drop exactly its first render pass. Every frame after that must be at its place.
-            let sound = output.firstIndex { $0 != 0 } ?? output.count
-            if sound > 0 { lateStarts += 1 }
-            let wrong = (sound..<expected.count).filter { output[$0] != expected[$0] }
-            if sound == 0 || sound == Int(GaplessEngine.offlineRenderFrames), wrong.isEmpty { continue }
+            let output = try await playDrained(
+                stream, id: "load\(load)", then: file, first: silence + first, second: second)
+            let wrong = expected.indices.filter { output[$0] != expected[$0] }
+            if wrong.isEmpty { continue }
             let place = "\(wrong.first ?? -1)...\(wrong.last ?? -1)"
-            damaged.append("load \(load): sound at \(sound), \(wrong.count) wrong frames, \(place)")
+            damaged.append("load \(load): \(wrong.count) wrong frames, \(place)")
         }
-        print("drained stream: \(damaged.count) of \(loads) loads damaged, \(lateStarts) started late")
-        #expect(damaged.isEmpty, "\(damaged.count) of \(loads) loads damaged, join at \(first): \(damaged.prefix(5))")
+        #expect(
+            damaged.isEmpty,
+            "\(damaged.count) of \(loads) loads damaged, join at \(silence + first): \(damaged.prefix(5))")
     }
 
     /// Plays a stream whose bytes are all here and then a file. Returns channel 0 from the start of the engine, as

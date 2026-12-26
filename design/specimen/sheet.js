@@ -68,12 +68,13 @@ window.Frame = (() => {
     return Object.assign(frame, { box, scroll, set });
   }
 
-  // The frame opens over the live page and closes with a slide. It has no aria-modal and no scrim by design:
-  // the tab behind it stays visible and tappable while the person edits.
+  // The frame opens over the page and closes with a slide. The page behind is dimmed and blocked, as iOS does by
+  // default; a tap on it closes the sheet. A live sheet has no scrim: the page behind stays tappable.
   // onClose runs once when the sheet starts to close, however it closes: Done, Escape or close().
-  function open(frame, { onClose = null } = {}) {
+  function open(frame, { onClose = null, live = false } = {}) {
     const before = document.activeElement;
     const { box } = frame;
+    const scrim = live ? null : el("div", { class: "scrim", onclick: () => close() });
     let closing = false;
     const onKey = (event) => {
       if (event.key === "Escape") close();
@@ -84,8 +85,10 @@ window.Frame = (() => {
       onClose?.();
       document.removeEventListener("keydown", onKey);
       box.classList.remove("on");
+      scrim?.classList.remove("on");
       const finish = () => {
         box.remove();
+        scrim?.remove();
         before?.focus?.({ preventScroll: true });
       };
       const motion = parseFloat(getComputedStyle(box).transitionDuration) || 0;
@@ -99,17 +102,24 @@ window.Frame = (() => {
     };
     frame.close = close;
     document.addEventListener("keydown", onKey);
+    box.classList.toggle("live", live);
+    if (scrim) document.body.append(scrim);
     document.body.append(box);
     box.focus({ preventScroll: true });
-    requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("on")));
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        box.classList.add("on");
+        scrim?.classList.add("on");
+      }),
+    );
     return { close };
   }
 
-  // The height of the frame in px, read from its own box, so a page can leave room for it.
+  // The part of the screen that the frame covers in px, its inset included, so a page can leave room for it.
   function height() {
     const probe = el("div", { class: "hsheet", style: "visibility:hidden;pointer-events:none" });
     document.body.append(probe);
-    const px = probe.getBoundingClientRect().height;
+    const px = probe.getBoundingClientRect().height + parseFloat(getComputedStyle(probe).bottom);
     probe.remove();
     return px;
   }

@@ -108,8 +108,9 @@ struct LibraryCheckTests {
         )
         .write(to: url)
         let library = Library(cacheURL: url, defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
-        library.filter = ClassicalFilter(rules: [LibraryTests.rule(.init(kind: .genreContains, text: "Piano"))])
         await library.load(for: server.credentials)
+        library.filter = ClassicalFilter([[.genreContains("Piano")]])
+        await library.filterBuild?.value
         try await settle { library.hasSearchFilters }
         #expect(library.hasSearchFilters)
         #expect(!roles(library).isEmpty)

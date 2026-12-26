@@ -85,6 +85,9 @@
     <script>
       // Nothing plays during onboarding, and links into the app carry that on.
       K.params.set("playing", "none");
+      K.store("play", null);
+      // The first lookups run when the listener reaches the Library.
+      K.params.set("progress", "composers");
       K.start(async () => {
         const { el, href, form, stepActions } = K;
         const step = ["connect", "filter", "composer"].includes(K.params.get("step"))
@@ -95,12 +98,6 @@
         const back = (label, before) => ({ label, href: to(before), fixed: true });
         const go = (next, extra) => {
           location.href = to(next, extra);
-        };
-        const stub = (text) => {
-          document.querySelector(".toast")?.remove();
-          const t = K.toast(text);
-          document.body.append(t);
-          setTimeout(() => K.leaveInPlace(t), 1600);
         };
 
         // A state belongs to one step, so a new step starts without it.
@@ -113,17 +110,17 @@
           },
         ]);
 
+        // The pages after the first composer show their tips, as a new listener meets them. Welcome starts afresh.
+        if (step === "welcome") K.newTips();
+        else K.params.set("tips", "on");
+
         if (step === "welcome") {
           const { scroll } = K.page({ title: "Welcome", tabs: false, grouped: true });
           const guide = el(
             "a",
             {
               class: "link",
-              href: "#",
-              onclick: (e) => {
-                e.preventDefault();
-                stub("The tagging guide is drawn with the tips");
-              },
+              href: href("guide.html", { step: "welcome" }),
             },
             "How to Tag",
           );

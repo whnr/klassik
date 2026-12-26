@@ -476,7 +476,7 @@ struct ListPageTests {
         #expect(page.sentence == "2\u{00A0}Performers; sorted by name")
     }
 
-    /// Four classical albums and one pop album that the standard classical rules keep out. Symphonies was added last and
+    /// Four classical albums and one pop album that the classical filter keeps out. Symphonies was added last and
     /// has no year; Ballades has no added date; only the Cello Suites were heard.
     private var albumIndex: WorkIndex {
         func track(
@@ -507,7 +507,7 @@ struct ListPageTests {
                 "Pop Hits", composer: "Pop Writer", lead: "Pop Band", year: 2020, added: "2026-09-09T10:00:00Z",
                 genre: "Pop"),
         ]
-        return WorkIndex(songs: ClassicalFilter().classical(songs))
+        return WorkIndex(songs: ClassicalFilter([[.genreContains("Classical")]]).classical(songs))
     }
 
     private func albums(_ visit: ListPageVisit, listener: ListPage.Listener = .init()) -> [String] {
@@ -820,6 +820,16 @@ struct ListPageTests {
         // Works and Recordings stand in the composer groups, so only the other counts link.
         #expect(page.sectionCounts.map(\.key) == ["composers", "albums", "performers"])
         #expect(page.empty == nil)
+    }
+
+    /// Three composers carry four works. Each work is a row of its own; its recordings stand in that row.
+    @Test func aCountPassesTheOpenRowsAboveItsHeading() throws {
+        let page = ListPage(
+            index: recordingIndex, listener: try favouritesListener(), visit: .init(kind: .favourites), date: date)
+        #expect(page.rows(above: .composers, folded: []) == 0)
+        #expect(page.rows(above: .albums, folded: []) == 7)
+        #expect(page.rows(above: .performers, folded: []) == 8)
+        #expect(page.rows(above: .performers, folded: [.composers]) == 1)
     }
 
     @Test func favouritesBestKnownSortsOnlyThePeople() throws {

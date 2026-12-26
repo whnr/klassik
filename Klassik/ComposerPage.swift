@@ -15,6 +15,7 @@ struct ComposerPage: View {
     /// The open sets. Their works are rows of the list, so opening one adds rows below its title and the list
     /// keeps its offset. A system disclosure group scrolls the list to its new rows.
     @State private var openSets: Set<ComposerWorks.SetID> = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(ComposerWorks.separatesPartialKey) private var separatesPartial = true
 
     var body: some View {
@@ -118,15 +119,13 @@ struct ComposerPage: View {
         }
     }
 
-    /// The title of a set stays where it is. Its works follow as rows below it, at once and without scrolling.
+    /// The title of a set stays where it is. Its works unfold as rows below it, without scrolling.
     @ViewBuilder private func setRow(
         id: ComposerWorks.SetID, works: [WorkIndex.Work], row: ComposerWorks.Row, rows: [ComposerWorks.Row]
     ) -> some View {
         let isOpen = openSets.contains(id)
         Button {
-            var change = Transaction()
-            change.disablesAnimations = true
-            withTransaction(change) {
+            withAnimation(Motion.open.animation(reduceMotion: reduceMotion)) {
                 if isOpen { openSets.remove(id) } else { openSets.insert(id) }
             }
         } label: {
@@ -634,7 +633,7 @@ private struct PictureCredit: View {
 /// The whole picture with its credit, full screen. A swipe down or the system close button closes it, as for any
 /// full-screen overlay. Flo chose this over the specimen's sheet with Done.
 struct WholePicture: View {
-    /// A drag down this far, or a flick that would carry this far, closes the picture.
+    /// A flick that would carry the picture this far closes it.
     static let closeDistance = 120.0
 
     let image: UIImage
@@ -643,6 +642,7 @@ struct WholePicture: View {
     var label = "Whole picture"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drag = CGFloat.zero
+    @State private var height = CGFloat.zero
 
     var body: some View {
         NavigationStack {
@@ -660,6 +660,11 @@ struct WholePicture: View {
             .padding(.vertical, Space.l.points)
             .offset(y: drag)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                height = $0
+            }
             .background(Palette.backgroundPage)
             .contentShape(Rectangle())
             .gesture(close)
@@ -674,16 +679,19 @@ struct WholePicture: View {
         .accessibilityIdentifier("whole-picture")
     }
 
-    /// The picture follows the finger down. Short of the distance it springs back.
+    /// The picture follows the finger down. It then returns, or leaves, at the speed of the finger.
     private var close: some Gesture {
         DragGesture()
             .onChanged { drag = max(0, $0.translation.height) }
             .onEnded { value in
-                if max(value.translation.height, value.predictedEndTranslation.height) > Self.closeDistance {
-                    isPresented = false
-                } else {
-                    withAnimation(Motion.inPlace.animation(reduceMotion: reduceMotion)) { drag = 0 }
-                }
+                let lift = PullLift(pull: value.translation.height, speed: value.velocity.height)
+                let leaves = lift.leaves(fling: Self.closeDistance)
+                // iOS slides the cover out from rest, so the picture goes on by itself. With Reduce Motion it stays.
+                let rest = leaves ? lift.pull + (reduceMotion ? 0 : height) : 0
+                withAnimation(
+                    Motion.rise.animation(from: lift.pull, to: rest, speed: lift.speed, reduceMotion: reduceMotion)
+                ) { drag = rest }
+                if leaves { isPresented = false }
             }
     }
 }

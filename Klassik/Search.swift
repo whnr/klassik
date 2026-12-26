@@ -273,6 +273,14 @@ extension Search {
             ].filter { $0.0 > 0 }.map { SectionCount(label: $0.1, key: $0.2) }
         }
 
+        /// The rows between the sentence and the heading of a section.
+        func rows(above key: String, folds: SectionFolds) -> Int {
+            [("Composers", composers), ("Works", works), ("Albums", albums), ("Performers", performers)]
+                .prefix { $0.0 != key }
+                .filter { !folds.isFolded($0.0) }
+                .reduce(0) { $0 + $1.1.count }
+        }
+
         /// "13 results: 9 Works, 4 Albums". One section names none.
         var sentence: String { L("\(total) results") + SectionSentence.list(sectionCounts) }
     }

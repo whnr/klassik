@@ -19,7 +19,7 @@ The catalog keys have no comments. Before a third language or an outside transla
 ## German
 
 - Address the listener as "du", in lower case. Never "Sie".
-- A button or menu item is an infinitive at the end: "Regel hinzufügen", "Download entfernen". A progress text is the first person: "Synchronisiere …". The state of one item is the third person: "Lädt, 42 %".
+- A button or menu item is an infinitive at the end: "Filter zurücksetzen", "Download entfernen". A progress text is the first person: "Synchronisiere …". The state of one item is the third person: "Lädt, 42 %".
 - An instruction is an imperative: "Erhöhe die Grenze".
 - Quotation marks are „ and “. A space stands before "…".
 - Capitals follow German spelling, not the English title case.
@@ -34,10 +34,9 @@ The catalog keys have no comments. Before a third language or an outside transla
 | best known | bekannteste zuerst | "Bekannteste Komponisten" in a row title |
 | cache | Zwischenspeicher | |
 | catalogue number | Werknummer | |
-| check (in a rule) | Prüfung | Label in Settings. `CONTEXT.md` prefers "classical filter" |
 | chronology | Chronologie | |
 | classical (adjective) | klassisch | |
-| classical rules | Klassik-Regeln | Label in Settings. `CONTEXT.md` prefers "classical filter" |
+| classical filter | Klassik-Filter | |
 | complete | vollständig | |
 | composer | Komponist | |
 | condition | Bedingung | |
@@ -69,6 +68,7 @@ The catalog keys have no comments. Before a third language or an outside transla
 | row (of the Library) | Reihe | |
 | row (of a list) | Zeile | |
 | saved search | Gespeicherte Suche | |
+| sign in, sign out | anmelden, abmelden | |
 | sync | synchronisieren, Synchronisierung | |
 | tag | das Tag, Tags | Neuter. "Der Tag" is a day |
 | term | Begriff | |

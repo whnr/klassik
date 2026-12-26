@@ -8,6 +8,8 @@
     <link rel="stylesheet" href="../tokens.css" />
     <link rel="stylesheet" href="specimen.css" />
     <script src="specimen.js"></script>
+    <script src="library-sync.js"></script>
+    <script src="progress-line.js"></script>
   </head>
   <body>
     <!--
@@ -44,6 +46,11 @@
     <style>
       .scroll {
         overflow: hidden;
+      }
+      /* The status line stands closer to the head here: the chart brings its own room. */
+      .chrono-lines .status-line {
+        margin-top: var(--space-s);
+        margin-bottom: 0;
       }
       .chrono-head {
         padding: var(--space-xs) var(--pad-right) 0 var(--pad-left);
@@ -349,7 +356,17 @@
         const rows = el("div", { class: "rows" });
         const chart = el("div", { class: "chart" }, eras, axis, lanes, rows);
         const pick = el("div", { class: "pick-label t-footnote" });
-        scroll.append(head, chart);
+        // The status line stands between the head and the chart: a sync that runs, else the lookups. The chart takes the
+        // room below it and grows when it goes. A pull starts no sync here.
+        const syncLine = LibrarySync.line();
+        const lines = el("div", { class: "chrono-lines" }, syncLine, K.progressLine() || "");
+        scroll.append(head, lines, chart);
+        LibrarySync.mount(scroll, syncLine, { pulls: false });
+        // The tip points at the line of the composer, in the overview at the first line, and leaves the chart free.
+        K.tip("lines", {
+          anchor: () =>
+            state.level === "composer" ? people[indexOf.get(state.focus)].line : chart.querySelector(".line"),
+        });
         document.body.append(pick);
 
         // ---------- The picture: one node for each mark of the library, for the whole life of the page ----------
@@ -493,7 +510,7 @@
           }
           line.textContent = text;
           head.style.height = tallest + "px";
-          const top = head.offsetTop + tallest + css("--space-s");
+          const top = lines.offsetTop + lines.offsetHeight + css("--space-s");
           const mini = document.querySelector(".mini") || document.querySelector(".tabbar");
           const bottom =
             (mini ? mini.getBoundingClientRect().top : innerHeight) -
@@ -836,6 +853,7 @@
         }
 
         addEventListener("resize", draw);
+        new ResizeObserver(draw).observe(lines);
         K.onFavourites(refresh);
         let played = playingWork();
         K.onPlay(() => {

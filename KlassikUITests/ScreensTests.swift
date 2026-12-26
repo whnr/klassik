@@ -2246,6 +2246,7 @@ final class BrowseScreens: ScreensTestCase {
         brahms.tap()
         let undated = app.buttons.matching(identifier: "chronology-works").firstMatch
         XCTAssertTrue(undated.waitUntilExists(timeout: 30), "Brahms shows no counted row")
+        waitForTheChart()
         undated.tap()
         let listed = app.buttons.matching(identifier: "chronology-listed-work").firstMatch
         XCTAssertTrue(listed.waitUntilExists(timeout: 10))
@@ -2291,17 +2292,29 @@ final class BrowseScreens: ScreensTestCase {
             XCTWaiter.wait(for: [four], timeout: 30), .completed, "Chopin shows \(singles.count) single rows, not 4")
         XCTAssertEqual(singles.matching(NSPredicate(format: "label BEGINSWITH '1830, '")).count, 2)
         XCTAssertFalse(app.buttons.matching(identifier: "chronology-works").firstMatch.exists)
+        waitForTheChart()
         snap(app, "02c-chronology-composer")
 
-        // A sideways drag scrubs across the lanes in order; on release the chart moves to the last one, Brahms.
+        // The way of the finger picks the composer: 18 points are one line, to the left and to the right.
         let chart = app.descendants(matching: .any)["chronology-chart"]
         XCTAssertTrue(chart.exists)
-        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-            .press(
-                forDuration: 0.1, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)),
-                withVelocity: .slow, thenHoldForDuration: 0.3)
+        let start = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        for (way, neighbour) in [(-18, "Felix Mendelssohn"), (18, "Frédéric Chopin")] {
+            start.press(
+                forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: way, dy: 0)), withVelocity: .slow,
+                thenHoldForDuration: 0.3)
+            XCTAssertTrue(
+                eventually(timeout: 10) { name.label == neighbour }, "\(way) points moved to \(name.label)")
+            waitForTheChart()
+        }
+
+        // A longer drag ends at the last line on the screen; on release the chart moves to that composer, Brahms.
+        start.press(
+            forDuration: 0.1, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)),
+            withVelocity: .slow, thenHoldForDuration: 0.3)
         let brahms = expectation(for: NSPredicate(format: "label == 'Johannes Brahms'"), evaluatedWith: name)
         XCTAssertEqual(XCTWaiter.wait(for: [brahms], timeout: 10), .completed, "The scrub did not move: \(name.label)")
+        waitForTheChart()
         snap(app, "02e-chronology-scrubbed")
 
         let undated = app.buttons.matching(identifier: "chronology-works").firstMatch
@@ -2343,12 +2356,14 @@ final class BrowseScreens: ScreensTestCase {
         // All goes back to the overview, which marks the composer last opened.
         app.buttons["chronology-level"].tap()
         XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
+        waitForTheChart()
         snap(app, "02h-chronology-last-opened")
 
         // A second tap on the tab returns to the current composer. Nothing plays, so that is Brahms, shown last.
         tab(app, "Chronology").tap()
         XCTAssertTrue(name.waitUntilExists(timeout: 10), "A second tab tap stays on the overview")
         XCTAssertEqual(name.label, "Johannes Brahms")
+        waitForTheChart()
         snap(app, "02k-chronology-tab-again")
         app.buttons["chronology-level"].tap()
         XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
@@ -2359,6 +2374,7 @@ final class BrowseScreens: ScreensTestCase {
         let single = app.buttons.matching(identifier: "chronology-work").firstMatch
         XCTAssertTrue(single.waitUntilExists(timeout: 30), "Mendelssohn shows no single dated work")
         XCTAssertTrue(single.label.contains("Violin Concerto"), single.label)
+        waitForTheChart()
         expectWorkActions(on: single, in: app, "02i-chronology-work-actions")
         // A sideways swipe over the row scrubs the chart: the row shows no swipe actions.
         single.swipeLeft()
@@ -2371,6 +2387,7 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
         lines.matching(NSPredicate(format: "label == 'Felix Mendelssohn'")).firstMatch.tap()
         XCTAssertTrue(eventually(timeout: 10) { name.label == "Felix Mendelssohn" })
+        waitForTheChart()
         single.tap()
         let workMark = app.buttons["favourite-work"]
         XCTAssertTrue(workMark.waitUntilExists(timeout: 10), "The Violin Concerto row opens no work page")
@@ -2381,15 +2398,21 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "02l-chronology-favourite")
         level.tap()
         XCTAssertTrue(app.staticTexts["All composers"].waitUntilExists(timeout: 10))
+        waitForTheChart()
         snap(app, "02m-chronology-overview-favourite")
         // Work favourites stay on the device: clear this one for the other walks.
         lines.matching(NSPredicate(format: "label == 'Felix Mendelssohn'")).firstMatch.tap()
         XCTAssertTrue(eventually(timeout: 10) { name.label == "Felix Mendelssohn" })
+        waitForTheChart()
         single.tap()
         XCTAssertTrue(workMark.waitUntilExists(timeout: 10))
         workMark.tap()
         XCTAssertTrue(eventually(timeout: 10) { workMark.value as? String == "Not a favourite" })
     }
+
+    /// The chart glides for less than a second. Its works fade in last, and a finger stops it on the way.
+    @MainActor
+    private func waitForTheChart() { RunLoop.current.run(until: Date().addingTimeInterval(1)) }
 
     @MainActor
     private func expectWorkActions(on row: XCUIElement, in app: XCUIApplication, _ name: String) {

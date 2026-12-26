@@ -627,9 +627,12 @@ enum Layout {
     /// The line under the finger of a scrub.
     /// css: chronology.html .line.picked | width
     static let linePicked: CGFloat = 6
-    /// A line before the work period start.
+    /// A line before the work period start, and a composer who was not active in the years of the focus.
     /// css: chronology.html .line.dim | opacity
     static let lineDim: CGFloat = 0.35
+    /// A work of a composer who was not active in the years of the focus.
+    /// css: chronology.html .dot.dim | opacity
+    static let dotDim: CGFloat = 0.35
     /// A work of a contemporary.
     /// css: chronology.html .dot | width
     static let dot: CGFloat = 5

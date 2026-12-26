@@ -4,22 +4,77 @@ import Testing
 
 @testable import Klassik
 
-/// A sideways scrub over the Chronology chart picks a lane, and the touch always ends it.
+/// A sideways scrub over the Chronology chart picks a line by the way of the finger, and the touch always ends it.
 struct ChronologyScrubTests {
-    private let point = CGPoint(x: 120, y: 300)
     private let lift = Date(timeIntervalSinceReferenceDate: 1000)
+    private let camera = ChronologyCamera(
+        firstLane: 60, pitch: 8, left: 52, right: 180, top: 1800, years: 100, height: 600)
+    private let reach = ChronologyReach(lanes: [3, 4, 5, 6, 7], start: 2, way: 12)
 
-    @Test func aLiftMovesToThePickedLane() {
+    // MARK: The way of the finger
+
+    @Test func theSameWayPicksEquallyManyLinesOnBothSides() {
+        // The first way on each side stays with the line where the drag begins.
+        for travel in [0, 11.9, -11.9] as [CGFloat] { #expect(reach.lane(after: travel) == 5) }
+        #expect(reach.lane(after: 12) == 6)
+        #expect(reach.lane(after: -12) == 4)
+        #expect(reach.lane(after: 23.9) == 6)
+        #expect(reach.lane(after: -23.9) == 4)
+        #expect(reach.lane(after: 24) == 7)
+        #expect(reach.lane(after: -24) == 3)
+    }
+
+    @Test func aDragEndsAtTheLastLineOnEachSide() {
+        #expect(reach.lane(after: 400) == 7)
+        #expect(reach.lane(after: -400) == 3)
+        // The first composer has no line to the left, the last one none to the right.
+        #expect(ChronologyReach(lanes: [0, 1], start: 0, way: 12).lane(after: -40) == 0)
+        #expect(ChronologyReach(lanes: [0, 1], start: 1, way: 12).lane(after: 40) == 1)
+        #expect(ChronologyReach(lanes: [0], start: 0, way: 12).lane(after: 40) == 0)
+        #expect(ChronologyReach(lanes: [], start: 0, way: 12).lane(after: 40) == nil)
+    }
+
+    // MARK: The touch
+
+    @Test func aLiftMovesToThePickedLaneAndLetsTheChartGo() {
         var scrub = ChronologyScrub()
-        scrub.drag(to: point, lane: 2)
-        #expect(scrub.pick?.lane == 2)
-        #expect(scrub.lift(at: lift) == 2)
-        #expect(scrub.pick == nil)
+        #expect(!scrub.isRunning)
+        scrub.begin(reach, at: camera, moving: false)
+        #expect(scrub.isRunning)
+        scrub.drag(by: 13)
+        #expect(scrub.lane == 6)
+        #expect(scrub.held == camera)
+        #expect(scrub.lift(at: lift) == 6)
+        #expect(scrub.lane == nil)
+        #expect(scrub.held == nil)
+        #expect(!scrub.isRunning)
+    }
+
+    @Test func theChartStandsStillWhileTheFingerMoves() {
+        var scrub = ChronologyScrub()
+        scrub.begin(reach, at: camera, moving: false)
+        for travel in stride(from: -60, through: 60, by: 5) as StrideThrough<CGFloat> {
+            scrub.drag(by: travel)
+            #expect(scrub.held == camera)
+        }
+    }
+
+    /// A new number gives the picture a new identity, which drops the motion that still runs.
+    @Test func onlyAFingerOnAMovingChartCatchesIt() {
+        var scrub = ChronologyScrub()
+        scrub.begin(reach, at: camera, moving: false)
+        #expect(scrub.catches == 0)
+        scrub.cancel()
+        scrub.begin(reach, at: camera, moving: true)
+        #expect(scrub.catches == 1)
+        _ = scrub.lift(at: lift)
+        #expect(scrub.catches == 1)
     }
 
     @Test func aTapRightAfterALiftDoesNothing() {
         var scrub = ChronologyScrub()
-        scrub.drag(to: point, lane: 2)
+        scrub.begin(reach, at: camera, moving: false)
+        #expect(!scrub.tapIsLive(at: lift))
         _ = scrub.lift(at: lift)
         #expect(!scrub.tapIsLive(at: lift.addingTimeInterval(Chronology.Chart.tapAfterScrub / 2)))
         #expect(scrub.tapIsLive(at: lift.addingTimeInterval(Chronology.Chart.tapAfterScrub * 2)))
@@ -28,9 +83,11 @@ struct ChronologyScrubTests {
     /// Notification Center cancels the touch, and a cancelled touch never lifts.
     @Test func aCancelledScrubLeavesNoPickAndTapsWork() {
         var scrub = ChronologyScrub()
-        scrub.drag(to: point, lane: 1)
+        scrub.begin(reach, at: camera, moving: false)
+        scrub.drag(by: 13)
         scrub.cancel()
-        #expect(scrub.pick == nil)
+        #expect(scrub.lane == nil)
+        #expect(scrub.held == nil)
         #expect(scrub.tapIsLive(at: lift))
         #expect(scrub.lift(at: lift) == nil)
     }

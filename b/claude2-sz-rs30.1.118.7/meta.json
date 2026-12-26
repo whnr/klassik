@@ -1,7 +1,7 @@
 {
-  "sha": "bfb1f263d3ec49764f91f5989d6e30d626e4b91e",
+  "sha": "b64ab274466a3c7155fb04a98cbaafa88ea630ac",
   "branch": "claude2-sz-rs30.1.118.7",
   "path": "claude2-sz-rs30.1.118.7",
-  "subject": "Move the test passes to file scope",
-  "ts": 1798234702
+  "subject": "Keep the first pass open until all is there",
+  "ts": 1798244003
 }

@@ -49,8 +49,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 WALK = ROOT / "KlassikUITests" / "ScreensTests.swift"
 
 
-# A snap in a shared class has no area of its own; only the Places walk connects with a screenshot.
-SHARED_SNAPS = {"01-connect": "places"}
+# A snap in a shared helper belongs to the test that requests it.
+SHARED_SNAPS = {
+    "01-connect": ("places", "testLibrary"),
+    "02o-tabs-after-enter": ("places", "testTabsStayAfterTheSearchKeyboard"),
+    "02p-tabs-after-recent": ("places", "testTabsStayAfterTheSearchKeyboard"),
+    "02q-tabs-after-recent-playing": ("places", "testTabsStayAfterTheSearchKeyboardWhilePlaying"),
+}
 
 
 def expected(source, ui, tests=None):
@@ -65,16 +70,17 @@ def expected(source, ui, tests=None):
             name = match.group(1)
             area = name[: -len("Screens")].lower() if name.endswith("Screens") else None
             method = None
-        elif match := re.search(r"\bfunc (\w+)\(", line):
+        elif match := re.match(r"    (?:private )?func (\w+)\(", line):
             method = match.group(1)
-        elif match := re.search(r'\bsnap\(app, "([\w-]+)"\)', line):
-            owner = area or SHARED_SNAPS.get(match.group(1))
-            if not owner or (areas is not None and owner not in areas):
-                continue
-            # A shared snap belongs to the walk of its whole owner class.
-            entries = {area_class(owner)} if area is None else {name, f"{name}/{method}"}
-            if tests is None or entries & set(tests):
-                names.append(match.group(1))
+        else:
+            for shot in re.findall(r'\bsnap\(app, "([\w-]+)"\)', line):
+                owner, shot_method = SHARED_SNAPS.get(shot, (area, method))
+                if not owner or (areas is not None and owner not in areas):
+                    continue
+                shot_class = area_class(owner)
+                entries = {shot_class, f"{shot_class}/{shot_method}"}
+                if tests is None or entries & set(tests):
+                    names.append(shot)
     return sorted(set(names))
 
 
@@ -88,7 +94,7 @@ UI_GROUPS = {
     "playback-overlay": "playback",
     "playback-controls": "playback",
     "places-search": "places,browse",
-    "browse-pages": "browse",
+    "browse-pages": "places,browse",
     "settings-timeline": "settings,timeline,language,onboarding",
 }
 
@@ -129,6 +135,16 @@ SHARDS = {
             "testSlowConnectionLine",
             "testStopClosesThePlayer",
             "testSwipeDownClosesThePlayer",
+        }
+    },
+    "browse-pages": {
+        "places": {
+            "testComposerGridAtAccessibilitySizes",
+            "testEveryRowTitleOpensItsPageAndBackKeepsTheRow",
+            "testLibraryEditReachesTheLastRow",
+            "testLibraryStripsAtAccessibilitySizes",
+            "testLinkListSettingsAtTheLargestText",
+            "testLinkTilesReopenTheStandardPages",
         }
     },
     "places-search": {

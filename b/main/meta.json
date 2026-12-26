@@ -1,7 +1,7 @@
 {
-  "sha": "72dde7fab0cfbca22f5d3d6754a4bb5b165bb4b4",
+  "sha": "8c6e6bb89c04dac7127b435264e132a06d31ba45",
   "branch": "main",
   "path": "main",
-  "subject": "[sz-xnm7] Explain set order in tagging guide (#575)",
-  "ts": 1798302348
+  "subject": "[sz-qu4t] Fix rare silence in offline gapless tests (#578)",
+  "ts": 1798319508
 }

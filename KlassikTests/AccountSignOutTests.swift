@@ -51,9 +51,19 @@ struct AccountSignOutTests {
         try JSONEncoder().encode([download]).write(to: manifest, options: .atomic)
         let tracks = TrackStore(cacheFolder: musicCache, downloadFolder: downloadFolder, defaults: defaults)
         let listener = ListenerData(folder: listeners)
+        // A lookup never leaves the device, also when a sign-in ends Stay Offline.
+        let noFacts: MusicBrainz.Fetch = { _ in (Data(), 404) }
         let model = AppModel(
             store: store, library: Library(cacheURL: cache, defaults: defaults), listener: listener,
-            defaults: defaults, trackStore: tracks)
+            defaults: defaults, trackStore: tracks,
+            enrichment: Enrichment(
+                musicBrainz: MusicBrainz(fetch: noFacts, pacer: Pacer(interval: 0)),
+                wikidata: Wikidata(fetch: noFacts, pacer: Pacer(interval: 0)),
+                cacheURL: root.appending(path: "enrichment.json")),
+            people: PersonFactsStore(
+                service: PersonFactsService(fetch: noFacts, pacer: WikimediaPacer(interval: .zero)),
+                cacheURL: root.appending(path: "people.json")))
+        defer { model.sweep.stop() }
         await model.start()
 
         let pictureKey = "portrait-\(suite)"

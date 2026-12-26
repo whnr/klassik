@@ -5,9 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Chronology</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=21aaf1c3a19b3e15662e50ad1ea9fd3e909903f2" />
-    <link rel="stylesheet" href="specimen.css?v=21aaf1c3a19b3e15662e50ad1ea9fd3e909903f2" />
-    <script src="specimen.js?v=21aaf1c3a19b3e15662e50ad1ea9fd3e909903f2"></script>
+    <link rel="stylesheet" href="../tokens.css?v=1ac42cd236be086fce3cb2ed4e87e10079e232df" />
+    <link rel="stylesheet" href="specimen.css?v=1ac42cd236be086fce3cb2ed4e87e10079e232df" />
+    <script src="specimen.js?v=1ac42cd236be086fce3cb2ed4e87e10079e232df"></script>
+    <script src="library-sync.js?v=1ac42cd236be086fce3cb2ed4e87e10079e232df"></script>
+    <script src="progress-line.js?v=1ac42cd236be086fce3cb2ed4e87e10079e232df"></script>
   </head>
   <body>
     <!--
@@ -24,6 +26,11 @@
     <style>
       .scroll {
         overflow: hidden;
+      }
+      /* The status line stands closer to the head here: the chart brings its own room. */
+      .chrono-lines .status-line {
+        margin-top: var(--space-s);
+        margin-bottom: 0;
       }
       .chrono-head {
         padding: var(--space-xs) var(--pad-right) 0 var(--pad-left);
@@ -99,7 +106,7 @@
       .line.picked,
       .dot.picked {
         z-index: 2;
-        transition-duration: 0s;
+        transition: none;
       }
       .line.playing,
       .dot.playing {
@@ -263,14 +270,25 @@
         );
         const chart = el("div", { class: "chart" });
         const pick = el("div", { class: "pick-label t-footnote" });
-        scroll.append(head, chart);
+        // The status line stands between the head and the chart: a sync that runs, else the lookups. The chart takes the
+        // room below it and grows when it goes. A pull starts no sync here.
+        const syncLine = LibrarySync.line();
+        const lines = el("div", { class: "chrono-lines" }, syncLine, K.progressLine() || "");
+        scroll.append(head, lines, chart);
+        LibrarySync.mount(scroll, syncLine, { pulls: false });
+        // The tip points at the line of the composer, in the overview at the first line, and leaves the chart free.
+        K.tip("lines", {
+          anchor: () =>
+            (state.level === "composer" && chart.querySelector(".line.playing, .line.focus")) ||
+            chart.querySelector(".line"),
+        });
         document.body.append(pick);
 
         const css = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
         const rowHeight = () => css("--type-footnote-size") * css("--type-footnote-line-height") + 8;
 
         function geometry() {
-          const top = head.offsetTop + head.offsetHeight + css("--space-s");
+          const top = lines.offsetTop + lines.offsetHeight + css("--space-s");
           const mini = document.querySelector(".mini") || document.querySelector(".tabbar");
           const bottom =
             (mini ? mini.getBoundingClientRect().top : innerHeight) -
@@ -463,7 +481,7 @@
             if (!keys.has(key)) {
               node.style.opacity = 0;
               live.delete(key);
-              setTimeout(() => node.remove(), 450);
+              setTimeout(() => node.remove(), K.motion("glide").duration);
             }
           for (const s of next) {
             let node = live.get(s.key);
@@ -613,6 +631,7 @@
         }
 
         addEventListener("resize", draw);
+        new ResizeObserver(draw).observe(lines);
         K.onFavourites(draw);
         K.onPlay(() => {
           const w = playingWork();

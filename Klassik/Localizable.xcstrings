@@ -7314,6 +7314,752 @@
           }
         }
       }
+    },
+    "Covers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covers"
+          }
+        }
+      }
+    },
+    "Details": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        }
+      }
+    },
+    "In the Background": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Hintergrund"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the Background"
+          }
+        }
+      }
+    },
+    "Waiting, %lld of %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet, %lld von %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting, %lld of %lld"
+          }
+        }
+      }
+    },
+    "Still looking up composers: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komponisten werden noch abgefragt: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still looking up composers: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Still looking up performers: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interpreten werden noch abgefragt: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still looking up performers: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Still looking up works: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werke werden noch abgefragt: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still looking up works: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Still loading covers: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover werden noch geladen: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still loading covers: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Composers wait for a connection that is not metered: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komponisten warten auf eine Verbindung ohne Datenlimit: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composers wait for a connection that is not metered: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Performers wait for a connection that is not metered: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interpreten warten auf eine Verbindung ohne Datenlimit: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Performers wait for a connection that is not metered: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Composers wait because Wikidata asked for a pause: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komponisten warten, weil Wikidata um eine Pause gebeten hat: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composers wait because Wikidata asked for a pause: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Performers wait because Wikidata asked for a pause: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interpreten warten, weil Wikidata um eine Pause gebeten hat: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Performers wait because Wikidata asked for a pause: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Works wait for MusicBrainz: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werke warten auf MusicBrainz: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works wait for MusicBrainz: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Covers wait while Low Data Mode is on: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover warten, solange der Datensparmodus an ist: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covers wait while Low Data Mode is on: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Covers wait for the server: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover warten auf den Server: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covers wait for the server: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Composers and performers wait for a connection that is not metered.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komponisten und Interpreten warten auf eine Verbindung ohne Datenlimit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composers and performers wait for a connection that is not metered."
+          }
+        }
+      }
+    },
+    "Composers and performers wait because Wikidata asked for a pause.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komponisten und Interpreten warten, weil Wikidata um eine Pause gebeten hat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composers and performers wait because Wikidata asked for a pause."
+          }
+        }
+      }
+    },
+    "Works wait for MusicBrainz.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werke warten auf MusicBrainz."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works wait for MusicBrainz."
+          }
+        }
+      }
+    },
+    "Covers wait while Low Data Mode is on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover warten, solange der Datensparmodus an ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covers wait while Low Data Mode is on."
+          }
+        }
+      }
+    },
+    "Covers wait for the server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover warten auf den Server."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covers wait for the server."
+          }
+        }
+      }
+    },
+    "Klassik looks up dates, biographies and pictures, and loads your covers. Pages fill in as they arrive.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik fragt Jahreszahlen, Biografien und Bilder ab und lädt deine Cover. Die Seiten füllen sich nach und nach."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik looks up dates, biographies and pictures, and loads your covers. Pages fill in as they arrive."
+          }
+        }
+      }
+    },
+    "How to Tag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So taggst du"
+          }
+        }
+      }
+    },
+    "Albums to Tag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alben zum Taggen"
+          }
+        }
+      }
+    },
+    "%@ or read %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ oder „%@“ lesen."
+          }
+        }
+      }
+    },
+    "Klassik shows what your tags say and never changes your files.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik zeigt, was deine Tags sagen, und ändert nie deine Dateien."
+          }
+        }
+      }
+    },
+    "Three tags that your files need": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drei Tags, die deine Dateien brauchen"
+          }
+        }
+      }
+    },
+    "Albums that have the tag on every track. Tap a row to see the other albums.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alben, die das Tag auf jedem Titel haben. Tippe auf eine Zeile, um die anderen Alben zu sehen."
+          }
+        }
+      }
+    },
+    "For works with several tracks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Werke mit mehreren Titeln"
+          }
+        }
+      }
+    },
+    "A work in a single track needs no movement tags.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Werk in einem einzigen Titel braucht keine Tags für Sätze."
+          }
+        }
+      }
+    },
+    "Example: the first movement of a symphony": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispiel: der erste Satz einer Sinfonie"
+          }
+        }
+      }
+    },
+    "Movement name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Satzname"
+          }
+        }
+      }
+    },
+    "Movement number": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Satznummer"
+          }
+        }
+      }
+    },
+    "Movement total": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesamtzahl der Sätze"
+          }
+        }
+      }
+    },
+    "Movement number and total": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Satznummer und Gesamtzahl"
+          }
+        }
+      }
+    },
+    "Full Guide on GitHub": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vollständige Anleitung auf GitHub"
+          }
+        }
+      }
+    },
+    "It adds performers, dates, the field names of MP3, FLAC and M4A files, and common traps.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dort stehen auch Interpreten, Jahresangaben, die Feldnamen von MP3-, FLAC- und M4A-Dateien und häufige Fallen."
+          }
+        }
+      }
+    },
+    "Gives each composer a page with all their works.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gibt jedem Komponisten eine Seite mit allen Werken."
+          }
+        }
+      }
+    },
+    "Joins the movements and lists all your recordings of the work.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindet die Sätze und zeigt alle deine Aufnahmen des Werks."
+          }
+        }
+      }
+    },
+    "The Classical Filter reads it to decide which albums show.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Klassik-Filter entscheidet damit, welche Alben erscheinen."
+          }
+        }
+      }
+    },
+    "Names the movement in the track list.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benennt den Satz in der Titelliste."
+          }
+        }
+      }
+    },
+    "Show whether a recording is complete. The total counts the whole work, not your tracks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigen, ob eine Aufnahme vollständig ist. Die Gesamtzahl zählt das ganze Werk, nicht deine Titel."
+          }
+        }
+      }
+    },
+    "%lld of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %@"
+          }
+        }
+      }
+    },
+    "%lld albums have a track without Composer.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld album has a track without Composer."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld albums have a track without Composer."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Album hat einen Titel ohne Komponisten."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Alben haben einen Titel ohne Komponisten."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld albums have a track without Work.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld album has a track without Work."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld albums have a track without Work."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Album hat einen Titel ohne Werk."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Alben haben einen Titel ohne Werk."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld albums have a track without Genre.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld album has a track without Genre."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld albums have a track without Genre."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Album hat einen Titel ohne Genre."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Alben haben einen Titel ohne Genre."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld albums have a track without Movement name.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld album has a track without Movement name."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld albums have a track without Movement name."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Album hat einen Titel ohne Satznamen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Alben haben einen Titel ohne Satznamen."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld albums have a track without Movement number and total.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld album has a track without Movement number and total."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld albums have a track without Movement number and total."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Album hat einen Titel ohne Satznummer und Gesamtzahl."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Alben haben einen Titel ohne Satznummer und Gesamtzahl."
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version": "1.0"

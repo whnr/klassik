@@ -472,6 +472,18 @@ struct SubsonicClient: Sendable {
         return response
     }
 
+    /// True for the Subsonic error that the requested data does not exist. It comes with HTTP 200.
+    static func saysNotFound(_ data: Data) -> Bool {
+        do {
+            _ = try decode(data)
+            return false
+        } catch SubsonicError.server(code: 70, message: _) {
+            return true
+        } catch {
+            return false
+        }
+    }
+
     static func token(password: String, salt: String) -> String {
         Insecure.MD5.hash(data: Data((password + salt).utf8)).map { String(format: "%02x", $0) }.joined()
     }

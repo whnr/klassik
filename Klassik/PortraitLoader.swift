@@ -272,26 +272,33 @@ enum PortraitLoader {
     /// Keeps the picture that a people lookup found, before any page needs it (ADR 0059). Each later lookup
     /// fetches it again, and only a valid picture replaces the kept file. When the picture of the person changed,
     /// the files of the old one go.
-    /// People pictures also load in Low Data Mode. Returns false when nothing was kept.
+    /// People pictures also load in Low Data Mode.
     @MainActor @discardableResult static func keep(
         _ portrait: PersonPortrait, replacing old: PersonPortrait?, screen: PortraitSize.Screen,
         store: ImageStore, fetch: MusicBrainz.Fetch = PortraitLoader.launchNetwork
-    ) async -> Bool {
+    ) async -> PictureKeep {
         await store.loaded()
+        var result = PictureKeep.missing
         let wanted = PortraitSize.candidates(portrait, screen: screen)
         for candidate in wanted {
             guard let url = PersonFactsService.trusted(candidate) else { continue }
             var request = URLRequest(url: url, timeoutInterval: PersonFactsService.timeout)
             request.setValue(MusicBrainz.userAgent, forHTTPHeaderField: "User-Agent")
             request.allowsConstrainedNetworkAccess = true
-            guard let (data, status) = try? await fetch(request), (200..<300).contains(status), !data.isEmpty,
-                data.count <= maxBytes
-            else { continue }
-            guard let loaded = await decoding.decode(data, url: url, screen: screen) else { continue }
-            let key = url.absoluteString
-            guard await store.store(data, for: key) else {
-                return false
+            // Any lost request leaves the picture open, so its error does not matter.
+            guard let (data, status) = try? await fetch(request),
+                (200..<300).contains(status) || CoverArt.hasNoFile(status: status)
+            else {
+                result = .failed
+                continue
             }
+            guard (200..<300).contains(status), !data.isEmpty, data.count <= maxBytes else { continue }
+            guard let loaded = await decoding.decode(data, url: url, screen: screen) else {
+                if Task.isCancelled { return .failed }
+                continue
+            }
+            let key = url.absoluteString
+            guard await store.store(data, for: key) else { return .failed }
             if let old, old != portrait {
                 let kept = Set(wanted.map(\.absoluteString))
                 for file in files(of: old) where !kept.contains(file.absoluteString) {
@@ -303,9 +310,9 @@ enum PortraitLoader {
             store.remove(named: ImageStore.name(smallKey(portrait)))
             _ = await keepSmall(of: data, for: portrait, store: store)
             prepare(loaded, for: portrait, store: store)
-            return true
+            return .kept
         }
-        return false
+        return result
     }
 
     /// Every file of a picture that a page of any size can keep.

@@ -1,10 +1,15 @@
 import SwiftUI
 
 /// The way from the first launch to the app: Welcome, Connect, Classical Filter, first composer. The model names the
-/// step that a listener comes back to. The pages before it stay behind the back button.
+/// step that a listener comes back to. The pages before it stay behind the back button. Welcome and the Classical
+/// Filter open the tagging guide.
 struct OnboardingView: View {
     private enum Page: Hashable {
         case connect, filter, composer
+        /// Welcome stands before sign-in, so its guide has no counts.
+        case welcomeGuide
+        case filterGuide
+        case albumsToTag(GuideTag)
     }
 
     @Environment(AppModel.self) private var model
@@ -26,7 +31,10 @@ struct OnboardingView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            WelcomeView(connect: { path = [.connect] }, sampleIsRead: { Task { await openFirstComposer() } })
+            WelcomeView(
+                openGuide: { path = [.welcomeGuide] }, connect: { path = [.connect] },
+                sampleIsRead: { Task { await openFirstComposer() } }
+            )
                 .onboardingPage()
                 .navigationDestination(for: Page.self) { page in
                     Group {
@@ -37,9 +45,17 @@ struct OnboardingView: View {
                                 if path == [.connect] { path.append(.filter) }
                             }
                         case .filter:
-                            ClassicalFilterView { Task { await proceed() } }
+                            ClassicalFilterView(
+                                openGuide: { path.append(.filterGuide) },
+                                onContinue: { Task { await proceed() } })
                         case .composer:
                             FirstComposerView()
+                        case .welcomeGuide:
+                            TaggingGuideView(library: nil, albumsToTag: Page.albumsToTag)
+                        case .filterGuide:
+                            TaggingGuideView(library: model.library, albumsToTag: Page.albumsToTag)
+                        case .albumsToTag(let tag):
+                            AlbumsToTagView(tag: tag, index: nil)
                         }
                     }
                     .onboardingPage()
@@ -79,6 +95,8 @@ extension View {
 /// What Klassik does, the three tags that it needs, and the way to Connect.
 private struct WelcomeView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorSchemeContrast) private var contrast
+    let openGuide: () -> Void
     let connect: () -> Void
     /// The library of the sample server is read, so the first composer can open.
     let sampleIsRead: () -> Void
@@ -99,13 +117,21 @@ private struct WelcomeView: View {
 
             Section {
                 // An example of each tag, as a file holds it.
-                LabeledContent("Composer") { example("Ludwig van Beethoven") }.ink()
-                LabeledContent("Work") { example("Symphony No. 5") }.ink()
-                LabeledContent("Genre") { example("Classical") }.ink()
+                TagExample(title: "Composer", value: "Ludwig van Beethoven")
+                TagExample(title: "Work", value: "Symphony No. 5")
+                TagExample(title: "Genre", value: "Classical")
             } header: {
                 Text("Your files need three tags")
             } footer: {
-                Text("Klassik finds works through these tags.")
+                Text(AttributedString(L("Klassik finds works through these tags.") + " ") + guideLink)
+                    .environment(
+                        \.openURL,
+                        OpenURLAction { _ in
+                            openGuide()
+                            return .handled
+                        }
+                    )
+                    .accessibilityIdentifier("welcome-guide")
             }
 
             StepSection {
@@ -163,9 +189,9 @@ private struct WelcomeView: View {
         }
     }
 
-    /// `ink()` alone draws the value as dark as its label.
-    private func example(_ value: String) -> some View {
-        Text(verbatim: value).foregroundStyle(Palette.textSecondary)
+    /// The page takes the tap, so the URL only makes the text a link.
+    private var guideLink: AttributedString {
+        LinkStyle(contrast: contrast).link(AttributedString(L("How to Tag")), to: TaggingGuide.fullGuide)
     }
 }
 

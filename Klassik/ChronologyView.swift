@@ -25,25 +25,35 @@ struct ChronologyView: View {
                 .padding(.leading, insets.left)
                 .padding(.trailing, insets.right)
                 .frame(minHeight: Layout.chronologyHeadHeight, alignment: .topLeading)
+            // The chart takes the room below the line and grows when the line goes.
+            Group {
+                if waitsOffline { OfflineLine().padding(.top, Layout.statusChronologyTop) }
+                // It is empty offline, but it stays: the open sheet of the four jobs belongs to it.
+                StatusLine(top: Layout.statusChronologyTop)
+            }
+            .padding(.leading, insets.left)
+            .padding(.trailing, insets.right)
             GeometryReader { proxy in
                 ChronologyChart(
                     chronology: chronology, focus: focus, playing: playing,
                     lastOpened: model.chronology.lastOpened, size: proxy.size, move: move, list: list
                 )
             }
+            .overlay {
+                if chronology.composers.isEmpty {
+                    ContentUnavailableView(
+                        "No Composers", systemImage: "calendar",
+                        description: Text("Composers appear here when Wikidata gives their life dates."))
+                }
+            }
             .padding(.top, Layout.headBottom)
             .padding(.bottom, Layout.headBottom)
             .padding(.leading, side == .left ? Layout.chartTimelineGap : 0)
             .padding(.trailing, side == .right ? Layout.chartTimelineGap : 0)
         }
+        .motion(.glide, value: model.statusLine?.place)
+        .motion(.glide, value: waitsOffline)
         .background(Palette.backgroundPage)
-        .overlay {
-            if chronology.composers.isEmpty {
-                ContentUnavailableView(
-                    "No Composers", systemImage: "calendar",
-                    description: Text("Composers appear here when Wikidata gives their life dates."))
-            }
-        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(focus == nil ? "Composer" : "All") {
@@ -84,6 +94,12 @@ struct ChronologyView: View {
                 position = chronology.opening(playing: nil, left: position)
             }
         }
+    }
+
+    /// The offline line says why the first lookups wait. Later the Chronology shows only what is on the device, so it
+    /// needs no line.
+    private var waitsOffline: Bool {
+        model.offline.isOffline && model.lookups.isUnfinished && !model.library.classical.isEmpty
     }
 
     private func move(to next: Chronology.Position) {

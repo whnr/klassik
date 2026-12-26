@@ -54,8 +54,11 @@ The catalog keys have no comments. Before a third language or an outside transla
 | listening data | Hördaten | |
 | listening note | Hörnotiz | "Notiz" where the context is clear |
 | look up, lookup | abfragen, Abfrage | |
+| Low Data Mode | Datensparmodus | The iOS name |
+| metered (connection) | mit Datenlimit | "ohne Datenlimit" for "not metered" |
 | movement | Satz, Sätze | |
-| movement number | Satznummer | |
+| movement name, movement number | Satzname, Satznummer | |
+| movement total | Gesamtzahl der Sätze | "Gesamtzahl" after "Satznummer und" |
 | offline | offline | |
 | on this iPhone | auf diesem iPhone | |
 | partial recording, partial work | Teilaufnahme, Teilwerk | |
@@ -72,6 +75,7 @@ The catalog keys have no comments. Before a third language or an outside transla
 | sign in, sign out | anmelden, abmelden | |
 | sync | synchronisieren, Synchronisierung | |
 | tag | das Tag, Tags | Neuter. "Der Tag" is a day |
+| tagging guide | Anleitung | The page and its links read "So taggst du" |
 | term | Begriff | |
 | timeline | Zeitleiste | |
 | track | Titel | |

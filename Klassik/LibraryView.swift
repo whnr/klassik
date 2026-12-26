@@ -27,8 +27,11 @@ struct LibraryView: View {
         }
         ScrollViewReader { proxy in
             PageList {
-                if !model.offline.isOffline { PullSyncLine(status: model.pullSync, library: library) }
-            } content: {
+                // The row stays while the line is gone, so that a line that comes or goes moves no page that is
+                // scrolled away from it.
+                StatusLine(bottom: Layout.statusBottom)
+                    .pageEdges()
+                    .listRowSeparator(.hidden)
                 OfflineLine()
                 ConnectOwnServerLine()
                 ForEach(page.sections) { section in
@@ -77,7 +80,6 @@ struct LibraryView: View {
         ) {
             if let editor { LibraryEditSheet(editor: editor, rows: rows, page: page) }
         }
-        // The pull ends when the library is saved. Background work must not hold the line open.
         .refreshable { await model.pullToRefresh() }
     }
 }

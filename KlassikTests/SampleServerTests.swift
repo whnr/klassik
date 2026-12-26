@@ -337,6 +337,26 @@ struct SampleServerTests {
         #expect(model.recordingOrder.isFavourite(album: "album-trio"))
     }
 
+    /// The works of the sample server are no longer asked for on Welcome.
+    @Test func backDuringTheWorksPassSendsNothingMore() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let sample = try makeLogin("sample", isSample: true)
+        let hold = HeldSleep()
+        let model = phone.launch(sample: sample, worksHold: hold)
+        #expect(await model.trySampleServer() == nil)
+        let start = Task { await model.start() }
+        #expect(await hold.next() == 1)
+        #expect(phone.workLookups == 1)
+
+        model.leaveSampleServer()
+        await start.value
+        await model.enrichment.idle()
+        #expect(model.onboarding == .welcome)
+        #expect(phone.workLookups == 1)
+        #expect(model.enrichment.count == nil)
+    }
+
     /// Only Back from the sample server signs out this way.
     @Test func leavingChangesNoOtherServer() async throws {
         let phone = try Phone()

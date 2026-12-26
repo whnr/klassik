@@ -4902,8 +4902,8 @@ final class PlaybackScreens: ScreensTestCase {
         mark.tap()
         XCTAssertEqual(mark.value as? String, "Favourite")
         snap(app, "05j-offline-album")
-        // Album, Classical Albums, Classical Rules and Settings lie between the album and Library.
-        back(app, times: 4)
+        // The album and Albums lie above Library.
+        back(app, times: 2)
         reveal(app.buttons["library-favourites"], in: app).tap()
         let row = app.buttons["favourite-album-row"]
         XCTAssertTrue(row.waitUntilExists(timeout: 10))
@@ -5236,7 +5236,7 @@ final class SettingsScreens: ScreensTestCase {
         XCTAssertTrue(confirm.waitUntilExists(timeout: 5), "No confirmation")
         snap(app, "08o-server-connection-sign-out")
         confirm.tap()
-        XCTAssertTrue(app.buttons["connect"].waitUntilExists(timeout: 10), "Sign Out did not show the sign-in page")
+        XCTAssertTrue(app.buttons["welcome-connect"].waitUntilExists(timeout: 10), "Sign Out did not show Welcome")
     }
 
     @MainActor
@@ -5250,7 +5250,7 @@ final class SettingsScreens: ScreensTestCase {
         snap(app, "08c-settings-top")
         // Flo's groups: Playback, Library, Colour, Advanced settings, About. Each row follows the one before it.
         let order = [
-            "timeline-side", "replaygain", "audio-quality-setting", "scrobbles", "close-mp3-gaps", "classical-rules",
+            "timeline-side", "replaygain", "audio-quality-setting", "scrobbles", "close-mp3-gaps", "classical-filter",
             "movement-numbers", "partial-works", "swipe-actions",
             "local-storage", "export-backup", "restore-backup", "delete-listening-data", "accent",
             "player-tint-strength",
@@ -5471,8 +5471,8 @@ final class SettingsScreens: ScreensTestCase {
         let app = try launchAndConnect()
         _ = pausedPlayerInLibrary(app)
         openSettings(app)
-        reveal(app.buttons["classical-rules"], in: app).tap()
-        let field = app.textFields.matching(identifier: "check-text").firstMatch
+        reveal(app.buttons["classical-filter"], in: app).tap()
+        let field = app.textFields["filter-narrow"]
         XCTAssertTrue(field.waitUntilExists(timeout: 10))
         let bar = app.tabBars["tab-row"]
         let barFrame = bar.frame
@@ -5512,47 +5512,104 @@ final class SettingsScreens: ScreensTestCase {
         snap(app, "09b-keyboard-closed")
     }
 
+    /// Each edit of the paragraph shows new totals: a tap on a chip removes its term, a tap on a listed term adds it.
     @MainActor
-    func testClassicalAlbums() throws {
+    func testClassicalFilter() throws {
         let app = try launchAndConnect()
-        // Every page title sits at the same gap under the bar: grouped Settings, the Classical Rules form and a
-        // plain list.
+        // Every page title sits at the same gap under the bar: grouped Settings and the Classical Filter form.
         openSettings(app)
         let settingsTitle = titleInk("Settings", in: app)
-        reveal(app.buttons["classical-rules"], in: app).tap()
-        XCTAssertTrue(app.navigationBars["Classical Rules"].waitUntilExists(timeout: 10))
-        let rulesTitle = titleInk("Classical Rules", in: app)
-        // The result comes before the rules.
-        let albums = app.buttons["classical-albums"]
-        XCTAssertTrue(albums.waitUntilExists(timeout: 10))
-        // A row can merge its label and value into one element, so the check reads every element that shows one.
-        let shares = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", " on server"))
-        let shareRows = shares.allElementsBoundByIndex.map(\.frame)
-        XCTAssertGreaterThanOrEqual(Set(shareRows.map { $0.minY.rounded() }).count, 2, "No albums and tracks result")
-        let firstCheck = app.buttons["add-check"].firstMatch
-        XCTAssertTrue(firstCheck.exists)
-        let resultBottom = shareRows.map(\.maxY).max() ?? .infinity
-        XCTAssertLessThan(resultBottom, firstCheck.frame.minY, "The result is not above the rules")
-        snap(app, "09c-classical-rules")
-        albums.tap()
-        let albumsTitle = titleInk("Classical Albums", in: app)
-        XCTAssertEqual(settingsTitle.minY, albumsTitle.minY, accuracy: 2, "Settings title gap")
-        XCTAssertEqual(rulesTitle.minY, albumsTitle.minY, accuracy: 2, "Classical Rules title gap")
-        let concerto = app.buttons.matching(identifier: "album")
-            .matching(NSPredicate(format: "label CONTAINS 'Mendelssohn: Violin Concerto'")).firstMatch
-        XCTAssertTrue(concerto.waitUntilExists(timeout: 10))
-        let encores = app.buttons.matching(identifier: "album")
-            .matching(NSPredicate(format: "label CONTAINS 'Romantic Encores'")).firstMatch
-        XCTAssertTrue(reveal(encores, in: app).isHittable)
-        let performers = ["Carl Fixture", "Daniel Keys", "Sine Wave Chamber Orchestra"]
-        for name in performers { XCTAssertTrue(encores.label.contains(name), encores.label) }
-        snap(app, "10-classical-albums")
-        // A tap opens the album. It does not start to play.
-        encores.tap()
-        XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
-        back(app)
-        XCTAssertTrue(reveal(encores, in: app).isHittable)
-        for name in performers { XCTAssertTrue(encores.label.contains(name), encores.label) }
+        reveal(app.buttons["classical-filter"], in: app).tap()
+        XCTAssertTrue(app.navigationBars["Classical Filter"].waitUntilExists(timeout: 10))
+        let filterTitle = titleInk("Classical Filter", in: app)
+        XCTAssertEqual(settingsTitle.minY, filterTitle.minY, accuracy: 2, "Classical Filter title gap")
+
+        let totals = app.staticTexts["filter-totals"]
+        XCTAssertTrue(totals.waitUntilExists(timeout: 10), "No totals")
+        // A no-break space ties each number to its word.
+        func shown() -> String { totals.label.replacingOccurrences(of: "\u{00A0}", with: " ") }
+        let standard = shown()
+        XCTAssertTrue(standard.hasPrefix("6 composers, "), standard)
+        XCTAssertTrue(standard.hasSuffix(" works, 8 albums"), standard)
+        XCTAssertEqual(app.staticTexts["filter-server-albums"].label, "of 10 albums on the server")
+        let chips = app.buttons.matching(identifier: "filter-chip")
+        XCTAssertEqual(chips.count, 2)
+        let restore = app.buttons["restore-default-filter"]
+        XCTAssertFalse(reveal(restore, in: app).isEnabled, "The default filter offers its return")
+        snap(app, "09c-classical-filter")
+        for _ in 0..<6 where !totals.isHittable { app.swipeDown() }
+
+        chips.firstMatch.tap()
+        XCTAssertTrue(eventually(timeout: 5) { chips.count == 1 }, "A tap on a chip left its term")
+        chips.firstMatch.tap()
+        XCTAssertTrue(
+            eventually(timeout: 10) { shown() == "0 composers, 0 works, 0 albums" },
+            "An empty filter lets \(shown()) through")
+        snap(app, "09d-classical-filter-empty")
+
+        // Without a condition the picker holds the genres of the whole server.
+        let terms = app.buttons.matching(identifier: "filter-term")
+        func term(_ name: String) -> XCUIElement {
+            terms.matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
+        }
+        func scrollToTop() {
+            for _ in 0..<6 where !totals.isHittable { app.swipeDown() }
+        }
+        XCTAssertTrue(term("Jazz").waitUntilExists(timeout: 5), "The picker lists no Jazz")
+        let electronic = reveal(term("Electronic"), in: app)
+        XCTAssertEqual(electronic.label, "Electronic, 1")
+        electronic.tap()
+        XCTAssertTrue(eventually(timeout: 5) { chips.count == 1 }, "A tap on a genre added no chip")
+        scrollToTop()
+        app.buttons["filter-or"].firstMatch.tap()
+        // The open condition widens to one more album for each genre, and each new chip shows it. Only the piano album
+        // has WORK tags, so "has a work" keeps one of the three.
+        for (genre, count) in [("Jazz", 2), ("Classical > Piano", 3)] {
+            let row = reveal(term(genre), in: app)
+            XCTAssertTrue(eventually(timeout: 5) { row.label == "\(genre), \(count)" }, row.label)
+            row.tap()
+            XCTAssertTrue(eventually(timeout: 5) { chips.count == count }, "\(genre) joined no condition")
+            scrollToTop()
+        }
+        let added = app.descendants(matching: .any)["filter-added"].firstMatch
+        XCTAssertTrue(added.waitUntilExists(timeout: 5), "The or term shows no count")
+        XCTAssertEqual(added.label, "adds 1 album")
+        let scopes = app.descendants(matching: .any)["filter-scopes"].firstMatch
+        app.buttons["filter-or"].firstMatch.tap()
+        scopes.buttons["Tags"].tap()
+        reveal(term("has a work"), in: app).tap()
+        scrollToTop()
+        let loss = app.descendants(matching: .any)["filter-loss"].firstMatch
+        XCTAssertTrue(loss.waitUntilExists(timeout: 5), "The page names no loss at has a work")
+        XCTAssertTrue(loss.label.hasPrefix("Has a work keeps 1 of 3 albums."), loss.label)
+        snap(app, "09f-classical-filter-loss")
+        app.links["Remove has a work"].firstMatch.tap()
+        XCTAssertTrue(loss.waitUntilGone(timeout: 5), "The loss stays without its term")
+        XCTAssertEqual(chips.count, 3)
+        for left in [2, 1, 0] {
+            chips.firstMatch.tap()
+            XCTAssertTrue(eventually(timeout: 5) { chips.count == left }, "A tap on a chip left its term")
+        }
+        scopes.buttons["Genres"].tap()
+
+        let field = app.textFields["filter-narrow"]
+        reveal(field, in: app).tap()
+        field.typeText("classical\n")
+        let contains = term("contains classical")
+        XCTAssertTrue(contains.waitUntilExists(timeout: 5), "Typed text offers no contains term")
+        XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 5))
+        snap(app, "09e-classical-filter-typed")
+        reveal(contains, in: app).tap()
+        XCTAssertTrue(eventually(timeout: 5) { chips.count == 1 }, "A tap on a term added no chip")
+        XCTAssertTrue(contains.waitUntilGone(timeout: 5), "A pick left the text in the field")
+
+        scopes.buttons["Tags"].tap()
+        for tag in ["has a composer", "has a work"] { reveal(term(tag), in: app).tap() }
+        XCTAssertTrue(eventually(timeout: 5) { chips.count == 3 })
+        reveal(restore, in: app).tap()
+        scrollToTop()
+        XCTAssertTrue(eventually(timeout: 10) { shown() == standard }, "The default filter lets \(shown()) through")
+        XCTAssertEqual(chips.count, 2)
     }
 
     @MainActor
@@ -5746,10 +5803,9 @@ class ScreensTestCase: XCTestCase {
         return String(decoding: try! JSONEncoder().encode(performer + base), as: UTF8.self)
     }()
 
+    /// Launches the app as a fresh install, which opens Welcome.
     @MainActor
-    func launchAndConnect(
-        snapConnect: Bool = false, openComposers: Bool = true, arguments: [String] = [], people: String? = nil
-    ) throws -> XCUIApplication {
+    func launchFresh(arguments: [String] = [], people: String? = nil) throws -> XCUIApplication {
         let env = ProcessInfo.processInfo.environment
         guard let server = env["KLASSIK_SERVER_URL"] else { throw XCTSkip("No fixture server configured") }
 
@@ -5767,49 +5823,73 @@ class ScreensTestCase: XCTestCase {
             "KLASSIK_PERSON_STUB": people ?? Self.people,
         ]
         app.launch()
+        return app
+    }
 
+    /// Launches the app and goes through Onboarding with the fixture login and the default filter.
+    @MainActor
+    func launchAndConnect(
+        snapConnect: Bool = false, openComposers: Bool = true, arguments: [String] = [], people: String? = nil
+    ) throws -> XCUIApplication {
+        let app = try launchFresh(arguments: arguments, people: people)
+        let welcome = app.buttons["welcome-connect"]
         let connect = app.buttons["connect"]
-        XCTAssertTrue(app.staticTexts["page-heading"].waitUntilExists(timeout: 10), "The connect page does not show")
-        // At the largest text size the page is taller than the screen, and its form draws Connect only near the screen.
-        if !connect.exists { reveal(connect, in: app) }
-        XCTAssertTrue(connect.exists, "The connect page has no Connect")
-        if snapConnect {
-            // As on every page, the form draws the heading and the bar stays empty.
-            XCTAssertTrue(app.staticTexts["page-heading"].exists, "The connect page shows no heading")
-            XCTAssertFalse(app.navigationBars.staticTexts["Server Connection"].exists, "The connect bar shows a title")
-            snap(app, "01-connect")
-        }
-        // The Library place lists its rows at once. The composers fill in while the first sync runs.
+        // At the largest text size a page is taller than the screen, and its form draws a button only near the screen.
+        revealStep(welcome, in: app)
+        welcome.tap()
+        revealStep(connect, in: app)
+        if snapConnect { snap(app, "01-connect") }
+        signIn(app)
+        app.buttons["filter-continue"].tap()
         let composers = app.buttons["library-composers"]
         // At the largest text size the Daily pick above the Composers row can fill the screen.
         let rows = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier IN %@", ["library-composers", "library-pick-text"])).firstMatch
-        // On a loaded runner the fixture server can answer a ping after the app's 10 second read limit. The
-        // connect screen then shows the timeout, and the listener taps Connect again, as the test does. Any other
-        // state is a real failure and ends the wait at once.
-        let timeout = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "The request timed out."))
-        var listed = false
-        for attempt in 1...3 {
-            if connect.exists { connect.tap() }
-            listed = rows.waitUntilExists(timeout: 30)
-            if listed { break }
-            // Connected, and the first sync still runs. The server that answered slowly enough to time out a ping
-            // also slows the sync, so the sync gets its own time. A library that never lists still fails here.
-            if !connect.exists {
-                listed = rows.waitUntilExists(timeout: 60)
-                break
-            }
-            guard connect.exists, timeout.firstMatch.exists, attempt < 3 else { break }
-            print("launchAndConnect: connect timed out, tapping Connect again (attempt \(attempt + 1) of 3)")
-        }
-        XCTAssertTrue(listed, "No library after connect. On screen: \(visibleTexts(app))")
-        if listed, !composers.waitUntilExists(timeout: 3) { reveal(composers, in: app) }
+        XCTAssertTrue(rows.waitUntilExists(timeout: 30), "No library after Continue. On screen: \(visibleTexts(app))")
+        if !composers.waitUntilExists(timeout: 3) { reveal(composers, in: app) }
         XCTAssertTrue(composers.exists, "The library lists no composers. On screen: \(visibleTexts(app))")
         if openComposers {
             composers.tap()
             XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 30))
         }
         return app
+    }
+
+    /// Waits for the button of an Onboarding step and brings it on the screen.
+    @MainActor
+    func revealStep(_ button: XCUIElement, in app: XCUIApplication) {
+        if !button.waitUntilExists(timeout: 10) { reveal(button, in: app) }
+        XCTAssertTrue(button.exists, "No \(button) step. On screen: \(visibleTexts(app))")
+    }
+
+    /// Taps Sign In on Connect and waits until the Classical Filter page lets the listener continue.
+    @MainActor
+    func signIn(_ app: XCUIApplication) {
+        let connect = app.buttons["connect"]
+        let proceed = app.buttons["filter-continue"]
+        // On a loaded runner the fixture server can answer a ping after the app's 10 second read limit. The
+        // Connect page then shows the timeout, and the listener taps Sign In again, as the test does. Any other
+        // state is a real failure and ends the wait at once.
+        let timeout = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "The request timed out."))
+        // Connect goes when the first sync has ended.
+        var opened = false
+        for attempt in 1...3 {
+            connect.tap()
+            opened = connect.waitUntilGone(timeout: 30)
+            if opened { break }
+            // Signed in, and the first sync still runs. The server that answered slowly enough to time out a ping
+            // also slows the sync, so the sync gets its own time. A library that never arrives still fails here.
+            if !timeout.firstMatch.exists {
+                opened = connect.waitUntilGone(timeout: 60)
+                break
+            }
+            guard attempt < 3 else { break }
+            print("signIn: Sign In timed out, tapping it again (attempt \(attempt + 1) of 3)")
+        }
+        XCTAssertTrue(opened, "No Classical Filter page after Sign In. On screen: \(visibleTexts(app))")
+        revealStep(proceed, in: app)
+        XCTAssertTrue(
+            eventually(timeout: 10) { proceed.isEnabled }, "Continue is off. On screen: \(visibleTexts(app))")
     }
 
     /// The labels on screen, for the message of a wait that ended on the connect screen or an empty library.
@@ -6076,16 +6156,22 @@ class ScreensTestCase: XCTestCase {
         return identified.exists ? identified : app.tabBars["tab-row"].buttons[name]
     }
 
-    /// Settings belongs to the Library stack, behind its toolbar cog.
+    /// The root of the Library stack.
     @MainActor
-    func openSettings(_ app: XCUIApplication) {
+    func openLibrary(_ app: XCUIApplication) {
         openPlace(app, "Library")
         let cog = app.buttons["library-settings"]
         // A tap on the open tab pops to the root with an animation. A check that does not wait sees neither the
         // cog nor, a moment later, a back button.
         for _ in 0..<10 where !cog.waitUntilExists(timeout: 3) { back(app) }
         XCTAssertTrue(cog.waitUntilExists(timeout: 10))
-        cog.tap()
+    }
+
+    /// Settings belongs to the Library stack, behind its toolbar cog.
+    @MainActor
+    func openSettings(_ app: XCUIApplication) {
+        openLibrary(app)
+        app.buttons["library-settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitUntilExists(timeout: 10))
     }
 
@@ -6100,13 +6186,12 @@ class ScreensTestCase: XCTestCase {
             "Stay Offline did not turn \(on ? "on" : "off")")
     }
 
-    /// The classical albums open from the Result rows of Classical Rules.
+    /// The Albums page of the Library holds every album that the classical filter lets in.
     @MainActor
     func openClassicalAlbums(_ app: XCUIApplication) {
-        openSettings(app)
-        reveal(app.buttons["classical-rules"], in: app).tap()
-        XCTAssertTrue(app.navigationBars["Classical Rules"].waitUntilExists(timeout: 10))
-        reveal(app.buttons["classical-albums"], in: app).tap()
+        openLibrary(app)
+        reveal(app.buttons["library-link-albums"], in: app).tap()
+        XCTAssertTrue(app.staticTexts["list-summary"].waitUntilExists(timeout: 10), "The Albums page did not open")
     }
 
     /// Taps a place in the tab bar.
@@ -7039,6 +7124,139 @@ extension XCUIElement {
     func waitForSelection(timeout: TimeInterval) -> Bool {
         let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: self)
         return XCTWaiter.wait(for: [selected], timeout: timeout) == .completed
+    }
+}
+
+/// The way from the first launch to the Library.
+final class OnboardingScreens: ScreensTestCase {
+    /// Welcome, Connect with a refused login, then the Classical Filter with Continue off and on, then the Library.
+    @MainActor
+    func testFirstLaunchLeadsToTheLibrary() throws {
+        let app = try launchFresh()
+        let welcome = app.buttons["welcome-connect"]
+        XCTAssertTrue(welcome.waitUntilExists(timeout: 10), "A fresh install does not open Welcome")
+        XCTAssertEqual(app.staticTexts["page-heading"].label, "Klassik")
+        XCTAssertFalse(app.tabBars["tab-row"].exists, "Welcome shows the tab bar")
+        snap(app, "00a-welcome")
+        welcome.tap()
+
+        let connect = app.buttons["connect"]
+        XCTAssertTrue(connect.waitUntilExists(timeout: 10))
+        // As on every page, the form draws the heading and the bar stays empty.
+        XCTAssertTrue(waitUntilStill(app.staticTexts["Connect to Your Server"].firstMatch))
+        XCTAssertFalse(
+            app.navigationBars.staticTexts["Connect to Your Server"].exists, "The bar of Connect shows a title")
+        snap(app, "00b-connect")
+
+        // A refused login keeps the entries and says why.
+        let username = app.textFields["username"]
+        let name = try XCTUnwrap(username.value as? String)
+        // The text stands at the trailing edge, so a tap there puts the cursor behind it.
+        let end = username.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5))
+        end.tap()
+        username.typeText("x\n")
+        app.secureTextFields["password"].tap()
+        app.secureTextFields["password"].typeText("\n")
+        let error = app.staticTexts["connect-error"]
+        XCTAssertTrue(error.waitUntilExists(timeout: 30), "A refused login shows no reason")
+        XCTAssertEqual(error.label, "Sign-in failed: the server refused the username or password.")
+        let refused = try XCTUnwrap(username.value as? String)
+        XCTAssertEqual(refused.count, name.count + 1, "The failed sign-in changed the username")
+        snap(app, "00c-connect-failed")
+        end.tap()
+        username.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: refused.count) + name)
+        signIn(app)
+
+        // The Classical Filter page, before anything else loads.
+        let proceed = app.buttons["filter-continue"]
+        XCTAssertTrue(waitUntilStill(proceed))
+        XCTAssertFalse(app.tabBars["tab-row"].exists, "Onboarding shows the tab bar")
+        XCTAssertTrue(app.staticTexts["filter-totals"].label.hasSuffix("albums"))
+        snap(app, "00d-filter-continue")
+        let chips = app.buttons.matching(identifier: "filter-chip")
+        chips.firstMatch.tap()
+        XCTAssertTrue(eventually(timeout: 5) { chips.count == 1 })
+        chips.firstMatch.tap()
+        XCTAssertTrue(eventually(timeout: 10) { !proceed.isEnabled }, "Continue is on without an album")
+        XCTAssertTrue(app.staticTexts["filter-continue-off"].exists, "Continue is off without a reason")
+        snap(app, "00e-filter-continue-off")
+
+        // A listener who quits comes back to the same step. Back opens Connect with the entries.
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        XCTAssertTrue(proceed.waitUntilExists(timeout: 30), "A restart does not return to the Classical Filter")
+        XCTAssertFalse(proceed.isEnabled)
+        back(app)
+        XCTAssertTrue(connect.waitUntilExists(timeout: 10), "Back does not open Connect")
+        XCTAssertEqual(username.value as? String, name)
+        signInAgain(app)
+
+        app.textFields["filter-narrow"].tap()
+        app.textFields["filter-narrow"].typeText("classical\n")
+        let contains = app.buttons.matching(identifier: "filter-term")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "contains classical,")).firstMatch
+        XCTAssertTrue(contains.waitUntilExists(timeout: 5), "Typed text offers no contains term")
+        reveal(contains, in: app).tap()
+        for _ in 0..<6 where !proceed.isHittable { app.swipeDown() }
+        XCTAssertTrue(eventually(timeout: 10) { proceed.isEnabled }, "Continue stays off with an album")
+        proceed.tap()
+        XCTAssertTrue(app.buttons["library-composers"].waitUntilExists(timeout: 30), "Continue opens no Library")
+        XCTAssertTrue(app.tabBars["tab-row"].exists)
+        snap(app, "00f-library-after-continue")
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 30), "Onboarding shows again")
+    }
+
+    /// The three steps in the walk language.
+    @MainActor
+    func testOnboardingInTheAppLanguage() throws {
+        let walk = try XCTUnwrap(LanguageScreens.walk, "No catalog to read the walk language from")
+        let app = try launchFresh(arguments: LanguageScreens.language)
+        let welcome = app.buttons["welcome-connect"]
+        revealStep(welcome, in: app)
+        XCTAssertEqual(welcome.label, walk.text("Connect to Your Server"))
+        snap(app, "00g-welcome-language")
+        welcome.tap()
+        let connect = app.buttons["connect"]
+        revealStep(connect, in: app)
+        XCTAssertTrue(waitUntilStill(connect))
+        XCTAssertEqual(connect.label, walk.text("Sign In"))
+        snap(app, "00h-connect-language")
+        signIn(app)
+        XCTAssertEqual(app.buttons["filter-continue"].label, walk.text("Continue"))
+        snap(app, "00i-filter-language")
+    }
+
+    /// At the largest text size each step stays readable, and a scroll reaches its button.
+    @MainActor
+    func testOnboardingAtTheLargestText() throws {
+        let app = try launchFresh(
+            arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertTrue(app.staticTexts["page-heading"].waitUntilExists(timeout: 10))
+        snap(app, "00j-welcome-ax5")
+        let welcome = reveal(app.buttons["welcome-connect"], in: app)
+        snap(app, "00k-welcome-button-ax5")
+        welcome.tap()
+        XCTAssertTrue(waitUntilStill(app.textFields["server-url"]), "Welcome does not open Connect")
+        snap(app, "00l-connect-ax5")
+        reveal(app.buttons["connect"], in: app)
+        snap(app, "00m-connect-button-ax5")
+        signIn(app)
+        XCTAssertTrue(waitUntilStill(app.buttons["filter-continue"]))
+        snap(app, "00n-filter-ax5")
+        reveal(app.buttons["filter-continue"], in: app)
+        snap(app, "00o-filter-button-ax5")
+    }
+
+    /// Sign In with the login that the app holds already opens the Classical Filter page.
+    @MainActor
+    private func signInAgain(_ app: XCUIApplication) {
+        app.buttons["connect"].tap()
+        XCTAssertTrue(
+            app.buttons["filter-continue"].waitUntilExists(timeout: 30), "Sign In opens no Classical Filter page")
     }
 }
 

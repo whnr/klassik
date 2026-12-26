@@ -167,6 +167,23 @@ import "time"
 	...
 }
 
+// The classical filter. Its conditions join with "and", and the terms of one condition join with "or". Klassik
+// ignores the `rules` of Klassik 0.30.0 and earlier: a filter without conditions gives the default.
+#ClassicalFilter: {
+	conditions?: [...{anyOf: [...#ClassicalTerm], ...}]
+	...
+}
+
+#ClassicalTerm: {
+	kind: "genre" | "genreContains" | "genreDoesNotContain"
+	name: string
+	...
+} | {
+	kind:  "hasWork" | "hasMovement" | "hasComposer"
+	name?: string
+	...
+}
+
 #Decisions: {
 	composers?: [...#PersonDecision]
 	performers?: [...#PersonDecision]
@@ -217,18 +234,11 @@ import "time"
 		...
 	}
 	textFallback?: string
-	classicalFilter?: {...}
+	classicalFilter?: #ClassicalFilter
 
 	// An earlier form: the stored key of each setting split at its dots.
 	settings?: {
 		textFallback?: string
-		...
-	}
-	library?: {
-		filter?: {
-			rules?: {...}
-			...
-		}
 		...
 	}
 
@@ -244,6 +254,5 @@ import "time"
 	"player.closesMP3Gaps"?:     bool
 	"player.movementNumbers"?:   string
 	"settings.textFallback"?:    string
-	"library.filter.rules"?: {...}
 	...
 }

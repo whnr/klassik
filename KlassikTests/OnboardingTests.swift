@@ -1,0 +1,549 @@
+import Foundation
+import Testing
+
+@testable import Klassik
+
+/// Onboarding as the app model gives it: the step, what is saved, and which requests leave the device.
+@MainActor
+struct OnboardingTests {
+    /// One iPhone: its settings and files, and every request for a cover or a lookup that left it.
+    @MainActor
+    private final class Phone {
+        let root = FileManager.default.temporaryDirectory.appending(path: "onboarding-\(UUID().uuidString)")
+        let suite = "OnboardingTests.\(UUID().uuidString)"
+        let defaults: UserDefaults
+        let store: CredentialStore
+        /// The cover IDs that the app asked the server for.
+        private(set) var covers: [String] = []
+        /// The hosts of the lookups: MusicBrainz and Wikidata.
+        private(set) var lookups: [String] = []
+
+        init() throws {
+            defaults = try #require(UserDefaults(suiteName: suite))
+            store = CredentialStore(defaults: defaults)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            URLProtocol.registerClass(MusicServer.self)
+        }
+
+        /// Starts the app. A second launch finds what the first one saved.
+        func launch() -> AppModel {
+            let lookUp: MusicBrainz.Fetch = { request in
+                await self.note(request)
+                return (Data(), 404)
+            }
+            let covers = AlbumCovers(
+                store: ImageStore(folder: root.appending(path: "art")), folder: root.appending(path: "covers"),
+                fetch: { try self.refuseCover($0) })
+            return AppModel(
+                store: store, library: Library(cacheURL: root.appending(path: "library.json"), defaults: defaults),
+                listener: ListenerData(folder: root.appending(path: "listeners")), defaults: defaults,
+                trackStore: tracks(), albumCovers: covers,
+                enrichment: Enrichment(
+                    musicBrainz: MusicBrainz(fetch: lookUp, pacer: Pacer(interval: 0)),
+                    wikidata: Wikidata(fetch: lookUp, pacer: Pacer(interval: 0)),
+                    cacheURL: root.appending(path: "enrichment.json")),
+                people: PersonFactsStore(
+                    service: PersonFactsService(fetch: lookUp, pacer: WikimediaPacer(interval: .zero)),
+                    cacheURL: root.appending(path: "people.json")))
+        }
+
+        private func tracks() -> TrackStore {
+            let root = root
+            return TrackStore(
+                cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "downloads"),
+                defaults: defaults,
+                fetch: { _, _ in
+                    let file = root.appending(path: UUID().uuidString)
+                    try Data(count: 10).write(to: file)
+                    return file
+                })
+        }
+
+        private func note(_ request: URLRequest) {
+            lookups.append(request.url?.host() ?? "")
+        }
+
+        /// The server has no image for any ID, so the pass goes on to the next cover.
+        private func refuseCover(_ request: URLRequest) throws -> (Data, URLResponse) {
+            let url = try #require(request.url)
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            covers.append(items.first { $0.name == "id" }?.value ?? "")
+            let answer = try #require(HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil))
+            return (Data(), answer)
+        }
+
+        func clear() {
+            store.clear()
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+    }
+
+    private static func song(_ id: String, genre: String, work: String? = nil, composer: String? = nil) -> Song {
+        var song = LibraryTests.song(id, album: "album-\(id)", genre: genre, work: work, composer: composer)
+        song.coverArt = "cover-\(id)"
+        return song
+    }
+
+    /// One classical album and one that the default filter keeps out.
+    private static let songs = [
+        song("sonata", genre: "Classical", work: "Sonata No. 1", composer: "Ludwig van Beethoven"),
+        song("hit", genre: "Pop", work: "Hit", composer: "Joe"),
+    ]
+
+    /// A login on a server of its own, so that no test changes the server of another.
+    private func makeLogin() throws -> ServerCredentials {
+        let host = "onboarding-\(UUID().uuidString.lowercased()).test"
+        MusicServer.set(host) { $0.songs = Self.songs }
+        let url = try #require(URL(string: "https://\(host)"))
+        return ServerCredentials(url: url, username: "joe-\(UUID().uuidString)", password: "x")
+    }
+
+    private func host(of login: ServerCredentials) -> String { login.url.host() ?? "" }
+
+    @Test func aFreshInstallGoesFromWelcomeToTheApp() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        #expect(model.onboarding == .welcome)
+
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        #expect(model.onboarding == .filter)
+        // The library is there when the Classical Filter page opens.
+        #expect(model.library.songs.count == 2)
+        #expect(model.library.totals.albums == 1)
+
+        await model.setFilter()
+        #expect(model.onboarding == nil)
+    }
+
+    /// Every way that starts a lookup in the app or in the background waits for Continue (ADR 0059).
+    @Test func coversAndLookupsWaitForContinue() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.start()
+        await model.sweepPeopleInBackground()
+        await model.checkForChanges()
+        model.keepAlbumArt()
+        model.textLanguagesChanged()
+        await model.albumCovers.idle()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(phone.covers.isEmpty)
+        #expect(phone.lookups.isEmpty)
+
+        await model.setFilter()
+        await model.start()
+        await model.albumCovers.idle()
+        for _ in 0..<300 where phone.lookups.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        model.sweep.stop()
+        #expect(Set(phone.covers) == ["cover-sonata"])
+        #expect(!phone.lookups.isEmpty)
+    }
+
+    /// The lookup line has nothing to count before Continue. After it, each job counts what the filter lets through.
+    @Test func theLookupLineCountsAfterContinue() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        model.lookups.settle = .zero
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.checkForChanges()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(model.sweep.counts.isEmpty)
+        #expect(model.enrichment.count == nil)
+        #expect(model.albumCovers.count == LookupCount(done: 0, total: 1))
+        #expect(model.lookups.isUnfinished)
+
+        await model.setFilter()
+        await model.start()
+        await model.albumCovers.idle()
+        model.sweep.stop()
+        #expect(model.sweep.counts[.composer]?.total == 1)
+        #expect(model.enrichment.count?.total == 1)
+        // The server answered that it has no image, so the cover needs no more work.
+        #expect(model.albumCovers.count == LookupCount(done: 1, total: 1))
+        let reading = try #require(model.lookupReading)
+        #expect(reading.jobs.allSatisfy { $0.count != nil })
+    }
+
+    /// A return to the app or a reconnect can bring a changed library. Only after Continue does it start the lookups.
+    @Test func aSyncLooksUpOnlyAfterContinue() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        let clara = Self.song("trio", genre: "Classical", work: "Piano Trio", composer: "Clara Schumann")
+        MusicServer.set(host(of: login)) {
+            $0.songs.append(clara)
+            $0.lastModified = 1
+        }
+        // The first network path of the launch can run a check of its own, and then this one gives way.
+        for _ in 0..<300 where model.library.songs.count < 3 {
+            await model.checkForChanges()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.library.songs.count == 3)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(phone.covers.isEmpty)
+        #expect(phone.lookups.isEmpty)
+        #expect(model.sweep.counts.isEmpty)
+        #expect(model.enrichment.count == nil)
+
+        await model.setFilter()
+        await model.start()
+        #expect(model.enrichment.count?.total == 2)
+        let fanny = Self.song("songs", genre: "Classical", work: "Six Songs", composer: "Fanny Hensel")
+        MusicServer.set(host(of: login)) {
+            $0.songs.append(fanny)
+            $0.lastModified = 2
+        }
+        for _ in 0..<300 where model.enrichment.count?.total != 3 {
+            await model.checkForChanges()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        model.sweep.stop()
+        #expect(model.library.songs.count == 4)
+        #expect(model.enrichment.count?.total == 3)
+        #expect(model.sweep.counts[.composer]?.total == 3)
+        model.enrichment.forgetCount()
+    }
+
+    /// The index follows an edit later than the page. Nothing loads for the album that the edit keeps out.
+    @Test func anEditJustBeforeContinueCounts() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        model.library.filter = ClassicalFilter([[.genre("Pop")]])
+        await model.setFilter()
+        await model.start()
+        await model.albumCovers.idle()
+        model.sweep.stop()
+        #expect(Set(phone.covers) == ["cover-hit"])
+    }
+
+    @Test func aFilterWithoutAnAlbumIsNotSet() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        model.library.filter = ClassicalFilter([])
+        await model.setFilter()
+        #expect(model.onboarding == .filter)
+    }
+
+    @Test func aListenerWhoQuitsComesBackToTheSameStep() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        #expect(phone.launch().onboarding == .welcome)
+        let login = try makeLogin()
+        #expect(await phone.launch().signIn(login) == nil)
+
+        let second = phone.launch()
+        #expect(second.onboarding == .filter)
+        await second.start()
+        #expect(second.library.totals.albums == 1)
+        await second.setFilter()
+        #expect(phone.launch().onboarding == nil)
+    }
+
+    @Test func signOutLeadsToWelcomeAndTheFilterStaysSet() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        model.signOut()
+        #expect(model.onboarding == .welcome)
+        #expect(phone.launch().onboarding == .welcome)
+
+        #expect(await model.signIn(login) == nil)
+        #expect(model.onboarding == nil)
+    }
+
+    @Test func eachServerAndUserHasItsOwnFilterStep() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let joe = try makeLogin()
+        #expect(await model.signIn(joe) == nil)
+        await model.setFilter()
+        let ann = ServerCredentials(url: joe.url, username: "ann-\(UUID().uuidString)", password: "x")
+        MusicServer.set(host(of: joe)) { $0.songs = [Self.songs[0]] }
+        #expect(await model.signIn(ann) == nil)
+        #expect(model.onboarding == .filter)
+        #expect(model.library.songs.count == 1)
+        #expect(model.credentials == ann)
+    }
+
+    // MARK: Failures
+
+    @Test func aRefusedLoginSaysSoAndSavesNothing() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        MusicServer.set(host(of: login)) { $0.refusesLogin = true }
+        #expect(
+            await model.signIn(login) == L("Sign-in failed: the server refused the username or password."))
+        #expect(model.onboarding == .welcome)
+        #expect(phone.store.load() == nil)
+    }
+
+    @Test func aFailedLoginToAnotherAccountKeepsTheFirst() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let joe = try makeLogin()
+        #expect(await model.signIn(joe) == nil)
+        let ann = try makeLogin()
+        MusicServer.set(host(of: ann)) { $0.isDown = true }
+        #expect(await model.signIn(ann)?.isEmpty == false)
+        #expect(model.credentials == joe)
+        #expect(model.library.songs.count == 2)
+    }
+
+    @Test func aFailedSyncSaysSoAndCanRunAgain() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        MusicServer.set(host(of: login)) { $0.refusesLibrary = true }
+        #expect(await model.signIn(login) == nil)
+        #expect(model.onboarding == .filter)
+        #expect(model.library.syncedAt == nil)
+        #expect(model.library.syncError != nil)
+        await model.setFilter()
+        #expect(model.onboarding == .filter)
+
+        MusicServer.set(host(of: login)) { $0.refusesLibrary = false }
+        await model.readLibrary()
+        #expect(model.library.syncError == nil)
+        #expect(model.library.totals.albums == 1)
+    }
+
+    /// Onboarding has no Settings, so an old choice to stay offline must not hold up the first sync.
+    @Test func signInEndsStayOffline() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        model.staysOffline = true
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        #expect(!model.staysOffline)
+        #expect(model.library.songs.count == 2)
+    }
+
+    /// The answer of a sync that still runs belongs to the listener who left.
+    @Test func aSyncOfASignedOutListenerChangesNothing() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let login = try makeLogin()
+        MusicServer.set(host(of: login)) { $0.delay = 0.3 }
+        let library = Library(cacheURL: phone.root.appending(path: "other.json"), defaults: phone.defaults)
+        let sync = Task { await library.sync(with: SubsonicClient(credentials: login)) }
+        for _ in 0..<300 where !library.isSyncing { try await Task.sleep(for: .milliseconds(1)) }
+        #expect(library.isSyncing)
+        library.clear()
+        #expect(!library.isSyncing)
+        await sync.value
+        #expect(library.songs.isEmpty)
+        #expect(library.syncedAt == nil)
+        #expect(library.syncError == nil)
+    }
+
+    // MARK: An update of the app
+
+    /// A server that has not scanned its files yet answers with no track. Try Again finds the music after the scan.
+    @Test func aServerWithoutMusicCanBeReadAgain() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        #expect(!model.library.hasNoMusic)
+        MusicServer.set(host(of: login)) { $0.songs = [] }
+        #expect(await model.signIn(login) == nil)
+        #expect(model.library.hasNoMusic)
+        await model.setFilter()
+        #expect(model.onboarding == .filter)
+
+        MusicServer.set(host(of: login)) { $0.songs = Self.songs }
+        await model.readLibrary()
+        #expect(!model.library.hasNoMusic)
+        #expect(model.library.totals.albums == 1)
+    }
+
+    /// The server keeps the queue. Onboarding neither replaces it nor shows it, and Continue brings it back.
+    @Test func anUpdateKeepsTheQueue() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let login = try makeLogin()
+        MusicServer.set(host(of: login)) { $0.queue = ["sonata"] }
+        try phone.store.save(login)
+        try LibraryCache(server: login.url, username: login.username, syncedAt: .now, songs: Self.songs)
+            .write(to: phone.root.appending(path: "library.json"))
+
+        let model = phone.launch()
+        await model.start()
+        // The app saves the queue when it goes to the background.
+        await model.playback.saveQueue()
+        #expect(model.onboarding == .filter)
+        #expect(model.playback.state.item == nil)
+        #expect(!MusicServer.calls(host(of: login)).contains("savePlayQueue"))
+
+        await model.setFilter()
+        await model.start()
+        model.sweep.stop()
+        #expect(model.playback.state.item?.recording.songs.map(\.id) == ["sonata"])
+        #expect(model.playback.state.isPaused)
+    }
+
+    /// A signed-in listener of an older version sees the Classical Filter once. The login, the library, the downloads
+    /// and the listener data stay, also when the server does not answer.
+    @Test func anUpdateKeepsTheLoginTheLibraryAndTheDownloads() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let login = try makeLogin()
+        MusicServer.set(host(of: login)) { $0.isDown = true }
+        try phone.store.save(login)
+        try LibraryCache(server: login.url, username: login.username, syncedAt: .now, songs: Self.songs)
+            .write(to: phone.root.appending(path: "library.json"))
+        let recording = WorkIndex.Recording(
+            id: "r1", album: "Album", songs: [Song(id: "a", title: "Track a", suffix: "mp3")])
+        let old = phone.launch()
+        old.tracks.download(recording, title: "Work", client: try #require(old.client))
+        for _ in 0..<500 where old.tracks.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(old.tracks.isDownloaded(recording))
+        let listener = ListenerData(folder: phone.root.appending(path: "listeners")).attach(login)
+        var data = listener.data
+        data.recentSearches = [RecentSearch(text: "Brahms", conditions: [])]
+        let work = try #require(WorkIndex(songs: [Self.songs[0]]).composers.first?.works.first)
+        let place = NotePlace(recording: try #require(work.recordings.first).id, movement: 0)
+        data.favouriteWorks = [work.id]
+        data.favouriteAlbums = ["album-sonata"]
+        data.notes[place.recording] = [ListeningNote(movement: 0, at: 1, end: nil, text: "Oboe")]
+        try listener.save(data)
+
+        let model = phone.launch()
+        #expect(model.onboarding == .filter)
+        #expect(model.credentials == login)
+        await model.start()
+        #expect(model.library.totals.albums == 1)
+        await model.setFilter()
+        #expect(model.onboarding == nil)
+        #expect(model.credentials == login)
+        #expect(model.library.songs.count == 2)
+        #expect(model.tracks.isDownloaded(recording))
+        #expect(model.recentSearches.entries.map(\.text) == ["Brahms"])
+        #expect(model.recordingOrder.favouriteWorks.map(\.id) == [work.id])
+        #expect(model.recordingOrder.favouriteAlbums.count == 1)
+        #expect(model.notes.notes(at: place).map(\.text) == ["Oboe"])
+        model.sweep.stop()
+    }
+}
+
+/// The servers of these tests, one for each host, behind the shared session.
+private final class MusicServer: URLProtocol {
+    struct Script {
+        var songs: [Song] = []
+        var refusesLogin = false
+        var refusesLibrary = false
+        var isDown = false
+        /// Another date makes the app sync again.
+        var lastModified = 0
+        /// The IDs of the songs in the saved queue.
+        var queue: [String] = []
+        /// Seconds before an answer.
+        var delay = 0.0
+        /// The endpoints that the app asked for.
+        var calls: [String] = []
+    }
+
+    /// The loader and its client belong to one request, and only its answer uses them.
+    private struct Loading: @unchecked Sendable {
+        let loader: MusicServer
+    }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var scripts: [String: Script] = [:]
+
+    static func set(_ host: String, _ change: (inout Script) -> Void) {
+        lock.withLock { change(&scripts[host, default: Script()]) }
+    }
+
+    static func calls(_ host: String) -> [String] {
+        lock.withLock { scripts[host]?.calls ?? [] }
+    }
+
+    private static func script(_ request: URLRequest) -> Script? {
+        lock.withLock { request.url?.host().flatMap { scripts[$0] } }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { script(request) != nil }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let script = Self.script(request), let url = request.url else { return }
+        Self.set(url.host() ?? "") { $0.calls.append(url.lastPathComponent) }
+        let loading = Loading(loader: self)
+        DispatchQueue.global().asyncAfter(deadline: .now() + script.delay) { loading.loader.answer(script) }
+    }
+
+    private func answer(_ script: Script) {
+        guard !script.isDown, let url = request.url,
+            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+        else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(Self.body(of: url.lastPathComponent, script).utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    private static func body(of endpoint: String, _ script: Script) -> String {
+        if script.refusesLogin {
+            return failure(code: 40, "Wrong username or password")
+        }
+        if endpoint == "getPlayQueue", let current = script.queue.first {
+            let entry = json(script.songs.filter { script.queue.contains($0.id) })
+            return """
+                {"subsonic-response":{"status":"ok","version":"1.16.1",
+                "playQueue":{"current":"\(current)","entry":\(entry)}}}
+                """
+        }
+        if endpoint == "getIndexes" {
+            return """
+                {"subsonic-response":{"status":"ok","version":"1.16.1",
+                "indexes":{"lastModified":\(script.lastModified)}}}
+                """
+        }
+        guard endpoint == "search3" else { return #"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"# }
+        if script.refusesLibrary { return failure(code: 0, "The library is not ready") }
+        return """
+            {"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"song":\(json(script.songs))}}}
+            """
+    }
+
+    /// The songs of a test always encode, so the empty list never shows.
+    private static func json(_ songs: [Song]) -> String {
+        (try? JSONEncoder().encode(songs)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+    }
+
+    private static func failure(code: Int, _ message: String) -> String {
+        """
+        {"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":\(code),"message":"\(message)"}}}
+        """
+    }
+
+    override func stopLoading() {}
+}

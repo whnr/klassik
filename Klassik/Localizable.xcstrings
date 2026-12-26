@@ -5821,12 +5821,12 @@
         }
       }
     },
-    "This file holds listening notes. Import it from the menu of the work or the recording.": {
+    "This file holds listening notes. Import it from the menu of the recording.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Datei enthält Hörnotizen. Importiere sie über das Menü des Werks oder der Aufnahme."
+            "value": "Diese Datei enthält Hörnotizen. Importiere sie über das Menü der Aufnahme."
           }
         }
       }
@@ -5837,26 +5837,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Datei enthält die Hörnotizen einer anderen Aufnahme: %@."
-          }
-        }
-      }
-    },
-    "This file holds the notes of another work: %@.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Datei enthält die Hörnotizen eines anderen Werks: %@."
-          }
-        }
-      }
-    },
-    "This file holds the notes of several recordings. Import it from the menu of the work.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Datei enthält die Hörnotizen mehrerer Aufnahmen. Importiere sie über das Menü des Werks."
           }
         }
       }

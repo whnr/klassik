@@ -27,18 +27,20 @@ extension Backup {
         var unplaced = 0
         /// Notes whose recording fits several recordings of this server. They wait in the unplaced list too.
         var unclear = 0
-        /// Notes on a movement that the recording does not have. Only an import on a recording page leaves them out.
+        /// Notes on a movement that the recording does not have. Only Import Notes leaves them out.
         var dropped = 0
     }
 
-    /// Imports a notes file onto one recording of this server. The file must describe this recording. A note with
-    /// the ID of a note on the device updates that note; no note on the device is deleted.
+    /// Imports a notes file onto one recording of this server. The file must describe this recording. A file that
+    /// Klassik 0.31.0 wrote on a work page holds several recordings: the notes of the others stay out. A note with the
+    /// ID of a note on the device updates that note; no note on the device is deleted.
     func importNotes(into data: inout DeviceStore.Data, recording candidate: Candidate) throws -> Report {
-        guard scope == .notes, let recordings, let recording = recordings.first else {
+        guard scope == .notes, let recordings, let first = recordings.first else {
             throw BackupError.wrongScope(scope)
         }
-        guard recordings.count == 1 else { throw BackupError.severalRecordings }
-        guard Self.matches(recording, candidate) else { throw BackupError.otherRecording(recording.name) }
+        guard let recording = Self.description(of: candidate, in: recordings) else {
+            throw BackupError.otherRecording(first.name)
+        }
         var report = Report()
         for movement in recording.movements {
             let notes = movement.notes ?? []
@@ -50,22 +52,6 @@ extension Backup {
         }
         Self.forgetRivals(in: &data)
         return report
-    }
-
-    /// Imports a notes file on the page of a work. A note fits one recording only, so each recording of the file finds
-    /// its own. As in a restore, notes whose recording or track is not on this server wait.
-    /// - Parameters:
-    ///   - work: The recordings of the page. The file must describe one of them, or name their work.
-    ///   - server: Every recording of this server. Other tags can split the work of the file into two works here.
-    func importNotes(into data: inout DeviceStore.Data, work: [Candidate], server: [Candidate]) throws -> Report {
-        guard scope == .notes, let recordings, let first = recordings.first else {
-            throw BackupError.wrongScope(scope)
-        }
-        let isOfWork = recordings.contains { recording in
-            work.contains { Self.matches(recording, $0) || Self.isSameWork(recording, $0) }
-        }
-        guard isOfWork else { throw BackupError.otherWork(first.workName) }
-        return Self.place(recordings, of: recordings, into: &data, candidates: work + server)
     }
 
     /// A full restore: adds notes, favourite works and recent searches, and replaces the Library rows when the file
@@ -356,19 +342,18 @@ extension Backup {
         },
     ]
 
-    /// Whether a recording of a file is this recording of the server.
-    static func matches(_ recording: Recording, _ candidate: Candidate) -> Bool {
-        (idRules + nameRules).contains { $0(recording, candidate) }
-    }
-
-    /// Whether a recording of a file names the work of this recording of the server. Two different MusicBrainz IDs are
-    /// two different works, also under one title.
-    private static func isSameWork(_ recording: Recording, _ candidate: Candidate) -> Bool {
-        guard let work = recording.work else { return false }
-        if let id = work.musicBrainz, let other = candidate.workMusicBrainz {
-            return id.lowercased() == other.lowercased()
+    /// The recording of a notes file that describes this recording of the server. The listener chose the page, so the
+    /// names suffice for the one recording of a file. Between several, the performers and the year decide, as in a
+    /// restore.
+    private static func description(of candidate: Candidate, in recordings: [Recording]) -> Recording? {
+        for rule in idRules {
+            if let found = recordings.first(where: { rule($0, candidate) }) { return found }
         }
-        return same(work.composer, candidate.composer) && same(work.title, candidate.title)
+        let fitting = recordings.filter { recording in nameRules.contains { $0(recording, candidate) } }
+        if fitting.count > 1 {
+            return closest(fitting.map { (recording: $0, candidate: candidate) }).map { fitting[$0] }
+        }
+        return fitting.first { recordings.count == 1 || !isOther($0, candidate) }
     }
 
     /// What this server holds for a recording of a file.
@@ -394,9 +379,6 @@ extension Backup {
         for rule in idRules {
             if let found = candidates.first(where: { rule(recording, $0) }) { return .identified(found) }
         }
-        // The list can name a recording twice: from the page of its work and from the server.
-        var seen = Set<String>()
-        let candidates = candidates.filter { seen.insert($0.id).inserted }
         for rule in nameRules {
             let fitting = candidates.filter { rule(recording, $0) }
             guard fitting.contains(where: { !isOther(recording, $0) }) else { continue }

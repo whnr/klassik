@@ -600,14 +600,7 @@ final class AppModel {
     /// The notes file of one recording: every movement, with the notes of the listener on it.
     func notesFile(of recording: WorkIndex.Recording, in work: WorkIndex.Work) -> Backup {
         Backup.notes(
-            of: [Backup.Recording(recording, of: work)], notes: listener.file.data.notes, exported: .now,
-            app: SettingsView.version)
-    }
-
-    /// The notes file of a work: every recording with every movement, also without notes.
-    func notesFile(of work: WorkIndex.Work) -> Backup {
-        Backup.notes(
-            of: work.recordings.map { Backup.Recording($0, of: work) }, notes: listener.file.data.notes,
+            of: Backup.Recording(recording, of: work), notes: listener.file.data.notes[recording.id] ?? [],
             exported: .now, app: SettingsView.version)
     }
 
@@ -617,18 +610,6 @@ final class AppModel {
         let file = try Backup.read(data)
         var changed = listener.file.data
         let report = try file.importNotes(into: &changed, recording: Backup.Candidate(recording, of: work))
-        try listener.file.save(changed)
-        return report
-    }
-
-    /// Adds the notes of a file to the recordings that the file describes. The device file stays as it was when the
-    /// file breaks a rule or describes another work.
-    func importNotes(_ data: Data, to work: WorkIndex.Work) throws -> Backup.Report {
-        let file = try Backup.read(data)
-        var changed = listener.file.data
-        let report = try file.importNotes(
-            into: &changed, work: work.recordings.map { Backup.Candidate($0, of: work) },
-            server: library.index.backupCandidates)
         try listener.file.save(changed)
         return report
     }

@@ -4548,7 +4548,8 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertFalse(menuItem(app, "Download").exists, "The work menu offers a download")
         XCTAssertFalse(menuItem(app, "Tags and Grouping").exists, "The work menu offers the tags")
         XCTAssertEqual(menuItem(app, "Play Next").label, "Play Next", "The work menu names the top recording")
-        expectOrder(app, ["Play Next", "Add to Queue", "Export Notes", "Import Notes"], "work menu")
+        XCTAssertFalse(menuItem(app, "Export Notes").exists, "The work menu offers a notes file")
+        XCTAssertFalse(menuItem(app, "Import Notes").exists, "The work menu imports a notes file")
         snap(app, "05k-work-menu")
         closeMenuOnEmptyPage(app)
         // A press while the work menu still fades out opens nothing, so the row waits for the menu to be gone.
@@ -4589,36 +4590,26 @@ final class PlaybackScreens: ScreensTestCase {
         closeMenu(app)
     }
 
-    /// Export Notes of the work page and of the recording page opens the share sheet with the notes file. Import Notes
-    /// opens the system dialog that picks a file.
+    /// Export Notes of the recording page opens the share sheet with the notes file. Import Notes opens the system
+    /// dialog that picks a file.
     @MainActor
     func testNotesFileDialogs() throws {
         let app = try launchAndConnect()
         openRecording(app)
-        openNotesDialog(app, "Export Notes", page: "recording")
+        openNotesDialog(app, "Export Notes")
         snap(app, "05x-export-notes")
         closeSystemDialog(systemDialogCancel(app), in: app)
-        openNotesDialog(app, "Import Notes", page: "recording")
+        openNotesDialog(app, "Import Notes")
         snap(app, "05y-import-notes")
         closeSystemDialog(systemDialogCancel(app), in: app)
         XCTAssertTrue(app.buttons["play-recording"].exists, "The dialogs left the recording page")
-
-        back(app, times: 1)
-        XCTAssertTrue(app.buttons["play-work"].waitUntilExists(timeout: 10), "Back does not show the work page")
-        openNotesDialog(app, "Export Notes", page: "work")
-        snap(app, "05x-export-work-notes")
-        closeSystemDialog(systemDialogCancel(app), in: app)
-        openNotesDialog(app, "Import Notes", page: "work")
-        snap(app, "05y-import-work-notes")
-        closeSystemDialog(systemDialogCancel(app), in: app)
-        XCTAssertTrue(app.buttons["play-work"].exists, "The dialogs left the work page")
     }
 
     /// Picks an item of the notes file in the page menu and waits until its system dialog has settled.
     @MainActor
-    private func openNotesDialog(_ app: XCUIApplication, _ title: String, page: String) {
+    private func openNotesDialog(_ app: XCUIApplication, _ title: String) {
         let item = pageMenuItem(app, title)
-        XCTAssertTrue(item.exists, "The \(page) menu has no \(title)")
+        XCTAssertTrue(item.exists, "The recording menu has no \(title)")
         item.tap()
         _ = systemDialogCancel(app)
     }

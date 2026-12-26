@@ -25,7 +25,7 @@ It checks the specimen island: centred with its cog beside it, above the app bar
 menu: prototypes, a divider and the states, each kept in the URL and carried on by links. A state that needs a reload
 waits for Apply, and every control fits its longest value at every text size. Filters, Closed closes the Search sheet.
 It checks the page menu: always on the work, recording, album and person pages and in the player, each with its items.
-It checks the notes file of the work page: the share sheet, the file dialog and both results.
+It checks the notes file of the recording page: the share sheet, the file dialog and both results.
 It checks the Composers and Performers lists: one flat list for each sort, Today from a random Library row, facts
 without a gap for a missing one, Composer among the roles of a performer, the three forms, the grid columns of each text
 size category, names and initials that fit at the largest text size, and the person page behind a line.
@@ -97,15 +97,15 @@ PAGES = (
     "library.html?sync=works&size=AX5",
     "library.html?sync=failed",
     "work.html",
-    "work.html?notes=export",
-    "work.html?notes=import&size=AX5",
-    "work.html?notes=imported",
-    "work.html?notes=refused",
     "work.html?tab=about",
     "work.html?tab=about&about=pending",
     "work.html?tab=about&work=Igor%20Stravinsky%7CThe%20Rite%20of%20Spring&size=AX5",
     "work.html?tab=about&work=Ralph%20Vaughan%20Williams%7CFantasia%20on%20Greensleeves",
     "player.html",
+    "player.html?notes=export",
+    "player.html?notes=import&size=AX5",
+    "player.html?notes=imported",
+    "player.html?notes=refused",
     "player.html?album=3Is4qK0IBSlUYtEHMhh8YH",
     "player.html?album=4PYXmm1vLt0jIG465BRRWP",
     "player.html?playing=rite&overlay=open&size=AX5",
@@ -771,7 +771,7 @@ def check_menu_fit(context, base, failures):
 
 
 PAGE_MENUS = {
-    "work.html": ["Play Next", "Add to Queue", "Export Notes", "Import Notes"],
+    "work.html": ["Play Next", "Add to Queue"],
     "player.html?playing=recording": [
         "Play Next",
         "Add to Queue",
@@ -808,9 +808,9 @@ def check_page_menu(context, base, failures):
 
 
 def check_notes_file(context, base, failures):
-    """The work page menu exports and imports the notes: each item opens its step, and a picked file its result."""
+    """The recording page menu exports and imports the notes: each item opens its step, and a picked file its result."""
     page = context.new_page()
-    page.goto(f"{base}work.html", wait_until="load")
+    page.goto(f"{base}player.html", wait_until="load")
     sheet = page.locator(".sheet.on")
 
     def step(item, title):
@@ -830,8 +830,8 @@ def check_notes_file(context, base, failures):
 
     step("Export Notes", "Export Notes")
     name = sheet.locator(".row").first.text_content()
-    if name != "Notes – Ludwig van Beethoven – Symphony No. 5 in C minor, Op. 67.yaml":
-        failures.append(f"notes file: the file must have the name of the work: {name!r}")
+    if not name.startswith("Notes – Ludwig van Beethoven – Symphony No. 5 in C minor, Op. 67 – "):
+        failures.append(f"notes file: the file must have the name of the recording: {name!r}")
     done()
     for index, title in enumerate(("Notes Imported", "Notes Not Imported")):
         step("Import Notes", "Files")

@@ -2,7 +2,7 @@ import Foundation
 import UniformTypeIdentifiers
 internal import Yams
 
-/// A Klassik data file: the full backup of one listener, or the notes of one recording or one work. The CUE schema
+/// A Klassik data file: the full backup of one listener, or the notes of one recording. The CUE schema
 /// `docs/backup/klassik-data.cue` defines the format. The app cannot run CUE, so `validate` repeats its rules, and
 /// `BackupTests` checks both against the same example files. The file holds no password and no token.
 struct Backup: Codable, Equatable, Sendable {
@@ -17,8 +17,8 @@ struct Backup: Codable, Equatable, Sendable {
     enum Scope: String, Codable, Sendable {
         /// Every section: a full backup.
         case device
-        /// One recording, or the recordings of one work, with every movement and its notes, to share or to fill in.
-        /// No server and no user.
+        /// One recording with every movement and its notes, to share or to fill in. Klassik 0.31.0 also wrote every
+        /// recording of a work into one file. No server and no user.
         case notes
     }
 
@@ -334,10 +334,8 @@ enum BackupError: Error, Equatable {
     case wrongScope(Backup.Scope)
     /// The notes file describes another recording than the page.
     case otherRecording(String)
-    /// The notes file describes another work than the page.
-    case otherWork(String)
-    /// A notes file with several recordings on the page of one of them. An import there would leave out the notes of
-    /// the others.
+    /// A notes file with several recordings, as Klassik 0.31.0 wrote for a work. An import on the page of one of them
+    /// would leave out the notes of the others.
     case severalRecordings
 }
 
@@ -372,11 +370,9 @@ extension BackupError: LocalizedError {
         case .invalid(let field, let rule): L("The file breaks a rule at \(field): \(rule.text)")
         case .wrongScope(.device): L("This is a full backup. Restore it in Settings.")
         case .wrongScope(.notes):
-            L("This file holds listening notes. Import it from the menu of the work or the recording.")
+            L("This file holds listening notes. Import it from the menu of the recording.")
         case .otherRecording(let name): L("This file holds the notes of another recording: \(name).")
-        case .otherWork(let name): L("This file holds the notes of another work: \(name).")
-        case .severalRecordings:
-            L("This file holds the notes of several recordings. Import it from the menu of the work.")
+        case .severalRecordings: L("This file holds the notes of several recordings.")
         }
     }
 
@@ -558,15 +554,10 @@ extension Backup.Movement {
 // MARK: Export
 
 extension Backup {
-    /// The notes file of one recording, or of every recording of one work: every movement, with the notes on it. A
-    /// recording without notes gives a template that a person or a language model fills in at the right movement.
-    /// `notes` holds the notes of the device by recording ID.
-    static func notes(
-        of recordings: [Recording], notes: [String: [ListeningNote]], exported: Date, app: String
-    ) -> Backup {
-        Backup(
-            exported: exported, app: app, scope: .notes,
-            recordings: recordings.map { $0.filled(with: notes[$0.key] ?? []) })
+    /// The notes file of one recording: every movement, with the notes on it. A recording without notes gives a
+    /// template that a person or a language model fills in at the right movement.
+    static func notes(of recording: Recording, notes: [ListeningNote], exported: Date, app: String) -> Backup {
+        Backup(exported: exported, app: app, scope: .notes, recordings: [recording.filled(with: notes)])
     }
 
     /// A full backup of the listener's device file, settings and decisions. Notes that wait unplaced go out
@@ -619,13 +610,8 @@ extension Backup.Recording {
 
     /// "Ludwig van Beethoven, Symphony No. 5, Kleiber conducts Beethoven": names as tagged. The parts form one name
     /// and no list of things, so no "and" joins them.
-    var name: String { name(of: [work?.composer, work?.title, album]) }
-
-    /// "Ludwig van Beethoven, Symphony No. 5".
-    var workName: String { name(of: [work?.composer, work?.title]) }
-
-    private func name(of parts: [String?]) -> String {
-        let parts = parts.compactMap { $0 }.filter { !$0.isEmpty }
+    var name: String {
+        let parts = [work?.composer, work?.title, album].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? key : parts.joined(separator: ", ")
     }
 

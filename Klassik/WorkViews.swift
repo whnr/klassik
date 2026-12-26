@@ -403,8 +403,7 @@ struct WorkView: View {
             if let recording = reference {
                 ToolbarItem(placement: .topBarTrailing) {
                     PageMenuButton(
-                        target: PageMenuTarget(kind: .work, item: QueueItem(work: work, recording: recording)),
-                        notes: true)
+                        target: PageMenuTarget(kind: .work, item: QueueItem(work: work, recording: recording)))
                 }
             }
         }

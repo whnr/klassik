@@ -74,10 +74,10 @@ struct DiagnosticsView: View {
 
             Section("Favourite changes waiting") {
                 let order = model.recordingOrder
-                if order.pendingChanges.isEmpty {
+                if model.waitingFavourites.isEmpty {
                     Text("None").ink()
                 }
-                ForEach(order.pendingChanges) { change in
+                ForEach(model.waitingFavourites) { change in
                     LabeledContent(
                         order.title(of: change), value: change.isSet ? L("Favourite") : L("Not a favourite")
                     )

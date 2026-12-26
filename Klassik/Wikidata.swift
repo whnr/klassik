@@ -25,6 +25,7 @@ struct Wikidata: Sendable {
         request.setValue(MusicBrainz.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/sparql-results+json", forHTTPHeaderField: "Accept")
         await pacer.wait()
+        try Task.checkCancellation()
         let (data, status) = try await fetch(request)
         guard (200..<300).contains(status) else { throw MusicBrainz.Failure.http(status) }
         return try Self.earliestYears(data)

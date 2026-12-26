@@ -27,7 +27,7 @@ extension Backup {
         var unplaced = 0
         /// Notes whose recording fits several recordings of this server. They wait in the unplaced list too.
         var unclear = 0
-        /// Notes on a movement that the recording does not have. Only an import on a recording page leaves them out.
+        /// Notes on a movement that the recording does not have. Only Import Notes leaves them out.
         var dropped = 0
     }
 
@@ -50,22 +50,6 @@ extension Backup {
         }
         Self.forgetRivals(in: &data)
         return report
-    }
-
-    /// Imports a notes file on the page of a work. A note fits one recording only, so each recording of the file finds
-    /// its own. As in a restore, notes whose recording or track is not on this server wait.
-    /// - Parameters:
-    ///   - work: The recordings of the page. The file must describe one of them, or name their work.
-    ///   - server: Every recording of this server. Other tags can split the work of the file into two works here.
-    func importNotes(into data: inout DeviceStore.Data, work: [Candidate], server: [Candidate]) throws -> Report {
-        guard scope == .notes, let recordings, let first = recordings.first else {
-            throw BackupError.wrongScope(scope)
-        }
-        let isOfWork = recordings.contains { recording in
-            work.contains { Self.matches(recording, $0) || Self.isSameWork(recording, $0) }
-        }
-        guard isOfWork else { throw BackupError.otherWork(first.workName) }
-        return Self.place(recordings, of: recordings, into: &data, candidates: work + server)
     }
 
     /// A full restore: adds notes, favourite works and recent searches, and replaces the Library rows when the file
@@ -361,16 +345,6 @@ extension Backup {
         (idRules + nameRules).contains { $0(recording, candidate) }
     }
 
-    /// Whether a recording of a file names the work of this recording of the server. Two different MusicBrainz IDs are
-    /// two different works, also under one title.
-    private static func isSameWork(_ recording: Recording, _ candidate: Candidate) -> Bool {
-        guard let work = recording.work else { return false }
-        if let id = work.musicBrainz, let other = candidate.workMusicBrainz {
-            return id.lowercased() == other.lowercased()
-        }
-        return same(work.composer, candidate.composer) && same(work.title, candidate.title)
-    }
-
     /// What this server holds for a recording of a file.
     private enum Match {
         /// The recording ID or a track ID names it.
@@ -394,9 +368,6 @@ extension Backup {
         for rule in idRules {
             if let found = candidates.first(where: { rule(recording, $0) }) { return .identified(found) }
         }
-        // The list can name a recording twice: from the page of its work and from the server.
-        var seen = Set<String>()
-        let candidates = candidates.filter { seen.insert($0.id).inserted }
         for rule in nameRules {
             let fitting = candidates.filter { rule(recording, $0) }
             guard fitting.contains(where: { !isOther(recording, $0) }) else { continue }

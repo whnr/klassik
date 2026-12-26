@@ -15,6 +15,8 @@ struct ServerCredentials: Equatable, Sendable {
     var url: URL
     var username: String
     var password: String
+    /// Whether this is the shared account of the sample server. `SubsonicClient` then sends no write.
+    var isSample = false
 
     /// Accepts what people type: a bare host gets https, a trailing slash is dropped.
     static func normalizedURL(from text: String) -> URL? {
@@ -26,6 +28,28 @@ struct ServerCredentials: Equatable, Sendable {
         else { return nil }
         while text.hasSuffix("/") { text.removeLast() }
         return URL(string: text)
+    }
+
+    /// The address in one spelling. The case of the scheme and the host, a default port and a closing slash do not
+    /// change the server.
+    private var server: String {
+        let scheme = url.scheme?.lowercased() ?? ""
+        var path = url.path(percentEncoded: true)
+        while path.hasSuffix("/") { path.removeLast() }
+        return "\(scheme)://\(host):\(url.port ?? (scheme == "http" ? 80 : 443))\(path)"
+    }
+
+    private var host: String { url.host()?.lowercased() ?? "" }
+
+    /// The same server and user. The password does not count.
+    func isSameAccount(as other: ServerCredentials) -> Bool {
+        server == other.server && username == other.username
+    }
+
+    /// Wider than `isSameAccount`, because a missed match sends writes to the shared account: any address on the host
+    /// of the sample server, and any case of the username.
+    func opensSample(_ sample: ServerCredentials) -> Bool {
+        host == sample.host && username.lowercased() == sample.username.lowercased()
     }
 }
 
@@ -197,6 +221,29 @@ struct SubsonicResponse: Decodable, Sendable {
         var album: [Album]?
         var song: [Song]?
     }
+
+    /// The answer without stars and plays: on a shared account they come from other listeners.
+    func withoutListeningData() -> SubsonicResponse {
+        func clean(_ songs: [Song]?) -> [Song]? {
+            songs?.map { song in
+                var song = song
+                song.starred = nil
+                song.playCount = nil
+                song.played = nil
+                return song
+            }
+        }
+        var answer = self
+        answer.song = clean(song.map { [$0] })?.first
+        answer.album?.song = clean(album?.song)
+        answer.searchResult3?.song = clean(searchResult3?.song)
+        answer.searchResult3?.album = searchResult3?.album?.map { album in
+            var album = album
+            album.song = clean(album.song)
+            return album
+        }
+        return answer
+    }
 }
 
 struct SubsonicClient: Sendable {
@@ -219,14 +266,13 @@ struct SubsonicClient: Sendable {
     }
 
     func ping() async throws -> ServerInfo {
-        let response = try await retried { try await get("ping", timeout: Self.quickReadTimeout) }
+        let response = try await get("ping", timeout: Self.quickReadTimeout, retry: .shortRead)
         var info = ServerInfo(
             apiVersion: response.version, type: response.type,
             serverVersion: response.serverVersion, openSubsonic: response.openSubsonic ?? false)
         if info.openSubsonic {
-            let extensions = try await retried {
-                try await get("getOpenSubsonicExtensions", timeout: Self.quickReadTimeout)
-            }
+            let extensions = try await get(
+                "getOpenSubsonicExtensions", timeout: Self.quickReadTimeout, retry: .shortRead)
             info.extensions = extensions.openSubsonicExtensions?.map(\.name) ?? []
         }
         return info
@@ -246,18 +292,16 @@ struct SubsonicClient: Sendable {
 
     /// One page of all tracks. OpenSubsonic servers return the whole library for an empty query.
     func songs(offset: Int, count: Int) async throws -> [Song] {
-        try await retried(onTimeout: false) {
-            try await get(
-                "search3",
-                [
-                    URLQueryItem(name: "query", value: ""),
-                    URLQueryItem(name: "artistCount", value: "0"),
-                    URLQueryItem(name: "albumCount", value: "0"),
-                    URLQueryItem(name: "songCount", value: String(count)),
-                    URLQueryItem(name: "songOffset", value: String(offset)),
-                ]
-            )
-        }.searchResult3?.song ?? []
+        try await get(
+            "search3",
+            [
+                URLQueryItem(name: "query", value: ""),
+                URLQueryItem(name: "artistCount", value: "0"),
+                URLQueryItem(name: "albumCount", value: "0"),
+                URLQueryItem(name: "songCount", value: String(count)),
+                URLQueryItem(name: "songOffset", value: String(offset)),
+            ], retry: .longRead
+        ).searchResult3?.song ?? []
     }
 
     func album(id: String) async throws -> Album {
@@ -271,11 +315,12 @@ struct SubsonicClient: Sendable {
     /// to an existing artist, so the scan date joins it where the server reports one. A failed scan read gives
     /// `unknownScan`, which `isSameLibrary` does not count as a change.
     func changeMarker() async throws -> String {
-        let indexes = try await retried { try await get("getIndexes", timeout: Self.quickReadTimeout) }
+        let indexes = try await get("getIndexes", timeout: Self.quickReadTimeout, retry: .shortRead)
             .indexes?.lastModified
         let scan: String
         do {
-            scan = try await get("getScanStatus", timeout: Self.quickReadTimeout).scanStatus?.lastScan ?? "-"
+            let status = try await get("getScanStatus", timeout: Self.quickReadTimeout, retry: .shortRead)
+            scan = status.scanStatus?.lastScan ?? "-"
         } catch {
             scan = Self.unknownScan
         }
@@ -349,31 +394,35 @@ struct SubsonicClient: Sendable {
         url("stream", [URLQueryItem(name: "id", value: songID), URLQueryItem(name: "format", value: "raw")])
     }
 
-    /// Runs a read once more when the first try lost its connection, or timed out when `onTimeout` is set. Only
-    /// reads may use it: a repeated write could apply twice. A slow query keeps running on the server after the
-    /// client gives up, so a long read is not repeated after a timeout.
-    func retried(onTimeout: Bool = true, _ read: () async throws -> SubsonicResponse) async throws
-        -> SubsonicResponse
-    {
-        do {
-            return try await read()
-        } catch let error as URLError
-            where error.code == .networkConnectionLost || (onTimeout && error.code == .timedOut)
-        {
-            return try await read()
+    enum Retry {
+        case none
+        case shortRead
+        case longRead
+
+        /// A repeated write could apply twice. A long read keeps running on the server after a timeout.
+        func allows(_ error: URLError) -> Bool {
+            self != .none && (error.code == .networkConnectionLost || (self == .shortRead && error.code == .timedOut))
         }
     }
 
-    func get(_ endpoint: String, _ query: [URLQueryItem] = [], timeout: TimeInterval? = nil) async throws
-        -> SubsonicResponse
-    {
+    func get(
+        _ endpoint: String, _ query: [URLQueryItem] = [], timeout: TimeInterval? = nil, retry: Retry = .none
+    ) async throws -> SubsonicResponse {
         guard connection?.allowsRequests != false else { throw URLError(.notConnectedToInternet) }
-        return try await request(endpoint, query, timeout: timeout)
+        return try await request(endpoint, query, timeout: timeout, retry: retry)
     }
 
-    private func request(_ endpoint: String, _ query: [URLQueryItem] = [], timeout: TimeInterval? = nil) async throws
-        -> SubsonicResponse
-    {
+    /// The only calls that the sample server gets, besides the addresses of covers and streams. The list names the
+    /// reads and not the writes, so that a new call stays on this iPhone until someone adds it here.
+    private static let sampleCalls: Set = [
+        "ping", "getOpenSubsonicExtensions", "getIndexes", "getScanStatus", "search3", "getAlbum",
+    ]
+
+    /// Every call of the API goes through here, so this is the one place that keeps a write from the sample server.
+    private func request(
+        _ endpoint: String, _ query: [URLQueryItem] = [], timeout: TimeInterval? = nil, retry: Retry = .none
+    ) async throws -> SubsonicResponse {
+        guard !credentials.isSample || Self.sampleCalls.contains(endpoint) else { throw SampleServer.Refusal() }
         var request = URLRequest(url: url(endpoint, query))
         if let timeout { request.timeoutInterval = timeout }
         do {
@@ -383,7 +432,10 @@ struct SubsonicClient: Sendable {
             }
             let result = try Self.decode(data)
             await connection?.report()
-            return result
+            return credentials.isSample ? result.withoutListeningData() : result
+        } catch let error as URLError where retry.allows(error) {
+            // The last try reports the result. `get` stops it when the listener chose Stay Offline meanwhile.
+            return try await get(endpoint, query, timeout: timeout)
         } catch {
             await connection?.report(error)
             throw error
@@ -415,6 +467,18 @@ struct SubsonicClient: Sendable {
             throw SubsonicError.server(code: error.code, message: error.message ?? L("Unknown error"))
         }
         return response
+    }
+
+    /// True for the Subsonic error that the requested data does not exist. It comes with HTTP 200.
+    static func saysNotFound(_ data: Data) -> Bool {
+        do {
+            _ = try decode(data)
+            return false
+        } catch SubsonicError.server(code: 70, message: _) {
+            return true
+        } catch {
+            return false
+        }
     }
 
     static func token(password: String, salt: String) -> String {

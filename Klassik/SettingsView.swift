@@ -221,7 +221,7 @@ struct SettingsView: View {
 
     /// The favourite changes that wait for the server. Diagnostics lists them.
     private var waitingChanges: String {
-        let count = model.recordingOrder.pendingChanges.count
+        let count = model.waitingFavourites.count
         return count == 0 ? "" : L("\(count) waiting")
     }
 

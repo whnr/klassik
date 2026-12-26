@@ -105,6 +105,8 @@ struct AccountSignOutTests {
         URLProtocol.registerClass(SignOutServer.self)
         defer { URLProtocol.unregisterClass(SignOutServer.self) }
         try #require(await model.signIn(second) == nil)
+        #expect(!model.staysOffline)
+        model.staysOffline = true
         #expect(model.credentials == second)
         #expect(model.onboarding == nil)
         #expect(listener.file.data == secondData)
@@ -116,6 +118,8 @@ struct AccountSignOutTests {
         await model.albumArt.loaded()
 
         try #require(await model.signIn(first) == nil)
+        #expect(!model.staysOffline)
+        model.staysOffline = true
         #expect(model.credentials == first)
         #expect(model.onboarding == nil)
         #expect(listener.file.data == firstData)

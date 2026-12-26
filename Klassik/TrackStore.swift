@@ -79,7 +79,7 @@ final class TrackStore {
     private var aheadLoads: [String: AheadLoads] = [:]
     private let load: Fetch?
     private var incoming: [String: DownloadProgress] = [:]
-    private let backgroundProgress: @MainActor (String) -> DownloadProgress.Bytes?
+    private let backgroundProgress: @MainActor (String, any ServerPort) -> DownloadProgress.Bytes?
     /// Nil when a test replaced the fetch: then every track loads whole.
     private let transport: Transport?
     /// The transfers in flight, by song ID. Playback, read-ahead and downloads share them (ADR 0060).
@@ -104,7 +104,7 @@ final class TrackStore {
         downloadFolder: URL = .applicationSupportDirectory.appending(path: "downloads"),
         defaults: UserDefaults = .standard, fetch: Fetch? = nil, transport: Transport? = nil,
         background: BackgroundLoad? = nil,
-        backgroundProgress: @escaping @MainActor (String) -> DownloadProgress.Bytes? = { _ in nil }
+        backgroundProgress: @escaping @MainActor (String, any ServerPort) -> DownloadProgress.Bytes? = { _, _ in nil }
     ) {
         self.background = background
         load = fetch
@@ -377,7 +377,7 @@ final class TrackStore {
             let meter = Task {
                 while !Task.isCancelled, generation == self.generation {
                     guard tasks[recording.id]?.isCancelled == false else { return }
-                    updateProgress(recording)
+                    updateProgress(recording, client: client)
                     do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
                 }
             }
@@ -460,7 +460,7 @@ final class TrackStore {
                     try Task.checkCancellation()
                     loaded?(song, target, false)
                     bytes += Self.size(of: target)
-                    updateProgress(recording)
+                    updateProgress(recording, client: client)
                     rescan()
                 }
                 downloads.append(
@@ -699,7 +699,7 @@ final class TrackStore {
         return temporary
     }
 
-    private func updateProgress(_ recording: WorkIndex.Recording) {
+    private func updateProgress(_ recording: WorkIndex.Recording, client: any ServerPort) {
         guard progress[recording.id] != nil else { return }
         var received: Int64 = 0
         var expected: Int64 = 0
@@ -717,7 +717,7 @@ final class TrackStore {
                 expected += size
             } else {
                 let transfer = transfers[song.id]?.snapshot
-                let bytes = incoming[song.id]?.snapshot(song.id) ?? backgroundProgress(song.id)
+                let bytes = incoming[song.id]?.snapshot(song.id) ?? backgroundProgress(song.id, client)
                 let count = bytes?.received ?? transfer?.available ?? 0
                 // A percentage needs every resource length. The server tags supply lengths before requests start.
                 guard let length = bytes?.expected ?? transfer?.expected ?? song.size, length > 0 else { return }

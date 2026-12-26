@@ -7,6 +7,7 @@ Klassik/PortraitFraming.swift | static let maxZoom: CGFloat = 2 | A zoom limit o
 Klassik/PortraitFraming.swift | static let faceHeight: CGFloat = 0.3 | A share of the frame for the face in the crop, not a distance.
 Klassik/PortraitFraming.swift | static let faceLine: CGFloat = 0.4 | A share of the frame for the face centre in the crop, not a distance.
 Klassik/RoleLines.swift | private var tie: Text { Text("\u{00A0}").kerning(size * 0.2) } | With the no-break space it ties a role label to the first name, about 0.45 em. The specimen has no CSS value for it.
+Klassik/StatusLine.swift | private static let systemSide: CGFloat = 20 | The side of the small system spinner. iOS fixes it; the scale brings it to the size of the text.
 Klassik/TimelineBarView.swift | floor: proxy.size.height - Space.s.points) - labelHeight / 2 | Centres the scrub label on the finger, as translateY(-50%) in specimen.css .scrub-label.
 Klassik/Chronology.swift | static let gutter: CGFloat = 44 | A placement of the chronology page script, which has no CSS rule for it.
 Klassik/Chronology.swift | static let overviewInset: CGFloat = 40 | A placement of the chronology page script, which has no CSS rule for it.

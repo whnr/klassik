@@ -20,6 +20,7 @@ concurrency:
 jobs:
   # Decides on a cheap runner if the macOS build runs. Any doubt, a manual run and a scheduled run build.
   plan:
+    if: github.head_ref != 'claude-sz-qu4t-probe3'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:

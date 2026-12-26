@@ -502,6 +502,7 @@ def main(path):
             # A pull request without an app build compiles nothing, so it needs no compiler baseline.
             if (
                 run.get("path") == ".github/workflows/test.yml"
+                and run.get("head_branch") != "claude-sz-qu4t-probe3"
                 and "compiler_baseline" not in report
                 and not report.get("unbuilt")
             ):

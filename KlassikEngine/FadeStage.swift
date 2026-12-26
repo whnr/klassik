@@ -106,6 +106,11 @@ final class FadeControl: @unchecked Sendable {
         var last: Command?
     }
 
+    // The probe installs this before the graph starts. The render thread only reads it.
+    // Arguments: sample time or nil, monotonic nanoseconds, status, channel 0 or nil, frames.
+    typealias ProbeRender = @Sendable (Int64?, UInt64, Int32, UnsafePointer<Float>?, Int) -> Void
+    var probeRender: ProbeRender?
+
     private let state = OSAllocatedUnfairLock(initialState: State())
     /// Only the render thread touches the ramp.
     private var ramp = FadeRamp()
@@ -207,10 +212,20 @@ final class FadeAudioUnit: AUAudioUnit {
         let control = control
         return { flags, timestamp, frames, _, output, _, pull in
             guard let pull else { return kAudioUnitErr_NoConnection }
+            let time = DispatchTime.now().uptimeNanoseconds
             let status = pull(flags, timestamp, frames, 0, output)
-            guard status == noErr else { return status }
-            control.process(output, frames: Int(frames))
-            return noErr
+            if status == noErr { control.process(output, frames: Int(frames)) }
+            if let probe = control.probeRender {
+                let stamp = timestamp.pointee
+                let start = stamp.mFlags.contains(.sampleTimeValid) ? Int64(exactly: stamp.mSampleTime) : nil
+                let data = UnsafeMutableAudioBufferListPointer(output).first?.mData
+                if status == noErr, let channel = data?.assumingMemoryBound(to: Float.self) {
+                    probe(start, time, status, UnsafePointer(channel), Int(frames))
+                } else {
+                    probe(start, time, status, nil, 0)
+                }
+            }
+            return status
         }
     }
 

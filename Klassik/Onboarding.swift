@@ -133,7 +133,7 @@ private struct FirstComposerView: View {
             }
 
             StepActions(
-                title: "Or go to Library", identifier: "first-composer-library", isMain: false,
+                title: "Or go to Library", identifier: "first-composer-library", role: .other,
                 action: { model.openLibrary() }
             ) {}
             .pagePadding()
@@ -161,9 +161,11 @@ struct StepSection<Row: View>: View {
 /// The big button of a step, and a line under it that says what happens or what is missing. The way forward takes the
 /// accent, the other choice the quiet fill.
 struct StepActions<Foot: View>: View {
+    enum Role { case forward, other }
+
     let title: String
     let identifier: String
-    var isMain = true
+    var role: Role = .forward
     let action: () -> Void
     @ViewBuilder let foot: Foot
 
@@ -171,7 +173,7 @@ struct StepActions<Foot: View>: View {
         VStack(spacing: Layout.stepActionsGap) {
             Button(action: action) {
                 CapsuleLabel(
-                    title: title, systemImage: nil, filled: isMain, verticalPadding: Layout.stepButtonPadding)
+                    title: title, systemImage: nil, filled: role == .forward, verticalPadding: Layout.stepButtonPadding)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier(identifier)

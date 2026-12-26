@@ -163,6 +163,7 @@ final class AppModel {
             if playing { albumCovers.request(song, playback: true) }
         }
         library.classicalChanged = { [weak self] in
+            self?.skipFirstComposerWithoutOne()
             self?.moveNotes()
             self?.moveDownloads()
             self?.planCovers()
@@ -394,7 +395,7 @@ final class AppModel {
         picksFirstComposer = false
     }
 
-    /// Without a composer there is nothing to pick.
+    /// Without a composer in a loaded library there is nothing to pick.
     private func skipFirstComposerWithoutOne() {
         if onboarding == .composer, library.syncedAt != nil, library.index.composers.isEmpty { openLibrary() }
     }
@@ -444,7 +445,6 @@ final class AppModel {
         await library.load(for: credentials)
         guard credentials == self.credentials else { return }
         await openLookups()
-        skipFirstComposerWithoutOne()
         guard connection.allowsRequests else { return }
         sweepPeople()
         // The UI walk requires a fresh player on each reset launch.

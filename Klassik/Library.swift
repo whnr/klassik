@@ -469,8 +469,8 @@ final class Library {
         storedFilterKey = Self.filterKey
         chosenFilter = nil
         defaultFilter = .standard(for: [])
-        publish([], index: WorkIndex())
         syncedAt = nil
+        publish([], index: WorkIndex())
         checkedAt = nil
         syncError = nil
         syncFailure = nil

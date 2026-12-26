@@ -1326,6 +1326,7 @@ const K = (() => {
     if (!embedded) {
       document.head.append(el("link", { rel: "stylesheet", href: "overlay.css?v=" + STAMP }));
       await script("overlay.js");
+      await script("way.js");
     }
     // The decided drawn views load on every page: the timeline shape, the player page and the person picture.
     document.head.append(el("link", { rel: "stylesheet", href: "timeline.css?v=" + STAMP }));
@@ -1360,6 +1361,8 @@ const K = (() => {
             const current = new URL(location.href);
             current.searchParams.delete("overlay");
             store("stack." + tab, current.href);
+            if (tab === id && !leavingPlayer) K.way.toRoot(href(roots[id]));
+            else store("way.kept", id);
             const destination = new URL(
               tab === id && !leavingPlayer
                 ? href(roots[id], { tab: id, back: params.get("back") })
@@ -1420,8 +1423,14 @@ const K = (() => {
             class: "back",
             onclick: () => {
               // A step of Onboarding goes back to the step before it, also when a link opened it.
+              if (!back?.fixed && tabs && K.way.back()) return;
               if (!back?.fixed && history.length > 1 && document.referrer) history.back();
-              else location.href = href(back ? back.href : "index.html");
+              else {
+                const before = href(back ? back.href : "index.html");
+                if (tabs && tab === "library") K.way.toRoot(before);
+                else store("way.kept", "library");
+                location.href = before;
+              }
             },
             "aria-label": backLabel,
             html: ICON.back,
@@ -1461,6 +1470,7 @@ const K = (() => {
     if (tabs) {
       chrome.tabbar = tabbar(tab);
       document.body.append(chrome.tabbar);
+      K.way.mount(nav, tab);
     }
     buildPlayingChrome();
     return { app, nav, scroll };

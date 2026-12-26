@@ -94,15 +94,18 @@
       .no-pic .hero .page-head {
         position: relative;
       }
-      /* On the picture, back and the page menu sit on the same glass disc. */
+      /* On the picture, back, forward and the page menu sit on the same glass disc. */
       .has-pic .nav .actions .menu-button {
         margin-right: var(--space-xs);
       }
       .has-pic .nav .back {
+        width: var(--size-hitTarget);
+        justify-content: center;
         margin-left: var(--space-xs);
-        padding-right: var(--space-m);
+        padding: 0;
       }
       .has-pic .nav .back,
+      .has-pic .nav .forward,
       .has-pic .nav .actions .menu-button {
         border-radius: var(--radius-full);
         background: color-mix(in srgb, var(--color-background-elevated) 72%, transparent);

@@ -84,7 +84,7 @@
       }
     }
     // A state change replaces the page in the history, so Back still leaves the page.
-    history.replaceState(null, "", url.href);
+    history.replaceState(history.state, "", url.href);
   }
   const own = (row, v) => (row.set ? row.set(v) : { [row.param]: v });
 

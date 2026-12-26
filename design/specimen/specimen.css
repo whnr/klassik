@@ -130,6 +130,8 @@ input {
 [data-side="left"] .timeline {
   right: auto;
   left: 0;
+  /* The touch area leaves the back button free. */
+  width: calc(var(--size-timeline) + var(--space-m));
 }
 [data-side="left"] .timeline .bar {
   right: auto;
@@ -954,6 +956,25 @@ h1[class] {
 }
 .nav .back {
   color: var(--color-text-primary);
+}
+/* Forward is the back button turned round, and stands beside it (Safari). */
+.nav .forward {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: var(--size-hitTarget);
+  min-height: var(--size-hitTarget);
+  margin-right: auto;
+  color: var(--color-text-primary);
+}
+.nav .forward svg {
+  width: 13px;
+  height: 21px;
+  transform: scaleX(-1);
+}
+.nav .back.dimmed {
+  color: var(--color-text-tertiary);
+  cursor: default;
 }
 
 /* The progress bar of a running lookup (ADR 0042). */

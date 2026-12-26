@@ -1,8 +1,12 @@
-// The pull to refresh of the Library tab. The system refresh control turns above the large title, and one status line,
-// centered under the control and above the title, names each step of the full sync while it runs. The pull ends when
-// the library is saved; a short background notice then stays for five seconds.
-// LibrarySync.mount(scroll) adds both parts to the top of the page. `?sync=` opens a review state: pull, tracks,
-// rules, saving, covers, people, works or failed. `?lang=de` shows the German texts of the line.
+// The pull to refresh of the Library tab, and the sync line of Library and Chronology. The system refresh control turns
+// above the large title while the finger pulls. At lift-off it goes, and the sync line takes over: under the title, at
+// the left edge, the small spinner on the left of its words. In the app the refreshable action returns at once and the
+// sync runs on by itself, or iOS would keep its own spinner on top. The line names each step of the full sync while it
+// runs. When the library is saved, a short background notice stays for five seconds.
+// The sync line and the lookup line are one place: while the sync line shows, the lookup line stands back.
+// LibrarySync.line() returns the line. LibrarySync.mount(scroll, line) adds the pull and the specimen states.
+// `?sync=` opens a review state: pull, tracks, rules, saving, covers, people, works or failed; run plays a whole sync.
+// `?lang=de` shows the German texts of the line.
 
 (() => {
   const { el } = K;
@@ -42,8 +46,6 @@
   const BARS = 8;
   // Points of pull, after the rubber band, at which the sync starts. iOS sets it; the specimen approximates it.
   const THRESHOLD = 80;
-  // The height of the control while the sync runs. iOS sets it.
-  const HOLD = 56;
   const BACKGROUND_FOR = 5000;
   const SYNC = ["tracks", "rules", "saving"];
 
@@ -64,17 +66,28 @@
     return svg;
   }
 
-  function mount(scroll) {
+  // The small spinner on the left of a status line. It turns while work runs.
+  const mark = () => el("span", { class: "status-mark turning", "aria-hidden": "true" }, spinner());
+
+  // The parts of the line that the page has placed. Library places one, Chronology one.
+  function statusLine() {
+    // VoiceOver reads the first line of each step, the finished line and the failed line; it does not read each count.
+    const words = el("span", { class: "status-words", role: "status" });
+    const turning = mark();
+    const node = el("div", { class: "lib-sync t-footnote secondary status-line" }, turning, words);
+    node.hidden = true;
+    return Object.assign(node, { words, turning });
+  }
+
+  function mount(scroll, line, { pulls = true } = {}) {
     const lang = K.params.get("lang") === "de" ? "de" : "en";
     const t = TEXT[lang];
     const number = (n) => n.toLocaleString(lang);
 
-    // The control opens as far as the page is pulled. The line stands under it, centered, above the large title.
+    // The control opens as far as the page is pulled.
     const spin = el("div", { class: "lib-spin" }, spinner());
-    // VoiceOver reads the first line of each step, the finished line and the failed line; it does not read each count.
-    const line = el("p", { class: "lib-sync t-footnote", role: "status", lang });
-    const control = el("div", { class: "lib-refresh" }, spin, line);
-    scroll.prepend(control);
+    if (pulls) scroll.prepend(el("div", { class: "lib-refresh" }, spin));
+    line.words.lang = lang;
 
     let step = "idle";
     let timer = 0;
@@ -95,9 +108,7 @@
       step = next;
       clearTimeout(closing);
       line.classList.remove("closing");
-      spin.classList.toggle("turning", SYNC.includes(next));
-      if (SYNC.includes(next)) pull(HOLD);
-      else if (next !== "pull") pull(0);
+      if (next !== "pull") pull(0);
       const lines = {
         idle: [],
         pull: [],
@@ -109,7 +120,9 @@
         works: [t.done, t.background],
         failed: [t.failed(ERROR[lang]), t.kept],
       }[next];
-      line.replaceChildren(...lines.map((text) => el("span", {}, text)));
+      line.words.replaceChildren(...lines.map((text) => el("span", {}, text)));
+      // Nothing runs after a failure, so the line has no spinner then.
+      line.turning.hidden = next === "failed";
       line.hidden = !lines.length;
     }
 
@@ -147,7 +160,7 @@
       closing = setTimeout(() => {
         line.classList.remove("closing");
         show("idle");
-      }, 150);
+      }, K.motion("inPlace").duration);
     }
 
     // The pull: only from the top of the page, with the rubber band of iOS. Touch and mouse both pull.
@@ -194,25 +207,31 @@
       if (distance >= THRESHOLD) run({ fails: failNext });
       else pull(0);
     };
-    scroll.addEventListener("touchstart", (e) => begin(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
-    scroll.addEventListener("touchmove", (e) => move(e.touches[0].clientX, e.touches[0].clientY, e), {
-      passive: false,
-    });
-    scroll.addEventListener("touchend", end);
-    scroll.addEventListener("touchcancel", end);
-    scroll.addEventListener("mousedown", (e) => begin(e.clientX, e.clientY));
-    addEventListener("mousemove", (e) => move(e.clientX, e.clientY, e));
-    addEventListener("mouseup", end);
+    if (pulls) listen();
+    function listen() {
+      scroll.addEventListener("touchstart", (e) => begin(e.touches[0].clientX, e.touches[0].clientY), {
+        passive: true,
+      });
+      scroll.addEventListener("touchmove", (e) => move(e.touches[0].clientX, e.touches[0].clientY, e), {
+        passive: false,
+      });
+      scroll.addEventListener("touchend", end);
+      scroll.addEventListener("touchcancel", end);
+      scroll.addEventListener("mousedown", (e) => begin(e.clientX, e.clientY));
+      addEventListener("mousemove", (e) => move(e.clientX, e.clientY, e));
+      addEventListener("mouseup", end);
+    }
 
     // Specimen only: the review state of the link, and its states in the specimen menu.
     const state = K.params.get("sync");
     if (state === "pull") pull(THRESHOLD * 0.6);
     else if (state === "tracks") show("tracks", 6500);
     else if (["rules", "saving", "covers", "people", "works", "failed"].includes(state)) show(state);
+    else if (state === "run") run();
     else show("idle");
 
     const states = ["pull", "tracks", "rules", "saving", "covers", "people", "works", "failed"];
-    K.states([
+    const pullRows = [
       {
         label: "Pull",
         run: () => {
@@ -227,20 +246,25 @@
           run({ fails: true });
         },
       },
-      { label: "Sync line", param: "sync", options: { "": "Idle", ...Object.fromEntries(states.map((v) => [v, v])) } },
+    ];
+    K.states([
+      ...(pulls ? pullRows : []),
+      {
+        label: "Sync line",
+        param: "sync",
+        options: { "": "Idle", run: "A whole sync", ...Object.fromEntries(states.map((v) => [v, v])) },
+      },
       { label: "Language", param: "lang", options: { "": "English", de: "Deutsch" } },
     ]);
 
     const api = {
       run,
       step: () => step,
-      text: () => line.textContent,
       height: () => spin.offsetHeight,
-      top: () => control.getBoundingClientRect().top,
     };
     window.LibrarySync.live = api;
     return api;
   }
 
-  window.LibrarySync = { mount, live: null };
+  window.LibrarySync = { mount, line: statusLine, mark, live: null };
 })();

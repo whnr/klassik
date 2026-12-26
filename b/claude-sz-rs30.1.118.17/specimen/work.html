@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Work page</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=abcbce8e62fa2140e8cb1929ac66d128adab383e" />
-    <link rel="stylesheet" href="specimen.css?v=abcbce8e62fa2140e8cb1929ac66d128adab383e" />
-    <link rel="stylesheet" href="page-menu.css?v=abcbce8e62fa2140e8cb1929ac66d128adab383e" />
-    <script src="specimen.js?v=abcbce8e62fa2140e8cb1929ac66d128adab383e"></script>
-    <script src="page-menu.js?v=abcbce8e62fa2140e8cb1929ac66d128adab383e"></script>
+    <link rel="stylesheet" href="../tokens.css?v=63303428698fadf3fc50226488897c484b83e6bb" />
+    <link rel="stylesheet" href="specimen.css?v=63303428698fadf3fc50226488897c484b83e6bb" />
+    <link rel="stylesheet" href="page-menu.css?v=63303428698fadf3fc50226488897c484b83e6bb" />
+    <script src="specimen.js?v=63303428698fadf3fc50226488897c484b83e6bb"></script>
+    <script src="page-menu.js?v=63303428698fadf3fc50226488897c484b83e6bb"></script>
   </head>
   <body>
     <!--
@@ -286,6 +286,7 @@
         showTab();
 
         scroll.append(head, buttons, why || "", seg, body);
+        K.tip("recordings", { anchor: () => listBox.querySelector(".row") });
         K.pageMenu.notesSteps("work", topItem())[K.params.get("notes")]?.();
       });
     </script>

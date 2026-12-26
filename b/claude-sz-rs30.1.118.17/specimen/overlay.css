@@ -7,13 +7,7 @@
   flex-direction: column;
   overflow: hidden;
   background: var(--color-background-grouped);
-  transform: translateY(var(--overlay-offset, 100%));
-  transition: transform var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
   will-change: transform;
-}
-.player-overlay.dragging,
-.player-overlay.still {
-  transition: none;
 }
 .player-overlay iframe {
   flex: 1;
@@ -45,9 +39,4 @@
 }
 :root.player-open .scroll-indicator {
   display: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .player-overlay {
-    transition: opacity var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
-  }
 }

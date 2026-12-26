@@ -255,11 +255,10 @@ input {
   background: var(--color-text-tertiary);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.4s;
+  transition: opacity var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
 }
 .scroll-indicator.on {
   opacity: 1;
-  transition: opacity 0.1s;
 }
 :root.has-timeline:not([data-side="left"]) {
   --indicator-inset: calc(var(--size-timeline) + 3px);
@@ -667,10 +666,10 @@ input::placeholder {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgb(0 0 0 / 0.25);
+  background: rgb(0 0 0 / 0.2);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+  transition: opacity var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
 }
 .scrim.on {
   opacity: 1;
@@ -679,20 +678,45 @@ input::placeholder {
 .sheet {
   position: fixed;
   z-index: 61;
-  left: var(--space-xs);
-  right: var(--space-xs);
-  bottom: var(--space-xs);
   max-height: 70vh;
   display: flex;
   flex-direction: column;
-  border-radius: 30px;
-  background: var(--color-background-grouped);
   transform: translateY(110%);
-  transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
-  box-shadow: 0 -2px 24px rgb(0 0 0 / 0.2);
+  transition: transform var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
 }
 .sheet.on {
   transform: none;
+}
+/* The one ground of every sheet: elevated, above the page. Rows, fields, chips and pickers take the grouped colour,
+   which every text colour reads on. A quiet fill on the elevated colour takes secondary text below AA in the dark.
+   iOS floats a sheet of part height 8 points inside the display with rounder corners at the bottom, and draws the
+   dimmed page. The scrim and these numbers follow the iOS 27 simulator. The player overlay is no sheet. */
+:is(.sheet, .hsheet) {
+  --color-background-row: var(--color-background-grouped);
+  --color-fill-quiet: var(--color-background-grouped);
+  left: var(--space-s);
+  right: var(--space-s);
+  bottom: var(--space-s);
+  border-radius: 36px 36px 52px 52px;
+  background: var(--color-background-elevated);
+  overflow: hidden;
+}
+/* A pressed row, a chosen segment and a small preview lift back to the ground of the sheet. */
+:is(.sheet, .hsheet) :is(.row:active, .row.pressed, .seg button.on, .le-preview) {
+  background: var(--color-background-elevated);
+}
+:is(.sheet, .hsheet) .le-front.cur {
+  background: color-mix(in srgb, var(--color-tint) 10%, var(--color-background-elevated));
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet {
+    transform: none;
+    opacity: 0;
+    transition: opacity var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
+  }
+  .sheet.on {
+    opacity: 1;
+  }
 }
 .sheet .grabber {
   width: 36px;
@@ -709,6 +733,14 @@ input::placeholder {
 }
 .sheet .sheet-head h2 {
   flex: 1;
+}
+/* Accessibility text gives the title its own line, as the shared sheet frame does. */
+:root[data-type-size^="AX"] .sheet .sheet-head {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+:root[data-type-size^="AX"] .sheet .sheet-head h2 {
+  flex-basis: 100%;
 }
 .sheet .sheet-body {
   overflow-y: auto;
@@ -727,11 +759,6 @@ input::placeholder {
   place-items: center;
   touch-action: none;
   background: var(--color-background-page);
-  transform: translateY(100%);
-  transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
-}
-.picture-full.on {
-  transform: none;
 }
 .picture-full:focus {
   outline: none;
@@ -744,7 +771,6 @@ input::placeholder {
   width: 100%;
   max-height: 100vh;
   padding: var(--space-l) 0;
-  transition: transform var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
 }
 .picture-full-image {
   display: block;
@@ -773,10 +799,6 @@ input::placeholder {
 .picture-full-close svg {
   width: 20px;
   height: 20px;
-}
-/* The finger moves the picture without delay. */
-.picture-full.dragging .picture-full-body {
-  transition: none;
 }
 .sheet .section {
   margin-right: var(--space-l);
@@ -1017,7 +1039,7 @@ h1[class] {
   height: 27px;
   border-radius: var(--radius-full);
   background: #fff;
-  transition: transform var(--motion-duration-quick);
+  transition: transform var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
 }
 .switch:checked {
   background: var(--color-tint);
@@ -1185,6 +1207,12 @@ h1[class] {
   display: flex;
   justify-content: center;
   pointer-events: none;
+  animation: toast-in var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+  }
 }
 .toast .box {
   pointer-events: auto;
@@ -1240,6 +1268,69 @@ h1[class] {
 }
 .offline-line button {
   font: inherit;
+}
+/* The status line of Library and Chronology: the sync line and the lookup line, one style in one place. It stands under
+   the title at the left edge, the mark on the left of the words. It never truncates and wraps at every text size. */
+.status-line {
+  position: relative;
+  display: flex;
+  gap: var(--space-s);
+  margin: 0 var(--pad-right) var(--space-m) var(--pad-left);
+  text-align: left;
+  transition: opacity var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
+}
+.status-line[hidden] {
+  display: none;
+}
+.status-line.closing {
+  opacity: 0;
+}
+/* One line at a time: the lookup line stands back while the sync line shows. */
+.lib-sync:not([hidden]) ~ .progress-line {
+  display: none;
+}
+.status-words {
+  min-width: 0;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+.lib-sync .status-words span {
+  display: block;
+}
+/* The mark is as tall as the first line of the words. */
+.status-mark {
+  flex: none;
+  width: 1.2em;
+  height: calc(var(--type-footnote-line-height) * 1em);
+  display: grid;
+  place-items: center;
+}
+.status-mark[hidden] {
+  display: none;
+}
+.status-mark svg {
+  width: 1.2em;
+  height: 1.2em;
+}
+.status-mark rect {
+  fill: currentColor;
+  opacity: var(--trail);
+}
+.status-mark.turning svg {
+  animation: status-turn 0.8s steps(8) infinite;
+}
+@keyframes status-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* The lookup line is one button. Its touch area is that of a system button. */
+.progress-line::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: var(--size-hitTarget);
+  transform: translateY(-50%);
 }
 .capsule:disabled {
   background: var(--color-fill-quiet);

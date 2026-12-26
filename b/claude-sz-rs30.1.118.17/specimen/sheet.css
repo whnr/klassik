@@ -1,23 +1,18 @@
 /* The shared sheet frame of the Library edit sheet and the Search filter sheet.
    Half height at standard text sizes; accessibility sizes need a taller frame. The live page stays visible above it.
    One header line, one footnote line, one scroll area.
-   The frame has no edge inset and no scrim. An iOS 27 half sheet runs edge to edge over the live page.
-   The page below must stay visible and tappable, because the tab shows the edit while the sheet is open. */
+   iOS dims the page behind it and blocks it. The Library edit sheet is live: its tab must stay visible and tappable,
+   because the tab shows the edit. iOS then does not dim, and draws a faint shadow around the sheet.
+   The shared sheet rule holds the ground, the inset and the corners. */
 .hsheet {
   position: fixed;
   z-index: 61;
-  left: 0;
-  right: 0;
-  bottom: 0;
   /* A percent of the fixed box is the screen height. The app cites it as frameHeightRatio. */
   height: 50%;
   display: flex;
   flex-direction: column;
-  border-radius: 28px 28px 0 0;
-  background: var(--color-background-grouped);
-  box-shadow: 0 -8px 40px rgb(0 0 0 / 0.2);
   transform: translateY(105%);
-  transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+  transition: transform var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
 }
 .hsheet:focus {
   outline: none;
@@ -25,14 +20,27 @@
 .hsheet.on {
   transform: none;
 }
+/* The system shadow, drawn as the simulator shows it. The app sets none, and no public API changes it. */
+.hsheet:is(.live, .drawn) {
+  box-shadow: 0 0 8px rgb(0 0 0 / 0.08);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hsheet {
+    transform: none;
+    opacity: 0;
+    transition: opacity var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
+  }
+  .hsheet:is(.on, .drawn) {
+    opacity: 1;
+  }
+}
 /* The sheet page draws the frame in the flow, so both levels show at once.
    A fixed height stands in for the half screen, because a percent of the flow has no base. */
 .hsheet.drawn {
   position: relative;
+  inset: auto;
   transform: none;
   height: 360px;
-  border-radius: 28px;
-  box-shadow: 0 0 0 0.5px var(--color-separator);
 }
 .hsheet .hs-grab {
   flex: none;
@@ -105,9 +113,9 @@
   top: 0;
   z-index: 2;
   padding: var(--space-xs) 0 var(--space-xxs);
-  background: var(--color-background-grouped);
+  background: var(--color-background-elevated);
   /* The shadow covers the line above the stick edge, so no scrolled text shows there. */
-  box-shadow: 0 -2px 0 var(--color-background-grouped);
+  box-shadow: 0 -2px 0 var(--color-background-elevated);
 }
 
 /* Accessibility text needs room for the selector and terms at the same time. */

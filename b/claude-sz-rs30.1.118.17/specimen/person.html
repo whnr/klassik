@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Person</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=abcbce8e62fa2140e8cb1929ac66d128adab383e" />
-    <link rel="stylesheet" href="specimen.css?v=abcbce8e62fa2140e8cb1929ac66d128adab383e" />
-    <link rel="stylesheet" href="sheet.css?v=abcbce8e62fa2140e8cb1929ac66d128adab383e" />
-    <link rel="stylesheet" href="sheet-settings.css?v=abcbce8e62fa2140e8cb1929ac66d128adab383e" />
-    <link rel="stylesheet" href="page-menu.css?v=abcbce8e62fa2140e8cb1929ac66d128adab383e" />
-    <script src="specimen.js?v=abcbce8e62fa2140e8cb1929ac66d128adab383e"></script>
-    <script src="sheet.js?v=abcbce8e62fa2140e8cb1929ac66d128adab383e"></script>
-    <script src="page-menu.js?v=abcbce8e62fa2140e8cb1929ac66d128adab383e"></script>
+    <link rel="stylesheet" href="../tokens.css?v=63303428698fadf3fc50226488897c484b83e6bb" />
+    <link rel="stylesheet" href="specimen.css?v=63303428698fadf3fc50226488897c484b83e6bb" />
+    <link rel="stylesheet" href="sheet.css?v=63303428698fadf3fc50226488897c484b83e6bb" />
+    <link rel="stylesheet" href="sheet-settings.css?v=63303428698fadf3fc50226488897c484b83e6bb" />
+    <link rel="stylesheet" href="page-menu.css?v=63303428698fadf3fc50226488897c484b83e6bb" />
+    <script src="specimen.js?v=63303428698fadf3fc50226488897c484b83e6bb"></script>
+    <script src="sheet.js?v=63303428698fadf3fc50226488897c484b83e6bb"></script>
+    <script src="page-menu.js?v=63303428698fadf3fc50226488897c484b83e6bb"></script>
   </head>
   <body>
     <!--
@@ -300,6 +300,7 @@
             hero.style.setProperty("--title-h", head.offsetHeight + "px");
             hero.style.setProperty("--text-right", textRight() + "px");
           }).observe(head);
+          K.tip("favourite", { anchor: () => mark });
           if (composer?.facts)
             scroll.append(
               el(
@@ -378,36 +379,44 @@
               seen.add(w.grouping);
               const members = list.filter((x) => x.grouping === w.grouping);
               const open = openSets.has(w.grouping);
-              rows.push(
-                K.dim(
-                  el(
-                    "button",
-                    {
-                      class: "row",
-                      onclick: () => {
-                        open ? openSets.delete(w.grouping) : openSets.add(w.grouping);
-                        render();
-                      },
+              let shown = open ? members.map((m) => workRow(m, true)) : [];
+              const chevron = el("span", {
+                class: "chevron-box",
+                html: K.ICON.chevron,
+                style: `transform: rotate(${open ? 90 : 0}deg); transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing)`,
+              });
+              const head = K.dim(
+                el(
+                  "button",
+                  {
+                    class: "row",
+                    onclick: () => {
+                      const opening = !openSets.has(w.grouping);
+                      opening ? openSets.add(w.grouping) : openSets.delete(w.grouping);
+                      chevron.style.transform = `rotate(${opening ? 90 : 0}deg)`;
+                      if (opening) {
+                        shown = members.map((m) => workRow(m, true));
+                        head.after(...shown);
+                        K.unfold(shown);
+                      } else {
+                        const leaving = shown;
+                        K.fold(leaving).then(() => {
+                          for (const row of leaving) row.remove();
+                        });
+                      }
                     },
-                    el(
-                      "div",
-                      { class: "main" },
-                      el("div", { class: "t-body" }, w.grouping),
-                      el("div", { class: "t-footnote secondary" }, `${members.length} works`),
-                    ),
-                    el("span", {
-                      class: "chevron-box",
-                      html: K.ICON.chevron,
-                      style: `transform: rotate(${open ? 90 : 0}deg); transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing)`,
-                    }),
+                  },
+                  el(
+                    "div",
+                    { class: "main" },
+                    el("div", { class: "t-body" }, w.grouping),
+                    el("div", { class: "t-footnote secondary" }, `${members.length} works`),
                   ),
-                  members.flatMap((m) => m.recordings),
+                  chevron,
                 ),
+                members.flatMap((m) => m.recordings),
               );
-              if (open)
-                members.forEach((m) => {
-                  rows.push(workRow(m, true));
-                });
+              rows.push(head, ...shown);
             }
             return rows;
           }

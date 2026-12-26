@@ -370,6 +370,7 @@ window.LibraryEdit = (() => {
 
     tab.selecting(true);
     const handle = Frame.open(frame, {
+      live: true,
       onClose: () => {
         tab.selecting(false);
         tab.select(null);

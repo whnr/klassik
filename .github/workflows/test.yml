@@ -42,8 +42,65 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Temporary measurement for the draft PR. The regular jobs must stay off this branch.
+  filter-probe:
+    if: github.head_ref == 'codex-sz-z1b1'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      NSUnbufferedIO: "YES"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Remove unavailable runner simulators
+        run: xcrun simctl delete unavailable
+      - name: Boot the simulator early
+        run: scripts/start-simulator.sh
+      - name: Install XcodeGen
+        run: scripts/install-xcodegen.sh
+      - name: Build once
+        env:
+          KLASSIK_PHASE: build
+        run: scripts/screens.sh "$RUNNER_TEMP/measure"
+      - name: Measure twenty edit and control pairs
+        env:
+          TEST_RUNNER_KLASSIK_LATENCY_LIMITS: "1"
+        run: |
+          set -o pipefail
+          xcrun simctl bootstatus "$KLASSIK_SIMULATOR_UDID" -b
+          plans=(build/DerivedData/Build/Products/*.xctestrun)
+          xcodebuild test-without-building -xctestrun "${plans[0]}" \
+            -destination "platform=iOS Simulator,id=$KLASSIK_SIMULATOR_UDID,arch=arm64" \
+            -collect-test-diagnostics never -parallel-testing-enabled NO \
+            -only-testing:KlassikTests/ClassicalFilterSpeedTests/anEditDoesNotHoldTheMainActor \
+            -resultBundlePath "$RUNNER_TEMP/measure/measure.xcresult" \
+            2>&1 | tee "$RUNNER_TEMP/measure/measure.log"
+      - name: Read the test console
+        if: always()
+        run: |
+          bundle="$RUNNER_TEMP/measure/measure.xcresult"
+          if [ -d "$bundle" ]; then
+            xcrun xcresulttool get log --path "$bundle" --type console > "$RUNNER_TEMP/measure/measure-console.txt"
+          fi
+      - name: Check that every pair reported
+        if: always()
+        run: |
+          out="$RUNNER_TEMP/measure"
+          count=$(grep -h 'FILTER-PROBE trial=.* FILTER-SPEED songs=' "$out"/measure*.log "$out"/measure-console.txt 2>/dev/null \
+            | sed -E 's/.*FILTER-PROBE trial=([0-9]+) kind=(edit|control).*/\1 \2/' | sort -u | wc -l)
+          echo "$count of 40 measurements reported"
+          test "$count" -eq 40
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: measure-report
+          path: ${{ runner.temp }}/measure/
+
   # Decides which UI groups run, so an unrequested walk starts no macOS runner.
   plan:
+    if: github.head_ref != 'codex-sz-z1b1'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -117,6 +174,7 @@ jobs:
 
   # Runs on Linux, because macOS runner time is expensive. The macOS job starts only on clean code.
   lint:
+    if: github.head_ref != 'codex-sz-z1b1'
     runs-on: ubuntu-24.04
     container: swift:6.2
     timeout-minutes: 10
@@ -127,6 +185,7 @@ jobs:
   # The view code takes its layout numbers from Klassik/Layout.swift, and each of those cites the specimen CSS.
   # The swift image has no Python, so these checks run on their own runner.
   layout:
+    if: github.head_ref != 'codex-sz-z1b1'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -140,6 +199,7 @@ jobs:
 
   # The catalogs hold every language for every key, the code draws only keys of the catalog, and no text truncates.
   localization:
+    if: github.head_ref != 'codex-sz-z1b1'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -149,6 +209,7 @@ jobs:
 
   # The stored Library setup has a documented format: a JSON Schema that the example and the Swift enums must follow.
   library-setup:
+    if: github.head_ref != 'codex-sz-z1b1'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -169,6 +230,7 @@ jobs:
   # The Klassik data file has a CUE schema. Each example must pass or fail it as its name says; BackupTests runs the
   # same examples through the app's decoder, so the schema and the app agree.
   backup-schema:
+    if: github.head_ref != 'codex-sz-z1b1'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -535,7 +597,7 @@ jobs:
   # Keep the public artifact and check names stable for comparisons and release checks.
   test:
     needs: [plan, lint, layout, localization, library-setup, backup-schema, fixtures, build, walk, release-launch]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.head_ref != 'codex-sz-z1b1' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -642,7 +704,7 @@ jobs:
   # Without screenshots the job shows as skipped, and the summary of test says why.
   screens-diff:
     needs: test
-    if: ${{ !cancelled() && needs.test.outputs.screens == 'true' }}
+    if: ${{ !cancelled() && needs.test.outputs.screens == 'true' && github.head_ref != 'codex-sz-z1b1' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     continue-on-error: true
@@ -678,7 +740,7 @@ jobs:
 
   ci-summary:
     needs: [plan, lint, layout, localization, library-setup, backup-schema, fixtures, compiler-baseline, build, walk, measure, release-launch, test, screens-diff]
-    if: always()
+    if: always() && github.head_ref != 'codex-sz-z1b1'
     permissions:
       actions: read
       checks: read

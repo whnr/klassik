@@ -251,6 +251,8 @@ final class AppModel {
 
     /// The value is built once for each change of the index or of the complete tracks, not once for each row.
     private func followOnThisIPhone() {
+        let trace = FilterProbe.begin()
+        defer { FilterProbe.end("followOnThisIPhone", trace) }
         onThisIPhone = withObservationTracking {
             OnThisIPhone(index: library.index, tracks: tracks.offline)
         } onChange: { [weak self] in
@@ -460,6 +462,8 @@ final class AppModel {
 
     /// Without a composer in a loaded library there is nothing to pick.
     private func skipFirstComposerWithoutOne() {
+        let trace = FilterProbe.begin()
+        defer { FilterProbe.end("skipFirstComposerWithoutOne", trace) }
         if onboarding == .composer, library.syncedAt != nil, library.index.composers.isEmpty { openLibrary() }
     }
 
@@ -605,6 +609,8 @@ final class AppModel {
 
     /// The covers follow the classical filter: an album that it keeps out gets no cover fetch.
     private func planCovers() {
+        let trace = FilterProbe.begin()
+        defer { FilterProbe.end("planCovers", trace) }
         albumCovers.plan(classical: library.classical, library: library.songs)
     }
 
@@ -830,6 +836,8 @@ final class AppModel {
 
     /// Runs on every new index, before a page can show or save a note on it.
     private func moveNotes() {
+        let trace = FilterProbe.begin()
+        defer { FilterProbe.end("moveNotes", trace) }
         var changed = listener.file.data
         changed.moveNotes(in: library.index)
         try? listener.file.save(changed)
@@ -837,6 +845,8 @@ final class AppModel {
 
     /// Runs on every new index, so that a page shows the download of a recording under its ID.
     private func moveDownloads() {
+        let trace = FilterProbe.begin()
+        defer { FilterProbe.end("moveDownloads", trace) }
         tracks.moveDownloads(in: library.index)
     }
 

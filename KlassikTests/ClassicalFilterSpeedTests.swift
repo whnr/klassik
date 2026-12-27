@@ -11,13 +11,20 @@ struct ClassicalFilterSpeedTests {
     @MainActor
     final class StallWatch {
         var longest = Duration.zero
+        var gaps: [FilterProbe.Span] = []
 
         func run() async {
             let clock = ContinuousClock()
             var last = clock.now
+            var previous = FilterProbe.begin()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(1))
                 let now = clock.now
+                let current = FilterProbe.begin()
+                if let current, let previous {
+                    gaps.append(FilterProbe.Span(name: "watch", start: previous, end: current))
+                }
+                previous = current
                 longest = max(longest, now - last)
                 last = now
             }
@@ -25,6 +32,13 @@ struct ClassicalFilterSpeedTests {
     }
 
     @Test func anEditDoesNotHoldTheMainActor() async throws {
+        for trial in 1...20 {
+            let build = try await measure(trial: trial, control: nil)
+            _ = try await measure(trial: trial, control: build)
+        }
+    }
+
+    private func measure(trial: Int, control: Duration?) async throws -> Duration {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -59,32 +73,63 @@ struct ClassicalFilterSpeedTests {
 
         let clock = ContinuousClock()
         let watch = StallWatch()
+        FilterProbe.spans = []
+        FilterProbe.active = true
         let watching = Task { await watch.run() }
         // The first look of the watch must not fall into the build.
         try await Task.sleep(for: .milliseconds(50))
         watch.longest = .zero
+        watch.gaps.removeAll(keepingCapacity: true)
+        FilterProbe.spans.removeAll(keepingCapacity: true)
 
         let start = clock.now
-        let edit = clock.measure { library.filter = ClassicalFilter([[.hasWork]]) }
-        // The edit returns before the index changes, on any machine.
-        #expect(library.indexVersion == version)
-        await library.filterBuild?.value
+        let edit: Duration
+        if let control {
+            edit = .zero
+            try await Task.sleep(for: control)
+        } else {
+            edit = clock.measure { library.filter = ClassicalFilter([[.hasWork]]) }
+            // The edit returns before the index changes, on any machine.
+            #expect(library.indexVersion == version)
+            await library.filterBuild?.value
+        }
         let build = clock.now - start
         try await Task.sleep(for: .milliseconds(5))
         watching.cancel()
         let longest = watch.longest
-        #expect(library.indexVersion == version + 1)
-        #expect(library.totals.albums == 4000)
+        FilterProbe.active = false
+        await watching.value
+        withExtendedLifetime(model) {}
+        let kind = control == nil ? "edit" : "control"
+        let prefix = "FILTER-PROBE trial=\(trial) kind=\(kind)"
+        for span in FilterProbe.spans {
+            print("\(prefix) phase=\(span.name) start=\(span.start.wall) end=\(span.end.wall) cpu-ns=\(span.cpu)")
+        }
+        let maxGap = watch.gaps.max { $0.wall < $1.wall }
+        for gap in watch.gaps where gap.wall >= 10_000_000 || gap.start.wall == maxGap?.start.wall {
+            let overlaps = FilterProbe.spans.filter { $0.start.wall < gap.end.wall && $0.end.wall > gap.start.wall }
+            print(
+                "\(prefix) gap-start=\(gap.start.wall) gap-end=\(gap.end.wall) wall-ns=\(gap.wall)"
+                    + " cpu-ns=\(gap.cpu) phases=\(overlaps.map(\.name).joined(separator: ","))")
+        }
+        if control == nil {
+            #expect(library.indexVersion == version + 1)
+            #expect(library.totals.albums == 4000)
+        } else {
+            #expect(library.indexVersion == version)
+            #expect(library.totals.albums == 2000)
+        }
 
         let report =
-            "FILTER-SPEED songs=\(songs.count) edit=\(SearchSpeedTests.milliseconds(edit))ms"
+            "\(prefix) FILTER-SPEED songs=\(songs.count) edit=\(SearchSpeedTests.milliseconds(edit))ms"
             + " longest-main-stall=\(SearchSpeedTests.milliseconds(longest))ms"
             + " index-ready=\(SearchSpeedTests.milliseconds(build))ms"
         print(report)
-        if LatencyLimits.enforced {
+        if control == nil && LatencyLimits.enforced {
             #expect(edit < .milliseconds(16), "\(report)")
             #expect(longest < .milliseconds(100), "\(report)")
         }
+        return build
     }
     /// The counts of the picker on the same library with 400 genres. Each answer reads every album for every genre.
     @Test func theCountsDoNotHoldTheMainActor() async throws {

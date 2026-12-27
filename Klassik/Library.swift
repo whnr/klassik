@@ -27,6 +27,8 @@ final class Library {
     @ObservationIgnored private var onThisIPhone = OnThisIPhone.nothing
 
     func update(onThisIPhone: OnThisIPhone) {
+        let trace = FilterProbe.begin()
+        defer { FilterProbe.end("updateLocalPostings", trace) }
         self.onThisIPhone = onThisIPhone
         searchFilters.update(onThisIPhone: onThisIPhone)
     }
@@ -67,6 +69,8 @@ final class Library {
         get { chosenFilter ?? defaultFilter }
         set {
             guard newValue != filter else { return }
+            let trace = FilterProbe.begin()
+            defer { FilterProbe.end("edit", trace) }
             chosenFilter = newValue
             if let data = try? JSONEncoder().encode(newValue) { defaults.set(data, forKey: storedFilterKey) }
             applyFilter()
@@ -163,11 +167,16 @@ final class Library {
 
     private func finishFilter(_ change: @MainActor @Sendable (Library) -> Void) {
         guard !Task.isCancelled else { return }
+        let trace = FilterProbe.begin()
+        defer { FilterProbe.end("finishFilter", trace) }
         change(self)
     }
 
     /// Shows a new classical part of the library with its index. Without `filters`, the search terms follow later.
     private func publish(_ classical: [Song], index: WorkIndex, filters: SearchFilters? = nil) {
+        let trace = FilterProbe.begin()
+        defer { FilterProbe.end("publish", trace) }
+        let assignments = FilterProbe.begin()
         let old = (songs: self.classical, index: self.index, filters: searchFilters)
         self.classical = classical
         self.index = index
@@ -176,6 +185,7 @@ final class Library {
         indexVersion += 1
         otherAlbumCache = nil
         searchBuild = Self.buildSearch(index)
+        FilterProbe.end("publish.assignmentsAndCacheRelease", assignments)
         filtersBuild?.cancel()
         if let filters { show(filters) } else { buildFilters() }
         classicalChanged?()
@@ -232,6 +242,8 @@ final class Library {
 
     /// Shows the search terms of the current index.
     private func show(_ filters: SearchFilters) {
+        let trace = FilterProbe.begin()
+        defer { FilterProbe.end("showSearchFilters", trace) }
         var current = filters
         current.update(onThisIPhone: onThisIPhone)
         searchFilters = current

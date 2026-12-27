@@ -1463,7 +1463,7 @@ final class PlacesScreens: ScreensTestCase {
     /// to the chart.
     @MainActor
     func testForwardSwipeCommitsAndCancels() throws {
-        let app = try launchAndConnect()
+        let app = try launchAndConnect(arguments: ["-\(timelineSideKey)", "left"])
         let name = "Felix Mendelssohn"
         let work = app.buttons.matching(identifier: "work").firstMatch
         let queue = app.buttons["Add to Queue"].firstMatch
@@ -1513,34 +1513,40 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertFalse(
             app.descendants(matching: .any)["mini-player"].exists, "The swipe over a row ran one of its actions")
         XCTAssertTrue(app.buttons["page-forward"].waitUntilGone(timeout: 5), "Forward stays without a page ahead")
-        swipeFromRightEdge(app)
+        // With an empty queue, the recording's full swipe starts playback.
+        let recording = reveal(app.buttons.matching(identifier: "recording").firstMatch, in: app)
+        swipeFromRightEdge(app, y: recording.frame.midY / app.frame.height)
         XCTAssertFalse(app.navigationBars[name].waitUntilExists(timeout: 2), "A swipe without Forward left the page")
         XCTAssertTrue(app.navigationBars[title].exists, "A swipe without Forward left the page")
+        XCTAssertTrue(app.buttons["mini-player-cover"].waitUntilExists(timeout: 5), "The recording lost its full swipe")
+        XCTAssertEqual(app.buttons["mini-player-cover"].label, title)
         swipeBack(app, to: name)
         expectForward(app, to: title, "Back after the swipe lost Forward")
 
         openPlace(app, "Chronology")
-        let line = app.buttons.matching(identifier: "chronology-line")
-            .matching(NSPredicate(format: "label == %@", name)).firstMatch
-        XCTAssertTrue(line.waitUntilExists(timeout: 30))
-        line.tap()
+        // Playback opens the chart on its composer. The left timeline leaves the right screen edge to the chart.
         let heading = app.buttons["chronology-name"]
-        XCTAssertTrue(eventually(timeout: 10) { heading.exists && heading.label == name })
+        XCTAssertTrue(eventually(timeout: 30) { heading.exists && heading.label == name })
         heading.tap()
         XCTAssertTrue(app.navigationBars[name].waitUntilExists(timeout: 10))
         back(app)
         XCTAssertTrue(heading.waitUntilExists(timeout: 10))
         expectForward(app, to: name, "Back to the chart shows no Forward")
-        swipeFromRightEdge(app)
-        XCTAssertFalse(app.navigationBars[name].waitUntilExists(timeout: 2), "The swipe took the edge from the chart")
-        expectForward(app, to: name, "The drag on the chart ended Forward")
         let chart = app.descendants(matching: .any)["chronology-chart"]
-        let edge = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
-        edge.press(
-            forDuration: 0.1, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)),
+        XCTAssertEqual(chart.frame.maxX, app.frame.maxX, accuracy: 1, "The chart does not reach the right edge")
+        swipeFromRightEdge(app, y: chart.frame.midY / app.frame.height)
+        XCTAssertFalse(app.navigationBars[name].waitUntilExists(timeout: 2), "The swipe took the edge from the chart")
+        XCTAssertTrue(
+            eventually(timeout: 10) { heading.exists && heading.label == "Ludwig van Beethoven" },
+            "The edge drag picked no composer")
+        expectForward(app, to: name, "The drag on the chart ended Forward")
+        let start = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+        start.press(
+            forDuration: 0.1, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)),
             withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(
-            eventually(timeout: 10) { heading.exists && heading.label != name }, "The chart picked no composer")
+            eventually(timeout: 10) { heading.exists && heading.label == "Frédéric Chopin" },
+            "The chart picked no composer")
         expectForward(app, to: name, "The pick of a composer ended Forward")
         app.buttons["page-forward"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars[name].waitUntilExists(timeout: 10), "Forward did not open the composer")

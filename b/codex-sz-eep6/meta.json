@@ -1,7 +1,7 @@
 {
-  "sha": "a341da0cfb30acb93169dfc0240628b7d93b46bc",
+  "sha": "a96a64ba0b8543a03dbd61de40ccdd12988886e7",
   "branch": "codex-sz-eep6",
   "path": "codex-sz-eep6",
-  "subject": "[sz-eep6] Release Klassik 0.32.0",
-  "ts": 1798371736
+  "subject": "[sz-eep6] Include the crossfade repair",
+  "ts": 1798376029
 }

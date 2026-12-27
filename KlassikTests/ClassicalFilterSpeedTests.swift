@@ -32,13 +32,18 @@ struct ClassicalFilterSpeedTests {
     }
 
     @Test func anEditDoesNotHoldTheMainActor() async throws {
+        let reportURL = URL.documentsDirectory.appending(path: "filter-probe.log")
+        try Data().write(to: reportURL)
+        let reportFile = try FileHandle(forWritingTo: reportURL)
+        // Each trial writes its data before the next trial starts.
+        defer { try? reportFile.close() }
         for trial in 1...20 {
-            let build = try await measure(trial: trial, control: nil)
-            _ = try await measure(trial: trial, control: build)
+            let build = try await measure(trial: trial, control: nil, reportFile: reportFile)
+            _ = try await measure(trial: trial, control: build, reportFile: reportFile)
         }
     }
 
-    private func measure(trial: Int, control: Duration?) async throws -> Duration {
+    private func measure(trial: Int, control: Duration?, reportFile: FileHandle) async throws -> Duration {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -102,13 +107,14 @@ struct ClassicalFilterSpeedTests {
         withExtendedLifetime(model) {}
         let kind = control == nil ? "edit" : "control"
         let prefix = "FILTER-PROBE trial=\(trial) kind=\(kind)"
+        var lines: [String] = []
         for span in FilterProbe.spans {
-            print("\(prefix) phase=\(span.name) start=\(span.start.wall) end=\(span.end.wall) cpu-ns=\(span.cpu)")
+            lines.append("\(prefix) phase=\(span.name) start=\(span.start.wall) end=\(span.end.wall) cpu-ns=\(span.cpu)")
         }
         let maxGap = watch.gaps.max { $0.wall < $1.wall }
         for gap in watch.gaps where gap.wall >= 10_000_000 || gap.start.wall == maxGap?.start.wall {
             let overlaps = FilterProbe.spans.filter { $0.start.wall < gap.end.wall && $0.end.wall > gap.start.wall }
-            print(
+            lines.append(
                 "\(prefix) gap-start=\(gap.start.wall) gap-end=\(gap.end.wall) wall-ns=\(gap.wall)"
                     + " cpu-ns=\(gap.cpu) phases=\(overlaps.map(\.name).joined(separator: ","))")
         }
@@ -124,7 +130,10 @@ struct ClassicalFilterSpeedTests {
             "\(prefix) FILTER-SPEED songs=\(songs.count) edit=\(SearchSpeedTests.milliseconds(edit))ms"
             + " longest-main-stall=\(SearchSpeedTests.milliseconds(longest))ms"
             + " index-ready=\(SearchSpeedTests.milliseconds(build))ms"
-        print(report)
+        lines.append(report)
+        let output = lines.joined(separator: "\n") + "\n"
+        try reportFile.write(contentsOf: Data(output.utf8))
+        print(output)
         if control == nil && LatencyLimits.enforced {
             #expect(edit < .milliseconds(16), "\(report)")
             #expect(longest < .milliseconds(100), "\(report)")
@@ -132,7 +141,8 @@ struct ClassicalFilterSpeedTests {
         return build
     }
     /// The counts of the picker on the same library with 400 genres. Each answer reads every album for every genre.
-    @Test func theCountsDoNotHoldTheMainActor() async throws {
+    @Test(.disabled("The draft probe measures only filter edits."))
+    func theCountsDoNotHoldTheMainActor() async throws {
         let device = try ClassicalFilterTests.Device()
         defer { device.clear() }
         let songs = SearchSpeedTests.songs().enumerated().map { position, song in

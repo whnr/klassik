@@ -169,6 +169,7 @@ final class TipDesk {
         var waits = false
     }
 
+    private var hidesBack = false
     private var backOffer: BackOffer?
     private(set) var backAnchor: UUID?
 
@@ -200,7 +201,10 @@ final class TipDesk {
         arguments: [String] = ProcessInfo.processInfo.arguments, defaults: UserDefaults = .standard
     ) -> TipDesk {
         if arguments.contains("-resetServer") { defaults.removeObject(forKey: shownKey) }
-        return TipDesk(tips: arguments.contains("-hideTips") ? [] : ControlTip.bundled, defaults: defaults)
+        let hidesTips = arguments.contains("-hideTips")
+        let desk = TipDesk(tips: hidesTips ? [] : ControlTip.bundled, defaults: defaults)
+        desk.hidesBack = hidesTips && !arguments.contains("-showTips") && !arguments.contains("-tipRules")
+        return desk
     }
 
     // MARK: Controls
@@ -236,7 +240,7 @@ final class TipDesk {
 
     /// Back competes for the same turn as a control tip. Its row appears only after the desk settles.
     func offerBack(from anchor: UUID, beside control: TipControl?) {
-        guard backOffer?.anchor != anchor else { return }
+        guard !hidesBack, backOffer?.anchor != anchor else { return }
         backAnchor = nil
         backOffer = BackOffer(anchor: anchor, control: control)
         look()

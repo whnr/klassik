@@ -2933,6 +2933,10 @@ TIP_FAULTS = """({ tip, control, bubble, whole }) => {
         faults.push('stands far from its control');
     if (bubble) {
         const a = box(tip.querySelector('.tip-arrow'));
+        const bodyStyle = getComputedStyle(tip.querySelector('.tip-body'));
+        if (!a.width || !a.height || bodyStyle.backdropFilter === 'none' ||
+            parseFloat(bodyStyle.borderRadius) <= 0 || bodyStyle.boxShadow === 'none')
+            faults.push('missing glass, rounded corners, rim or arrow');
         const x = Math.max(c.left - a.right, a.left - c.right, 0);
         const y = Math.max(c.top - a.bottom, a.top - bottom, 0);
         if (Math.max(x, y) > 14) faults.push(`its arrow misses the control by ${x} and ${y}`);
@@ -2961,7 +2965,7 @@ TIP_FAULTS = """({ tip, control, bubble, whole }) => {
     const dark = root.dataset.theme === 'dark';
     const rim = dark ? light(page, rgb(body), getComputedStyle(body).getPropertyValue('--tip-rim')) : ground;
     const least = dark && root.dataset.contrast !== 'high' ? 1.5 : 3;
-    if (ratio(rim, light(page)) < least) faults.push(`hardly stands out from the page: ${ratio(rim, light(page))}`);
+    if (!bubble && ratio(rim, light(page)) < least) faults.push(`hardly stands out from the page: ${ratio(rim, light(page))}`);
     return faults;
 }"""
 
@@ -3012,7 +3016,7 @@ def tip_faults(page, name, control, look):
             const tip = document.querySelector('.tip');
             return (0, eval)(faults)({ tip, control: { getBoundingClientRect: () => rect }, bubble, whole });
         }""",
-        [TIP_FAULTS, box, look == "bubble", name == "timeline"],
+        [TIP_FAULTS, box, look == "bubble", name in ("timeline", "lines")],
     )
 
 

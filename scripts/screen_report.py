@@ -95,7 +95,8 @@ UI_GROUPS = {
     "playback-controls": "playback",
     "places-search": "places,browse",
     "browse-pages": "places,browse",
-    "settings-timeline": "settings,timeline,language,onboarding",
+    "settings-timeline": "settings,timeline",
+    "onboarding-language": "language,onboarding,places,browse",
 }
 
 
@@ -156,6 +157,17 @@ SHARDS = {
             "testSearchSections",
             "testSearchSheetDimming",
         }
+    },
+    "onboarding-language": {
+        "browse": {
+            "testChronology",
+            "testSwipeDownClosesTheChronologyWorks",
+        },
+        "places": {
+            "testTipsAtTheLargestTextInTheDark",
+            "testTipsOfTheMusic",
+            "testTipsOfThePages",
+        },
     },
 }
 

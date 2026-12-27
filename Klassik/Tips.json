@@ -1,0 +1,58 @@
+[
+  {
+    "id": "timeline",
+    "control": "timeline",
+    "order": 1,
+    "symbol": "timeline.selection",
+    "title": "The Music at Your Fingertips",
+    "text": "The timeline runs along the edge while you listen. Tap a movement to play it, or drag to find a moment."
+  },
+  {
+    "id": "favourite",
+    "control": "favourite",
+    "order": 2,
+    "symbol": "fermata",
+    "title": "A Fermata for Your Favourites",
+    "text": "Tap it beside a name or a title. Then view your favourites in the Library."
+  },
+  {
+    "id": "recordings",
+    "control": "recording",
+    "order": 3,
+    "symbol": "arrow.up.to.line",
+    "title": "Put Your Recording First",
+    "text": "Touch and hold a recording to make it a favourite. Favourites lead the list."
+  },
+  {
+    "id": "note",
+    "control": "addNote",
+    "order": 4,
+    "symbol": "text.bubble",
+    "title": "Add a Listening Note",
+    "text": "Put this moment into your own words. Tap its time later to hear it again."
+  },
+  {
+    "id": "lines",
+    "control": "composerLine",
+    "order": 5,
+    "symbol": "Chronology",
+    "title": "Each Line Is a Life",
+    "text": "Glide a finger across, and the names appear. Let go to stay with that composer."
+  },
+  {
+    "id": "rows",
+    "control": "libraryEdit",
+    "order": 6,
+    "symbol": "books.vertical",
+    "title": "Make the Library Your Own",
+    "text": "Tap Edit to choose what you see here, and in which order."
+  },
+  {
+    "id": "filters",
+    "control": "searchFilters",
+    "order": 7,
+    "symbol": "line.3.horizontal.decrease",
+    "title": "Find the One You Have in Mind",
+    "text": "Open Filters to join a composer, a conductor or a genre. Each one brings you closer."
+  }
+]

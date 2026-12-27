@@ -319,6 +319,7 @@ struct WorkRow: View {
 struct WorkView: View {
     @Environment(AppModel.self) private var model
     let work: WorkIndex.Work
+    @State private var playBottom: CGFloat?
 
     @AppStorage(ComposerWorks.separatesPartialKey) private var separatesPartial = true
 
@@ -364,6 +365,12 @@ struct WorkView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("play-work")
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.frame(in: .global).maxY
+                    } action: {
+                        playBottom = $0
+                    }
+                    .onDisappear { playBottom = nil }
                     .disabled(!playsThisWork && model.rowDimming.dims(.work(work.id)))
                     .accessibilityHint(model.rowDimming.dims(.work(work.id)) ? RowDimming.spoken : "")
                 }
@@ -378,10 +385,14 @@ struct WorkView: View {
 
             let lists = lists
             if !lists.recordings.isEmpty || lists.partial.isEmpty {
-                recordingsSection("Recordings", rows: lists.recordings, footnote: lists.partial.isEmpty)
+                recordingsSection(
+                    "Recordings", rows: lists.recordings, footnote: lists.partial.isEmpty,
+                    tipRow: (lists.recordings + lists.partial).first?.id)
             }
             if !lists.partial.isEmpty {
-                recordingsSection("Partial recordings", rows: lists.partial, footnote: true)
+                recordingsSection(
+                    "Partial recordings", rows: lists.partial, footnote: true,
+                    tipRow: (lists.recordings + lists.partial).first?.id)
             }
         }
         .navigationTitle(work.title)
@@ -407,10 +418,10 @@ struct WorkView: View {
         return item.work.id == work.id && item.recording.id == recording.id
     }
 
-    /// The footnote closes the last list only, so it appears once.
-    @ViewBuilder private func recordingsSection(_ title: String, rows: [RecordingOrder.Row], footnote: Bool)
-        -> some View
-    {
+    /// The footnote closes the last list only, so it appears once. The tip stands at the first row of the page.
+    @ViewBuilder private func recordingsSection(
+        _ title: String, rows: [RecordingOrder.Row], footnote: Bool, tipRow: RecordingOrder.Row.ID?
+    ) -> some View {
         let dimming = model.rowDimming
         Section {
             CountedHeading(title, count: rows.count)
@@ -425,6 +436,7 @@ struct WorkView: View {
                     )
                     .rowDimmed(dimming.dims(page))
                 }
+                .tip(row.id == tipRow ? .recording : nil, aboveLimit: playBottom)
                 // The row draws its own trailing control on the top edge (specimen `.row.top`).
                 .navigationLinkIndicatorVisibility(.hidden)
                 // Tint identifies the playing recording while the listener browses.
@@ -743,6 +755,8 @@ struct RecordingView: View {
             }
             .onChange(of: model.isScrubbing) { _, scrubbing in spell.hold(scrubbing) }
             .onChange(of: draft != nil) { _, writing in spell.writing(writing) }
+            // An open tip stands at a row, so the rows stay still until it closes.
+            .onChange(of: model.tips.open != nil) { _, isOpen in spell.hold(isOpen) }
             // A deleted note offers Undo for a few seconds.
             .task(id: removed.deletes) {
                 guard removed.latest != nil else { return }
@@ -1514,6 +1528,7 @@ private struct NoteEditor: View {
                 // One note is open at a time, in any row: Save or Cancel it first.
                 .disabled(draft != nil)
                 .accessibilityIdentifier("add-note")
+                .tip(.addNote, when: draft == nil)
         }
     }
 }

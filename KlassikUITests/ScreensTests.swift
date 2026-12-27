@@ -1478,6 +1478,34 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(composer(app, "Frédéric Chopin").waitUntilExists(timeout: 10), "Forward kept the filtered list")
     }
 
+    @MainActor
+    func testForwardSwipeCommitsAndCancels() throws {
+        let app = try launchAndConnect()
+        let name = "Felix Mendelssohn"
+        composer(app, name).tap()
+        XCTAssertTrue(app.navigationBars[name].waitUntilExists(timeout: 10))
+        back(app)
+        expectForward(app, to: name, "Back shows no Forward")
+
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5))
+        let short = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+        edge.press(forDuration: 0.1, thenDragTo: short, withVelocity: .slow, thenHoldForDuration: 0.5)
+        expectForward(app, to: name, "A short swipe consumed Forward")
+        XCTAssertTrue(app.navigationBars["Composers"].exists)
+
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+        edge.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(app.navigationBars[name].waitUntilExists(timeout: 10), "The forward swipe did not open the composer")
+        XCTAssertTrue(app.buttons["page-forward"].waitUntilGone(timeout: 5))
+        snap(app, "02zy-forward-swipe")
+
+        edge.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(app.navigationBars[name].exists, "A swipe without Forward left the page")
+        swipeFromLeftEdge(app)
+        XCTAssertTrue(app.navigationBars["Composers"].waitUntilExists(timeout: 10), "Back did not work after Forward")
+        expectForward(app, to: name, "Back after the swipe lost Forward")
+    }
+
     /// Waits until the forward button stands still and reads the title of the page that it opens.
     @MainActor
     private func expectForward(_ app: XCUIApplication, to name: String, _ message: String) {

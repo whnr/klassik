@@ -42,15 +42,26 @@ private struct ForwardButton: View {
     }
 
     private func open() {
-        let pages = navigator.pages(in: place)
-        Task {
-            // A person page waits for its local picture, as every person link does.
-            await model.preparePortrait(for: page)
-            // The listener can open or leave a page during the wait.
-            guard navigator.selection == place, navigator.pages(in: place) == pages,
-                navigator.nextPage(in: place) == page
-            else { return }
-            navigator.goForward(in: place)
+        guard let visit = navigator.forwardVisit(in: place) else { return }
+        Task { await model.openForward(visit, navigator: navigator) }
+    }
+}
+
+extension AppModel {
+    /// A person page waits for its local picture, as every person link does.
+    func openForward(
+        _ visit: AppNavigator.ForwardVisit, navigator: AppNavigator, outcome: ForwardOutcome = .commit,
+        animation: ForwardAnimation = .system
+    ) async {
+        if outcome == .commit { await preparePortrait(for: visit.page) }
+        switch animation {
+        case .system: navigator.goForward(visit, outcome: outcome)
+        case .settled: withoutAnimation { navigator.goForward(visit, outcome: outcome) }
         }
     }
+}
+
+enum ForwardAnimation {
+    case system
+    case settled
 }

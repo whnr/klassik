@@ -281,6 +281,37 @@ struct NavigatorTests {
         #expect(navigator.pages(in: .library) == ["composer", "work"])
     }
 
+    @Test func aForwardSwipeCommitsOnlyOnLiftPastTheLimit() {
+        let navigator = Navigator<String>()
+        navigator.setPages(["composer", "work"], in: .library)
+        navigator.back()
+        navigator.back()
+        let visit = navigator.forwardVisit(in: .library)
+        #expect(visit != nil)
+        guard let visit else { return }
+
+        navigator.goForward(visit, outcome: ForwardSwipeLift(distance: 40, velocity: 0, width: 400).outcome)
+        #expect(navigator.pages(in: .library).isEmpty)
+        #expect(navigator.nextPage(in: .library) == "composer")
+
+        navigator.goForward(visit, outcome: .cancel)
+        #expect(navigator.pages(in: .library).isEmpty)
+        #expect(navigator.nextPage(in: .library) == "composer")
+
+        navigator.goForward(visit, outcome: ForwardSwipeLift(distance: 240, velocity: 0, width: 400).outcome)
+        #expect(navigator.pages(in: .library) == ["composer"])
+        #expect(navigator.nextPage(in: .library) == "work")
+
+        navigator.goForward(visit, outcome: .commit)
+        #expect(navigator.pages(in: .library) == ["composer"])
+        #expect(navigator.nextPage(in: .library) == "work")
+    }
+
+    @Test func aForwardFlingCanCommit() {
+        #expect(ForwardSwipeLift(distance: 80, velocity: 600, width: 400).outcome == .commit)
+        #expect(ForwardSwipeLift(distance: 80, velocity: -600, width: 400).outcome == .cancel)
+    }
+
     /// The system button, the swipe and the pages menu report only the shorter stack.
     @Test func backThroughTheSystemKeepsThePagesInTheirOrder() {
         let navigator = Navigator<String>()

@@ -77,7 +77,7 @@ struct PlacesView: View {
 
 /// A hosting controller starts its own environment, so the root of each host reads the accent pick itself.
 /// The read observes the pick, so every control under it takes a new family at once.
-private struct AccentRoot: ViewModifier {
+struct AccentRoot: ViewModifier {
     func body(content: Content) -> some View {
         content
             .tint(Palette.tint)
@@ -145,6 +145,10 @@ private struct SystemPlaces: UIViewControllerRepresentable {
         controller.view.setNeedsLayout()
     }
 
+    static func dismantleUIViewController(_ controller: PlacesController, coordinator: Coordinator) {
+        controller.detachForwardSwipe()
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator(navigator: navigator) }
 
     final class Coordinator: NSObject, UITabBarControllerDelegate {
@@ -170,6 +174,7 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
     var navigator: AppNavigator?
     var backTransition: PlaceBackTransition?
     private var edgePan: UIScreenEdgePanGestureRecognizer?
+    private let forwardSwipe = ForwardSwipe()
     private weak var nativePan: UIGestureRecognizer?
     private weak var nativePanView: UIView?
     var reservedWidth: CGFloat = 0
@@ -301,6 +306,10 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
         pictures.removeAll()
     }
 
+    func detachForwardSwipe() {
+        forwardSwipe.detach()
+    }
+
     /// Covers the page with the picture of another place, below the player and the tab bar.
     private func showPicture(of place: Place) -> UIView {
         let picture: UIView
@@ -383,6 +392,15 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         configureBackGesture()
+        if let model, let navigator {
+            forwardSwipe.configure(
+                navigation: navigationController(in: selectedViewController), owner: self, model: model,
+                navigator: navigator, side: side
+            ) { [weak self] in
+                guard let self else { return false }
+                return backTransition?.isRunning != true
+            }
+        }
         var frame = tabBar.frame
         if let barFrame, tabBar.frame == barFrame { barRepairs = 0 }
         // UIKit removes the home-indicator inset under a keyboard.
@@ -566,7 +584,7 @@ struct PlaceStack<Root: View>: View {
 /// Keeps the last rows of a page clear of the tab row, and the scroll indicator clear of the timeline.
 /// Each page needs its own inset: an inset on the `NavigationStack` does not move the last rows of a pushed List.
 /// UIKit keeps the native tab bar visible as the page stack changes.
-private struct PlaceInsets: ViewModifier {
+struct PlaceInsets: ViewModifier {
     @Environment(AppModel.self) private var model
     @AppStorage(TimelineSide.storageKey) private var side = TimelineSide.standard
     @Environment(\.tabRowClearance) private var clearance

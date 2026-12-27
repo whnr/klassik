@@ -73,6 +73,26 @@ final class Navigator<Page: Hashable> {
         stacks[place, default: []].append(page)
     }
 
+    /// The page and the path at the start of a Forward action.
+    struct ForwardVisit {
+        let place: Place
+        let pages: [Page]
+        let page: Page
+    }
+
+    func forwardVisit(in place: Place) -> ForwardVisit? {
+        guard selection == place, !isPlayerOpen, let page = nextPage(in: place) else { return nil }
+        return ForwardVisit(place: place, pages: pages(in: place), page: page)
+    }
+
+    /// The wait for a portrait or a finger must not open a different page.
+    func goForward(_ visit: ForwardVisit, outcome: ForwardOutcome = .commit) {
+        guard outcome == .commit, selection == visit.place, !isPlayerOpen,
+            pages(in: visit.place) == visit.pages, nextPage(in: visit.place) == visit.page
+        else { return }
+        goForward(in: visit.place)
+    }
+
     /// Goes back to a page of the stack and keeps the pages above it for Forward.
     private func goBack(to count: Int, in place: Place) {
         let pages = pages(in: place)

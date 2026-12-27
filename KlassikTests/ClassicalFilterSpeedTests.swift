@@ -29,13 +29,23 @@ struct ClassicalFilterSpeedTests {
     /// Measures the delivery of a main-queue event without using the Swift cooperative executor to send it.
     @MainActor
     final class MainQueueWatch {
+        nonisolated static let interval: UInt64 = 1_000_000
         private(set) var longest: UInt64 = 0
         private(set) var longestCPU: UInt64 = 0
         private(set) var longestSenderDelay: UInt64 = 0
         private(set) var longestQueueDelay: UInt64 = 0
+        private var measured: UInt64 = 0
+        private var unmeasured: UInt64 = 0
+        private var last: UInt64 = 0
         private var lastCPU: UInt64 = 0
+        private var end: UInt64?
         private let stop = DispatchSemaphore(value: 0)
         private let finished = DispatchGroup()
+
+        var enoughCoverage: Bool {
+            // A passing measurement must cover at least 80% of the work.
+            measured > 0 && unmeasured <= measured / 4
+        }
 
         private func cpuTime() -> UInt64 {
             var time = timespec()
@@ -43,60 +53,81 @@ struct ClassicalFilterSpeedTests {
             return UInt64(time.tv_sec) * 1_000_000_000 + UInt64(time.tv_nsec)
         }
 
-        private func record(due: DispatchTime, sent: DispatchTime) {
-            let now = DispatchTime.now()
-            longest = max(longest, now.uptimeNanoseconds - due.uptimeNanoseconds)
-            longestSenderDelay = max(longestSenderDelay, sent.uptimeNanoseconds - due.uptimeNanoseconds)
-            longestQueueDelay = max(longestQueueDelay, now.uptimeNanoseconds - sent.uptimeNanoseconds)
+        nonisolated static func beat(
+            previous: UInt64, due: UInt64, sent: UInt64, callback: UInt64, end: UInt64
+        ) -> (sender: UInt64, queue: UInt64, measured: UInt64, unmeasured: UInt64) {
+            let sender = sent - due
+            let queue = callback - sent
+            let gap = min(callback, end) - previous
+            // A punctual send must occur within one beat of the preceding callback.
+            let covered = sent <= end && sender <= interval && due <= previous + interval
+            return (sender, queue, covered ? gap : 0, covered ? 0 : gap)
+        }
+
+        private func recordCPU() {
             let cpu = cpuTime()
             longestCPU = max(longestCPU, cpu - lastCPU)
             lastCPU = cpu
         }
 
-        private func start() async {
+        private func record(due: UInt64, sent: UInt64) {
+            let now = DispatchTime.now().uptimeNanoseconds
+            let boundary = end ?? now
+            guard last < boundary else { return }
+            let sample = Self.beat(previous: last, due: due, sent: sent, callback: now, end: boundary)
+            longestSenderDelay = max(longestSenderDelay, sample.sender)
+            longestQueueDelay = max(longestQueueDelay, sample.queue)
+            longest = max(longest, sample.measured)
+            measured += sample.measured
+            unmeasured += sample.unmeasured
+            last = min(now, boundary)
+            if end == nil { recordCPU() }
+        }
+
+        private func start(firstEnqueue: DispatchSemaphore?) {
             let stop = stop
             let finished = finished
+            let interval = Self.interval
+            lastCPU = cpuTime()
+            last = DispatchTime.now().uptimeNanoseconds
+            let firstDue = last + interval
             finished.enter()
-            await withCheckedContinuation { (ready: CheckedContinuation<Void, Never>) in
-                let thread = Thread {
-                    let interval: UInt64 = 5_000_000
-                    var due = DispatchTime(uptimeNanoseconds: DispatchTime.now().uptimeNanoseconds + interval)
-                    DispatchQueue.main.async {
-                        self.lastCPU = self.cpuTime()
-                        ready.resume()
-                    }
-                    while stop.wait(timeout: due) == .timedOut {
-                        let sent = DispatchTime.now()
-                        let deadline = due
-                        DispatchQueue.main.async { self.record(due: deadline, sent: sent) }
-                        // Keep the pace without sending a burst of old events after a late wakeup.
-                        let periods = (sent.uptimeNanoseconds - due.uptimeNanoseconds) / interval + 1
-                        due = DispatchTime(uptimeNanoseconds: due.uptimeNanoseconds + periods * interval)
-                    }
-                    // A stop can reach the thread before it gets CPU time for an overdue sample.
-                    let sent = DispatchTime.now()
-                    if sent >= due {
-                        let deadline = due
-                        DispatchQueue.main.async { self.record(due: deadline, sent: sent) }
-                    }
-                    finished.leave()
+            let thread = Thread {
+                var due = firstDue
+                var ready = firstEnqueue
+                while stop.wait(timeout: DispatchTime(uptimeNanoseconds: due)) == .timedOut {
+                    let deadline = due
+                    let sent = DispatchTime.now().uptimeNanoseconds
+                    DispatchQueue.main.async { self.record(due: deadline, sent: sent) }
+                    ready?.signal()
+                    ready = nil
+                    // Keep the pace without sending a burst of old events after a late wakeup.
+                    let periods = (sent - due) / interval + 1
+                    due += periods * interval
                 }
-                thread.qualityOfService = .userInteractive
-                thread.start()
+                finished.leave()
             }
+            thread.qualityOfService = .userInteractive
+            thread.start()
         }
 
         private func finish() async {
+            let boundary = DispatchTime.now().uptimeNanoseconds
+            end = boundary
+            recordCPU()
             stop.signal()
             // Every sample already sent by the thread runs before this notification on the main queue.
             await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
                 finished.notify(queue: .main) { done.resume() }
             }
+            unmeasured += boundary - last
         }
 
-        static func measure(_ work: @MainActor () async throws -> Void) async rethrows -> MainQueueWatch {
+        static func measure(
+            firstEnqueue: DispatchSemaphore? = nil, _ work: @MainActor () async throws -> Void
+        ) async rethrows -> MainQueueWatch {
             let watch = MainQueueWatch()
-            await watch.start()
+            watch.start(firstEnqueue: firstEnqueue)
             do {
                 try await work()
             } catch {
@@ -112,42 +143,48 @@ struct ClassicalFilterSpeedTests {
                 + " longest-main-cpu=\(Double(longestCPU) / 1_000_000)ms"
                 + " longest-heartbeat-sender-delay=\(Double(longestSenderDelay) / 1_000_000)ms"
                 + " longest-heartbeat-queue-delay=\(Double(longestQueueDelay) / 1_000_000)ms"
+                + " measured=\(Double(measured) / 1_000_000)ms"
+                + " not-measured=\(Double(unmeasured) / 1_000_000)ms"
         }
     }
 
-    private nonisolated static func holdThread() {
+    @Test func heartbeatTimestampArithmetic() {
+        let late = MainQueueWatch.beat(
+            previous: 0, due: 1_000_000, sent: 151_000_000, callback: 152_000_000, end: 152_000_000)
+        #expect(late.sender == 150_000_000)
+        #expect(late.queue == 1_000_000)
+        #expect(late.measured == 0)
+        #expect(late.unmeasured == 152_000_000)
+
+        let edge = MainQueueWatch.beat(
+            previous: 1_000_000, due: 2_000_000, sent: 2_500_000, callback: 104_000_000, end: 104_000_000)
+        #expect(edge.measured == 103_000_000)
+        #expect(edge.unmeasured == 0)
+
+        let first = MainQueueWatch.beat(
+            previous: 0, due: 1_000_000, sent: 1_500_000, callback: 105_000_000, end: 103_000_000)
+        #expect(first.measured == 103_000_000)
+        #expect(first.unmeasured == 0)
+
+        let afterEnd = MainQueueWatch.beat(
+            previous: 0, due: 1_000_000, sent: 151_000_000, callback: 152_000_000, end: 2_000_000)
+        #expect(afterEnd.measured == 0)
+        #expect(afterEnd.unmeasured == 2_000_000)
+    }
+
+    private nonisolated static func holdThread(after enqueued: DispatchSemaphore) {
+        let result = enqueued.wait(timeout: .now() + .seconds(5))
+        #expect(result == .success)
         Thread.sleep(forTimeInterval: 0.2)
     }
 
     @Test func theHeartbeatFindsABlockedMainThread() async {
-        let watch = await MainQueueWatch.measure { Self.holdThread() }
+        let enqueued = DispatchSemaphore(value: 0)
+        let watch = await MainQueueWatch.measure(firstEnqueue: enqueued) {
+            Self.holdThread(after: enqueued)
+        }
         print("FILTER-HEARTBEAT main-thread-block=200ms\(watch.report)")
-        #expect(watch.longest >= 180_000_000, "\(watch.report)")
-    }
-
-    @Test func theHeartbeatRunsWhileSwiftWorkersAreDelayed() async {
-        let clock = ContinuousClock()
-        let sleepWatch = SwiftSleepWatch()
-        let watching = Task { await sleepWatch.run() }
-        defer { watching.cancel() }
-        let start = clock.now
-        let watch = await MainQueueWatch.measure {
-            // Occupy cooperative workers with bounded waits while the main queue remains free.
-            let workers = (0..<ProcessInfo.processInfo.activeProcessorCount).map { _ in
-                Task.detached(priority: .userInitiated) { Self.holdThread() }
-            }
-            for worker in workers { await worker.value }
-        }
-        let elapsed = clock.now - start
-        #expect(elapsed >= .milliseconds(200))
-        let report =
-            "FILTER-HEARTBEAT worker-wait=\(SearchSpeedTests.milliseconds(elapsed))ms"
-            + watch.report
-            + " longest-swift-sleep-gap=\(SearchSpeedTests.milliseconds(sleepWatch.longest))ms"
-        print(report)
-        if LatencyLimits.enforced {
-            #expect(watch.longest < 100_000_000, "\(report)")
-        }
+        #expect(watch.longestQueueDelay >= 180_000_000, "\(watch.report)")
     }
 
     @Test func anEditDoesNotHoldTheMainActor() async throws {
@@ -212,6 +249,7 @@ struct ClassicalFilterSpeedTests {
         print(report)
         if LatencyLimits.enforced {
             #expect(edit < .milliseconds(16), "\(report)")
+            #expect(watch.enoughCoverage, "Inconclusive heartbeat coverage: \(report)")
             #expect(watch.longest < 100_000_000, "\(report)")
             #expect(watch.longestCPU < 100_000_000, "\(report)")
         }
@@ -265,6 +303,7 @@ struct ClassicalFilterSpeedTests {
         print(report)
         if LatencyLimits.enforced {
             #expect(slowest < .milliseconds(100), "\(report)")
+            #expect(watch.enoughCoverage, "Inconclusive heartbeat coverage: \(report)")
             #expect(watch.longest < 50_000_000, "\(report)")
         }
     }

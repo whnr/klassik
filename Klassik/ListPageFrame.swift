@@ -75,7 +75,7 @@ struct ListPageFrame: View {
                 }
             }
             if let empty = page.empty {
-                let text = empty == .library ? page.kind.traits.empty : nil
+                let text = empty == .library ? page.traits.empty : nil
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
                     Text(verbatim: L(text?.title ?? "No matches"))
                         .typeStyle(.headline)
@@ -228,7 +228,7 @@ private struct ListPageFilters: View {
             FilterSheet(
                 conditions: $visit.conditions, joining: $joining, pool: pool, results: page.count,
                 done: {}, title: settings ? "Filter" : "Filters", back: settings ? { level = .settings } : nil,
-                noun: page.kind.traits.sheetNoun, switches: page.kind.traits.filterSwitches)
+                noun: page.traits.sheetNoun, switches: page.traits.filterSwitches)
         } else {
             SheetFrame(
                 title: title, count: page.resultsCount,

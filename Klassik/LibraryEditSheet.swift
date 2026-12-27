@@ -234,17 +234,18 @@ private struct AddRow: View {
     var body: some View {
         EditCard {
             ForEach(Array(LibraryRowSetup.addable.enumerated()), id: \.element) { position, kind in
+                let traits = kind.traits
                 let allowed = editor.canAdd(kind)
                 Button {
                     editor.add(kind)
                 } label: {
                     HStack(spacing: Layout.editKindGap) {
-                        KindPreview(look: kind.traits.look)
+                        KindPreview(look: traits.look)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(verbatim: L(kind.traits.title))
+                            Text(verbatim: L(traits.title))
                                 .typeStyle(.body)
                                 .foregroundStyle(Palette.textPrimary)
-                            Text(verbatim: L(allowed ? kind.traits.summary ?? "" : "Already on the tab"))
+                            Text(verbatim: L(allowed ? traits.summary ?? "" : "Already on the tab"))
                                 .typeStyle(.footnote)
                                 .foregroundStyle(Palette.textSecondary)
                         }

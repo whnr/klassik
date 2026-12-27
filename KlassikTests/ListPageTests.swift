@@ -246,6 +246,19 @@ struct ListPageTests {
         }
     }
 
+    @Test func everyPageNamesWhatAToZCompares() {
+        let expected: [(ListPageKind, String)] = [
+            (.composers, "name"), (.performers, "name"), (.albums, "title"), (.recordings, "work"),
+            (.favourites, "name"), (.genres, "name"), (.roles, "name"),
+        ]
+        #expect(expected.map(\.0) == ListPageKind.allCases)
+        for (kind, order) in expected {
+            let visit = ListPageVisit(kind: kind, sort: .az)
+            let page = ListPage(index: WorkIndex(), listener: .init(), visit: visit, date: date)
+            #expect(page.sentence.hasSuffix("; sorted by \(order)"), "\(kind)")
+        }
+    }
+
     @Test func peopleSortsStayFlatAndPutMissingValuesLast() {
         let listener = ListPage.Listener(people: [
             "Frédéric Chopin": .init(measures: .init(sitelinks: 100, pageViews: 100)),

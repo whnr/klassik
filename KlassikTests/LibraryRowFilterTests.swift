@@ -92,6 +92,14 @@ struct LibraryRowFilterTests {
         #expect(choices.map { $0.term.name } == ["Bach"])
     }
 
+    @Test(arguments: [LibraryRowKind.pick, .works, .saved, .links])
+    func aRowWithoutAStripHasNoItems(kind: LibraryRowKind) {
+        let index = index
+        let favourites = LibraryPage.Favourites(composers: index.composers)
+        let row = LibraryRowSetup(kind: kind)
+        #expect(LibraryPage.matchingCount(row, index: index, favourites: favourites) == 0)
+    }
+
     /// Three Dvořák recordings are one Composers card, so the Symphony term counts one item, as the sheet title does.
     @Test func termsCountTheItemsThatATapLeaves() {
         let index = SearchFiltersTests.index

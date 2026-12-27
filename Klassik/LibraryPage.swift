@@ -321,8 +321,11 @@ struct LibraryPage {
         case .added:
             // An album without a date from the server is not "recently" anything.
             items = index.albums.map(albumItem).filter { $0.added != nil }
-        default:
+        case .favourites:
             items = mixed(favourites)
+        // The tab draws no strip for these kinds.
+        case .pick, .works, .saved, .links:
+            items = []
         }
         if row.kind == .heard || row.sort == .heard { items = items.filter(\.isHeard) }
         return items

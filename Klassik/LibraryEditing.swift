@@ -112,7 +112,9 @@ extension LibraryRowSetup {
         case .sort:
             return make(sortOptions.map { ($0.rawValue, Self.sortLabel($0)) }, current: sort.rawValue)
         case .form:
-            return make(kind.traits.forms.map { ($0.rawValue, formLabel($0)) }, current: form.rawValue)
+            let traits = kind.traits
+            return make(
+                traits.forms.map { ($0.rawValue, Self.formLabel($0, look: traits.look)) }, current: form.rawValue)
         case .count:
             return make(form.counts.map { (String($0), $0.localized()) }, current: String(count))
         case .page:
@@ -149,14 +151,15 @@ extension LibraryRowSetup {
         if Self.unitKinds.contains(kind) {
             return Self.unitKinds.map { ($0.rawValue, L($0.traits.title)) }
         }
-        return [(kind.rawValue, L(kind.traits.sourceTitle ?? kind.traits.title))]
+        let traits = kind.traits
+        return [(kind.rawValue, L(traits.sourceTitle ?? traits.title))]
     }
 
     private var sortOptions: [LibrarySort] { kind.traits.sorts.map(\.sort) }
 
     private mutating func fit() {
         let traits = kind.traits
-        if !sortOptions.contains(sort) { sort = traits.startSort }
+        if !traits.sorts.contains(where: { $0.sort == sort }) { sort = traits.startSort }
         if !traits.forms.contains(form) { form = traits.forms[0] }
         if !form.counts.contains(count) { count = 9 }
         if let page, !pageForms.contains(page) { self.page = nil }
@@ -175,19 +178,20 @@ extension LibraryRowSetup {
         default:
             break
         }
+        let traits = kind.traits
         var parts: [String] = []
-        if let source = kind.traits.sourceTitle { parts.append(L(source)) }
+        if let source = traits.sourceTitle { parts.append(L(source)) }
         if kind != .saved, conditions.flatMap({ $0 }).count > 1 { parts.append(filterSummary) }
         if !LibraryTitles.namesSort(of: self) {
             parts.append(parts.isEmpty ? Self.sortLabel(sort) : LibraryTitles.sortWord(sort))
         }
-        parts.append(countText)
+        parts.append(countText(look: traits.look))
         return Self.joined(parts)
     }
 
-    private var countText: String {
+    private func countText(look: LibraryPage.Look) -> String {
         if form == .tiles { return L("\(count) tiles") }
-        return switch kind.traits.look {
+        return switch look {
         case .faces: L("\(count) faces")
         case .mixed: L("\(count) faces and covers")
         case .pick, .covers, .links: L("\(count) covers")
@@ -210,11 +214,11 @@ extension LibraryRowSetup {
         }
     }
 
-    private func formLabel(_ form: LibraryForm) -> String {
+    private static func formLabel(_ form: LibraryForm, look: LibraryPage.Look) -> String {
         switch form {
         case .faces: L("Strip of faces")
         case .tiles: L("Tiles of covers")
-        case .covers: kind.traits.look == .mixed ? L("Strip of faces and covers") : L("Strip of covers")
+        case .covers: look == .mixed ? L("Strip of faces and covers") : L("Strip of covers")
         }
     }
 }

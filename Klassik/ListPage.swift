@@ -91,6 +91,7 @@ struct ListPage {
     }
 
     let kind: ListPageKind
+    let traits: ListPageKind.Traits
     var empty: Empty?
     var sentence: String
     /// The sections as the sentence names them; empty for a page of one section.
@@ -106,10 +107,10 @@ struct ListPage {
     /// The items that the page shows. A Favourites group counts its works and recordings too.
     var count: Int
 
-    var title: String { L(kind.traits.title) }
-    var forms: [ListPageForm] { kind.traits.forms }
-    var sorts: [ListPageSort] { kind.traits.sorts }
-    var resultsCount: String { WorkIndex.Recording.count(count, kind.traits.sheetNoun) }
+    var title: String { L(traits.title) }
+    var forms: [ListPageForm] { traits.forms }
+    var sorts: [ListPageSort] { traits.sorts }
+    var resultsCount: String { WorkIndex.Recording.count(count, traits.sheetNoun) }
 
     /// The rows between the sentence and the heading of a section. A group member is a row of its own.
     func rows(above id: Section.ID, folded: Set<Section.ID>) -> Int {
@@ -146,8 +147,8 @@ struct ListPage {
         searchFilters: SearchFilters? = nil, isSyncing: Bool = false
     ) {
         kind = visit.kind
-        let sorts = kind.traits.sorts
-        let sort = sorts.contains(visit.sort) ? visit.sort : sorts.first ?? .az
+        traits = kind.traits
+        let sort = traits.sorts.contains(visit.sort) ? visit.sort : traits.sorts.first ?? .az
         var finder = Finder(
             visit, filters: visit.conditions.isEmpty ? nil : searchFilters ?? SearchFilters(index: index))
         let content: Content =
@@ -181,9 +182,10 @@ struct ListPage {
         sectionCounts = content.counts.compactMap { count in
             count.section.map { SectionCount(label: count.label, key: $0.rawValue) }
         }
-        let total = WorkIndex.Recording.count(count, kind.traits.noun)
+        let total = WorkIndex.Recording.count(count, traits.noun)
         let named = content.counts.map(\.label).joined(separator: ", ")
-        sentence = Self.sentence(count: named.isEmpty ? total : "\(total): \(named)", kind: kind, sort: sort)
+        sentence = Self.sentence(
+            count: named.isEmpty ? total : "\(total): \(named)", sort: sort, nameSort: traits.nameSort)
         let others = visit.conditions.filter { $0.terms != [.onThisIPhone] }
         if !others.isEmpty {
             sentence = L("\(sentence); filtered by \(Self.conditionsText(others))")
@@ -215,16 +217,18 @@ struct ListPage {
         }.joined { L("\($0), and \($1)") }
     }
 
-    /// People pages name their order by name; cover pages by the title or the date that sorts them.
-    private static func sentence(count: String, kind: ListPageKind, sort: ListPageSort) -> String {
-        switch (sort, kind) {
-        case (.az, .albums): L("\(count); sorted by title")
-        case (.az, .recordings): L("\(count); sorted by work")
-        case (.az, _): L("\(count); sorted by name")
-        case (.best, _): L("\(count); sorted by best known")
-        case (.heard, _): L("\(count); sorted by last heard")
-        case (.newest, _): L("\(count); sorted by date added")
-        case (.year, _): L("\(count); sorted by year")
+    private static func sentence(count: String, sort: ListPageSort, nameSort: ListPageKind.Traits.NameSort) -> String {
+        switch sort {
+        case .az:
+            switch nameSort {
+            case .name: L("\(count); sorted by name")
+            case .title: L("\(count); sorted by title")
+            case .work: L("\(count); sorted by work")
+            }
+        case .best: L("\(count); sorted by best known")
+        case .heard: L("\(count); sorted by last heard")
+        case .newest: L("\(count); sorted by date added")
+        case .year: L("\(count); sorted by year")
         }
     }
 

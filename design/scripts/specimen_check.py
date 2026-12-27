@@ -3299,6 +3299,16 @@ def check_forward(context, base, failures):
             if page.evaluate("() => K.P.index") != played:
                 failures.append(f"forward: a swipe changed the music, timeline {side}")
         # The timeline is on the left from here on.
+        page.mouse.move(388, 430)
+        page.mouse.down()
+        page.mouse.move(200, 430, steps=8)
+        cover = "document.body.append(K.el('div', { id: 'cover', role: 'dialog' }))"
+        page.evaluate(f"() => {cover}")
+        page.mouse.move(90, 430, steps=8)
+        page.mouse.up()
+        page.wait_for_timeout(300)
+        expect("a sheet ends the drag", "index.html", work)
+        page.evaluate("() => document.getElementById('cover').remove()")
         drag(388, 90)
         expect("a long drag opens the page", "work.html", None)
         back.click()

@@ -3,12 +3,11 @@ import SwiftUI
 /// The button beside the back button that brings back the page that Back left. It shows only while there is such a
 /// page.
 struct ForwardItem: ToolbarContent {
-    let place: Place
     let next: Page?
 
     var body: some ToolbarContent {
         if let next {
-            ToolbarItem(placement: .topBarLeading) { ForwardButton(place: place, page: next) }
+            ToolbarItem(placement: .topBarLeading) { ForwardButton(page: next) }
         }
     }
 }
@@ -20,19 +19,19 @@ struct PageForward: ViewModifier {
 
     func body(content: Content) -> some View {
         let next = navigator.nextPage(in: place)
-        content.toolbar { ForwardItem(place: place, next: next) }
+        content.toolbar { ForwardItem(next: next) }
     }
 }
 
 private struct ForwardButton: View {
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
-    let place: Place
     let page: Page
 
     var body: some View {
         Button {
-            Task { await model.goForward(to: page, in: place, with: navigator) }
+            guard let step = navigator.forwardStep else { return }
+            Task { await model.goForward(step, with: navigator) }
         } label: {
             Image(systemName: "chevron.forward")
                 .fontWeight(.semibold)
@@ -46,14 +45,9 @@ private struct ForwardButton: View {
 
 extension AppModel {
     /// The one action of the forward button and of the swipe from the right edge.
-    func goForward(to page: Page, in place: Place, with navigator: AppNavigator) async {
-        let pages = navigator.pages(in: place)
+    func goForward(_ step: AppNavigator.ForwardStep, with navigator: AppNavigator) async {
         // A person page waits for its local picture, as every person link does.
-        await preparePortrait(for: page)
-        // The listener can open or leave a page during the wait.
-        guard navigator.selection == place, navigator.pages(in: place) == pages,
-            navigator.nextPage(in: place) == page
-        else { return }
-        navigator.goForward(in: place)
+        await preparePortrait(for: step.page)
+        navigator.goForward(step)
     }
 }

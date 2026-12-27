@@ -14,13 +14,16 @@ struct ForwardSwipeLift {
 /// interactive push, so no page follows the finger, and the system plays its own push.
 @MainActor
 final class ForwardSwipe: NSObject, UIGestureRecognizerDelegate {
-    /// The page view that takes the drag, and the page that a drag would open. Nil while no drag may start.
-    private let target: () -> (view: UIView, page: Page)?
-    private let open: (Page) -> Void
-    /// The page that the forward button named when the drag began.
-    private var page: Page?
+    /// The page view that takes the drag, and the step that a drag would take. Nil while no drag may start.
+    private let target: () -> (view: UIView, step: AppNavigator.ForwardStep)?
+    private let open: (AppNavigator.ForwardStep) -> Void
+    /// The step that the finger found when it touched the edge. The drag stays bound to it.
+    private var step: AppNavigator.ForwardStep?
 
-    init(target: @escaping () -> (view: UIView, page: Page)?, open: @escaping (Page) -> Void) {
+    init(
+        target: @escaping () -> (view: UIView, step: AppNavigator.ForwardStep)?,
+        open: @escaping (AppNavigator.ForwardStep) -> Void
+    ) {
         self.target = target
         self.open = open
     }
@@ -32,39 +35,39 @@ final class ForwardSwipe: NSObject, UIGestureRecognizerDelegate {
         view.addGestureRecognizer(pan)
     }
 
-    /// The tab bar and the open player lie outside the page view, so they keep their touches.
+    /// The tab bar and the open player lie outside the page view, so they keep their touches. In a right-to-left
+    /// interface this edge belongs to the system swipe back.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let view = target()?.view else { return false }
-        return touch.view?.isDescendant(of: view) == true
+        // A second finger must not bind the drag to another visit.
+        guard gestureRecognizer.numberOfTouches == 0, let found = target(),
+            found.view.effectiveUserInterfaceLayoutDirection == .leftToRight,
+            touch.view?.isDescendant(of: found.view) == true
+        else { return false }
+        step = found.step
+        return true
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+        guard let pan = gestureRecognizer as? UIPanGestureRecognizer, let step, target()?.step == step
+        else { return false }
         let velocity = pan.velocity(in: pan.view)
         return -velocity.x > abs(velocity.y)
     }
 
-    /// The rows wait for this edge, as they do for the system swipe back. The system swipe back never waits.
+    /// The row actions and the cover strips wait for this edge. Vertical scrolling and the system swipe back never wait.
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
     ) -> Bool {
-        !(other is UIScreenEdgePanGestureRecognizer)
+        // A list holds the pan of its row actions beside the pan that scrolls it.
+        guard other is UIPanGestureRecognizer, let scroll = other.view as? UIScrollView else { return false }
+        return other !== scroll.panGestureRecognizer || scroll.contentSize.width > scroll.bounds.width
     }
 
     @objc private func drag(_ pan: UIScreenEdgePanGestureRecognizer) {
-        switch pan.state {
-        case .began:
-            page = target()?.page
-        case .ended:
-            let lift = ForwardSwipeLift(
-                distance: -pan.translation(in: pan.view).x, velocity: -pan.velocity(in: pan.view).x,
-                width: pan.view?.bounds.width ?? 0)
-            // Another finger can change the page or the tab during the drag.
-            if let page, lift.goesForward, target()?.page == page { open(page) }
-            page = nil
-        case .cancelled, .failed:
-            page = nil
-        default: break
-        }
+        guard pan.state == .ended, let step, target()?.step == step else { return }
+        let lift = ForwardSwipeLift(
+            distance: -pan.translation(in: pan.view).x, velocity: -pan.velocity(in: pan.view).x,
+            width: pan.view?.bounds.width ?? 0)
+        if lift.goesForward { open(step) }
     }
 }

@@ -27,9 +27,24 @@ final class Navigator<Page: Hashable> {
         var page: Page?
     }
 
-    private(set) var selection = Place.library
+    /// One way forward, bound to the visit where it began.
+    struct ForwardStep: Equatable {
+        let place: Place
+        let page: Page
+        fileprivate let visit: Int
+    }
+
+    private(set) var selection = Place.library {
+        didSet { if selection != oldValue { visit += 1 } }
+    }
     private(set) var isPlayerOpen = false
-    private var stacks: [Place: [Page]] = [:]
+    private var stacks: [Place: [Page]] = [:] {
+        didSet { if stacks != oldValue { visit += 1 } }
+    }
+    /// Counts the changes of place and stack. A visit that ends and a later one of the same page differ in it.
+    @ObservationIgnored private var visit = 0
+    /// True while the system presents over the pages or moves them. The tab controller knows it.
+    @ObservationIgnored var isHeld: @MainActor () -> Bool = { false }
     /// The pages that Back left in each place, the nearest first.
     private var ahead: [Place: [Page]] = [:]
     private var origins: [Place: Origin] = [:]
@@ -73,12 +88,24 @@ final class Navigator<Page: Hashable> {
         stacks[place, default: []].append(page)
     }
 
-    /// The page that a swipe from the right edge opens. A timeline on the right owns that edge, and the chart owns the
-    /// sideways drags on the root of the Chronology. `timeline` is nil while no timeline shows.
-    func pageForSwipe(timeline: TimelineSide?) -> Page? {
-        guard !isPlayerOpen, timeline != .right, selection != .chronology || !pages(in: .chronology).isEmpty
-        else { return nil }
-        return nextPage(in: selection)
+    /// The step that Forward can take now, by its button or by the swipe. Nil under the player or a sheet, and during a
+    /// page change: two at once would leave the system and the navigator with different stacks.
+    var forwardStep: ForwardStep? {
+        guard !isPlayerOpen, let page = nextPage(in: selection), !isHeld() else { return nil }
+        return ForwardStep(place: selection, page: page, visit: visit)
+    }
+
+    /// Takes a step only while the visit where it began still allows it.
+    func goForward(_ step: ForwardStep) {
+        guard step == forwardStep else { return }
+        goForward(in: step.place)
+    }
+
+    /// The step of a swipe from the right edge. A timeline on the right owns that edge, and the chart owns the sideways
+    /// drags on the root of the Chronology. `timeline` is nil while no timeline shows.
+    func swipeStep(timeline: TimelineSide?) -> ForwardStep? {
+        guard timeline != .right, selection != .chronology || !pages(in: .chronology).isEmpty else { return nil }
+        return forwardStep
     }
 
     /// Goes back to a page of the stack and keeps the pages above it for Forward.

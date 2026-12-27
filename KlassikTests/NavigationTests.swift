@@ -283,24 +283,64 @@ struct NavigatorTests {
 
     @Test func aSwipeFromTheRightEdgeOpensThePageOfTheForwardButton() {
         let navigator = Navigator<String>()
-        #expect(navigator.pageForSwipe(timeline: nil) == nil)
+        #expect(navigator.swipeStep(timeline: nil)?.page == nil)
         navigator.open("composer", in: .library)
-        #expect(navigator.pageForSwipe(timeline: nil) == nil)
+        #expect(navigator.swipeStep(timeline: nil)?.page == nil)
         navigator.back()
-        #expect(navigator.pageForSwipe(timeline: nil) == "composer")
+        #expect(navigator.swipeStep(timeline: nil)?.page == "composer")
         navigator.openPlayer()
-        #expect(navigator.pageForSwipe(timeline: nil) == nil)
+        #expect(navigator.swipeStep(timeline: nil)?.page == nil)
         navigator.closePlayer()
         navigator.select(.search)
-        #expect(navigator.pageForSwipe(timeline: nil) == nil)
+        #expect(navigator.swipeStep(timeline: nil)?.page == nil)
+    }
+
+    @Test func forwardWaitsForASheetAndAPageChange() {
+        let navigator = Navigator<String>()
+        navigator.open("composer", in: .library)
+        navigator.back()
+        let step = navigator.forwardStep
+        #expect(step?.page == "composer")
+        navigator.isHeld = { true }
+        #expect(navigator.forwardStep == nil)
+        if let step { navigator.goForward(step) }
+        #expect(navigator.pages(in: .library).isEmpty)
+        navigator.isHeld = { false }
+        if let step { navigator.goForward(step) }
+        #expect(navigator.pages(in: .library) == ["composer"])
+    }
+
+    /// The same page can be ahead in two places, and a visit can end and come again while a picture loads.
+    @Test func aStepForwardBelongsToTheVisitWhereItBegan() throws {
+        let navigator = Navigator<String>()
+        for place in [Place.search, .library] {
+            navigator.select(place)
+            navigator.open("composer", in: place)
+            navigator.back()
+        }
+        let library = try #require(navigator.forwardStep)
+        navigator.select(.search)
+        navigator.goForward(library)
+        #expect(navigator.pages(in: .search).isEmpty)
+        navigator.select(.library)
+        navigator.goForward(library)
+        #expect(navigator.pages(in: .library).isEmpty)
+
+        let twice = try #require(navigator.forwardStep)
+        navigator.goForward(twice)
+        #expect(navigator.pages(in: .library) == ["composer"])
+        navigator.back()
+        navigator.goForward(twice)
+        #expect(navigator.pages(in: .library).isEmpty)
+        #expect(navigator.nextPage(in: .library) == "composer")
     }
 
     @Test func aTimelineOnTheRightKeepsItsEdge() {
         let navigator = Navigator<String>()
         navigator.open("composer", in: .library)
         navigator.back()
-        #expect(navigator.pageForSwipe(timeline: .right) == nil)
-        #expect(navigator.pageForSwipe(timeline: .left) == "composer")
+        #expect(navigator.swipeStep(timeline: .right)?.page == nil)
+        #expect(navigator.swipeStep(timeline: .left)?.page == "composer")
     }
 
     @Test func theChartKeepsTheRightEdgeOnlyOnItsRoot() {
@@ -308,11 +348,11 @@ struct NavigatorTests {
         navigator.select(.chronology)
         navigator.setPages(["composer", "work"], in: .chronology)
         navigator.back()
-        #expect(navigator.pageForSwipe(timeline: nil) == "work")
+        #expect(navigator.swipeStep(timeline: nil)?.page == "work")
         navigator.back()
         #expect(navigator.nextPage(in: .chronology) == "composer")
-        #expect(navigator.pageForSwipe(timeline: nil) == nil)
-        #expect(navigator.pageForSwipe(timeline: .left) == nil)
+        #expect(navigator.swipeStep(timeline: nil)?.page == nil)
+        #expect(navigator.swipeStep(timeline: .left)?.page == nil)
     }
 
     @Test func onlyALongDragOrAFlingGoesForward() {

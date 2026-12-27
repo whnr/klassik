@@ -108,6 +108,7 @@ private struct SystemPlaces: UIViewControllerRepresentable {
         let controller = PlacesController()
         controller.model = model
         model.listeningDataDeleted = { [weak controller] in controller?.removePictures() }
+        navigator.isHeld = { [weak controller] in controller?.holdsPages == true }
         controller.delegate = context.coordinator
         controller.tabBar.accessibilityIdentifier = "tab-row"
         controller.tabs = Place.allCases.map { place in
@@ -178,7 +179,7 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
     private var edgePan: UIScreenEdgePanGestureRecognizer?
     private lazy var forwardSwipe = ForwardSwipe(
         target: { [weak self] in self?.forwardTarget() },
-        open: { [weak self] page in self?.goForward(to: page) })
+        open: { [weak self] step in self?.goForward(step) })
     private weak var nativePan: UIGestureRecognizer?
     private weak var nativePanView: UIView?
     var reservedWidth: CGFloat = 0
@@ -281,20 +282,23 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
         gestureRecognizer === edgePan
     }
 
-    /// Two page changes at once would leave the system and the navigator with different stacks.
-    private func forwardTarget() -> (view: UIView, page: Page)? {
-        guard let model, let navigator, backTransition?.isTracking != true,
-            let page = navigator.pageForSwipe(timeline: model.showsTimeline ? side : nil),
-            let navigation = navigationController(in: selectedViewController),
-            navigation.transitionCoordinator == nil, let view = navigation.viewIfLoaded
-        else { return nil }
-        return (view: view, page: page)
+    /// True while a sheet lies over the pages, or a push, a pop or a swipe back moves them.
+    var holdsPages: Bool {
+        backTransition?.isTracking == true || SystemPresentation.isUp
+            || navigationController(in: selectedViewController)?.transitionCoordinator != nil
     }
 
-    private func goForward(to page: Page) {
+    private func forwardTarget() -> (view: UIView, step: AppNavigator.ForwardStep)? {
+        guard let model, let navigator,
+            let step = navigator.swipeStep(timeline: model.showsTimeline ? side : nil),
+            let view = navigationController(in: selectedViewController)?.viewIfLoaded
+        else { return nil }
+        return (view: view, step: step)
+    }
+
+    private func goForward(_ step: AppNavigator.ForwardStep) {
         guard let model, let navigator else { return }
-        let place = navigator.selection
-        Task { await model.goForward(to: page, in: place, with: navigator) }
+        Task { await model.goForward(step, with: navigator) }
     }
 
     private func navigationController(in controller: UIViewController?) -> UINavigationController? {
@@ -580,7 +584,7 @@ struct PlaceStack<Root: View>: View {
                         // Each button has its own glass, as beside the system back button.
                         ToolbarSpacer(.fixed, placement: .topBarLeading)
                     }
-                    ForwardItem(place: place, next: next)
+                    ForwardItem(next: next)
                 }
                 .navigationDestination(for: Page.self) { page in
                     // From the second page on, the back button has a pages menu behind it.

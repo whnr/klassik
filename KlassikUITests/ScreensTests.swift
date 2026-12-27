@@ -1458,21 +1458,27 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(composer(app, "Frédéric Chopin").waitUntilExists(timeout: 10), "Forward kept the filtered list")
     }
 
-    /// A long drag from the right edge opens the page of the forward button. A short one changes nothing. On the root
-    /// of the Chronology the drag belongs to the chart.
+    /// A long drag from the right edge opens the page of the forward button. A short one changes nothing, also on a row
+    /// with actions. Without a page ahead that edge belongs to the row. On the root of the Chronology the drag belongs
+    /// to the chart.
     @MainActor
     func testForwardSwipeCommitsAndCancels() throws {
         let app = try launchAndConnect()
         let name = "Felix Mendelssohn"
+        let work = app.buttons.matching(identifier: "work").firstMatch
+        let queue = app.buttons["Add to Queue"].firstMatch
+        /// Less than half the width, so it goes nowhere. It is long enough to open the actions of a row.
+        func dragTheWorkFromTheEdge() {
+            let y = reveal(work, in: app).frame.midY / app.frame.height
+            swipeFromRightEdge(app, y: y, endX: 0.6, velocity: .slow, hold: 0.5)
+        }
         composer(app, name).tap()
         XCTAssertTrue(app.navigationBars[name].waitUntilExists(timeout: 10))
-        let work = app.buttons.matching(identifier: "work").firstMatch
-        XCTAssertTrue(work.waitUntilExists(timeout: 10))
-        work.tap()
-        XCTAssertTrue(app.buttons["work-composer"].waitUntilExists(timeout: 10))
-        let title = app.navigationBars.firstMatch.identifier
-        back(app)
-        XCTAssertTrue(app.navigationBars[name].waitUntilExists(timeout: 10))
+        // The picture sets the place of the works below it.
+        XCTAssertTrue(app.descendants(matching: .any)["composer-picture"].waitUntilExists(timeout: 30))
+        dragTheWorkFromTheEdge()
+        XCTAssertTrue(queue.waitUntilExists(timeout: 5), "Without Forward the row lost the edge")
+        XCTAssertTrue(app.navigationBars[name].exists, "A swipe without Forward left the page")
         back(app)
         XCTAssertTrue(app.navigationBars["Composers"].waitUntilExists(timeout: 10))
         expectForward(app, to: name, "Back shows no Forward")
@@ -1482,10 +1488,30 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(app.navigationBars["Composers"].exists, "A short swipe left the list")
         expectForward(app, to: name, "A short swipe ended Forward")
 
-        swipeForward(app, to: name)
+        swipeForward(app, from: "Composers", to: name)
+        reveal(work, in: app).tap()
+        XCTAssertTrue(app.buttons["work-composer"].waitUntilExists(timeout: 10))
+        let title = app.navigationBars.firstMatch.identifier
+        back(app)
+        XCTAssertTrue(app.navigationBars[name].waitUntilExists(timeout: 10))
+        expectForward(app, to: title, "Back shows no Forward to the work")
+        dragTheWorkFromTheEdge()
+        XCTAssertFalse(queue.waitUntilExists(timeout: 2), "The swipe opened the row actions")
+        XCTAssertTrue(app.navigationBars[name].exists, "A short swipe on a row left the page")
+        swipePartly(reveal(work, in: app), from: 0.85, to: 0.35)
+        XCTAssertTrue(queue.waitUntilExists(timeout: 5), "Inside the page the row lost its actions")
+        XCTAssertTrue(app.navigationBars[name].exists, "A swipe on the row left the page")
+        back(app)
+        XCTAssertTrue(app.navigationBars["Composers"].waitUntilExists(timeout: 10))
+        expectForward(app, to: name, "The second Back shows no Forward")
+
+        swipeForward(app, from: "Composers", to: name)
         expectForward(app, to: title, "The swipe lost the second page")
         snap(app, "02zy-forward-swipe")
-        swipeForward(app, to: title)
+        let row = reveal(work, in: app).frame.midY / app.frame.height
+        swipeForward(app, from: name, to: title, y: row)
+        XCTAssertFalse(
+            app.descendants(matching: .any)["mini-player"].exists, "The swipe over a row ran one of its actions")
         XCTAssertTrue(app.buttons["page-forward"].waitUntilGone(timeout: 5), "Forward stays without a page ahead")
         swipeFromRightEdge(app)
         XCTAssertFalse(app.navigationBars[name].waitUntilExists(timeout: 2), "A swipe without Forward left the page")
@@ -1508,6 +1534,14 @@ final class PlacesScreens: ScreensTestCase {
         swipeFromRightEdge(app)
         XCTAssertFalse(app.navigationBars[name].waitUntilExists(timeout: 2), "The swipe took the edge from the chart")
         expectForward(app, to: name, "The drag on the chart ended Forward")
+        let chart = app.descendants(matching: .any)["chronology-chart"]
+        let edge = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
+        edge.press(
+            forDuration: 0.1, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)),
+            withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(
+            eventually(timeout: 10) { heading.exists && heading.label != name }, "The chart picked no composer")
+        expectForward(app, to: name, "The pick of a composer ended Forward")
         app.buttons["page-forward"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars[name].waitUntilExists(timeout: 10), "Forward did not open the composer")
     }
@@ -2596,13 +2630,6 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "19u-favourite-performer-swipe")
         action.tap()
         XCTAssertTrue(favourite.waitUntilGone(timeout: 5), "Unfavourite leaves the performer row")
-    }
-
-    /// A drag over half of a row shows its swipe buttons and runs none of them.
-    @MainActor
-    private func swipePartly(_ row: XCUIElement, from: CGFloat, to: CGFloat) {
-        row.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.5)))
     }
 
     /// A swipe down on the rows of a sheet with a grabber closes it, as on every system sheet.
@@ -5523,7 +5550,7 @@ final class TimelineScreens: ScreensTestCase {
         XCTAssertTrue(forward.waitUntilExists(timeout: 10), "Back shows no Forward")
         XCTAssertTrue(waitUntilStill(forward))
         let position = bar.value as? String
-        swipeForward(app, to: "Felix Mendelssohn")
+        swipeForward(app, from: "Composers", to: "Felix Mendelssohn")
         XCTAssertEqual(bar.value as? String, position, "The forward swipe scrubbed")
     }
 
@@ -6744,22 +6771,38 @@ class ScreensTestCase: XCTestCase {
 
     @MainActor
     func swipeFromRightEdge(
-        _ app: XCUIApplication, endX: CGFloat = 0.05, velocity: XCUIGestureVelocity = .default, hold: TimeInterval = 0
+        _ app: XCUIApplication, y: CGFloat = 0.5, endX: CGFloat = 0.05,
+        velocity: XCUIGestureVelocity = .default, hold: TimeInterval = 0
     ) {
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: endX, dy: 0.5))
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: y))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: endX, dy: y))
         edge.press(forDuration: 0.1, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: hold)
     }
 
-    /// Swipes from the right edge until the page with this title shows. As with `swipeBack`, the runner can lose a
-    /// drag; three lost drags fail the check.
+    /// Swipes from the right edge of the page `source` to the page `title`. As with `swipeBack`, the runner can lose a
+    /// drag. Only a drag that left the page as it was swipes again, and the log names it. Any other page fails at once.
     @MainActor
-    func swipeForward(_ app: XCUIApplication, to title: String, file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 0..<3 {
-            swipeFromRightEdge(app)
+    func swipeForward(
+        _ app: XCUIApplication, from source: String, to title: String, y: CGFloat = 0.5,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        for attempt in 1...3 {
+            swipeFromRightEdge(app, y: y)
             if app.navigationBars[title].waitUntilExists(timeout: 4) { return }
+            guard app.navigationBars[source].exists else {
+                XCTFail("The swipe from \(source) to \(title) opened another page", file: file, line: line)
+                return
+            }
+            print("swipeForward: drag \(attempt) of 3 from \(source) did nothing")
         }
         XCTFail("Three swipes from the right edge did not reach \(title)", file: file, line: line)
+    }
+
+    /// A drag over half of a row shows its swipe buttons and runs none of them.
+    @MainActor
+    func swipePartly(_ row: XCUIElement, from: CGFloat, to: CGFloat) {
+        row.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.5)))
     }
 
     /// The key of the timeline edge in the user defaults. A launch argument sets it for one run.

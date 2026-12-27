@@ -134,6 +134,10 @@ struct RootView: View {
         } message: {
             Text(model.recordingOrder.error ?? "")
         }
+        // The first tip waits for Continue, the end of Onboarding.
+        .onChange(of: model.onboarding != nil, initial: true) { _, isOnboarding in
+            model.tips.isOnboarding = isOnboarding
+        }
         .onChange(of: showTaps, initial: true) { TapIndicator.shared.setEnabled(showTaps) }
         .onChange(of: Localization.shared.textLanguages) { model.textLanguagesChanged() }
         .tint(Palette.tint)

@@ -75,6 +75,7 @@ final class AppModel {
     let people: PersonFactsStore
     let sweep: PersonSweep
     let swipes = SwipeSettings()
+    let tips: TipDesk
     /// The pictures of the places can show listening data, so they go with it.
     @ObservationIgnored var listeningDataDeleted: (@MainActor () -> Void)?
     /// The Library rows share the device file too.
@@ -119,6 +120,7 @@ final class AppModel {
         self.store = store
         self.sampleServer = sampleServer
         self.defaults = defaults
+        tips = TipDesk.forLaunch(defaults: defaults)
         self.listener = listener
         self.library = library
         let resetsServer = ProcessInfo.processInfo.arguments.contains("-resetServer")
@@ -170,17 +172,18 @@ final class AppModel {
         if let credentials { store.remember(credentials) }
         serverInfo = savedServerInfo()
         updateServer()
+        tips.isHeld = { [weak self] in self?.isScrubbing == true || SystemPresentation.isUp }
         followOnThisIPhone()
         tracks.loaded = { song, file, playing in
             albumCovers.inspect(song, file: file)
             // Playback fetches its cover in Low Data Mode too (ADR 0059).
             if playing { albumCovers.request(song, playback: true) }
         }
-        library.classicalChanged = { [weak self] in
+        library.classicalChanged = { [weak self] covers in
             if self?.isStarting == false { self?.skipFirstComposerWithoutOne() }
             self?.moveNotes()
             self?.moveDownloads()
-            self?.planCovers()
+            self?.albumCovers.plan(covers)
         }
         let covers = albumCovers
         playback.coverImage = { song in await covers.playbackImage(for: song) }
@@ -601,11 +604,6 @@ final class AppModel {
     func keepAlbumArt(full: Bool = false) {
         guard credentials != nil, allowsLookups else { return }
         albumCovers.keepAll(full: full)
-    }
-
-    /// The covers follow the classical filter: an album that it keeps out gets no cover fetch.
-    private func planCovers() {
-        albumCovers.plan(classical: library.classical, library: library.songs)
     }
 
     /// Foreground and reconnect: asks the server whether the library changed, and syncs only if it did.

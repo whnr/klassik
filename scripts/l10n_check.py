@@ -12,6 +12,7 @@ languages that the catalogs hold, and the source language is the catalog's `sour
 - no Swift code of the app and no entry of project.yml names a key;
 - a plural key lacks a plural form that its language uses, or a text has other format specifiers than its key;
 - `CFBundleLocalizations` in project.yml differs from the languages of the catalogs;
+- a tip of Klassik/Tips.json names a title or a text that the catalog does not hold;
 - the Swift code draws a literal that the catalog does not hold (Text, Button, L and the other calls below);
 - a view truncates text (`lineLimit`, `minimumScaleFactor`, `truncationMode`) without a reason in
   scripts/truncation_allowed.txt.
@@ -39,6 +40,8 @@ from typing import NamedTuple
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOGS = ("Klassik/Localizable.xcstrings", "Klassik/InfoPlist.xcstrings")
 PROJECT = ROOT / "project.yml"
+# The tips. The title and the text of each entry are catalog keys.
+TIPS = "Klassik/Tips.json"
 # The plural categories (CLDR) that a language uses, when they are not "one" and "other".
 PLURAL_FORMS = {
     **dict.fromkeys(("fr", "es", "it", "pt", "ca"), ("one", "many", "other")),
@@ -327,6 +330,28 @@ def check_swift(catalog_keys: set[str]) -> list[str]:
     return problems
 
 
+# MARK: Tips
+
+
+def tip_keys(root: pathlib.Path) -> list[tuple[int, str]]:
+    """(line, key) for the title and the text of each tip."""
+    path = root / TIPS
+    if not path.exists():
+        return []
+    source = path.read_text(encoding="utf-8")
+    lines = source.splitlines()
+    found: list[tuple[int, str]] = []
+    for tip in json.loads(source):
+        for name in ("title", "text"):
+            entry = f'"{name}": {json.dumps(tip[name], ensure_ascii=False)}'
+            found.append((next((n for n, line in enumerate(lines, 1) if entry in line), 1), tip[name]))
+    return found
+
+
+def check_tips(root: pathlib.Path, catalog_keys: set[str]) -> list[str]:
+    return [f"{TIPS}:{line}: {key!r} is not in the catalog" for line, key in tip_keys(root) if key not in catalog_keys]
+
+
 # MARK: Truncation
 
 
@@ -484,6 +509,7 @@ def usages(root: pathlib.Path) -> list[tuple[str, str]]:
             for literal in literals(line):
                 if (number, literal) not in drawn:
                     found.append((literal, f"{relative}:{number} (literal)"))
+    found += [(key, f"{TIPS}:{line}") for line, key in tip_keys(root)]
     # The keys of InfoPlist.xcstrings are the names of Info.plist entries.
     project = root / PROJECT.name
     if project.exists():
@@ -604,6 +630,7 @@ def main(argv: list[str]) -> int:
         problems.append("no catalog: " + ", ".join(CATALOGS))
     problems += check_project(languages)
     problems += check_swift(keys)
+    problems += check_tips(ROOT, keys)
     problems += check_unused(ROOT, catalogs)
     problems += check_truncation()
     for problem in problems:

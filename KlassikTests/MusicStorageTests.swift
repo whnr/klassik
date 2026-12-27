@@ -72,8 +72,7 @@ struct MusicStorageTests {
         let store = try makeStore(limit: 16)
         defer { clean(store) }
         let playing = song("playing")
-        store.pinned = [playing.id]
-        store.playing = playing.id
+        store.follow(TrackStore.PlaybackPlan(playing: playing.id))
         let transfer = store.transfer(for: playing, client: client)
         transfer.begin(length: 10, validator: nil)
         await Self.append(Data(0..<10), to: transfer)
@@ -89,9 +88,7 @@ struct MusicStorageTests {
         defer { clean(store) }
         let playing = song("playing")
         let later = song("later")
-        store.pinned = [playing.id]
-        store.playing = playing.id
-        store.wanted = [playing.id, later.id]
+        store.follow(TrackStore.PlaybackPlan(playing: playing.id, later: [later.id]))
         let current = store.transfer(for: playing, client: client)
         current.begin(length: 6, validator: nil)
         await Self.append(Data(count: 6), to: current, finish: false)
@@ -110,8 +107,7 @@ struct MusicStorageTests {
         defer { clean(store) }
         let playing = song("playing")
         let next = song("next")
-        store.pinned = [playing.id, next.id]
-        store.playing = playing.id
+        store.follow(TrackStore.PlaybackPlan(playing: playing.id, next: next.id))
         let opening = store.transfer(for: next, client: client)
         opening.begin(length: 6, validator: nil)
         await Self.append(Data(count: 6), to: opening, finish: false)
@@ -128,8 +124,7 @@ struct MusicStorageTests {
         defer { clean(store) }
         let playing = song("playing")
         let next = song("next")
-        store.pinned = [playing.id, next.id]
-        store.playing = playing.id
+        store.follow(TrackStore.PlaybackPlan(playing: playing.id, next: next.id))
         do {
             // The decoder of a played track closes its file; this scope stands for that.
             let current = store.transfer(for: playing, client: client)
@@ -144,8 +139,7 @@ struct MusicStorageTests {
         #expect(store.transfers[next.id] === opening)
         #expect(opening.snapshot.available == 2)
         #expect(exists(playing.id))
-        store.pinned = [next.id]
-        store.playing = next.id
+        store.follow(TrackStore.PlaybackPlan(playing: next.id))
         await writer.value
         #expect(opening.hasCompleteFile)
         #expect(!exists(playing.id))
@@ -155,8 +149,7 @@ struct MusicStorageTests {
         let store = try makeStore(limit: 8)
         defer { clean(store) }
         let playing = song("playing")
-        store.pinned = [playing.id]
-        store.playing = playing.id
+        store.follow(TrackStore.PlaybackPlan(playing: playing.id))
         let current = store.transfer(for: playing, client: client)
         // Without a length, the store cannot choose a rolling window, so the limit stops the write.
         current.begin(length: nil, validator: nil)
@@ -199,8 +192,7 @@ struct MusicStorageTests {
         let store = try makeStore(limit: 32)
         defer { clean(store) }
         let large = song("large")
-        store.pinned = [large.id]
-        store.playing = large.id
+        store.follow(TrackStore.PlaybackPlan(playing: large.id))
         let transfer = store.transfer(for: large, client: client)
         transfer.begin(length: 200, validator: nil)
         let writer = Task { await Self.append(Data(0..<16), to: transfer, finish: false) }
@@ -272,8 +264,7 @@ struct MusicStorageTests {
         try cached("later", bytes: 8, age: 100)
         let store = try makeStore(limit: 100)
         defer { clean(store) }
-        store.pinned = ["current", "next"]
-        store.wanted = ["current", "next", "later"]
+        store.follow(TrackStore.PlaybackPlan(playing: "current", next: "next", later: ["later"]))
         store.cacheLimit = 16
         #expect(exists("current"))
         #expect(exists("next"))

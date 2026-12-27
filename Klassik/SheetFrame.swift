@@ -135,7 +135,6 @@ extension View {
             environment.paletteOverrides.merge(Palette.sheetGrounds(in: environment)) { $1 }
             environment.isInSheet = true
         }
-        .modifier(EndsForwardVisit())
         .presentationDetents(detents)
         .presentationDragIndicator(.visible)
         .presentationBackground(Palette.backgroundElevated)

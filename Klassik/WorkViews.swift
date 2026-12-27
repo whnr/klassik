@@ -317,9 +317,9 @@ struct WorkRow: View {
 
 /// The work cover and composer lead the playback capsules and recording list, as work.html draws them.
 struct WorkView: View {
-    @Environment(\.isForwardPreview) private var isForwardPreview
     @Environment(AppModel.self) private var model
     let work: WorkIndex.Work
+    @State private var playBottom: CGFloat?
 
     @AppStorage(ComposerWorks.separatesPartialKey) private var separatesPartial = true
 
@@ -365,6 +365,12 @@ struct WorkView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("play-work")
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.frame(in: .global).maxY
+                    } action: {
+                        playBottom = $0
+                    }
+                    .onDisappear { playBottom = nil }
                     .disabled(!playsThisWork && model.rowDimming.dims(.work(work.id)))
                     .accessibilityHint(model.rowDimming.dims(.work(work.id)) ? RowDimming.spoken : "")
                 }
@@ -379,10 +385,14 @@ struct WorkView: View {
 
             let lists = lists
             if !lists.recordings.isEmpty || lists.partial.isEmpty {
-                recordingsSection("Recordings", rows: lists.recordings, footnote: lists.partial.isEmpty)
+                recordingsSection(
+                    "Recordings", rows: lists.recordings, footnote: lists.partial.isEmpty,
+                    tipRow: (lists.recordings + lists.partial).first?.id)
             }
             if !lists.partial.isEmpty {
-                recordingsSection("Partial recordings", rows: lists.partial, footnote: true)
+                recordingsSection(
+                    "Partial recordings", rows: lists.partial, footnote: true,
+                    tipRow: (lists.recordings + lists.partial).first?.id)
             }
         }
         .navigationTitle(work.title)
@@ -398,7 +408,6 @@ struct WorkView: View {
             }
         }
         .onAppear {
-            guard !isForwardPreview else { return }
             let lists = lists
             model.sweep.prefer(performers: (lists.recordings + lists.partial).flatMap(\.recording.performerNames))
         }
@@ -409,10 +418,10 @@ struct WorkView: View {
         return item.work.id == work.id && item.recording.id == recording.id
     }
 
-    /// The footnote closes the last list only, so it appears once.
-    @ViewBuilder private func recordingsSection(_ title: String, rows: [RecordingOrder.Row], footnote: Bool)
-        -> some View
-    {
+    /// The footnote closes the last list only, so it appears once. The tip stands at the first row of the page.
+    @ViewBuilder private func recordingsSection(
+        _ title: String, rows: [RecordingOrder.Row], footnote: Bool, tipRow: RecordingOrder.Row.ID?
+    ) -> some View {
         let dimming = model.rowDimming
         Section {
             CountedHeading(title, count: rows.count)
@@ -427,6 +436,7 @@ struct WorkView: View {
                     )
                     .rowDimmed(dimming.dims(page))
                 }
+                .tip(row.id == tipRow ? .recording : nil, aboveLimit: playBottom)
                 // The row draws its own trailing control on the top edge (specimen `.row.top`).
                 .navigationLinkIndicatorVisibility(.hidden)
                 // Tint identifies the playing recording while the listener browses.
@@ -644,7 +654,6 @@ private struct RecordingRow: View {
 /// track shares, and a row holds what differs. Only the overlay is the player. It alone shows the playing
 /// row with its playback bar, and the next queue item at its end.
 struct RecordingView: View {
-    @Environment(\.isForwardPreview) private var isForwardPreview
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -746,6 +755,8 @@ struct RecordingView: View {
             }
             .onChange(of: model.isScrubbing) { _, scrubbing in spell.hold(scrubbing) }
             .onChange(of: draft != nil) { _, writing in spell.writing(writing) }
+            // An open tip stands at a row, so the rows stay still until it closes.
+            .onChange(of: model.tips.open != nil) { _, isOpen in spell.hold(isOpen) }
             // A deleted note offers Undo for a few seconds.
             .task(id: removed.deletes) {
                 guard removed.latest != nil else { return }
@@ -809,10 +820,7 @@ struct RecordingView: View {
                 }
             }
         }
-        .onAppear {
-            guard !isForwardPreview else { return }
-            model.sweep.prefer(performers: recording.performerNames)
-        }
+        .onAppear { model.sweep.prefer(performers: recording.performerNames) }
         .task(id: placesKey) { places = NotePlace.places(in: recording, index: model.library.index) }
     }
 
@@ -1520,6 +1528,7 @@ private struct NoteEditor: View {
                 // One note is open at a time, in any row: Save or Cancel it first.
                 .disabled(draft != nil)
                 .accessibilityIdentifier("add-note")
+                .tip(.addNote, when: draft == nil)
         }
     }
 }
@@ -1848,7 +1857,6 @@ struct PlaybackProgress: View {
 /// The position in the current movement: a bar with no handle, as specimen player.html `.mv-bar`. A drag moves
 /// playback when the finger lifts, so the movement does not restart for every step of the drag.
 private struct PositionBar: View {
-    @Environment(\.isForwardPreview) private var isForwardPreview
     @Environment(AppModel.self) private var model
     let player: PlaybackSession
     let elapsed: Double
@@ -1886,7 +1894,7 @@ private struct PositionBar: View {
 
     private func stopScrubbing() {
         scrub.cancel()
-        if !isForwardPreview, model.isScrubbing { model.isScrubbing = false }
+        if model.isScrubbing { model.isScrubbing = false }
     }
 
     private func bar(_ shown: Double) -> some View {

@@ -961,24 +961,18 @@ final class PlaybackSession {
             readAheadTask?.cancel()
             readAheadTask = nil
             readAheadPlan = []
-            store.pinned = []
-            store.wanted = []
-            store.playing = nil
-            store.cancelTransfers()
+            store.follow(TrackStore.PlaybackPlan())
             return
         }
         let current = item.recording.songs[movement]
         let mode = connection.readAheadMode
         let preparing = playback.wantsPlayback && mode != .offline
-        let next = preparing ? ReadAhead.plan(item, movement: movement, upNext: upNext, mode: .constrained) : []
+        let next = preparing ? nextAudibleSong() : nil
         let plan =
             playback.wantsPlayback ? ReadAhead.plan(item, movement: movement, upNext: upNext, mode: mode) : []
-        let kept = Set(([current] + next + (preparing ? plan : [])).map(\.id))
-        // Only the current track and the next opening keep their files under a full limit (ADR 0060).
-        store.pinned = Set(([current] + next).map(\.id))
-        store.wanted = kept
-        store.playing = current.id
-        store.cancelTransfers(except: kept)
+        store.follow(
+            TrackStore.PlaybackPlan(
+                playing: current.id, next: next?.id, later: preparing ? Set(plan.map(\.id)) : []))
         let ids = plan.map(\.id)
         guard ids != readAheadPlan else { return }
         readAheadTask?.cancel()

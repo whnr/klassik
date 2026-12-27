@@ -69,7 +69,8 @@ struct PortraitSizeTests {
     }
 
     @Test func theRecordedCommonsThumbnailKeepsItsHostAndQuery() throws {
-        let parsed = try #require(PersonFactsService.parsePortrait(Data(RecordedWikimedia.bachCommons.utf8)))
+        let answer = ActionAnswer(Data(RecordedWikimedia.bachCommons.utf8))
+        let parsed = try #require(PersonFactsService.parsePortrait(answer))
         let url = try #require(PortraitSize.thumbnail(parsed.portrait.url, width: 1920))
         #expect(url.host == parsed.portrait.url.host)
         #expect(url.query == parsed.portrait.url.query)
@@ -115,7 +116,7 @@ struct PortraitSizeTests {
             {"query":{"pages":{"1":{"imageinfo":[{"thumburl":"\(Self.thumb.absoluteString)",\
             "url":"\(Self.original.absoluteString)","width":3000,"height":4000}]}}}}
             """
-        let portrait = try #require(PersonFactsService.parsePortrait(Data(json.utf8))).portrait
+        let portrait = try #require(PersonFactsService.parsePortrait(ActionAnswer(Data(json.utf8)))).portrait
         #expect(portrait.original == Self.original)
         #expect(portrait.width == 3000 && portrait.height == 4000)
         #expect(portrait.aspect == 0.75)
@@ -127,7 +128,7 @@ struct PortraitSizeTests {
                 {"query":{"pages":{"1":{"imageinfo":[{"thumburl":"\(Self.thumb.absoluteString)",\
                 "url":"\(original)","width":3000,"height":4000}]}}}}
                 """
-            let portrait = try #require(PersonFactsService.parsePortrait(Data(json.utf8))).portrait
+            let portrait = try #require(PersonFactsService.parsePortrait(ActionAnswer(Data(json.utf8)))).portrait
             #expect(portrait.original == nil, "\(original)")
         }
     }
@@ -165,7 +166,7 @@ struct PortraitLoaderSizeTests {
         let loaded = try #require(
             await PortraitLoader.load(Self.portrait, screen: PortraitSizeTests.proMax) { request in
                 requests.add(request)
-                return (Self.jpeg(width: 3840), 200)
+                return .init(data: Self.jpeg(width: 3840), status: 200)
             })
         let first = try #require(requests.all.first)
         #expect(requests.all.count == 1)
@@ -179,9 +180,9 @@ struct PortraitLoaderSizeTests {
             await PortraitLoader.load(Self.portrait, screen: PortraitSizeTests.proMax) { request in
                 requests.add(request)
                 if request.url?.lastPathComponent.hasPrefix("3840px") == true {
-                    return (Data(), 404)
+                    return .init(data: Data(), status: 404)
                 }
-                return (Self.jpeg(width: 1920), 200)
+                return .init(data: Self.jpeg(width: 1920), status: 200)
             })
         #expect(requests.all.map { $0.url?.lastPathComponent } == ["3840px-Bach_é.jpg", "1920px-Bach_é.jpg"])
         #expect(loaded.image.size.width == 1920)
@@ -191,7 +192,7 @@ struct PortraitLoaderSizeTests {
         let requests = Requests()
         let loaded = await PortraitLoader.load(Self.portrait, screen: PortraitSizeTests.proMax) { request in
             requests.add(request)
-            return (Data(), 404)
+            return .init(data: Data(), status: 404)
         }
         #expect(loaded == nil)
         #expect(requests.all.count == 3)

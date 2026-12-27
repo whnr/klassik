@@ -19,7 +19,6 @@ extension View {
 /// Which server Klassik talks to, what it holds from it, and Sign Out. Every value is known on the device, so the
 /// page shows at once; the check of the server runs beside it and changes only the connection line.
 struct ServerConnectionView: View {
-    @Environment(\.isForwardPreview) private var isForwardPreview
     @Environment(AppModel.self) private var model
     @State private var confirmsSignOut = false
 
@@ -107,10 +106,7 @@ struct ServerConnectionView: View {
         }
         .pageTitle(L("Server Connection"))
         // The check updates the connection line and the server version. The page does not wait for it.
-        .task {
-            guard !isForwardPreview else { return }
-            await model.check()
-        }
+        .task { await model.check() }
     }
 
     private var lastSync: String {

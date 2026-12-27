@@ -46,6 +46,7 @@ The catalog keys have no comments. Before a third language or an outside transla
 | daily pick | Tipp des Tages | |
 | download | Download; herunterladen | |
 | favourite | Favorit | "Lieblings-" before a noun: "Lieblingsalben". For works: "Favorisierte Werke" |
+| fermata | Fermate | |
 | forward (the button beside Back) | Vorwärts | |
 | genre | Genre | |
 | heard | gehört | |
@@ -79,5 +80,6 @@ The catalog keys have no comments. Before a third language or an outside transla
 | tagging guide | Anleitung | The page and its links read "So taggst du" |
 | term | Begriff | |
 | timeline | Zeitleiste | |
+| tip | Tipp | |
 | track | Titel | |
 | work | Werk | Never "Stück" |

@@ -3,7 +3,6 @@ import SwiftUI
 /// A composer as a person: a picture, the name, a description line, a Chronology button, and the tabs Works and
 /// About. Facts come from Wikidata; the tags stay the truth for the works.
 struct ComposerPage: View {
-    @Environment(\.isForwardPreview) private var isForwardPreview
     enum Tab: Hashable {
         case works, about
     }
@@ -31,12 +30,8 @@ struct ComposerPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .personMatchMenu(.composer(composer.name))
         // A person page puts all its covers in front of the cover queue (ADR 0059).
-        .onAppear {
-            guard !isForwardPreview else { return }
-            model.albumCovers.prefer(composer.works.flatMap { $0.recordings.compactMap(\.songs.first) })
-        }
+        .onAppear { model.albumCovers.prefer(composer.works.flatMap { $0.recordings.compactMap(\.songs.first) }) }
         .task(id: artistIDs + [Localization.shared.textLanguages.key]) {
-            guard !isForwardPreview else { return }
             await people.resolve(.composer(composer.name), artistIDs: artistIDs)
         }
     }
@@ -339,6 +334,8 @@ struct PersonHero: View {
     @State private var textHeight: CGFloat = 96
     /// The right edge of the longest text line in the hero. Blur and scrim end beside it.
     @State private var textRight: CGFloat?
+    /// The fermata after the name, in the frame of the name.
+    @State private var mark: CGRect?
     @ScaledMetric(space: .inGroup) private var gap: CGFloat
     @ScaledMetric(relativeTo: .title) private var nameSize = TypeStyle.pageTitle.size
 
@@ -429,11 +426,13 @@ struct PersonHero: View {
                     title: shownName, isSet: model.recordingOrder.isFavourite(favourite),
                     action: { model.recordingOrder.toggleAtOnce(favourite) },
                     textIdentifier: "\(kind.rawValue)-title",
-                    ink: portrait == nil ? Palette.textPrimary.color : paper, minimumHeight: nil
+                    ink: portrait == nil ? Palette.textPrimary.color : paper, minimumHeight: nil,
+                    onMark: { mark = $0.isNull ? nil : $0 }
                 )
                 // The portrait scrim uses the dark room's ink and favourite colours.
                 .environment(\.colorScheme, portrait == nil ? scheme : .dark)
                 .accessibilityIdentifier("favourite-\(kind.rawValue)")
+                .tip(.favourite, at: mark, when: mark != nil)
             } else {
                 Text(shownName)
                     .typeStyle(Layout.pageTitle)
@@ -497,9 +496,7 @@ struct PersonHero: View {
                     if let portrait {
                         WholePicture(
                             image: portrait.image, credit: facts?.credits.first { $0.kind == .picture },
-                            isPresented: $showsPicture
-                        )
-                        .modifier(EndsForwardVisit())
+                            isPresented: $showsPicture)
                     }
                 }
         }

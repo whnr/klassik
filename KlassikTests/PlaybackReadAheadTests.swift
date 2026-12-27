@@ -71,8 +71,8 @@ struct PlaybackReadAheadTests {
         }
         session.connection.networkChanged(to: .cellular)
         for transfer in later { #expect(store.transfers[transfer.songID] == nil, "\(transfer.songID)") }
-        #expect(store.wanted.isSuperset(of: ["a-0", "a-1"]))
-        #expect(store.wanted.isDisjoint(with: ["a-2", "b-0", "b-1"]))
+        #expect(store.plan.wanted.isSuperset(of: ["a-0", "a-1"]))
+        #expect(store.plan.wanted.isDisjoint(with: ["a-2", "b-0", "b-1"]))
     }
 
     @Test func lowDataModePreparesOnlyTheNextTrack() async throws {
@@ -159,7 +159,7 @@ struct PlaybackReadAheadTests {
             store.download(recording, title: "Fixture", client: client)
         }
         session.pause()
-        #expect(store.pinned == [playing.recording.songs[0].id])
+        #expect(store.plan.pinned == [playing.recording.songs[0].id])
         #expect(store.transfers[playing.recording.songs[0].id] === current)
         #expect((store.transfers[playing.recording.songs[1].id] === next) == explicitNext)
         #expect(session.isPaused)

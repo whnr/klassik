@@ -52,7 +52,7 @@ struct AccountSignOutTests {
         let tracks = TrackStore(cacheFolder: musicCache, downloadFolder: downloadFolder, defaults: defaults)
         let listener = ListenerData(folder: listeners)
         // A lookup never leaves the device, also when a sign-in ends Stay Offline.
-        let noFacts: MusicBrainz.Fetch = { _ in (Data(), 404) }
+        let noFacts: Web.Fetch = { _ in .init(data: Data(), status: 404) }
         let model = AppModel(
             store: store, library: Library(cacheURL: cache, defaults: defaults), listener: listener,
             defaults: defaults, trackStore: tracks,

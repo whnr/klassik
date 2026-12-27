@@ -155,7 +155,9 @@ struct PerformerPageTests {
             UIColor.gray.setFill()
             context.fill(CGRect(origin: .zero, size: size))
         }
-        let loaded = await PortraitLoader.load(URL(string: "https://upload.wikimedia.org/a.png")!) { _ in (png, 200) }
+        let loaded = await PortraitLoader.load(URL(string: "https://upload.wikimedia.org/a.png")!) { _ in
+            .init(data: png, status: 200)
+        }
         #expect(try #require(loaded).faces.isEmpty)
         #expect(loaded?.isPortrait == false)
     }

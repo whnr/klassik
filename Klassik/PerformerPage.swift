@@ -29,7 +29,6 @@ extension WorkIndex {
 /// A performer as a person, with the layout of the composer page: a picture, the name, a description line, and
 /// the tabs Albums and About. Wikidata may know nobody: the page then shows the tags only.
 struct PerformerPage: View {
-    @Environment(\.isForwardPreview) private var isForwardPreview
     enum Tab: Hashable {
         case albums, about
     }
@@ -64,15 +63,9 @@ struct PerformerPage: View {
         .navigationTitle(performer.name)
         .navigationBarTitleDisplayMode(.inline)
         .personMatchMenu(.performer(performer.name))
-        .task(id: Localization.shared.textLanguages.key) {
-            guard !isForwardPreview else { return }
-            await people.resolve(.performer(performer.name))
-        }
+        .task(id: Localization.shared.textLanguages.key) { await people.resolve(.performer(performer.name)) }
         // A person page puts all its covers in front of the cover queue (ADR 0059).
-        .onAppear {
-            guard !isForwardPreview else { return }
-            model.albumCovers.prefer(albums.compactMap(\.tracks.first))
-        }
+        .onAppear { model.albumCovers.prefer(albums.compactMap(\.tracks.first)) }
     }
 
     /// The Wikidata description with the years. The tag roles stand in only when Wikidata has no description.

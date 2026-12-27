@@ -4,7 +4,6 @@ import SwiftUI
 /// the geometry and `TimelineTouch` decides what a touch does; this view draws and forwards.
 struct TimelineBarView: View {
     @Environment(AppModel.self) private var model
-    @Environment(AppNavigator.self) private var navigator
     let side: TimelineSide
     @State private var touch = TimelineTouch.undecided
     /// True while a finger is down. It turns false on a cancel too, which ends the touch without `onEnded`.
@@ -64,11 +63,6 @@ struct TimelineBarView: View {
                     finger = share * proxy.size.height
                     scrubbed = bar.place(at: finger)
                 }
-                .onGeometryChange(for: CGRect.self) {
-                    $0.frame(in: .global)
-                } action: {
-                    navigator.timelineFrame = $0
-                }
                 .contentShape(.rect)
                 .gesture(drag(on: bar))
                 .onChange(of: isTouching) { _, touching in
@@ -91,8 +85,21 @@ struct TimelineBarView: View {
             .coordinateSpace(name: "timeline")
             .frame(
                 width: proxy.size.width, height: proxy.size.height,
-                alignment: side == .right ? .topTrailing : .topLeading)
+                alignment: side == .right ? .topTrailing : .topLeading
+            )
+            .barTip(
+                .timeline, edge: side == .right ? .leading : .trailing,
+                at: playing(on: bar, width: proxy.size.width), when: player.movement != nil)
         }
+    }
+
+    /// The segment of the playing movement, which the tip points at.
+    private func playing(on bar: TimelineBar, width: CGFloat) -> CGRect? {
+        guard let movement = model.playback.movement, bar.segments.indices.contains(movement) else { return nil }
+        let segment = bar.segments[movement]
+        return CGRect(
+            x: side == .right ? width - Measure.timeline : 0, y: CGFloat(segment.top), width: Measure.timeline,
+            height: CGFloat(segment.height))
     }
 
     /// The UI walk pins a scrub with `-pinScrub <share of the bar height>`. A screenshot cannot wait for a finger
@@ -166,11 +173,6 @@ struct TimelineBarView: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("timeline"))
             .updating($isTouching) { _, state, _ in state = true }
             .onChanged { value in
-                if navigator.forwardSwipeActive {
-                    touch = .sideways
-                    scrubbed = nil
-                    return
-                }
                 touch = touch.moved(dx: value.translation.width, dy: value.translation.height)
                 if touch == .scrub {
                     finger = value.location.y
@@ -178,11 +180,6 @@ struct TimelineBarView: View {
                 }
             }
             .onEnded { value in
-                if navigator.forwardSwipeActive {
-                    touch = .undecided
-                    scrubbed = nil
-                    return
-                }
                 let action = touch.moved(dx: value.translation.width, dy: value.translation.height)
                     .end(at: bar.place(at: value.location.y), dx: value.translation.width)
                 touch = .undecided

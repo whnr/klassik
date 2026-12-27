@@ -2923,32 +2923,34 @@ TIPS = {
     "filters": ("search.html?", ".fieldrow .roundglass"),
 }
 
-# The faults of the open tip against its control. A tall control counts with its first 140 points. A tip
-# may stand anywhere along the timeline.
-TIP_FAULTS = """({ tip, control, bubble, whole }) => {
+# The faults of the open tip against its control. A tall row counts with its first 140 points.
+# The full visible line and the timeline stay clear.
+TIP_FAULTS = """({ tip, control, whole }) => {
     const box = (n) => n.getBoundingClientRect();
     const t = box(tip), c = box(control), close = box(tip.querySelector('.tip-close'));
     const faults = [];
-    const bottom = whole ? c.bottom : Math.min(c.bottom, c.top + 140);
+    const chart = tip.dataset.tip === 'lines' ? box(document.querySelector('.chart')) : null;
+    const top = chart ? Math.max(c.top, chart.top) : c.top;
+    const bottom = chart ? Math.min(c.bottom, chart.bottom) : whole ? c.bottom : Math.min(c.bottom, c.top + 140);
+    if (chart && t.top < chart.top) faults.push('covers the heading');
     if (t.left < 0 || t.right > innerWidth || t.top < 0 || t.bottom > box(document.querySelector('.tabbar')).top)
         faults.push('leaves the page');
-    if (t.left < c.right - 1 && t.right > c.left + 1 && t.top < bottom - 1 && t.bottom > c.top + 1)
+    if (t.left < c.right - 1 && t.right > c.left + 1 && t.top < bottom - 1 && t.bottom > top + 1)
         faults.push('covers its control');
     if (Math.max(whole ? 0 : Math.max(c.top - t.bottom, t.top - c.bottom), whole ? 0 : c.left - t.right) > 60)
         faults.push('stands far from its control');
-    if (bubble) {
-        const a = box(tip.querySelector('.tip-arrow'));
-        const x = Math.max(c.left - a.right, a.left - c.right, 0);
-        const y = Math.max(c.top - a.bottom, a.top - bottom, 0);
-        if (Math.max(x, y) > 14) faults.push(`its arrow misses the control by ${x} and ${y}`);
-    }
+    const a = box(tip.querySelector('.tip-arrow'));
+    const bodyStyle = getComputedStyle(tip.querySelector('.tip-body'));
+    if (!a.width || !a.height || bodyStyle.backdropFilter === 'none' ||
+        parseFloat(bodyStyle.borderRadius) <= 0 || bodyStyle.boxShadow === 'none')
+        faults.push('missing glass, rounded corners, rim or arrow');
+    const x = Math.max(c.left - a.right, a.left - c.right, 0);
+    const y = Math.max(top - a.bottom, a.top - bottom, 0);
+    if (Math.max(x, y) > 14) faults.push(`its arrow misses the control by ${x} and ${y}`);
     for (const p of tip.querySelectorAll('p')) {
         if (p.scrollWidth > p.clientWidth) faults.push('a text runs out');
         if (box(p).right > close.left && box(p).top < close.bottom) faults.push('a text runs under the close button');
     }
-    const timeline = box(document.querySelector('.timeline'));
-    if (!bubble && close.right > timeline.left && close.left < timeline.right)
-        faults.push('its close button lies under the timeline');
     const rgb = (n) => getComputedStyle(n).backgroundColor;
     const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
     const light = (...colours) => {
@@ -2962,41 +2964,40 @@ TIP_FAULTS = """({ tip, control, bubble, whole }) => {
     const page = getComputedStyle(root).getPropertyValue('--color-background-page');
     const ground = light(page, rgb(body)), ink = getComputedStyle(tip).color;
     if (ratio(light(ink), ground) < 4.5) faults.push('its text has too little contrast');
-    // In the dark room the rim carries the edge of the glass.
-    const dark = root.dataset.theme === 'dark';
-    const rim = dark ? light(page, rgb(body), getComputedStyle(body).getPropertyValue('--tip-rim')) : ground;
-    const least = dark && root.dataset.contrast !== 'high' ? 1.5 : 3;
-    if (ratio(rim, light(page)) < least) faults.push(`hardly stands out from the page: ${ratio(rim, light(page))}`);
+    for (const button of document.querySelectorAll('.nav .back, .nav .forward')) {
+        const b = box(button);
+        if (t.left < b.right && t.right > b.left && t.top < b.bottom && t.bottom > b.top)
+            faults.push('covers Back or Forward');
+    }
     return faults;
 }"""
 
 
 def check_tips(context, base, failures):
-    """Each tip opens by its link in both looks, stands at its control and leaves it free, and one tap closes it."""
+    """Each tip opens by its link as a bubble, stands at its control and leaves it free, and one tap closes it."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
     page = context.new_page()
     for name, (path, control) in TIPS.items():
-        for look in ("bubble", "card"):
-            for mode in ("theme=light", "theme=dark&contrast=high", "theme=dark", "size=AX5", "side=left"):
-                where = f"tip {name} {look} {mode}"
-                page.goto(f"{base}{path}&tip={name}&tiplook={look}&{mode}", wait_until="load")
-                with contextlib.suppress(PlaywrightTimeout):
-                    page.locator(".tip").first.wait_for(timeout=8000)
-                rest(page)
-                tip = page.locator(".tip")
-                if tip.count() != 1 or tip.get_attribute("data-tip") != name:
-                    failures.append(f"{where}: {tip.count()} tips, not this one")
-                    continue
-                if tip.locator("p").count() != 2 or tip.get_by_role("button", name="Close Tip").count() != 1:
-                    failures.append(f"{where}: a tip holds a title, a text and Close Tip")
-                faults = tip_faults(page, name, control, look)
-                if faults:
-                    failures.append(f"{where}: {', '.join(faults)}")
-            page.get_by_role("button", name="Close Tip").tap()
+        for mode in ("theme=light", "theme=dark&contrast=high", "theme=dark", "size=AX5", "side=left"):
+            where = f"tip {name} {mode}"
+            page.goto(f"{base}{path}&tip={name}&{mode}", wait_until="load")
+            with contextlib.suppress(PlaywrightTimeout):
+                page.locator(".tip").first.wait_for(timeout=8000)
             rest(page)
-            if page.locator(".tip, .tip-hold").count():
-                failures.append(f"tip {name} {look}: Close Tip leaves the tip")
+            tip = page.locator(".tip")
+            if tip.count() != 1 or tip.get_attribute("data-tip") != name:
+                failures.append(f"{where}: {tip.count()} tips, not this one")
+                continue
+            if tip.locator("p").count() != 2 or tip.get_by_role("button", name="Close Tip").count() != 1:
+                failures.append(f"{where}: a tip holds a title, a text and Close Tip")
+            faults = tip_faults(page, name, control)
+            if faults:
+                failures.append(f"{where}: {', '.join(faults)}")
+        page.get_by_role("button", name="Close Tip").tap()
+        rest(page)
+        if page.locator(".tip, .tip-hold").count():
+            failures.append(f"tip {name}: Close Tip leaves the tip")
         # A tip that has shown does not come back; without the parameter there is no tip.
         for query in ("tips=on", ""):
             page.goto(f"{base}{path}&{query}", wait_until="load")
@@ -3006,23 +3007,23 @@ def check_tips(context, base, failures):
     page.close()
 
 
-def tip_faults(page, name, control, look):
+def tip_faults(page, name, control):
     """The faults of the open tip. The control of the note stands in the frame of the player, which fills the page."""
     scope = page.frame_locator(".player-overlay iframe") if name == "note" else page
     box = scope.locator(control).first.bounding_box()
     return page.evaluate(
-        """([faults, box, bubble, whole]) => {
+        """([faults, box, whole]) => {
             const { x: left, y: top, width, height } = box;
             const rect = { left, top, right: left + width, bottom: top + height };
             const tip = document.querySelector('.tip');
-            return (0, eval)(faults)({ tip, control: { getBoundingClientRect: () => rect }, bubble, whole });
+            return (0, eval)(faults)({ tip, control: { getBoundingClientRect: () => rect }, whole });
         }""",
-        [TIP_FAULTS, box, look == "bubble", name == "timeline"],
+        [TIP_FAULTS, box, name in ("timeline", "lines")],
     )
 
 
 def check_tip_places(context, base, failures):
-    """The timeline tip shows wherever music plays, one tip shows at a time, a bubble holds the page, a card does not,
+    """The timeline tip shows wherever music plays, one tip shows at a time, a bubble holds the page,
     and the route shows each tip in turn."""
     page = context.new_page()
 
@@ -3051,37 +3052,15 @@ def check_tip_places(context, base, failures):
     page.goto(f"{base}settings.html?tips=new&playing=none", wait_until="load")
     none("Settings")
 
-    # A tap outside a bubble closes it and reaches nothing else. A card holds nothing and goes with its control.
+    # A tap outside a bubble closes it and reaches nothing else.
     page.goto(f"{base}work.html?tip=recordings", wait_until="load")
     expect("recordings", "tip recordings")
-    about = page.get_by_text("About", exact=True)
     place = page.locator("a.row[href*='recording=']").nth(1).bounding_box()
     url = page.url
     page.touchscreen.tap(place["x"] + 100, place["y"] + 60)
     rest(page)
     if page.locator(".tip").count() or page.url != url:
         failures.append("tip bubble: a tap outside must close the bubble and open nothing")
-    page.goto(f"{base}work.html?tip=timeline&tiplook=card", wait_until="load")
-    expect("timeline", "tip timeline card")
-    about.tap()
-    if page.locator("a.row[href*='recording=']").count() or not page.locator(".tip").count():
-        failures.append("tip card: the page behind a card must stay usable")
-    page.goto(f"{base}person.html?name=Fr%C3%A9d%C3%A9ric%20Chopin&tip=favourite&tiplook=card", wait_until="load")
-    expect("favourite", "tip favourite card")
-    page.locator(".scroll").evaluate("s => { s.scrollTop = 600; }")
-    page.wait_for_timeout(200)
-    rest(page)
-    if page.locator(".tip").count():
-        failures.append("tip card: the card must go when its control leaves the screen")
-
-    # Text in the find field closes the tip of the Filters button.
-    page.goto(f"{base}search.html?tip=filters&tiplook=card", wait_until="load")
-    expect("filters", "tip filters")
-    page.get_by_placeholder("Work or name").fill("mozart")
-    page.wait_for_timeout(200)
-    rest(page)
-    if page.locator(".tip").count():
-        failures.append("tip filters: text in the find field must close the tip")
 
     # The route: a new listener meets the tips in turn, and a new start brings them back.
     def first_composer():

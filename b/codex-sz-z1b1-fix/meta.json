@@ -1,7 +1,7 @@
 {
-  "sha": "92c12a2fa103508ab6b20b11da63c8b58fa8fc23",
+  "sha": "f2f1f92be5de821ec9b951561c58d3908155b9d8",
   "branch": "codex-sz-z1b1-fix",
   "path": "codex-sz-z1b1-fix",
-  "subject": "[sz-z1b1] Plan covers off the main actor",
-  "ts": 1798340649
+  "subject": "[sz-z1b1] Cancel superseded cover plans",
+  "ts": 1798342100
 }

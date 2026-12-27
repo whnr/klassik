@@ -298,6 +298,33 @@ struct TrailingValue: LabeledContentStyle {
     }
 }
 
+/// What a page about one thing of the library shows.
+enum PageContent {
+    case composer(WorkIndex.Composer)
+    case performer(WorkIndex.Performer)
+    case work(WorkIndex.Work)
+    case recording(WorkIndex.Work, WorkIndex.Recording)
+    case album(WorkIndex.Album)
+}
+
+extension Page {
+    /// Reads the thing of the page from the library at each call, so a page that opens again shows no old copy. Nil
+    /// when the library no longer holds the thing, and for a page that names none.
+    @MainActor func content(in library: Library, playing: QueueItem? = nil) -> PageContent? {
+        let index = library.index
+        switch self {
+        case .composer(let name): return index.composer(named: name).map { .composer($0) }
+        case .performer(let name): return index.performer(named: name).map { .performer($0) }
+        case .work(let id), .sources(let id): return index.work(id).map { .work($0) }
+        case .recording(let work, let recording), .rawTags(let work, let recording):
+            return library.recording(work: work, recording: recording, playing: playing)
+                .map { .recording($0.work, $0.recording) }
+        case .album(let key): return library.album(key).map { .album($0) }
+        default: return nil
+        }
+    }
+}
+
 extension AppModel {
     /// Only local decoding can delay a push. The first image pass must never block browsing on a network request.
     func preparePortrait(for page: Page) async {
@@ -337,32 +364,8 @@ struct PageView: View {
             ListPageView(kind: .roles, start: start)
         case .results(let start):
             ResultsPageView(start: start)
-        case .composer(let name):
-            if let composer = index.composer(named: name) { ComposerPage(composer: composer) } else { Gone() }
-        case .work(let id):
-            if let work = index.work(id) { WorkView(work: work) } else { Gone() }
-        case .recording(let work, let recording):
-            if let found = library.recording(work: work, recording: recording, playing: model.playback.item) {
-                RecordingView(work: found.work, recording: found.recording)
-            } else {
-                Gone()
-            }
-        case .rawTags(let work, let recording):
-            if let found = library.recording(work: work, recording: recording, playing: model.playback.item) {
-                RawTagsView(work: found.work, recording: found.recording)
-            } else {
-                Gone()
-            }
-        case .sources(let id):
-            if let work = index.work(id) { WorkSourcesView(work: work) } else { Gone() }
-        case .performer(let name):
-            if let performer = index.performer(named: name) { PerformerPage(performer: performer) } else { Gone() }
-        case .album(let key):
-            if let album = library.album(key) {
-                RecordingView(work: album.work, recording: album.recording, album: album)
-            } else {
-                Gone()
-            }
+        case .composer, .performer, .work, .sources, .recording, .rawTags, .album:
+            libraryPage
         case .dataEnrichment:
             EnrichmentStatusView()
         case .worksToConfirm:
@@ -393,6 +396,27 @@ struct PageView: View {
             } else {
                 Gone()
             }
+        }
+    }
+
+    @ViewBuilder private var libraryPage: some View {
+        switch page.content(in: model.library, playing: model.playback.item) {
+        case .composer(let composer):
+            ComposerPage(composer: composer)
+        case .performer(let performer):
+            PerformerPage(performer: performer)
+        case .work(let work):
+            if case .sources = page { WorkSourcesView(work: work) } else { WorkView(work: work) }
+        case .recording(let work, let recording):
+            if case .rawTags = page {
+                RawTagsView(work: work, recording: recording)
+            } else {
+                RecordingView(work: work, recording: recording)
+            }
+        case .album(let album):
+            RecordingView(work: album.work, recording: album.recording, album: album)
+        case nil:
+            Gone()
         }
     }
 }

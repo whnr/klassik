@@ -16,7 +16,8 @@ enum Place: String, CaseIterable, Hashable, Sendable {
     }
 }
 
-/// Which place shows, the stack of each place (CONTEXT.md: Stack), and where the back arrow of a place goes.
+/// Which place shows, the stack of each place (CONTEXT.md: Stack), the pages that Back left, and where the back arrow
+/// of a place goes.
 @MainActor @Observable
 final class Navigator<Page: Hashable> {
     /// The place and page that the listener left to open another place.
@@ -29,6 +30,8 @@ final class Navigator<Page: Hashable> {
     private(set) var selection = Place.library
     private(set) var isPlayerOpen = false
     private var stacks: [Place: [Page]] = [:]
+    /// The pages that Back left in each place, the nearest first.
+    private var ahead: [Place: [Page]] = [:]
     private var origins: [Place: Origin] = [:]
     /// Counts the arrivals that open Search empty: a tab or a link to its root. Back from a result is none, so the
     /// search stays.
@@ -48,6 +51,33 @@ final class Navigator<Page: Hashable> {
     /// Pushes a page. A page that the stack holds already is pushed again: Back is one step back.
     func open(_ page: Page, in place: Place) {
         stacks[place, default: []].append(page)
+        ahead[place] = []
+    }
+
+    /// Takes a page that has done its work off the top of the stack. Forward does not bring it back.
+    func close(_ page: Page, in place: Place) {
+        guard stacks[place]?.last == page else { return }
+        stacks[place]?.removeLast()
+        ahead[place] = []
+    }
+
+    /// The page that Forward brings back.
+    func nextPage(in place: Place) -> Page? {
+        ahead[place]?.first
+    }
+
+    /// Brings back the page that Back left last.
+    func goForward(in place: Place) {
+        guard let page = nextPage(in: place) else { return }
+        ahead[place]?.removeFirst()
+        stacks[place, default: []].append(page)
+    }
+
+    /// Goes back to a page of the stack and keeps the pages above it for Forward.
+    private func goBack(to count: Int, in place: Place) {
+        let pages = pages(in: place)
+        ahead[place, default: []].insert(contentsOf: pages.dropFirst(count), at: 0)
+        stacks[place] = Array(pages.prefix(count))
     }
 
     /// The player lives above the places, so opening or closing it cannot change a page stack.
@@ -60,9 +90,14 @@ final class Navigator<Page: Hashable> {
         if !hasItem { closePlayer() }
     }
 
-    /// Takes the stack from the system after a push or a pop.
+    /// Takes the stack from the system after a push or a pop. The system does not say which one it was.
     func setPages(_ pages: [Page], in place: Place) {
-        stacks[place] = pages
+        if self.pages(in: place).starts(with: pages) {
+            goBack(to: pages.count, in: place)
+        } else {
+            stacks[place] = pages
+            ahead[place] = []
+        }
     }
 
     /// Shows a place. It remembers the page that the listener leaves, for the back arrow of the new place.
@@ -77,6 +112,7 @@ final class Navigator<Page: Hashable> {
     /// A composer link opens the chart, including from a page within the Chronology stack.
     func showChronology() {
         stacks[.chronology] = []
+        ahead[.chronology] = []
         select(.chronology)
     }
 
@@ -86,7 +122,7 @@ final class Navigator<Page: Hashable> {
             closePlayer()
             select(place)
         } else if place == selection {
-            stacks[place] = []
+            goBack(to: 0, in: place)
             if place == .search { searchStarts += 1 }
             if place == .chronology { chronologyReturns += 1 }
         } else {
@@ -103,10 +139,11 @@ final class Navigator<Page: Hashable> {
 
     /// Leaves the page on top of the place that shows, or goes back to the place before from its root.
     func back() {
-        if pages(in: selection).isEmpty {
+        let pages = pages(in: selection)
+        if pages.isEmpty {
             goBack(from: selection)
         } else {
-            stacks[selection]?.removeLast()
+            goBack(to: pages.count - 1, in: selection)
         }
     }
 

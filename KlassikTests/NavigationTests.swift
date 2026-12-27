@@ -263,6 +263,108 @@ struct NavigatorTests {
         #expect(navigator.pages(in: .chronology) == ["work"])
     }
 
+    @Test func forwardBringsBackThePagesThatBackLeftOneAtATime() {
+        let navigator = Navigator<String>()
+        navigator.setPages(["composer", "work"], in: .library)
+        #expect(navigator.nextPage(in: .library) == nil)
+        navigator.back()
+        #expect(navigator.nextPage(in: .library) == "work")
+        navigator.back()
+        #expect(navigator.nextPage(in: .library) == "composer")
+        navigator.goForward(in: .library)
+        #expect(navigator.pages(in: .library) == ["composer"])
+        #expect(navigator.nextPage(in: .library) == "work")
+        navigator.goForward(in: .library)
+        #expect(navigator.pages(in: .library) == ["composer", "work"])
+        #expect(navigator.nextPage(in: .library) == nil)
+        navigator.goForward(in: .library)
+        #expect(navigator.pages(in: .library) == ["composer", "work"])
+    }
+
+    /// The system button, the swipe and the pages menu report only the shorter stack.
+    @Test func backThroughTheSystemKeepsThePagesInTheirOrder() {
+        let navigator = Navigator<String>()
+        navigator.setPages(["composer", "work", "composer", "recording"], in: .library)
+        navigator.setPages(["composer", "work", "composer"], in: .library)
+        navigator.setPages(["composer"], in: .library)
+        for page in ["work", "composer", "recording"] {
+            #expect(navigator.nextPage(in: .library) == page)
+            navigator.goForward(in: .library)
+        }
+        #expect(navigator.pages(in: .library) == ["composer", "work", "composer", "recording"])
+    }
+
+    /// The system can report the stack that the navigator holds already.
+    @Test func anUnchangedStackFromTheSystemKeepsForward() {
+        let navigator = Navigator<String>()
+        navigator.setPages(["composer", "work"], in: .library)
+        navigator.setPages(["composer"], in: .library)
+        navigator.setPages(["composer"], in: .library)
+        #expect(navigator.nextPage(in: .library) == "work")
+    }
+
+    @Test func aChangeOfTheTabKeepsForward() {
+        let navigator = Navigator<String>()
+        navigator.open("work", in: .library)
+        navigator.back()
+        navigator.selectTab(.search)
+        #expect(navigator.nextPage(in: .search) == nil)
+        navigator.open("composer", in: .search)
+        navigator.goBack(from: .search)
+        #expect(navigator.selection == .library)
+        #expect(navigator.nextPage(in: .library) == "work")
+    }
+
+    @Test func aSecondTabTapKeepsThePagesForForward() {
+        let navigator = Navigator<String>()
+        navigator.setPages(["composer", "work", "recording"], in: .library)
+        navigator.back()
+        navigator.selectTab(.library)
+        for page in ["composer", "work", "recording"] {
+            #expect(navigator.nextPage(in: .library) == page)
+            navigator.goForward(in: .library)
+        }
+    }
+
+    @Test func anotherPageEndsForward() {
+        let opened = Navigator<String>()
+        opened.setPages(["composer", "work"], in: .library)
+        opened.back()
+        opened.open("performer", in: .library)
+        #expect(opened.nextPage(in: .library) == nil)
+        opened.back()
+        #expect(opened.nextPage(in: .library) == "performer")
+
+        let pushed = Navigator<String>()
+        pushed.setPages(["composer", "work"], in: .library)
+        pushed.setPages(["composer"], in: .library)
+        // The system reports a push of the same page as of any other one.
+        pushed.setPages(["composer", "work"], in: .library)
+        #expect(pushed.nextPage(in: .library) == nil)
+    }
+
+    @Test func aLinkToTheChartEndsForwardInTheChronology() {
+        let navigator = Navigator<String>()
+        navigator.open("work", in: .library)
+        navigator.back()
+        navigator.setPages(["work", "composer"], in: .chronology)
+        navigator.setPages(["work"], in: .chronology)
+        navigator.showChronology()
+        #expect(navigator.nextPage(in: .chronology) == nil)
+        #expect(navigator.nextPage(in: .library) == "work")
+    }
+
+    /// A page that has done its work closes itself. That is no step back.
+    @Test func aPageThatClosesItselfDoesNotComeBack() {
+        let navigator = Navigator<String>()
+        navigator.setPages(["settings", "connect"], in: .library)
+        navigator.close("settings", in: .library)
+        #expect(navigator.pages(in: .library) == ["settings", "connect"])
+        navigator.close("connect", in: .library)
+        #expect(navigator.pages(in: .library) == ["settings"])
+        #expect(navigator.nextPage(in: .library) == nil)
+    }
+
     @Test func slidingDownKeepsThePageUnderThePlayer() {
         let navigator = Navigator<String>()
         navigator.setPages(["composer", "work", "recording"], in: .library)
@@ -301,5 +403,73 @@ struct NavigatorTests {
         }
         navigator.selectTab(tapped)
         #expect(navigator.pages(in: tapped).isEmpty)
+    }
+}
+
+/// A page that Forward opens reads the library at that time. The navigator keeps only the names of the pages.
+@MainActor
+struct ForwardLibraryTests {
+    private func song(_ album: String, genre: String) -> Song {
+        Song(
+            id: album, title: "Movement", album: album, albumId: album, track: 1, genres: [.init(name: genre)],
+            displayComposer: "Fixture",
+            contributors: [.init(role: "conductor", artist: .init(id: "p-\(album)", name: "Person \(album)"))],
+            works: [.init(name: "Work")])
+    }
+
+    private func launch(on device: ClassicalFilterTests.Device) async throws -> Library {
+        try await device.launch([
+            song("a", genre: "Classical > Concerto"), song("b", genre: "Classical > Opera"),
+        ])
+    }
+
+    @Test func forwardShowsTheChangesSinceBack() async throws {
+        let device = try ClassicalFilterTests.Device()
+        defer { device.clear() }
+        let library = try await launch(on: device)
+        let work = try #require(library.index.composers.first?.works.first)
+        #expect(work.recordings.count == 2)
+        let navigator = AppNavigator()
+        navigator.open(.work(work.id), in: .library)
+        navigator.back()
+
+        library.filter = ClassicalFilter([[.genreContains("Concerto")], [.hasWork]])
+        await library.filterSettled()
+        navigator.goForward(in: .library)
+
+        let page = try #require(navigator.pages(in: .library).last)
+        guard case .work(let shown) = page.content(in: library) else {
+            Issue.record("Forward did not open the work")
+            return
+        }
+        #expect(shown.recordings.map(\.album) == ["a"])
+    }
+
+    /// A page without its thing stays on the way and says that it is gone. The pages after it stay in reach.
+    @Test func forwardFindsNothingThatTheLibraryLost() async throws {
+        let device = try ClassicalFilterTests.Device()
+        defer { device.clear() }
+        let library = try await launch(on: device)
+        let work = try #require(library.index.composers.first?.works.first)
+        let recording = try #require(work.recordings.first)
+        let performer = try #require(library.index.performers.first)
+        let album = try #require(recording.songs.first?.albumKey)
+        let pages: [Page] = [
+            .composer(work.composer), .work(work.id), .sources(work: work.id),
+            .recording(work: work.id, recording: recording.id), .rawTags(work: work.id, recording: recording.id),
+            .performer(performer.name), .album(album),
+        ]
+        for page in pages { #expect(page.content(in: library) != nil, "\(page)") }
+        let navigator = AppNavigator()
+        navigator.setPages(pages, in: .library)
+        navigator.selectTab(.library)
+
+        library.clear()
+
+        for page in pages {
+            navigator.goForward(in: .library)
+            #expect(navigator.pages(in: .library).last == page)
+            #expect(page.content(in: library) == nil, "\(page)")
+        }
     }
 }

@@ -142,7 +142,11 @@ final class Library {
                 return
             }
             let filters = SearchFilters(index: index)
-            let covers = CoverPlan(classical: classical, library: songs)
+            // Cancellation is the only error, and a superseded plan has no reader.
+            guard
+                let covers = try? CoverPlan(
+                    classical: classical, library: songs, checkpoint: { try Task.checkCancellation() })
+            else { return }
             await self?.finishFilter { $0.publish(classical, index: index, filters: filters, covers: covers) }
         }
     }

@@ -97,6 +97,7 @@ struct ClassicalFilterSpeedTests {
         print(report)
         if LatencyLimits.enforced {
             #expect(edit < .milliseconds(16), "\(report)")
+            #expect(longest < .milliseconds(100), "\(report)")
             #expect(watch.longestCPU < 100_000_000, "\(report)")
         }
     }

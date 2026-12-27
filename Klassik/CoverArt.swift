@@ -183,9 +183,23 @@ struct CoverPlan: Sendable {
     let eligibleAlbums: Set<String>
 
     init(classical: [Song], library: [Song]) {
-        discJobs = Self.jobs(classical)
-        libraryAlbums = Set(library.lazy.map(\.albumKey))
-        eligibleAlbums = Set(classical.lazy.map(\.albumKey))
+        self.init(classical: classical, library: library, checkpoint: {})
+    }
+
+    init(classical: [Song], library: [Song], checkpoint: () throws -> Void) rethrows {
+        try checkpoint()
+        discJobs = try Self.jobs(classical, checkpoint: checkpoint)
+        libraryAlbums = try Self.albums(library, checkpoint: checkpoint)
+        eligibleAlbums = try Self.albums(classical, checkpoint: checkpoint)
+    }
+
+    private static func albums(_ songs: [Song], checkpoint: () throws -> Void) rethrows -> Set<String> {
+        var albums: Set<String> = []
+        for song in songs {
+            try checkpoint()
+            albums.insert(song.albumKey)
+        }
+        return albums
     }
 
     /// A disc without a number keeps its own key: it is not disc one.
@@ -198,7 +212,9 @@ struct CoverPlan: Sendable {
     /// Each album disc once, in library order. A disc takes the cover ID of its first track that has one. A disc
     /// without one takes the cover of the album: the one of its lowest disc with a cover ID. An album without any
     /// cover ID has no job.
-    static func jobs(_ songs: [Song]) -> [CoverJob] {
+    static func jobs(_ songs: [Song]) -> [CoverJob] { jobs(songs, checkpoint: {}) }
+
+    private static func jobs(_ songs: [Song], checkpoint: () throws -> Void) rethrows -> [CoverJob] {
         struct Disc {
             var album: String
             var number: Int?
@@ -207,6 +223,7 @@ struct CoverPlan: Sendable {
         var discs: [String: Disc] = [:]
         var order: [String] = []
         for song in songs {
+            try checkpoint()
             let key = key(of: song)
             if discs[key] == nil {
                 order.append(key)
@@ -219,12 +236,14 @@ struct CoverPlan: Sendable {
         }
         var albums: [String: (number: Int, source: String)] = [:]
         for key in order {
+            try checkpoint()
             guard let disc = discs[key], let pick = disc.pick else { continue }
             let number = disc.number ?? .max
             if let old = albums[disc.album], old.number <= number { continue }
             albums[disc.album] = (number, pick.source)
         }
-        return order.compactMap { key in
+        return try order.compactMap { key in
+            try checkpoint()
             guard let disc = discs[key], let source = disc.pick?.source ?? albums[disc.album]?.source else {
                 return nil
             }

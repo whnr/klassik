@@ -213,6 +213,7 @@ struct LibraryTests {
     @MainActor private final class Seen {
         var composers: [[String]] = []
         var ready: [Bool] = []
+        var eligibleAlbums: [Set<String>] = []
     }
 
     /// Search narrows the results of the index by its terms. Terms of another index would drop the new recordings, so
@@ -236,11 +237,12 @@ struct LibraryTests {
         await library.load(for: credentials)
 
         let seen = Seen()
-        library.classicalChanged = {
+        library.classicalChanged = { covers in
             let filters = library.searchFilters
             let choices = filters.choices(in: .composers, conditions: [], pool: filters.pool(of: nil))
             seen.composers.append(choices.map(\.term.name))
             seen.ready.append(library.hasSearchFilters)
+            seen.eligibleAlbums.append(covers.eligibleAlbums)
         }
         for genre in ["Opera", "Classical"] {
             library.filter = ClassicalFilter([[.genreContains(genre)]])
@@ -250,6 +252,7 @@ struct LibraryTests {
 
         #expect(seen.composers == [["Verdi"], ["Mozart"]])
         #expect(seen.ready == [true, true])
+        #expect(seen.eligibleAlbums == [Set(["operas"]), Set(["sonatas"])])
     }
 
     /// A newer edit of the filter must not leave the older build of a large index running.

@@ -176,11 +176,11 @@ final class AppModel {
             // Playback fetches its cover in Low Data Mode too (ADR 0059).
             if playing { albumCovers.request(song, playback: true) }
         }
-        library.classicalChanged = { [weak self] in
+        library.classicalChanged = { [weak self] covers in
             if self?.isStarting == false { self?.skipFirstComposerWithoutOne() }
             self?.moveNotes()
             self?.moveDownloads()
-            self?.planCovers()
+            self?.albumCovers.plan(covers)
         }
         let covers = albumCovers
         playback.coverImage = { song in await covers.playbackImage(for: song) }
@@ -601,11 +601,6 @@ final class AppModel {
     func keepAlbumArt(full: Bool = false) {
         guard credentials != nil, allowsLookups else { return }
         albumCovers.keepAll(full: full)
-    }
-
-    /// The covers follow the classical filter: an album that it keeps out gets no cover fetch.
-    private func planCovers() {
-        albumCovers.plan(classical: library.classical, library: library.songs)
     }
 
     /// Foreground and reconnect: asks the server whether the library changed, and syncs only if it did.

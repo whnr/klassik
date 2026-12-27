@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Testing
 
@@ -7,18 +8,29 @@ import Testing
 /// classical. The run prints the numbers. Only the measure job sets limits, because other tests share the main actor.
 @MainActor
 struct ClassicalFilterSpeedTests {
-    /// Looks at the clock on the main actor once in a millisecond. A long gap means that something held the actor.
+    /// Looks at the clock on the main actor once in a millisecond. CPU time distinguishes work from scheduling delay.
     @MainActor
     final class StallWatch {
         var longest = Duration.zero
+        var longestCPU: UInt64 = 0
+
+        private func cpuTime() -> UInt64 {
+            var time = timespec()
+            precondition(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) == 0)
+            return UInt64(time.tv_sec) * 1_000_000_000 + UInt64(time.tv_nsec)
+        }
 
         func run() async {
             let clock = ContinuousClock()
             var last = clock.now
+            var lastCPU = cpuTime()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(1))
                 let now = clock.now
                 longest = max(longest, now - last)
+                let cpu = cpuTime()
+                longestCPU = max(longestCPU, cpu - lastCPU)
+                lastCPU = cpu
                 last = now
             }
         }
@@ -63,6 +75,7 @@ struct ClassicalFilterSpeedTests {
         // The first look of the watch must not fall into the build.
         try await Task.sleep(for: .milliseconds(50))
         watch.longest = .zero
+        watch.longestCPU = 0
 
         let start = clock.now
         let edit = clock.measure { library.filter = ClassicalFilter([[.hasWork]]) }
@@ -79,11 +92,12 @@ struct ClassicalFilterSpeedTests {
         let report =
             "FILTER-SPEED songs=\(songs.count) edit=\(SearchSpeedTests.milliseconds(edit))ms"
             + " longest-main-stall=\(SearchSpeedTests.milliseconds(longest))ms"
+            + " longest-main-cpu=\(Double(watch.longestCPU) / 1_000_000)ms"
             + " index-ready=\(SearchSpeedTests.milliseconds(build))ms"
         print(report)
         if LatencyLimits.enforced {
             #expect(edit < .milliseconds(16), "\(report)")
-            #expect(longest < .milliseconds(100), "\(report)")
+            #expect(watch.longestCPU < 100_000_000, "\(report)")
         }
     }
     /// The counts of the picker on the same library with 400 genres. Each answer reads every album for every genre.

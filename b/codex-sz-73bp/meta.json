@@ -1,7 +1,7 @@
 {
-  "sha": "746a768a9518e6e40bbc40b4eb2611b83439bd99",
+  "sha": "d1167cb499d9446945d3921514c9d5d83ef6aa13",
   "branch": "codex-sz-73bp",
   "path": "codex-sz-73bp",
-  "subject": "[sz-73bp] Measure main queue delivery",
-  "ts": 1798356737
+  "subject": "[sz-73bp] Measure punctual heartbeat gaps",
+  "ts": 1798360345
 }

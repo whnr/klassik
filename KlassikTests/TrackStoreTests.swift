@@ -387,6 +387,64 @@ struct TrackStoreTests {
         #expect(store.downloads.first?.songIDs == ["a", "b"])
     }
 
+    @Test func aFailedPendingWritePreventsUnrecoverableLoads() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pending = root.appending(path: "support/pending-downloads.json")
+        try FileManager.default.createDirectory(at: pending, withIntermediateDirectories: true)
+        let requests = Requests()
+        let store = try makeStore(requests)
+        store.download(recording("r1", ["a"]), title: "Work", client: client)
+        await settle(store)
+        #expect(requests.ids.isEmpty)
+        #expect(store.failures["r1"] != nil)
+        #expect(store.downloads.isEmpty)
+    }
+
+    @Test func failedManifestWriteKeepsThePendingDownloadForRestart() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifest = root.appending(path: "support/downloads.json")
+        try FileManager.default.createDirectory(at: manifest, withIntermediateDirectories: true)
+        let store = try makeStore()
+        let work = recording("r1", ["a"])
+        store.download(work, title: "Work", client: client)
+        await settle(store)
+        #expect(store.downloads.isEmpty)
+        #expect(store.failures["r1"] != nil)
+        #expect(exists("a", in: "support/downloads"))
+        try FileManager.default.removeItem(at: manifest)
+        let requests = Requests()
+        let restarted = try makeStore(requests)
+        restarted.resumeDownloads(client: client)
+        await settle(restarted)
+        #expect(restarted.isDownloaded(work))
+        #expect(requests.ids.isEmpty)
+    }
+
+    @Test func failedCleanupRetainsPendingUntilFilesAreRemoved() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        try write("a", in: "cache", bytes: 40)
+        let pending = root.appending(path: "support/pending-downloads.json")
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "support/downloads"),
+            defaults: defaults,
+            fetch: { _, _ in throw SubsonicError.http(status: 500) },
+            removeDownloadFile: { _ in
+                let data = try Data(contentsOf: pending)
+                #expect(String(decoding: data, as: UTF8.self).contains("r1"))
+                throw CocoaError(.fileWriteNoPermission)
+            })
+        let work = recording("r1", ["b", "a"])
+        store.download(work, title: "Work", client: client)
+        await settle(store)
+        #expect(exists("a", in: "support/downloads"))
+        let restarted = try makeStore()
+        #expect(restarted.progress["r1"] == 0)
+        restarted.cancelDownload("r1")
+        #expect(!exists("a", in: "support/downloads"))
+        #expect(try makeStore().progress.isEmpty)
+    }
+
     @Test func downloadListSurvivesARestart() async throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         func open() -> TrackStore {

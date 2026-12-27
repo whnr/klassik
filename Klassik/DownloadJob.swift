@@ -9,11 +9,11 @@ import KlassikEngine
 
     let recording: WorkIndex.Recording
     /// The work of this download. A cancelled one still releases its files, so the job stays until it ends.
-    var task: Task<Void, Never>?
+    private var task: Task<Void, Never>?
     /// Starts the same download again after this one released its files.
-    var restart: (@MainActor () -> Void)?
+    private var restart: (@MainActor () -> Void)?
     /// The loads that run ahead of the track that the job waits for, by song ID.
-    private(set) var loads: [String: Task<Void, any Error>] = [:]
+    private var loads: [String: Task<Void, any Error>] = [:]
     /// The first failure of those loads.
     private var failure: (any Error)?
     private let files: TrackFiles
@@ -36,15 +36,47 @@ import KlassikEngine
 
     var isCancelled: Bool { task?.isCancelled ?? false }
 
+    var canRestart: Bool { isCancelled && restart == nil }
+
+    func start(
+        kept: @escaping @MainActor () -> Void,
+        arrived: @escaping @MainActor (Song) -> Void,
+        finished: @escaping @MainActor (Result<Void, any Error>) -> Void
+    ) {
+        task = Task {
+            do {
+                try await loadTracks(kept: kept, arrived: arrived)
+                finished(.success(()))
+            } catch {
+                finished(.failure(error))
+            }
+            let next = restart
+            restart = nil
+            task = nil
+            next?()
+        }
+    }
+
+    func requestRestart(_ run: @escaping @MainActor () -> Void) {
+        restart = run
+    }
+
+    func load(for songID: String) -> Task<Void, any Error>? { loads[songID] }
+
     func cancel() {
+        restart = nil
         cancelLoads()
         task?.cancel()
     }
 
     /// Ends when Downloads holds every track. `arrived` hears of each one in the order of the recording.
-    func loadTracks(arrived: @MainActor (Song) -> Void) async throws {
+    private func loadTracks(kept: @MainActor () -> Void, arrived: @MainActor (Song) -> Void) async throws {
         defer { cancelLoads() }
         do {
+            try Task.checkCancellation()
+            // Keep local tracks even when an earlier missing track cannot reach the server.
+            for song in recording.songs { try files.keep(song) }
+            kept()
             for (index, song) in recording.songs.enumerated() {
                 try Task.checkCancellation()
                 // The first track runs alone, so a system session that fails is known before the others start.

@@ -58,6 +58,14 @@ struct TrackFilesTests {
         #expect(try text("downloads/a.flac") == "first")
     }
 
+    @Test func aSecondPublicationKeepsTheFirstCompleteFile() throws {
+        defer { clean() }
+        try write("first", to: "downloads/a.flac")
+        let missing = root.appending(path: "missing")
+        try files.publish(missing, to: files.downloaded(song("a")))
+        #expect(try text("downloads/a.flac") == "first")
+    }
+
     /// Opens a store on the folders of an installation, with the system session of `background`.
     private func open(_ background: BackgroundDownloads? = nil) throws -> TrackStore {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))

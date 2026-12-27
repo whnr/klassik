@@ -13,6 +13,8 @@ struct TrackFiles {
 
     let cache: URL
     let downloads: URL
+    var manifest: URL { downloads.deletingLastPathComponent().appending(path: "downloads.json") }
+    var pending: URL { downloads.deletingLastPathComponent().appending(path: "pending-downloads.json") }
 
     func cached(_ song: Song) -> URL { cache.appending(path: Self.name(id: song.id, suffix: song.suffix)) }
 
@@ -53,11 +55,57 @@ struct TrackFiles {
         return true
     }
 
+    /// The first complete file wins when concurrent loads finish for the same track.
+    @MainActor func publish(_ temporary: URL, to target: URL) throws {
+        // A temporary file that stays costs only space.
+        defer {
+            if temporary != target { try? FileManager.default.removeItem(at: temporary) }
+        }
+        try Task.checkCancellation()
+        guard !Self.exists(target) else { return }
+        try FileManager.default.createDirectory(
+            at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: temporary, to: target)
+    }
+
+    /// A recovery record can leave only after every unheld file is gone.
+    @MainActor func release(_ ids: Set<String>, remove: @MainActor (URL) throws -> Void) throws {
+        let stored: [Stored]
+        do {
+            stored = try list(in: downloads)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return
+        }
+        for file in stored where ids.contains(file.id) {
+            try remove(file.url)
+        }
+    }
+
+    func writeList<T: Encodable>(_ list: T, to url: URL) throws {
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(list).write(to: url, options: .atomic)
+    }
+
+    func publishManifest<T: Encodable>(_ list: T) throws {
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        // The server can supply the music again; a failure to exclude it only affects backup size.
+        var folder = downloads
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
+        try writeList(list, to: manifest)
+    }
+
     /// Every file of a folder, also the partial ones.
     func stored(in folder: URL) -> [Stored] {
-        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
         // A folder that does not exist yet holds no files.
-        let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys)) ?? []
+        (try? list(in: folder)) ?? []
+    }
+
+    private func list(in folder: URL) throws -> [Stored] {
+        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+        let urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys)
         return urls.map { url in
             // A file that left since the listing counts as empty.
             let values = try? url.resourceValues(forKeys: Set(keys))

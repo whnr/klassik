@@ -13,3 +13,4 @@ Klassik 0.32.0
 - Completed downloads survive more transfer and save failures.
 - Slow server reads finish their retry before reporting failure.
 - Signing out clears the previous account's track stars.
+- Pausing during a crossfade keeps the old sound from returning.

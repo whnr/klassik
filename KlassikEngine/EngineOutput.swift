@@ -128,7 +128,7 @@ extension GaplessEngine {
     /// Starts the fade-out of the old graph of a crossfade at once, with the fade-out curve and length. A no-op
     /// when the new sound already started it.
     func releaseCrossfade() {
-        loadState.crossfadeTrigger?.force()
+        loadState.crossfadeTrigger?.fire()
         loadState.crossfadeTrigger = nil
     }
 
@@ -214,7 +214,7 @@ extension GaplessEngine {
                         limit = ContinuousClock.now + .seconds(soundWaitLimit)
                     }
                 }
-                trigger.force()
+                trigger.fire()
             }
             try? await Task.sleep(for: .seconds(wait + flush))
             await MainActor.run {

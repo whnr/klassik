@@ -23,6 +23,16 @@ struct FadeRampTests {
         return samples
     }
 
+    @Test func aFiredTriggerStaysFiredDuringConcurrentReads() {
+        let trigger = FadeTrigger()
+        #expect(!trigger.isFired)
+        trigger.fire()
+        DispatchQueue.concurrentPerform(iterations: 16) { _ in
+            let allFired = (0..<10_000).allSatisfy { _ in trigger.isFired }
+            #expect(allFired)
+        }
+    }
+
     @Test(arguments: [0.0, 100.0, 300.0]) func aFadeOutFollowsTheCurveOverTheSetLength(milliseconds: Double) {
         let length = Self.frames(milliseconds: milliseconds)
         let samples = Self.fadedOnes(count: length + 500, to: 0, frames: length)

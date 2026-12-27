@@ -177,7 +177,31 @@ struct CoverJob: Equatable, Sendable {
     var source: String
 }
 
-enum CoverPlan {
+struct CoverPlan: Sendable {
+    let discJobs: [CoverJob]
+    let libraryAlbums: Set<String>
+    let eligibleAlbums: Set<String>
+
+    init(classical: [Song], library: [Song]) {
+        self.init(classical: classical, library: library, checkpoint: {})
+    }
+
+    init(classical: [Song], library: [Song], checkpoint: () throws -> Void) rethrows {
+        try checkpoint()
+        discJobs = try Self.jobs(classical, checkpoint: checkpoint)
+        libraryAlbums = try Self.albums(library, checkpoint: checkpoint)
+        eligibleAlbums = try Self.albums(classical, checkpoint: checkpoint)
+    }
+
+    private static func albums(_ songs: [Song], checkpoint: () throws -> Void) rethrows -> Set<String> {
+        var albums: Set<String> = []
+        for song in songs {
+            try checkpoint()
+            albums.insert(song.albumKey)
+        }
+        return albums
+    }
+
     /// A disc without a number keeps its own key: it is not disc one.
     static func key(album: String, disc: Int?) -> String {
         "\(album)\n\(disc.map(String.init) ?? "?")"
@@ -188,7 +212,9 @@ enum CoverPlan {
     /// Each album disc once, in library order. A disc takes the cover ID of its first track that has one. A disc
     /// without one takes the cover of the album: the one of its lowest disc with a cover ID. An album without any
     /// cover ID has no job.
-    static func jobs(_ songs: [Song]) -> [CoverJob] {
+    static func jobs(_ songs: [Song]) -> [CoverJob] { jobs(songs, checkpoint: {}) }
+
+    private static func jobs(_ songs: [Song], checkpoint: () throws -> Void) rethrows -> [CoverJob] {
         struct Disc {
             var album: String
             var number: Int?
@@ -197,6 +223,7 @@ enum CoverPlan {
         var discs: [String: Disc] = [:]
         var order: [String] = []
         for song in songs {
+            try checkpoint()
             let key = key(of: song)
             if discs[key] == nil {
                 order.append(key)
@@ -209,12 +236,14 @@ enum CoverPlan {
         }
         var albums: [String: (number: Int, source: String)] = [:]
         for key in order {
+            try checkpoint()
             guard let disc = discs[key], let pick = disc.pick else { continue }
             let number = disc.number ?? .max
             if let old = albums[disc.album], old.number <= number { continue }
             albums[disc.album] = (number, pick.source)
         }
-        return order.compactMap { key in
+        return try order.compactMap { key in
+            try checkpoint()
             guard let disc = discs[key], let source = disc.pick?.source ?? albums[disc.album]?.source else {
                 return nil
             }
@@ -400,11 +429,15 @@ final class AlbumCovers {
 
     /// The discs to keep: those of the classical albums. Every other cover stays off the device.
     func plan(classical: [Song], library: [Song]) {
+        plan(CoverPlan(classical: classical, library: library))
+    }
+
+    func plan(_ plan: CoverPlan) {
         jobs = [:]
         order = []
         open = []
         var trusted: Set<String> = []
-        for job in CoverPlan.jobs(classical) {
+        for job in plan.discJobs {
             jobs[job.key] = job
             order.append(job.key)
             if store.isLoaded ? !isStored(job) : links.discs[job.key]?.source != job.source {
@@ -414,9 +447,9 @@ final class AlbumCovers {
             }
         }
         unchecked = trusted
-        libraryAlbums = Set(library.map(\.albumKey))
-        eligibleAlbums = Set(classical.map(\.albumKey))
-        count = classical.isEmpty ? nil : LookupCount(done: order.count - open.count, total: order.count)
+        libraryAlbums = plan.libraryAlbums
+        eligibleAlbums = plan.eligibleAlbums
+        count = eligibleAlbums.isEmpty ? nil : LookupCount(done: order.count - open.count, total: order.count)
         keepAll()
     }
 

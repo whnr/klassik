@@ -213,6 +213,9 @@ struct LibraryTests {
     @MainActor private final class Seen {
         var composers: [[String]] = []
         var ready: [Bool] = []
+        var eligibleAlbums: [Set<String>] = []
+        var indexComposers: [[String]] = []
+        var coverSources: [[String]] = []
     }
 
     /// Search narrows the results of the index by its terms. Terms of another index would drop the new recordings, so
@@ -228,7 +231,11 @@ struct LibraryTests {
         let songs = [
             Self.song("s1", album: "sonatas", genre: "Classical", work: "Sonata", composer: "Mozart"),
             Self.song("o1", album: "operas", genre: "Opera", work: "Aida", composer: "Verdi"),
-        ]
+        ].map { song in
+            var song = song
+            song.coverArt = song.id
+            return song
+        }
         let url = directory.appending(path: "library.json")
         try LibraryCache(server: credentials.url, username: credentials.username, syncedAt: .now, songs: songs)
             .write(to: url)
@@ -236,20 +243,34 @@ struct LibraryTests {
         await library.load(for: credentials)
 
         let seen = Seen()
-        library.classicalChanged = {
+        library.classicalChanged = { covers in
             let filters = library.searchFilters
             let choices = filters.choices(in: .composers, conditions: [], pool: filters.pool(of: nil))
             seen.composers.append(choices.map(\.term.name))
             seen.ready.append(library.hasSearchFilters)
+            seen.eligibleAlbums.append(covers.eligibleAlbums)
+            seen.indexComposers.append(library.index.composers.map(\.name))
+            seen.coverSources.append(covers.discJobs.map(\.source))
         }
         for genre in ["Opera", "Classical"] {
             library.filter = ClassicalFilter([[.genreContains(genre)]])
             await library.filterBuild?.value
         }
+        let version = library.indexVersion
+        library.filter = ClassicalFilter([[.hasWork]])
+        let earlier = try #require(library.filterBuild)
+        library.filter = ClassicalFilter([[.genreContains("Opera")]])
+        await library.filterBuild?.value
+        await earlier.value
         library.classicalChanged = nil
 
-        #expect(seen.composers == [["Verdi"], ["Mozart"]])
-        #expect(seen.ready == [true, true])
+        #expect(earlier.isCancelled)
+        #expect(library.indexVersion == version + 1)
+        #expect(seen.composers == [["Verdi"], ["Mozart"], ["Verdi"]])
+        #expect(seen.indexComposers == seen.composers)
+        #expect(seen.coverSources == [["o1"], ["s1"], ["o1"]])
+        #expect(seen.ready == [true, true, true])
+        #expect(seen.eligibleAlbums == [Set(["operas"]), Set(["sonatas"]), Set(["operas"])])
     }
 
     /// A newer edit of the filter must not leave the older build of a large index running.

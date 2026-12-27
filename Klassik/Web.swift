@@ -40,7 +40,7 @@ enum Web {
     /// MusicBrainz and Wikimedia ask for the client, its version and a contact. Wikimedia also asks for "bot".
     private static func userAgent(for url: URL) -> String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        return url.host() == MusicBrainz.base.host()
+        return url.host() == "musicbrainz.org"
             ? "Klassik/\(version) ( https://github.com/whnr/klassik )"
             : "Klassik/\(version) (https://github.com/whnr/klassik) person-facts bot"
     }

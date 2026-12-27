@@ -55,6 +55,7 @@ struct WebTests {
 
     @Test @MainActor func aKeptPictureNamesTheBot() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        // The failed download may leave no temporary folder to remove.
         defer { try? FileManager.default.removeItem(at: folder) }
         let sent = Sent(status: 404)
         await PortraitLoader.keep(

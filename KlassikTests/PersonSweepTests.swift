@@ -1058,6 +1058,14 @@ struct WikimediaPacingTests {
         #expect(script.urls.count == 2)
     }
 
+    @Test func maxlagIgnoresMalformedPayload() async throws {
+        let lag = Data(#"{"error":{"code":"maxlag"},"query":3,"entities":[]}"#.utf8)
+        let script = Script([.init(data: lag, status: 200, retryAfter: 6), Self.found])
+        _ = try await service(script).composers(named: "Bach")
+        #expect(script.waits == [6])
+        #expect(script.urls.count == 2)
+    }
+
     @Test func a503TriesAgainOnlyWithRetryAfter() async throws {
         let again = Script([.init(data: Data(), status: 503, retryAfter: 5), Self.found])
         _ = try await service(again).composers(named: "Bach")

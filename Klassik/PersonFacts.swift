@@ -307,7 +307,7 @@ struct PersonFactsService: Sendable {
         let answer = try await items([qid], props: "labels|descriptions|claims|sitelinks", texts)
         guard let item = answer?.item(qid) else { return nil }
         var facts = Self.parse(item, qid: qid, languages: texts.wanted)
-        facts.sitelinkCount = item.sitelinks?.value?.count ?? 0
+        facts.sitelinkCount = item.sitelinks?.count ?? 0
         if let title = item.wikipediaTitle() {
             do {
                 facts.pageViews = try await pageViews(title: title)
@@ -390,7 +390,7 @@ struct PersonFactsService: Sendable {
         let texts = textLanguages()
         let found = try await get(
             Self.wikidata, ["action": "query", "list": "search", "srsearch": search, "srlimit": "10"])
-        let titles = (found?.query?.search ?? []).map(\.title).filter(Self.isQID)
+        let titles = (found?.titles ?? []).filter(Self.isQID)
         guard !titles.isEmpty else { return [] }
         let labels = try await items(titles, props: "labels|descriptions", texts)
         return titles.compactMap { qid in
@@ -414,16 +414,11 @@ struct PersonFactsService: Sendable {
         guard let segment, let url = URL(string: Self.wikipedia(language).absoluteString + segment) else { return nil }
         let answer = try await send(url)
         if answer.status == 404 { return nil }
-        struct Summary: Decodable {
-            var extract: String?
-            var contentUrls: [String: [String: String]]?
-        }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let summary = try decoder.decode(Summary.self, from: answer.body())
-        guard let text = summary.extract?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty
+        guard let object = try JSONSerialization.jsonObject(with: answer.body()) as? [String: Any],
+            let text = (object["extract"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !text.isEmpty
         else { return nil }
-        let page = summary.contentUrls?["desktop"]?["page"]
+        let page = ((object["content_urls"] as? [String: Any])?["desktop"] as? [String: Any])?["page"] as? String
         let article = URL(string: "https://\(language.rawValue).wikipedia.org/wiki/" + segment)
         return (text, Self.trusted(page.flatMap { URL(string: $0) }) ?? article)
     }
@@ -470,7 +465,7 @@ struct PersonFactsService: Sendable {
         case 429: return true
         case 503: return response.retryAfter != nil
         // The Action API answers a lag above maxlag with status 200 and this error code.
-        case 200..<300: return ActionAnswer(response.data)?.error?.code == "maxlag"
+        case 200..<300: return ActionAnswer.isLagError(response.data)
         default: return false
         }
     }
@@ -493,13 +488,13 @@ struct PersonFactsService: Sendable {
     /// it: the name settles which item a tag stands for, and a listener's tag is the name that the app shows.
     static func parse(_ item: WikidataItem, qid: String, languages: [AppLanguage] = [.source]) -> PersonFacts {
         let codes = languages.map(\.rawValue)
-        let labels = item.labels?.value ?? [:]
-        let descriptions = item.descriptions?.value ?? [:]
-        let name = ([AppLanguage.source.rawValue] + codes).lazy.compactMap { labels[$0]?.value }.first
-        let language = codes.first { descriptions[$0] != nil }
-        let claims = item.claims?.value
+        let labels = item.labels ?? [:]
+        let descriptions = item.descriptions ?? [:]
+        let name = ([AppLanguage.source.rawValue] + codes).lazy.compactMap { labels[$0]?.wrappedValue?.value }.first
+        let language = codes.first { descriptions[$0]?.wrappedValue != nil }
+        let claims = item.claims
         var facts = PersonFacts(
-            qid: qid, name: name ?? qid, description: language.flatMap { descriptions[$0]?.value },
+            qid: qid, name: name ?? qid, description: language.flatMap { descriptions[$0]?.wrappedValue?.value },
             born: WikidataItem.best(claims?.born)?.year, died: WikidataItem.best(claims?.died)?.year,
             activeFrom: WikidataItem.best(claims?.activeFrom)?.year)
         facts.descriptionLanguage = language
@@ -507,16 +502,18 @@ struct PersonFactsService: Sendable {
     }
 
     static func parsePortrait(_ answer: ActionAnswer?) -> (portrait: PersonPortrait, credit: PersonCredit)? {
-        guard let info = answer?.query?.pages?.values.first?.imageinfo?.first,
-            let url = trusted(info.thumburl ?? info.url)
+        guard let info = answer?.picture,
+            let link = info.thumburl ?? info.url,
+            let url = trusted(URL(string: link))
         else { return nil }
-        func field(_ key: String) -> String { plain(info.extmetadata?.value?[key]?.value?.value ?? "") }
+        func field(_ key: String) -> String { plain(info.extmetadata?[key]?.wrappedValue?.value ?? "") }
         let author = field("Artist")
-        let filePage = trusted(info.descriptionurl)
+        let filePage = trusted(info.descriptionurl.flatMap { URL(string: $0) })
         let text = [author.isEmpty ? L("Unknown author") : author, field("LicenseShortName"), "Wikimedia Commons"]
             .filter { !$0.isEmpty }.joined(separator: ", ")
         let portrait = PersonPortrait(
-            url: url, page: filePage, original: trusted(info.url), width: info.width, height: info.height)
+            url: url, page: filePage, original: trusted(info.url.flatMap { URL(string: $0) }),
+            width: info.width, height: info.height)
         return (portrait, PersonCredit(kind: .picture, text: text, url: filePage))
     }
 

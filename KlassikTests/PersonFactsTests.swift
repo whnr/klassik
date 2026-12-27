@@ -152,6 +152,91 @@ struct PersonFactsServiceTests {
         #expect(stub.requests.first?.contains("haswbstatement:P106=Q36834") == true)
     }
 
+    @Test func badSearchHitsAndEntitiesLeaveTheGoodMatches() async throws {
+        let stub = PersonStub([
+            ("list=search", #"{"query":{"search":[{"title":"Q1"},{"snippet":"no title"},3,{"title":"Q2"}]}}"#),
+            (
+                "ids=Q1|Q2",
+                """
+                {"entities":{"Q1":{"labels":{"en":{"value":"Person"}}},"Q2":{"missing":null},"Q3":3}}
+                """
+            ),
+        ])
+        let found = try await stub.service.composers(named: "Person")
+        #expect(found.map(\.qid) == ["Q1"])
+        #expect(found.first?.name == "Person")
+    }
+
+    @Test func badItemFieldsLeaveTheOtherFields() async throws {
+        let body = """
+            {"entities":{"Q1":{"labels":{"en":{"value":"Person"},"de":{}},
+            "descriptions":{"de":{"value":3},"en":{"value":"Composer"}},
+            "sitelinks":{"enwiki":{"title":"Person"},"dewiki":{}},
+            "claims":{"P569":[{"rank":"normal","mainsnak":3}],
+            "P570":[3,{"rank":"normal","mainsnak":{"datavalue":{"value":{"time":"+1700-01-01T00:00:00Z"}}}},
+            {"rank":"preferred","mainsnak":{"datavalue":{"value":{"time":"+1750-01-01T00:00:00Z","precision":"bad"}}}}],
+            "P2031":[{"rank":"normal","mainsnak":{"datavalue":{"value":{"time":"+1703-01-01T00:00:00Z"}}}},
+            {"rank":"preferred","mainsnak":{"snaktype":"novalue"}}],
+            "P18":[{"mainsnak":{"datavalue":{"value":"Person.jpg"}}}]}}}}
+            """
+        let stub = PersonStub([("ids=Q1", body), ("commons.wikimedia.org", PersonStub.commons)])
+        var service = stub.service
+        service.textLanguages = { TextLanguages(app: .source, fallback: nil) }
+        let facts = try #require(try await service.facts(qid: "Q1"))
+        #expect(facts.name == "Person" && facts.description == "Composer")
+        #expect(facts.born == nil && facts.died == 1750 && facts.activeFrom == nil)
+        #expect(facts.sitelinkCount == 2)
+        #expect(stub.requests.contains { $0.contains("/page/summary/Person") })
+        #expect(facts.portrait != nil)
+    }
+
+    @Test(arguments: ["[]", #"{"extract":3}"#, #"{"extract":" "}"#, "{}"])
+    func aSummaryWithoutTextIsAnswered(body: String) async throws {
+        let rules = PersonStub.bachRules.map { $0.contains.contains("wikipedia") ? ($0.contains, body) : $0 }
+        var service = PersonStub(rules).service
+        let languages = TextLanguages(app: .source, fallback: nil)
+        service.textLanguages = { languages }
+        let facts = try #require(try await service.facts(qid: "Q1339"))
+        #expect(facts.bio == nil)
+        #expect(!facts.needsTexts(for: languages))
+    }
+
+    @Test func malformedSummaryJSONStaysUnanswered() async throws {
+        let rules = PersonStub.bachRules.map { $0.contains.contains("wikipedia") ? ($0.contains, "{") : $0 }
+        var service = PersonStub(rules).service
+        let languages = TextLanguages(app: .source, fallback: nil)
+        service.textLanguages = { languages }
+        let facts = try #require(try await service.facts(qid: "Q1339"))
+        #expect(facts.bio == nil)
+        #expect(facts.needsTexts(for: languages))
+    }
+
+    @Test func malformedSummaryLinksKeepTextAndArticle() async throws {
+        let body = #"{"extract":"A composer.","content_urls":{"desktop":{"page":3}}}"#
+        let rules = PersonStub.bachRules.map { $0.contains.contains("wikipedia") ? ($0.contains, body) : $0 }
+        var service = PersonStub(rules).service
+        let languages = TextLanguages(app: .source, fallback: nil)
+        service.textLanguages = { languages }
+        let facts = try #require(try await service.facts(qid: "Q1339"))
+        #expect(facts.bio == "A composer.")
+        #expect(!facts.needsTexts(for: languages))
+        let credit = try #require(facts.credits.first { $0.kind == .text })
+        #expect(credit.url?.absoluteString == "https://en.wikipedia.org/wiki/Johann_Sebastian_Bach")
+    }
+
+    @Test func badPictureMetadataLeavesUrlAndCredits() throws {
+        let body = """
+            {"query":{"pages":{"1":{"imageinfo":[3,{"url":"https://upload.wikimedia.org/a.jpg",
+            "thumburl":3,"width":"unknown","height":600,"descriptionurl":{},"extmetadata":{
+            "Artist":{"value":"Author"},"LicenseShortName":{"value":"Public domain"},"Other":3}}]},"2":3}}}
+            """
+        let parsed = try #require(PersonFactsService.parsePortrait(ActionAnswer(Data(body.utf8))))
+        #expect(parsed.portrait.url.absoluteString == "https://upload.wikimedia.org/a.jpg")
+        #expect(parsed.portrait.width == nil && parsed.portrait.height == 600)
+        #expect(parsed.portrait.page == nil)
+        #expect(parsed.credit.text == "Author, Public domain, Wikimedia Commons")
+    }
+
     @Test func personByMusicBrainzArtist() async throws {
         let stub = PersonStub(PersonStub.bachRules)
         #expect(try await stub.service.person(musicBrainzArtist: PersonStub.artistBach)?.qid == "Q1339")

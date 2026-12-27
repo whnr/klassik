@@ -1,11 +1,22 @@
 import Foundation
 
-/// A part of an answer that is nil when it has another shape, so that the rest stays good. Wikimedia can write an
-/// empty map as an empty list.
+/// A field or collection entry of another shape contributes no value. The rest of the answer stays usable.
+@propertyWrapper
 struct Lenient<Value: Decodable>: Decodable {
-    let value: Value?
+    var wrappedValue: Value?
 
-    init(from decoder: any Decoder) throws { value = try? Value(from: decoder) }
+    init(wrappedValue: Value? = nil) { self.wrappedValue = wrappedValue }
+
+    init(from decoder: any Decoder) throws {
+        // Wikimedia can omit values or give them another shape, such as a list in place of a map.
+        wrappedValue = try? Value(from: decoder)
+    }
+}
+
+extension KeyedDecodingContainer {
+    func decode<Value>(_ type: Lenient<Value>.Type, forKey key: Key) throws -> Lenient<Value> {
+        try decodeIfPresent(type, forKey: key) ?? Lenient()
+    }
 }
 
 /// Wikimedia wraps most values in an object with the key `value`.
@@ -13,16 +24,16 @@ struct Wrapped<Value: Decodable>: Decodable { var value: Value }
 
 /// An answer of the Action API of Wikidata or Commons, as far as Klassik reads it.
 struct ActionAnswer: Decodable {
-    struct Failure: Decodable { var code: String }
     struct Query: Decodable {
         struct Hit: Decodable { var title: String }
-        struct Page: Decodable { var imageinfo: [CommonsPicture]? }
-        var search: [Hit]?
-        var pages: [String: Page]?
+        struct Page: Decodable {
+            @Lenient var imageinfo: [Lenient<CommonsPicture>]?
+        }
+        @Lenient var search: [Lenient<Hit>]?
+        @Lenient var pages: [String: Lenient<Page>]?
     }
-    var error: Failure?
-    var query: Query?
-    var entities: [String: WikidataItem]?
+    @Lenient var query: Query?
+    @Lenient var entities: [String: Lenient<WikidataItem>]?
 
     /// Nil for data of another shape: it holds nothing, as an answer without hits.
     init?(_ data: Data) {
@@ -30,16 +41,36 @@ struct ActionAnswer: Decodable {
         self = answer
     }
 
-    func item(_ qid: String) -> WikidataItem? { entities?[qid].flatMap { $0.missing == nil ? $0 : nil } }
+    var titles: [String] { (query?.search ?? []).compactMap { $0.wrappedValue?.title } }
+
+    var picture: CommonsPicture? {
+        query?.pages?.values.lazy.compactMap {
+            $0.wrappedValue?.imageinfo?.lazy.compactMap(\.wrappedValue).first
+        }.first
+    }
+
+    func item(_ qid: String) -> WikidataItem? {
+        guard let item = entities?[qid]?.wrappedValue, !item.missing else { return nil }
+        return item
+    }
+
+    static func isLagError(_ data: Data) -> Bool {
+        struct ErrorAnswer: Decodable {
+            struct Failure: Decodable { var code: String }
+            var error: Failure
+        }
+        // An answer without this code is not a maxlag signal, regardless of its payload.
+        return (try? JSONDecoder().decode(ErrorAnswer.self, from: data))?.error.code == "maxlag"
+    }
 }
 
 struct WikidataItem: Decodable {
-    struct Article: Decodable { var title: String }
+    struct Article: Decodable { @Lenient var title: String? }
     struct Claims: Decodable {
-        var born: [Statement<Time>]?
-        var died: [Statement<Time>]?
-        var activeFrom: [Statement<Time>]?
-        var picture: [Statement<String>]?
+        @Lenient var born: [Lenient<Statement<Time>>]?
+        @Lenient var died: [Lenient<Statement<Time>>]?
+        @Lenient var activeFrom: [Lenient<Statement<Time>>]?
+        @Lenient var picture: [Lenient<Statement<String>>]?
 
         enum CodingKeys: String, CodingKey {
             case born = "P569"
@@ -49,42 +80,55 @@ struct WikidataItem: Decodable {
         }
     }
     struct Statement<Value: Decodable>: Decodable {
-        struct Snak: Decodable { var datavalue: Lenient<Wrapped<Value>>? }
-        var rank: String?
-        var mainsnak: Snak?
+        struct Snak: Decodable { @Lenient var datavalue: Wrapped<Value>? }
+        @Lenient var rank: String?
+        @Lenient var mainsnak: Snak?
     }
     struct Time: Decodable {
         var time: String
-        var precision: Int?
+        @Lenient var precision: Int?
         /// Precision 9 is a year. A decade or a century (8, 7) would show a wrong year.
         var year: Int? { (precision ?? 9) < 9 ? nil : YearSpan.year(of: time) }
     }
-    var missing: Lenient<String>?
-    var labels: Lenient<[String: Wrapped<String>]>?
-    var descriptions: Lenient<[String: Wrapped<String>]>?
-    var claims: Lenient<Claims>?
-    var sitelinks: Lenient<[String: Article]>?
+    let missing: Bool
+    @Lenient var labels: [String: Lenient<Wrapped<String>>]?
+    @Lenient var descriptions: [String: Lenient<Wrapped<String>>]?
+    @Lenient var claims: Claims?
+    @Lenient var sitelinks: [String: Lenient<Article>]?
 
-    var pictureFile: String? { Self.best(claims?.value?.picture) }
+    enum CodingKeys: String, CodingKey {
+        case missing, labels, descriptions, claims, sitelinks
+    }
+
+    init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        missing = fields.contains(.missing)
+        _labels = try fields.decode(Lenient.self, forKey: .labels)
+        _descriptions = try fields.decode(Lenient.self, forKey: .descriptions)
+        _claims = try fields.decode(Lenient.self, forKey: .claims)
+        _sitelinks = try fields.decode(Lenient.self, forKey: .sitelinks)
+    }
+
+    var pictureFile: String? { Self.best(claims?.picture) }
 
     func wikipediaTitle(_ language: AppLanguage = .source) -> String? {
-        sitelinks?.value?["\(language.rawValue)wiki"]?.title
+        sitelinks?["\(language.rawValue)wiki"]?.wrappedValue?.title
     }
 
     /// The value of the preferred statement, else of the first that is not deprecated.
-    static func best<Value>(_ statements: [Statement<Value>]?) -> Value? {
-        let usable = statements?.filter { $0.rank != "deprecated" }
+    static func best<Value>(_ statements: [Lenient<Statement<Value>>]?) -> Value? {
+        let usable = statements?.compactMap(\.wrappedValue).filter { $0.rank != "deprecated" }
         let best = usable?.first { $0.rank == "preferred" } ?? usable?.first
-        return best?.mainsnak?.datavalue?.value?.value
+        return best?.mainsnak?.datavalue?.value
     }
 }
 
 struct CommonsPicture: Decodable {
-    var thumburl: URL?
-    var url: URL?
-    var descriptionurl: URL?
-    var width: Int?
-    var height: Int?
+    @Lenient var thumburl: String?
+    @Lenient var url: String?
+    @Lenient var descriptionurl: String?
+    @Lenient var width: Int?
+    @Lenient var height: Int?
     /// Some fields hold numbers.
-    var extmetadata: Lenient<[String: Lenient<Wrapped<String>>]>?
+    @Lenient var extmetadata: [String: Lenient<Wrapped<String>>]?
 }

@@ -231,7 +231,7 @@ struct LibraryEditingTests {
         row.links = LibraryLink.allCases.map(\.rawValue)
         let tiles = try #require(LibraryPageTests.page(rows: [row]).sections.first?.links)
         #expect(tiles.map(\.title) == LibraryLink.allCases.map(\.title))
-        #expect(tiles.allSatisfy { $0.page != nil })
+        #expect(tiles.map(\.page) == LibraryLink.allCases.map { $0.listPage.page() })
     }
 
     @Test func theEditorChangesTheLinksOfTheStoredRow() throws {

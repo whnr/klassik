@@ -29,6 +29,21 @@ final class TrackStore {
         var title: String
     }
 
+    /// The tracks that playback needs on the device now, by song ID (ADR 0060).
+    struct PlaybackPlan {
+        /// The track that plays now. The Music limit interrupts it only after every other automatic byte.
+        var playing: String?
+        /// The next opening.
+        var next: String?
+        /// The rest of the preparation set.
+        var later: Set<String> = []
+
+        /// Eviction keeps the files of these tracks.
+        var pinned: Set<String> { Set([playing, next].compactMap { $0 }) }
+        /// The transfers of these tracks keep running.
+        var wanted: Set<String> { pinned.union(later) }
+    }
+
     /// The limit counts whole gigabytes, in the same decimal unit that the screen uses for every size.
     static let gigabyte: Int64 = 1_000_000_000
     static let limitRange = 1...50
@@ -51,10 +66,8 @@ final class TrackStore {
 
         var errorDescription: String? { L("This iPhone has no network for music now.") }
     }
-    @ObservationIgnored private var downloadTracks: [String: Set<String>] = [:]
-    /// Downloads requested during task cleanup. Each starts after that task releases its files.
-    @ObservationIgnored private var restarts: [String: @MainActor () -> Void] = [:]
-    private var generation = 0
+    /// The downloads that run, by recording ID, also a cancelled one that still releases its files.
+    @ObservationIgnored private var jobs: [String: DownloadJob] = [:]
 
     var cacheLimit: Int64 {
         didSet {
@@ -66,17 +79,13 @@ final class TrackStore {
     /// Counts every automatic audio byte under Music: complete files, partial files and open rolling windows.
     let budget: AudioStorageBudget
 
-    private let cacheFolder: URL
-    private let downloadFolder: URL
+    private let files: TrackFiles
     private let manifestURL: URL
     private let pendingURL: URL
     @ObservationIgnored private var pending: [Pending] = []
     /// Nil in tests that need no background session: downloads then load through `load`.
     private let background: BackgroundLoad?
     private let defaults: UserDefaults
-    private var tasks: [String: Task<Void, Never>] = [:]
-    /// The loads that run ahead inside each download. Cancel and sign-out reach them from here.
-    private var aheadLoads: [String: AheadLoads] = [:]
     private let load: Fetch?
     private var incoming: [String: DownloadProgress] = [:]
     private let backgroundProgress: @MainActor (String, any ServerPort) -> DownloadProgress.Bytes?
@@ -84,12 +93,8 @@ final class TrackStore {
     private let transport: Transport?
     /// The transfers in flight, by song ID. Playback, read-ahead and downloads share them (ADR 0060).
     @ObservationIgnored private(set) var transfers: [String: TrackTransfer] = [:]
-    /// The current track and the next opening. Eviction keeps their files (ADR 0060).
-    @ObservationIgnored var pinned: Set<String> = []
-    /// The track that plays now. The Music limit interrupts it only after every other automatic byte.
-    @ObservationIgnored var playing: String?
-    /// Every track of the preparation set. Their transfers keep running when a download ends.
-    @ObservationIgnored var wanted: Set<String> = []
+    /// What playback needs now. `follow` replaces it.
+    @ObservationIgnored private(set) var plan = PlaybackPlan()
     /// Clear Music calls it first, so that playback stops reading the files that it removes.
     @ObservationIgnored var willClearMusic: (@MainActor () -> Void)?
     /// Whole-file loads in flight, by song ID, so that playback and read-ahead share one.
@@ -116,8 +121,7 @@ final class TrackStore {
         } else {
             self.transport = nil
         }
-        self.cacheFolder = cacheFolder
-        self.downloadFolder = downloadFolder
+        files = TrackFiles(cache: cacheFolder, downloads: downloadFolder)
         self.manifestURL = downloadFolder.deletingLastPathComponent().appending(path: "downloads.json")
         self.pendingURL = downloadFolder.deletingLastPathComponent().appending(path: "pending-downloads.json")
         self.defaults = defaults
@@ -126,9 +130,7 @@ final class TrackStore {
         budget = AudioStorageBudget(limit: limit)
         downloads = (try? JSONDecoder().decode([Download].self, from: Data(contentsOf: manifestURL))) ?? []
         // No transfer runs yet, so a partial file is left over from an earlier run.
-        for file in Self.files(in: cacheFolder) where file.isPartial {
-            try? FileManager.default.removeItem(at: file.url)
-        }
+        files.remove(from: cacheFolder) { $0.isPartial }
         rescan()
         pending = (try? JSONDecoder().decode([Pending].self, from: Data(contentsOf: pendingURL))) ?? []
         // The menu shows a download that the last run did not finish as running, until `resumeDownloads` starts it.
@@ -141,9 +143,9 @@ final class TrackStore {
         for item in pending {
             if isDownloaded(item.recording) {
                 forget(item.recording.id)
-            } else if tasks[item.recording.id] != nil {
+            } else if let job = jobs[item.recording.id] {
                 // The path can recover before a failed task releases its files.
-                restarts[item.recording.id] = { [weak self] in
+                job.restart = { [weak self] in
                     self?.download(item.recording, title: item.title, client: client)
                 }
             } else {
@@ -177,16 +179,17 @@ final class TrackStore {
     }
 
     /// True while a download task runs, also a cancelled one that still releases its files.
-    var isRunning: Bool { !tasks.isEmpty }
+    var isRunning: Bool { !jobs.isEmpty }
 
     func isDownloaded(_ recording: WorkIndex.Recording) -> Bool {
         downloads.contains { $0.id == recording.id }
     }
 
     /// True while an explicit download owns the track's transfer, so automatic preparation never cancels it.
-    func isDownloading(_ songID: String) -> Bool {
-        downloadTracks.values.contains { $0.contains(songID) }
-    }
+    func isDownloading(_ songID: String) -> Bool { downloading.contains(songID) }
+
+    /// The tracks of every running download.
+    private var downloading: Set<String> { Set(jobs.values.flatMap { $0.recording.songs.map(\.id) }) }
 
     /// What playback reads for a track: a file on the device, or the transfer of a format that starts early.
     func source(for song: Song, client: any ServerPort) async throws -> PlaybackSource {
@@ -208,7 +211,7 @@ final class TrackStore {
         }
         if transport != nil { return try await transfer(for: song, client: client).finished() }
         if let running = fetches[song.id] { return try await running.value }
-        let cached = cacheFolder.appending(path: Self.fileName(song))
+        let cached = files.cached(song)
         let task = Task {
             try await fetch(song, to: cached, client: client)
             return cached
@@ -233,13 +236,14 @@ final class TrackStore {
     @discardableResult
     func transfer(for song: Song, client: any ServerPort) -> TrackTransfer {
         if let running = transfers[song.id] { return running }
-        let name = Self.fileName(song)
+        let target = files.cached(song)
         let limit = cacheLimit
         let early = song.playbackTrack.canStartEarly
         let window = min(Self.rollingWindow, limit / 2)
         let transfer = TrackTransfer(
-            songID: song.id, partial: cacheFolder.appending(path: name + ".\(UUID().uuidString).partial"),
-            target: cacheFolder.appending(path: name), url: client.streamURL(songID: song.id), budget: budget,
+            songID: song.id,
+            partial: files.cache.appending(path: target.lastPathComponent + ".\(UUID().uuidString).partial"),
+            target: target, url: client.streamURL(songID: song.id), budget: budget,
             sizing: { length in
                 // An unknown length stays whole; the Music limit then stops it, never an endless wait.
                 guard let length, length > limit else { return .whole }
@@ -261,11 +265,17 @@ final class TrackStore {
         return transfer
     }
 
-    /// Stops every transfer that no one needs any more. Their partial bytes go.
-    func cancelTransfers(except kept: Set<String> = []) {
-        let downloads = Set(downloadTracks.values.flatMap { $0 })
+    /// Playback names every track that it needs now. The transfers that no one needs any more stop.
+    func follow(_ plan: PlaybackPlan) {
+        self.plan = plan
+        cancelTransfers(except: plan.wanted)
+    }
+
+    /// Stops every other transfer that no download needs. Their partial bytes go.
+    private func cancelTransfers(except kept: Set<String> = []) {
+        let kept = kept.union(downloading)
         var removed = false
-        for (id, transfer) in transfers where !kept.contains(id) && !downloads.contains(id) {
+        for (id, transfer) in transfers where !kept.contains(id) {
             transfers[id] = nil
             transfer.cancel()
             removed = true
@@ -280,8 +290,8 @@ final class TrackStore {
         // A rolling window needs only its own size, never room for the whole oversized resource.
         evict(room: blocked.storageNeed ?? TrackTransfer.rangeChunk)
         guard budget.availableBytes == 0 else { return }
-        let downloading = Set(downloadTracks.values.flatMap { $0 })
-        if !pinned.contains(blocked.songID) && !downloading.contains(blocked.songID) {
+        let downloading = downloading
+        if !plan.pinned.contains(blocked.songID) && !downloading.contains(blocked.songID) {
             transfers[blocked.songID] = nil
             blocked.cancel()
             rescan()
@@ -290,16 +300,16 @@ final class TrackStore {
         var removed = false
         for (id, transfer) in transfers where transfer !== blocked && !downloading.contains(id) {
             // The next opening waits for the current track to play; then its file can go.
-            guard !pinned.contains(id) || blocked.songID == playing else { continue }
+            guard !plan.pinned.contains(id) || blocked.songID == plan.playing else { continue }
             transfers[id] = nil
             transfer.cancel()
             removed = true
         }
         if removed { rescan() }
         // Other open files can still hold bytes; they close soon. Only a track that fills the limit alone fails.
-        guard budget.availableBytes == 0, blocked.songID == playing, blocked.snapshot.available >= cacheLimit else {
-            return
-        }
+        guard budget.availableBytes == 0, blocked.songID == plan.playing,
+            blocked.snapshot.available >= cacheLimit
+        else { return }
         transfers[blocked.songID] = nil
         blocked.finish(.storage)
         rescan()
@@ -316,221 +326,130 @@ final class TrackStore {
         evict(keeping: transfer.target)
     }
 
-    /// The complete file of a track on the device, or nil. It touches nothing, so a lookup never changes the order
-    /// in which the cache drops files.
+    /// The complete file of a track on the device, or nil. It touches nothing.
     func completeFile(_ track: PlaybackTrack) -> URL? {
-        guard offline.contains(track.id) else { return nil }
-        let name = Self.fileName(id: track.id, suffix: track.suffix)
-        return [downloadFolder, cacheFolder].map { $0.appending(path: name) }
-            .first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+        offline.contains(track.id) ? files.complete(id: track.id, suffix: track.suffix) : nil
     }
 
     /// Local files supply the size even when the server omitted track sizes.
     func completeBytes(of recording: WorkIndex.Recording) -> Int64? {
         let files = recording.songs.compactMap { completeFile($0.playbackTrack) }
         guard !files.isEmpty, files.count == recording.songs.count else { return nil }
-        return files.reduce(0) { $0 + Self.size(of: $1) }
+        return files.reduce(0) { $0 + TrackFiles.size(of: $1) }
     }
 
     private func localFile(_ song: Song) -> URL? {
-        let name = Self.fileName(song)
-        let kept = downloadFolder.appending(path: name)
-        if FileManager.default.fileExists(atPath: kept.path(percentEncoded: false)) {
-            loaded?(song, kept, true)
-            return kept
-        }
-        let cached = cacheFolder.appending(path: name)
-        guard FileManager.default.fileExists(atPath: cached.path(percentEncoded: false)) else { return nil }
-        // The modification date tells the cache which file was played last.
-        try? FileManager.default.setAttributes(
-            [.modificationDate: Date.now], ofItemAtPath: cached.path(percentEncoded: false))
-        loaded?(song, cached, true)
-        return cached
+        guard let file = files.fileToPlay(song) else { return nil }
+        loaded?(song, file, true)
+        return file
     }
 
     /// Downloads every track of a recording. It runs in the background; `progress` shows how far it is.
     func download(_ recording: WorkIndex.Recording, title: String, client: any ServerPort) {
         guard !isDownloaded(recording) else { return }
-        if let running = tasks[recording.id] {
-            // The menu shows the new download at once. It starts when the cancelled task released its files.
-            guard running.isCancelled, restarts[recording.id] == nil else { return }
-            failures[recording.id] = nil
-            progress[recording.id] = 0
-            restarts[recording.id] = { [weak self] in self?.download(recording, title: title, client: client) }
-            return
-        }
+        let running = jobs[recording.id]
+        if let running, !running.isCancelled || running.restart != nil { return }
         failures[recording.id] = nil
         progress[recording.id] = 0
-        downloadTracks[recording.id] = Set(recording.songs.map(\.id))
+        if let running {
+            // The menu shows the new download at once. It starts when the cancelled task released its files.
+            running.restart = { [weak self] in self?.download(recording, title: title, client: client) }
+            return
+        }
         remember(Pending(recording: recording, title: title))
-        let generation = generation
         // Once the system session fails for this download, the remaining tracks skip it.
         let session = BackgroundSessionState()
-        let ahead = AheadLoads()
-        aheadLoads[recording.id] = ahead
-        tasks[recording.id] = Task {
-            // Loads that run ahead of the track the loop waits for. One transfer rarely fills the link.
-            defer {
-                ahead.cancel()
-                if aheadLoads[recording.id] === ahead { aheadLoads[recording.id] = nil }
-            }
-            let meter = Task {
-                while !Task.isCancelled, generation == self.generation {
-                    guard tasks[recording.id]?.isCancelled == false else { return }
-                    updateProgress(recording, client: client)
-                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
-                }
-            }
-            defer { meter.cancel() }
-            var waitsForNetwork = false
-            do {
-                // Local tracks must stay downloaded even when an earlier missing track cannot reach the server.
-                for song in recording.songs {
-                    try Task.checkCancellation()
-                    let target = downloadFolder.appending(path: Self.fileName(song))
-                    let cached = cacheFolder.appending(path: Self.fileName(song))
-                    if !FileManager.default.fileExists(atPath: target.path(percentEncoded: false)),
-                        FileManager.default.fileExists(atPath: cached.path(percentEncoded: false))
-                    {
-                        try FileManager.default.createDirectory(at: downloadFolder, withIntermediateDirectories: true)
-                        try FileManager.default.copyItem(at: cached, to: target)
-                    }
-                }
-                rescan()
-                var bytes: Int64 = 0
-                for (index, song) in recording.songs.enumerated() {
-                    try Task.checkCancellation()
-                    let target = downloadFolder.appending(path: Self.fileName(song))
-                    // The first track runs alone, so a system session that fails is known before the others start.
-                    if index > 0 {
-                        for next in recording.songs[index..<min(index + Self.parallelDownloads, recording.songs.count)]
-                        where ahead.tasks[next.id] == nil && needsOwnLoad(next) {
-                            let file = downloadFolder.appending(path: Self.fileName(next))
-                            ahead.tasks[next.id] = Task {
-                                // Playback or read-ahead can open a transfer before this load runs; the loop
-                                // below then shares that transfer.
-                                guard needsOwnLoad(next) else { return }
-                                do {
-                                    try await fetch(next, to: file, client: client, session: session)
-                                } catch {
-                                    // The first real failure is the one shown; the siblings only end because of it.
-                                    ahead.fail(with: error)
-                                    throw error
-                                }
-                            }
-                        }
-                    }
-                    // The load stays listed while the loop waits, so that read-ahead of this track waits for it too.
-                    if let running = ahead.tasks[song.id] {
-                        // Waiting does not pass a cancel on to the load, so the handler does.
-                        try await withTaskCancellationHandler {
-                            try await running.value
-                        } onCancel: {
-                            running.cancel()
-                        }
-                        ahead.tasks[song.id] = nil
-                    }
-                    if !FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) {
-                        let cached = cacheFolder.appending(path: Self.fileName(song))
-                        // With a background session, only a transfer that runs already is shared: a new one would
-                        // stop when the app is suspended.
-                        if transport != nil, background == nil || transfers[song.id] != nil,
-                            !FileManager.default.fileExists(atPath: cached.path(percentEncoded: false))
-                        {
-                            // The download reuses the bytes that playback or read-ahead already loads. A wrapped
-                            // rolling window lacks discarded bytes, so that track then loads whole below.
-                            let shared = transfer(for: song, client: client)
-                            if shared.promote() { _ = try await shared.finished() }
-                            try Task.checkCancellation()
-                        }
-                        // Another recording can publish this shared track while the transfer wait suspends.
-                        if !FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) {
-                            if FileManager.default.fileExists(atPath: cached.path(percentEncoded: false)) {
-                                try FileManager.default.createDirectory(
-                                    at: downloadFolder, withIntermediateDirectories: true)
-                                // A copy keeps the cache file: the track may still play, and a later download of the
-                                // same recording must find it there.
-                                try FileManager.default.copyItem(at: cached, to: target)
-                            } else {
-                                try await fetch(song, to: target, client: client, session: session)
-                            }
-                        }
-                    }
-                    guard generation == self.generation else { return }
-                    try Task.checkCancellation()
-                    loaded?(song, target, false)
-                    bytes += Self.size(of: target)
-                    updateProgress(recording, client: client)
-                    rescan()
-                }
-                downloads.append(
-                    Download(
-                        id: recording.id, title: title, detail: recording.summary,
-                        songIDs: recording.songs.map(\.id), bytes: bytes, date: .now))
-                saveManifest()
-            } catch {
-                guard generation == self.generation else { return }
-                let error = ahead.failure ?? error
-                let cancelled = Task.isCancelled || error.isCancellation
-                waitsForNetwork = !cancelled && ServerTrouble(error) == .unreachable
-                // Failed recordings release their tracks only when no other explicit download owns them.
-                let kept = Set(downloads.flatMap(\.songIDs)).union(
-                    pending.filter { $0.recording.id != recording.id }.flatMap { $0.recording.songs.map(\.id) })
-                for song in recording.songs where !waitsForNetwork && !kept.contains(song.id) {
-                    removeFiles(of: song.id, in: downloadFolder)
-                }
-                if !cancelled {
-                    DownloadFailure.record(error, song: recording.id)
-                    failures[recording.id] = DownloadFailure.text(for: error)
-                }
-            }
-            guard generation == self.generation else { return }
-            if !waitsForNetwork { forget(recording.id) }
-            progress[recording.id] = waitsForNetwork ? 0 : nil
-            tasks[recording.id] = nil
-            downloadTracks[recording.id] = nil
-            // A promoted transfer that playback still needs stays outside the limit until it ends.
-            cancelTransfers(except: pinned.union(wanted))
-            rescan()
-            restarts.removeValue(forKey: recording.id)?()
-        }
+        let job = DownloadJob(
+            recording: recording, files: files,
+            load: { [self] song, file in try await fetch(song, to: file, client: client, session: session) },
+            sharesTransfer: { [self] song in sharesTransfer(of: song) },
+            transfer: { [self] song in transfer(for: song, client: client) })
+        jobs[recording.id] = job
+        job.task = Task { await run(job, title: title, client: client) }
     }
 
-    /// How many tracks of one recording load at the same time.
-    static let parallelDownloads = 4
+    /// Runs a download to its end, and lists the recording or releases its tracks.
+    private func run(_ job: DownloadJob, title: String, client: any ServerPort) async {
+        let recording = job.recording
+        let meter = Task {
+            while !Task.isCancelled, isCurrent(job), !job.isCancelled {
+                updateProgress(recording, client: client)
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            }
+        }
+        defer { meter.cancel() }
+        var waitsForNetwork = false
+        do {
+            try Task.checkCancellation()
+            // Local tracks must stay downloaded even when an earlier missing track cannot reach the server.
+            for song in recording.songs { try files.keep(song) }
+            rescan()
+            try await job.loadTracks { song in
+                loaded?(song, files.downloaded(song), false)
+                updateProgress(recording, client: client)
+                rescan()
+            }
+            let bytes: Int64 = recording.songs.reduce(0) { $0 + TrackFiles.size(of: files.downloaded($1)) }
+            downloads.append(
+                Download(
+                    id: recording.id, title: title, detail: recording.summary,
+                    songIDs: recording.songs.map(\.id), bytes: bytes, date: .now))
+            saveManifest()
+        } catch {
+            guard isCurrent(job) else { return }
+            let cancelled = job.isCancelled || error.isCancellation
+            waitsForNetwork = !cancelled && ServerTrouble(error) == .unreachable
+            if !cancelled {
+                DownloadFailure.record(error, song: recording.id)
+                failures[recording.id] = DownloadFailure.text(for: error)
+            }
+        }
+        if !waitsForNetwork {
+            forget(recording.id)
+            releaseTracks(recording.songs.map(\.id))
+        }
+        progress[recording.id] = waitsForNetwork ? 0 : nil
+        jobs[recording.id] = nil
+        // A promoted transfer that playback still needs stays outside the limit until it ends.
+        cancelTransfers(except: plan.wanted)
+        rescan()
+        job.restart?()
+    }
 
-    /// Whether a track has no file and no transfer to share, so a download loads it from the server.
-    private func needsOwnLoad(_ song: Song) -> Bool {
-        let name = Self.fileName(song)
-        if FileManager.default.fileExists(atPath: downloadFolder.appending(path: name).path(percentEncoded: false)) {
-            return false
-        }
-        if FileManager.default.fileExists(atPath: cacheFolder.appending(path: name).path(percentEncoded: false)) {
-            return false
-        }
-        return !(transport != nil && (background == nil || transfers[song.id] != nil))
+    /// False after a sign-out: the job must then leave the state of the next account alone.
+    private func isCurrent(_ job: DownloadJob) -> Bool { jobs[job.recording.id] === job }
+
+    /// Removes the files of tracks that no download holds, neither a finished nor a pending one.
+    private func releaseTracks(_ songIDs: [String]) {
+        let held = Set(downloads.flatMap(\.songIDs)).union(pending.flatMap { $0.recording.songs.map(\.id) })
+        let released = Set(songIDs).subtracting(held)
+        guard !released.isEmpty else { return }
+        files.remove(from: files.downloads) { released.contains($0.id) }
+    }
+
+    /// With a background session, a download shares only a transfer that runs already: a new one would stop when the
+    /// app is suspended.
+    private func sharesTransfer(of song: Song) -> Bool {
+        transport != nil && (background == nil || transfers[song.id] != nil)
     }
 
     /// The parallel download load of a track while it runs. A stream cannot read its file before it is complete, so
     /// only whole-file reads wait for it.
     private func downloadLoad(of songID: String) -> Task<Void, any Error>? {
-        aheadLoads.values.lazy.compactMap { $0.tasks[songID] }.first
+        jobs.values.lazy.compactMap { $0.loads[songID] }.first
     }
 
     /// The download stops at once for the listener. Its task releases the files in the background.
     func cancelDownload(_ id: String) {
-        restarts[id] = nil
         progress[id] = nil
         failures[id] = nil
         let waiting = pending.first { $0.recording.id == id }
         forget(id)
-        aheadLoads[id]?.cancel()
-        tasks[id]?.cancel()
-        if tasks[id] == nil, let waiting {
-            let kept = Set(downloads.flatMap(\.songIDs)).union(pending.flatMap { $0.recording.songs.map(\.id) })
-            for song in waiting.recording.songs where !kept.contains(song.id) {
-                removeFiles(of: song.id, in: downloadFolder)
-            }
+        if let job = jobs[id] {
+            job.restart = nil
+            job.cancel()
+        } else if let waiting {
+            releaseTracks(waiting.recording.songs.map(\.id))
             rescan()
         }
     }
@@ -545,7 +464,7 @@ final class TrackStore {
         var touched = Set<String>()
         for recording in (index.composers.flatMap(\.works) + index.albumOnlyWorks).flatMap(\.recordings) {
             let old = Set(recording.songs.compactMap(WorkIndex.exactRoleRecordingID(of:))).intersection(stored)
-            guard !old.isEmpty, tasks[recording.id] == nil else { continue }
+            guard !old.isEmpty, jobs[recording.id] == nil else { continue }
             let sources = changed.filter { old.contains($0.id) || $0.id == recording.id }
             let songs = recording.songs.map(\.id)
             // An old download can stay with other tracks. It then holds none of these.
@@ -565,7 +484,7 @@ final class TrackStore {
             touched.formUnion(old.union([recording.id]))
         }
         guard !touched.isEmpty else { return }
-        let sizes = Dictionary(Self.files(in: downloadFolder).map { ($0.id, $0.size) }, uniquingKeysWith: +)
+        let sizes = Dictionary(files.stored(in: files.downloads).map { ($0.id, $0.size) }, uniquingKeysWith: +)
         for position in changed.indices where touched.contains(changed[position].id) {
             changed[position].bytes = changed[position].songIDs.reduce(0) { $0 + (sizes[$1] ?? 0) }
         }
@@ -576,8 +495,7 @@ final class TrackStore {
     /// Removes a download. A track that another download also holds stays.
     func remove(_ download: Download) {
         downloads.removeAll { $0.id == download.id }
-        let kept = Set(downloads.flatMap(\.songIDs)).union(pending.flatMap { $0.recording.songs.map(\.id) })
-        for id in download.songIDs where !kept.contains(id) { removeFiles(of: id, in: downloadFolder) }
+        releaseTracks(download.songIDs)
         saveManifest()
         rescan()
     }
@@ -586,23 +504,16 @@ final class TrackStore {
         willClearMusic?()
         cancelTransfers()
         // An explicit download owns its shared partial file until it publishes the recording.
-        let downloading = Set(downloadTracks.values.flatMap { $0 })
-        for file in Self.files(in: cacheFolder) where !downloading.contains(file.id) {
-            try? FileManager.default.removeItem(at: file.url)
-        }
+        let downloading = downloading
+        files.remove(from: files.cache) { !downloading.contains($0.id) }
         rescan()
     }
 
     /// Signing out removes everything the account stored.
     func clearAll() {
-        generation += 1
-        downloadTracks = [:]
+        for job in jobs.values { job.cancel() }
+        jobs = [:]
         cancelTransfers()
-        for loads in aheadLoads.values { loads.cancel() }
-        aheadLoads = [:]
-        for task in tasks.values { task.cancel() }
-        tasks = [:]
-        restarts = [:]
         progress = [:]
         failures = [:]
         pending = []
@@ -610,15 +521,15 @@ final class TrackStore {
         for task in fetches.values { task.cancel() }
         fetches = [:]
         downloads = []
-        try? FileManager.default.removeItem(at: downloadFolder)
+        try? FileManager.default.removeItem(at: files.downloads)
         try? FileManager.default.removeItem(at: manifestURL)
         clearCache()
     }
 
     /// Reads both folders again. The sets in this object follow the files, not the other way round.
     func rescan() {
-        let cached = Self.files(in: cacheFolder)
-        let kept = Self.files(in: downloadFolder)
+        let cached = files.stored(in: files.cache)
+        let kept = files.stored(in: files.downloads)
         // Partial bytes count under Music, but only a complete file plays offline (ADR 0060).
         cacheBytes = cached.reduce(0) { $0 + $1.size }
         downloadBytes = kept.reduce(0) { $0 + $1.size }
@@ -634,12 +545,12 @@ final class TrackStore {
         rescan()
         var excess = budget.storedBytes + max(room, 0) - cacheLimit
         guard excess > 0 else { return }
-        let downloading = Set(downloadTracks.values.flatMap { $0 })
-        for file in Self.files(in: cacheFolder).sorted(by: { $0.date < $1.date }) where excess > 0 {
-            if file.url == keep || file.isPartial || pinned.contains(file.id) || downloading.contains(file.id) {
+        let downloading = downloading
+        for file in files.stored(in: files.cache).sorted(by: { $0.date < $1.date }) where excess > 0 {
+            if file.url == keep || file.isPartial || plan.pinned.contains(file.id) || downloading.contains(file.id) {
                 continue
             }
-            try? FileManager.default.removeItem(at: file.url)
+            files.remove(file)
             excess -= file.size
         }
         rescan()
@@ -704,15 +615,8 @@ final class TrackStore {
         var received: Int64 = 0
         var expected: Int64 = 0
         for song in recording.songs {
-            let name = Self.fileName(song)
-            let kept = downloadFolder.appending(path: name)
-            let cached = cacheFolder.appending(path: name)
-            if FileManager.default.fileExists(atPath: kept.path(percentEncoded: false)) {
-                let size = Self.size(of: kept)
-                received += size
-                expected += size
-            } else if FileManager.default.fileExists(atPath: cached.path(percentEncoded: false)) {
-                let size = Self.size(of: cached)
+            if let file = files.complete(song) {
+                let size = TrackFiles.size(of: file)
                 received += size
                 expected += size
             } else {
@@ -730,68 +634,18 @@ final class TrackStore {
     }
 
     private func saveManifest() {
-        try? FileManager.default.createDirectory(at: downloadFolder, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: files.downloads, withIntermediateDirectories: true)
         // A download can load again from the server, so it does not belong in the device backup.
-        var folder = downloadFolder
+        var folder = files.downloads
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? folder.setResourceValues(values)
         if let data = try? JSONEncoder().encode(downloads) { try? data.write(to: manifestURL, options: .atomic) }
     }
-
-    private func removeFiles(of songID: String, in folder: URL) {
-        for file in Self.files(in: folder) where file.id == songID { try? FileManager.default.removeItem(at: file.url) }
-    }
-
-    private struct StoredFile {
-        var url: URL
-        var id: String
-        var size: Int64
-        var date: Date
-        var isPartial: Bool { url.pathExtension == "partial" }
-    }
-
-    private static func files(in folder: URL) -> [StoredFile] {
-        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
-        let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys)) ?? []
-        return urls.map { url in
-            let values = try? url.resourceValues(forKeys: Set(keys))
-            var track = url.pathExtension == "partial" ? url.deletingPathExtension() : url
-            // A transfer owns its path until its last decoder closes, including after a replacement starts.
-            if url.pathExtension == "partial", UUID(uuidString: track.pathExtension) != nil {
-                track = track.deletingPathExtension()
-            }
-            return StoredFile(
-                url: url, id: track.deletingPathExtension().lastPathComponent, size: Int64(values?.fileSize ?? 0),
-                date: values?.contentModificationDate ?? .distantPast)
-        }
-    }
-
-    private static func size(of url: URL) -> Int64 {
-        Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
-    }
-
-    private static func fileName(_ song: Song) -> String { fileName(id: song.id, suffix: song.suffix) }
-
-    private static func fileName(id: String, suffix: String?) -> String { "\(id).\(suffix ?? "mp3")" }
 }
 
 /// Whether the system background session failed for one download. The rest of that download loads in the app's own
 /// session, so each track does not wait for a transfer that fails again.
-final class BackgroundSessionState {
+@MainActor final class BackgroundSessionState {
     var failed = false
-}
-
-/// The tracks of one download that load ahead of the loop, with the first failure among them.
-@MainActor final class AheadLoads {
-    var tasks: [String: Task<Void, any Error>] = [:]
-    private(set) var failure: (any Error)?
-
-    func cancel() { for task in tasks.values { task.cancel() } }
-
-    /// A failed track ends the download, so the other loads stop at once instead of filling Downloads.
-    func fail(with error: any Error) {
-        if failure == nil, !error.isCancellation { failure = error }
-        cancel()
-    }
 }

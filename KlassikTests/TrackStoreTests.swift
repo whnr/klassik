@@ -453,7 +453,7 @@ struct TrackStoreTests {
         await settle(store)
         #expect(store.isDownloaded(recording))
         #expect(running.peak > 1)
-        #expect(running.peak <= TrackStore.parallelDownloads)
+        #expect(running.peak <= DownloadJob.parallelLoads)
     }
 
     @MainActor final class Running {

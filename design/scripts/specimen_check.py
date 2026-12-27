@@ -2921,6 +2921,7 @@ TIPS = {
     "lines": ("chronology.html?", ".chart .line.playing"),
     "rows": ("library.html?", ".nav .actions button"),
     "filters": ("search.html?", ".fieldrow .roundglass"),
+    "back": ("work.html?", ".nav .back"),
 }
 
 # The faults of the open tip against its control. A tall row counts with its first 140 points.
@@ -2946,6 +2947,8 @@ TIP_FAULTS = """({ tip, control, whole }) => {
         faults.push('missing glass, rounded corners, rim or arrow');
     const x = Math.max(c.left - a.right, a.left - c.right, 0);
     const y = Math.max(top - a.bottom, a.top - bottom, 0);
+    const middle = (a.left + a.right) / 2;
+    if (tip.dataset.tip === 'back' && (middle < c.left || middle > c.right)) faults.push('its arrow misses Back');
     if (Math.max(x, y) > 14) faults.push(`its arrow misses the control by ${x} and ${y}`);
     for (const p of tip.querySelectorAll('p')) {
         if (p.scrollWidth > p.clientWidth) faults.push('a text runs out');
@@ -3033,10 +3036,15 @@ def check_tip_places(context, base, failures):
         if page.locator(".tip").count() != 1:
             failures.append(f"{where}: more than one tip")
 
-    def none(where):
-        page.wait_for_timeout(700)
-        if page.locator(".tip").count():
-            failures.append(f"{where}: a tip shows: {page.locator('.tip').first.get_attribute('data-tip')}")
+    def none(where, path):
+        # A new page has its own session, so no page lies behind this one and Back has no tip.
+        fresh = context.new_page()
+        fresh.goto(f"{base}{path}?tips=new&playing=none", wait_until="load")
+        fresh.wait_for_selector(".scroll > *", state="attached")
+        fresh.wait_for_timeout(700)
+        if fresh.locator(".tip").count():
+            failures.append(f"{where}: a tip shows: {fresh.locator('.tip').first.get_attribute('data-tip')}")
+        fresh.close()
 
     # The timeline tip comes first, on any page and over the player, and it shows once.
     for path in ("library.html?", "list.html?", "player.html?", "work.html?overlay=open"):
@@ -3045,12 +3053,9 @@ def check_tip_places(context, base, failures):
     page.goto(f"{base}library.html?tips=on", wait_until="load")
     expect("rows", "tip rows after the timeline tip")
     # The recording page without music has no timeline and no tip.
-    page.goto(f"{base}player.html?tips=new&playing=none", wait_until="load")
-    page.wait_for_selector(".hero")
-    none("a recording page without music")
+    none("a recording page without music", "player.html")
     # Settings has no tip.
-    page.goto(f"{base}settings.html?tips=new&playing=none", wait_until="load")
-    none("Settings")
+    none("Settings", "settings.html")
 
     # A tap outside a bubble closes it and reaches nothing else.
     page.goto(f"{base}work.html?tip=recordings", wait_until="load")
@@ -3077,7 +3082,13 @@ def check_tip_places(context, base, failures):
     close_tip(page, "recordings")
     page.locator("a.row[href*='recording=']").first.tap()
     page.wait_for_selector(".hero")
-    none("route: the recording page before Play")
+    # The recording page has no tip of its own, so Back has its turn. The tip takes no room on the page.
+    expect("back", "route")
+    button = page.locator(".hero .capsule.filled").first
+    place = button.bounding_box()
+    close_tip(page, "back")
+    if button.bounding_box() != place:
+        failures.append("tip back: the tip moves the page")
     page.locator(".hero .capsule.filled").first.tap()
     expect("timeline", "route")
     close_tip(page, "timeline")

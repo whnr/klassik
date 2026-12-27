@@ -642,7 +642,8 @@ extension WorkIndex.Recording {
     /// as list.js resultsCount does.
     enum Noun {
         case work, composer, performer, album, recording, track, movement, minute, hour, condition, result
-        case albumTitle, recordingTitle, genreTitle, roleTitle
+        case composerTitle, performerTitle, workTitle, albumTitle, recordingTitle, genreTitle, roleTitle
+        case favouriteShown
     }
 
     /// A number and its noun, such as "3 movements", in the app language.
@@ -652,6 +653,9 @@ extension WorkIndex.Recording {
         case .composer: L("\(number) composers")
         case .performer: L("\(number) performers")
         case .album: L("\(number) albums")
+        case .composerTitle: L("\(number) Composers")
+        case .performerTitle: L("\(number) Performers")
+        case .workTitle: L("\(number) Works")
         case .albumTitle: L("\(number) Albums")
         case .recordingTitle: L("\(number) Recordings")
         case .genreTitle: L("\(number) Genres")
@@ -663,6 +667,7 @@ extension WorkIndex.Recording {
         case .condition: L("\(number) conditions")
         case .result: L("\(number) results")
         case .roleTitle: L("\(number) Roles")
+        case .favouriteShown: L("\(number) favourites shown")
         }
     }
 

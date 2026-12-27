@@ -2881,16 +2881,6 @@
         }
       }
     },
-    "Playlists": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Playlists"
-          }
-        }
-      }
-    },
     "Plum": {
       "localizations": {
         "de": {
@@ -5257,16 +5247,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gesichter, mit der Zahl ihrer Aufnahmen"
-          }
-        }
-      }
-    },
-    "Covers, with their composer": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cover, mit ihrem Komponisten"
           }
         }
       }

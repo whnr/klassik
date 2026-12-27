@@ -32,6 +32,31 @@ struct LibraryEditingTests {
         #expect(LibraryRowSetup(kind: .pick).choices(for: .source).map(\.title) == ["Whole library"])
     }
 
+    /// Stored rows without a field read these values, so they must not move.
+    @Test func aNewRowStartsWithTheSettingsOfItsKind() {
+        let table: [(LibraryRowKind, LibrarySource, LibrarySort, LibraryForm)] = [
+            (.pick, .library, .random, .covers), (.composers, .composers, .random, .faces),
+            (.performers, .performers, .random, .faces), (.works, .works, .random, .covers),
+            (.recordings, .recordings, .random, .covers), (.albums, .albums, .newest, .covers),
+            (.favourites, .library, .random, .covers), (.added, .library, .newest, .covers),
+            (.heard, .library, .heard, .covers), (.saved, .library, .random, .covers),
+            (.links, .library, .random, .tiles), (.iphone, .library, .newest, .covers),
+        ]
+        #expect(table.map(\.0) == LibraryRowKind.allCases)
+        for (kind, source, sort, form) in table {
+            let row = LibraryRowSetup(kind: kind)
+            #expect(row.source == source && row.sort == sort && row.form == form, "\(kind)")
+            #expect(row.count == 9)
+        }
+    }
+
+    @Test func addRowOffersEveryKindThatTheTabDrawsInOrder() {
+        #expect(
+            LibraryRowSetup.addable == [
+                .pick, .composers, .performers, .recordings, .albums, .favourites, .added, .heard, .links, .iphone,
+            ])
+    }
+
     @Test func formsOnlyFitTheSource() {
         #expect(LibraryRowSetup(kind: .composers).choices(for: .form).map(\.id) == ["faces"])
         #expect(LibraryRowSetup(kind: .performers).choices(for: .form).map(\.id) == ["faces"])

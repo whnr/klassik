@@ -14,7 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 FORMAT = ROOT / "docs" / "library-setup"
 SWIFT = ROOT / "Klassik" / "LibraryRows.swift"
 RECENT = ROOT / "Klassik" / "RecentSearches.swift"
-PAGE = ROOT / "Klassik" / "ListPage.swift"
+PAGE = ROOT / "Klassik" / "ListPageKind.swift"
 
 
 def swift_cases(source, name):

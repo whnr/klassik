@@ -43,6 +43,9 @@ enum LibrarySort: String, Codable, Sendable {
 
 enum LibraryForm: String, Codable, Sendable {
     case faces, covers, tiles
+
+    /// The counts that a row can show. A grid of tiles fills rows of three.
+    var counts: [Int] { self == .tiles ? [3, 6, 9] : [6, 9, 12] }
 }
 
 /// One configured row of the Library: what it lists, which conditions narrow it, and how it looks.
@@ -70,26 +73,12 @@ struct LibraryRowSetup: Codable, Equatable, Identifiable, Sendable {
     init(kind: LibraryRowKind, id: String = UUID().uuidString) {
         self.id = id
         self.kind = kind
-        switch kind {
-        case .composers: source = .composers
-        case .performers: source = .performers
-        case .works: source = .works
-        case .recordings: source = .recordings
-        case .albums: source = .albums
-        default: source = .library
-        }
+        let traits = kind.traits
+        source = traits.source
         searchText = ""
         conditions = []
-        switch kind {
-        case .albums, .added, .iphone: sort = .newest
-        case .heard: sort = .heard
-        default: sort = .random
-        }
-        switch kind {
-        case .composers, .performers: form = .faces
-        case .links: form = .tiles
-        default: form = .covers
-        }
+        sort = traits.startSort
+        form = traits.forms[0]
         count = 9
         links = kind == .links ? Self.defaultLinks : []
     }

@@ -22,7 +22,6 @@ struct ListPageTests {
         let page = ListPage(index: index, listener: listener, visit: .init(kind: .composers), date: date)
         #expect(page.title == L("Composers"))
         #expect(page.forms == [.rich, .compact, .grid])
-        #expect(page.defaultForm == .rich)
         #expect(page.sections.count == 1)
         #expect(page.sections.first?.title == nil)
         let lines = try #require(page.sections.first?.lines)
@@ -86,7 +85,7 @@ struct ListPageTests {
         #expect(ListPage(index: index, listener: .init(), visit: visit, date: date).count == 1)
         #expect(row == stored)
         let fresh = ListPageVisit(kind: .composers, conditions: row.searchConditions)
-        #expect(fresh.form == ListPageKind.composers.defaultForm)
+        #expect(fresh.form == ListPageKind.composers.traits.defaultForm)
         #expect(fresh.sort == .az)
         #expect(fresh.findText.isEmpty)
         #expect(fresh.today.isEmpty)
@@ -102,7 +101,7 @@ struct ListPageTests {
             conditions: [.init(terms: [chopin])], sort: .heard, today: ["Frédéric Chopin", "Johann Sebastian Bach"])
         var visit = ListPageVisit(kind: .composers, start: start)
         #expect(visit.sort == .heard)
-        #expect(visit.form == ListPageKind.composers.defaultForm)
+        #expect(visit.form == ListPageKind.composers.traits.defaultForm)
         let filtered = ListPage(index: index, listener: .init(), visit: visit, date: date)
         #expect(filtered.count == 1)
         #expect(filtered.sections.first?.lines.map(\.name) == ["Frédéric Chopin"])
@@ -221,15 +220,30 @@ struct ListPageTests {
     }
 
     @Test func offeredFormsKeepEachPagesFixedDefault() {
-        #expect(ListPageKind.composers.forms == [.rich, .compact, .grid])
-        #expect(ListPageKind.performers.forms == [.rich, .compact, .grid])
-        #expect(ListPageKind.albums.forms == [.grid, .rich])
-        #expect(ListPageKind.recordings.forms == [.rich, .grid])
-        #expect(ListPageKind.favourites.forms == [.grouped])
-        #expect(ListPageKind.genres.forms.isEmpty)
-        #expect(ListPageKind.roles.forms.isEmpty)
-        #expect(ListPageKind.albums.defaultForm == .grid)
-        #expect(ListPageKind.roles.defaultForm == nil)
+        #expect(ListPageKind.composers.traits.forms == [.rich, .compact, .grid])
+        #expect(ListPageKind.performers.traits.forms == [.rich, .compact, .grid])
+        #expect(ListPageKind.albums.traits.forms == [.grid, .rich])
+        #expect(ListPageKind.recordings.traits.forms == [.rich, .grid])
+        #expect(ListPageKind.favourites.traits.forms == [.grouped])
+        #expect(ListPageKind.genres.traits.forms.isEmpty)
+        #expect(ListPageKind.roles.traits.forms.isEmpty)
+        #expect(ListPageKind.albums.traits.defaultForm == .grid)
+        #expect(ListPageKind.roles.traits.defaultForm == nil)
+    }
+
+    @Test func everyPageStartsItsSentenceWithItsOwnCount() {
+        let expected: [(ListPageKind, String)] = [
+            (.composers, "0\u{00A0}Composers"), (.performers, "0\u{00A0}Performers"), (.albums, "0\u{00A0}Albums"),
+            (.recordings, "0\u{00A0}Recordings"), (.favourites, "0\u{00A0}favourites shown"),
+            (.genres, "0\u{00A0}Genres"), (.roles, "0\u{00A0}Roles"),
+        ]
+        #expect(expected.map(\.0) == ListPageKind.allCases)
+        for (kind, count) in expected {
+            let page = ListPage(index: WorkIndex(), listener: .init(), visit: .init(kind: kind), date: date)
+            #expect(page.sentence.hasPrefix(count + "; sorted by "))
+            // Favourites says in its sentence that it shows none.
+            #expect(page.empty == (kind == .favourites ? nil : .library))
+        }
     }
 
     @Test func peopleSortsStayFlatAndPutMissingValuesLast() {
@@ -321,7 +335,6 @@ struct ListPageTests {
         let page = ListPage(index: performerIndex, listener: listener, visit: .init(kind: .performers), date: date)
         #expect(page.title == L("Performers"))
         #expect(page.forms == [.rich, .compact, .grid])
-        #expect(page.defaultForm == .rich)
         #expect(page.sections.count == 1)
         #expect(page.sections.first?.title == nil)
         let lines = try #require(page.sections.first?.lines)
@@ -567,7 +580,7 @@ struct ListPageTests {
     @Test func albumFindMatchesTitleAndFactsAndConditionsNarrowTheAlbums() {
         #expect(albums(.init(kind: .albums, findText: "noct")) == ["Nocturnes"])
         // A cover cell and a rich line both show the lead performer and the year.
-        for form in ListPageKind.albums.forms {
+        for form in ListPageKind.albums.traits.forms {
             #expect(albums(.init(kind: .albums, findText: "Pires", form: form)) == ["Nocturnes"])
             #expect(albums(.init(kind: .albums, findText: "1990", form: form)) == ["Cello Suites"])
         }
@@ -707,7 +720,7 @@ struct ListPageTests {
 
     @Test func recordingFindMatchesTitleAndFactsAndConditionsNarrowTheRecordings() {
         #expect(recordings(.init(kind: .recordings, findText: "noct")) == ["Nocturnes"])
-        for form in ListPageKind.recordings.forms {
+        for form in ListPageKind.recordings.traits.forms {
             #expect(recordings(.init(kind: .recordings, findText: "Pires", form: form)) == ["Nocturnes"])
             #expect(
                 recordings(.init(kind: .recordings, findText: "chopin", form: form)) == ["Ballade No. 1", "Nocturnes"])

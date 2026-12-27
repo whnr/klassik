@@ -239,12 +239,12 @@ private struct AddRow: View {
                     editor.add(kind)
                 } label: {
                     HStack(spacing: Layout.editKindGap) {
-                        KindPreview(shape: Self.shape(of: kind))
+                        KindPreview(look: kind.traits.look)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(verbatim: LibraryPage.title(of: LibraryRowSetup(kind: kind)))
+                            Text(verbatim: L(kind.traits.title))
                                 .typeStyle(.body)
                                 .foregroundStyle(Palette.textPrimary)
-                            Text(verbatim: allowed ? Self.line(of: kind) : L("Already on the tab"))
+                            Text(verbatim: L(allowed ? kind.traits.summary ?? "" : "Already on the tab"))
                                 .typeStyle(.footnote)
                                 .foregroundStyle(Palette.textSecondary)
                         }
@@ -264,39 +264,11 @@ private struct AddRow: View {
             }
         }
     }
-
-    static func shape(of kind: LibraryRowKind) -> KindPreview.Shape {
-        switch kind {
-        case .pick: .pick
-        case .composers, .performers: .faces
-        case .favourites: .mixed
-        case .links: .links
-        default: .covers
-        }
-    }
-
-    static func line(of kind: LibraryRowKind) -> String {
-        switch kind {
-        case .pick: L("One recording a day, as a sentence")
-        case .composers: L("Faces, with their number of works")
-        case .performers: L("Faces, with their number of recordings")
-        case .works: L("Covers, with their composer")
-        case .recordings: L("Covers, with their lead performer")
-        case .albums, .iphone: L("Covers, newest first")
-        case .favourites: L("Faces and covers, mixed")
-        case .added: L("Covers of what you added last")
-        case .heard: L("Covers of what you played last")
-        // A saved search is not offered yet.
-        case .saved: ""
-        case .links: L("Tiles with counts, a way into each page")
-        }
-    }
 }
 
 /// The small preview of a row kind. It draws the shape of a row, never real content.
 struct KindPreview: View {
-    enum Shape { case pick, faces, covers, mixed, links }
-    let shape: Shape
+    let look: LibraryPage.Look
 
     var body: some View {
         Canvas { context, size in
@@ -318,7 +290,7 @@ struct KindPreview: View {
                     with: .style(ink.opacity(opacity)))
             }
             let step = size.width / 4
-            switch shape {
+            switch look {
             case .pick:
                 bar(size.width / 6, unit * 1.6, size.width * 0.66, 1)
                 bar(size.width / 6, unit * 2.8, size.width * 0.5, 0.6)

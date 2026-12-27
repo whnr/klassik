@@ -43,8 +43,7 @@ struct LibraryPage {
         var id: String
         var title: String
         var count: Int
-        /// Nil for a link whose page the app does not have yet.
-        var page: Page?
+        var page: Page
     }
 
     /// One piece of the Daily pick sentence: plain text, or a name that opens a page.
@@ -70,8 +69,8 @@ struct LibraryPage {
         var sentence: [Piece]
     }
 
-    /// The pictures of a row: faces for people, covers for the rest, both for a mixed row.
-    enum Look { case faces, covers, mixed }
+    /// How a row looks: a sentence, faces for people, covers, faces and covers in one row, or link tiles.
+    enum Look { case pick, faces, covers, mixed, links }
 
     struct Section: Identifiable {
         var id: String
@@ -92,13 +91,10 @@ struct LibraryPage {
 
     private(set) var sections: [Section] = []
 
-    /// Link pages that the app does not have yet stay hidden, so that a tile never leads nowhere. A flag shows them
-    /// for the work that builds those pages. Nothing sets it yet: the app builds the page with the default, and only
-    /// the page model tests pass `true`.
     init(
         index: WorkIndex, favourites: Favourites, rows: [LibraryRowSetup], date: Date,
-        calendar: Calendar = .current, unbuiltLinks: Bool = false, pickDefaults: UserDefaults? = nil,
-        searchFilters: SearchFilters? = nil, people: BestKnown.People = .init(), onThisIPhone: OnThisIPhone = .nothing
+        calendar: Calendar = .current, pickDefaults: UserDefaults? = nil, searchFilters: SearchFilters? = nil,
+        people: BestKnown.People = .init(), onThisIPhone: OnThisIPhone = .nothing
     ) {
         let day = calendar.dateComponents([.year, .month, .day], from: date)
         let dayKey = "\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)"
@@ -109,12 +105,7 @@ struct LibraryPage {
             let section: Section?
             switch row.kind {
             case .links:
-                // The Genres tile counts the lines of its page, which the search terms give.
-                let genres =
-                    row.links.contains("genres")
-                    ? (searchFilters ?? SearchFilters(index: index)).genres(matching: []).count : 0
-                section = Self.linkList(
-                    row, index: index, favourites: favourites, genres: genres, includesUnbuilt: unbuiltLinks)
+                section = Self.linkList(row, index: index, favourites: favourites, searchFilters: searchFilters)
             case .composers, .performers, .recordings, .albums, .favourites, .added, .heard, .iphone:
                 section = Self.strip(
                     row, index: index, favourites: favourites, dayKey: dayKey, filters: filters, people: people,
@@ -287,12 +278,6 @@ struct LibraryPage {
     ) -> Section {
         let items = filteredItems(
             row, index: index, favourites: favourites, filters: filters, onThisIPhone: onThisIPhone)
-        let look: Look =
-            switch row.kind {
-            case .composers, .performers: .faces
-            case .favourites: .mixed
-            default: .covers
-            }
         let measures = row.kind == .composers ? people.composers : people.performers
         let scores = row.sort == .best ? BestKnown.scores(measures) : [:]
         let ordered = order(items, by: row.sort, seed: "\(dayKey)|\(row.id)", scores: scores)
@@ -301,7 +286,7 @@ struct LibraryPage {
             id: row.id, kindName: row.kind.rawValue, title: title(of: row),
             titlePage: titlePage(of: row, today: cards.map(\.name)),
             hint: row.kind == .iphone && cards.isEmpty ? L("Recordings that you download or play show here.") : nil,
-            look: look, isTiles: row.form == .tiles,
+            look: row.kind.traits.look, isTiles: row.form == .tiles,
             cards: cards)
     }
 
@@ -381,8 +366,7 @@ struct LibraryPage {
     }
 
     private static func limit(of row: LibraryRowSetup) -> Int {
-        let allowed = row.form == .tiles ? [3, 6, 9] : [6, 9, 12]
-        return allowed.contains(row.count) ? row.count : 9
+        row.form.counts.contains(row.count) ? row.count : 9
     }
 
     private static func order(_ items: [Item], by sort: LibrarySort, seed: String, scores: [String: Double]) -> [Item] {
@@ -567,54 +551,46 @@ struct LibraryPage {
 
     /// The page behind a row title, in the row's page form, with the row's conditions and its sort where the page
     /// offers it. A random people row hands the people that it shows today, as the row link of library.js does. Only
-    /// people pages draw Today. The Daily pick and the link list have no title.
+    /// people pages draw Today. A Newest added row hands no sort, so Albums opens in its standard sort: newest added
+    /// first.
     private static func titlePage(of row: LibraryRowSetup, today: [String]) -> Page? {
-        let people = row.kind == .composers || row.kind == .performers
+        let listPage = row.kind.traits.listPage
         let start = ListPageStart(
             conditions: (row.kind == .iphone ? [.init(terms: [.onThisIPhone])] : []) + row.searchConditions,
             sort: ListPageSort(row.sort),
-            today: people && row.sort == .random ? today : [], form: row.page)
-        return switch row.kind {
-        case .composers: .composers(start)
-        case .performers: .performers(start)
-        case .favourites: .favourites(start)
-        // A Newest added row hands no sort, so Albums opens in its standard sort: newest added first.
-        case .albums, .added: .albums(start)
-        // Recordings has no link tile: only these row titles reach it.
-        case .recordings, .heard, .iphone: .recordings(start)
-        default: nil
-        }
+            today: listPage?.isPeople == true && row.sort == .random ? today : [], form: row.page)
+        return listPage?.page(start)
     }
 
     // MARK: Links
 
+    /// A stored name without a page, such as Works of an older build, gives no tile.
     private static func linkList(
-        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, genres: Int, includesUnbuilt: Bool
+        _ row: LibraryRowSetup, index: WorkIndex, favourites: Favourites, searchFilters: SearchFilters?
     ) -> Section {
-        let favouriteCount =
-            favourites.composers.count + favourites.performers.count + favourites.albums.count
-            + favourites.works.count + favourites.recordings.count + favourites.uncredited.count
-        let known: [String: Link] = [
-            "composers": Link(id: "composers", title: L("Composers"), count: index.composers.count, page: .composers()),
-            "favourites": Link(id: "favourites", title: L("Favourites"), count: favouriteCount, page: .favourites()),
-            "albums": Link(
-                id: "albums", title: L("Albums"), count: index.albums.count, page: .albums()),
-            "performers": Link(
-                id: "performers", title: L("Performers"), count: index.performers.count,
-                page: .performers()),
-            "works": Link(
-                id: "works", title: L("Works"), count: index.composers.reduce(0) { $0 + $1.works.count }, page: nil),
-            "genres": Link(id: "genres", title: L("Genres"), count: genres, page: .genres),
-            // A tile counts the lines of its page. Only a list that holds the tile pays for them.
-            "roles": Link(
-                id: "roles", title: L("Roles"),
-                count: row.links.contains("roles")
-                    ? RolesPage.lines(index: index, conditions: [], filters: nil).count : 0,
-                page: .roles()),
-            "playlists": Link(id: "playlists", title: L("Playlists"), count: 0, page: nil),
-        ]
-        let links = row.links.compactMap { known[$0] }.filter { includesUnbuilt || $0.page != nil }
+        let links = row.links.compactMap(LibraryLink.init(rawValue:)).map { link in
+            Link(
+                id: link.rawValue, title: link.title,
+                count: count(of: link, index: index, favourites: favourites, searchFilters: searchFilters),
+                page: link.listPage.page())
+        }
         return Section(id: row.id, kindName: row.kind.rawValue, title: nil, titlePage: nil, links: links)
+    }
+
+    /// A tile counts the lines of its page. Only a list that holds the tile pays for the count.
+    private static func count(
+        of link: LibraryLink, index: WorkIndex, favourites: Favourites, searchFilters: SearchFilters?
+    ) -> Int {
+        switch link {
+        case .composers: index.composers.count
+        case .performers: index.performers.count
+        case .albums: index.albums.count
+        case .genres: (searchFilters ?? SearchFilters(index: index)).genres(matching: []).count
+        case .roles: RolesPage.lines(index: index, conditions: [], filters: nil).count
+        case .favourites:
+            favourites.composers.count + favourites.performers.count + favourites.albums.count
+                + favourites.works.count + favourites.recordings.count + favourites.uncredited.count
+        }
     }
 }
 

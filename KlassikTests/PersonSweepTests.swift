@@ -57,7 +57,7 @@ struct PersonSweepTests {
     nonisolated static let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func makeStore(
-        cache: String? = nil, fetch: MusicBrainz.Fetch? = nil
+        cache: String? = nil, fetch: Web.Fetch? = nil
     ) throws -> (store: PersonFactsStore, stub: PersonStub) {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
         if let cache { try Data(cache.utf8).write(to: url) }
@@ -176,7 +176,7 @@ struct PersonSweepTests {
     }
 
     /// A fetch that fails the first `times` Commons requests and answers the rest from the Bach rules.
-    private func commonsFailing(times: Int) -> MusicBrainz.Fetch {
+    private func commonsFailing(times: Int) -> Web.Fetch {
         let stub = PersonStub(PersonStub.bachRules)
         let attempts = Counter()
         return { request in
@@ -223,8 +223,8 @@ struct PersonSweepTests {
             guard request.url?.absoluteString.contains("metrics/pageviews") == true else {
                 return try await stub.fetch(request)
             }
-            guard let count = views.count else { return (Data(), 503) }
-            return (Data("{\"items\":[{\"views\":\(count)}]}".utf8), 200)
+            guard let count = views.count else { return .init(data: Data(), status: 503) }
+            return .init(data: Data("{\"items\":[{\"views\":\(count)}]}".utf8), status: 200)
         })
         let clock = TestClock(Self.start)
         let sweep = PersonSweep(store: store, now: { clock.now }, sleep: { _ in }, jitter: { 0 })
@@ -491,7 +491,7 @@ struct PersonSweepTests {
 
     /// A fetch that fails every request naming `failing` for its first `times` requests, and answers the rest from
     /// the Bach rules. It logs the tag that each name request carries, in order.
-    private func failing(_ failing: String, times: Int = .max, names: [String], log: NameLog) -> MusicBrainz.Fetch {
+    private func failing(_ failing: String, times: Int = .max, names: [String], log: NameLog) -> Web.Fetch {
         let stub = PersonStub(PersonStub.bachRules)
         let attempts = Counter()
         return { request in
@@ -595,10 +595,9 @@ struct PersonSweepTests {
         let waits = Counter()
         let sentBeforeWait = Counter()
         let service = PersonFactsService(
-            respond: { request in
+            fetch: { request in
                 if sent.next() == 0 { return .init(data: Data(), status: 429, retryAfter: 600) }
-                let (data, status) = try await stub.fetch(request)
-                return .init(data: data, status: status)
+                return try await stub.fetch(request)
             }, pacer: WikimediaPacer(interval: .zero, now: { clock.now }))
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
         let store = PersonFactsStore(service: service, cacheURL: url)
@@ -868,10 +867,10 @@ struct PersonSweepTests {
         let gate = Gate()
         let finished = Gate()
         let musicBrainzCalls = Counter()
-        let blocked: MusicBrainz.Fetch = { _ in
+        let blocked: Web.Fetch = { _ in
             _ = musicBrainzCalls.next()
             while !gate.isOpen { try await Task.sleep(for: .milliseconds(10)) }
-            return (Data(), 404)
+            return .init(data: Data(), status: 404)
         }
         let enrichment = Enrichment(
             musicBrainz: MusicBrainz(fetch: blocked, pacer: Pacer(interval: 0)),
@@ -992,13 +991,13 @@ private final class Gate: @unchecked Sendable {
 struct WikimediaPacingTests {
     private final class Script: @unchecked Sendable {
         private let lock = NSLock()
-        private var answers: [PersonFactsService.Response]
+        private var answers: [Web.Response]
         private var sent: [String] = []
         private var slept: [Double] = []
 
-        init(_ answers: [PersonFactsService.Response]) { self.answers = answers }
+        init(_ answers: [Web.Response]) { self.answers = answers }
 
-        var respond: PersonFactsService.Respond {
+        var fetch: Web.Fetch {
             { request in
                 self.lock.withLock {
                     self.sent.append(request.url?.absoluteString.removingPercentEncoding ?? "")
@@ -1017,22 +1016,19 @@ struct WikimediaPacingTests {
         var waits: [Double] { lock.withLock { slept.filter { $0 >= 1 }.map { $0.rounded() } } }
     }
 
-    private static let found = PersonFactsService.Response(data: Data(PersonStub.search([]).utf8), status: 200)
+    private static let found = Web.Response(data: Data(PersonStub.search([]).utf8), status: 200)
     private static let lag = Data(#"{"error":{"code":"maxlag","info":"Waiting for db: 6 seconds lagged."}}"#.utf8)
 
     private func service(_ script: Script) -> PersonFactsService {
         PersonFactsService(
-            respond: script.respond, pacer: WikimediaPacer(interval: .zero, sleep: { script.sleep($0) }))
+            fetch: script.fetch, pacer: WikimediaPacer(interval: .zero, sleep: { script.sleep($0) }))
     }
 
-    @Test func everyActionRequestCarriesMaxlagAndADescriptiveUserAgent() async throws {
+    @Test func everyActionRequestCarriesMaxlag() async throws {
         let script = Script([Self.found])
         _ = try await service(script).composers(named: "Johann Sebastian Bach")
         #expect(!script.urls.isEmpty)
         #expect(script.urls.allSatisfy { $0.contains("maxlag=5") })
-        #expect(PersonFactsService.userAgent.hasPrefix("Klassik/"))
-        #expect(PersonFactsService.userAgent.contains("(https://github.com/whnr/klassik)"))
-        #expect(PersonFactsService.userAgent.hasSuffix("bot"))
     }
 
     @Test func a429WaitsForRetryAfterAndTriesAgain() async throws {
@@ -1043,7 +1039,7 @@ struct WikimediaPacingTests {
     }
 
     @Test func a429WithoutRetryAfterWaitsFiveSecondsThenDoubles() async throws {
-        let busy = PersonFactsService.Response(data: Data(), status: 429)
+        let busy = Web.Response(data: Data(), status: 429)
         let script = Script([busy, busy, Self.found])
         _ = try await service(script).composers(named: "Bach")
         #expect(script.waits == [5, 10])
@@ -1067,7 +1063,7 @@ struct WikimediaPacingTests {
         _ = try await service(again).composers(named: "Bach")
         #expect(again.urls.count == 2)
         let down = Script([.init(data: Data(), status: 503)])
-        await #expect(throws: MusicBrainz.Failure.http(503)) {
+        await #expect(throws: Web.Failure.http(503)) {
             _ = try await service(down).composers(named: "Bach")
         }
         #expect(down.urls.count == 1)
@@ -1077,7 +1073,7 @@ struct WikimediaPacingTests {
     func aHugeRetryAfterHoldsForTheLongestHoldWithoutCrashing(retryAfter: Double) async throws {
         let script = Script([.init(data: Data(), status: 429, retryAfter: retryAfter), Self.found])
         let service = service(script)
-        await #expect(throws: MusicBrainz.Failure.http(429)) {
+        await #expect(throws: Web.Failure.http(429)) {
             _ = try await service.composers(named: "Bach")
         }
         let hold = await service.pacer.hold
@@ -1099,10 +1095,10 @@ struct WikimediaPacingTests {
     @Test func aLongRetryAfterHoldsEveryLaterRequest() async throws {
         let script = Script([.init(data: Data(), status: 429, retryAfter: 600), Self.found])
         let service = service(script)
-        await #expect(throws: MusicBrainz.Failure.http(429)) {
+        await #expect(throws: Web.Failure.http(429)) {
             _ = try await service.composers(named: "Bach")
         }
-        await #expect(throws: MusicBrainz.Failure.http(429)) {
+        await #expect(throws: Web.Failure.http(429)) {
             _ = try await service.facts(qid: "Q1339")
         }
         #expect(script.urls.count == 1)
@@ -1111,7 +1107,7 @@ struct WikimediaPacingTests {
 
     @Test func aLongThrottleFailsTheRequestSoThatThePassBacksOff() async throws {
         let script = Script([.init(data: Data(), status: 429)])
-        await #expect(throws: MusicBrainz.Failure.http(429)) {
+        await #expect(throws: Web.Failure.http(429)) {
             _ = try await service(script).composers(named: "Bach")
         }
         #expect(script.waits == [5, 10, 20, 40])

@@ -44,7 +44,7 @@ struct CachedLibraryRestartTests {
         let downloaded = downloads.appending(path: "movement.mp3")
         try FileManager.default.copyItem(at: FormatFixtures.url("mp3-1", "mp3"), to: downloaded)
 
-        let noFacts: MusicBrainz.Fetch = { _ in (Data(), 404) }
+        let noFacts: Web.Fetch = { _ in .init(data: Data(), status: 404) }
         let reopenedArt = ImageStore(folder: artFolder)
         await reopenedArt.loaded()
         let tracks = TrackStore(

@@ -70,7 +70,7 @@ struct MusicBrainzTests {
     @Test func serverErrorThrows() async {
         let stub = MusicBrainzStub()
         stub.fail("work/\(MusicBrainzStub.etude)", status: 500)
-        await #expect(throws: MusicBrainz.Failure.http(500)) {
+        await #expect(throws: Web.Failure.http(500)) {
             try await stub.musicBrainz.work(id: MusicBrainzStub.etude)
         }
     }

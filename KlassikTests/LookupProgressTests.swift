@@ -373,7 +373,7 @@ struct LookupProgressTests {
         await composers.enrich(EnrichmentTests.index)
         #expect(composers.hasAllDates)
 
-        let silent = Wikidata(fetch: { _ in (Data(), 503) }, pacer: Pacer(interval: 0))
+        let silent = Wikidata(fetch: { _ in .init(data: Data(), status: 503) }, pacer: Pacer(interval: 0))
         let works = Enrichment(
             musicBrainz: MusicBrainzStub().musicBrainz, wikidata: silent, cacheURL: EnrichmentTests.cacheURL())
         await works.enrich(EnrichmentTests.index)

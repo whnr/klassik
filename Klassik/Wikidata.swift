@@ -7,7 +7,7 @@ struct Wikidata: Sendable {
     /// The IDs of one query. 50 IDs keep the URL well below the length that servers accept.
     static let batchSize = 50
 
-    var fetch: MusicBrainz.Fetch = MusicBrainz.network
+    var fetch = Web.network
     var pacer = Pacer.wikidata
 
     /// The earliest P577 year of each MusicBrainz work ID that Wikidata has a date for.
@@ -18,17 +18,13 @@ struct Wikidata: Sendable {
         let query =
             "SELECT ?id ?date WHERE { VALUES ?id { \(values.joined(separator: " ")) } "
             + "?work wdt:P435 ?id; wdt:P577 ?date. }"
-        var request = URLRequest(
-            url: Self.endpoint.appending(queryItems: [
-                URLQueryItem(name: "query", value: query), URLQueryItem(name: "format", value: "json"),
-            ]))
-        request.setValue(MusicBrainz.userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("application/sparql-results+json", forHTTPHeaderField: "Accept")
+        let url = Self.endpoint.appending(queryItems: [
+            URLQueryItem(name: "query", value: query), URLQueryItem(name: "format", value: "json"),
+        ])
         await pacer.wait()
         try Task.checkCancellation()
-        let (data, status) = try await fetch(request)
-        guard (200..<300).contains(status) else { throw MusicBrainz.Failure.http(status) }
-        return try Self.earliestYears(data)
+        let answer = try await fetch(Web.request(url, accept: "application/sparql-results+json"))
+        return try Self.earliestYears(answer.body())
     }
 
     static func earliestYears(_ data: Data) throws -> [String: Int] {

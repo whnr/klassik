@@ -229,14 +229,6 @@ actor WikimediaPacer {
 /// Reads person facts from Wikidata, Wikipedia and Wikimedia Commons, one person at a time. A test stubs the
 /// fetch closure. A missing part gives nil. A failed request throws.
 struct PersonFactsService: Sendable {
-    /// The body, the HTTP status and the seconds of a Retry-After header.
-    struct Response: Sendable {
-        var data: Data
-        var status: Int
-        var retryAfter: Double?
-    }
-    typealias Respond = @Sendable (URLRequest) async throws -> Response
-
     static let wikidata = URL(string: "https://www.wikidata.org/w/api.php")!
     static let commons = URL(string: "https://commons.wikimedia.org/w/api.php")!
     /// The summary service of the Wikipedia edition in a language.
@@ -259,41 +251,12 @@ struct PersonFactsService: Sendable {
 
     /// The replica lag in seconds above which the Action API refuses a request, as Wikimedia recommends.
     static let maxlag = "5"
-    /// Wikimedia's User-Agent policy asks for the client, its version, contact information, and "bot" for an
-    /// automated client.
-    static let userAgent: String = {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        return "Klassik/\(version) (https://github.com/whnr/klassik) person-facts bot"
-    }()
 
-    var respond: Respond = PersonFactsService.network
+    var fetch = Web.network
     var pacer = WikimediaPacer.shared
     var now: @Sendable () -> Date = { .now }
     /// The languages of descriptions and biographies, read at each request so that a change applies at once.
     var textLanguages: @Sendable () -> TextLanguages = { Localization.shared.textLanguages }
-
-    init() {}
-
-    init(respond: @escaping Respond, pacer: WikimediaPacer) {
-        self.respond = respond
-        self.pacer = pacer
-    }
-
-    /// A fetch without headers, as the stubs of tests and UI tests give it.
-    init(fetch: @escaping MusicBrainz.Fetch, pacer: WikimediaPacer) {
-        self.respond = { request in
-            let (data, status) = try await fetch(request)
-            return Response(data: data, status: status)
-        }
-        self.pacer = pacer
-    }
-
-    static let network: Respond = { request in
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let http = response as? HTTPURLResponse
-        let retryAfter = http?.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init)
-        return Response(data: data, status: http?.statusCode ?? 0, retryAfter: retryAfter)
-    }
 
     /// The URL when it is https and its host is on the list, else nil.
     static func trusted(_ url: URL?) -> URL? {
@@ -303,19 +266,9 @@ struct PersonFactsService: Sendable {
         return url
     }
 
-    private static func request(_ url: URL) -> URLRequest {
-        var request = URLRequest(url: url, timeoutInterval: timeout)
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        return request
-    }
-
     /// Composers by name. The search takes the occupation as a filter, so that "Strauss" finds composers only.
     func composers(named name: String) async throws -> [PersonMatch] {
-        let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return [] }
-        // Quotes make the name one phrase, so that search syntax in a tag stays text.
-        let phrase = text.filter { $0 != "\"" && $0 != "\\" }.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !phrase.isEmpty else { return [] }
+        guard let phrase = Self.phrase(name) else { return [] }
         return try await matches(search: "\"\(phrase)\" haswbstatement:P106=\(Self.composerOccupation)")
     }
 
@@ -351,21 +304,14 @@ struct PersonFactsService: Sendable {
     func facts(qid: String) async throws -> PersonFacts? {
         guard Self.isQID(qid) else { return nil }
         let texts = textLanguages()
-        let data = try await get(
-            Self.wikidata,
-            [
-                .init(name: "action", value: "wbgetentities"), .init(name: "ids", value: qid),
-                .init(name: "props", value: "labels|descriptions|claims|sitelinks"),
-                .init(name: "languages", value: Self.labelLanguages(texts)),
-                .init(name: "format", value: "json"),
-            ])
-        guard let entity = Self.entity(qid, in: data) else { return nil }
-        var facts = Self.parse(entity, qid: qid, languages: texts.wanted)
-        facts.sitelinkCount = (entity["sitelinks"] as? [String: Any])?.count ?? 0
-        if let title = Self.wikipediaTitle(entity) {
+        let answer = try await items([qid], props: "labels|descriptions|claims|sitelinks", texts)
+        guard let item = answer?.item(qid) else { return nil }
+        var facts = Self.parse(item, qid: qid, languages: texts.wanted)
+        facts.sitelinkCount = item.sitelinks?.value?.count ?? 0
+        if let title = item.wikipediaTitle() {
             do {
                 facts.pageViews = try await pageViews(title: title)
-            } catch MusicBrainz.Failure.http(let status) where (400..<500).contains(status) && status != 429 {
+            } catch Web.Failure.http(let status) where (400..<500).contains(status) && status != 429 {
                 // A client error, such as 404 for an article without views, answers the same on every try.
             } catch {
                 facts.pageViewsUnread = true
@@ -378,7 +324,7 @@ struct PersonFactsService: Sendable {
         // A request that failed is no answer: the text is kept as incomplete, and a later pass asks again.
         var answered = true
         for language in texts.wanted {
-            guard let title = Self.wikipediaTitle(entity, language: language) else { continue }
+            guard let title = item.wikipediaTitle(language) else { continue }
             // The text and the picture are extras: a failure there leaves the facts.
             do {
                 if let summary = try await bio(title: title, language: language) {
@@ -393,7 +339,7 @@ struct PersonFactsService: Sendable {
             }
         }
         if !answered { facts.textKey = texts.key + PersonFacts.unansweredMark }
-        if let file = Self.pictureFile(entity) {
+        if let file = item.pictureFile {
             do {
                 if let found = try await portrait(file: file) {
                     facts.portrait = found.portrait
@@ -429,13 +375,11 @@ struct PersonFactsService: Sendable {
                 string: base + segment + "/monthly/" + formatter.string(from: start) + "/" + formatter.string(from: end)
             )
         else { return nil }
-        let (data, status) = try await send(Self.request(url))
-        guard (200..<300).contains(status) else { throw MusicBrainz.Failure.http(status) }
         struct Answer: Decodable {
             struct Item: Decodable { var views: Int }
             var items: [Item]
         }
-        let answer = try JSONDecoder().decode(Answer.self, from: data)
+        let answer = try await JSONDecoder().decode(Answer.self, from: send(url).body())
         guard answer.items.count == 1, let views = answer.items.first?.views, views >= 0 else { return nil }
         return views
     }
@@ -444,27 +388,23 @@ struct PersonFactsService: Sendable {
 
     private func matches(search: String) async throws -> [PersonMatch] {
         let texts = textLanguages()
-        let data = try await get(
-            Self.wikidata,
-            [
-                .init(name: "action", value: "query"), .init(name: "list", value: "search"),
-                .init(name: "srsearch", value: search), .init(name: "srlimit", value: "10"),
-                .init(name: "format", value: "json"),
-            ])
-        let titles = Self.searchTitles(data).filter(Self.isQID)
+        let found = try await get(
+            Self.wikidata, ["action": "query", "list": "search", "srsearch": search, "srlimit": "10"])
+        let titles = (found?.query?.search ?? []).map(\.title).filter(Self.isQID)
         guard !titles.isEmpty else { return [] }
-        let labels = try await get(
+        let labels = try await items(titles, props: "labels|descriptions", texts)
+        return titles.compactMap { qid in
+            labels?.item(qid).map { Self.parse($0, qid: qid, languages: texts.wanted) }
+        }.map { PersonMatch(qid: $0.qid, name: $0.name, description: $0.description) }
+    }
+
+    private func items(_ qids: [String], props: String, _ texts: TextLanguages) async throws -> ActionAnswer? {
+        try await get(
             Self.wikidata,
             [
-                .init(name: "action", value: "wbgetentities"), .init(name: "ids", value: titles.joined(separator: "|")),
-                .init(name: "props", value: "labels|descriptions"),
-                .init(name: "languages", value: Self.labelLanguages(texts)), .init(name: "format", value: "json"),
+                "action": "wbgetentities", "ids": qids.joined(separator: "|"), "props": props,
+                "languages": Self.labelLanguages(texts),
             ])
-        return titles.compactMap { qid in
-            guard let entity = Self.entity(qid, in: labels) else { return nil }
-            let parsed = Self.parse(entity, qid: qid, languages: texts.wanted)
-            return PersonMatch(qid: qid, name: parsed.name, description: parsed.description)
-        }
     }
 
     private func bio(title: String, language: AppLanguage) async throws -> (text: String, page: URL?)? {
@@ -472,72 +412,67 @@ struct PersonFactsService: Sendable {
         let segment = title.replacingOccurrences(of: " ", with: "_")
             .addingPercentEncoding(withAllowedCharacters: Self.segmentCharacters)
         guard let segment, let url = URL(string: Self.wikipedia(language).absoluteString + segment) else { return nil }
-        let (data, status) = try await send(Self.request(url))
-        if status == 404 { return nil }
-        guard (200..<300).contains(status) else { throw MusicBrainz.Failure.http(status) }
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let text = (object["extract"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !text.isEmpty
+        let answer = try await send(url)
+        if answer.status == 404 { return nil }
+        struct Summary: Decodable {
+            var extract: String?
+            var contentUrls: [String: [String: String]]?
+        }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let summary = try decoder.decode(Summary.self, from: answer.body())
+        guard let text = summary.extract?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty
         else { return nil }
-        let page = ((object["content_urls"] as? [String: Any])?["desktop"] as? [String: Any])?["page"] as? String
+        let page = summary.contentUrls?["desktop"]?["page"]
         let article = URL(string: "https://\(language.rawValue).wikipedia.org/wiki/" + segment)
         return (text, Self.trusted(page.flatMap { URL(string: $0) }) ?? article)
     }
 
     /// The picture of a Commons file with its credit. Nil when Commons has no usable picture for the file.
     func portrait(file: String) async throws -> (portrait: PersonPortrait, credit: PersonCredit)? {
-        let data = try await get(
+        let answer = try await get(
             Self.commons,
             [
-                .init(name: "action", value: "query"), .init(name: "titles", value: "File:\(file)"),
-                .init(name: "prop", value: "imageinfo"), .init(name: "iiprop", value: "url|size|extmetadata"),
-                .init(name: "iiurlwidth", value: "1280"), .init(name: "format", value: "json"),
+                "action": "query", "titles": "File:\(file)", "prop": "imageinfo", "iiprop": "url|size|extmetadata",
+                "iiurlwidth": "1280",
             ])
-        return Self.parsePortrait(data)
+        return Self.parsePortrait(answer)
     }
 
     private static let segmentCharacters = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
 
     /// An Action API request. It carries maxlag, as Wikimedia asks of clients that run without a person waiting.
-    private func get(_ base: URL, _ items: [URLQueryItem]) async throws -> Data {
-        let request = Self.request(base.appending(queryItems: items + [.init(name: "maxlag", value: Self.maxlag)]))
-        let (data, status) = try await send(request)
-        guard (200..<300).contains(status) else { throw MusicBrainz.Failure.http(status) }
-        return data
+    private func get(_ base: URL, _ query: KeyValuePairs<String, String>) async throws -> ActionAnswer? {
+        let items = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        let common = [URLQueryItem(name: "format", value: "json"), URLQueryItem(name: "maxlag", value: Self.maxlag)]
+        return try await ActionAnswer(send(base.appending(queryItems: items + common)).body())
     }
 
     /// Sends a request when the pacer allows it. A throttle (429, a 503 with Retry-After, or a maxlag error)
     /// sends it again after the pacer's wait. A long hold fails the request with 429 and sends nothing.
     /// A 503 without Retry-After comes from the cache layer, and Wikimedia asks clients not to repeat it at once.
-    private func send(_ request: URLRequest) async throws -> (Data, Int) {
+    private func send(_ url: URL) async throws -> Web.Response {
         while true {
-            guard await pacer.wait() else { throw MusicBrainz.Failure.http(429) }
-            let response = try await respond(request)
+            guard await pacer.wait() else { throw Web.Failure.http(429) }
+            let response = try await fetch(Web.request(url, timeout: Self.timeout))
             guard Self.isThrottle(response) else {
                 await pacer.succeeded()
-                return (response.data, response.status)
+                return response
             }
             guard await pacer.throttled(retryAfter: response.retryAfter) != nil else {
-                throw MusicBrainz.Failure.http(response.status == 200 ? 503 : response.status)
+                throw Web.Failure.http(response.status == 200 ? 503 : response.status)
             }
         }
     }
 
-    static func isThrottle(_ response: Response) -> Bool {
+    static func isThrottle(_ response: Web.Response) -> Bool {
         switch response.status {
         case 429: return true
         case 503: return response.retryAfter != nil
-        case 200..<300: return isLagError(response.data)
+        // The Action API answers a lag above maxlag with status 200 and this error code.
+        case 200..<300: return ActionAnswer(response.data)?.error?.code == "maxlag"
         default: return false
         }
-    }
-
-    /// The Action API answers a lag above maxlag with status 200 and the error code "maxlag".
-    static func isLagError(_ data: Data) -> Bool {
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let error = object["error"] as? [String: Any]
-        else { return false }
-        return error["code"] as? String == "maxlag"
     }
 
     // MARK: Parsing
@@ -545,18 +480,6 @@ struct PersonFactsService: Sendable {
     static func isQID(_ text: String) -> Bool {
         text.count > 1 && text.hasPrefix("Q") && text.dropFirst().allSatisfy(\.isASCII)
             && text.dropFirst().allSatisfy(\.isNumber)
-    }
-
-    static func searchTitles(_ data: Data) -> [String] {
-        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let hits = (object?["query"] as? [String: Any])?["search"] as? [[String: Any]]
-        return (hits ?? []).compactMap { $0["title"] as? String }
-    }
-
-    static func entity(_ qid: String, in data: Data) -> [String: Any]? {
-        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let entity = (object?["entities"] as? [String: Any])?[qid] as? [String: Any]
-        return entity?["missing"] == nil ? entity : nil
     }
 
     /// The languages that a Wikidata request asks for: the wanted ones, and English for the name.
@@ -568,66 +491,32 @@ struct PersonFactsService: Sendable {
 
     /// `languages` are the wanted text languages, best first. The name is in the source language when Wikidata has
     /// it: the name settles which item a tag stands for, and a listener's tag is the name that the app shows.
-    static func parse(_ entity: [String: Any], qid: String, languages: [AppLanguage] = [.source]) -> PersonFacts {
+    static func parse(_ item: WikidataItem, qid: String, languages: [AppLanguage] = [.source]) -> PersonFacts {
         let codes = languages.map(\.rawValue)
-        func text(_ key: String, among codes: [String]) -> (code: String, value: String)? {
-            let values = entity[key] as? [String: Any]
-            return codes.lazy.compactMap { code in
-                (values?[code] as? [String: Any])?["value"].flatMap { ($0 as? String).map { (code, $0) } }
-            }.first
-        }
-        let claims = entity["claims"] as? [String: Any] ?? [:]
-        func value(_ property: String) -> Any? {
-            // A preferred statement wins; else the first that is not deprecated.
-            let statements = (claims[property] as? [[String: Any]])?.filter { $0["rank"] as? String != "deprecated" }
-            let best = statements?.first { $0["rank"] as? String == "preferred" } ?? statements?.first
-            return ((best?["mainsnak"] as? [String: Any])?["datavalue"] as? [String: Any])?["value"]
-        }
-        func year(_ property: String) -> Int? {
-            guard let object = value(property) as? [String: Any] else { return nil }
-            // Precision 9 is a year. A decade or a century (8, 7) would show a wrong year.
-            if let precision = object["precision"] as? Int, precision < 9 { return nil }
-            return (object["time"] as? String).flatMap { YearSpan.year(of: $0) }
-        }
-        let description = text("descriptions", among: codes)
+        let labels = item.labels?.value ?? [:]
+        let descriptions = item.descriptions?.value ?? [:]
+        let name = ([AppLanguage.source.rawValue] + codes).lazy.compactMap { labels[$0]?.value }.first
+        let language = codes.first { descriptions[$0] != nil }
+        let claims = item.claims?.value
         var facts = PersonFacts(
-            qid: qid, name: text("labels", among: [AppLanguage.source.rawValue] + codes)?.value ?? qid,
-            description: description?.value, born: year("P569"), died: year("P570"), activeFrom: year("P2031"))
-        facts.descriptionLanguage = description?.code
+            qid: qid, name: name ?? qid, description: language.flatMap { descriptions[$0]?.value },
+            born: WikidataItem.best(claims?.born)?.year, died: WikidataItem.best(claims?.died)?.year,
+            activeFrom: WikidataItem.best(claims?.activeFrom)?.year)
+        facts.descriptionLanguage = language
         return facts
     }
 
-    static func pictureFile(_ entity: [String: Any]) -> String? {
-        let statements = (entity["claims"] as? [String: Any])?["P18"] as? [[String: Any]]
-        let usable = statements?.filter { $0["rank"] as? String != "deprecated" }
-        let best = usable?.first { $0["rank"] as? String == "preferred" } ?? usable?.first
-        return ((best?["mainsnak"] as? [String: Any])?["datavalue"] as? [String: Any])?["value"] as? String
-    }
-
-    static func wikipediaTitle(_ entity: [String: Any], language: AppLanguage = .source) -> String? {
-        ((entity["sitelinks"] as? [String: Any])?["\(language.rawValue)wiki"] as? [String: Any])?["title"] as? String
-    }
-
-    static func parsePortrait(_ data: Data) -> (portrait: PersonPortrait, credit: PersonCredit)? {
-        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let pages = (object?["query"] as? [String: Any])?["pages"] as? [String: Any]
-        guard let page = pages?.values.first as? [String: Any],
-            let info = (page["imageinfo"] as? [[String: Any]])?.first,
-            let link = (info["thumburl"] as? String) ?? (info["url"] as? String),
-            let url = trusted(URL(string: link))
+    static func parsePortrait(_ answer: ActionAnswer?) -> (portrait: PersonPortrait, credit: PersonCredit)? {
+        guard let info = answer?.query?.pages?.values.first?.imageinfo?.first,
+            let url = trusted(info.thumburl ?? info.url)
         else { return nil }
-        let meta = info["extmetadata"] as? [String: Any] ?? [:]
-        func field(_ key: String) -> String? {
-            (meta[key] as? [String: Any])?["value"] as? String
-        }
-        let author = field("Artist").map(plain).flatMap { $0.isEmpty ? nil : $0 }
-        let licence = field("LicenseShortName").map(plain).flatMap { $0.isEmpty ? nil : $0 }
-        let filePage = trusted((info["descriptionurl"] as? String).flatMap { URL(string: $0) })
-        let unknown = L("Unknown author")
-        let text = [author ?? unknown, licence, "Wikimedia Commons"].compactMap { $0 }.joined(separator: ", ")
+        func field(_ key: String) -> String { plain(info.extmetadata?.value?[key]?.value?.value ?? "") }
+        let author = field("Artist")
+        let filePage = trusted(info.descriptionurl)
+        let text = [author.isEmpty ? L("Unknown author") : author, field("LicenseShortName"), "Wikimedia Commons"]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
         let portrait = PersonPortrait(
-            url: url, page: filePage, original: trusted((info["url"] as? String).flatMap { URL(string: $0) }),
-            width: info["width"] as? Int, height: info["height"] as? Int)
+            url: url, page: filePage, original: trusted(info.url), width: info.width, height: info.height)
         return (portrait, PersonCredit(kind: .picture, text: text, url: filePage))
     }
 

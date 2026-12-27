@@ -21,13 +21,17 @@ final class PersonStub: @unchecked Sendable {
         lock.withLock { failing = texts }
     }
 
-    var fetch: MusicBrainz.Fetch {
+    var fetch: Web.Fetch {
         { request in
             let url = request.url!.absoluteString.removingPercentEncoding ?? ""
             self.lock.withLock { self.requests.append(url) }
-            if self.lock.withLock({ self.failing.contains { url.contains($0) } }) { return (Data(), 503) }
-            guard let rule = self.rules.first(where: { url.contains($0.contains) }) else { return (Data(), 404) }
-            return (Data(rule.body.utf8), 200)
+            if self.lock.withLock({ self.failing.contains { url.contains($0) } }) {
+                return .init(data: Data(), status: 503)
+            }
+            guard let rule = self.rules.first(where: { url.contains($0.contains) }) else {
+                return .init(data: Data(), status: 404)
+            }
+            return .init(data: Data(rule.body.utf8), status: 200)
         }
     }
 
@@ -174,7 +178,7 @@ struct PersonFactsServiceTests {
     }
 
     @Test func aFailedRequestThrows() async {
-        await #expect(throws: MusicBrainz.Failure.self) { try await PersonStub([]).service.composers(named: "Bach") }
+        await #expect(throws: Web.Failure.self) { try await PersonStub([]).service.composers(named: "Bach") }
     }
 
     @Test func aFailedBioLeavesTheFacts() async throws {
@@ -254,7 +258,7 @@ struct PersonFactsServiceTests {
             {"query":{"pages":{"1":{"imageinfo":[{"thumburl":"https://upload.wikimedia.org/a.jpg",\
             "descriptionurl":"tel:+4912345","extmetadata":{}}]}}}}
             """.utf8)
-        let parsed = PersonFactsService.parsePortrait(page)
+        let parsed = PersonFactsService.parsePortrait(ActionAnswer(page))
         #expect(parsed?.portrait.page == nil)
         #expect(parsed?.credit.url == nil)
     }
@@ -267,25 +271,48 @@ struct PersonFactsServiceTests {
         #expect(stub.requests.first?.contains("srlimit=10") == true)
     }
 
-    @Test func aDeprecatedStatementLosesToANormalOne() {
-        let entity: [String: Any] = [
-            "claims": [
-                "P569": [
-                    ["rank": "deprecated", "mainsnak": ["datavalue": ["value": ["time": "+1600-01-01T00:00:00Z"]]]],
-                    ["rank": "normal", "mainsnak": ["datavalue": ["value": ["time": "+1685-03-31T00:00:00Z"]]]],
-                ],
-                "P570": [
-                    [
-                        "rank": "normal",
-                        "mainsnak": ["datavalue": ["value": ["time": "+1700-00-00T00:00:00Z", "precision": 8]]],
-                    ]
-                ],
-            ]
-        ]
-        let facts = PersonFactsService.parse(entity, qid: "Q1")
+    @Test func aDeprecatedStatementLosesToANormalOne() throws {
+        let json = """
+            {"entities":{"Q1":{"claims":{"P569":[\
+            {"rank":"deprecated","mainsnak":{"datavalue":{"value":{"time":"+1600-01-01T00:00:00Z"}}}},\
+            {"rank":"normal","mainsnak":{"datavalue":{"value":{"time":"+1685-03-31T00:00:00Z"}}}}],\
+            "P570":[{"rank":"normal","mainsnak":{"datavalue":{"value":\
+            {"time":"+1700-00-00T00:00:00Z","precision":8}}}}]}}}}
+            """
+        let item = try #require(ActionAnswer(Data(json.utf8))?.item("Q1"))
+        let facts = PersonFactsService.parse(item, qid: "Q1")
         #expect(facts.born == 1685)
         // A decade is no year.
         #expect(facts.died == nil)
+    }
+
+    /// Wikimedia can write an empty map as an empty list, and a person can have an unknown year of birth.
+    @Test func emptyAndUnknownPartsLeaveTheRestOfAnItem() throws {
+        let json = """
+            {"entities":{"Q1":{"labels":{"en":{"language":"en","value":"Person"}},"descriptions":[],"sitelinks":[],\
+            "claims":{"P569":[{"rank":"normal","mainsnak":{"snaktype":"somevalue","property":"P569"}}],\
+            "P570":[{"rank":"normal","mainsnak":{"datavalue":{"value":{"time":"+1750-07-28T00:00:00Z"}}}}]}},\
+            "Q2":{"labels":{"en":{"language":"en","value":"Other"}},"claims":[]}}}
+            """
+        let answer = try #require(ActionAnswer(Data(json.utf8)))
+        let item = try #require(answer.item("Q1"))
+        let facts = PersonFactsService.parse(item, qid: "Q1")
+        #expect(facts.name == "Person" && facts.description == nil)
+        #expect(facts.born == nil && facts.died == 1750)
+        let other = try #require(answer.item("Q2"))
+        #expect(PersonFactsService.parse(other, qid: "Q2").name == "Other")
+    }
+
+    /// Commons gives some fields of a picture as numbers, and no fields as an empty list.
+    @Test func oddPictureFieldsKeepThePicture() {
+        func credit(_ fields: String) -> PersonCredit? {
+            let info = #"{"url":"https://upload.wikimedia.org/a.jpg","extmetadata":\#(fields)}"#
+            let json = #"{"query":{"pages":{"1":{"imageinfo":[\#(info)]}}}}"#
+            return PersonFactsService.parsePortrait(ActionAnswer(Data(json.utf8)))?.credit
+        }
+        let numbers = credit(#"{"CommonsMetadataExtension":{"value":1.2},"Artist":{"value":"Haussmann"}}"#)
+        #expect(numbers?.text == "Haussmann, Wikimedia Commons")
+        #expect(credit("[]") != nil)
     }
 
     @Test func aBracketWithoutAYearStays() {
@@ -313,8 +340,8 @@ struct PersonFactsServiceTests {
     }
 
     @Test func theRecordedPictureFileIsP18() throws {
-        let entity = try #require(PersonFactsService.entity("Q1339", in: Data(RecordedWikimedia.bachEntity.utf8)))
-        #expect(PersonFactsService.pictureFile(entity) == "Johann Sebastian Bach.png")
+        let item = try #require(ActionAnswer(Data(RecordedWikimedia.bachEntity.utf8))?.item("Q1339"))
+        #expect(item.pictureFile == "Johann Sebastian Bach.png")
     }
 
     @Test func theLoaderTakesTheRecordedPictureUrl() async throws {
@@ -327,7 +354,7 @@ struct PersonFactsServiceTests {
             context.fill(CGRect(x: 0, y: 0, width: 40, height: 60))
         }
         // The loader asks for no URL outside the trusted list: a refused URL gives nil without a request.
-        let loaded = await PortraitLoader.load(url) { _ in (png, 200) }
+        let loaded = await PortraitLoader.load(url) { _ in .init(data: png, status: 200) }
         #expect(loaded?.image.size == CGSize(width: 40, height: 60))
     }
 }
@@ -425,13 +452,13 @@ struct PersonFactsStoreTests {
 
         func recover() { lock.withLock { failing = false } }
 
-        var fetch: MusicBrainz.Fetch {
+        var fetch: Web.Fetch {
             { request in
                 let down = self.lock.withLock { self.failing }
                 let url = request.url!.absoluteString.removingPercentEncoding ?? ""
                 if down, url.contains("props=labels|descriptions|claims") {
                     if self.missing {
-                        return (Data(#"{"entities":{"Q1339":{"missing":""}}}"#.utf8), 200)
+                        return .init(data: Data(#"{"entities":{"Q1339":{"missing":""}}}"#.utf8), status: 200)
                     }
                     throw URLError(.notConnectedToInternet)
                 }

@@ -585,9 +585,9 @@ extension Enrichment {
             if let json = ProcessInfo.processInfo.environment["KLASSIK_MUSICBRAINZ_STUB"],
                 let bodies = try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))
             {
-                let fetch: MusicBrainz.Fetch = { request in
-                    guard let url = request.url, let body = bodies[stubKey(url)] else { return (Data(), 404) }
-                    return (Data(body.utf8), 200)
+                let fetch: Web.Fetch = { request in
+                    let body = request.url.flatMap { bodies[stubKey($0)] }
+                    return .init(data: Data((body ?? "").utf8), status: body == nil ? 404 : 200)
                 }
                 // Real request pacing keeps background work observable while XCTest waits for the refresh control to settle.
                 let paced = ProcessInfo.processInfo.arguments.contains("-paceLookups")

@@ -215,24 +215,24 @@ enum PortraitLoader {
     }()
 
     /// The download of the app: a picture that is on the device loads from there.
-    static let download: MusicBrainz.Fetch = stored(network) { ImageStore.pictures }
+    static let download: Web.Fetch = stored(network) { ImageStore.pictures }
 
     /// A fetch that reads the store first and keeps each successful answer in it.
-    static func stored(_ fetch: @escaping MusicBrainz.Fetch, in store: @escaping @MainActor @Sendable () -> ImageStore)
-        -> MusicBrainz.Fetch
-    {
+    static func stored(
+        _ fetch: @escaping Web.Fetch, in store: @escaping @MainActor @Sendable () -> ImageStore
+    ) -> Web.Fetch {
         { request in
             let key = request.url?.absoluteString ?? ""
-            if let data = await store().data(for: key) { return (data, 200) }
-            let (data, status) = try await fetch(request)
-            if (200..<300).contains(status), !data.isEmpty { await store().store(data, for: key) }
-            return (data, status)
+            if let data = await store().data(for: key) { return .init(data: data, status: 200) }
+            let answer = try await fetch(request)
+            if answer.isSuccess, !answer.data.isEmpty { await store().store(answer.data, for: key) }
+            return answer
         }
     }
 
     /// Streams the body and stops at the cap, so that a huge file never sits in memory. A redirect to a host
     /// outside the trusted list ends the request.
-    static let network: MusicBrainz.Fetch = { request in
+    static let network: Web.Fetch = { request in
         let (bytes, response) = try await session.bytes(for: request, delegate: RedirectGuard())
         guard response.expectedContentLength <= Int64(maxBytes) else { throw TooLarge() }
         var data = Data()
@@ -240,23 +240,20 @@ enum PortraitLoader {
             data.append(byte)
             if data.count > maxBytes { throw TooLarge() }
         }
-        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+        return .init(data: data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
     /// The download of the app. A UI test that stubs the facts also stubs the picture.
-    static var launchDownload: MusicBrainz.Fetch {
-        #if DEBUG
-            if PersonLaunchStub.fetch != nil { return PersonLaunchStub.picture }
-        #endif
-        return download
-    }
+    static var launchDownload: Web.Fetch { stubbed(download) }
 
     /// The network of the people lookup, past the store, because a lookup replaces the kept picture.
-    static var launchNetwork: MusicBrainz.Fetch {
+    static var launchNetwork: Web.Fetch { stubbed(network) }
+
+    private static func stubbed(_ fetch: @escaping Web.Fetch) -> Web.Fetch {
         #if DEBUG
             if PersonLaunchStub.fetch != nil { return PersonLaunchStub.picture }
         #endif
-        return network
+        return fetch
     }
 
     /// The hero of this device before a page measures it: the screen width, at the specimen proportion.
@@ -272,32 +269,29 @@ enum PortraitLoader {
     /// Keeps the picture that a people lookup found, before any page needs it (ADR 0059). Each later lookup
     /// fetches it again, and only a valid picture replaces the kept file. When the picture of the person changed,
     /// the files of the old one go.
-    /// People pictures also load in Low Data Mode.
     @MainActor @discardableResult static func keep(
         _ portrait: PersonPortrait, replacing old: PersonPortrait?, screen: PortraitSize.Screen,
-        store: ImageStore, fetch: MusicBrainz.Fetch = PortraitLoader.launchNetwork
+        store: ImageStore, fetch: Web.Fetch = PortraitLoader.launchNetwork
     ) async -> PictureKeep {
         await store.loaded()
         var result = PictureKeep.missing
         let wanted = PortraitSize.candidates(portrait, screen: screen)
         for candidate in wanted {
-            guard let url = PersonFactsService.trusted(candidate) else { continue }
-            var request = URLRequest(url: url, timeoutInterval: PersonFactsService.timeout)
-            request.setValue(MusicBrainz.userAgent, forHTTPHeaderField: "User-Agent")
-            request.allowsConstrainedNetworkAccess = true
+            guard let request = Self.request(for: candidate) else { continue }
             // Any lost request leaves the picture open, so its error does not matter.
-            guard let (data, status) = try? await fetch(request),
-                (200..<300).contains(status) || CoverArt.hasNoFile(status: status)
+            guard let answer = try? await fetch(request),
+                answer.isSuccess || CoverArt.hasNoFile(status: answer.status)
             else {
                 result = .failed
                 continue
             }
-            guard (200..<300).contains(status), !data.isEmpty, data.count <= maxBytes else { continue }
-            guard let loaded = await decoding.decode(data, url: url, screen: screen) else {
+            let data = answer.data
+            guard answer.isSuccess, !data.isEmpty, data.count <= maxBytes else { continue }
+            guard let loaded = await decoding.decode(data, url: candidate, screen: screen) else {
                 if Task.isCancelled { return .failed }
                 continue
             }
-            let key = url.absoluteString
+            let key = candidate.absoluteString
             guard await store.store(data, for: key) else { return .failed }
             if let old, old != portrait {
                 let kept = Set(wanted.map(\.absoluteString))
@@ -325,7 +319,7 @@ enum PortraitLoader {
     /// A file that the lookup kept for this device loads first, so a page never waits for the network then.
     @MainActor static func load(
         _ portrait: PersonPortrait, screen: PortraitSize.Screen,
-        fetch: MusicBrainz.Fetch = PortraitLoader.launchDownload, store: ImageStore = .pictures,
+        fetch: Web.Fetch = PortraitLoader.launchDownload, store: ImageStore = .pictures,
         kept device: PortraitSize.Screen = PortraitLoader.deviceScreen, opening: Bool = false
     ) async -> LoadedPortrait? {
         if let ready = ready(portrait, store: store) { return ready }
@@ -350,17 +344,22 @@ enum PortraitLoader {
     /// are no image. With a screen, the copy keeps only the pixels that the screen needs.
     static func load(
         _ url: URL, screen: PortraitSize.Screen? = nil,
-        fetch: MusicBrainz.Fetch = PortraitLoader.launchDownload, opening: Bool = false
+        fetch: Web.Fetch = PortraitLoader.launchDownload, opening: Bool = false
     ) async -> LoadedPortrait? {
-        guard let url = PersonFactsService.trusted(url) else { return nil }
-        var request = URLRequest(url: url, timeoutInterval: PersonFactsService.timeout)
-        request.setValue(MusicBrainz.userAgent, forHTTPHeaderField: "User-Agent")
-        // People pictures stay available on constrained connections; album art has a separate policy.
-        request.allowsConstrainedNetworkAccess = true
-        guard let (data, status) = try? await fetch(request), (200..<300).contains(status),
-            data.count <= maxBytes
+        // A lost request leaves no picture, whatever its error.
+        guard let request = Self.request(for: url), let answer = try? await fetch(request), answer.isSuccess,
+            answer.data.count <= maxBytes
         else { return nil }
-        return await decoding.decode(data, url: url, screen: screen, opening: opening)
+        return await decoding.decode(answer.data, url: url, screen: screen, opening: opening)
+    }
+
+    /// The request of a picture, or nil for a URL outside the trusted list. People pictures also load in Low Data
+    /// Mode; album art has a separate policy.
+    private static func request(for url: URL) -> URLRequest? {
+        guard let url = PersonFactsService.trusted(url) else { return nil }
+        var request = Web.request(url, timeout: PersonFactsService.timeout)
+        request.allowsConstrainedNetworkAccess = true
+        return request
     }
 
     /// Vision must run outside the cooperative pool (PortraitProgressTests). Serial decoding also bounds memory use.

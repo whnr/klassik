@@ -176,6 +176,9 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
     var navigator: AppNavigator?
     var backTransition: PlaceBackTransition?
     private var edgePan: UIScreenEdgePanGestureRecognizer?
+    private lazy var forwardSwipe = ForwardSwipe(
+        target: { [weak self] in self?.forwardTarget() },
+        open: { [weak self] page in self?.goForward(to: page) })
     private weak var nativePan: UIGestureRecognizer?
     private weak var nativePanView: UIView?
     var reservedWidth: CGFloat = 0
@@ -209,6 +212,7 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        forwardSwipe.install(in: view)
         for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidHideNotification] {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(keyboardVisibilityChanged(_:)), name: name, object: nil)
@@ -275,6 +279,22 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
         _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
     ) -> Bool {
         gestureRecognizer === edgePan
+    }
+
+    /// Two page changes at once would leave the system and the navigator with different stacks.
+    private func forwardTarget() -> (view: UIView, page: Page)? {
+        guard let model, let navigator, backTransition?.isTracking != true,
+            let page = navigator.pageForSwipe(timeline: model.showsTimeline ? side : nil),
+            let navigation = navigationController(in: selectedViewController),
+            navigation.transitionCoordinator == nil, let view = navigation.viewIfLoaded
+        else { return nil }
+        return (view: view, page: page)
+    }
+
+    private func goForward(to page: Page) {
+        guard let model, let navigator else { return }
+        let place = navigator.selection
+        Task { await model.goForward(to: page, in: place, with: navigator) }
     }
 
     private func navigationController(in controller: UIViewController?) -> UINavigationController? {

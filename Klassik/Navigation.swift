@@ -73,6 +73,14 @@ final class Navigator<Page: Hashable> {
         stacks[place, default: []].append(page)
     }
 
+    /// The page that a swipe from the right edge opens. A timeline on the right owns that edge, and the chart owns the
+    /// sideways drags on the root of the Chronology. `timeline` is nil while no timeline shows.
+    func pageForSwipe(timeline: TimelineSide?) -> Page? {
+        guard !isPlayerOpen, timeline != .right, selection != .chronology || !pages(in: .chronology).isEmpty
+        else { return nil }
+        return nextPage(in: selection)
+    }
+
     /// Goes back to a page of the stack and keeps the pages above it for Forward.
     private func goBack(to count: Int, in place: Place) {
         let pages = pages(in: place)

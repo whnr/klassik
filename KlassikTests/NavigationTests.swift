@@ -281,6 +281,47 @@ struct NavigatorTests {
         #expect(navigator.pages(in: .library) == ["composer", "work"])
     }
 
+    @Test func aSwipeFromTheRightEdgeOpensThePageOfTheForwardButton() {
+        let navigator = Navigator<String>()
+        #expect(navigator.pageForSwipe(timeline: nil) == nil)
+        navigator.open("composer", in: .library)
+        #expect(navigator.pageForSwipe(timeline: nil) == nil)
+        navigator.back()
+        #expect(navigator.pageForSwipe(timeline: nil) == "composer")
+        navigator.openPlayer()
+        #expect(navigator.pageForSwipe(timeline: nil) == nil)
+        navigator.closePlayer()
+        navigator.select(.search)
+        #expect(navigator.pageForSwipe(timeline: nil) == nil)
+    }
+
+    @Test func aTimelineOnTheRightKeepsItsEdge() {
+        let navigator = Navigator<String>()
+        navigator.open("composer", in: .library)
+        navigator.back()
+        #expect(navigator.pageForSwipe(timeline: .right) == nil)
+        #expect(navigator.pageForSwipe(timeline: .left) == "composer")
+    }
+
+    @Test func theChartKeepsTheRightEdgeOnlyOnItsRoot() {
+        let navigator = Navigator<String>()
+        navigator.select(.chronology)
+        navigator.setPages(["composer", "work"], in: .chronology)
+        navigator.back()
+        #expect(navigator.pageForSwipe(timeline: nil) == "work")
+        navigator.back()
+        #expect(navigator.nextPage(in: .chronology) == "composer")
+        #expect(navigator.pageForSwipe(timeline: nil) == nil)
+        #expect(navigator.pageForSwipe(timeline: .left) == nil)
+    }
+
+    @Test func onlyALongDragOrAFlingGoesForward() {
+        #expect(!ForwardSwipeLift(distance: 60, velocity: 0, width: 400).goesForward)
+        #expect(ForwardSwipeLift(distance: 240, velocity: 0, width: 400).goesForward)
+        #expect(ForwardSwipeLift(distance: 80, velocity: 600, width: 400).goesForward)
+        #expect(!ForwardSwipeLift(distance: 240, velocity: -600, width: 400).goesForward)
+    }
+
     /// The system button, the swipe and the pages menu report only the shorter stack.
     @Test func backThroughTheSystemKeepsThePagesInTheirOrder() {
         let navigator = Navigator<String>()

@@ -31,7 +31,9 @@ private struct ForwardButton: View {
     let page: Page
 
     var body: some View {
-        Button(action: open) {
+        Button {
+            Task { await model.goForward(to: page, in: place, with: navigator) }
+        } label: {
             Image(systemName: "chevron.forward")
                 .fontWeight(.semibold)
         }
@@ -40,17 +42,18 @@ private struct ForwardButton: View {
         .accessibilityLabel(L("Forward, \(page.backTitle(in: model.library))"))
         .accessibilityIdentifier("page-forward")
     }
+}
 
-    private func open() {
+extension AppModel {
+    /// The one action of the forward button and of the swipe from the right edge.
+    func goForward(to page: Page, in place: Place, with navigator: AppNavigator) async {
         let pages = navigator.pages(in: place)
-        Task {
-            // A person page waits for its local picture, as every person link does.
-            await model.preparePortrait(for: page)
-            // The listener can open or leave a page during the wait.
-            guard navigator.selection == place, navigator.pages(in: place) == pages,
-                navigator.nextPage(in: place) == page
-            else { return }
-            navigator.goForward(in: place)
-        }
+        // A person page waits for its local picture, as every person link does.
+        await preparePortrait(for: page)
+        // The listener can open or leave a page during the wait.
+        guard navigator.selection == place, navigator.pages(in: place) == pages,
+            navigator.nextPage(in: place) == page
+        else { return }
+        navigator.goForward(in: place)
     }
 }

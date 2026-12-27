@@ -140,6 +140,7 @@ SHARDS = {
             "testEveryRowTitleOpensItsPageAndBackKeepsTheRow",
             "testForwardAfterASwipeAndAJumpOpensFreshPages",
             "testForwardOpensThePageThatBackLeft",
+            "testForwardSwipeCommitsAndCancels",
             "testLibraryEditReachesTheLastRow",
             "testLibraryStripsAtAccessibilitySizes",
             "testLinkListSettingsAtTheLargestText",

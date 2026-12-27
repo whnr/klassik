@@ -6328,12 +6328,12 @@ class ScreensTestCase: XCTestCase {
     func waitForLibrary(_ app: XCUIApplication, openComposers: Bool, timeout: TimeInterval = 30) {
         let composers = app.buttons["library-composers"]
         // At the largest text size the Daily pick above the Composers row can fill the screen.
-        let identifiers = ["library-composers", "library-pick-text", "walk-sign-in-error"]
-        let rows = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier IN %@", identifiers)).firstMatch
-        XCTAssertTrue(
-            rows.waitUntilExists(timeout: timeout), "No library after sign-in. On screen: \(visibleTexts(app))")
+        let pick = app.descendants(matching: .any)["library-pick-text"].firstMatch
         let error = app.staticTexts["walk-sign-in-error"]
+        // Poll each control across the change of root view. XCTest can retain the Welcome hierarchy during a wait.
+        XCTAssertTrue(
+            eventually(timeout: timeout) { error.exists || composers.exists || pick.exists },
+            "No library after sign-in. On screen: \(visibleTexts(app))")
         if error.exists {
             XCTFail(error.label)
             return

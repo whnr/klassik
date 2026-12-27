@@ -232,7 +232,7 @@
     const { node, offer } = open;
     const area = free();
     const nav = document.querySelector(".nav");
-    if (nav && nav.querySelector(".back, .forward") && offer.name !== "rows") {
+    if (nav?.querySelector(".back, .forward") && offer.name !== "rows") {
       area.top = Math.max(area.top, nav.getBoundingClientRect().bottom);
     }
     if (offer.name === "lines") area.top = Math.max(area.top, box.node.closest(".chart").getBoundingClientRect().top);
@@ -277,10 +277,10 @@
       }
     }
     if (room[side] < node.offsetHeight && room[other] > room[side]) side = other;
-    set({ "max-height": room[side] });
+    set({ "max-height": Math.floor(room[side]) });
     const x = (Math.max(box.left, area.left) + Math.min(box.right, area.right)) / 2;
     const left = Math.min(Math.max(area.left, x - width / 2), area.right - width);
-    const top = side === "above" ? box.top - arrow - node.offsetHeight : box.bottom + arrow;
+    const top = side === "above" ? Math.max(area.top, box.top - arrow - node.offsetHeight) : box.bottom + arrow;
     set({ left, top, "--arrow": Math.min(Math.max(x - left, 34), width - 34) });
     node.dataset.side = side;
   }

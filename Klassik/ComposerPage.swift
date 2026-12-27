@@ -497,8 +497,9 @@ struct PersonHero: View {
                     if let portrait {
                         WholePicture(
                             image: portrait.image, credit: facts?.credits.first { $0.kind == .picture },
-                            isPresented: $showsPicture)
-                            .modifier(EndsForwardVisit())
+                            isPresented: $showsPicture
+                        )
+                        .modifier(EndsForwardVisit())
                     }
                 }
         }

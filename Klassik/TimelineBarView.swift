@@ -64,7 +64,9 @@ struct TimelineBarView: View {
                     finger = share * proxy.size.height
                     scrubbed = bar.place(at: finger)
                 }
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                .onGeometryChange(for: CGRect.self) {
+                    $0.frame(in: .global)
+                } action: {
                     navigator.timelineFrame = $0
                 }
                 .contentShape(.rect)

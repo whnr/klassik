@@ -5322,7 +5322,8 @@ final class TimelineScreens: ScreensTestCase {
         openPlace(app, "Chronology")
         let name = app.buttons["chronology-name"]
         let line = app.buttons.matching(identifier: "chronology-line").matching(
-            NSPredicate(format: "label == %@", "Felix Mendelssohn")).firstMatch
+            NSPredicate(format: "label == %@", "Felix Mendelssohn")
+        ).firstMatch
         XCTAssertTrue(line.waitUntilExists(timeout: 30))
         line.tap()
         XCTAssertTrue(name.waitUntilExists(timeout: 10))

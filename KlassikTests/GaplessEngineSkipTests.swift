@@ -473,8 +473,7 @@ struct GaplessEngineSkipTests {
         #expect(oldCommand.after == trigger)
         try? await Task.sleep(for: .milliseconds(200))
         #expect(old.isRunning)
-        // The main-actor test waits for the flag lock; the render caller retries a busy lock on its next frame.
-        trigger.force()
+        trigger.fire()
         #expect(await Self.eventually { !old.isRunning })
         player.discard()
     }
@@ -552,7 +551,7 @@ struct GaplessEngineSkipTests {
         #expect(oldCommand.after == trigger)
         try? await Task.sleep(for: .milliseconds(200))
         #expect(old.isRunning)
-        trigger.force()
+        trigger.fire()
         #expect(await Self.eventually { !old.isRunning })
         player.discard()
     }
@@ -614,7 +613,7 @@ struct GaplessEngineSkipTests {
         player.adopt(third, thirdNode, started: false, fade: thirdFade)
         try player.start(thirdNode)
         #expect(try #require(thirdFade.last).fires == trigger)
-        trigger.force()
+        trigger.fire()
         #expect(await Self.eventually { !old.isRunning })
         player.discard()
     }
@@ -694,7 +693,7 @@ struct GaplessEngineSkipTests {
         try player.start(secondNode)
         #expect(first.isRunning)
         // The first old graph fades out with the first sound of the second one.
-        try #require(secondFade.last?.fires).force()
+        try #require(secondFade.last?.fires).fire()
         Self.load(player, old: second, probe: Probe())
 
         #expect(await Self.eventually { !first.isRunning })
@@ -708,7 +707,7 @@ struct GaplessEngineSkipTests {
         try player.start(thirdNode)
         let parked = try #require(secondFade.last)
         #expect(parked.target == 0 && parked.frames == Self.rate / 20 && parked.curve == .raisedCosine)
-        try #require(thirdFade.last?.fires).force()
+        try #require(thirdFade.last?.fires).fire()
         #expect(await Self.eventually { !second.isRunning })
         player.discard()
     }

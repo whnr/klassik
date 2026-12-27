@@ -1,4 +1,5 @@
 import AVFoundation
+import Synchronization
 import os
 
 /// A gain ramp that runs on the samples. Stopping or starting a node inside a waveform jumps the output between
@@ -61,24 +62,21 @@ struct FadeRamp: Sendable {
 
 /// A flag that one fade stage sets when its ramp starts, and that another stage waits for. A crossfade joins the two
 /// graphs of the old and the new position with it, so that both ramps start at the first sounding frame of the new
-/// position. Neither side waits on the lock: a busy lock only delays the flag by one frame.
-final class FadeTrigger: @unchecked Sendable, Equatable {
-    private let flag = OSAllocatedUnfairLock(initialState: false)
+/// position. An atomic flag keeps reads and writes independent of lock contention.
+final class FadeTrigger: Sendable, Equatable {
+    private let flag = Atomic<Bool>(false)
 
     static func == (lhs: FadeTrigger, rhs: FadeTrigger) -> Bool { lhs === rhs }
 
-    /// True once the flag is set. A busy lock reads as not set yet.
-    var isFired: Bool { flag.withLockIfAvailable { $0 } ?? false }
+    /// True once the flag is set.
+    var isFired: Bool { flag.load(ordering: .acquiring) }
 
-    /// Sets the flag. Returns false when the lock was busy, so the caller tries again.
-    func fire() -> Bool { flag.withLockIfAvailable { $0 = true } != nil }
-
-    /// Sets the flag and waits for a busy lock. Only for the main thread: the render thread never waits.
-    func force() { flag.withLock { $0 = true } }
+    /// Sets the flag from any thread without waiting.
+    func fire() { flag.store(true, ordering: .releasing) }
 
     private let restartCount = OSAllocatedUnfairLock(initialState: 0)
 
-    /// How often the wait for this flag was restarted. Only the main thread reads and writes it.
+    /// How often the main thread restarted the wait. The retirement task reads this count.
     var restarts: Int { restartCount.withLock { $0 } }
 
     /// Gives the wait for this flag a new time limit. A load that hands the flag to its graph calls it.
@@ -156,7 +154,8 @@ final class FadeControl: @unchecked Sendable {
             if ramp.isWaiting {
                 if let after {
                     if after.isFired { ramp.release() }
-                } else if Self.hasSound(buffers, at: frame), fires?.fire() ?? true {
+                } else if Self.hasSound(buffers, at: frame) {
+                    fires?.fire()
                     ramp.release()
                 }
             }

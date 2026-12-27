@@ -2,7 +2,6 @@ import AVFoundation
 import KlassikEngine
 import MediaPlayer
 import Observation
-import UIKit
 import os
 
 /// Owns the server and the queue. A view says what to play and reads the state; it never passes a client
@@ -20,47 +19,18 @@ final class PlaybackSession {
         var durations: [Double]
     }
 
-    /// Everything a view can show, at one moment.
-    struct State {
-        var item: QueueItem?
-        /// The queue items that play after `item`, in order.
-        var upNext: [QueueItem]
-        /// The movement that is audible now, as an index into the songs of `item`.
-        var movement: Int?
-        /// Seconds into `movement`.
-        var position: Double
-        /// The length of each movement, in seconds.
-        var segments: [Double]
-        var isPaused: Bool
-        /// The quiet line under the playback bar, or nil (ADRs 0060 and 0061).
-        var slowLine: String?
-        /// True after the last item played to its end.
-        var queueEnded: Bool
-        var error: String?
-    }
-
-    /// What the lock screen and Control Center ask for.
-    enum RemoteCommand: Sendable {
-        case play
-        case pause
-        case toggle
-        case next
-        case previous
-        case seek(Double)
-    }
-
     // Views read these one by one, so that the ticking position does not redraw a view that ignores it.
     private(set) var item: QueueItem? {
-        didSet { updateNextCommand() }
+        didSet { lockScreen.hasNext = hasNext }
     }
     private(set) var upNext: [QueueItem] = [] {
-        didSet { updateNextCommand() }
+        didSet { lockScreen.hasNext = hasNext }
     }
     private(set) var movement: Int? {
         didSet {
             applyGain()
-            updateNowPlaying()
-            updateNextCommand()
+            lockScreen.update()
+            lockScreen.hasNext = hasNext
         }
     }
 
@@ -88,19 +58,13 @@ final class PlaybackSession {
     private var offline: OfflineState { connection.offline }
     private(set) var queueEnded = false
     private(set) var error: String?
-    /// The kept cover of a song, or nil. AppModel reads it from the cover store, so the system players never
-    /// wait for the network (ADR 0059).
-    @ObservationIgnored var coverImage: (@MainActor (Song) async -> UIImage?)?
-    /// The identity of the kept cover of a song, or nil. Songs with the same key share one picture, so the system
-    /// players keep their artwork when the movement changes inside one recording.
-    @ObservationIgnored var coverKey: (@MainActor (Song) -> String?)?
-    /// The cover in the system players and the key that it belongs to.
-    @ObservationIgnored private(set) var nowPlayingArtwork: (key: String, artwork: MPMediaItemArtwork)?
-    /// The cover key that loads now.
-    @ObservationIgnored private var artworkLoading: String?
+    /// AppModel gives it the covers of the songs.
+    let lockScreen: LockScreen
+    private let settings: PlaybackSettings
     var leveling: VolumeLeveling {
-        didSet {
-            defaults.set(leveling.rawValue, forKey: Self.levelingKey)
+        get { settings.leveling }
+        set {
+            settings.leveling = newValue
             applyGain()
             syncGainStage()
         }
@@ -108,17 +72,19 @@ final class PlaybackSession {
 
     /// Shows the quality line under the playback bar.
     var showsAudioQuality: Bool {
-        didSet {
-            defaults.set(showsAudioQuality, forKey: Self.showsAudioQualityKey)
+        get { settings.showsAudioQuality }
+        set {
+            settings.showsAudioQuality = newValue
             refreshQuality()
         }
     }
 
     /// How the pages, the timeline and the lock screen write movement numbers.
     var movementNumbering: MovementNumbering {
-        didSet {
-            defaults.set(movementNumbering.rawValue, forKey: Self.movementNumberingKey)
-            updateNowPlaying()
+        get { settings.movementNumbering }
+        set {
+            settings.movementNumbering = newValue
+            lockScreen.update()
         }
     }
 
@@ -127,15 +93,20 @@ final class PlaybackSession {
 
     /// Cuts the silence at joins of MP3 files without gapless data. Off by default: off plays every frame.
     var closesMP3Gaps: Bool {
-        didSet {
-            defaults.set(closesMP3Gaps, forKey: Self.closesMP3GapsKey)
+        get { settings.closesMP3Gaps }
+        set {
+            settings.closesMP3Gaps = newValue
             applyPaddingTrim()
         }
     }
 
+    /// The choice counts from the current position on, so the time before it is saved first.
     var scrobblesEnabled: Bool {
-        willSet { savePosition() }
-        didSet { defaults.set(scrobblesEnabled, forKey: Self.scrobblesKey) }
+        get { settings.scrobblesEnabled }
+        set {
+            savePosition()
+            settings.scrobblesEnabled = newValue
+        }
     }
     /// Why listening data waits on the device. The Library shows it in the one server status.
     private(set) var listeningTrouble: ServerTrouble?
@@ -147,7 +118,7 @@ final class PlaybackSession {
             if item != nil { persistQueue() }
             reset()
             upNext = []
-            prepareAhead()
+            readAhead.update()
             canSaveQueue = false
             queueRevision += 1
             restored = false
@@ -170,9 +141,7 @@ final class PlaybackSession {
                 self.listeningTrouble = trouble
             }
             history?.retryScrobbles()
-            nowPlayingArtwork = nil
-            nowPlaying.nowPlayingInfo = nil
-            nowPlaying.playbackState = .stopped
+            lockScreen.clear()
         }
     }
 
@@ -184,12 +153,6 @@ final class PlaybackSession {
 
     var work: WorkIndex.Work? { item?.work }
     var recording: WorkIndex.Recording? { item?.recording }
-
-    var state: State {
-        State(
-            item: item, upNext: upNext, movement: movement, position: position, segments: segments,
-            isPaused: isPaused, slowLine: slowLine, queueEnded: queueEnded, error: error)
-    }
 
     var progress: Progress? {
         guard recording != nil, let movement, segments.indices.contains(movement) else { return nil }
@@ -206,23 +169,11 @@ final class PlaybackSession {
     private var restored = false
     private var canSaveQueue = false
     private var lastQueueSave = ContinuousClock.now
-    nonisolated static let scrobblesKey = "player.scrobbles"
     private var playback = PlaybackState()
     private var waiting = SlowConnectionLine()
     private var lineTask: Task<Void, Never>?
-    private var readAheadTask: Task<Void, Never>?
-    /// When the latest load asked for sound. The time to first sound measures how long an opening takes.
-    private var soundRequested: ContinuousClock.Instant?
-    /// The measured time from a request to the first sound of a streamed track, in seconds.
-    private var openingSeconds = PlaybackSession.defaultOpeningSeconds
-    static let defaultOpeningSeconds = 2.0
-    /// Speculative bytes never compete with current playback below this much decoded audio (ADR 0060).
-    static let competitionFloor = 2.0
-    static let readAheadPoll = Duration.milliseconds(250)
-    /// The read-ahead set that `readAheadTask` prepares, so that an unchanged set keeps its work.
-    private var readAheadPlan: [String] = []
+    private let readAhead: ReadAhead
     private let notifications = PlaybackNotifications()
-    private let remoteTargets = RemoteCommandTargets()
     private var positionTask: Task<Void, Never>?
     /// Engine reconfiguration can erase its timeline before the notification reaches the main actor.
     private var checkpoint: (movement: Int, elapsed: Double)?
@@ -236,13 +187,8 @@ final class PlaybackSession {
     let engine: any PlaybackEngine
     private let store: TrackStore
     private let defaults: UserDefaults
-    private let nowPlaying: any NowPlayingCenter
     /// Replaces the leveling setting as the source of the volume change. Nil keeps the setting.
     private let gainStage: (any GainStage)?
-    nonisolated static let levelingKey = "player.volumeLeveling"
-    nonisolated static let showsAudioQualityKey = "player.showsAudioQuality"
-    nonisolated static let movementNumberingKey = "player.movementNumbers"
-    nonisolated static let closesMP3GapsKey = "player.closesMP3Gaps"
     private static let log = Logger(subsystem: "de.whnr.klassik", category: "playback")
 
     init(
@@ -254,22 +200,21 @@ final class PlaybackSession {
         self.connection = connection ?? ServerConnection(defaults: defaults)
         self.store = store
         self.defaults = defaults
-        self.nowPlaying = nowPlaying
         self.gainStage = gainStage
-        scrobblesEnabled = defaults.object(forKey: Self.scrobblesKey) as? Bool ?? true
-        leveling = defaults.string(forKey: Self.levelingKey).flatMap(VolumeLeveling.init) ?? .work
-        showsAudioQuality = defaults.bool(forKey: Self.showsAudioQualityKey)
-        movementNumbering = Self.storedNumbering(defaults)
-        closesMP3Gaps = defaults.bool(forKey: Self.closesMP3GapsKey)
-        engine.useGainStage(Self.wantsGainStage(leveling, gainStage))
+        settings = PlaybackSettings(defaults)
+        lockScreen = LockScreen(center: nowPlaying)
+        readAhead = ReadAhead(engine: engine, store: store)
+        engine.useGainStage(wantsGainStage)
         engine.onEvent = { [weak self] event in self?.engineEvent(event) }
         store.networkAllowed = self.connection.dataMode != .offline
         self.connection.onDataMode = { [weak self] old in self?.dataModeChanged(from: old) }
         store.willClearMusic = { [weak self] in self?.musicCleared() }
         applyPaddingTrim()
         observeAudioSession()
-        registerRemoteCommands()
-        updateNextCommand()
+        readAhead.place = { [weak self] in self?.readAheadPlace }
+        lockScreen.connect(
+            track: { [weak self] in self?.lockScreenTrack }, perform: { [weak self] in self?.perform($0) })
+        lockScreen.hasNext = hasNext
     }
 
     private func dataModeChanged(from old: DataMode) {
@@ -277,25 +222,17 @@ final class PlaybackSession {
         store.networkAllowed = mode != .offline
         guard mode != old else { return }
         if mode == .offline || old == .offline { queueChanged() }
-        prepareAhead()
+        readAhead.update()
     }
 
     /// Reads the playback settings again after a restore wrote them. A setting that stays the same keeps its state.
     func reloadSettings() {
-        let scrobbles = defaults.object(forKey: Self.scrobblesKey) as? Bool ?? true
-        let leveling = defaults.string(forKey: Self.levelingKey).flatMap(VolumeLeveling.init) ?? .work
-        let quality = defaults.bool(forKey: Self.showsAudioQualityKey)
-        let gaps = defaults.bool(forKey: Self.closesMP3GapsKey)
-        let numbering = Self.storedNumbering(defaults)
-        if scrobbles != scrobblesEnabled { scrobblesEnabled = scrobbles }
-        if leveling != self.leveling { self.leveling = leveling }
-        if quality != showsAudioQuality { showsAudioQuality = quality }
-        if gaps != closesMP3Gaps { closesMP3Gaps = gaps }
-        if numbering != movementNumbering { movementNumbering = numbering }
-    }
-
-    private static func storedNumbering(_ defaults: UserDefaults) -> MovementNumbering {
-        defaults.string(forKey: movementNumberingKey).flatMap(MovementNumbering.init) ?? .automatic
+        let stored = PlaybackSettings(defaults)
+        if stored.scrobblesEnabled != scrobblesEnabled { scrobblesEnabled = stored.scrobblesEnabled }
+        if stored.leveling != leveling { leveling = stored.leveling }
+        if stored.showsAudioQuality != showsAudioQuality { showsAudioQuality = stored.showsAudioQuality }
+        if stored.closesMP3Gaps != closesMP3Gaps { closesMP3Gaps = stored.closesMP3Gaps }
+        if stored.movementNumbering != movementNumbering { movementNumbering = stored.movementNumbering }
     }
 
     // MARK: Server history
@@ -433,7 +370,7 @@ final class PlaybackSession {
             }
         }
         persistQueue()
-        prepareAhead()
+        readAhead.update()
     }
 
     // MARK: Transport
@@ -493,15 +430,8 @@ final class PlaybackSession {
         upNext = []
         persistQueue()
         // Stop cancels all automatic preparation (ADR 0060).
-        prepareAhead()
-        nowPlayingArtwork = nil
-        nowPlaying.nowPlayingInfo = nil
-        nowPlaying.playbackState = .stopped
-    }
-
-    /// The system may call from any thread. The command moves to the main actor, where the state lives.
-    nonisolated func receive(_ command: RemoteCommand) {
-        Task { @MainActor in self.perform(command) }
+        readAhead.update()
+        lockScreen.clear()
     }
 
     // MARK: Events
@@ -529,7 +459,7 @@ final class PlaybackSession {
             engine.pause()
             // Pause cancels the transfer of the next track, unless a download owns it. The engine can already
             // decode that transfer, so Resume then rebuilds from the audible checkpoint.
-            if let next = nextAudibleSong(), store.transfers[next.id] != nil, !store.isDownloading(next.id) {
+            if let next = readAheadPlace?.next, store.transfers[next.id] != nil, !store.isDownloading(next.id) {
                 discardEngine()
             }
             clearWait()
@@ -546,12 +476,13 @@ final class PlaybackSession {
                 rebuild()
             }
         }
-        updateNowPlaying()
+        lockScreen.update()
         persistQueue()
-        prepareAhead()
+        readAhead.update()
     }
 
-    private func perform(_ command: RemoteCommand) {
+    /// Does what the lock screen, Control Center or the headphone buttons ask for.
+    func perform(_ command: LockScreen.Command) {
         switch command {
         case .play: resume()
         case .pause: pause()
@@ -569,7 +500,7 @@ final class PlaybackSession {
         case .waiting(let wait): waited(wait)
         case .scheduled(let scheduled):
             refreshSegments()
-            if scheduled == movement.map({ $0 + engineBase }) { updateNowPlaying() }
+            if scheduled == movement.map({ $0 + engineBase }) { lockScreen.update() }
         case .formatChanged:
             // `finished` already moved the checkpoint to the movement that needs the new format. A paused session
             // drops the engine, so that Resume builds the graph for that movement.
@@ -598,7 +529,7 @@ final class PlaybackSession {
             self.movement = ended + 1
             history?.begin(item: item, movement: ended + 1, position: 0)
             persistQueue()
-            prepareAhead()
+            readAhead.update()
         } else {
             recordingCompleted = true
             if playback.shouldPlay { completeRecording() }
@@ -631,9 +562,9 @@ final class PlaybackSession {
             if resuming {
                 do { try engine.resume() } catch { playbackFailed(PlaybackFailure(error)) }
             }
-            updateNowPlaying()
+            lockScreen.update()
             persistQueue()
-            prepareAhead()
+            readAhead.update()
         }
     }
 
@@ -677,9 +608,9 @@ final class PlaybackSession {
         if !preserveListen { history?.endListening() }
         history?.begin(item: selected, movement: movement, position: position)
         if playback.shouldPlay { rebuild() }
-        updateNowPlaying()
+        lockScreen.update()
         if save { persistQueue() }
-        prepareAhead()
+        readAhead.update()
     }
 
     private func rebuild() {
@@ -698,7 +629,7 @@ final class PlaybackSession {
         engineBase = 0
         let songs = playableRun([item] + upNext, from: checkpoint.movement)
         engineSongs = songs
-        soundRequested = .now
+        readAhead.soundRequested()
         engine.load(songs.map(\.playbackTrack), from: checkpoint.movement, offset: checkpoint.elapsed) {
             [weak self] track in
             // A queue edit changes the songs after the load, so the song comes from the current list.
@@ -801,7 +732,7 @@ final class PlaybackSession {
         _ = playback.handle(.pause)
         discardEngine()
         error = text
-        updateNowPlaying()
+        lockScreen.update()
         persistQueue()
     }
 
@@ -858,7 +789,7 @@ final class PlaybackSession {
         refreshSegments()
         if movement != found.movement {
             self.movement = found.movement
-            prepareAhead()
+            readAhead.update()
         }
     }
 
@@ -869,14 +800,14 @@ final class PlaybackSession {
     }
 
     /// ReplayGain off leaves the gain stage out of the graph, so no stage scales the samples.
-    private static func wantsGainStage(_ leveling: VolumeLeveling, _ gainStage: (any GainStage)?) -> Bool {
+    private var wantsGainStage: Bool {
         if let gainStage { return !(gainStage is NoGainStage) }
         return leveling != .off
     }
 
     /// A graph that is already built keeps its stage. A change of the setting reloads it at the checkpoint.
     private func syncGainStage() {
-        let wanted = Self.wantsGainStage(leveling, gainStage)
+        let wanted = wantsGainStage
         engine.useGainStage(wanted)
         guard let path = engine.signalPath, path.gainStage != wanted else { return }
         savePosition()
@@ -908,12 +839,9 @@ final class PlaybackSession {
 
     /// The engine waits for bytes, or sound started. The line follows after one second (ADR 0060).
     private func waited(_ wait: PlaybackWait?) {
-        if wait == nil { connection.reportPlayback(nil) }
-        if wait == nil, let requested = soundRequested {
-            soundRequested = nil
-            if let song = coverSong, store.transfers[song.id] != nil {
-                openingSeconds = requested.duration(to: .now) / .seconds(1)
-            }
+        if wait == nil {
+            connection.reportPlayback(nil)
+            readAhead.soundStarted()
         }
         waiting.update(wait, at: .now)
         refreshLine()
@@ -945,90 +873,17 @@ final class PlaybackSession {
         if playback.wantsPlayback { handle(.pause) }
         savePosition()
         discardEngine()
-        prepareAhead()
+        readAhead.update()
     }
 
-    /// The track that plays after the audible one, across a recording boundary.
-    private func nextAudibleSong() -> Song? {
-        guard let item, let movement else { return nil }
-        return ReadAhead.plan(item, movement: movement, upNext: upNext, mode: .constrained).first
-    }
-
-    /// Prepares the tracks that ADR 0060 allows for the current place in the queue, and cancels the rest.
-    /// The current track and the next audible one keep their transfers; a pause or offline mode starts no new one.
-    private func prepareAhead() {
-        guard let item, let movement, let server, item.recording.songs.indices.contains(movement) else {
-            readAheadTask?.cancel()
-            readAheadTask = nil
-            readAheadPlan = []
-            store.follow(TrackStore.PlaybackPlan())
-            return
-        }
-        let current = item.recording.songs[movement]
-        let mode = connection.readAheadMode
-        let preparing = playback.wantsPlayback && mode != .offline
-        let next = preparing ? nextAudibleSong() : nil
-        let plan =
-            playback.wantsPlayback ? ReadAhead.plan(item, movement: movement, upNext: upNext, mode: mode) : []
-        store.follow(
-            TrackStore.PlaybackPlan(
-                playing: current.id, next: next?.id, later: preparing ? Set(plan.map(\.id)) : []))
-        let ids = plan.map(\.id)
-        guard ids != readAheadPlan else { return }
-        readAheadTask?.cancel()
-        readAheadPlan = ids
-        guard let opening = plan.first else { return }
-        let store = store
-        // Starting the current transfer here lets read-ahead yield to it before the engine asks for its bytes.
-        let running =
-            preparing ? store.playbackTransfer(for: current, client: server) : store.transfers[current.id]
-        readAheadTask = Task { [weak self] in
-            do {
-                if let running { try await self?.prepareOpening(opening, after: running, client: server) }
-                for (index, song) in plan.enumerated() {
-                    // The rest of the set waits for the current track's bytes.
-                    if index > 0, let running { _ = try? await running.finished() }
-                    try Task.checkCancellation()
-                    _ = try await store.file(for: song, client: server)
-                }
-            } catch {
-                // A failed read-ahead is not a playback error; playback asks for the track again.
-            }
-        }
-    }
-
-    /// The current track has priority. The next opening starts before the current transfer ends only when the
-    /// current track would end before the opening is ready, and it waits while current playback has less than
-    /// `competitionFloor` playable seconds: decoded audio plus arrived bytes that wait undecoded (ADR 0060).
-    private func prepareOpening(_ opening: Song, after running: TrackTransfer, client: any ServerPort) async throws {
-        func current() -> Bool { !running.snapshot.complete && store.transfers[running.songID] === running }
-        func buffered() -> Double { engine.bufferedSeconds ?? 0 }
-        while current() {
-            if let movement, segments.indices.contains(movement),
-                segments[movement] - position <= openingSeconds + Self.competitionFloor,
-                buffered() >= Self.competitionFloor
-            {
-                break
-            }
-            try await Task.sleep(for: Self.readAheadPoll)
-        }
-        guard current(), !store.isOffline(opening) else { return }
-        let transfer = store.transfer(for: opening, client: client)
-        defer { transfer.hold(false) }
-        // Once the engine asked for the opening's source, it reads this shared transfer: a hold would starve the join.
-        func engineReads() -> Bool { (engine.requestedMovement ?? -1) > (movement ?? .max) }
-        while current(), !engineReads() {
-            transfer.hold(buffered() < Self.competitionFloor)
-            try await Task.sleep(for: Self.readAheadPoll)
-        }
+    private var readAheadPlace: ReadAhead.Place? {
+        guard let item, let movement, let server, let progress else { return nil }
+        return ReadAhead.Place(
+            item: item, movement: movement, upNext: upNext, remaining: progress.duration - progress.elapsed,
+            wantsPlayback: playback.wantsPlayback, mode: connection.readAheadMode, server: server)
     }
 
     // MARK: System
-
-    /// The lock screen shows Next as unavailable where the app has none.
-    private func updateNextCommand() {
-        MPRemoteCommandCenter.shared().nextTrackCommand.isEnabled = hasNext
-    }
 
     /// The texts of one track of the playing item. The lock screen and the timeline read the same line here.
     func nowPlayingText(of movement: Int) -> NowPlayingText? {
@@ -1037,100 +892,13 @@ final class PlaybackSession {
         return NowPlayingText(song: recording.songs[movement], label: labels[movement], work: work)
     }
 
-    /// Fills the lock screen and Control Center.
-    private func updateNowPlaying() {
+    private var lockScreenTrack: LockScreen.Track? {
         guard let recording, let movement, segments.indices.contains(movement),
             let text = nowPlayingText(of: movement)
-        else { return }
-        let song = recording.songs[movement]
-        var info: [String: Any] = [
-            MPMediaItemPropertyTitle: text.title,
-            MPMediaItemPropertyArtist: text.artist,
-            MPMediaItemPropertyAlbumTitle: text.album,
-            MPMediaItemPropertyPlaybackDuration: segments[movement],
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
-            MPNowPlayingInfoPropertyPlaybackRate: isPaused ? 0.0 : 1.0,
-        ]
-        if let shown = nowPlayingArtwork, shown.key == coverKey?(song) {
-            info[MPMediaItemPropertyArtwork] = shown.artwork
-        } else {
-            nowPlayingArtwork = nil
-            loadArtwork(for: song)
-        }
-        nowPlaying.nowPlayingInfo = info
-        // macOS reads the play state here. iOS reads it from the audio output, which the engine stops on Pause.
-        nowPlaying.playbackState = isPaused ? .paused : .playing
-    }
-
-    /// The kept cover of the playing song changed, for example after it arrived from the server. The shown
-    /// cover stays until the new one is loaded.
-    func coverChanged() {
-        guard let song = coverSong, movement != nil else { return }
-        artworkLoading = nil
-        loadArtwork(for: song)
-    }
-
-    /// A track change shows the new cover when it is loaded. Until then, the system players show none, never the
-    /// cover of another album.
-    private func loadArtwork(for song: Song) {
-        guard let key = coverKey?(song), artworkLoading != key, let coverImage else { return }
-        artworkLoading = key
-        Task { [weak self] in
-            let image = await coverImage(song)
-            guard let self, self.artworkLoading == key else { return }
-            self.artworkLoading = nil
-            guard let image, self.coverSong.flatMap({ self.coverKey?($0) }) == key else { return }
-            self.nowPlayingArtwork = (key, Self.artwork(image))
-            self.updateNowPlaying()
-        }
-    }
-
-    /// The system asks for the image on a thread of its own, so the handler has no actor (see `remoteHandlers`).
-    nonisolated static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
-        MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
-    }
-
-    /// One handler for each remote command, ready for `addTarget`.
-    struct RemoteHandlers: Sendable {
-        typealias Handler = @Sendable (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus
-        let play: Handler
-        let pause: Handler
-        let toggle: Handler
-        let next: Handler
-        let previous: Handler
-        let seek: Handler
-    }
-
-    /// The system calls these from a thread of its own. A closure that a main-actor method writes would be
-    /// main-actor too, and it would trap at entry on that thread. Here the closures have no actor.
-    nonisolated static func remoteHandlers(for session: PlaybackSession) -> RemoteHandlers {
-        func forward(_ command: RemoteCommand) -> RemoteHandlers.Handler {
-            { @Sendable [weak session] _ in
-                session?.receive(command)
-                return .success
-            }
-        }
-        return RemoteHandlers(
-            play: forward(.play), pause: forward(.pause), toggle: forward(.toggle), next: forward(.next),
-            previous: forward(.previous),
-            seek: { @Sendable [weak session] event in
-                guard let time = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime else {
-                    return .commandFailed
-                }
-                session?.receive(.seek(time))
-                return .success
-            })
-    }
-
-    private func registerRemoteCommands() {
-        let center = MPRemoteCommandCenter.shared()
-        let handlers = Self.remoteHandlers(for: self)
-        remoteTargets.add(center.playCommand, handlers.play)
-        remoteTargets.add(center.pauseCommand, handlers.pause)
-        remoteTargets.add(center.togglePlayPauseCommand, handlers.toggle)
-        remoteTargets.add(center.nextTrackCommand, handlers.next)
-        remoteTargets.add(center.previousTrackCommand, handlers.previous)
-        remoteTargets.add(center.changePlaybackPositionCommand, handlers.seek)
+        else { return nil }
+        return LockScreen.Track(
+            song: recording.songs[movement], text: text, duration: segments[movement], elapsed: position,
+            isPaused: isPaused)
     }
 
     private func observeAudioSession() {

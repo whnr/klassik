@@ -351,12 +351,12 @@ struct OnboardingTests {
         #expect(model.onboarding == .composer)
         for _ in 0..<300 where phone.lookups.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         #expect(!phone.lookups.isEmpty)
-        #expect(model.playback.state.item == nil)
+        #expect(model.playback.item == nil)
 
         model.openLibrary()
         await model.start()
         model.sweep.stop()
-        #expect(model.playback.state.item?.recording.songs.map(\.id) == ["sonata"])
+        #expect(model.playback.item?.recording.songs.map(\.id) == ["sonata"])
     }
 
     /// Every way that starts a lookup in the app or in the background waits for Continue (ADR 0059).
@@ -672,14 +672,14 @@ struct OnboardingTests {
         // The app saves the queue when it goes to the background.
         await model.playback.saveQueue()
         #expect(model.onboarding == .filter)
-        #expect(model.playback.state.item == nil)
+        #expect(model.playback.item == nil)
         #expect(!MusicServer.calls(host(of: login)).contains("savePlayQueue"))
 
         await model.setFilter()
         await model.start()
         model.sweep.stop()
-        #expect(model.playback.state.item?.recording.songs.map(\.id) == ["sonata"])
-        #expect(model.playback.state.isPaused)
+        #expect(model.playback.item?.recording.songs.map(\.id) == ["sonata"])
+        #expect(model.playback.isPaused)
     }
 
     /// A signed-in listener of an older version sees the Classical Filter once, and no first composer. The login, the

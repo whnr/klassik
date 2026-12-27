@@ -52,6 +52,42 @@ struct ReadAheadTests {
         #expect(plan(3, .offline).isEmpty)
     }
 
+    /// One place gives the store one plan. A pause keeps the audible track only, and no place keeps nothing.
+    @MainActor @Test func theStoreFollowsThePlace() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let store = TrackStore(
+            cacheFolder: root.appending(path: "cache"), downloadFolder: root.appending(path: "downloads"),
+            defaults: try #require(UserDefaults(suiteName: UUID().uuidString)), transport: { _, _, _ in })
+        let readAhead = ReadAhead(engine: FakeEngine(), store: store)
+        defer {
+            readAhead.place = { nil }
+            readAhead.update()
+            store.clearAll()
+            try? FileManager.default.removeItem(at: root)
+        }
+        func move(to place: ReadAhead.Place?) {
+            readAhead.place = { place }
+            readAhead.update()
+        }
+        var place = ReadAhead.Place(
+            item: item("a", movements: 3), movement: 0, upNext: [item("b", movements: 1)], remaining: 10,
+            wantsPlayback: true, mode: .normal, server: InMemoryServer())
+        move(to: place)
+        #expect(store.plan.pinned == ["a-0", "a-1"])
+        #expect(store.plan.wanted == ["a-0", "a-1", "a-2", "b-0"])
+        #expect(store.transfers["a-0"] != nil)
+        place.mode = .constrained
+        move(to: place)
+        #expect(store.plan.wanted == ["a-0", "a-1"])
+        place.wantsPlayback = false
+        move(to: place)
+        #expect(store.plan.wanted == ["a-0"])
+        #expect(store.transfers["a-0"] != nil)
+        move(to: nil)
+        #expect(store.plan.wanted.isEmpty)
+        #expect(store.transfers.isEmpty)
+    }
+
     /// Cellular, Low Data Mode and Low Power Mode each prepare one track; only Wi-Fi prepares whole works.
     @Test func cellularLowDataModeAndLowPowerModeConstrain() {
         #expect(DataMode.of(satisfied: true, constrained: false, cellular: false, lowPower: false) == .normal)

@@ -6,18 +6,6 @@ import UIKit
 @testable import Klassik
 @testable import KlassikEngine
 
-/// A seek event with a fixed position.
-private final class PositionEvent: MPChangePlaybackPositionCommandEvent {
-    override var positionTime: TimeInterval { 4 }
-}
-
-/// MediaPlayer raises an exception when code calls `init` on a command event. The system makes the events,
-/// so a test allocates one without `init`. The subclasses above keep no stored state.
-private func allocated<Event: MPRemoteCommandEvent>(_ type: Event.Type) -> Event {
-    let object = (type as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue()
-    return unsafeDowncast(object.unsafelyUnwrapped, to: Event.self)
-}
-
 /// The queue rules, the transport and the audio-session events, through the session interface.
 /// A fake engine stands in for the audio, and an in-memory server for the network.
 @Suite(.serialized)
@@ -379,22 +367,21 @@ struct PlaybackSessionTests {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 3))
         #expect(engine.loads == [load("a", movements: 3)])
-        let state = session.state
-        #expect(state.item?.recording.id == "a")
-        #expect(state.movement == 0)
-        #expect(state.position == 0)
-        #expect(state.segments == [10, 10, 10])
-        #expect(!state.isPaused)
-        #expect(!state.queueEnded)
-        #expect(state.error == nil)
+        #expect(session.item?.recording.id == "a")
+        #expect(session.movement == 0)
+        #expect(session.position == 0)
+        #expect(session.segments == [10, 10, 10])
+        #expect(!session.isPaused)
+        #expect(!session.queueEnded)
+        #expect(session.error == nil)
     }
 
     @Test func playStartsFromAMovementAndAPosition() throws {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 3), from: 2, at: 12.5)
         #expect(engine.loads == [load("a", movements: 3, from: 2, at: 12.5)])
-        #expect(session.state.movement == 2)
-        #expect(session.state.position == 12.5)
+        #expect(session.movement == 2)
+        #expect(session.position == 12.5)
         #expect(session.coverSong?.id == "a-2")
     }
 
@@ -445,10 +432,10 @@ struct PlaybackSessionTests {
     @Test func playingAnotherItemReplacesTheQueue() throws {
         let (session, engine) = try makeSession()
         session.play(queue: [item("a"), item("b"), item("c")])
-        #expect(session.state.upNext.map(\.recording.id) == ["b", "c"])
+        #expect(session.upNext.map(\.recording.id) == ["b", "c"])
         session.play(item("d"))
-        #expect(session.state.item?.recording.id == "d")
-        #expect(session.state.upNext.isEmpty)
+        #expect(session.item?.recording.id == "d")
+        #expect(session.upNext.isEmpty)
         #expect(engine.loads.last == load("d"))
     }
 
@@ -457,9 +444,9 @@ struct PlaybackSessionTests {
         let playing = item("a", movements: 3)
         session.play(queue: [playing, item("b")])
         session.play(item("a", movements: 3), from: 2)
-        #expect(session.state.item?.id == playing.id)
-        #expect(session.state.upNext.map(\.recording.id) == ["b"])
-        #expect(session.state.movement == 2)
+        #expect(session.item?.id == playing.id)
+        #expect(session.upNext.map(\.recording.id) == ["b"])
+        #expect(session.movement == 2)
         #expect(engine.loads.last == load("a", movements: 3, from: 2, following: ["b-0"]))
     }
 
@@ -469,15 +456,15 @@ struct PlaybackSessionTests {
         session.play(queue: [playing, item("b")], from: 1)
         engine.playing = (1, 4)
         session.play(item("a", movements: 3))
-        #expect(session.state.isPaused)
+        #expect(session.isPaused)
         #expect(engine.calls.last == .pause)
         session.play(item("a", movements: 3))
-        #expect(!session.state.isPaused)
+        #expect(!session.isPaused)
         #expect(engine.calls.last == .resume)
         #expect(engine.loads == [load("a", movements: 3, from: 1, following: ["b-0"])])
-        #expect(session.state.item?.id == playing.id)
-        #expect(session.state.movement == 1)
-        #expect(session.state.upNext.map(\.recording.id) == ["b"])
+        #expect(session.item?.id == playing.id)
+        #expect(session.movement == 1)
+        #expect(session.upNext.map(\.recording.id) == ["b"])
     }
 
     @Test func playNextAndAddToQueueFillTheQueue() throws {
@@ -486,15 +473,15 @@ struct PlaybackSessionTests {
         session.addToQueue(item("b"))
         session.addToQueue(item("c"))
         session.playNext(item("d"))
-        #expect(session.state.item?.recording.id == "a")
-        #expect(session.state.upNext.map(\.recording.id) == ["d", "b", "c"])
+        #expect(session.item?.recording.id == "a")
+        #expect(session.upNext.map(\.recording.id) == ["d", "b", "c"])
     }
 
     @Test(arguments: [false, true])
     func addingToAnEmptyQueuePlaysAtOnce(next: Bool) throws {
         let (session, engine) = try makeSession()
         if next { session.playNext(item("a")) } else { session.addToQueue(item("a")) }
-        #expect(session.state.item?.recording.id == "a")
+        #expect(session.item?.recording.id == "a")
         #expect(engine.loads == [load("a")])
     }
 
@@ -503,8 +490,8 @@ struct PlaybackSessionTests {
         let third = item("c")
         session.play(queue: [item("a"), item("b"), third, item("d")])
         session.playQueued(third.id)
-        #expect(session.state.item?.recording.id == "c")
-        #expect(session.state.upNext.map(\.recording.id) == ["d"])
+        #expect(session.item?.recording.id == "c")
+        #expect(session.upNext.map(\.recording.id) == ["d"])
         #expect(engine.loads.last == load("c", following: ["d-0"]))
     }
 
@@ -513,8 +500,8 @@ struct PlaybackSessionTests {
         session.play(queue: [item("a"), item("b"), item("c"), item("d")])
         session.removeFromQueue(at: IndexSet(integer: 0))
         session.moveInQueue(from: IndexSet(integer: 1), to: 0)
-        #expect(session.state.item?.recording.id == "a")
-        #expect(session.state.upNext.map(\.recording.id) == ["d", "c"])
+        #expect(session.item?.recording.id == "a")
+        #expect(session.upNext.map(\.recording.id) == ["d", "c"])
     }
 
     @Test func nothingPlaysWithoutAServer() throws {
@@ -523,7 +510,7 @@ struct PlaybackSessionTests {
         session.play(queue: [item("a"), item("b")])
         session.addToQueue(item("c"))
         #expect(engine.loads.isEmpty)
-        #expect(session.state.item == nil)
+        #expect(session.item == nil)
     }
 
     // MARK: Movements and items end
@@ -532,8 +519,8 @@ struct PlaybackSessionTests {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 3))
         engine.end(0)
-        #expect(session.state.movement == 1)
-        #expect(session.state.position == 0)
+        #expect(session.movement == 1)
+        #expect(session.position == 0)
         #expect(engine.loads.count == 1)
         #expect(session.coverSong?.id == "a-1")
     }
@@ -543,12 +530,12 @@ struct PlaybackSessionTests {
         session.play(queue: [item("a", movements: 2), item("b")])
         engine.end(0)
         engine.end(1)
-        #expect(session.state.item?.recording.id == "b")
-        #expect(session.state.upNext.isEmpty)
-        #expect(session.state.movement == 0)
+        #expect(session.item?.recording.id == "b")
+        #expect(session.upNext.isEmpty)
+        #expect(session.movement == 0)
         #expect(engine.loads == [load("a", movements: 2, following: ["b-0"])])
         engine.end(2)
-        #expect(session.state.queueEnded)
+        #expect(session.queueEnded)
     }
 
     /// A recording whose movements differ in rate: the engine ends its load at the join and the session loads again
@@ -563,9 +550,9 @@ struct PlaybackSessionTests {
                 load("a", movements: 3, following: ["b-0"]),
                 load("a", movements: 3, from: 1, following: ["b-0"]),
             ])
-        #expect(session.state.movement == 1)
-        #expect(session.state.position == 0)
-        #expect(session.state.isPaused == false)
+        #expect(session.movement == 1)
+        #expect(session.position == 0)
+        #expect(session.isPaused == false)
     }
 
     /// The first movement of the next recording has another format: the old engine ends with the last movement,
@@ -574,14 +561,14 @@ struct PlaybackSessionTests {
         let (session, engine) = try makeSession()
         session.play(queue: [item("a"), item("b", movements: 2), item("c")])
         engine.end(0)
-        #expect(session.state.item?.recording.id == "b")
+        #expect(session.item?.recording.id == "b")
         #expect(engine.loads.count == 1)
         engine.report(.formatChanged(1))
         #expect(engine.loads.count == 2)
         #expect(engine.loads.last == load("b", movements: 2, following: ["c-0"]))
-        #expect(session.state.item?.recording.id == "b")
-        #expect(session.state.movement == 0)
-        #expect(session.state.upNext.map(\.recording.id) == ["c"])
+        #expect(session.item?.recording.id == "b")
+        #expect(session.movement == 0)
+        #expect(session.upNext.map(\.recording.id) == ["c"])
     }
 
     /// A paused session builds no graph: it drops the engine, and Resume loads at the movement that needs it.
@@ -597,7 +584,7 @@ struct PlaybackSessionTests {
         session.resume()
         #expect(engine.loads.count == 2)
         #expect(engine.loads.last == load("a", movements: 2, from: 1))
-        #expect(session.state.movement == 1)
+        #expect(session.movement == 1)
     }
 
     @Test func renderPositionCrossesRecordingsBeforeCompletionDelivery() throws {
@@ -605,17 +592,17 @@ struct PlaybackSessionTests {
         session.play(queue: [item("a"), item("b", movements: 2), item("c")])
         engine.playing = (2, 4)
         session.pause()
-        #expect(session.state.item?.recording.id == "b")
-        #expect(session.state.movement == 1)
-        #expect(session.state.position == 4)
+        #expect(session.item?.recording.id == "b")
+        #expect(session.movement == 1)
+        #expect(session.position == 4)
         engine.end(0)
-        #expect(session.state.item?.recording.id == "b")
+        #expect(session.item?.recording.id == "b")
         session.resume()
         engine.end(2)
-        #expect(session.state.item?.recording.id == "c")
+        #expect(session.item?.recording.id == "c")
         #expect(engine.loads.count == 1)
         engine.end(3)
-        #expect(session.state.queueEnded)
+        #expect(session.queueEnded)
     }
 
     /// A queue edit keeps the sound: the engine takes the new tracks after the ones it already asked for.
@@ -636,8 +623,8 @@ struct PlaybackSessionTests {
         #expect(engine.calls.last == .replace(["a-0", "a-1", "c-0", "d-0"]))
         engine.end(0)
         engine.end(1)
-        #expect(session.state.item?.recording.id == "c")
-        #expect(session.state.upNext.map(\.recording.id) == ["d"])
+        #expect(session.item?.recording.id == "c")
+        #expect(session.upNext.map(\.recording.id) == ["d"])
     }
 
     /// Only an edit of a track that the engine already asked for loads again, from the audible place.
@@ -651,8 +638,8 @@ struct PlaybackSessionTests {
         session.playNext(item("c"))
         #expect(engine.loads.last == load("a", at: 4, following: ["c-0", "b-0", "d-0"]))
         engine.end(0)
-        #expect(session.state.item?.recording.id == "c")
-        #expect(session.state.upNext.map(\.recording.id) == ["b", "d"])
+        #expect(session.item?.recording.id == "c")
+        #expect(session.upNext.map(\.recording.id) == ["b", "d"])
     }
 
     /// A paused edit keeps the paused engine, so Resume plays on without a seek.
@@ -670,22 +657,21 @@ struct PlaybackSessionTests {
         let (session, engine) = try makeSession()
         session.play(item("a"))
         engine.end(0)
-        let state = session.state
-        #expect(state.item == nil)
-        #expect(state.queueEnded)
-        #expect(state.error == nil)
+        #expect(session.item == nil)
+        #expect(session.queueEnded)
+        #expect(session.error == nil)
         #expect(engine.calls.last == .discard)
         session.play(item("b"))
-        #expect(!session.state.queueEnded)
+        #expect(!session.queueEnded)
     }
 
     @Test func aStopByTheListenerIsNotTheEndOfTheQueue() throws {
         let (session, _) = try makeSession()
         session.play(queue: [item("a"), item("b")])
         session.stop()
-        #expect(session.state.item == nil)
-        #expect(session.state.upNext.isEmpty)
-        #expect(!session.state.queueEnded)
+        #expect(session.item == nil)
+        #expect(session.upNext.isEmpty)
+        #expect(!session.queueEnded)
     }
 
     @Test(arguments: [false, true])
@@ -695,15 +681,15 @@ struct PlaybackSessionTests {
         // The engine's callback can reach the main actor after Pause.
         session.pause()
         engine.end(0)
-        #expect(session.state.isPaused)
-        #expect(session.state.item?.recording.id == "a")
-        #expect(session.state.upNext.count == (queued ? 1 : 0))
+        #expect(session.isPaused)
+        #expect(session.item?.recording.id == "a")
+        #expect(session.upNext.count == (queued ? 1 : 0))
 
         session.resume()
-        #expect(session.state.item?.recording.id == (queued ? "b" : nil))
-        #expect(session.state.queueEnded == !queued)
-        #expect(session.state.isPaused == !queued)
-        #expect(session.state.error == nil)
+        #expect(session.item?.recording.id == (queued ? "b" : nil))
+        #expect(session.queueEnded == !queued)
+        #expect(session.isPaused == !queued)
+        #expect(session.error == nil)
     }
 
     // MARK: Transport
@@ -712,7 +698,7 @@ struct PlaybackSessionTests {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 3))
         session.next()
-        #expect(session.state.movement == 1)
+        #expect(session.movement == 1)
         #expect(engine.loads.last == load("a", movements: 3, from: 1))
     }
 
@@ -721,7 +707,7 @@ struct PlaybackSessionTests {
         session.play(queue: [item("a", movements: 2), item("b")])
         session.next()
         session.next()
-        #expect(session.state.item?.recording.id == "b")
+        #expect(session.item?.recording.id == "b")
         #expect(engine.loads.last == load("b"))
     }
 
@@ -729,8 +715,8 @@ struct PlaybackSessionTests {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 2), from: 1)
         session.next()
-        #expect(session.state.item?.recording.id == "a")
-        #expect(session.state.movement == 1)
+        #expect(session.item?.recording.id == "a")
+        #expect(session.movement == 1)
         #expect(engine.loads.count == 1)
     }
 
@@ -752,7 +738,7 @@ struct PlaybackSessionTests {
         session.play(queue: [item("a", movements: 2), item("b")], from: 1)
         #expect(session.hasNext)
         session.next()
-        #expect(session.state.item?.recording.id == "b")
+        #expect(session.item?.recording.id == "b")
         #expect(!session.hasNext)
     }
 
@@ -792,15 +778,15 @@ struct PlaybackSessionTests {
         engine.playing = (0, 1)
         session.previous()
         #expect(engine.loads.last == load("a", movements: 3))
-        #expect(session.state.movement == 0)
+        #expect(session.movement == 0)
     }
 
     @Test func seekMovesThePositionAtOnce() throws {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 3), from: 1)
         session.seek(to: 4)
-        #expect(session.state.position == 4)
-        #expect(!session.state.isPaused)
+        #expect(session.position == 4)
+        #expect(!session.isPaused)
         #expect(engine.loads.last == load("a", movements: 3, from: 1, at: 4))
     }
 
@@ -809,11 +795,11 @@ struct PlaybackSessionTests {
         session.play(item("a", movements: 3), from: 1)
         session.pause()
         session.seek(to: 4)
-        #expect(session.state.isPaused)
-        #expect(session.state.position == 4)
+        #expect(session.isPaused)
+        #expect(session.position == 4)
         #expect(engine.loads.count == 1)
         session.resume()
-        #expect(!session.state.isPaused)
+        #expect(!session.isPaused)
         #expect(engine.loads.last == load("a", movements: 3, from: 1, at: 4))
     }
 
@@ -822,9 +808,9 @@ struct PlaybackSessionTests {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 3))
         session.seek(movement: 2, to: 4)
-        #expect(session.state.movement == 2)
-        #expect(session.state.position == 4)
-        #expect(!session.state.isPaused)
+        #expect(session.movement == 2)
+        #expect(session.position == 4)
+        #expect(!session.isPaused)
         #expect(engine.loads.last == load("a", movements: 3, from: 2, at: 4))
     }
 
@@ -833,9 +819,9 @@ struct PlaybackSessionTests {
         session.play(item("a", movements: 3))
         session.pause()
         session.seek(movement: 2, to: 4)
-        #expect(session.state.isPaused)
-        #expect(session.state.movement == 2)
-        #expect(session.state.position == 4)
+        #expect(session.isPaused)
+        #expect(session.movement == 2)
+        #expect(session.position == 4)
         #expect(engine.loads.count == 1)
     }
 
@@ -843,7 +829,7 @@ struct PlaybackSessionTests {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 3))
         session.seek(movement: 3, to: 4)
-        #expect(session.state.movement == 0)
+        #expect(session.movement == 0)
         #expect(engine.loads.count == 1)
     }
 
@@ -851,9 +837,9 @@ struct PlaybackSessionTests {
         let (session, engine) = try makeSession()
         session.play(item("a"))
         session.pause()
-        #expect(session.state.isPaused)
+        #expect(session.isPaused)
         session.resume()
-        #expect(!session.state.isPaused)
+        #expect(!session.isPaused)
         #expect(engine.calls.suffix(2) == [.pause, .resume])
         #expect(engine.loads.count == 1)
     }
@@ -867,85 +853,33 @@ struct PlaybackSessionTests {
         session.pause()
         engine.resumeError = Refusal()
         session.resume()
-        #expect(session.state.isPaused)
-        #expect(session.state.error == "The audio session did not start.")
+        #expect(session.isPaused)
+        #expect(session.error == "The audio session did not start.")
         engine.resumeError = nil
         session.resume()
-        #expect(!session.state.isPaused)
-        #expect(session.state.error == nil)
+        #expect(!session.isPaused)
+        #expect(session.error == nil)
     }
 
     // MARK: System players
 
-    /// The system holds the artwork and calls it from its own thread, as this box lets the test do.
-    private struct Handed: @unchecked Sendable {
-        let artwork: MPMediaItemArtwork
-    }
-
-    @MainActor private final class Kept {
-        var image: UIImage?
-    }
-
-    private static func cover(_ colour: UIColor) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4), format: format).image { context in
-            colour.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
-        }
-    }
-
     @Test func theSystemPlayersShowTheCoverOfEachTrack() async throws {
-        let (session, _) = try makeSession()
-        let covers = ["a-0": Self.cover(.red), "a-1": Self.cover(.green)]
-        session.coverImage = { covers[$0.id] }
-        session.coverKey = { $0.id }
+        let center = RecordingNowPlaying()
+        let (session, _) = try makeSession(nowPlaying: center)
+        defer { session.stop() }
+        func cover() -> UIImage? { center.artwork?.image(at: CGSize(width: 4, height: 4)) }
+        let covers = ["a-0": LockScreenTests.cover(.red), "a-1": LockScreenTests.cover(.green)]
+        session.lockScreen.coverImage = { covers[$0.id] }
+        session.lockScreen.coverKey = { $0.id }
         session.play(item("a", movements: 3))
-        try await settle { session.nowPlayingArtwork?.key == "a-0" }
-        #expect(session.nowPlayingArtwork?.key == "a-0")
-        let artwork = Handed(artwork: try #require(session.nowPlayingArtwork?.artwork))
-        // The system asks for the image on a thread of its own; a main-actor handler would trap there.
-        let image = await Task.detached { artwork.artwork.image(at: CGSize(width: 4, height: 4)) }.value
-        #expect(image === covers["a-0"])
+        try await settle { cover() === covers["a-0"] }
 
         session.next()
-        try await settle { session.nowPlayingArtwork?.key == "a-1" }
-        #expect(session.nowPlayingArtwork?.key == "a-1")
+        try await settle { cover() === covers["a-1"] }
 
         // A track without a kept cover shows none, never the cover of the track before.
         session.next()
-        try await settle { session.nowPlayingArtwork == nil }
-        #expect(session.nowPlayingArtwork == nil)
-    }
-
-    @Test func theArtworkStaysWhileMovementsShareOneCover() async throws {
-        let (session, _) = try makeSession()
-        let shared = Self.cover(.red)
-        session.coverImage = { _ in shared }
-        session.coverKey = { _ in "disc" }
-        session.play(item("a", movements: 3))
-        try await settle { session.nowPlayingArtwork != nil }
-        let before = try #require(session.nowPlayingArtwork?.artwork)
-
-        session.next()
-        // The artwork never goes nil between the movements, so the lock screen does not flicker.
-        #expect(session.nowPlayingArtwork?.artwork === before)
-        try await Task.sleep(for: .milliseconds(20))
-        #expect(session.nowPlayingArtwork?.artwork === before)
-    }
-
-    @Test func aCoverThatArrivesDuringPlaybackReachesTheSystemPlayers() async throws {
-        let (session, _) = try makeSession()
-        let kept = Kept()
-        session.coverImage = { _ in kept.image }
-        session.coverKey = { $0.id }
-        session.play(item("a"))
-        try await Task.sleep(for: .milliseconds(20))
-        #expect(session.nowPlayingArtwork == nil)
-        kept.image = Self.cover(.blue)
-        session.coverChanged()
-        try await settle { session.nowPlayingArtwork != nil }
-        #expect(session.nowPlayingArtwork?.key == "a-0")
+        try await settle { center.artwork == nil }
     }
 
     // MARK: State from the engine
@@ -957,10 +891,9 @@ struct PlaybackSessionTests {
         engine.lengths = [1: 9.5]
         // Pause saves the place that the engine reports.
         session.pause()
-        let state = session.state
-        #expect(state.movement == 1)
-        #expect(state.position == 4.5)
-        #expect(state.segments == [10, 9.5, 10])
+        #expect(session.movement == 1)
+        #expect(session.position == 4.5)
+        #expect(session.segments == [10, 9.5, 10])
         let progress = try #require(session.progress)
         #expect(progress.movement == 1)
         #expect(progress.workElapsed == 14.5)
@@ -972,15 +905,15 @@ struct PlaybackSessionTests {
         session.play(item("a", movements: 2))
         engine.lengths = [0: 9.75]
         engine.report(.scheduled(0))
-        #expect(session.state.segments == [9.75, 10])
+        #expect(session.segments == [9.75, 10])
     }
 
     @Test func aProblemShowsWhilePlaybackGoesOn() throws {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 2))
         engine.report(.problem(.unplayableFormat))
-        #expect(session.state.error == "The audio format cannot be played.")
-        #expect(!session.state.isPaused)
+        #expect(session.error == "The audio format cannot be played.")
+        #expect(!session.isPaused)
     }
 
     /// A server failure pauses without a notice. The cause joins the one server status until the next sound.
@@ -988,8 +921,8 @@ struct PlaybackSessionTests {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 2))
         engine.report(.serverFailed(.unreachable))
-        #expect(session.state.isPaused)
-        #expect(session.state.error == nil)
+        #expect(session.isPaused)
+        #expect(session.error == nil)
         #expect(session.connection.playbackTrouble == .unreachable)
         session.resume()
         #expect(session.connection.playbackTrouble == .unreachable)
@@ -1036,11 +969,11 @@ struct PlaybackSessionTests {
         session.play(item("a", movements: 2))
         engine.playing = (1, 3)
         engine.report(.failed(.undecodable))
-        #expect(session.state.isPaused)
-        #expect(session.state.error == "This iPhone could not decode the track.")
+        #expect(session.isPaused)
+        #expect(session.error == "This iPhone could not decode the track.")
         session.resume()
-        #expect(!session.state.isPaused)
-        #expect(session.state.error == nil)
+        #expect(!session.isPaused)
+        #expect(session.error == nil)
         #expect(engine.loads.last == load("a", movements: 2, from: 1, at: 3))
     }
 
@@ -1082,7 +1015,7 @@ struct PlaybackSessionTests {
         #expect(title() == "III. Adagio")
         session.movementNumbering = .arabic
         #expect(title() == "3. Adagio")
-        defaults.set(MovementNumbering.off.rawValue, forKey: PlaybackSession.movementNumberingKey)
+        defaults.set(MovementNumbering.off.rawValue, forKey: PlaybackSettings.movementNumberingKey)
         session.reloadSettings()
         #expect(title() == "Adagio")
     }
@@ -1319,10 +1252,10 @@ struct PlaybackSessionTests {
         session.play(item("a", movements: 3))
         engine.playing = (2, 6)
         session.handle(.interruptionBegan)
-        #expect(session.state.isPaused)
+        #expect(session.isPaused)
         #expect(engine.calls.last == .discard)
         session.handle(.interruptionEnded(shouldResume: shouldResume))
-        #expect(session.state.isPaused == !shouldResume)
+        #expect(session.isPaused == !shouldResume)
         if shouldResume {
             #expect(engine.loads.last == load("a", movements: 3, from: 2, at: 6))
         } else {
@@ -1338,7 +1271,7 @@ struct PlaybackSessionTests {
         engine.playing = (1, 2)
         session.handle(.interruptionBegan)
         session.resume()
-        #expect(!session.state.isPaused)
+        #expect(!session.isPaused)
         #expect(engine.loads.last == load("a", movements: 3, from: 1, at: 2))
     }
 
@@ -1347,9 +1280,9 @@ struct PlaybackSessionTests {
         session.play(item("a", movements: 3))
         engine.playing = (1, 8)
         session.handle(.mediaServicesLost)
-        #expect(session.state.isPaused)
+        #expect(session.isPaused)
         session.handle(.mediaServicesReset)
-        #expect(!session.state.isPaused)
+        #expect(!session.isPaused)
         #expect(engine.loads.last == load("a", movements: 3, from: 1, at: 8))
     }
 
@@ -1358,11 +1291,11 @@ struct PlaybackSessionTests {
         session.play(item("a", movements: 3))
         engine.playing = (1, 5)
         session.handle(.routeChanged(oldDeviceUnavailable: true, headphonesRemoved: true))
-        #expect(session.state.isPaused)
+        #expect(session.isPaused)
         #expect(engine.calls.last == .discard)
         session.handle(.routeChanged(oldDeviceUnavailable: false, headphonesRemoved: false))
-        #expect(session.state.isPaused)
-        #expect(session.state.position == 5)
+        #expect(session.isPaused)
+        #expect(session.position == 5)
     }
 
     // MARK: sz-b170: Bluetooth output disconnects
@@ -1374,12 +1307,12 @@ struct PlaybackSessionTests {
         session.play(item("a", movements: 3))
         engine.playing = (1, 7.5)
         session.handle(.routeChanged(oldDeviceUnavailable: true, headphonesRemoved: true))
-        #expect(session.state.isPaused)
+        #expect(session.isPaused)
         #expect(!engine.isRunning)
         session.handle(.configurationChanged)
         session.resume()
-        #expect(!session.state.isPaused)
-        #expect(session.state.error == nil)
+        #expect(!session.isPaused)
+        #expect(session.error == nil)
         #expect(engine.calls.contains(.resume) == false)
         #expect(engine.loads.last == load("a", movements: 3, from: 1, at: 7.5))
     }
@@ -1391,38 +1324,30 @@ struct PlaybackSessionTests {
         engine.playing = (1, 7.5)
         session.handle(.configurationChanged)
         session.handle(.routeChanged(oldDeviceUnavailable: true, headphonesRemoved: true))
-        #expect(session.state.isPaused)
+        #expect(session.isPaused)
         #expect(!engine.isRunning)
         session.resume()
-        #expect(!session.state.isPaused)
+        #expect(!session.isPaused)
         #expect(engine.calls.contains(.resume) == false)
         #expect(engine.loads.last == load("a", movements: 3, from: 1, at: 7.5))
     }
 
-    /// The system calls the handlers that `addTarget` gets from a thread of its own. A handler that expects the main
-    /// actor traps there, before it reaches the session.
-    @Test func lockScreenHandlersWorkOnAnotherThread() async throws {
+    @Test func commandsOfTheSystemMoveTheSession() throws {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 3))
-        let handlers = PlaybackSession.remoteHandlers(for: session)
-        let paused = await Task.detached { handlers.pause(allocated(MPRemoteCommandEvent.self)) == .success }.value
-        #expect(paused)
-        try await settle { session.state.isPaused }
+        session.perform(.pause)
+        #expect(session.isPaused)
         #expect(engine.calls.contains(.pause))
-        await Task.detached { _ = handlers.play(allocated(MPRemoteCommandEvent.self)) }.value
-        try await settle { !session.state.isPaused }
-        await Task.detached { _ = handlers.next(allocated(MPRemoteCommandEvent.self)) }.value
-        try await settle { session.state.movement == 1 }
-        await Task.detached { _ = handlers.previous(allocated(MPRemoteCommandEvent.self)) }.value
-        try await settle { session.state.movement == 0 }
-        let sought = await Task.detached { handlers.seek(allocated(PositionEvent.self)) == .success }.value
-        #expect(sought)
-        try await settle { session.state.position == 4 }
-        let refused = await Task.detached { handlers.seek(allocated(MPRemoteCommandEvent.self)) == .commandFailed }
-            .value
-        #expect(refused)
-        await Task.detached { _ = handlers.toggle(allocated(MPRemoteCommandEvent.self)) }.value
-        try await settle { session.state.isPaused }
+        session.perform(.play)
+        #expect(!session.isPaused)
+        session.perform(.next)
+        #expect(session.movement == 1)
+        session.perform(.previous)
+        #expect(session.movement == 0)
+        session.perform(.seek(4))
+        #expect(session.position == 4)
+        session.perform(.toggle)
+        #expect(session.isPaused)
     }
 
     /// iOS sends a headphone press as Pause or Play by what the system players show. They must show the state of the
@@ -1430,28 +1355,28 @@ struct PlaybackSessionTests {
     @Test func theSystemPlayersShowThePlayStateAfterEveryTransition() async throws {
         let center = RecordingNowPlaying()
         let (session, engine) = try makeSession(nowPlaying: center)
-        let handlers = PlaybackSession.remoteHandlers(for: session)
+        let handlers = LockScreen.handlers { session.perform($0) }
         func expectShown(_ playing: Bool, _ step: String) {
-            #expect(session.state.isPaused == !playing, "\(step)")
+            #expect(session.isPaused == !playing, "\(step)")
             #expect(center.playbackState == (playing ? .playing : .paused), "\(step)")
             #expect(center.rate == (playing ? 1 : 0), "\(step)")
         }
         session.play(item("a", movements: 3))
         expectShown(true, "play")
         await Task.detached { _ = handlers.pause(allocated(MPRemoteCommandEvent.self)) }.value
-        try await settle { session.state.isPaused }
+        try await settle { session.isPaused }
         expectShown(false, "remote pause")
         await Task.detached { _ = handlers.pause(allocated(MPRemoteCommandEvent.self)) }.value
         try await settle { engine.calls.filter { $0 == .pause }.count == 2 }
         expectShown(false, "second pause")
         await Task.detached { _ = handlers.toggle(allocated(MPRemoteCommandEvent.self)) }.value
-        try await settle { !session.state.isPaused }
+        try await settle { !session.isPaused }
         expectShown(true, "second pause, then toggle")
         await Task.detached { _ = handlers.toggle(allocated(MPRemoteCommandEvent.self)) }.value
-        try await settle { session.state.isPaused }
+        try await settle { session.isPaused }
         expectShown(false, "toggle")
         await Task.detached { _ = handlers.play(allocated(MPRemoteCommandEvent.self)) }.value
-        try await settle { !session.state.isPaused }
+        try await settle { !session.isPaused }
         expectShown(true, "remote play")
         session.next()
         expectShown(true, "next")

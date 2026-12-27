@@ -318,11 +318,11 @@ struct PlaybackReadAheadTests {
         let (session, engine) = try makeSession()
         session.play(item("a", movements: 1))
         engine.report(.waiting(PlaybackWait(kind: .start, slow: true)))
-        #expect(session.state.slowLine == nil)
+        #expect(session.slowLine == nil)
         try await Task.sleep(for: .milliseconds(1200))
-        #expect(session.state.slowLine == SlowConnectionLine.startText)
+        #expect(session.slowLine == SlowConnectionLine.startText)
         engine.report(.waiting(nil))
-        #expect(session.state.slowLine == nil)
+        #expect(session.slowLine == nil)
     }
 
     @Test func aFastConnectionWaitsWithoutALine() async throws {
@@ -330,7 +330,7 @@ struct PlaybackReadAheadTests {
         session.play(item("a", movements: 1))
         engine.report(.waiting(PlaybackWait(kind: .start, slow: false)))
         try await Task.sleep(for: .milliseconds(1200))
-        #expect(session.state.slowLine == nil)
+        #expect(session.slowLine == nil)
     }
 
     @Test func theRecoveryLineFollowsALaterWait() async throws {
@@ -339,7 +339,7 @@ struct PlaybackReadAheadTests {
         engine.report(.waiting(nil))
         engine.report(.waiting(PlaybackWait(kind: .resume, slow: true)))
         try await Task.sleep(for: .milliseconds(1200))
-        #expect(session.state.slowLine == SlowConnectionLine.resumeText)
+        #expect(session.slowLine == SlowConnectionLine.resumeText)
     }
 
     @Test(arguments: ["pause", "stop", "replace"])
@@ -348,12 +348,12 @@ struct PlaybackReadAheadTests {
         session.play(item("a", movements: 1))
         engine.report(.waiting(PlaybackWait(kind: .start, slow: true)))
         try await Task.sleep(for: .milliseconds(1200))
-        #expect(session.state.slowLine != nil)
+        #expect(session.slowLine != nil)
         switch action {
         case "pause": session.pause()
         case "stop": session.stop()
         default: session.play(item("b", movements: 1))
         }
-        #expect(session.state.slowLine == nil)
+        #expect(session.slowLine == nil)
     }
 }

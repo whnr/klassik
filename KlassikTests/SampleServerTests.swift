@@ -222,7 +222,7 @@ struct SampleServerTests {
         // The star, the plays and the queue of other listeners do not show.
         #expect(first.library.starredSongs.isEmpty)
         #expect(first.library.songs.allSatisfy { $0.playCount == nil && $0.played == nil })
-        #expect(first.playback.state.item == nil)
+        #expect(first.playback.item == nil)
 
         let artist = Song.Artist(id: "c", name: "Louise Farrenc")
         for target in [FavouriteTarget.songs(["trio"]), .album("album-trio"), .artist(artist)] {
@@ -234,9 +234,9 @@ struct SampleServerTests {
         let model = phone.launch(sample: sample)
         await model.start()
         model.sweep.stop()
-        #expect(model.playback.state.item?.id == item.id)
-        #expect(model.playback.state.isPaused)
-        #expect(abs(model.playback.state.position - 12.5) < 0.001)
+        #expect(model.playback.item?.id == item.id)
+        #expect(model.playback.isPaused)
+        #expect(abs(model.playback.position - 12.5) < 0.001)
         #expect(model.library.starredSongs == ["trio"])
         #expect(model.recordingOrder.isFavourite(album: "album-trio"))
         #expect(model.recordingOrder.isFavourite(person: "Louise Farrenc"))
@@ -508,9 +508,9 @@ struct SampleServerTests {
         let model = phone.launch(sample: sample)
         #expect(model.staysOffline)
         await model.start()
-        #expect(model.playback.state.item?.id == item.id)
-        #expect(model.playback.state.isPaused)
-        #expect(abs(model.playback.state.position - 12.5) < 0.001)
+        #expect(model.playback.item?.id == item.id)
+        #expect(model.playback.isPaused)
+        #expect(abs(model.playback.position - 12.5) < 0.001)
     }
 
     /// Sign-out removed the library, so the next sign-in must read it, whatever the old choice was.

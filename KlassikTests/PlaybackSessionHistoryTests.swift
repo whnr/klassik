@@ -42,12 +42,12 @@ struct PlaybackSessionHistoryTests {
         await session.saveQueue()
         let (relaunch, freshEngine) = makeSession(server, defaults: defaults)
         await relaunch.restoreQueue()
-        #expect(relaunch.state.item?.id == first.id)
-        #expect(relaunch.state.upNext.map(\.id) == [album.id])
-        #expect(relaunch.state.upNext.first?.recording.isAlbum == true)
-        #expect(relaunch.state.movement == 1)
-        #expect(relaunch.state.position == 3.25)
-        #expect(relaunch.state.isPaused)
+        #expect(relaunch.item?.id == first.id)
+        #expect(relaunch.upNext.map(\.id) == [album.id])
+        #expect(relaunch.upNext.first?.recording.isAlbum == true)
+        #expect(relaunch.movement == 1)
+        #expect(relaunch.position == 3.25)
+        #expect(relaunch.isPaused)
         #expect(freshEngine.loads.isEmpty)
         relaunch.resume()
         #expect(
@@ -146,8 +146,8 @@ struct PlaybackSessionHistoryTests {
         await server.releaseRestore(
             ServerPlayQueue(current: "old", position: 1000, entry: [Song(id: "old", title: "Old", duration: 10)]))
         await restoring.value
-        #expect(session.state.item?.id == chosen.id)
-        #expect(!session.state.isPaused)
+        #expect(session.item?.id == chosen.id)
+        #expect(!session.isPaused)
         session.stop()
     }
 
@@ -162,7 +162,7 @@ struct PlaybackSessionHistoryTests {
         await server.releaseRestore(
             ServerPlayQueue(current: "old", position: 1000, entry: [Song(id: "old", title: "Old", duration: 10)]))
         await restoring.value
-        #expect(session.state.item == nil)
+        #expect(session.item == nil)
         #expect(await other.savedQueues.isEmpty)
     }
 
@@ -175,13 +175,13 @@ struct PlaybackSessionHistoryTests {
         await session.saveQueue()
         let other = InMemoryServer()
         session.server = other
-        #expect(session.state.item == nil)
+        #expect(session.item == nil)
         await session.saveQueue()
         #expect(await other.savedQueues.isEmpty)
         let (relaunch, _) = makeSession(server, defaults: defaults)
         await relaunch.restoreQueue()
-        #expect(relaunch.state.item?.recording.id == "first")
-        #expect(relaunch.state.position == 3)
+        #expect(relaunch.item?.recording.id == "first")
+        #expect(relaunch.position == 3)
     }
 
     @Test func naturalEndsScrobbleEachMovementAndClearTheQueue() async throws {
@@ -193,7 +193,7 @@ struct PlaybackSessionHistoryTests {
         await session.saveQueue()
         #expect(await server.scrobbles == ["first-0", "first-1"])
         #expect(await server.queue?.entry?.isEmpty == true)
-        #expect(session.state.queueEnded)
+        #expect(session.queueEnded)
     }
 
     @Test func offlinePlaybackSendsOnReconnectWithoutMorePlayback() async throws {
@@ -205,7 +205,7 @@ struct PlaybackSessionHistoryTests {
         engine.end(1)
         await session.saveQueue()
         #expect(await server.scrobbles.isEmpty)
-        #expect(session.state.queueEnded)
+        #expect(session.queueEnded)
         await server.setFailure(false)
         await session.synchronizeListeningData()
         #expect(await server.scrobbles == ["first-0", "first-1"])
@@ -289,7 +289,7 @@ struct PlaybackSessionHistoryTests {
         let (relaunch, _) = makeSession(server, defaults: defaults)
         #expect(!relaunch.scrobblesEnabled)
         await relaunch.restoreQueue()
-        #expect(relaunch.state.position == 6)
+        #expect(relaunch.position == 6)
         session.stop()
     }
 

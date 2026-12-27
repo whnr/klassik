@@ -384,7 +384,7 @@ struct BackupTests {
         #expect(old.recentSearches?.first?.conditions == [[.init(kind: .composer, name: "Ludwig van Beethoven")]])
         #expect(old.library?.rows.first?.conditions == [[.init(kind: .genre, name: "Symphony")]])
         #expect(old.settings?[CoverWash.strengthKey] == .int(2))
-        #expect(old.settings?[PlaybackSession.scrobblesKey] == .bool(false))
+        #expect(old.settings?[PlaybackSettings.scrobblesKey] == .bool(false))
         #expect(old.recentSearches == current.recentSearches)
         #expect(old.library == current.library)
         // Klassik does not convert the classical rules of older versions, so they stay out.
@@ -704,7 +704,7 @@ struct BackupTests {
 
     @Test func settingsTravelAsPlainJSON() throws {
         let device = defaults()
-        device.set(false, forKey: PlaybackSession.scrobblesKey)
+        device.set(false, forKey: PlaybackSettings.scrobblesKey)
         device.set(["play", ""], forKey: SwipeSettings.trailingKey)
         device.set(Data(#"{"conditions":[]}"#.utf8), forKey: Library.filterKey)
         device.set(1_000_000, forKey: "store.cacheLimit")
@@ -712,7 +712,7 @@ struct BackupTests {
         let settings = BackupSettings.read(device)
         #expect(
             settings == [
-                PlaybackSession.scrobblesKey: .bool(false),
+                PlaybackSettings.scrobblesKey: .bool(false),
                 SwipeSettings.trailingKey: .array([.string("play"), .string("")]),
                 Library.filterKey: .object(["conditions": .array([])]),
             ])

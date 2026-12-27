@@ -1,12 +1,15 @@
-Klassik 0.31.0
+Klassik 0.32.0
 
-- Movements show their number, also on the lock screen: "III. Adagio". Settings offers Roman, Arabic or Off.
-- Download works offline: cached music stays, the rest loads later.
-- Export and import the listening notes of a whole work. Backups keep your choices for people and works.
-- Filter Library rows by role, Favourites or Never heard.
-- Choose and reorder the links in Library, now with Performers.
-- Favourites reads as one list. Sets follow opus, number and date.
-- Pages follow the finger when you swipe back to another tab.
-- A light brush of the timeline no longer scrubs.
-- Music without a composer opens its album.
-- Settings texts are shorter.
+- Welcome guides you through sign-in, the Classical Filter and your first composer.
+- Try the sample server from Welcome when available.
+- Filter edits are faster, with live album, work and composer counts.
+- How to Tag shows which albums lack tags.
+- Library and Chronology show background lookup progress; failed lookups resume.
+- Seven tips appear once beside their controls.
+- Forward brings back pages you left with Back.
+- The Chronology glides to your chosen composer; page movements follow your finger.
+- Sheets have clearer backgrounds and text.
+- Import and export notes on recording pages; whole-app backup remains available.
+- Completed downloads survive more transfer and save failures.
+- Slow server reads finish their retry before reporting failure.
+- Signing out clears the previous account's track stars.

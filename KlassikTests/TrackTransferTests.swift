@@ -154,12 +154,12 @@ struct TrackTransferTests {
         let started = Started()
         let store = try makeStore(started)
         defer {
-            store.cancelTransfers()
+            store.follow(TrackStore.PlaybackPlan())
             try? FileManager.default.removeItem(at: root)
         }
         let song = Song(id: "a", title: "Fixture", suffix: "flac")
         let first = store.transfer(for: song, client: InMemoryServer())
-        store.cancelTransfers()
+        store.follow(TrackStore.PlaybackPlan())
         var obsolete: TrackTransfer? = try await completedWindow(partial: first.partial, target: first.target)
         #expect(obsolete?.hasCompleteFile == false)
         let replacement = store.transfer(for: song, client: InMemoryServer())
@@ -635,22 +635,22 @@ struct TrackTransferTests {
         transfer.append(Data(count: 40))
         store.rescan()
         #expect(store.cacheBytes == 40)
-        store.cancelTransfers()
+        store.follow(TrackStore.PlaybackPlan())
         #expect(store.cacheBytes == 0)
         #expect(store.offline.isEmpty)
         try? FileManager.default.removeItem(at: root)
     }
 
-    @Test func cancelKeepsTheNamedTransfers() async throws {
+    @Test func aPlanKeepsOnlyTheTransfersThatItNames() async throws {
         let started = Started()
         let store = try makeStore(started)
         for id in ["a", "b"] { _ = store.transfer(for: Song(id: id, title: id, suffix: "flac"), client: client) }
-        store.cancelTransfers(except: ["a"])
+        store.follow(TrackStore.PlaybackPlan(playing: "a"))
         let b = try #require(started.transfers.first { $0.id == "b" }?.transfer)
         await #expect(throws: TrackTransfer.Failure.cancelled) { try await b.finished() }
         try await Task.sleep(for: .milliseconds(50))
         #expect(store.transfers.keys.sorted() == ["a"])
-        store.cancelTransfers()
+        store.follow(TrackStore.PlaybackPlan())
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -683,7 +683,7 @@ struct TrackTransferTests {
         store.download(recording, title: "Fixture", client: client)
         for _ in 0..<50 where started.transfers.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         let transfer = try #require(started.transfers.first?.transfer)
-        store.cancelTransfers()
+        store.follow(TrackStore.PlaybackPlan())
         transfer.begin(length: 4, validator: nil)
         transfer.append(Data([1, 2, 3, 4]))
         transfer.finish(nil)
@@ -742,7 +742,7 @@ struct TrackTransferTests {
         let store = try makeStore(started)
         let song = Song(id: "cancel-download", title: "Cancel download", suffix: "flac")
         let recording = WorkIndex.Recording(id: "cancel-recording", album: "Fixture", songs: [song])
-        if playbackNeedsTrack { store.pinned = [song.id] }
+        if playbackNeedsTrack { store.follow(TrackStore.PlaybackPlan(playing: song.id)) }
         store.download(recording, title: "Fixture", client: client)
         for _ in 0..<100 where started.transfers.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         let transfer = try #require(started.transfers.first?.transfer)

@@ -56,6 +56,7 @@ struct LibraryView: View {
             .onChange(of: editor?.selected) { scrollToSelected(proxy) }
             .onChange(of: rows) { scrollToSelected(proxy) }
         }
+        .toolbarTip(.libraryEdit, when: editor == nil)
         .pageTitle(L("Library"))
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {

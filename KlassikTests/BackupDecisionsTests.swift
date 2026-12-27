@@ -146,7 +146,7 @@ struct BackupDecisionsTests {
         ])
         let etude = try #require(index.composers.first?.works.first)
         let key = etude.id
-        let fetch: MusicBrainz.Fetch = { request in
+        let fetch: Web.Fetch = { request in
             if Enrichment.stubKey(request.url!).hasPrefix("work?") {
                 await holder.enrichment?.restore([Decisions.WorkDecision(key: key, musicBrainz: match)])
             }

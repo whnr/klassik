@@ -77,6 +77,25 @@ import Testing
         }
     }
 
+    @Test func theTipPointsAtTheFocusOrTheFirstLineOfTheOverview() throws {
+        let chronology = Self.crowd(25)
+        for lane in [nil, 0, 12, 24] {
+            let focus = lane.map { chronology.composers[$0] }
+            let camera = Self.rest(chronology, on: lane)
+            let pose = chronology.pose(at: camera, focus: focus, lastOpened: nil, picked: nil)
+            let line = try #require(chronology.tipLine(in: pose, focus: focus))
+            let composer = chronology.composers[lane ?? 0]
+            #expect(abs(line.midX - camera.x(lane ?? 0)) < 0.001)
+            #expect(abs(line.minY - camera.y(composer.born)) < 0.001)
+            #expect(abs(line.maxY - camera.y(composer.end(now: chronology.now))) < 0.001)
+            #expect(CGRect(origin: .zero, size: Self.size).contains(line))
+        }
+        let empty = Chronology(index: WorkIndex(songs: []), facts: { _ in nil }, year: { _ in nil }, now: 2026)
+        let camera = empty.camera(on: nil, size: Self.size, rowHeight: Self.rowHeight)
+        let pose = empty.pose(at: camera, focus: nil, lastOpened: nil, picked: nil)
+        #expect(empty.tipLine(in: pose, focus: nil) == nil)
+    }
+
     // MARK: What a drag reaches
 
     @Test func sevenLinesShowOnEachSideAndTheLastIsAtMost84PointsAway() {

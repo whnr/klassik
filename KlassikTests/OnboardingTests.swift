@@ -34,16 +34,16 @@ struct OnboardingTests {
         func launch(
             sample: ServerCredentials? = nil, peopleHold: HeldSleep? = nil, worksHold: HeldSleep? = nil
         ) -> AppModel {
-            let lookUp: MusicBrainz.Fetch = { request in
+            let lookUp: Web.Fetch = { request in
                 await self.note(request)
-                return (Data(), 404)
+                return .init(data: Data(), status: 404)
             }
-            let lookUpWork: MusicBrainz.Fetch = { request in
+            let lookUpWork: Web.Fetch = { request in
                 await self.note(request)
                 await worksHold?.sleep(.seconds(1))
-                return (Data(), await self.worksStatus)
+                return .init(data: Data(), status: await self.worksStatus)
             }
-            let lookUpPerson: MusicBrainz.Fetch = { request in
+            let lookUpPerson: Web.Fetch = { request in
                 await peopleHold?.sleep(.seconds(1))
                 return try await lookUp(request)
             }
@@ -117,6 +117,17 @@ struct OnboardingTests {
     }
 
     private func host(of login: ServerCredentials) -> String { login.url.host() ?? "" }
+
+    @Test func tipsUseThePhonesSettings() throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        phone.defaults.set(["rows"], forKey: TipDesk.shownKey)
+        let model = phone.launch()
+        #expect(model.tips.tip(at: .libraryEdit) == nil)
+        model.tips.showAgain()
+        #expect(phone.defaults.stringArray(forKey: TipDesk.shownKey) == nil)
+        #expect(model.tips.tip(at: .libraryEdit) != nil)
+    }
 
     @Test func aFreshInstallGoesFromWelcomeToTheApp() async throws {
         let phone = try Phone()

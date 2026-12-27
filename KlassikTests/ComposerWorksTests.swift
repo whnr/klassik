@@ -484,7 +484,7 @@ struct PortraitLoaderTests {
             let (url, counter) = request(link)
             let loaded = await PortraitLoader.load(url) { _ in
                 counter.hit()
-                return (Data(), 200)
+                return .init(data: Data(), status: 200)
             }
             #expect(loaded == nil)
             #expect(counter.count == 0)
@@ -495,7 +495,7 @@ struct PortraitLoaderTests {
         let (url, counter) = request("https://upload.wikimedia.org/a.jpg")
         let loaded = await PortraitLoader.load(url) { _ in
             counter.hit()
-            return (Data(count: PortraitLoader.maxBytes + 1), 200)
+            return .init(data: Data(count: PortraitLoader.maxBytes + 1), status: 200)
         }
         #expect(loaded == nil)
         #expect(counter.count == 1)
@@ -503,8 +503,8 @@ struct PortraitLoaderTests {
 
     @Test func aFailedOrNonImageBodyGivesNoPicture() async {
         let url = URL(string: "https://upload.wikimedia.org/a.jpg")!
-        #expect(await PortraitLoader.load(url) { _ in (Data("not an image".utf8), 200) } == nil)
-        #expect(await PortraitLoader.load(url) { _ in (Data(), 404) } == nil)
+        #expect(await PortraitLoader.load(url) { _ in .init(data: Data("not an image".utf8), status: 200) } == nil)
+        #expect(await PortraitLoader.load(url) { _ in .init(data: Data(), status: 404) } == nil)
         #expect(await PortraitLoader.load(url) { _ in throw URLError(.timedOut) } == nil)
     }
 }

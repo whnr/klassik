@@ -292,7 +292,7 @@ import UIKit
                     group.addTask(priority: .userInitiated) {
                         let url = URL(string: "https://upload.wikimedia.org/portrait-\(index).jpg")!
                         let portrait = await PortraitLoader.load(url, screen: PortraitSizeTests.proMax) { _ in
-                            (data, 200)
+                            .init(data: data, status: 200)
                         }
                         return portrait != nil
                     }

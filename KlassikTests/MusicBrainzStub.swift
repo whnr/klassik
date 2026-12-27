@@ -18,15 +18,17 @@ final class MusicBrainzStub: @unchecked Sendable {
         lock.withLock { bodies[key, default: []].insert((status, ""), at: 0) }
     }
 
-    var fetch: MusicBrainz.Fetch {
+    var fetch: Web.Fetch {
         { request in
             let key = Enrichment.stubKey(request.url!)
             return self.lock.withLock {
                 self.requests.append(key)
-                guard var answers = self.bodies[key], !answers.isEmpty else { return (Data(), 404) }
+                guard var answers = self.bodies[key], !answers.isEmpty else {
+                    return Web.Response(data: Data(), status: 404)
+                }
                 let answer = answers.count > 1 ? answers.removeFirst() : answers[0]
                 self.bodies[key] = answers
-                return (Data(answer.body.utf8), answer.status)
+                return Web.Response(data: Data(answer.body.utf8), status: answer.status)
             }
         }
     }

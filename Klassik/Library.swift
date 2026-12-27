@@ -9,7 +9,7 @@ final class Library {
     /// What the filter lets through. After an edit of the filter it changes before `classical` and `index` do.
     private(set) var totals = ClassicalFilter.Totals()
     /// The covers follow the classical part of the library (ADR 0059).
-    @ObservationIgnored var classicalChanged: (@MainActor () -> Void)?
+    @ObservationIgnored var classicalChanged: (@MainActor (CoverPlan) -> Void)?
     private(set) var index = WorkIndex()
     /// Counts the changes of the index, so a search can follow a rebuild.
     private(set) var indexVersion = 0
@@ -142,7 +142,12 @@ final class Library {
                 return
             }
             let filters = SearchFilters(index: index)
-            await self?.finishFilter { $0.publish(classical, index: index, filters: filters) }
+            // Cancellation is the only error, and a superseded plan has no reader.
+            guard
+                let covers = try? CoverPlan(
+                    classical: classical, library: songs, checkpoint: { try Task.checkCancellation() })
+            else { return }
+            await self?.finishFilter { $0.publish(classical, index: index, filters: filters, covers: covers) }
         }
     }
 
@@ -167,7 +172,9 @@ final class Library {
     }
 
     /// Shows a new classical part of the library with its index. Without `filters`, the search terms follow later.
-    private func publish(_ classical: [Song], index: WorkIndex, filters: SearchFilters? = nil) {
+    private func publish(
+        _ classical: [Song], index: WorkIndex, filters: SearchFilters? = nil, covers: CoverPlan? = nil
+    ) {
         let old = (songs: self.classical, index: self.index, filters: searchFilters)
         self.classical = classical
         self.index = index
@@ -178,7 +185,7 @@ final class Library {
         searchBuild = Self.buildSearch(index)
         filtersBuild?.cancel()
         if let filters { show(filters) } else { buildFilters() }
-        classicalChanged?()
+        classicalChanged?(covers ?? CoverPlan(classical: classical, library: songs))
     }
 
     /// Reads the tags of new songs and counts the steps of the filter and the tags of the guide in them.

@@ -110,7 +110,7 @@ The results of Search for one term, such as a genre, opened from a list page. It
 _Avoid_: Search page, filtered search
 
 **Stack**:
-The pages a listener opened in one tab, in order. Back leaves the top page. A link always pushes a page, also one that the stack holds.
+The pages a listener opened in one tab, in order. Back leaves the top page, and Forward brings it back until another page opens. A link always pushes a page, also one that the stack holds.
 _Avoid_: History, trail, breadcrumbs
 
 **Work page**:

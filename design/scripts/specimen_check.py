@@ -58,6 +58,8 @@ at once.
 It checks the way of a Chronology drag on a narrow and a wide phone: equal ways to the left and to the right pick
 equally many composers from any start, the last composer on each side comes well before the edge of the screen, and the
 label stands over the picked line.
+It checks the forward button: it shows after Back, survives a change of tab, goes when another page opens, and stands
+beside a dimmed Back on the first page. It checks the forward swipe under review on both timeline edges.
 It checks the timeline: a vertical brush of less than 24 pt plays the movement as a tap does, and a longer drag scrubs.
 It measures -apple-system text in Liberation Sans (fonts.conf) on Linux, and fails when that font is missing.
 It cannot judge looks or Safari.
@@ -629,8 +631,11 @@ def check_menu(context, base, failures):
     if page.locator("#specimen-menu").is_visible():
         failures.append("island: the menu must start closed")
     open_menu(page)
-    if page.evaluate(MENU) != ["Every page"]:
-        failures.append(f"menu on index: a page without prototypes has no divider: {page.evaluate(MENU)}")
+    # A prototype without pages shows on every page. Without one, this page has no prototypes and no divider.
+    registry = json.loads((DESIGN / "specimen/variants/prototypes.json").read_text())
+    everywhere = any("pages" not in prototype for prototype in registry.values())
+    if page.evaluate(MENU) != (["Prototypes", "---"] if everywhere else []) + ["Every page"]:
+        failures.append(f"menu on index: wrong sections: {page.evaluate(MENU)}")
     # A live state keeps the menu open and lands in the URL.
     page.locator("#specimen-menu").get_by_label("Dark", exact=True).tap()
     if page.evaluate("document.documentElement.dataset.theme") != "dark" or "theme=dark" not in page.url:
@@ -2918,36 +2923,34 @@ TIPS = {
     "filters": ("search.html?", ".fieldrow .roundglass"),
 }
 
-# The faults of the open tip against its control. A tall control counts with its first 140 points. A tip
-# may stand anywhere along the timeline.
-TIP_FAULTS = """({ tip, control, bubble, whole }) => {
+# The faults of the open tip against its control. A tall row counts with its first 140 points.
+# The full visible line and the timeline stay clear.
+TIP_FAULTS = """({ tip, control, whole }) => {
     const box = (n) => n.getBoundingClientRect();
     const t = box(tip), c = box(control), close = box(tip.querySelector('.tip-close'));
     const faults = [];
-    const bottom = whole ? c.bottom : Math.min(c.bottom, c.top + 140);
+    const chart = tip.dataset.tip === 'lines' ? box(document.querySelector('.chart')) : null;
+    const top = chart ? Math.max(c.top, chart.top) : c.top;
+    const bottom = chart ? Math.min(c.bottom, chart.bottom) : whole ? c.bottom : Math.min(c.bottom, c.top + 140);
+    if (chart && t.top < chart.top) faults.push('covers the heading');
     if (t.left < 0 || t.right > innerWidth || t.top < 0 || t.bottom > box(document.querySelector('.tabbar')).top)
         faults.push('leaves the page');
-    if (t.left < c.right - 1 && t.right > c.left + 1 && t.top < bottom - 1 && t.bottom > c.top + 1)
+    if (t.left < c.right - 1 && t.right > c.left + 1 && t.top < bottom - 1 && t.bottom > top + 1)
         faults.push('covers its control');
     if (Math.max(whole ? 0 : Math.max(c.top - t.bottom, t.top - c.bottom), whole ? 0 : c.left - t.right) > 60)
         faults.push('stands far from its control');
-    if (bubble) {
-        const a = box(tip.querySelector('.tip-arrow'));
-        const bodyStyle = getComputedStyle(tip.querySelector('.tip-body'));
-        if (!a.width || !a.height || bodyStyle.backdropFilter === 'none' ||
-            parseFloat(bodyStyle.borderRadius) <= 0 || bodyStyle.boxShadow === 'none')
-            faults.push('missing glass, rounded corners, rim or arrow');
-        const x = Math.max(c.left - a.right, a.left - c.right, 0);
-        const y = Math.max(c.top - a.bottom, a.top - bottom, 0);
-        if (Math.max(x, y) > 14) faults.push(`its arrow misses the control by ${x} and ${y}`);
-    }
+    const a = box(tip.querySelector('.tip-arrow'));
+    const bodyStyle = getComputedStyle(tip.querySelector('.tip-body'));
+    if (!a.width || !a.height || bodyStyle.backdropFilter === 'none' ||
+        parseFloat(bodyStyle.borderRadius) <= 0 || bodyStyle.boxShadow === 'none')
+        faults.push('missing glass, rounded corners, rim or arrow');
+    const x = Math.max(c.left - a.right, a.left - c.right, 0);
+    const y = Math.max(top - a.bottom, a.top - bottom, 0);
+    if (Math.max(x, y) > 14) faults.push(`its arrow misses the control by ${x} and ${y}`);
     for (const p of tip.querySelectorAll('p')) {
         if (p.scrollWidth > p.clientWidth) faults.push('a text runs out');
         if (box(p).right > close.left && box(p).top < close.bottom) faults.push('a text runs under the close button');
     }
-    const timeline = box(document.querySelector('.timeline'));
-    if (!bubble && close.right > timeline.left && close.left < timeline.right)
-        faults.push('its close button lies under the timeline');
     const rgb = (n) => getComputedStyle(n).backgroundColor;
     const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
     const light = (...colours) => {
@@ -2961,41 +2964,40 @@ TIP_FAULTS = """({ tip, control, bubble, whole }) => {
     const page = getComputedStyle(root).getPropertyValue('--color-background-page');
     const ground = light(page, rgb(body)), ink = getComputedStyle(tip).color;
     if (ratio(light(ink), ground) < 4.5) faults.push('its text has too little contrast');
-    // In the dark room the rim carries the edge of the glass.
-    const dark = root.dataset.theme === 'dark';
-    const rim = dark ? light(page, rgb(body), getComputedStyle(body).getPropertyValue('--tip-rim')) : ground;
-    const least = dark && root.dataset.contrast !== 'high' ? 1.5 : 3;
-    if (!bubble && ratio(rim, light(page)) < least) faults.push(`hardly stands out from the page: ${ratio(rim, light(page))}`);
+    for (const button of document.querySelectorAll('.nav .back, .nav .forward')) {
+        const b = box(button);
+        if (t.left < b.right && t.right > b.left && t.top < b.bottom && t.bottom > b.top)
+            faults.push('covers Back or Forward');
+    }
     return faults;
 }"""
 
 
 def check_tips(context, base, failures):
-    """Each tip opens by its link in both looks, stands at its control and leaves it free, and one tap closes it."""
+    """Each tip opens by its link as a bubble, stands at its control and leaves it free, and one tap closes it."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
     page = context.new_page()
     for name, (path, control) in TIPS.items():
-        for look in ("bubble", "card"):
-            for mode in ("theme=light", "theme=dark&contrast=high", "theme=dark", "size=AX5", "side=left"):
-                where = f"tip {name} {look} {mode}"
-                page.goto(f"{base}{path}&tip={name}&tiplook={look}&{mode}", wait_until="load")
-                with contextlib.suppress(PlaywrightTimeout):
-                    page.locator(".tip").first.wait_for(timeout=8000)
-                rest(page)
-                tip = page.locator(".tip")
-                if tip.count() != 1 or tip.get_attribute("data-tip") != name:
-                    failures.append(f"{where}: {tip.count()} tips, not this one")
-                    continue
-                if tip.locator("p").count() != 2 or tip.get_by_role("button", name="Close Tip").count() != 1:
-                    failures.append(f"{where}: a tip holds a title, a text and Close Tip")
-                faults = tip_faults(page, name, control, look)
-                if faults:
-                    failures.append(f"{where}: {', '.join(faults)}")
-            page.get_by_role("button", name="Close Tip").tap()
+        for mode in ("theme=light", "theme=dark&contrast=high", "theme=dark", "size=AX5", "side=left"):
+            where = f"tip {name} {mode}"
+            page.goto(f"{base}{path}&tip={name}&{mode}", wait_until="load")
+            with contextlib.suppress(PlaywrightTimeout):
+                page.locator(".tip").first.wait_for(timeout=8000)
             rest(page)
-            if page.locator(".tip, .tip-hold").count():
-                failures.append(f"tip {name} {look}: Close Tip leaves the tip")
+            tip = page.locator(".tip")
+            if tip.count() != 1 or tip.get_attribute("data-tip") != name:
+                failures.append(f"{where}: {tip.count()} tips, not this one")
+                continue
+            if tip.locator("p").count() != 2 or tip.get_by_role("button", name="Close Tip").count() != 1:
+                failures.append(f"{where}: a tip holds a title, a text and Close Tip")
+            faults = tip_faults(page, name, control)
+            if faults:
+                failures.append(f"{where}: {', '.join(faults)}")
+        page.get_by_role("button", name="Close Tip").tap()
+        rest(page)
+        if page.locator(".tip, .tip-hold").count():
+            failures.append(f"tip {name}: Close Tip leaves the tip")
         # A tip that has shown does not come back; without the parameter there is no tip.
         for query in ("tips=on", ""):
             page.goto(f"{base}{path}&{query}", wait_until="load")
@@ -3005,23 +3007,23 @@ def check_tips(context, base, failures):
     page.close()
 
 
-def tip_faults(page, name, control, look):
+def tip_faults(page, name, control):
     """The faults of the open tip. The control of the note stands in the frame of the player, which fills the page."""
     scope = page.frame_locator(".player-overlay iframe") if name == "note" else page
     box = scope.locator(control).first.bounding_box()
     return page.evaluate(
-        """([faults, box, bubble, whole]) => {
+        """([faults, box, whole]) => {
             const { x: left, y: top, width, height } = box;
             const rect = { left, top, right: left + width, bottom: top + height };
             const tip = document.querySelector('.tip');
-            return (0, eval)(faults)({ tip, control: { getBoundingClientRect: () => rect }, bubble, whole });
+            return (0, eval)(faults)({ tip, control: { getBoundingClientRect: () => rect }, whole });
         }""",
-        [TIP_FAULTS, box, look == "bubble", name in ("timeline", "lines")],
+        [TIP_FAULTS, box, name in ("timeline", "lines")],
     )
 
 
 def check_tip_places(context, base, failures):
-    """The timeline tip shows wherever music plays, one tip shows at a time, a bubble holds the page, a card does not,
+    """The timeline tip shows wherever music plays, one tip shows at a time, a bubble holds the page,
     and the route shows each tip in turn."""
     page = context.new_page()
 
@@ -3050,37 +3052,15 @@ def check_tip_places(context, base, failures):
     page.goto(f"{base}settings.html?tips=new&playing=none", wait_until="load")
     none("Settings")
 
-    # A tap outside a bubble closes it and reaches nothing else. A card holds nothing and goes with its control.
+    # A tap outside a bubble closes it and reaches nothing else.
     page.goto(f"{base}work.html?tip=recordings", wait_until="load")
     expect("recordings", "tip recordings")
-    about = page.get_by_text("About", exact=True)
     place = page.locator("a.row[href*='recording=']").nth(1).bounding_box()
     url = page.url
     page.touchscreen.tap(place["x"] + 100, place["y"] + 60)
     rest(page)
     if page.locator(".tip").count() or page.url != url:
         failures.append("tip bubble: a tap outside must close the bubble and open nothing")
-    page.goto(f"{base}work.html?tip=timeline&tiplook=card", wait_until="load")
-    expect("timeline", "tip timeline card")
-    about.tap()
-    if page.locator("a.row[href*='recording=']").count() or not page.locator(".tip").count():
-        failures.append("tip card: the page behind a card must stay usable")
-    page.goto(f"{base}person.html?name=Fr%C3%A9d%C3%A9ric%20Chopin&tip=favourite&tiplook=card", wait_until="load")
-    expect("favourite", "tip favourite card")
-    page.locator(".scroll").evaluate("s => { s.scrollTop = 600; }")
-    page.wait_for_timeout(200)
-    rest(page)
-    if page.locator(".tip").count():
-        failures.append("tip card: the card must go when its control leaves the screen")
-
-    # Text in the find field closes the tip of the Filters button.
-    page.goto(f"{base}search.html?tip=filters&tiplook=card", wait_until="load")
-    expect("filters", "tip filters")
-    page.get_by_placeholder("Work or name").fill("mozart")
-    page.wait_for_timeout(200)
-    rest(page)
-    if page.locator(".tip").count():
-        failures.append("tip filters: text in the find field must close the tip")
 
     # The route: a new listener meets the tips in turn, and a new start brings them back.
     def first_composer():
@@ -3228,6 +3208,116 @@ def check_timeline_scrub(context, base, failures):
     page.close()
 
 
+def check_forward(context, base, failures):
+    """After Back the pages come again in order. Another page ends that, a change of tab does not."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+    page = context.new_page()
+    label = "() => document.querySelector('.nav .forward')?.getAttribute('aria-label') ?? null"
+
+    def expect(step, file, forward):
+        page.wait_for_function(
+            "([file, forward]) => location.pathname.endsWith(file) && document.querySelector('.tabbar') &&"
+            " (document.querySelector('.nav .forward')?.getAttribute('aria-label') ?? null) === forward",
+            arg=[file, forward],
+            timeout=5000,
+        )
+        page.wait_for_selector(".scroll > *", state="attached", timeout=5000)
+        print(f"  forward: {step}", flush=True)
+
+    def row(text):
+        page.locator(".scroll a.row", has_text=text).first.click()
+
+    def tab(name):
+        page.locator(f".tabbar a[aria-label='{name}']").click()
+
+    def drag(x0, x1, y=430):
+        page.mouse.move(x0, y)
+        page.mouse.down()
+        page.mouse.move(x1, y, steps=8)
+        # A finger that rests before it lifts makes no fling.
+        page.wait_for_timeout(100)
+        page.mouse.up()
+
+    back = page.locator(".nav .back")
+    ahead = page.locator(".nav .forward")
+    beethoven, work = "Forward, Ludwig van Beethoven", "Forward, Symphony No. 5 in C minor, Op. 67"
+    try:
+        page.goto(f"{base}index.html", wait_until="load")
+        expect("a first page has none", "index.html", None)
+        row("Work page")
+        expect("an opened page has none", "work.html", None)
+        page.locator(".scroll a[href*='person.html']", has_text="Beethoven").first.click()
+        expect("nor has the page after it", "person.html", None)
+        back.click()
+        expect("Back keeps the page", "work.html", beethoven)
+        back.click()
+        expect("a second Back keeps both, the nearest first", "index.html", work)
+        if not back.is_disabled():
+            failures.append("forward: Back must show dimmed on the first page")
+        first = ahead.bounding_box()
+        tab("Search")
+        expect("another tab has its own way", "search.html", None)
+        tab("Library")
+        expect("the first tab kept its way", "index.html", work)
+        ahead.click()
+        expect("Forward goes one page", "work.html", beethoven)
+        if ahead.bounding_box() != first:
+            failures.append(f"forward: the button moved from {first} to {ahead.bounding_box()}")
+        ahead.click()
+        expect("and one more", "person.html", None)
+        tab("Library")
+        expect("a tap on the current tab keeps the pages", "index.html", work)
+        ahead.click()
+        expect("in their order", "work.html", beethoven)
+        back.click()
+        expect("Back after that", "index.html", work)
+        row("Kurt Masur")
+        expect("another page ends it", "person.html", None)
+        back.click()
+        expect("only the new page is ahead", "index.html", "Forward, Kurt Masur")
+        page.reload()
+        expect("a reload changes nothing", "index.html", "Forward, Kurt Masur")
+        for side in ("right", "left"):
+            page.goto(f"{base}index.html?forwardswipe=on&side={side}", wait_until="load")
+            expect(f"swipe, timeline {side}", "index.html", None)
+            drag(388, 90)
+            row("Work page")
+            expect("a drag without a page ahead does nothing", "work.html", None)
+            back.click()
+            expect("Back", "index.html", work)
+            page.wait_for_timeout(400)
+            played = page.evaluate("() => K.P.index")
+            drag(388, 330)
+            rest(page)
+            expect("a short drag puts the page back", "index.html", work)
+            if page.locator(".forward-page").count() or page.evaluate("() => K.P.index") != played:
+                failures.append(f"forward: a short swipe left a trace, timeline {side}")
+            drag(388, 90)
+            expect("a long drag opens the page", "work.html", None)
+            back.click()
+            expect("Back again", "index.html", work)
+        page.goto(f"{base}index.html?forwardswipe=on", wait_until="load")
+        row("Work page")
+        expect("scrub", "work.html", None)
+        back.click()
+        expect("scrub, page ahead", "index.html", work)
+        page.wait_for_selector(".timeline .seg")
+        page.wait_for_timeout(400)
+        page.mouse.move(388, 300)
+        page.mouse.down()
+        page.mouse.move(386, 360, steps=8)
+        if not page.locator(".scrub-label.on").count() or page.locator(".forward-page").count():
+            failures.append("forward: a vertical drag on the timeline must scrub")
+        page.mouse.move(150, 360, steps=8)
+        if page.locator(".forward-page").count():
+            failures.append("forward: a scrub that goes sideways must stay a scrub")
+        page.mouse.up()
+    except PlaywrightTimeout:
+        failures.append(f"forward: at {page.url} the button reads {page.evaluate(label)}")
+    page.close()
+
+
 def main(argv):
     # Imported here so the page selection runs without Playwright installed.
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -3303,6 +3393,9 @@ def main(argv):
         if "search.html" in names:
             print("search filters closed", flush=True)
             check_search_closed(context, base, failures)
+        if "index.html" in names:
+            print("forward", flush=True)
+            check_forward(context, base, failures)
         if "values.html" in names:
             print("genres and roles", flush=True)
             check_values(context, base, failures)

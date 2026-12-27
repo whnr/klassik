@@ -10,17 +10,15 @@ import UIKit
         static let variable = "KLASSIK_PERSON_STUB"
 
         /// The fetch for facts, or nil when the launch gives no stub.
-        static var fetch: MusicBrainz.Fetch? {
+        static var fetch: Web.Fetch? {
             guard let json = ProcessInfo.processInfo.environment[variable],
                 let pairs = try? JSONDecoder().decode([[String]].self, from: Data(json.utf8))
             else { return nil }
             return { request in
                 if hasNoNetwork { throw URLError(.notConnectedToInternet) }
                 let url = request.url?.absoluteString.removingPercentEncoding ?? ""
-                guard let pair = pairs.first(where: { $0.count == 2 && url.contains($0[0]) }) else {
-                    return (Data(), 404)
-                }
-                return (Data(pair[1].utf8), 200)
+                let body = pairs.first { $0.count == 2 && url.contains($0[0]) }?[1]
+                return .init(data: Data((body ?? "").utf8), status: body == nil ? 404 : 200)
             }
         }
 
@@ -41,7 +39,7 @@ import UIKit
         /// A drawn bust: a pale head and dark shoulders on a warm ground. It has no face that Vision finds, as
         /// with a painting, and it is bright enough at the top to need the scrim. It comes at the width that a
         /// thumbnail URL asks for (`1920px-…`), as Commons serves it, else at the width of the original.
-        static let picture: MusicBrainz.Fetch = { request in
+        static let picture: Web.Fetch = { request in
             let dark = ProcessInfo.processInfo.arguments.contains(darkArgument)
             let name = request.url?.lastPathComponent ?? ""
             let head = name.range(of: "px-").map { name[..<$0.lowerBound] }
@@ -70,7 +68,7 @@ import UIKit
                 cg.fillEllipse(in: CGRect(x: 300, y: 260, width: 300, height: 400))
                 cg.fill(CGRect(x: 400, y: 600, width: 100, height: 200))
             }
-            return (image.jpegData(compressionQuality: 0.9) ?? Data(), 200)
+            return .init(data: image.jpegData(compressionQuality: 0.9) ?? Data(), status: 200)
         }
     }
 #endif

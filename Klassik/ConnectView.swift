@@ -33,8 +33,7 @@ struct ConnectOwnServerView: View {
     var body: some View {
         ConnectView(entry: $entry) {
             // The login of the sample server changes nothing, so the page goes back to the Library.
-            let pages = navigator.pages(in: .library)
-            if pages.last == .connect { navigator.setPages(Array(pages.dropLast()), in: .library) }
+            navigator.close(.connect, in: .library)
         }
     }
 }

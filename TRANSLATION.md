@@ -47,6 +47,7 @@ The catalog keys have no comments. Before a third language or an outside transla
 | download | Download; herunterladen | |
 | favourite | Favorit | "Lieblings-" before a noun: "Lieblingsalben". For works: "Favorisierte Werke" |
 | fermata | Fermate | |
+| forward (the button beside Back) | Vorwärts | |
 | genre | Genre | |
 | heard | gehört | |
 | library | Bibliothek | Never "Mediathek" |

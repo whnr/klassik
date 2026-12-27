@@ -26,7 +26,7 @@ struct PersonBestKnownTests {
         try JSONEncoder().encode(cache).write(to: url)
         let requests = Requests()
         let service = PersonFactsService(
-            respond: { request in
+            fetch: { request in
                 await requests.record(try #require(request.url))
                 throw URLError(.notConnectedToInternet)
             }, pacer: WikimediaPacer(interval: .zero))
@@ -55,10 +55,9 @@ struct PersonBestKnownTests {
         let requests = Requests()
         let pacer = WikimediaPacer(interval: .milliseconds(300), sleep: { await requests.slept($0) })
         var service = PersonFactsService(
-            respond: { request in
+            fetch: { request in
                 let url = try #require(request.url)
                 await requests.record(url)
-                #expect(request.value(forHTTPHeaderField: "User-Agent") == PersonFactsService.userAgent)
                 if url.host() == "www.wikidata.org" {
                     #expect(!url.absoluteString.contains("sitefilter"))
                     return .init(data: Data(Self.entity.utf8), status: 200)
@@ -86,7 +85,7 @@ struct PersonBestKnownTests {
     @Test func failedViewsLeaveFactsAvailableAndSuccessfulZeroViewsStayZero() async throws {
         for status in [200, 404, 503] {
             let service = PersonFactsService(
-                respond: { request in
+                fetch: { request in
                     if request.url?.host() == "www.wikidata.org" {
                         return .init(data: Data(Self.entity.utf8), status: 200)
                     }

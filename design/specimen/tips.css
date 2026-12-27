@@ -1,4 +1,4 @@
-/* The bubble depicts the native glass. The card takes the accent and has no arrow. */
+/* The bubble depicts the native glass. */
 .tip {
   --tip-glass: color-mix(in srgb, var(--color-background-elevated) 92%, transparent);
   --tip-rim: color-mix(in srgb, var(--color-text-primary) 22%, transparent);
@@ -12,20 +12,6 @@
 :root[data-contrast="high"] .tip {
   --tip-glass: var(--color-background-elevated);
   --tip-rim: var(--color-text-primary);
-}
-/* The card belongs to the page: under the tab bar and the player. The tips of the timeline and the player lie over it. */
-.tip.card {
-  --tip-glass: color-mix(in srgb, var(--color-accent-fill) 92%, transparent);
-  --tip-rim: color-mix(in srgb, var(--color-on-accent) 22%, transparent);
-  z-index: 24;
-  color: var(--color-on-accent);
-}
-:root[data-contrast="high"] .tip.card {
-  --tip-glass: var(--color-accent-fill);
-  --tip-rim: var(--color-on-accent);
-}
-.tip.card.over {
-  z-index: 40;
 }
 .tip.closing {
   pointer-events: none;
@@ -60,9 +46,6 @@
   background: var(--tip-glass);
   clip-path: polygon(0 100%, 50% 0, 100% 100%);
 }
-.tip.card .tip-arrow {
-  display: none;
-}
 .tip[data-side="below"] .tip-arrow {
   top: -10px;
   left: calc(var(--arrow) - 12px);
@@ -81,28 +64,6 @@
   top: calc(var(--arrow) - 5.5px);
   left: -16.5px;
   transform: rotate(-90deg);
-}
-/* The symbol is as tall as the first line of the title and stands in its middle. */
-.tip-mark {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 1.3em;
-  height: calc(var(--type-headline-line-height) * 1em);
-}
-.tip-mark svg {
-  width: 1.3em;
-  height: 1.3em;
-}
-.tip-mark .fermata {
-  margin: 0;
-}
-.tip-mark .fermata svg {
-  width: 100%;
-  height: 100%;
-}
-.tip-mark .fermata svg path {
-  fill: currentColor;
 }
 .tip-text {
   flex: 1;
@@ -131,14 +92,11 @@
   position: absolute;
   inset: calc((100% - var(--size-hitTarget)) / 2);
 }
-/* At the accessibility text sizes the text takes the whole width, under the symbol and the close button, so no word
+/* At the accessibility text sizes the text takes the whole width, under the close button, so no word
    breaks. */
 :root[data-type-size^="AX"] .tip-body {
   flex-wrap: wrap;
   justify-content: flex-end;
-}
-:root[data-type-size^="AX"] .tip-mark {
-  margin-right: auto;
 }
 :root[data-type-size^="AX"] .tip-text {
   order: 1;

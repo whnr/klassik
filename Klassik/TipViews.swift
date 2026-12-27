@@ -103,15 +103,18 @@ private struct ToolbarTipAnchor: ViewModifier {
 private final class ToolbarButton {
     weak var page: UIView?
 
-    /// In the coordinates of the page. A button without a frame cannot offer a tip.
-    var frame: CGRect? {
+    var navigationBar: UINavigationBar? {
         guard let page, page.window != nil else { return nil }
         var responder: UIResponder? = page
         while let current = responder, (current as? UIViewController)?.navigationController == nil {
             responder = current.next
         }
-        let navigation = (responder as? UIViewController)?.navigationController
-        guard let item = navigation?.navigationBar.topItem else { return nil }
+        return (responder as? UIViewController)?.navigationController?.navigationBar
+    }
+
+    /// In the coordinates of the page. A button without a frame cannot offer a tip.
+    var frame: CGRect? {
+        guard let page, let item = navigationBar?.topItem else { return nil }
         let buttons = item.trailingItemGroups.flatMap(\.barButtonItems) + (item.rightBarButtonItems ?? [])
         return buttons.compactMap { $0.frame(in: page) }.filter { !$0.isEmpty }.min { $0.minX < $1.minX }
     }
@@ -143,6 +146,7 @@ private struct PageTipAnchor: ViewModifier {
     @State private var anchor = UUID()
     @State private var size = CGSize.zero
     @State private var place = Origin()
+    @State private var button = ToolbarButton()
 
     /// The view draws nothing from its place on the screen, so a scroll must not redraw it.
     private final class Origin {
@@ -173,6 +177,7 @@ private struct PageTipAnchor: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .background { ToolbarButtonProbe(button: button).accessibilityHidden(true) }
             .onGeometryChange(for: Geometry.self) {
                 let frame = $0.frame(in: .scrollView)
                 let viewport = $0.bounds(of: .scrollView).map {
@@ -197,7 +202,10 @@ private struct PageTipAnchor: ViewModifier {
         {
             let frame = report.target.offsetBy(dx: point.x, dy: point.y)
             let limit = control == .composerLine ? point.y : report.aboveLimit
-            model?.tips.offer(control, from: anchor, at: .page(frame, aboveLimit: limit))
+            // The navigation bar holds Back and Forward. An upper popover needs room below both.
+            let barBottom = button.navigationBar.map { $0.convert($0.bounds, to: nil).maxY }
+            let top = [limit, barBottom].compactMap { $0 }.max()
+            model?.tips.offer(control, from: anchor, at: .page(frame, aboveLimit: top))
         } else {
             model?.tips.withdraw(anchor)
         }

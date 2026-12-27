@@ -513,6 +513,7 @@ struct PlaceStack<Root: View>: View {
 
     var body: some View {
         let target = navigator.backTarget(for: place)
+        let next = navigator.nextPage(in: place)
         NavigationStack(
             path: Binding(
                 get: { navigator.pages(in: place) },
@@ -545,7 +546,21 @@ struct PlaceStack<Root: View>: View {
                             .accessibilityLabel(name)
                             .accessibilityIdentifier("place-back")
                         }
+                    } else if next != nil {
+                        // It keeps Forward at its place on every page, so one tap too many on Back does nothing.
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Back", systemImage: "chevron.backward") {}
+                                .labelStyle(.iconOnly)
+                                .fontWeight(.semibold)
+                                .disabled(true)
+                                .accessibilityIdentifier("no-back")
+                        }
                     }
+                    if next != nil {
+                        // Each button has its own glass, as beside the system back button.
+                        ToolbarSpacer(.fixed, placement: .topBarLeading)
+                    }
+                    ForwardItem(place: place, next: next)
                 }
                 .navigationDestination(for: Page.self) { page in
                     // From the second page on, the back button has a pages menu behind it.
@@ -554,6 +569,7 @@ struct PlaceStack<Root: View>: View {
                     let deep = (navigator.pages(in: place).firstIndex(of: page) ?? 0) >= 1
                     PageView(page: page)
                         .modifier(PlaceInsets())
+                        .modifier(PageForward(place: place))
                         .modifier(BackTipOpening(page: page, eligible: front && deep))
                         .environment(\.isFrontPage, front)
                 }

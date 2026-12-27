@@ -6611,6 +6611,16 @@
         }
       }
     },
+    "Forward, %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorwärts, %@"
+          }
+        }
+      }
+    },
     "Find": {
       "localizations": {
         "de": {

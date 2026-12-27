@@ -154,6 +154,8 @@ input {
   display: flex;
   flex-direction: column;
   background: var(--color-background-grouped);
+  /* A sideways drag from the edge reaches forward-swipe.js. */
+  touch-action: pan-y;
 }
 .app.plain {
   background: var(--color-background-page);

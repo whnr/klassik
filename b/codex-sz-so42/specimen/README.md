@@ -31,7 +31,7 @@ The specimen is the design reference of Klassik: what is decided, in light, dark
 - `settings.html`, `lookup.html`, `storage.html`, `server.html`, `filter.html`, `swipe.html`: Settings and its pages.
 - The swipe of a list row is one shared mock in `specimen.js` and `specimen.css`, marked `MOCK`. iOS draws the real swipe. Every list row with swipe actions uses it: drag a row sideways. `?swipe=lead` or `?swipe=trail` opens the first row of a page that has that edge.
 - `guide.html`: How to Tag, the tagging guide. `?state=signedout` shows it before sign-in, without counts. `?missing=composer`, `work`, `genre`, `movement` or `number` lists the albums that lack a tag.
-- The tips: each stands at the control that it speaks of and shows the first time that the control is on the screen. `?tip=<name>` opens one, also after it has shown: `favourite` (a person page), `recordings` (`work.html`), `timeline` (any page while music plays), `note` (`work.html?overlay=open`), `lines` (`chronology.html`), `rows` (`library.html`) or `filters` (`search.html`). `?tips=on` turns the tips on and links carry it on; `?tips=new` also starts them afresh. Onboarding turns them on. Two looks are under review: `?tiplook=bubble` and `card`.
+- The tips: each stands at the control that it speaks of and shows the first time that the control is on the screen. `?tip=<name>` opens one, also after it has shown: `favourite` (a person page), `recordings` (`work.html`), `timeline` (any page while music plays), `note` (`work.html?overlay=open`), `lines` (`chronology.html`), `rows` (`library.html`) or `filters` (`search.html`). `?tips=on` turns the tips on and links carry it on; `?tips=new` also starts them afresh. Onboarding turns them on. The standard iOS bubble uses plain glass, round corners and an arrow at its control.
 - The status line under the title of Library and Chronology: the sync line (`?sync=`) or the lookup line (`?progress=composers`, `performers`, `works`, `covers`, `paused` or `waiting`), never both. `library.html?sync=run&progress=composers` shows one after the other. A tap on the lookup line opens the detail. `?lineground=on` is the quiet background under review.
 - `tokens.html`: the token sheet: every colour in the four themes, contrast, type scale, spacing, radius, size and motion. `?section=motion` opens it on the four motion types.
 - `sheet.html`: the shared sheet frame at its two levels, and its rules. `sheet.css` and `sheet.js` hold the frame. `filters.js` and `filters.css` hold the filter sheet that Search and the Library edit sheet share.
@@ -43,9 +43,9 @@ The island at the top belongs to the specimen, not to the app: a fake Dynamic Is
 
 - `specimen.css`, `specimen.js`: the frame and the components. Pages read tokens only; a fixed value is chrome that iOS fixes.
 - `island.css`, `island.js`: the specimen island and its menu.
-- `way.js`: the way through the pages of a tab, and the forward button. It shows after Back on every page with a tab bar. `?forwardswipe=on` adds the forward swipe under review.
+- `way.js`: the way through the pages of a tab, and the forward button. It shows after Back on every page with a tab bar. `forward-swipe.js`: the swipe from the right edge that does the same.
 - `page-menu.css`, `page-menu.js`: the page menu. The work, player and person pages always have it.
-- `tips.*`: the tips, their texts and their two looks. `library-sync.js`: the pull and the sync line. `progress-line.js`: the lookup line and its detail.
+- `tips.*`: the tips, their texts and standard bubble. `library-sync.js`: the pull and the sync line. `progress-line.js`: the lookup line and its detail.
 - `page-lines.js`: the rich page line of a person, work, album or recording, which list pages and Search share.
 - `library.*`, `pill.*`, `overlay.*`, `timeline.css`, `cover.*`, `picture.*`: the Library rows, the mini player, the player overlay, the timeline, the cover room and the person picture.
 - `../tokens.css`: written by `design/scripts/tokens.py` from the token files. `design/scripts/palette.py` solves the colours from their contrast targets; `check.py` proves the pairs.

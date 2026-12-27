@@ -122,6 +122,7 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+        SWIFT_OBJC_BRIDGING_HEADER: KlassikTests/FilterThreadProbe.h
   KlassikUITests:
     type: bundle.ui-testing
     platform: iOS

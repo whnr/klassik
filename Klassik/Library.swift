@@ -67,6 +67,8 @@ final class Library {
         get { chosenFilter ?? defaultFilter }
         set {
             guard newValue != filter else { return }
+            let probe = FilterProbe.begin()
+            defer { FilterProbe.end("edit", probe) }
             chosenFilter = newValue
             if let data = try? JSONEncoder().encode(newValue) { defaults.set(data, forKey: storedFilterKey) }
             applyFilter()
@@ -127,16 +129,29 @@ final class Library {
         let filter = filter
         let songs = songs
         let tags = albumTags
-        filterBuild = Task.detached(priority: .userInitiated) { [weak self] in
+        let priority = FilterProbe.utilityBuild ? TaskPriority.utility : .userInitiated
+        filterBuild = Task.detached(priority: priority) { [weak self] in
+            let startPriority = Task.currentPriority.rawValue
+            let scanStart = FilterProbe.stamp()
             let classical = filter.classical(songs)
             let totals = ClassicalFilter.Totals(of: classical)
+            let scan = FilterProbe.Span(name: "detached-scan priority=\(startPriority)", start: scanStart, end: FilterProbe.stamp())
             let steps = await tags?.value.steps(of: filter) ?? ClassicalFilter.Steps()
+            let countsPriority = Task.currentPriority.rawValue
             await self?.finishFilter {
+                if FilterProbe.active { FilterProbe.spans.append(scan) }
                 $0.totals = totals
                 $0.filterSteps = steps
             }
+            let guideStart = FilterProbe.stamp()
             let tagCounts = TaggingGuide(songs: songs, filter: filter).counts
-            await self?.finishFilter { $0.tagCounts = tagCounts }
+            let guide = FilterProbe.Span(name: "detached-guide priority=\(countsPriority)", start: guideStart, end: FilterProbe.stamp())
+            await self?.finishFilter {
+                if FilterProbe.active { FilterProbe.spans.append(guide) }
+                $0.tagCounts = tagCounts
+            }
+            let indexStart = FilterProbe.stamp()
+            let indexPriority = Task.currentPriority.rawValue
             // The only error is the cancel, and nobody waits for a build that a newer one replaces.
             guard let index = try? WorkIndex(songs: classical, checkpoint: { try Task.checkCancellation() }) else {
                 return
@@ -147,7 +162,11 @@ final class Library {
                 let covers = try? CoverPlan(
                     classical: classical, library: songs, checkpoint: { try Task.checkCancellation() })
             else { return }
-            await self?.finishFilter { $0.publish(classical, index: index, filters: filters, covers: covers) }
+            let build = FilterProbe.Span(name: "detached-index priority=\(indexPriority)", start: indexStart, end: FilterProbe.stamp())
+            await self?.finishFilter {
+                if FilterProbe.active { FilterProbe.spans.append(build) }
+                $0.publish(classical, index: index, filters: filters, covers: covers)
+            }
         }
     }
 
@@ -167,6 +186,8 @@ final class Library {
     }
 
     private func finishFilter(_ change: @MainActor @Sendable (Library) -> Void) {
+        let probe = FilterProbe.begin()
+        defer { FilterProbe.end("finishFilter", probe) }
         guard !Task.isCancelled else { return }
         change(self)
     }
@@ -175,6 +196,8 @@ final class Library {
     private func publish(
         _ classical: [Song], index: WorkIndex, filters: SearchFilters? = nil, covers: CoverPlan? = nil
     ) {
+        let probe = FilterProbe.begin()
+        defer { FilterProbe.end("publication", probe) }
         let old = (songs: self.classical, index: self.index, filters: searchFilters)
         self.classical = classical
         self.index = index
@@ -239,6 +262,8 @@ final class Library {
 
     /// Shows the search terms of the current index.
     private func show(_ filters: SearchFilters) {
+        let probe = FilterProbe.begin()
+        defer { FilterProbe.end("showSearchFilters", probe) }
         var current = filters
         current.update(onThisIPhone: onThisIPhone)
         searchFilters = current

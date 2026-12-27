@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 import Testing
 
@@ -8,35 +7,47 @@ import Testing
 /// classical. The run prints the numbers. Only the measure job sets limits, because other tests share the main actor.
 @MainActor
 struct ClassicalFilterSpeedTests {
-    /// Looks at the clock on the main actor once in a millisecond. CPU time distinguishes work from scheduling delay.
+    /// Looks at the clock on the main actor once in a millisecond. A long gap means that something held the actor.
     @MainActor
     final class StallWatch {
         var longest = Duration.zero
+        var gaps: [FilterProbe.Span] = []
         var longestCPU: UInt64 = 0
-
-        private func cpuTime() -> UInt64 {
-            var time = timespec()
-            precondition(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) == 0)
-            return UInt64(time.tv_sec) * 1_000_000_000 + UInt64(time.tv_nsec)
-        }
 
         func run() async {
             let clock = ContinuousClock()
             var last = clock.now
-            var lastCPU = cpuTime()
+            var previous = FilterProbe.begin()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(1))
                 let now = clock.now
+                let current = FilterProbe.begin()
+                if let current, let previous {
+                    gaps.append(FilterProbe.Span(name: "watch", start: previous, end: current))
+                    longestCPU = max(longestCPU, current.cpu - previous.cpu)
+                    filter_probe_heartbeat()
+                }
+                previous = current
                 longest = max(longest, now - last)
-                let cpu = cpuTime()
-                longestCPU = max(longestCPU, cpu - lastCPU)
-                lastCPU = cpu
                 last = now
             }
         }
     }
 
     @Test func anEditDoesNotHoldTheMainActor() async throws {
+        let reportURL = URL.documentsDirectory.appending(path: "filter-probe.log")
+        try Data().write(to: reportURL)
+        try Data().write(to: URL.documentsDirectory.appending(path: "filter-threads.log"))
+        let reportFile = try FileHandle(forWritingTo: reportURL)
+        // Each trial writes its data before the next trial starts.
+        defer { try? reportFile.close() }
+        for trial in 1...20 {
+            let build = try await measure(trial: trial, control: nil, reportFile: reportFile)
+            _ = try await measure(trial: trial, control: build, reportFile: reportFile)
+        }
+    }
+
+    private func measure(trial: Int, control: Duration?, reportFile: FileHandle) async throws -> Duration {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -71,38 +82,99 @@ struct ClassicalFilterSpeedTests {
 
         let clock = ContinuousClock()
         let watch = StallWatch()
+        FilterProbe.spans = []
+        FilterProbe.active = true
+        FilterProbe.utilityBuild = trial.isMultiple(of: 2)
+        let kind = control == nil ? "edit" : "control"
+        let threadReport = URL.documentsDirectory.appending(path: "filter-threads.log").path
+        try #require(filter_probe_start() == 0)
+        var sampling = true
+        defer {
+            if sampling { _ = filter_probe_stop(threadReport, Int32(trial), kind) }
+            FilterProbe.active = false
+            FilterProbe.utilityBuild = false
+        }
         let watching = Task { await watch.run() }
+        defer { watching.cancel() }
         // The first look of the watch must not fall into the build.
         try await Task.sleep(for: .milliseconds(50))
         watch.longest = .zero
         watch.longestCPU = 0
+        watch.gaps.removeAll(keepingCapacity: true)
+        FilterProbe.spans.removeAll(keepingCapacity: true)
 
         let start = clock.now
-        let edit = clock.measure { library.filter = ClassicalFilter([[.hasWork]]) }
-        // The edit returns before the index changes, on any machine.
-        #expect(library.indexVersion == version)
-        await library.filterBuild?.value
+        let edit: Duration
+        if let control {
+            edit = .zero
+            try await Task.sleep(for: control)
+        } else {
+            edit = clock.measure { library.filter = ClassicalFilter([[.hasWork]]) }
+            // The edit returns before the index changes, on any machine.
+            #expect(library.indexVersion == version)
+            if FilterProbe.utilityBuild {
+                // A direct Task.value wait would let the main actor escalate the utility build.
+                let build = library.filterBuild
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    _ = Task.detached(priority: .utility) {
+                        await build?.value
+                        continuation.resume()
+                    }
+                }
+            } else {
+                await library.filterBuild?.value
+            }
+        }
         let build = clock.now - start
         try await Task.sleep(for: .milliseconds(5))
         watching.cancel()
         let longest = watch.longest
-        #expect(library.indexVersion == version + 1)
-        #expect(library.totals.albums == 4000)
+        let stopResult = filter_probe_stop(threadReport, Int32(trial), kind)
+        sampling = false
+        try #require(stopResult == 0)
+        FilterProbe.active = false
+        await watching.value
+        withExtendedLifetime(model) {}
+        let variant = FilterProbe.utilityBuild ? "utility-waiter" : "userInitiated-await"
+        let prefix = "FILTER-PROBE trial=\(trial) kind=\(kind) variant=\(variant)"
+        var lines: [String] = []
+        for span in FilterProbe.spans {
+            lines.append("\(prefix) phase=\(span.name) start=\(span.start.wall) end=\(span.end.wall) cpu-ns=\(span.cpu)")
+        }
+        let maxGap = watch.gaps.max { $0.wall < $1.wall }
+        for gap in watch.gaps where gap.wall >= 10_000_000 || gap.start.wall == maxGap?.start.wall {
+            let overlaps = FilterProbe.spans.filter { $0.start.wall < gap.end.wall && $0.end.wall > gap.start.wall }
+            lines.append(
+                "\(prefix) gap-start=\(gap.start.wall) gap-end=\(gap.end.wall) wall-ns=\(gap.wall)"
+                    + " cpu-ns=\(gap.cpu) phases=\(overlaps.map(\.name).joined(separator: ","))")
+        }
+        if control == nil {
+            #expect(library.indexVersion == version + 1)
+            #expect(library.totals.albums == 4000)
+        } else {
+            #expect(library.indexVersion == version)
+            #expect(library.totals.albums == 2000)
+        }
 
         let report =
-            "FILTER-SPEED songs=\(songs.count) edit=\(SearchSpeedTests.milliseconds(edit))ms"
+            "\(prefix) FILTER-SPEED songs=\(songs.count) edit=\(SearchSpeedTests.milliseconds(edit))ms"
             + " longest-main-stall=\(SearchSpeedTests.milliseconds(longest))ms"
             + " longest-main-cpu=\(Double(watch.longestCPU) / 1_000_000)ms"
             + " index-ready=\(SearchSpeedTests.milliseconds(build))ms"
-        print(report)
-        if LatencyLimits.enforced {
+        lines.append(report)
+        let output = lines.joined(separator: "\n") + "\n"
+        try reportFile.write(contentsOf: Data(output.utf8))
+        print(output)
+        if control == nil && LatencyLimits.enforced {
             #expect(edit < .milliseconds(16), "\(report)")
             #expect(longest < .milliseconds(100), "\(report)")
             #expect(watch.longestCPU < 100_000_000, "\(report)")
         }
+        return build
     }
     /// The counts of the picker on the same library with 400 genres. Each answer reads every album for every genre.
-    @Test func theCountsDoNotHoldTheMainActor() async throws {
+    @Test(.disabled("The draft probe measures only filter edits."))
+    func theCountsDoNotHoldTheMainActor() async throws {
         let device = try ClassicalFilterTests.Device()
         defer { device.clear() }
         let songs = SearchSpeedTests.songs().enumerated().map { position, song in

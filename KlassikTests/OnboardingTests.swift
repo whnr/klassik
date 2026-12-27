@@ -34,16 +34,16 @@ struct OnboardingTests {
         func launch(
             sample: ServerCredentials? = nil, peopleHold: HeldSleep? = nil, worksHold: HeldSleep? = nil
         ) -> AppModel {
-            let lookUp: MusicBrainz.Fetch = { request in
+            let lookUp: Web.Fetch = { request in
                 await self.note(request)
-                return (Data(), 404)
+                return .init(data: Data(), status: 404)
             }
-            let lookUpWork: MusicBrainz.Fetch = { request in
+            let lookUpWork: Web.Fetch = { request in
                 await self.note(request)
                 await worksHold?.sleep(.seconds(1))
-                return (Data(), await self.worksStatus)
+                return .init(data: Data(), status: await self.worksStatus)
             }
-            let lookUpPerson: MusicBrainz.Fetch = { request in
+            let lookUpPerson: Web.Fetch = { request in
                 await peopleHold?.sleep(.seconds(1))
                 return try await lookUp(request)
             }

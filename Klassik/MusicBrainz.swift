@@ -56,24 +56,12 @@ struct WorkCandidate: Codable, Equatable, Identifiable, Sendable {
     var score: Int
 }
 
-/// Reads works, composers and dates from the MusicBrainz web service.
-/// MusicBrainz allows one request per second and asks for a User-Agent that names the client.
+/// Reads works, composers and dates from the MusicBrainz web service. It allows one request per second.
 struct MusicBrainz: Sendable {
-    /// Returns the body and the HTTP status.
-    typealias Fetch = @Sendable (URLRequest) async throws -> (Data, Int)
-
     static let base = URL(string: "https://musicbrainz.org/ws/2/")!
-    static let userAgent: String = {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        return "Klassik/\(version) ( https://github.com/whnr/klassik )"
-    }()
 
-    var fetch: Fetch = MusicBrainz.network
+    var fetch = Web.network
     var pacer = Pacer.musicBrainz
-
-    enum Failure: Error, Equatable {
-        case http(Int)
-    }
 
     /// The facts of a work. A movement walks up to its work: the facts then describe the whole work.
     /// Works in `known`, such as a composer's listed works, need no request.
@@ -233,26 +221,18 @@ struct MusicBrainz: Sendable {
     private func get(_ path: String, _ query: [URLQueryItem]) async throws -> Data? {
         let url = Self.base.appending(path: path).appending(
             queryItems: query + [URLQueryItem(name: "fmt", value: "json")])
-        var request = URLRequest(url: url)
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let request = Web.request(url, accept: "application/json")
         for attempt in 0..<3 {
             await pacer.wait(extra: Double(attempt) * 2)
             try Task.checkCancellation()
-            let (data, status) = try await fetch(request)
-            switch status {
-            case 200..<300: return data
+            let answer = try await fetch(request)
+            switch answer.status {
             case 400, 404: return nil
             case 503 where attempt < 2: continue
-            default: throw Failure.http(status)
+            default: return try answer.body()
             }
         }
         return nil
-    }
-
-    static let network: Fetch = { request in
-        let (data, response) = try await URLSession.shared.data(for: request)
-        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
     /// Lucene treats these characters as syntax.

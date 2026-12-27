@@ -73,8 +73,8 @@ struct ImageStoreTests {
         let store = try await makeStore()
         let data = try png()
         let requests = Counter()
-        let fetch = PortraitLoader.stored({ _ in (data, 200) }, in: { store })
-        let counting: MusicBrainz.Fetch = { request in
+        let fetch = PortraitLoader.stored({ _ in .init(data: data, status: 200) }, in: { store })
+        let counting: Web.Fetch = { request in
             await requests.add()
             return try await fetch(request)
         }
@@ -84,7 +84,7 @@ struct ImageStoreTests {
         let offline = PortraitLoader.stored({ _ in throw URLError(.notConnectedToInternet) }, in: { store })
         #expect(await PortraitLoader.load(url, fetch: offline) != nil)
         #expect(requests.count == 1)
-        let failing = PortraitLoader.stored({ _ in (Data(), 404) }, in: { store })
+        let failing = PortraitLoader.stored({ _ in .init(data: Data(), status: 404) }, in: { store })
         _ = try await failing(URLRequest(url: URL(string: "https://upload.wikimedia.org/b.png")!))
         #expect(!store.contains("https://upload.wikimedia.org/b.png"))
     }
@@ -94,9 +94,9 @@ struct ImageStoreTests {
         var answer: (Data, Int)
         private(set) var requests: [URLRequest] = []
         init(_ answer: (Data, Int)) { self.answer = answer }
-        func fetch(_ request: URLRequest) -> (Data, Int) {
+        func fetch(_ request: URLRequest) -> Web.Response {
             requests.append(request)
-            return answer
+            return .init(data: answer.0, status: answer.1)
         }
     }
 
@@ -118,7 +118,7 @@ struct ImageStoreTests {
         let red = try png(.red)
         let blue = try png(.blue)
         let server = PictureServer((red, 200))
-        let fetch: MusicBrainz.Fetch = { await server.fetch($0) }
+        let fetch: Web.Fetch = { await server.fetch($0) }
         #expect(
             await PortraitLoader.keep(first, replacing: nil, screen: screen, store: store, fetch: fetch) == .kept)
         #expect(await store.data(for: first.url.absoluteString) == red)
@@ -221,7 +221,7 @@ struct ImageStoreTests {
         let first = PersonPortrait(url: URL(string: "https://upload.wikimedia.org/a.png")!)
         let second = PersonPortrait(url: URL(string: "https://upload.wikimedia.org/b.png")!)
         let server = PictureServer((try png(.red), 200))
-        let fetch: MusicBrainz.Fetch = { await server.fetch($0) }
+        let fetch: Web.Fetch = { await server.fetch($0) }
         #expect(
             await PortraitLoader.keep(first, replacing: nil, screen: screen, store: store, fetch: fetch) == .kept)
         let red = try #require(PortraitLoader.readySmall(first, store: store))

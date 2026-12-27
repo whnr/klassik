@@ -105,7 +105,7 @@ private final class Searches: Sendable {
     var count: Int { made.withLock { $0 } }
 
     @MainActor var store: PersonFactsStore {
-        let fetch: MusicBrainz.Fetch = { request in
+        let fetch: Web.Fetch = { request in
             if request.url?.query()?.contains("list=search") == true {
                 let search = self.made.withLock { made in
                     made += 1

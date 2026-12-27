@@ -3,6 +3,7 @@ import SwiftUI
 /// A composer as a person: a picture, the name, a description line, a Chronology button, and the tabs Works and
 /// About. Facts come from Wikidata; the tags stay the truth for the works.
 struct ComposerPage: View {
+    @Environment(\.isForwardPreview) private var isForwardPreview
     enum Tab: Hashable {
         case works, about
     }
@@ -30,8 +31,12 @@ struct ComposerPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .personMatchMenu(.composer(composer.name))
         // A person page puts all its covers in front of the cover queue (ADR 0059).
-        .onAppear { model.albumCovers.prefer(composer.works.flatMap { $0.recordings.compactMap(\.songs.first) }) }
+        .onAppear {
+            guard !isForwardPreview else { return }
+            model.albumCovers.prefer(composer.works.flatMap { $0.recordings.compactMap(\.songs.first) })
+        }
         .task(id: artistIDs + [Localization.shared.textLanguages.key]) {
+            guard !isForwardPreview else { return }
             await people.resolve(.composer(composer.name), artistIDs: artistIDs)
         }
     }
@@ -493,6 +498,7 @@ struct PersonHero: View {
                         WholePicture(
                             image: portrait.image, credit: facts?.credits.first { $0.kind == .picture },
                             isPresented: $showsPicture)
+                            .modifier(EndsForwardVisit())
                     }
                 }
         }

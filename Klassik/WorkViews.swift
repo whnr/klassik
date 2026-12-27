@@ -317,6 +317,7 @@ struct WorkRow: View {
 
 /// The work cover and composer lead the playback capsules and recording list, as work.html draws them.
 struct WorkView: View {
+    @Environment(\.isForwardPreview) private var isForwardPreview
     @Environment(AppModel.self) private var model
     let work: WorkIndex.Work
 
@@ -397,6 +398,7 @@ struct WorkView: View {
             }
         }
         .onAppear {
+            guard !isForwardPreview else { return }
             let lists = lists
             model.sweep.prefer(performers: (lists.recordings + lists.partial).flatMap(\.recording.performerNames))
         }
@@ -642,6 +644,7 @@ private struct RecordingRow: View {
 /// track shares, and a row holds what differs. Only the overlay is the player. It alone shows the playing
 /// row with its playback bar, and the next queue item at its end.
 struct RecordingView: View {
+    @Environment(\.isForwardPreview) private var isForwardPreview
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -806,7 +809,10 @@ struct RecordingView: View {
                 }
             }
         }
-        .onAppear { model.sweep.prefer(performers: recording.performerNames) }
+        .onAppear {
+            guard !isForwardPreview else { return }
+            model.sweep.prefer(performers: recording.performerNames)
+        }
         .task(id: placesKey) { places = NotePlace.places(in: recording, index: model.library.index) }
     }
 
@@ -1842,6 +1848,7 @@ struct PlaybackProgress: View {
 /// The position in the current movement: a bar with no handle, as specimen player.html `.mv-bar`. A drag moves
 /// playback when the finger lifts, so the movement does not restart for every step of the drag.
 private struct PositionBar: View {
+    @Environment(\.isForwardPreview) private var isForwardPreview
     @Environment(AppModel.self) private var model
     let player: PlaybackSession
     let elapsed: Double
@@ -1879,7 +1886,7 @@ private struct PositionBar: View {
 
     private func stopScrubbing() {
         scrub.cancel()
-        if model.isScrubbing { model.isScrubbing = false }
+        if !isForwardPreview, model.isScrubbing { model.isScrubbing = false }
     }
 
     private func bar(_ shown: Double) -> some View {

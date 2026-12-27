@@ -4,6 +4,7 @@ import SwiftUI
 /// the geometry and `TimelineTouch` decides what a touch does; this view draws and forwards.
 struct TimelineBarView: View {
     @Environment(AppModel.self) private var model
+    @Environment(AppNavigator.self) private var navigator
     let side: TimelineSide
     @State private var touch = TimelineTouch.undecided
     /// True while a finger is down. It turns false on a cancel too, which ends the touch without `onEnded`.
@@ -62,6 +63,9 @@ struct TimelineBarView: View {
                     guard let share = Self.pinnedScrub else { return }
                     finger = share * proxy.size.height
                     scrubbed = bar.place(at: finger)
+                }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                    navigator.timelineFrame = $0
                 }
                 .contentShape(.rect)
                 .gesture(drag(on: bar))
@@ -160,6 +164,11 @@ struct TimelineBarView: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("timeline"))
             .updating($isTouching) { _, state, _ in state = true }
             .onChanged { value in
+                if navigator.forwardSwipeActive {
+                    touch = .sideways
+                    scrubbed = nil
+                    return
+                }
                 touch = touch.moved(dx: value.translation.width, dy: value.translation.height)
                 if touch == .scrub {
                     finger = value.location.y
@@ -167,6 +176,11 @@ struct TimelineBarView: View {
                 }
             }
             .onEnded { value in
+                if navigator.forwardSwipeActive {
+                    touch = .undecided
+                    scrubbed = nil
+                    return
+                }
                 let action = touch.moved(dx: value.translation.width, dy: value.translation.height)
                     .end(at: bar.place(at: value.location.y), dx: value.translation.width)
                 touch = .undecided

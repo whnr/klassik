@@ -1480,30 +1480,83 @@ final class PlacesScreens: ScreensTestCase {
 
     @MainActor
     func testForwardSwipeCommitsAndCancels() throws {
-        let app = try launchAndConnect()
+        let app = try launchAndConnect(arguments: ["-traceForwardSlide"])
         let name = "Felix Mendelssohn"
         composer(app, name).tap()
         XCTAssertTrue(app.navigationBars[name].waitUntilExists(timeout: 10))
-        back(app)
+        let work = app.buttons.matching(identifier: "work").firstMatch
+        XCTAssertTrue(work.waitUntilExists(timeout: 10))
+        work.tap()
+        XCTAssertTrue(app.buttons["work-composer"].waitUntilExists(timeout: 10))
+        let title = app.navigationBars.firstMatch.identifier
+        back(app, times: 2)
         expectForward(app, to: name, "Back shows no Forward")
 
         let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5))
         let short = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
         edge.press(forDuration: 0.1, thenDragTo: short, withVelocity: .slow, thenHoldForDuration: 0.5)
+        expectForwardSlide(app, number: 1, outcome: "cancel")
         expectForward(app, to: name, "A short swipe consumed Forward")
         XCTAssertTrue(app.navigationBars["Composers"].exists)
 
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+        app.buttons["search-filters"].tap()
+        let done = app.buttons["list-filter-done"]
+        XCTAssertTrue(done.waitUntilExists(timeout: 10))
         edge.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
-        XCTAssertTrue(app.navigationBars[name].waitUntilExists(timeout: 10), "The forward swipe did not open the composer")
-        XCTAssertTrue(app.buttons["page-forward"].waitUntilGone(timeout: 5))
+        XCTAssertTrue(done.exists, "Forward left the sheet")
+        done.tap()
+        expectForward(app, to: name, "The sheet consumed Forward")
+
+        openPlace(app, "Search")
+        openPlace(app, "Library")
+        expectForward(app, to: name, "Another tab consumed Forward")
+        edge.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
+        expectForwardSlide(app, number: 2, outcome: "slide")
+        XCTAssertTrue(
+            app.navigationBars[name].waitUntilExists(timeout: 10),
+            "The forward swipe did not open the composer")
+        expectForward(app, to: title, "The swipe lost the second page")
         snap(app, "02zy-forward-swipe")
 
+        let row = reveal(work, in: app)
+        let rowStart = row.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+        let rowEnd = row.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
+        rowStart.press(forDuration: 0.1, thenDragTo: rowEnd)
+        let add = app.buttons["Add to Queue"].firstMatch
+        XCTAssertTrue(add.waitUntilExists(timeout: 5), "The interior swipe lost the row actions")
+        rowEnd.press(forDuration: 0.1, thenDragTo: rowStart)
+        XCTAssertTrue(add.waitUntilGone(timeout: 5))
+        expectForward(app, to: title, "The row swipe consumed Forward")
+
         edge.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
-        XCTAssertTrue(app.navigationBars[name].exists, "A swipe without Forward left the page")
-        swipeFromLeftEdge(app)
-        XCTAssertTrue(app.navigationBars["Composers"].waitUntilExists(timeout: 10), "Back did not work after Forward")
-        expectForward(app, to: name, "Back after the swipe lost Forward")
+        expectForwardSlide(app, number: 3, outcome: "slide")
+        XCTAssertTrue(app.navigationBars[title].waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.buttons["page-forward"].waitUntilGone(timeout: 5))
+        edge.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(app.navigationBars[title].exists, "A swipe without Forward left the page")
+        swipeBack(app, to: name)
+        expectForward(app, to: title, "Back after the swipe lost Forward")
+        swipeBack(app, to: "Composers")
+        expectForward(app, to: name, "Back after the swipe lost the composer")
+        composer(app, "Frédéric Chopin").tap()
+        XCTAssertTrue(app.navigationBars["Frédéric Chopin"].waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.buttons["page-forward"].waitUntilGone(timeout: 5))
+    }
+
+    /// The trace counts the actual offsets before the animation, then reports its completed outcome.
+    @MainActor
+    private func expectForwardSlide(_ app: XCUIApplication, number: Int, outcome: String) {
+        let probe = app.descendants(matching: .any)["forward-slide-trace"].firstMatch
+        var summary = ""
+        XCTAssertTrue(
+            eventually(timeout: 10) {
+                guard probe.exists, let value = probe.value as? String else { return false }
+                summary = value
+                return value.hasPrefix("\(number) \(outcome)")
+            }, summary)
+        let drag = summary.split(separator: " ").first { $0.hasPrefix("drag=") }?.dropFirst(5)
+        XCTAssertGreaterThanOrEqual(drag.flatMap { Int($0) } ?? 0, 2, summary)
     }
 
     /// Waits until the forward button stands still and reads the title of the page that it opens.
@@ -5264,6 +5317,26 @@ final class TimelineScreens: ScreensTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["player-overlay"].firstMatch.waitUntilGone(timeout: 10))
         checkInteractiveBack(app)
         snap(app, "15h-interactive-back-right")
+        checkForwardTimeline(app)
+
+        openPlace(app, "Chronology")
+        let name = app.buttons["chronology-name"]
+        let line = app.buttons.matching(identifier: "chronology-line").matching(
+            NSPredicate(format: "label == %@", "Felix Mendelssohn")).firstMatch
+        XCTAssertTrue(line.waitUntilExists(timeout: 30))
+        line.tap()
+        XCTAssertTrue(name.waitUntilExists(timeout: 10))
+        name.tap()
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+        back(app)
+        XCTAssertTrue(app.buttons["page-forward"].waitUntilExists(timeout: 10))
+        let position = bar.value as? String
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5))
+        let destination = app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+        edge.press(forDuration: 0.1, thenDragTo: destination, withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+        XCTAssertEqual(bar.value as? String, position)
+        snap(app, "15l-chronology-forward-right")
     }
 
     /// A vertical drag moves the paused music to the place under the finger. A tap plays the movement under it.
@@ -5341,6 +5414,30 @@ final class TimelineScreens: ScreensTestCase {
         snap(app, "15f-left-back")
         checkInteractiveBack(app)
         snap(app, "15i-interactive-back-left")
+        checkForwardTimeline(app)
+    }
+
+    /// A vertical drag keeps the page. A horizontal drag from the right edge keeps the music.
+    @MainActor
+    private func checkForwardTimeline(_ app: XCUIApplication) {
+        let bar = timeline(app)
+        let forward = app.buttons["page-forward"].firstMatch
+        XCTAssertTrue(forward.waitUntilExists(timeout: 10))
+        let target = forward.label
+        let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+        let end = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        let before = bar.value as? String ?? ""
+        start.press(forDuration: 0.1, thenDragTo: end)
+        XCTAssertTrue(eventually(timeout: 5) { bar.value as? String != before })
+        XCTAssertEqual(forward.label, target)
+        let position = bar.value as? String
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5))
+        let destination = app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+        edge.press(forDuration: 0.1, thenDragTo: destination, withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+        XCTAssertEqual(bar.value as? String, position, "Forward scrubbed the music")
+        swipeBack(app, to: "Composers")
+        XCTAssertEqual(bar.value as? String, position, "Back scrubbed the music")
     }
 
     /// The listener picks the edge in Settings.

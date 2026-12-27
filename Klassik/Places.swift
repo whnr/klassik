@@ -254,7 +254,7 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let pan = gestureRecognizer as? UIScreenEdgePanGestureRecognizer,
-            backTransition?.isTracking != true, let navigator,
+            backTransition?.isTracking != true, !forwardSwipe.isActive, let navigator,
             navigator.pages(in: navigator.selection).isEmpty,
             !navigator.isPlayerOpen, navigator.backTarget(for: navigator.selection) != nil
         else { return false }
@@ -268,12 +268,13 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
     ) -> Bool {
         // Row taps must fail when Back begins; only the timeline's continuous drag can run beside it.
         (gestureRecognizer === edgePan || other === edgePan) && other is UIPanGestureRecognizer
+            && !forwardSwipe.owns(other)
     }
 
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
     ) -> Bool {
-        gestureRecognizer === edgePan
+        gestureRecognizer === edgePan && !forwardSwipe.owns(other)
     }
 
     private func navigationController(in controller: UIViewController?) -> UINavigationController? {
@@ -395,10 +396,10 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
         if let model, let navigator {
             forwardSwipe.configure(
                 navigation: navigationController(in: selectedViewController), owner: self, model: model,
-                navigator: navigator, side: side
+                navigator: navigator
             ) { [weak self] in
                 guard let self else { return false }
-                return backTransition?.isRunning != true
+                return backTransition?.isRunning != true && edgePan?.state != .began && edgePan?.state != .changed
             }
         }
         var frame = tabBar.frame
@@ -618,6 +619,7 @@ struct BackTip: Tip {
 /// The row of the tip in a list. The row takes no ground of its own, and the tip takes the ground of a row, so
 /// that it does not draw as TipKit's grey card on the ground of the page.
 struct BackTipRow: View {
+    @Environment(\.isForwardPreview) private var isForwardPreview
     @Environment(\.showsBackTip) private var showsBackTip
     @AppStorage(BackTip.shownKey) private var hasShown = false
     @State private var isShowing = false
@@ -628,7 +630,7 @@ struct BackTipRow: View {
     }
 
     var body: some View {
-        if showsBackTip && (!hasShown || isShowing || showsAllForTesting) {
+        if showsBackTip && !isForwardPreview && (!hasShown || isShowing || showsAllForTesting) {
             TipView(BackTip())
                 .tipViewStyle(
                     PageTipStyle {

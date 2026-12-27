@@ -7,8 +7,13 @@ final class BackSlideProbe: NSObject {
     static let argument = "-traceBackSlide"
     static let identifier = "back-slide-trace"
 
-    static func make() -> BackSlideProbe? {
-        ProcessInfo.processInfo.arguments.contains(argument) ? BackSlideProbe() : nil
+    static func make(
+        argument: String = BackSlideProbe.argument, identifier: String = BackSlideProbe.identifier
+    ) -> BackSlideProbe? {
+        guard ProcessInfo.processInfo.arguments.contains(argument) else { return nil }
+        let probe = BackSlideProbe()
+        probe.element.accessibilityIdentifier = identifier
+        return probe
     }
 
     private var trace = BackSlideTrace.replaced

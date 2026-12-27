@@ -168,6 +168,7 @@ struct CoverImage: View {
                 isPresented: Binding(get: { whole != nil }, set: { if !$0 { whole = nil } }),
                 label: "Cover"
             )
+            .modifier(EndsForwardVisit())
             // The player tint must not change the person-picture viewer's ground or controls.
             .environment(\.paletteOverrides, [:])
             .tint(Palette.tint.color)

@@ -307,6 +307,42 @@ struct NavigatorTests {
         #expect(navigator.nextPage(in: .library) == "work")
     }
 
+    @Test func aForwardVisitEndsEvenWhenTheSamePathReturns() {
+        let navigator = Navigator<String>()
+        navigator.open("composer", in: .library)
+        navigator.back()
+        guard let visit = navigator.forwardVisit(in: .library) else { return }
+        navigator.selectTab(.search)
+        navigator.selectTab(.library)
+        navigator.goForward(visit)
+        #expect(navigator.pages(in: .library).isEmpty)
+        #expect(navigator.nextPage(in: .library) == "composer")
+    }
+
+    @Test func aForwardVisitEndsWhenThePlayerOpensOrTheCurrentTabIsTapped() {
+        let navigator = Navigator<String>()
+        navigator.open("composer", in: .library)
+        navigator.back()
+        guard let visit = navigator.forwardVisit(in: .library) else { return }
+        navigator.openPlayer()
+        navigator.closePlayer()
+        navigator.goForward(visit)
+        #expect(navigator.pages(in: .library).isEmpty)
+        guard let next = navigator.forwardVisit(in: .library) else { return }
+        navigator.selectTab(.library)
+        navigator.goForward(next)
+        #expect(navigator.pages(in: .library).isEmpty)
+    }
+
+    @Test func theFirstEdgeDirectionKeepsTheTouch() {
+        let vertical = ForwardEdgeDirection.undecided.moved(dx: 2, dy: 12)
+        #expect(vertical == .control)
+        #expect(vertical.moved(dx: 250, dy: 20) == .control)
+        let horizontal = ForwardEdgeDirection.undecided.moved(dx: 12, dy: 2)
+        #expect(horizontal == .forward)
+        #expect(horizontal.moved(dx: 12, dy: 250) == .forward)
+    }
+
     @Test func aForwardFlingCanCommit() {
         #expect(ForwardSwipeLift(distance: 80, velocity: 600, width: 400).outcome == .commit)
         #expect(ForwardSwipeLift(distance: 80, velocity: -600, width: 400).outcome == .cancel)

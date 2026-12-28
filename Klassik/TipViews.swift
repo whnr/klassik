@@ -354,7 +354,7 @@ private struct TipBubble: View {
         .accessibilityIdentifier("tip-\(tip.id)")
         if let backFrame, ProcessInfo.processInfo.arguments.contains("-showTips") {
             // The walk compares the popover source with the native button, whose frame XCTest can read.
-            content.accessibilityValue(Text(verbatim: NSStringFromCGRect(backFrame)))
+            content.accessibilityValue(Text(verbatim: NSCoder.string(for: backFrame)))
         } else {
             content
         }

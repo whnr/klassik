@@ -1688,7 +1688,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(waitUntilStill(close))
         let back = app.navigationBars.buttons["BackButton"].firstMatch
         XCTAssertTrue(back.exists)
-        let source = CGRectFromString(try XCTUnwrap(tip.value as? String))
+        let source = NSCoder.cgRect(for: try XCTUnwrap(tip.value as? String))
         XCTAssertTrue(
             back.frame.contains(CGPoint(x: source.midX, y: source.midY)),
             "Back is at \(back.frame), source at \(source)")

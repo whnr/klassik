@@ -12,10 +12,7 @@ struct ComposerPage: View {
     let composer: WorkIndex.Composer
     @State private var tab = Tab.works
     @State private var chips: Set<String> = []
-    /// The open sets. Their works are rows of the list, so opening one adds rows below its title and the list
-    /// keeps its offset. A system disclosure group scrolls the list to its new rows.
-    @State private var openSets: Set<ComposerWorks.SetID> = []
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var sets = ComposerSets()
     @AppStorage(Setting.separatesPartialWorks.rawValue) private var separatesPartial = true
 
     var body: some View {
@@ -68,12 +65,12 @@ struct ComposerPage: View {
         ResolutionNotice(tag: composer.name)
             .listRowSeparator(.hidden)
         switch tab {
-        case .works: worksTab(catalogue)
+        case .works: worksTab(catalogue, page: proxy)
         case .about: aboutTab(facts)
         }
     }
 
-    @ViewBuilder private func worksTab(_ catalogue: ComposerWorks) -> some View {
+    @ViewBuilder private func worksTab(_ catalogue: ComposerWorks, page: GeometryProxy) -> some View {
         let genres = catalogue.genres
         let parts = catalogue.parts(
             filter: chips, favourites: Set(model.recordingOrder.favouriteWorks.map(\.id)),
@@ -84,7 +81,7 @@ struct ComposerPage: View {
                 .listRowSeparator(.hidden)
         }
         ForEach(parts) { part in
-            worksSection(part)
+            worksSection(part, page: page)
         }
         let rows = parts.flatMap(\.rows)
         if rows.isEmpty {
@@ -100,7 +97,7 @@ struct ComposerPage: View {
         }
     }
 
-    @ViewBuilder private func worksSection(_ part: ComposerWorks.Part) -> some View {
+    @ViewBuilder private func worksSection(_ part: ComposerWorks.Part, page: GeometryProxy) -> some View {
         let rows = part.rows
         Section {
             CountedHeading(part.title, count: rows.reduce(0) { $0 + $1.works.count })
@@ -110,52 +107,12 @@ struct ComposerPage: View {
                     case .work(let work):
                         WorkRow(work: work)
                     case .set(let name, let works):
-                        setRow(id: part.setID(named: name), works: works, row: row, rows: rows)
+                        ComposerSet(
+                            name: name, works: works, isLast: row.id == rows.last?.id,
+                            rows: sets[part.setID(named: name)], page: page)
                     }
                 }
                 .itemSeparator(first: row.id == rows.first?.id, last: row.id == rows.last?.id)
-            }
-        }
-    }
-
-    /// The title of a set stays where it is. Its works unfold as rows below it, without scrolling.
-    @ViewBuilder private func setRow(
-        id: ComposerWorks.SetID, works: [WorkIndex.Work], row: ComposerWorks.Row, rows: [ComposerWorks.Row]
-    ) -> some View {
-        let isOpen = openSets.contains(id)
-        Button {
-            withAnimation(Motion.open.animation(reduceMotion: reduceMotion)) {
-                if isOpen { openSets.remove(id) } else { openSets.insert(id) }
-            }
-        } label: {
-            HStack(spacing: Layout.rowGap) {
-                VStack(alignment: .leading, spacing: Layout.rowLineGap) {
-                    Text(id.name)
-                        .typeStyle(.body)
-                        .ink()
-                    Text("\(works.count) works")
-                        .typeStyle(.footnote)
-                        .foregroundStyle(Palette.textSecondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                DisclosureArrow()
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-                    .accessibilityHidden(true)
-            }
-            .rowDimmed(model.rowDimming.dims(works))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("set")
-        if isOpen {
-            ForEach(works) {
-                WorkRow(work: $0)
-                    .padding(.leading, Layout.setMemberLeading - Layout.centredEdge)
-                    .pageRow()
-                    .itemSeparator(first: false, last: $0.id == works.last?.id && row.id == rows.last?.id)
             }
         }
     }

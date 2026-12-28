@@ -3005,6 +3005,14 @@ final class BrowseScreens: ScreensTestCase {
             NSPredicate(format: "identifier == 'work' AND label BEGINSWITH 'Nocturne No. 1 in B-flat minor'")
         ).firstMatch
         XCTAssertTrue(member.waitUntilExists(timeout: 10))
+        // The last work comes out first, so the first one stands still only at the end of the motion.
+        XCTAssertTrue(waitUntilStill(member, timeout: 10), "The works do not come to rest")
+        let last = app.buttons.matching(
+            NSPredicate(format: "identifier == 'work' AND label BEGINSWITH 'Nocturne No. 2 in E-flat major'")
+        ).firstMatch
+        XCTAssertEqual(member.frame.minY, set.frame.maxY, accuracy: 1, "The first work is not below its set")
+        XCTAssertEqual(last.frame.minY, member.frame.maxY, accuracy: 1, "The works do not stand in a row")
+        XCTAssertEqual(member.frame.height, last.frame.height, accuracy: 1, "A work is cut off")
         // Opening a set keeps its title where it is and pushes the works in below.
         XCTAssertEqual(set.frame.minY, before, accuracy: 1, "Opening a set scrolled the list")
         // A list row's frame spans the whole cell, so the inset shows on the title text.
@@ -3017,6 +3025,12 @@ final class BrowseScreens: ScreensTestCase {
         set.tap()
         XCTAssertEqual(set.frame.minY, before, accuracy: 1, "Closing a set scrolled the list")
         XCTAssertEqual(set.value as? String, "Collapsed")
+        XCTAssertTrue(member.waitUntilGone(timeout: 10), "A closed set still shows its works")
+        // Two quick taps leave the set closed. The unit tests turn the motion round at a known frame.
+        set.tap()
+        set.tap()
+        XCTAssertTrue(member.waitUntilGone(timeout: 10), "A set that closed again still shows its works")
+        XCTAssertEqual(set.frame.minY, before, accuracy: 1, "Two taps on a set scrolled the list")
     }
 
     /// Chopin has no picture: his name sits under the back arrow. His works differ in genre, so chips show, and

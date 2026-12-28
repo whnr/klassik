@@ -577,8 +577,8 @@ struct PlaceStack<Root: View>: View {
     }
 }
 
-private extension Page {
-    var tipControl: TipControl? {
+extension Page {
+    fileprivate var tipControl: TipControl? {
         switch self {
         case .composer, .performer: .favourite
         case .work: .recording

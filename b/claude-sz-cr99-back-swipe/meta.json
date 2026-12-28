@@ -1,7 +1,7 @@
 {
-  "sha": "53f5257d288449ad9b73d371ae21b8011bf309e9",
+  "sha": "2df33d96d5be665c6a2ca829871cdf766f62e492",
   "branch": "claude-sz-cr99-back-swipe",
   "path": "claude-sz-cr99-back-swipe",
-  "subject": "[sz-cr99] Take the look of Back from a system push",
-  "ts": 1798499425
+  "subject": "[sz-cr99] Attach the held picture after the drag",
+  "ts": 1798500232
 }

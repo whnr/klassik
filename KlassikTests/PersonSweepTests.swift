@@ -79,6 +79,100 @@ struct PersonSweepTests {
             + "\"checked\":{\"\(kind):\(tag)\":\(stamp)},\"version\":\(PersonFactsStore.Cache.version)}"
     }
 
+    @Test func twoFreshComposersShareOneEntityRequest() async throws {
+        let sent = NameLog()
+        let bach = Self.bach.tag
+        let service = PersonFactsService(
+            fetch: { request in
+                let url = request.url?.absoluteString.removingPercentEncoding ?? ""
+                if url.contains("list=search") {
+                    let id = url.contains(bach) ? "Q1" : "Q2"
+                    return .init(data: Data(PersonStub.search([id]).utf8), status: 200)
+                }
+                sent.append(url)
+                let body = """
+                    {"entities":{"Q1":{"labels":{"en":{"value":"Bach"}}},
+                    "Q2":{"labels":{"en":{"value":"Clara Schumann"}}}}}
+                    """
+                return .init(data: Data(body.utf8), status: 200)
+            }, pacer: WikimediaPacer(interval: .zero), entityBatcher: WikidataEntityBatcher())
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+        let store = PersonFactsStore(service: service, cacheURL: url)
+        let sweep = PersonSweep(store: store, now: { Self.start })
+        await sweep.run([Self.bach, Self.clara])
+        #expect(sent.names.count == 1)
+        #expect(sent.names.first?.contains("ids=Q1|Q2") == true)
+        #expect(store.facts(of: Self.bach)?.name == "Bach")
+        #expect(store.facts(of: Self.clara)?.name == "Clara Schumann")
+    }
+
+    @Test func aFailedEntityBatchRetriesEachComposerAlone() async throws {
+        let sent = NameLog()
+        let bach = Self.bach.tag
+        let service = PersonFactsService(
+            fetch: { request in
+                let url = request.url?.absoluteString.removingPercentEncoding ?? ""
+                if url.contains("list=search") {
+                    let id = url.contains(bach) ? "Q1" : "Q2"
+                    return .init(data: Data(PersonStub.search([id]).utf8), status: 200)
+                }
+                sent.append(url)
+                if url.contains("ids=Q1|Q2") { return .init(data: Data(), status: 503) }
+                let id = url.contains("ids=Q1") ? "Q1" : "Q2"
+                return .init(data: Data(PersonStub.entity(id, label: id, description: nil).utf8), status: 200)
+            }, pacer: WikimediaPacer(interval: .zero), entityBatcher: WikidataEntityBatcher())
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+        let store = PersonFactsStore(service: service, cacheURL: url)
+        let sweep = PersonSweep(store: store, now: { Self.start }, sleep: { _ in })
+        await sweep.run([Self.bach, Self.clara])
+        #expect(sent.names.count == 3)
+        #expect(sent.names.first?.contains("ids=Q1|Q2") == true)
+        #expect(sent.names.dropFirst().contains { $0.contains("ids=Q1&") })
+        #expect(sent.names.dropFirst().contains { $0.contains("ids=Q2&") })
+        #expect(store.cache.checked[Self.bach.key] == Self.start)
+        #expect(store.cache.checked[Self.clara.key] == Self.start)
+    }
+
+    @Test func aSingleFullNameHitNeedsNoSeparateLabelRequest() async throws {
+        let (store, stub) = try makeStore()
+        let sweep = PersonSweep(store: store, now: { Self.start })
+        await sweep.run([Self.bach])
+        let items = stub.requests.filter { $0.contains("action=wbgetentities") }
+        #expect(items.count == 1)
+        #expect(store.facts(of: Self.bach)?.born == 1685)
+    }
+
+    @Test func aSlowComposerDoesNotHoldTheNextComposer() async throws {
+        let gate = Gate()
+        let bach = Self.bach.tag
+        let (started, signal) = AsyncStream.makeStream(of: Void.self)
+        let (store, _) = try makeStore(fetch: { request in
+            let url = request.url?.absoluteString.removingPercentEncoding ?? ""
+            if url.contains(bach) {
+                signal.yield()
+                await gate.wait()
+            }
+            return .init(data: Data(PersonStub.search([]).utf8), status: 200)
+        })
+        let sweep = PersonSweep(store: store, now: { Self.start })
+        let other = Person.composer("Other Composer")
+        let pass = Task { await sweep.run([Self.bach, other]) }
+        defer {
+            gate.open()
+            pass.cancel()
+        }
+        var requests = started.makeAsyncIterator()
+        _ = await requests.next()
+        for _ in 0..<100 where store.cache.checked[other.key] == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(store.cache.checked[other.key] == Self.start)
+        #expect(store.cache.checked[Self.bach.key] == nil)
+        gate.open()
+        await pass.value
+        #expect(store.cache.checked[Self.bach.key] == Self.start)
+    }
+
     @Test func aNewPersonIsLookedUpAndSettled() async throws {
         let (store, stub) = try makeStore()
         let sweep = PersonSweep(store: store, now: { Self.start })
@@ -1029,6 +1123,38 @@ struct WikimediaPacingTests {
         _ = try await service(script).composers(named: "Johann Sebastian Bach")
         #expect(!script.urls.isEmpty)
         #expect(script.urls.allSatisfy { $0.contains("maxlag=5") })
+    }
+
+    @Test func aThrottleAlsoStopsARequestThatAlreadyHasATurn() async throws {
+        let clock = PacerClock()
+        let held = HeldSleep()
+        let gate = Gate()
+        let (started, signal) = AsyncStream.makeStream(of: Void.self)
+        let calls = Counter()
+        let service = PersonFactsService(
+            fetch: { _ in
+                _ = calls.next()
+                signal.yield()
+                await gate.wait()
+                return .init(data: Data(), status: 429, retryAfter: 600)
+            }, pacer: WikimediaPacer(interval: .seconds(1), sleep: { await held.sleep($0) }, now: { clock.now }))
+        let first = Task { try await service.composers(named: "Bach") }
+        var requests = started.makeAsyncIterator()
+        _ = await requests.next()
+        let second = Task { try await service.composers(named: "Mozart") }
+        defer {
+            gate.open()
+            held.end()
+            first.cancel()
+            second.cancel()
+        }
+        #expect(await held.next() == 1)
+        gate.open()
+        await #expect(throws: Web.Failure.http(429)) { _ = try await first.value }
+        clock.advance(seconds: 1)
+        held.end()
+        await #expect(throws: Web.Failure.http(429)) { _ = try await second.value }
+        #expect(calls.count == 1)
     }
 
     @Test func a429WaitsForRetryAfterAndTriesAgain() async throws {

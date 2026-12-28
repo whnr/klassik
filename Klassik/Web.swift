@@ -25,8 +25,26 @@ enum Web {
     static let network: Fetch = { request in
         let (data, response) = try await URLSession.shared.data(for: request)
         let http = response as? HTTPURLResponse
-        let retryAfter = http?.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init)
+        let retryAfter = Web.retryAfter(http?.value(forHTTPHeaderField: "Retry-After"))
         return Response(data: data, status: http?.statusCode ?? 0, retryAfter: retryAfter)
+    }
+
+    /// Retry-After can be a number of seconds or an HTTP date.
+    static func retryAfter(_ header: String?, now: Date = .now) -> Double? {
+        guard let header else { return nil }
+        if let seconds = Double(header) { return seconds }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = TimeZone(secondsFromGMT: 0)
+        format.dateFormat = "EEE, dd MMM yyyy HH:mm:ss z"
+        return format.date(from: header).map { max(0, $0.timeIntervalSince(now)) }
+    }
+
+    static func lookupErrorText(_ error: Error) -> String {
+        if let failure = error as? URLError, failure.code == .notConnectedToInternet {
+            return L("The lookup needs an internet connection.")
+        }
+        return L("The lookup service is unavailable. Try again later.")
     }
 
     /// The host decides the User-Agent, so no source can send the wrong one.

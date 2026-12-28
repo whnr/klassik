@@ -79,8 +79,11 @@ final class PersonSweep {
     private let keepPicture: KeepPicture
     private let hasPicture: @MainActor @Sendable (PersonPortrait) async -> Bool
     private var task: Task<Void, Never>?
-    /// Picture downloads run one after the other beside the lookup, so that they never slow it down.
-    @ObservationIgnored private var pictureWork: Task<Void, Never>?
+    @ObservationIgnored private var stopping: Task<Void, Never>?
+    /// Two picture workers run beside the facts. One slow file must leave the other worker free.
+    @ObservationIgnored private var pictureWork: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var pictureQueue: [(Person, PersonFactsStore.PictureWork)] = []
+    @ObservationIgnored private var activePictures: Set<Person> = []
     @ObservationIgnored private var pictureID = UUID()
     /// Performers that a page shows and that have no saved check, the latest page first.
     @ObservationIgnored private(set) var shown: [Person] = []
@@ -255,7 +258,10 @@ final class PersonSweep {
         given = Set(people)
         arriving = []
         remaining = nil
+        let stopped = stopping
         task = Task { [weak self] in
+            await stopped?.value
+            guard !Task.isCancelled else { return }
             await self?.run(people)
             // A stopped pass has given its place away already.
             guard !Task.isCancelled else { return }
@@ -265,18 +271,31 @@ final class PersonSweep {
 
     /// Returns when the pass and its picture downloads have ended.
     func finish() async {
+        await stopping?.value
         await task?.value
-        await pictureWork?.value
+        for worker in pictureWork.values { await worker.value }
     }
 
     /// Stops the pass. The persons that it settled stay settled.
     func stop() {
-        task?.cancel()
-        pictureWork?.cancel()
+        let pass = task
+        let pictures = Array(pictureWork.values)
+        let previous = stopping
+        pass?.cancel()
+        pictures.forEach { $0.cancel() }
+        stopping = Task {
+            await previous?.value
+            await pass?.value
+            for worker in pictures { await worker.value }
+        }
+        pictureWork = [:]
+        pictureQueue = []
+        activePictures = []
+        loadingPictures = [:]
         pictureID = UUID()
         task = nil
         arriving = []
-        if case .running = state { state = .idle }
+        state = .idle
     }
 
     /// The persons of a running pass in the order of their lookups.
@@ -351,48 +370,63 @@ final class PersonSweep {
         var tries: [Person: Int] = [:]
         var failuresInARow = 0
         var done = 0
-        while true {
-            await takeArrivals(into: &queue, all: &all)
-            guard !queue.waiting.isEmpty else { break }
-            guard await waitForConnection() else {
-                state = .idle
-                return
-            }
-            // The pick comes after the wait, so that a page shown or a composer added during a pause still goes first.
-            await takeArrivals(into: &queue, all: &all)
-            if let front = shownIndex(in: queue, tries: tries), front != queue.next {
-                let moved = queue.people.remove(at: front)
-                queue.people.insert(moved, at: queue.next)
-            }
-            let person = queue.people[queue.next]
-            queue.next += 1
-            state = .running(done: done, total: queue.total)
-            let settled = await settle(person)
-            guard !Task.isCancelled else {
-                state = .idle
-                return
-            }
-            shown.removeAll { $0 == person }
-            if settled {
-                failuresInARow = 0
-            } else {
-                failuresInARow += 1
-                tries[person, default: 0] += 1
-                let retries = tries[person, default: 0] < Self.triesPerPass
-                if retries { queue.people.append(person) } else { postpone(person) }
-                if !queue.waiting.isEmpty || !arriving.isEmpty { await backOff(failuresInARow: failuresInARow) }
-                if Task.isCancelled {
-                    state = .idle
-                    return
+        await withTaskGroup(of: (Person, Bool).self) { group in
+            var active = 0
+            var startedComposers = 0
+            while !Task.isCancelled {
+                await takeArrivals(into: &queue, all: &all)
+                if active == 0 {
+                    guard !queue.waiting.isEmpty, await waitForConnection() else { break }
+                    await takeArrivals(into: &queue, all: &all)
                 }
-                if retries { continue }
+                if let front = shownIndex(in: queue, tries: tries), front != queue.next {
+                    let moved = queue.people.remove(at: front)
+                    queue.people.insert(moved, at: queue.next)
+                }
+                while let person = queue.waiting.first, isConnectionGood() {
+                    // The first row needs its portraits quickly. Later composers leave more room for page requests.
+                    let limit =
+                        person.kind == .composer && tries[person] == nil
+                        ? (startedComposers < 10 ? 3 : 2) : 1
+                    guard active < limit else { break }
+                    queue.next += 1
+                    active += 1
+                    if person.kind == .composer { startedComposers += 1 }
+                    state = .running(done: done, total: queue.total)
+                    group.addTask(priority: .utility) { @MainActor in
+                        await PersonFactsService.$batchesEntities.withValue(limit > 1) {
+                            (person, await self.settle(person))
+                        }
+                    }
+                    if limit == 1 { break }
+                }
+                if active == 0 { continue }
+                guard let (person, settled) = await group.next(), !Task.isCancelled else { break }
+                active -= 1
+                shown.removeAll { $0 == person }
+                if settled {
+                    failuresInARow = 0
+                } else {
+                    failuresInARow += 1
+                    tries[person, default: 0] += 1
+                    let retries = tries[person, default: 0] < Self.triesPerPass
+                    if retries { queue.people.append(person) } else { postpone(person) }
+                    if active == 0 && (!queue.waiting.isEmpty || !arriving.isEmpty) {
+                        await backOff(failuresInARow: failuresInARow)
+                    }
+                    if Task.isCancelled { break }
+                    if retries { continue }
+                }
+                done += 1
+                remaining?[person.kind, default: 0] -= 1
+                close(person)
+                if queue.new.contains(person) { newCount -= 1 } else { dueCount -= 1 }
+                state = .running(done: done, total: queue.total)
             }
-            done += 1
-            remaining?[person.kind, default: 0] -= 1
-            close(person)
-            if queue.new.contains(person) { newCount -= 1 } else { dueCount -= 1 }
+            group.cancelAll()
         }
         state = .idle
+        guard !Task.isCancelled else { return }
         // The counts stay: they follow the library of the last sync, which can have fewer people than this pass.
         show(plan(all))
     }
@@ -451,6 +485,7 @@ final class PersonSweep {
 
     /// Looks one person up, or asks again for their facts. Returns false when a request failed.
     private func settle(_ person: Person) async -> Bool {
+        guard !Task.isCancelled, !store.loading.contains(person.tag) else { return false }
         let before = portrait(of: person)
         let isNew = store.cache.checked[person.key] == nil
         var ok: Bool
@@ -465,6 +500,7 @@ final class PersonSweep {
         } else {
             ok = await store.lookUp(person, again: !isNew)
         }
+        guard !Task.isCancelled else { return false }
         // Facts without their picture do not settle a person, so the next pass asks Commons again.
         if ok, missesPicture(person) { ok = false }
         if ok {
@@ -492,23 +528,36 @@ final class PersonSweep {
     }
 
     private func queuePicture(of person: Person, work: PersonFactsStore.PictureWork) {
-        let previous = pictureWork
-        let keep = keepPicture
-        let id = pictureID
+        pictureQueue.append((person, work))
         loadingPictures[person.kind, default: 0] += 1
-        pictureWork = Task {
-            defer { loadingPictures[person.kind, default: 0] -= 1 }
-            await previous?.value
-            await store.saved()
-            guard !Task.isCancelled, pictureID == id, isConnectionGood() else { return }
-            let result = await keep(work.portrait, work.old)
-            guard !Task.isCancelled, pictureID == id else { return }
-            switch result {
-            case .kept: store.finishPicture(person.key, work: work)
-            case .missing: withoutPicture.insert(person)
-            case .failed: return
+        guard pictureWork.count < 2 else { return }
+        let worker = UUID()
+        let id = pictureID
+        pictureWork[worker] = Task(priority: .utility) {
+            defer { pictureWork[worker] = nil }
+            while pictureID == id, !Task.isCancelled,
+                let next = pictureQueue.firstIndex(where: { !activePictures.contains($0.0) })
+            {
+                let (person, work) = pictureQueue.remove(at: next)
+                activePictures.insert(person)
+                await keepQueuedPicture(of: person, work: work, id: id)
+                guard pictureID == id else { return }
+                activePictures.remove(person)
+                loadingPictures[person.kind, default: 0] -= 1
             }
-            close(person)
         }
+    }
+
+    private func keepQueuedPicture(of person: Person, work: PersonFactsStore.PictureWork, id: UUID) async {
+        await store.saved()
+        guard !Task.isCancelled, pictureID == id, isConnectionGood() else { return }
+        let result = await keepPicture(work.portrait, work.old)
+        guard !Task.isCancelled, pictureID == id else { return }
+        switch result {
+        case .kept: store.finishPicture(person.key, work: work)
+        case .missing: withoutPicture.insert(person)
+        case .failed: return
+        }
+        close(person)
     }
 }

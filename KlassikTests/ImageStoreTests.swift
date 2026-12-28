@@ -162,6 +162,21 @@ struct ImageStoreTests {
         #expect(store.contains(second.url.absoluteString))
     }
 
+    @Test func aBusyPictureServerDoesNotGetARequestForEverySize() async throws {
+        let store = try await makeStore()
+        let commons = "https://upload.wikimedia.org/wikipedia/commons"
+        let portrait = PersonPortrait(
+            url: URL(string: "\(commons)/thumb/a/ab/B.jpg/500px-B.jpg")!,
+            original: URL(string: "\(commons)/a/ab/B.jpg")!, width: 6000, height: 6000)
+        let screen = PortraitSize.Screen(hero: CGSize(width: 440, height: 470), scale: 3)
+        #expect(PortraitSize.candidates(portrait, screen: screen).count > 1)
+        let server = PictureServer((Data(), 503))
+        #expect(
+            await PortraitLoader.keep(
+                portrait, replacing: nil, screen: screen, store: store, fetch: { await server.fetch($0) }) == .failed)
+        #expect(server.requests.count == 1)
+    }
+
     @Test func aPageShowsThePictureThatTheLookupKeptWithoutTheNetwork() async throws {
         let store = try await makeStore()
         let commons = "https://upload.wikimedia.org/wikipedia/commons"

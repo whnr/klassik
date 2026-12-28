@@ -78,6 +78,17 @@ struct WebTests {
         #expect(agent.hasPrefix("Klassik/") && agent.hasSuffix(" ( https://github.com/whnr/klassik )"))
     }
 
+    @Test func aLookupFailureHasAPlainSentence() {
+        #expect(Web.lookupErrorText(Web.Failure.http(503)) == "The lookup service is unavailable. Try again later.")
+        #expect(Web.lookupErrorText(URLError(.timedOut)) == "The lookup service is unavailable. Try again later.")
+    }
+
+    @Test func retryAfterAcceptsAnHTTPDate() {
+        #expect(Web.retryAfter("120", now: .distantPast) == 120)
+        let now = Date(timeIntervalSince1970: 0)
+        #expect(Web.retryAfter("Thu, 01 Jan 1970 00:01:00 GMT", now: now) == 60)
+    }
+
     @Test(arguments: [0, 199, 300, 404, 503])
     func onlyASuccessHasABody(status: Int) throws {
         #expect(throws: Web.Failure.http(status)) { try Web.Response(data: Data(), status: status).body() }

@@ -124,7 +124,7 @@ final class PersonFactsStore {
     private let file: JSONFileWriter
 
     init(
-        service: PersonFactsService = PersonFactsService(),
+        service: PersonFactsService = PersonFactsService(entityBatcher: WikidataEntityBatcher()),
         cacheURL: URL = .applicationSupportDirectory.appending(path: "person-facts.json")
     ) {
         self.service = service
@@ -218,7 +218,7 @@ final class PersonFactsStore {
             save()
             return true
         } catch {
-            lastError = error.localizedDescription
+            if !Task.isCancelled { lastError = Web.lookupErrorText(error) }
             save()
             return false
         }
@@ -250,7 +250,7 @@ final class PersonFactsStore {
             save()
             return true
         } catch {
-            lastError = error.localizedDescription
+            if !Task.isCancelled { lastError = Web.lookupErrorText(error) }
             save()
             return false
         }
@@ -288,7 +288,7 @@ final class PersonFactsStore {
             save()
             return true
         } catch {
-            lastError = error.localizedDescription
+            if !Task.isCancelled { lastError = Web.lookupErrorText(error) }
             return false
         }
     }
@@ -309,7 +309,7 @@ final class PersonFactsStore {
             save()
             return true
         } catch {
-            lastError = error.localizedDescription
+            if !Task.isCancelled { lastError = Web.lookupErrorText(error) }
             return false
         }
     }
@@ -404,7 +404,7 @@ final class PersonFactsStore {
             lastError = nil
             return found
         } catch {
-            lastError = error.localizedDescription
+            if !Task.isCancelled { lastError = Web.lookupErrorText(error) }
             return nil
         }
     }
@@ -442,7 +442,7 @@ final class PersonFactsStore {
             cache.reopenedPickers.remove(tag)
             lastError = nil
         } catch {
-            lastError = error.localizedDescription
+            if !Task.isCancelled { lastError = Web.lookupErrorText(error) }
         }
         save()
     }
@@ -474,7 +474,7 @@ final class PersonFactsStore {
             pin(tag)
             lastError = nil
         } catch {
-            lastError = error.localizedDescription
+            if !Task.isCancelled { lastError = Web.lookupErrorText(error) }
         }
         save()
     }
@@ -537,7 +537,7 @@ final class PersonFactsStore {
             // The names keep one order, whatever order the artist IDs have.
             return .mixed(names.sorted { Self.fold($0) < Self.fold($1) })
         }
-        return Self.settle(tag, found: try await service.composers(named: tag))
+        return try await service.composerResolution(named: tag)
     }
 
     /// The resolution of a tag from the composers that a name search found, when the works do not decide.

@@ -233,6 +233,10 @@ enum PortraitLoader {
     /// Streams the body and stops at the cap, so that a huge file never sits in memory. A redirect to a host
     /// outside the trusted list ends the request.
     static let network: Web.Fetch = { request in
+        try await WikimediaPacer.shared.send(request, fetch: fetchPicture)
+    }
+
+    private static let fetchPicture: Web.Fetch = { request in
         let (bytes, response) = try await session.bytes(for: request, delegate: RedirectGuard())
         guard response.expectedContentLength <= Int64(maxBytes) else { throw TooLarge() }
         var data = Data()
@@ -240,7 +244,10 @@ enum PortraitLoader {
             data.append(byte)
             if data.count > maxBytes { throw TooLarge() }
         }
-        return .init(data: data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
+        let http = response as? HTTPURLResponse
+        return .init(
+            data: data, status: http?.statusCode ?? 0,
+            retryAfter: Web.retryAfter(http?.value(forHTTPHeaderField: "Retry-After")))
     }
 
     /// The download of the app. A UI test that stubs the facts also stubs the picture.
@@ -274,7 +281,6 @@ enum PortraitLoader {
         store: ImageStore, fetch: Web.Fetch = PortraitLoader.launchNetwork
     ) async -> PictureKeep {
         await store.loaded()
-        var result = PictureKeep.missing
         let wanted = PortraitSize.candidates(portrait, screen: screen)
         for candidate in wanted {
             guard let request = Self.request(for: candidate) else { continue }
@@ -282,8 +288,8 @@ enum PortraitLoader {
             guard let answer = try? await fetch(request),
                 answer.isSuccess || CoverArt.hasNoFile(status: answer.status)
             else {
-                result = .failed
-                continue
+                // A failed request says nothing about the size. The next pass can try the same file.
+                return .failed
             }
             let data = answer.data
             guard answer.isSuccess, !data.isEmpty, data.count <= maxBytes else { continue }
@@ -306,7 +312,7 @@ enum PortraitLoader {
             prepare(loaded, for: portrait, store: store)
             return .kept
         }
-        return result
+        return .missing
     }
 
     /// Every file of a picture that a page of any size can keep.

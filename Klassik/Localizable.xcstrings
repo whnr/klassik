@@ -6639,6 +6639,38 @@
         }
       }
     },
+    "The lookup needs an internet connection.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Abfrage braucht eine Internetverbindung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The lookup needs an internet connection."
+          }
+        }
+      }
+    },
+    "The lookup service is unavailable. Try again later.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Abfragedienst ist nicht erreichbar. Versuche es später erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The lookup service is unavailable. Try again later."
+          }
+        }
+      }
+    },
     "The page shows the tags only.": {
       "localizations": {
         "de": {

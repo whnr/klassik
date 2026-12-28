@@ -75,3 +75,10 @@ struct PullLift: Equatable {
         pull > 0 && speed > -100 && (pull > 120 || pull + speed / 4 > fling)
     }
 }
+
+/// Runs a change with no animation, also inside a swipe action or a button that animates.
+@MainActor func withoutAnimation<Result>(_ change: () -> Result) -> Result {
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    return withTransaction(transaction, change)
+}

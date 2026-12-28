@@ -1,6 +1,5 @@
 import CoreText
 import SwiftUI
-import TipKit
 import UIKit
 
 extension Palette {
@@ -122,9 +121,6 @@ struct PageList<Content: View>: View {
     var body: some View {
         List {
             PageHeading(title: heading, plain: true)
-            BackTipRow()
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
             content
                 .listRowBackground(Color.clear)
                 .listSectionSeparator(.hidden)
@@ -157,7 +153,6 @@ struct GroupedPageList<Content: View>: View {
     var body: some View {
         List {
             PageHeading(title: heading, plain: false)
-            BackTipRow()
             content.listRowBackground(Palette.backgroundRow.color)
         }
         .grounds()
@@ -174,7 +169,6 @@ struct PageForm<Content: View>: View {
     var body: some View {
         Form {
             PageHeading(title: heading, plain: false)
-            BackTipRow()
             content.listRowBackground(Palette.backgroundRow.color)
         }
         .grounds()

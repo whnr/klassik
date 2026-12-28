@@ -54,5 +54,13 @@
     "symbol": "line.3.horizontal.decrease",
     "title": "Find the One You Have in Mind",
     "text": "Open Filters to join a composer, a conductor or a genre. Each one brings you closer."
+  },
+  {
+    "id": "back",
+    "control": "back",
+    "order": 8,
+    "symbol": "chevron.backward",
+    "title": "Hold Back to Go Further",
+    "text": "Touch and hold the back button to jump to any page behind this one."
   }
 ]

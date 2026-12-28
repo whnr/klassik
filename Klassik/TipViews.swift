@@ -396,13 +396,22 @@ struct ShowTipsAgainButton: View {
 /// What the system presents over the app: a sheet, an alert, a dialog or a popover.
 @MainActor
 enum SystemPresentation {
-    static var isUp: Bool {
+    static var isUp: Bool { hasPresentation(ignoringTip: false) }
+
+    /// Tips are the only popovers on iPhone. A presentation above a tip still holds the page.
+    static var isOtherUp: Bool { hasPresentation(ignoringTip: true) }
+
+    private static func hasPresentation(ignoringTip: Bool) -> Bool {
         UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
-            .contains(where: presents)
+            .contains { presents($0, ignoringTip: ignoringTip) }
     }
 
-    private static func presents(_ controller: UIViewController) -> Bool {
-        controller.presentedViewController != nil || controller.children.contains(where: presents)
+    private static func presents(_ controller: UIViewController, ignoringTip: Bool) -> Bool {
+        if let presented = controller.presentedViewController {
+            if !ignoringTip || presented.modalPresentationStyle != .popover { return true }
+            if presents(presented, ignoringTip: false) { return true }
+        }
+        return controller.children.contains { presents($0, ignoringTip: ignoringTip) }
     }
 }

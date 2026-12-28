@@ -185,6 +185,7 @@ final class TipDesk {
     }
     /// True while a sheet is open or a playback control is in use.
     @ObservationIgnored var isHeld: @MainActor () -> Bool = { false }
+    @ObservationIgnored var isOtherPresentationUp: @MainActor () -> Bool = { false }
     @ObservationIgnored private var offers: [UUID: Offer] = [:]
     @ObservationIgnored private var timer: Task<Void, Never>?
     private let tips: [ControlTip]
@@ -362,7 +363,9 @@ final class TipDesk {
         timer?.cancel()
         if let current = open {
             let back = backOffer.flatMap { $0.anchor == current.anchor ? backPosition(for: $0) : nil }
-            if let offer = offers[current.anchor] ?? back, edge(of: offer) != nil, !isOnboarding {
+            if let offer = offers[current.anchor] ?? back, edge(of: offer) != nil, !isOnboarding,
+                !isOtherPresentationUp()
+            {
                 let height = height(of: offer, edge: current.edge)
                 let width = width(of: offer, edge: current.edge)
                 if height > 0, width > 0 {

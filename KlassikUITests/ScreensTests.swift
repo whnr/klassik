@@ -1607,14 +1607,40 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].exists, "The tap on Back left the page")
         XCTAssertEqual(row.frame, before)
 
+        XCTAssertTrue(waitUntilStill(systemBack))
+        systemBack.press(forDuration: 1.2)
+        let list = menuItem(app, "Composers")
+        XCTAssertTrue(list.waitUntilExists(timeout: 10), "A hold on Back lists no pages")
+        list.tap()
+        XCTAssertTrue(app.navigationBars["Composers"].waitUntilExists(timeout: 10))
+        let forward = app.buttons["page-forward"].firstMatch
+        expectForward(app, to: "Felix Mendelssohn", "The jump shows no Forward to the composer")
+        forward.tap()
+        try expectBackTipPlace(app)
+        closeTip(app, "back")
+
         reveal(app.buttons.matching(identifier: "work").firstMatch, in: app).tap()
         try expectBackTipPlace(app)
+        let title = app.navigationBars.firstMatch.identifier
         closeTip(app, "back")
-        back(app)
+        swipeBack(app, to: "Felix Mendelssohn")
         try expectBackTipPlace(app)
-        XCTAssertTrue(app.buttons["page-forward"].exists)
+        XCTAssertTrue(forward.exists)
         snap(app, "02k-back-tip-forward")
-        closeTip(app, "back")
+        forward.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(bubble(app, "back").waitUntilGone(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].exists, "The tap on Forward left the page")
+        expectForward(app, to: title, "The tip lost Forward to the work")
+        forward.tap()
+        XCTAssertTrue(app.navigationBars[title].waitUntilExists(timeout: 10))
+        try expectBackTipPlace(app)
+
+        tab(app, "Chronology").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(bubble(app, "back").waitUntilGone(timeout: 10))
+        XCTAssertTrue(app.navigationBars[title].exists, "The tap on the tab left the page")
+        openPlace(app, "Chronology")
+        XCTAssertTrue(eventually(timeout: 10) { tab(app, "Chronology").isSelected })
+        XCTAssertFalse(bubble(app, "back").exists)
     }
 
     @MainActor
@@ -1644,13 +1670,20 @@ final class PlacesScreens: ScreensTestCase {
         composer(app, "Felix Mendelssohn").tap()
         try expectBackTipPlace(app)
         snap(app, "02k-back-tip-left")
-        closeTip(app, "back")
+        let cover = app.buttons["mini-player-cover"]
+        cover.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(bubble(app, "back").waitUntilGone(timeout: 10))
+        XCTAssertFalse(app.buttons["player-handle"].exists, "The tap on the cover opened the player")
+        openPlayer(app)
+        XCTAssertFalse(bubble(app, "back").exists)
     }
 
     @MainActor
     private func expectBackTipPlace(_ app: XCUIApplication) throws {
         let tip = bubble(app, "back")
         XCTAssertTrue(tip.waitUntilExists(timeout: 10))
+        XCTAssertTrue(tip.label.contains("Hold Back to Go Further"))
+        XCTAssertTrue(tip.label.contains("Touch and hold the back button to jump to any page behind this one."))
         let close = app.buttons["tip-close"]
         XCTAssertTrue(waitUntilStill(close))
         let back = app.navigationBars.buttons["BackButton"].firstMatch

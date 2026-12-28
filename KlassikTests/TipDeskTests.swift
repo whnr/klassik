@@ -145,6 +145,27 @@ struct TipDeskTests {
         #expect(desk.open?.tip.id == "page")
     }
 
+    @Test func anotherPresentationClosesAnOpenTip() throws {
+        let desk = try makeDesk()
+        let gate = Gate()
+        gate.isHeld = false
+        desk.isOtherPresentationUp = { gate.isHeld }
+        let anchor = UUID()
+        desk.offer(.libraryEdit, from: anchor, at: .bar(.bottom))
+        desk.settle()
+        #expect(desk.open != nil)
+
+        // The tip itself holds the page, but must survive a new layout.
+        desk.isHeld = { true }
+        desk.stage.room += 1
+        #expect(desk.open != nil)
+
+        gate.isHeld = true
+        desk.stage.room += 1
+        #expect(desk.open == nil)
+        #expect(desk.tip(at: .libraryEdit) == nil)
+    }
+
     @Test func aControlOutsideTheScreenWaits() throws {
         let desk = try makeDesk([Self.tip("row", at: .recording, order: 1)])
         let anchor = UUID()

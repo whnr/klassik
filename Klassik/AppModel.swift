@@ -173,6 +173,7 @@ final class AppModel {
         serverInfo = savedServerInfo()
         updateServer()
         tips.isHeld = { [weak self] in self?.isScrubbing == true || SystemPresentation.isUp }
+        tips.isOtherPresentationUp = { SystemPresentation.isOtherUp }
         followOnThisIPhone()
         tracks.loaded = { song, file, playing in
             albumCovers.inspect(song, file: file)

@@ -22,19 +22,21 @@ extension Motion {
             : .interpolatingSpring(Self.spring, initialVelocity: Self.startSpeed(speed, from: from, to: to))
     }
 
-    /// Runs the changes of UIKit views. Without a speed they start at rest.
+    /// Runs the changes of UIKit views. Without a speed they start at rest. A touch during the motion reaches them.
     @MainActor func animate(
         from: CGFloat = 0, to: CGFloat = 0, speed: CGFloat = 0, reduceMotion: Bool, changes: @escaping () -> Void,
         completion: @escaping () -> Void
     ) {
         if reduceMotion {
             UIView.animate(
-                withDuration: Self.reducedDuration, delay: 0, options: [.curveLinear, .beginFromCurrentState],
+                withDuration: Self.reducedDuration, delay: 0,
+                options: [.curveLinear, .beginFromCurrentState, .allowUserInteraction],
                 animations: changes, completion: { _ in completion() })
         } else {
             UIView.animate(
                 springDuration: Self.spring.duration, bounce: Self.spring.bounce,
-                initialSpringVelocity: Self.startSpeed(speed, from: from, to: to), options: .beginFromCurrentState,
+                initialSpringVelocity: Self.startSpeed(speed, from: from, to: to),
+                options: [.beginFromCurrentState, .allowUserInteraction],
                 animations: changes, completion: { _ in completion() })
         }
     }
@@ -56,6 +58,12 @@ extension Motion {
     }
 }
 
+/// The two places where a sheet rests.
+enum SheetEnd {
+    case up
+    case down
+}
+
 /// A finger that pulled a full-screen view down and lifted.
 struct PullLift: Equatable {
     /// How far the view stands below its place, in points.
@@ -73,6 +81,13 @@ struct PullLift: Equatable {
     func leaves(fling: CGFloat) -> Bool {
         // A fling carries a view for a quarter of a second.
         pull > 0 && speed > -100 && (pull > 120 || pull + speed / 4 > fling)
+    }
+
+    /// The end that a sheet goes to. `travel` is the way of the finger since it took the sheet. A finger that only
+    /// touched a moving sheet changes nothing: the sheet goes on to where it was `heading`.
+    func end(travel: CGFloat, heading: SheetEnd, fling: CGFloat) -> SheetEnd {
+        if abs(travel) < 10, abs(speed) < 100 { return heading }
+        return leaves(fling: fling) ? .down : .up
     }
 }
 

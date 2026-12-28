@@ -3783,6 +3783,9 @@ final class PlaybackScreens: ScreensTestCase {
         for name in ["Library", "Chronology", "Search"] { XCTAssertTrue(tab(app, name).isHittable) }
         checkTabAndCoverFrames(app, side: .right)
         snap(app, "16a-overlay-right")
+        // Where the player stands when it is open. A drag that closed it must not change where it stands next.
+        let handle = app.buttons["player-handle"]
+        let standing = handle.frame.minY
         slidePlayerDown(app)
         XCTAssertTrue(show.waitUntilExists(timeout: 10))
         XCTAssertEqual(show.frame.minY, before.minY, accuracy: 2, "The underlying page scrolled")
@@ -3790,6 +3793,7 @@ final class PlaybackScreens: ScreensTestCase {
 
         // The content at the top also accepts a downward drag, like a system sheet.
         openPlayer(app)
+        XCTAssertEqual(handle.frame.minY, standing, accuracy: 1, "The player did not open to its top")
         let overlay = app.descendants(matching: .any)["player-overlay"].firstMatch
         XCTAssertTrue(overlay.exists)
         let start = overlay.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
@@ -3800,6 +3804,7 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(app.buttons["show-player"].waitUntilExists(timeout: 10))
 
         openPlayer(app)
+        XCTAssertEqual(handle.frame.minY, standing, accuracy: 1, "The player did not open to its top")
         let endsHere = reveal(app.descendants(matching: .any)["up-next-end"].firstMatch, in: app)
         XCTAssertTrue(endsHere.exists, "The player does not say where the queue ends")
         XCTAssertFalse(app.descendants(matching: .any)["up-next"].firstMatch.exists, "A next row without a next item")
@@ -3825,20 +3830,38 @@ final class PlaybackScreens: ScreensTestCase {
         openPlayer(app)
         let handle = app.buttons["player-handle"]
         XCTAssertTrue(handle.waitUntilExists(timeout: 10))
+        pullPlayer(
+            app, from: handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+            to: CGVector(dx: 0.5, dy: 0.45), picture: "player-pulled-by-handle")
+        expectPlayerClosed(app)
+    }
+
+    /// Pulls the player down and holds it there. The page behind must show in the strip above the player.
+    @MainActor
+    private func pullPlayer(
+        _ app: XCUIApplication, from start: XCUICoordinate, to end: CGVector, picture: String,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
         // The player's top edge follows the finger, and an element query inside a held gesture reads no frame.
-        let top = app.frame.height * 0.45 - handle.frame.midY
+        let top = app.frame.height * end.dy - start.screenPoint.y
+        let width = app.frame.width
         let strip = StripSample()
         let clock = Date()
         let timer = Timer(timeInterval: 0.5, repeats: true) { _ in
             MainActor.assumeIsolated {
                 // The drag takes about 1.5 s to reach the finger's end point; the hold lasts 3 s after it.
                 let elapsed = Date().timeIntervalSince(clock)
-                let pixels = elapsed > 2.5 && top > 200 && strip.ink == nil ? ScreenPixels(app) : nil
+                let screenshot = elapsed > 2.5 && top > 120 && strip.ink == nil ? app.screenshot() : nil
+                let pixels = screenshot.flatMap { ScreenPixels($0, width: width) }
                 strip.ticks.append("t=\(String(format: "%.1f", elapsed)) top=\(top) pixels=\(pixels != nil)")
-                guard strip.ink == nil, let pixels else { return }
+                guard strip.ink == nil, let screenshot, let pixels else { return }
+                let attachment = XCTAttachment(screenshot: screenshot)
+                attachment.name = picture
+                attachment.lifetime = .keepAlways
+                self.add(attachment)
                 // Below the status bar and above the player. Each row's ground is the pixel at the left edge.
                 let rows = stride(from: Int(70 * pixels.scale), to: Int((top - 4) * pixels.scale), by: 2)
-                let right = Int((app.frame.width - 8) * pixels.scale)
+                let right = Int((width - 8) * pixels.scale)
                 let columns = Array(stride(from: Int(8 * pixels.scale), to: right, by: 2))
                 var ink = 0
                 for y in rows {
@@ -3849,21 +3872,22 @@ final class PlaybackScreens: ScreensTestCase {
             }
         }
         RunLoop.main.add(timer, forMode: .common)
-        handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
-            forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)),
-            withVelocity: .slow, thenHoldForDuration: 3)
+        start.press(
+            forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: end), withVelocity: .slow,
+            thenHoldForDuration: 3)
         timer.invalidate()
         XCTAssertNotNil(
             strip.ink,
-            "The player was not pulled down while the finger held it. Ticks: \(strip.ticks.joined(separator: "; "))")
+            "The player was not pulled down while the finger held it. Ticks: \(strip.ticks.joined(separator: "; "))",
+            file: file, line: line)
         XCTAssertGreaterThan(
             strip.ink ?? 0, 50,
-            "The strip above the pulled player (top at \(strip.top)) is one flat colour, not the page")
-        expectPlayerClosed(app)
+            "The strip above the pulled player (top at \(strip.top)) is one flat colour, not the page",
+            file: file, line: line)
     }
 
-    /// A drag that starts on a row at the top of the list and pulls past the top closes the player. The hero
-    /// takes drags that start on the cover, so this path starts below it.
+    /// A drag down that starts on a row moves the player with the finger when the page is at its top. The page must
+    /// not take the pull and close the player only when the finger lifts.
     @MainActor
     func testPullPastTopFromARowClosesThePlayer() throws {
         let app = try launchAndConnect()
@@ -3879,7 +3903,7 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(eventually(timeout: 12) { row.exists && row.isHittable }, "No row to start the drag on")
         XCTAssertGreaterThan(row.frame.minY, cover.frame.maxY, "The row is not below the cover")
         // The player opens with the page scrolled to its playing row, and only a pull that starts at the top closes
-        // it. Short slow drags down bring the page to the top. Each one pulls less than the 60 points that close the
+        // it. Short slow drags down bring the page to the top. Each one pulls less than the 120 points that close the
         // player, so none of them closes it. The page is at the top when a drag no longer moves the cover.
         let handle = app.buttons["player-handle"]
         var atTop = false
@@ -3901,9 +3925,8 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(handle.exists, "A short drag closed the player")
         XCTAssertGreaterThan(row.frame.minY, cover.frame.maxY, "The row is not below the cover")
         snap(app, "05e-pull-from-row")
-        rowTopInset(of: row).press(
-            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95)),
-            withVelocity: .default, thenHoldForDuration: 0.3)
+        pullPlayer(
+            app, from: rowTopInset(of: row), to: CGVector(dx: 0.9, dy: 0.95), picture: "player-pulled-by-row")
         let closed = app.buttons["player-handle"].waitUntilGone(timeout: 10)
         snap(app, "05f-pull-from-row-after")
         XCTAssertTrue(closed, "A pull past the top from a row did not close the player")

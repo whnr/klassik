@@ -1338,7 +1338,6 @@ const K = (() => {
       document.head.append(el("link", { rel: "stylesheet", href: "overlay.css?v=" + STAMP }));
       await script("overlay.js");
       await script("way.js");
-      await script("forward-swipe.js");
     }
     // The decided drawn views load on every page: the timeline shape, the player page and the person picture.
     document.head.append(el("link", { rel: "stylesheet", href: "timeline.css?v=" + STAMP }));

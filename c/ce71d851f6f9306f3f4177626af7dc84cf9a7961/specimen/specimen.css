@@ -154,8 +154,6 @@ input {
   display: flex;
   flex-direction: column;
   background: var(--color-background-grouped);
-  /* A sideways drag from the edge reaches forward-swipe.js. */
-  touch-action: pan-y;
 }
 .app.plain {
   background: var(--color-background-page);
@@ -965,7 +963,11 @@ h1[class] {
   width: 24px;
   height: 24px;
 }
+/* Back has the size of a system bar button, so the arrow of its tip points at it and not at Forward. */
 .nav .back {
+  min-width: var(--size-hitTarget);
+  justify-content: center;
+  padding: 0;
   color: var(--color-text-primary);
 }
 /* Forward is the back button turned round, and stands beside it (Safari). */

@@ -83,7 +83,7 @@ struct MovementRow: View {
                     .foregroundStyle(Palette.textSecondary)
             }
             if opens {
-                // The tint sets it apart from a `DisclosureArrow`: it opens the row in place (player.html `.disclose`).
+                // The tint sets it apart from a `DisclosureArrow`: it opens the row in place.
                 Image(systemName: "chevron.right")
                     .typeStyle(.footnote)
                     .fontWeight(.semibold)

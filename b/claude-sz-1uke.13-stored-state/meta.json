@@ -1,7 +1,7 @@
 {
-  "sha": "761223e3c62b5107d19b2bb4c71edf67ff8a317d",
+  "sha": "d57665bb997a89f2131e34f8de7ae3dc4f1e8f05",
   "branch": "claude-sz-1uke.13-stored-state",
   "path": "claude-sz-1uke.13-stored-state",
-  "subject": "Report unreadable files, type the backup settings",
-  "ts": 1798458587
+  "subject": "Name the caught error in the file checks",
+  "ts": 1798460213
 }

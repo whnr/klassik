@@ -363,16 +363,6 @@ struct LookupProgressTests {
     }
 
     @Test func aFailedDateLookupLeavesTheWorksOpen() async {
-        let stub = MusicBrainzStub()
-        // The life dates of this composer get no answer at the first pass.
-        stub.fail("artist/\(MusicBrainzStub.vivaldi)", status: 500)
-        let composers = Enrichment(
-            musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL())
-        await composers.enrich(EnrichmentTests.index)
-        #expect(!composers.hasAllDates)
-        await composers.enrich(EnrichmentTests.index)
-        #expect(composers.hasAllDates)
-
         let silent = Wikidata(fetch: { _ in .init(data: Data(), status: 503) }, pacer: Pacer(interval: 0))
         let works = Enrichment(
             musicBrainz: MusicBrainzStub().musicBrainz, wikidata: silent, cacheURL: EnrichmentTests.cacheURL())
@@ -411,7 +401,7 @@ struct LookupProgressTests {
         try await settle { !progress.isUnfinished }
         #expect(!progress.isUnfinished)
 
-        // Dates of composers can be open in a library without a tagged work. Nothing divides by zero then.
+        // Dates can be open while no tagged work is counted. Nothing divides by zero then.
         var dates = job(.works, 0, 0)
         dates.owesMore = true
         #expect(dates.share == 0)

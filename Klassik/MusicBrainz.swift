@@ -41,14 +41,6 @@ struct WorkFacts: Codable, Equatable, Sendable {
     var composerID: String?
 }
 
-/// A composer's dates from MusicBrainz.
-struct ComposerFacts: Codable, Equatable, Sendable {
-    var id: String
-    var name: String
-    var born: Int?
-    var died: Int?
-}
-
 /// A MusicBrainz work that a search found for a work without an ID.
 struct WorkCandidate: Codable, Equatable, Identifiable, Sendable {
     var id: String
@@ -56,7 +48,7 @@ struct WorkCandidate: Codable, Equatable, Identifiable, Sendable {
     var score: Int
 }
 
-/// Reads works, composers and dates from the MusicBrainz web service. It allows one request per second.
+/// Reads works and the IDs of composers from the MusicBrainz web service. It allows one request per second.
 struct MusicBrainz: Sendable {
     static let base = URL(string: "https://musicbrainz.org/ws/2/")!
 
@@ -84,14 +76,8 @@ struct MusicBrainz: Sendable {
             composerID: work.composerID ?? movement?.composerID)
     }
 
-    func composer(id: String) async throws -> ComposerFacts? {
-        let data = try await get("artist/\(id)", [])
-        guard let data else { return nil }
-        return try JSONDecoder().decode(Artist.self, from: data).facts
-    }
-
-    /// The composer of this name, if MusicBrainz knows exactly one person by it.
-    func composer(named name: String) async throws -> ComposerFacts? {
+    /// The ID of the composer of this name, if MusicBrainz knows exactly one person by it.
+    func composerID(named name: String) async throws -> String? {
         // An alias finds "Georg Friedrich Händel" and "Pjotr Iljitsch Tschaikowski".
         let name = Self.escape(name)
         let query = "(artist:\"\(name)\" OR alias:\"\(name)\") AND type:person"
@@ -102,7 +88,7 @@ struct MusicBrainz: Sendable {
         let artists = try JSONDecoder().decode(ArtistSearch.self, from: data).artists
         guard let top = artists.first, top.score == 100, artists.dropFirst().allSatisfy({ ($0.score ?? 0) < 100 })
         else { return nil }
-        return top.facts
+        return top.id
     }
 
     /// One page of the works of a composer, with their relations, and the number of all their works.
@@ -304,24 +290,8 @@ struct MusicBrainz: Sendable {
     }
 
     struct Artist: Decodable {
-        struct LifeSpan: Decodable {
-            var begin: String?
-            var end: String?
-        }
         var id: String
-        var name: String
         var score: Int?
-        var lifeSpan: LifeSpan?
-
-        enum CodingKeys: String, CodingKey {
-            case id, name, score
-            case lifeSpan = "life-span"
-        }
-
-        var facts: ComposerFacts {
-            ComposerFacts(
-                id: id, name: name, born: YearSpan.year(of: lifeSpan?.begin), died: YearSpan.year(of: lifeSpan?.end))
-        }
     }
 
     struct ArtistSearch: Decodable {

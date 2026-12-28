@@ -57,10 +57,10 @@ struct EnrichmentRetryTests {
 
     @Test func aSettledWorkShortensTheNextWait() async {
         for _ in 0..<2 { stub.fail(Self.summer, status: 500) }
-        stub.fail("artist/\(MusicBrainzStub.vivaldi)", status: 500)
+        stub.fail("sparql?\(MusicBrainzStub.nocturne)", status: 503)
         let enrichment = makeEnrichment()
         await enrichment.enrich(EnrichmentTests.index)
-        // The third pass settles the work, then the life dates of its composer fail.
+        // The third pass settles the work, then Wikidata does not answer.
         for wait in [60, 120, 60] {
             #expect(await held.next() == wait)
             let retry = enrichment.retry
@@ -68,7 +68,8 @@ struct EnrichmentRetryTests {
             await retry?.value
         }
         #expect(enrichment.hasAllDates)
-        #expect(enrichment.composer(named: "Antonio Vivaldi")?.born == 1678)
+        #expect(
+            enrichment.composed(EnrichmentTests.work("Nocturne in E-flat major, Op. 9 No. 2"))?.span == YearSpan(1832))
     }
 
     @Test func nothingIsSentWithoutAConnectionAndTheWaitDoesNotGrow() async {
@@ -153,7 +154,7 @@ struct EnrichmentRetryTests {
         #expect(!enrichment.isBusy)
     }
 
-    /// Holds each answer about the movement of "Summer". Its work, the life dates and Wikidata come after it.
+    /// Holds each answer about the movement of "Summer". Its work and Wikidata come after it.
     private func makeHeldEnrichment(_ hold: HeldSleep) -> Enrichment {
         let summer = Self.summer
         let fetch = stub.fetch

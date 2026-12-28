@@ -156,10 +156,12 @@ struct InstalledStateTests {
         #expect(library.syncedAt == Date(timeIntervalSinceReferenceDate: 700_000_000))
     }
 
+    /// The file holds `composers`, the life dates from MusicBrainz, which this version neither asks for nor reads.
     @Test func anUpdateKeepsTheMatchesOfTheWorks() throws {
         defer { clean() }
         let file = #"""
-            {"works":{},"unknownIDs":[],"links":{"work":"id"},"candidates":{},"unmatched":["other"],"composers":{},
+            {"works":{},"unknownIDs":[],"links":{"work":"id"},"candidates":{},"unmatched":["other"],
+            "composers":{"artist":{"id":"artist","name":"Composer","born":1810,"died":1849}},
             "composerIDs":{"Composer":"artist"},"unknownComposers":[],"askedWikidata":["id"],"rejected":["other"],
             "confirmed":["work"]}
             """#

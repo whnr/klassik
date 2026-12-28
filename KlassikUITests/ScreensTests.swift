@@ -6160,23 +6160,17 @@ class ScreensTestCase: XCTestCase {
             "begin":"\(begin)","end":"\(end)","artist":{"id":"\(composer)"}}]}
             """
         }
-        func artist(_ id: String, _ name: String, _ born: String, _ died: String) -> String {
-            #"{"id":"\#(id)","name":"\#(name)","score":100,"life-span":{"begin":"\#(born)","end":"\#(died)"}}"#
-        }
         let bodies = [
             "work/\(fifth)": work(fifth, "Symphony no. 5 in C minor, op. 67", "1804", "1808", beethoven),
-            "artist/\(beethoven)": artist(beethoven, "Ludwig van Beethoven", "1770-12-16", "1827-03-26"),
             "work?\"op. 64\" AND artist:\"Mendelssohn\"": """
             {"works":[{"id":"\(concerto)","score":95,"title":"Violinkonzert in e-Moll, op. 64"}]}
             """,
             "work/\(concerto)": work(concerto, "Violinkonzert in e-Moll, op. 64", "1844", "1844", mendelssohn),
-            "artist/\(mendelssohn)": artist(mendelssohn, "Felix Mendelssohn", "1809-02-03", "1847-11-04"),
             "work?\"K. 467\" AND artist:\"Mozart\"": """
             {"works":[{"id":"\(k467)","score":100,"title":"Klavierkonzert Nr. 21 C-Dur, K. 467"},\
             {"id":"29d6128d-d64e-4db0-a099-4a8b79331d46","score":96,"title":"Klavierkonzert Nr. 21, K. 467 „Elvira Madigan“"}]}
             """,
             "work/\(k467)": work(k467, "Klavierkonzert Nr. 21 C-Dur, K. 467", "1785", "1785", mozart),
-            "artist/\(mozart)": artist(mozart, "Wolfgang Amadeus Mozart", "1756-01-27", "1791-12-05"),
             // The nocturnes come from one list of Chopin's works, not from one search each.
             "work?artist=\(chopin)&offset=0": """
             {"work-count":4,"works":[\([
@@ -6189,7 +6183,7 @@ class ScreensTestCase: XCTestCase {
             ].joined(separator: ","))]}
             """,
             "artist?(artist:\"Frédéric Chopin\" OR alias:\"Frédéric Chopin\") AND type:person": """
-            {"artists":[\(artist("09ff1fe8-d61c-4b98-bb82-18487c74d7b7", "Fryderyk Chopin", "1810-03-01", "1849-10-17"))]}
+            {"artists":[{"id":"\(chopin)","name":"Fryderyk Chopin","score":100}]}
             """,
         ]
         return String(decoding: try! JSONEncoder().encode(bodies), as: UTF8.self)

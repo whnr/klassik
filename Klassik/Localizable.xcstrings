@@ -7381,16 +7381,6 @@
         }
       }
     },
-    "With Life Dates": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mit Lebensdaten"
-          }
-        }
-      }
-    },
     "With a Year": {
       "localizations": {
         "de": {

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Composition dates, MusicBrainz links and composer dates for the works of the library.
+/// Composition dates and MusicBrainz links for the works of the library.
 /// Tags are the truth: this only fills gaps. Facts are cached by MusicBrainz ID and fetched once.
 @MainActor @Observable
 final class Enrichment {
@@ -17,7 +17,6 @@ final class Enrichment {
         var candidates: [String: [WorkCandidate]] = [:]
         /// Klassik work IDs that found no match, or whose match the listener turned down.
         var unmatched: Set<String> = []
-        var composers: [String: ComposerFacts] = [:]
         /// MusicBrainz artist IDs by the composer name in the tags.
         var composerIDs: [String: String] = [:]
         var unknownComposers: Set<String> = []
@@ -30,7 +29,7 @@ final class Enrichment {
 
         init() {}
 
-        /// A cache from an older version lacks the newer fields.
+        /// A cache from an older version lacks the newer fields, and a field that this version does not know stays out.
         init(from decoder: Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
             works = try values.decodeIfPresent([String: WorkFacts].self, forKey: .works) ?? [:]
@@ -38,7 +37,6 @@ final class Enrichment {
             links = try values.decodeIfPresent([String: String].self, forKey: .links) ?? [:]
             candidates = try values.decodeIfPresent([String: [WorkCandidate]].self, forKey: .candidates) ?? [:]
             unmatched = try values.decodeIfPresent(Set<String>.self, forKey: .unmatched) ?? []
-            composers = try values.decodeIfPresent([String: ComposerFacts].self, forKey: .composers) ?? [:]
             composerIDs = try values.decodeIfPresent([String: String].self, forKey: .composerIDs) ?? [:]
             unknownComposers = try values.decodeIfPresent(Set<String>.self, forKey: .unknownComposers) ?? []
             askedWikidata = try values.decodeIfPresent(Set<String>.self, forKey: .askedWikidata) ?? []
@@ -85,8 +83,6 @@ final class Enrichment {
         var toConfirm: [WorkIndex.Work] = []
         var unmatched: [WorkIndex.Work] = []
         var pending = 0
-        var composers = 0
-        var composersWithDates = 0
     }
 
     private(set) var cache = Cache()
@@ -106,8 +102,7 @@ final class Enrichment {
     private(set) var progress: Progress?
     /// How many tagged works of the library need no lookup any more, for the lookup line. Nil before the first pass.
     private(set) var count: LookupCount?
-    /// True when the last pass also got every date that `count` does not show: the life dates of the composers and
-    /// the work dates that only Wikidata has.
+    /// True when the last pass also got every date that `count` does not show: the work dates that only Wikidata has.
     private(set) var hasAllDates = false
     private(set) var lastError: String?
     /// Requests sent since the app started, to show how much the lookup costs.
@@ -177,20 +172,10 @@ final class Enrichment {
         return (span, facts.source == .wikidata ? .wikidata : .musicBrainz)
     }
 
-    func composer(named name: String) -> ComposerFacts? {
-        cache.composerIDs[name].flatMap { cache.composers[$0] }
-    }
-
     func summary(of index: WorkIndex) -> Summary {
         var summary = Summary()
         for composer in index.composers {
-            let works = composer.works.filter(\.isTagged)
-            guard !works.isEmpty else { continue }
-            summary.composers += 1
-            if let facts = self.composer(named: composer.name), facts.born != nil {
-                summary.composersWithDates += 1
-            }
-            for work in works {
+            for work in composer.works where work.isTagged {
                 summary.works += 1
                 if composed(work) != nil { summary.dated += 1 }
                 switch link(of: work) {
@@ -211,7 +196,6 @@ final class Enrichment {
         save()
         await run {
             try await self.lookUp(work, in: [:], complete: false)
-            try await self.lookUpComposerDates(work.composer, works: [work])
             try await self.askWikidata()
         }
     }
@@ -262,7 +246,6 @@ final class Enrichment {
         }
         await run {
             try await self.lookUp(work, in: [:], complete: false)
-            try await self.lookUpComposerDates(work.composer, works: [work])
             try await self.askWikidata()
         }
     }
@@ -346,7 +329,7 @@ final class Enrichment {
     }
 
     private func enrich(_ composers: [(composer: WorkIndex.Composer, works: [WorkIndex.Work])]) async throws {
-        for (composer, works) in composers {
+        for (composer, works) in composers where !works.isEmpty {
             progress?.composer = composer.name
             try await enrich(composer, works)
             save()
@@ -403,7 +386,8 @@ final class Enrichment {
     /// Lists the composer's works when that costs fewer requests than a search for each work.
     /// The matches then come from the list, on the device.
     private func enrich(_ composer: WorkIndex.Composer, _ open: [WorkIndex.Work]) async throws {
-        if !open.isEmpty { try await lookUpComposerID(composer.name, works: open) }
+        // Only the list needs the ID of the composer.
+        if open.count >= 2 { try await lookUpComposerID(composer.name, works: open) }
         var known: [String: MusicBrainz.Work] = [:]
         var complete = false
         if let id = cache.composerIDs[composer.name], open.count >= 2 {
@@ -424,7 +408,6 @@ final class Enrichment {
             progress?.done += 1
             count?.done += 1
         }
-        try await lookUpComposerDates(composer.name, works: composer.works)
     }
 
     private func listWorks(of composerID: String, offset: Int) async throws -> (works: [MusicBrainz.Work], total: Int) {
@@ -499,19 +482,11 @@ final class Enrichment {
         }
         guard !cache.unknownComposers.contains(name), name != Song.unknownComposer else { return }
         requests += 1
-        if let found = try await musicBrainz.composer(named: name) {
-            cache.composerIDs[name] = found.id
-            cache.composers[found.id] = found
+        if let id = try await musicBrainz.composerID(named: name) {
+            cache.composerIDs[name] = id
         } else {
             cache.unknownComposers.insert(name)
         }
-    }
-
-    private func lookUpComposerDates(_ name: String, works: [WorkIndex.Work]) async throws {
-        try await lookUpComposerID(name, works: works)
-        guard let id = cache.composerIDs[name], cache.composers[id] == nil else { return }
-        requests += 1
-        if let found = try await musicBrainz.composer(id: id) { cache.composers[id] = found }
     }
 
     /// Asks Wikidata for the works that MusicBrainz has no date for, many works in one query. Returns false when a
@@ -593,7 +568,7 @@ extension Enrichment {
     }
 
     #if DEBUG
-        /// "work/<id>", "artist/<id>", "work?<query>", "artist?<query>", "work?artist=<id>&offset=<n>", or
+        /// "work/<id>", "work?<query>", "artist?<query>", "work?artist=<id>&offset=<n>", or
         /// "sparql?<MusicBrainz IDs, sorted, joined by commas>".
         nonisolated static func stubKey(_ url: URL) -> String {
             let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []

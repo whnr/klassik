@@ -1,7 +1,7 @@
 {
-  "sha": "1f1321bc2f76dc6f65a1618c8d3bc98ec3f91d7d",
+  "sha": "6b270e187532242da354886216cf95b5d9b2625b",
   "branch": "codex-sz-1lkt",
   "path": "codex-sz-1lkt",
-  "subject": "[sz-1lkt] Close tips on presentation changes",
-  "ts": 1798451736
+  "subject": "[sz-1lkt] Fix rectangle conversion calls",
+  "ts": 1798454001
 }

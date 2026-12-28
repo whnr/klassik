@@ -13,7 +13,9 @@
 // - Each tip counts one display (MaxDisplayCount 1). After that it never comes back, closed or not.
 // - The screen shows one tip at a time (TipGroup). The timeline goes first; the tip of the page then waits for the next
 //   opening. When music starts under an open tip, the timeline tip follows it.
-// - The tip on the back button waits for a page without another tip.
+// - The tip on the back button waits for a page without another tip, from the third page of a tab on. The page keeps its
+//   place: the bubble lies over it, under Back, and moves no row. iOS gives no anchor for its own back button, and a
+//   popover of a toolbar button can cover that button. So the page below the bar holds the popover at the place of Back.
 // - A tip never covers its control. At the largest text sizes its text scrolls.
 // - VoiceOver reads the title and the text as one element, then the button Close Tip.
 (() => {
@@ -57,6 +59,11 @@
       side: "below",
       title: "Find the One You Have in Mind",
       text: "Open Filters to join a composer, a conductor or a genre. Each one brings you closer.",
+    },
+    back: {
+      side: "below",
+      title: "Hold Back to Go Further",
+      text: "Touch and hold the back button to jump to any page behind this one.",
     },
   };
 
@@ -137,11 +144,17 @@
     if (scroll) scroll.scrollTop += box.top - wanted;
   }
 
+  // Back comes last. The tip of the page holds it back also while its control is still out of view.
+  const rank = ({ name }) => (name === "timeline" ? 0 : name === "back" ? 2 : 1);
+  const heldBack = () =>
+    offers.some((o) => o.name !== "back" && !o.frame && !(o.name in seen()) && (o.name !== "timeline" || boxOf(o)));
+
   function look() {
     if (open || params.get("tips") !== "on") return;
-    const order = [...offers].sort((a, b) => (b.name === "timeline") - (a.name === "timeline"));
+    const order = [...offers].sort((a, b) => rank(a) - rank(b));
     for (const offer of order) {
       if (named ? offer.name !== named : offer.name in seen()) continue;
+      if (!named && offer.name === "back" && heldBack()) continue;
       const box = boxOf(offer);
       if (!box) continue;
       if (!inView(offer, box)) {
@@ -179,8 +192,8 @@
     const { name } = offer;
     const { title, text } = TIPS[name];
     store("tips", { ...seen(), [name]: true });
-    // The timeline goes first; the other tips of this opening wait for the next one.
-    offers = named || name === "timeline" ? [] : offers.filter((o) => o !== offer);
+    // The timeline goes first; the other tips of this opening wait for the next one. Back waits after any tip.
+    offers = named || name === "timeline" ? [] : offers.filter((o) => o !== offer && o.name !== "back");
     named = null;
     const node = el(
       "div",
@@ -236,6 +249,8 @@
       area.top = Math.max(area.top, nav.getBoundingClientRect().bottom);
     }
     if (offer.name === "lines") area.top = Math.max(area.top, box.node.closest(".chart").getBoundingClientRect().top);
+    // The bubble starts at the edge of Back, so that its arrow reaches the button.
+    if (offer.name === "back") area.left = Math.min(area.left, box.left);
     const style = node.style;
     const set = (values) => {
       for (const [k, v] of Object.entries(values)) style.setProperty(k, typeof v === "number" ? `${v}px` : v);
@@ -299,5 +314,10 @@
     store("tips", null);
     params.set("tips", "on");
   };
-  if (params.get("tips") === "on") K.tip("timeline", { anchor: () => chrome.timeline });
+  if (params.get("tips") === "on") {
+    K.tip("timeline", { anchor: () => chrome.timeline });
+    // The second page of a tab has one page behind it, and a tap reaches that. A link that names the tip opens it anyway.
+    const reachesFurther = () => only === "back" || K.way.depth() > 1;
+    K.tip("back", { anchor: () => (reachesFurther() ? document.querySelector(".nav .back:not(.dimmed)") : null) });
+  }
 })();

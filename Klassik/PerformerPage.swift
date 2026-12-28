@@ -50,7 +50,6 @@ struct PerformerPage: View {
             )
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
-            BackTipRow()
             PageTabs(tabs: [Tab.albums, .about], title: { $0 == .albums ? L("Albums") : L("About") }, selection: $tab)
                 .pageEdges(top: Layout.segmentedTop)
                 .listRowSeparator(.hidden)

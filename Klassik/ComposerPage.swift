@@ -45,7 +45,6 @@ struct ComposerPage: View {
         )
         .listRowInsets(EdgeInsets())
         .listRowSeparator(.hidden)
-        BackTipRow()
         Button {
             model.chronology.show(composer: composer.name, playing: model.playingWork)
             navigator.showChronology()

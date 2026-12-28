@@ -1417,13 +1417,10 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(forward.waitUntilGone(timeout: 5), "Forward stays without a page ahead")
 
         // The menu of Back jumps over the composer.
-        let systemBack = app.navigationBars.buttons["BackButton"].firstMatch
-        XCTAssertTrue(waitUntilStill(systemBack))
-        systemBack.press(forDuration: 1.2)
-        let list = menuItem(app, "Composers")
-        XCTAssertTrue(list.waitUntilExists(timeout: 10), "A hold on Back lists no pages")
-        list.tap()
-        XCTAssertTrue(app.navigationBars["Composers"].waitUntilExists(timeout: 10), "The jump did not reach the list")
+        jumpWithBackMenu(app)
+        XCTAssertTrue(
+            app.navigationBars["Composers"].waitUntilExists(timeout: 10),
+            "The jump did not reach the list, but \(app.navigationBars.firstMatch.identifier)")
         XCTAssertEqual(find.value as? String, "mendelssohn", "Back lost the visit of the list")
         expectForward(app, to: name, "The jump shows no Forward to the composer")
         forward.tap()
@@ -1456,6 +1453,19 @@ final class PlacesScreens: ScreensTestCase {
         expectForward(app, to: name, "Forward lost the composer")
         XCTAssertNotEqual(find.value as? String, "mendelssohn", "Forward kept the find text of the last visit")
         XCTAssertTrue(composer(app, "Frédéric Chopin").waitUntilExists(timeout: 10), "Forward kept the filtered list")
+    }
+
+    /// Holds Back, slides to the second page of its menu and lifts there, which skips the previous page.
+    /// The menu opens over Back, with the previous page under the finger. A lift in place picks that page, so it lands
+    /// where a plain tap lands. The button of the next page then has the label that a menu item would have.
+    @MainActor
+    private func jumpWithBackMenu(_ app: XCUIApplication) {
+        let back = app.navigationBars.buttons["BackButton"].firstMatch
+        XCTAssertTrue(waitUntilStill(back), "Back kept moving")
+        // iOS starts a bar menu at the top of its button: 10 points of margin, then rows of 42 points.
+        let secondRow = back.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 66, dy: 10 + 42 * 1.5))
+        back.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 1.2, thenDragTo: secondRow, withVelocity: .slow, thenHoldForDuration: 1)
     }
 
     /// Waits until the forward button stands still and reads the title of the page that it opens.
@@ -1588,26 +1598,133 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02m-work-composer-back")
     }
 
-    /// The tip comes once, on the second page of a stack: the first page has only the root behind it.
+    /// The tip comes on the third page of the tab and moves no row.
     @MainActor
     func testBackTip() throws {
         let app = try launchAndConnect(arguments: ["-showTips"])
-        XCTAssertFalse(app.staticTexts["Hold Back to Go Further"].exists)
+        XCTAssertFalse(bubble(app, "back").waitUntilExists(timeout: 2), "Back shows on the second page")
         composer(app, "Felix Mendelssohn").tap()
-        XCTAssertTrue(app.staticTexts["Hold Back to Go Further"].waitUntilExists(timeout: 10))
+        let row = app.buttons["composer-chronology"]
+        XCTAssertTrue(row.waitUntilExists(timeout: 10))
+        let before = row.frame
+        XCTAssertFalse(bubble(app, "back").exists, "The tip opened before the row could be measured")
+        try expectBackTipPlace(app)
+        XCTAssertEqual(row.frame, before, "The bubble moved the row")
         snap(app, "02k-back-tip")
+        let systemBack = app.navigationBars.buttons["BackButton"].firstMatch
+        systemBack.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(bubble(app, "back").waitUntilGone(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].exists, "The tap on Back left the page")
+        XCTAssertEqual(row.frame, before)
+
+        // Library lies behind the list, so only the menu of Back reaches it in one step.
+        jumpWithBackMenu(app)
+        XCTAssertTrue(
+            app.buttons["library-composers"].waitUntilExists(timeout: 10),
+            "The hold on Back did not reach Library, but \(app.navigationBars.firstMatch.identifier)")
+        let forward = app.buttons["page-forward"].firstMatch
+        expectForward(app, to: "Composers", "The jump shows no Forward to the list")
+        forward.tap()
+        expectForward(app, to: "Felix Mendelssohn", "The jump lost Forward to the composer")
+        forward.tap()
+        try expectBackTipPlace(app)
+        closeTip(app, "back")
+
+        reveal(app.buttons.matching(identifier: "work").firstMatch, in: app).tap()
+        try expectBackTipPlace(app)
+        let title = app.navigationBars.firstMatch.identifier
+        closeTip(app, "back")
+        swipeBack(app, to: "Felix Mendelssohn")
+        try expectBackTipPlace(app)
+        XCTAssertTrue(forward.exists)
+        snap(app, "02k-back-tip-forward")
+        forward.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(bubble(app, "back").waitUntilGone(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].exists, "The tap on Forward left the page")
+        expectForward(app, to: title, "The tip lost Forward to the work")
+        forward.tap()
+        XCTAssertTrue(app.navigationBars[title].waitUntilExists(timeout: 10))
+        try expectBackTipPlace(app)
+
+        tab(app, "Chronology").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(bubble(app, "back").waitUntilGone(timeout: 10))
+        XCTAssertTrue(app.navigationBars[title].exists, "The tap on the tab left the page")
+        openPlace(app, "Chronology")
+        XCTAssertTrue(eventually(timeout: 10) { tab(app, "Chronology").isSelected })
+        XCTAssertFalse(bubble(app, "back").exists)
     }
 
-    /// Without the test switch, the tip keeps its rule: it shows once, and a later page does not show it again.
+    @MainActor
+    func testBackTipAtLargestText() throws {
+        let app = try launchAndConnect(
+            openComposers: false,
+            arguments: ["-showTips", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        reveal(app.buttons["library-composers"], in: app).tap()
+        XCTAssertTrue(app.navigationBars["Composers"].waitUntilExists(timeout: 10))
+        reveal(composer(app, "Felix Mendelssohn"), in: app).tap()
+        try expectBackTipPlace(app)
+        XCTAssertTrue(app.frame.contains(app.buttons["tip-close"].frame))
+        snap(app, "02k-back-tip-largest")
+        closeTip(app, "back")
+    }
+
+    @MainActor
+    func testBackTipWithTimelineOnTheLeft() throws {
+        let app = try launchAndConnect()
+        _ = pausedPlayerInLibrary(app)
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
+        app.terminate()
+        app.launchArguments = ["-hideTips", "-showTips", "-\(timelineSideKey)", "left"]
+        app.launch()
+        waitForLibrary(app, openComposers: true, timeout: 90)
+        let line = timeline(app)
+        XCTAssertTrue(line.waitUntilExists(timeout: 10))
+        XCTAssertLessThan(line.frame.midX, app.frame.midX)
+        composer(app, "Felix Mendelssohn").tap()
+        try expectBackTipPlace(app)
+        snap(app, "02k-back-tip-left")
+        let cover = app.buttons["mini-player-cover"]
+        cover.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(bubble(app, "back").waitUntilGone(timeout: 10))
+        XCTAssertFalse(app.buttons["player-handle"].exists, "The tap on the cover opened the player")
+        openPlayer(app)
+        XCTAssertFalse(bubble(app, "back").exists)
+    }
+
+    @MainActor
+    private func expectBackTipPlace(_ app: XCUIApplication) throws {
+        let tip = bubble(app, "back")
+        XCTAssertTrue(tip.waitUntilExists(timeout: 10))
+        XCTAssertTrue(tip.label.contains("Hold Back to Go Further"))
+        XCTAssertTrue(tip.label.contains("Touch and hold the back button to jump to any page behind this one."))
+        let close = app.buttons["tip-close"]
+        XCTAssertTrue(waitUntilStill(close))
+        XCTAssertTrue(app.frame.contains(close.frame), "The close button leaves the screen")
+        XCTAssertTrue(close.isHittable, "The close button cannot be tapped")
+        let back = app.navigationBars.buttons["BackButton"].firstMatch
+        XCTAssertTrue(back.exists)
+        let source = NSCoder.cgRect(for: try XCTUnwrap(tip.value as? String))
+        XCTAssertTrue(
+            back.frame.contains(CGPoint(x: source.midX, y: source.midY)),
+            "Back is at \(back.frame), source at \(source)")
+        let words = app.scrollViews["tip-words"]
+        let content = (words.exists ? words.frame : tip.frame).union(close.frame)
+        XCTAssertGreaterThanOrEqual(content.minY, back.frame.maxY, "The tip covers Back")
+        let forward = app.buttons["page-forward"].firstMatch
+        if forward.exists {
+            XCTAssertGreaterThanOrEqual(content.minY, forward.frame.maxY, "The tip covers Forward")
+        }
+    }
+
+    /// The tip keeps its rule: it shows once, and a later page does not show it again.
     @MainActor
     func testBackTipShowsOnce() throws {
         let app = try launchAndConnect(arguments: ["-tipRules"])
-        let tip = app.staticTexts["Hold Back to Go Further"]
+        let tip = bubble(app, "back")
         composer(app, "Felix Mendelssohn").tap()
         XCTAssertTrue(tip.waitUntilExists(timeout: 10), "The tip does not show the first time")
-        let shown = app.descendants(matching: .any)["back-tip-record"].firstMatch
-        XCTAssertTrue(shown.waitUntilExists(timeout: 10), "The app did not record the tip's appearance")
-        XCTAssertEqual(shown.value as? String, "true", "The tip's shown-record is false")
+        closeTip(app, "back")
         back(app)
         XCTAssertTrue(composer(app, "Frédéric Chopin").waitUntilExists(timeout: 10))
         composer(app, "Frédéric Chopin").tap()
@@ -6271,7 +6388,7 @@ class ScreensTestCase: XCTestCase {
     }
 
     /// The tips that `Klassik/Tips.json` holds, by ID.
-    static let tips = ["timeline", "favourite", "recordings", "note", "lines", "rows", "filters"]
+    static let tips = ["timeline", "favourite", "recordings", "note", "lines", "rows", "filters", "back"]
 
     @MainActor
     func bubble(_ app: XCUIApplication, _ id: String) -> XCUIElement {
@@ -6289,7 +6406,6 @@ class ScreensTestCase: XCTestCase {
         for other in Self.tips where other != id {
             XCTAssertFalse(bubble(app, other).exists, "The tips \(id) and \(other) show together")
         }
-        XCTAssertFalse(app.staticTexts["Hold Back to Go Further"].exists, "The back button tip shows beside \(id)")
     }
 
     @MainActor

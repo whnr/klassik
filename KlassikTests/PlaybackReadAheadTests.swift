@@ -293,6 +293,37 @@ struct PlaybackReadAheadTests {
         #expect(!opening.isHeld, "A held transfer starves the join")
     }
 
+    @Test func aRepeatedRecordingKeepsItsCurrentTransferRunning() async throws {
+        let started = MusicStorageTests.Started()
+        let (session, engine, store) = try makeStreamingSession(started)
+        defer {
+            session.stop()
+            store.clearAll()
+            // The test uses a private temporary directory; failure to remove it cannot affect another test.
+            try? FileManager.default.removeItem(at: root)
+        }
+        session.connection.networkChanged(to: .cellular)
+        let playing = item("b", movements: 1)
+        session.play(queue: [item("a", movements: 1), playing])
+        let current = store.transfer(for: playing.recording.songs[0], client: InMemoryServer())
+        engine.requested = 1
+        engine.end(0)
+        engine.playing = (1, 7)
+        engine.decodedSeconds = 3
+        engine.encodedSeconds = 1
+        session.addToQueue(item("b", movements: 1))
+        #expect(session.item?.recording.id == playing.recording.id)
+        #expect(engine.loads.count == 1)
+        #expect(store.plan.wanted == ["b-0"])
+        #expect(!current.snapshot.complete)
+        try await Task.sleep(for: .milliseconds(600))
+        engine.encodedSeconds = 0
+        #expect((engine.bufferedSeconds ?? 0) < ReadAhead.competitionFloor)
+        try await wait { current.isHeld }
+        #expect(!current.isHeld, "The repeated opening shares the current track's transfer")
+        #expect(store.transfers["b-0"] === current)
+    }
+
     @Test func clearMusicPausesPlaybackAndRefillsOnlyOnResume() async throws {
         let started = MusicStorageTests.Started()
         let (session, engine, store) = try makeStreamingSession(started)

@@ -878,8 +878,11 @@ final class PlaybackSession {
 
     private var readAheadPlace: ReadAhead.Place? {
         guard let item, let movement, let server, let progress else { return nil }
+        let requestedSongID: String? = engine.requestedMovement.flatMap { index in
+            engineSongs.indices.contains(index) ? engineSongs[index].id : nil
+        }
         return ReadAhead.Place(
-            item: item, movement: movement, engineReadsNext: (engine.requestedMovement ?? -1) > engineBase + movement,
+            item: item, movement: movement, requestedSongID: requestedSongID,
             upNext: upNext, remaining: progress.duration - progress.elapsed,
             wantsPlayback: playback.wantsPlayback, mode: connection.readAheadMode, server: server)
     }

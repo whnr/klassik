@@ -8,7 +8,7 @@ final class ReadAhead {
     struct Place {
         var item: QueueItem
         var movement: Int
-        var engineReadsNext: Bool
+        var requestedSongID: String?
         var upNext: [QueueItem]
         /// The seconds until the audible track ends.
         var remaining: Double
@@ -122,8 +122,10 @@ final class ReadAhead {
         guard current(), !store.isOffline(opening) else { return }
         let transfer = store.transfer(for: opening, client: client)
         defer { transfer.hold(false) }
-        // Once the engine asked for the opening's source, it reads this shared transfer: a hold would starve the join.
-        while current(), self.place()?.engineReadsNext != true {
+        // A shared transfer must keep running while the audible track or the decoder needs it.
+        while current(), let place = self.place(), place.current.id != transfer.songID,
+            place.requestedSongID != transfer.songID
+        {
             transfer.hold(buffered() < Self.competitionFloor)
             try await Task.sleep(for: Self.poll)
         }

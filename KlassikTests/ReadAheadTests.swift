@@ -70,7 +70,7 @@ struct ReadAheadTests {
             readAhead.update()
         }
         var place = ReadAhead.Place(
-            item: item("a", movements: 3), movement: 0, engineReadsNext: false,
+            item: item("a", movements: 3), movement: 0, requestedSongID: nil,
             upNext: [item("b", movements: 1)], remaining: 10,
             wantsPlayback: true, mode: .normal, server: InMemoryServer())
         move(to: place)

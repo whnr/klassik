@@ -258,7 +258,8 @@ struct PlaybackReadAheadTests {
         #expect(store.transfers["a-1"] === opening)
     }
 
-    @Test func theOpeningHoldEndsWhenTheEngineAsksForTheOpening() async throws {
+    @Test(arguments: [false, true])
+    func theOpeningHoldEndsWhenTheEngineAsksForTheOpening(acrossRecording: Bool) async throws {
         let started = MusicStorageTests.Started()
         let (session, engine, store) = try makeStreamingSession(started)
         defer {
@@ -267,16 +268,27 @@ struct PlaybackReadAheadTests {
             try? FileManager.default.removeItem(at: root)
         }
         session.connection.networkChanged(to: .cellular)
-        session.play(item("a", movements: 2))
+        let playing = item("b", movements: 2)
+        if acrossRecording {
+            session.play(queue: [item("a", movements: 1), playing])
+            engine.requested = 1
+            engine.end(0)
+        } else {
+            session.play(playing)
+        }
+        #expect(session.item?.recording.id == playing.recording.id)
+        #expect(session.movement == 0)
+        #expect(engine.loads.count == 1)
         engine.decodedSeconds = 3
         engine.encodedSeconds = 1
-        engine.playing = (0, 7)
-        try await wait { started.ids.count == 2 }
-        let opening = try #require(store.transfers["a-1"])
+        engine.playing = (engine.requested, 7)
+        try await wait { store.transfers["b-1"] != nil }
+        let opening = try #require(store.transfers["b-1"])
         engine.encodedSeconds = 0
         try await wait { opening.isHeld }
-        // The decoder of a-0 ended before a-0's transfer did: the engine now reads the opening's transfer.
-        engine.requested = 1
+        #expect(opening.isHeld, "The opening must yield while current playback has too little audio")
+        // The decoder of b-0 ended before its transfer did. The engine now reads the opening's transfer.
+        engine.requested += 1
         try await wait { !opening.isHeld }
         #expect(!opening.isHeld, "A held transfer starves the join")
     }

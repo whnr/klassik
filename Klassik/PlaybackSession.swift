@@ -879,7 +879,8 @@ final class PlaybackSession {
     private var readAheadPlace: ReadAhead.Place? {
         guard let item, let movement, let server, let progress else { return nil }
         return ReadAhead.Place(
-            item: item, movement: movement, upNext: upNext, remaining: progress.duration - progress.elapsed,
+            item: item, movement: movement, engineReadsNext: (engine.requestedMovement ?? -1) > engineBase + movement,
+            upNext: upNext, remaining: progress.duration - progress.elapsed,
             wantsPlayback: playback.wantsPlayback, mode: connection.readAheadMode, server: server)
     }
 

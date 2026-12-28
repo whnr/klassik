@@ -17,7 +17,7 @@ enum JSONFile {
             let data: Data
             do {
                 data = try Data(contentsOf: url)
-            } catch where isAbsence(error) {
+            } catch let error where isAbsence(error) {
                 return nil
             }
             return try json(data)
@@ -43,7 +43,7 @@ enum JSONFile {
         try logged("Removing", url) {
             do {
                 try FileManager.default.removeItem(at: url)
-            } catch where isAbsence(error) {
+            } catch let error where isAbsence(error) {
                 return
             }
         }

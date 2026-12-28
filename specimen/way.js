@@ -123,5 +123,8 @@
     addEventListener("pageshow", (e) => e.persisted && arrive());
   }
 
-  K.way = { mount, next, forward, back, toRoot };
+  /** The number of pages behind this one. */
+  const depth = () => way?.at ?? 0;
+
+  K.way = { mount, next, forward, back, toRoot, depth };
 })();

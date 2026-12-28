@@ -3815,6 +3815,7 @@ final class PlaybackScreens: ScreensTestCase {
     private final class StripSample: @unchecked Sendable {
         var ink: Int?
         var top: CGFloat = 0
+        var screenshot: XCUIScreenshot?
         /// One line per timer tick: the overlay top and what the pixel read returned.
         var ticks: [String] = []
     }
@@ -3856,10 +3857,7 @@ final class PlaybackScreens: ScreensTestCase {
                 let pixels = screenshot.flatMap { ScreenPixels($0, width: width) }
                 strip.ticks.append("t=\(String(format: "%.1f", elapsed)) top=\(top) pixels=\(pixels != nil)")
                 guard strip.ink == nil, let screenshot, let pixels else { return }
-                let attachment = XCTAttachment(screenshot: screenshot)
-                attachment.name = picture
-                attachment.lifetime = .keepAlways
-                self.add(attachment)
+                strip.screenshot = screenshot
                 // Below the status bar and above the player. Each row's ground is the pixel at the left edge.
                 let rows = stride(from: Int(70 * pixels.scale), to: Int((top - 4) * pixels.scale), by: 2)
                 let right = Int((width - 8) * pixels.scale)
@@ -3877,6 +3875,13 @@ final class PlaybackScreens: ScreensTestCase {
             forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: end), withVelocity: .slow,
             thenHoldForDuration: 3)
         timer.invalidate()
+        // The block of the timer is `@Sendable`, so it cannot use the test case.
+        if let screenshot = strip.screenshot {
+            let attachment = XCTAttachment(screenshot: screenshot)
+            attachment.name = picture
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
         XCTAssertNotNil(
             strip.ink,
             "The player was not pulled down while the finger held it. Ticks: \(strip.ticks.joined(separator: "; "))",

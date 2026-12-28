@@ -74,48 +74,44 @@ struct QuietSpell: Sendable {
     /// specimen player.html waits 8000 ms.
     static let length = Duration.seconds(8)
 
+    /// What holds the rows still. The holds are independent: the end of one frees nothing that another one holds.
+    enum Hold {
+        /// A finger on the page, or a scroll that it started.
+        case page
+        /// A finger that moves the player.
+        case player
+        /// A scrub on the timeline or on the position bar.
+        case scrub
+        /// An open tip, which stands at a row.
+        case tip
+        /// A note that the listener writes.
+        case note
+        /// A swipe on a note.
+        case noteSwipe
+    }
+
     private var lastTouch: ContinuousClock.Instant?
-    private(set) var isHeld = false
-    private(set) var isTouched = false
-    private(set) var isWriting = false
-    private(set) var isTouchingNote = false
+    private var holds: Set<Hold> = []
 
     mutating func touch(at now: ContinuousClock.Instant = .now) {
         lastTouch = now
     }
 
-    /// A scrub starts a hold. The spell begins when the finger lifts.
-    mutating func hold(_ on: Bool, at now: ContinuousClock.Instant = .now) {
-        isHeld = on
-        lastTouch = now
-    }
-
-    /// A finger on the rows, or a scroll that it started, holds them. The spell begins when they are still.
+    /// Starts or ends a hold. The spell begins when it ends: in the specimen, the Save tap of a note is a touch.
     /// A call with no change does nothing, so a scroll by the app itself starts no spell.
-    mutating func touching(_ on: Bool, at now: ContinuousClock.Instant = .now) {
-        guard on != isTouched else { return }
-        isTouched = on
-        lastTouch = now
-    }
-
-    /// An open note holds the rows. Its own flag, so a scrub that ends while the note is open keeps the hold.
-    /// The spell begins when the note closes: in the specimen, the Save tap is a touch.
-    mutating func writing(_ on: Bool, at now: ContinuousClock.Instant = .now) {
-        guard on != isWriting else { return }
-        isWriting = on
-        lastTouch = now
-    }
-
-    /// A note swipe holds independently of vertical scrolling. Releasing it starts a full quiet spell.
-    mutating func touchingNote(_ on: Bool, at now: ContinuousClock.Instant = .now) {
-        guard on != isTouchingNote else { return }
-        isTouchingNote = on
+    mutating func hold(_ reason: Hold, _ on: Bool, at now: ContinuousClock.Instant = .now) {
+        guard on != holds.contains(reason) else { return }
+        if on {
+            holds.insert(reason)
+        } else {
+            holds.remove(reason)
+        }
         lastTouch = now
     }
 
     /// How long the page must still wait, or nil when it may scroll now.
     func wait(at now: ContinuousClock.Instant = .now) -> Duration? {
-        if isHeld || isTouched || isWriting || isTouchingNote { return Self.length }
+        guard holds.isEmpty else { return Self.length }
         guard let lastTouch else { return nil }
         let rest = Self.length - (now - lastTouch)
         return rest > .zero ? rest : nil

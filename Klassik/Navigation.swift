@@ -29,6 +29,9 @@ final class Navigator<Page: Hashable> {
 
     private(set) var selection = AppTab.library
     private(set) var isPlayerOpen = false
+    /// Counts the commands that open or close the player. A finger can hold a player that is closed already, so a
+    /// command counts also when it changes nothing here.
+    private(set) var playerCalls = 0
     private var stacks: [AppTab: [Page]] = [:]
     /// The pages that Back left in each tab, the nearest first.
     private var ahead: [AppTab: [Page]] = [:]
@@ -50,6 +53,7 @@ final class Navigator<Page: Hashable> {
 
     /// Pushes a page. A page that the stack holds already is pushed again: Back is one step back.
     func open(_ page: Page, in tab: AppTab) {
+        closePlayer()
         stacks[tab, default: []].append(page)
         ahead[tab] = []
     }
@@ -81,9 +85,18 @@ final class Navigator<Page: Hashable> {
     }
 
     /// The player lives above the tabs, so opening or closing it cannot change a page stack.
-    func openPlayer() { isPlayerOpen = true }
+    func openPlayer() {
+        isPlayerOpen = true
+        playerCalls += 1
+    }
 
-    func closePlayer() { isPlayerOpen = false }
+    func closePlayer() {
+        isPlayerOpen = false
+        playerCalls += 1
+    }
+
+    /// A finger moved the player. This is no command: the finger may still hold it.
+    func playerMoved(isOpen: Bool) { isPlayerOpen = isOpen }
 
     /// The player shows what plays, so the queue end and Stop close it.
     func playbackChanged(hasItem: Bool) {
@@ -111,6 +124,7 @@ final class Navigator<Page: Hashable> {
 
     /// A composer link opens the chart, including from a page within the Chronology stack.
     func showChronology() {
+        closePlayer()
         stacks[.chronology] = []
         ahead[.chronology] = []
         select(.chronology)
@@ -118,8 +132,9 @@ final class Navigator<Page: Hashable> {
 
     /// A second tap on the selected tab returns to its root without changing other stacks.
     func selectTab(_ tab: AppTab) {
-        if isPlayerOpen {
-            closePlayer()
+        let wasOpen = isPlayerOpen
+        closePlayer()
+        if wasOpen {
             select(tab)
         } else if tab == selection {
             goBack(to: 0, in: tab)
@@ -150,6 +165,7 @@ final class Navigator<Page: Hashable> {
     /// Returns to the page that the tab was opened from.
     func goBack(from tab: AppTab) {
         guard let target = backTarget(for: tab) else { return }
+        closePlayer()
         origins[tab] = nil
         selection = target.tab
     }

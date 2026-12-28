@@ -7,7 +7,10 @@ struct TabsView: View {
     @State private var navigator: AppNavigator
     @AppStorage(Setting.timelineSide.rawValue) private var side = TimelineSide.standard
     @State private var backTransition = TabBackTransition()
+    @State private var playerLayout = PlayerOverlayLayout()
     @State private var tabBarFrame: CGRect?
+    /// The corner radius of the display.
+    @State private var screenCorner = CGFloat.zero
     @State private var pillInset = Measure.timeline + Space.xs.points
     @ScaledMetric(relativeTo: .body) private var tipRoom = TipStage.standardRoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -28,6 +31,9 @@ struct TabsView: View {
             side: side,
             reservedWidth: playing ? MiniPlayer.width(height: rowHeight, edgeInset: pillInset) + Space.s.points : 0,
             playerOpen: navigator.isPlayerOpen,
+            playerCalls: navigator.playerCalls,
+            playerLayout: playerLayout,
+            screenCorner: screenCorner,
             accent: AccentChoice.shared.family,
             onLayout: { tabBarFrame = $0 }
         )
@@ -48,6 +54,7 @@ struct TabsView: View {
                         x: display.frame(in: .global).minX, y: display.frame(in: .global).minY + insets.top,
                         width: display.size.width, height: max(0, rowTop - insets.top))
                     let stage = TipStage(area: area, room: tipRoom)
+                    let corners = display.concentricCornerRadii(in: CGRect(origin: .zero, size: display.size))
                     let inset = MiniPlayer.coverInset(in: display, side: side, bottom: gap, height: rowHeight)
                     ZStack(alignment: .top) {
                         if playing {
@@ -68,6 +75,7 @@ struct TabsView: View {
                         }
                     }
                     .motion(.rise, value: playing)
+                    .onChange(of: corners?.topLeading ?? 0, initial: true) { _, value in screenCorner = value }
                     .onChange(of: inset, initial: true) { _, value in pillInset = value }
                     .onChange(of: stage, initial: true) { _, stage in model.tips.stage = stage }
                 }
@@ -76,6 +84,7 @@ struct TabsView: View {
         }
         .ignoresSafeArea(.keyboard)
         .environment(navigator)
+        .environment(playerLayout)
     }
 }
 
@@ -98,6 +107,9 @@ private struct SystemTabs: UIViewControllerRepresentable {
     let side: TimelineSide
     let reservedWidth: CGFloat
     let playerOpen: Bool
+    let playerCalls: Int
+    let playerLayout: PlayerOverlayLayout
+    let screenCorner: CGFloat
     /// A new pick updates the controller, so the tab bar takes the new tint.
     let accent: AccentFamily
     let onLayout: @MainActor (CGRect) -> Void
@@ -105,6 +117,7 @@ private struct SystemTabs: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> TabsController {
         let controller = TabsController()
         controller.model = model
+        controller.playerLayout = playerLayout
         model.listeningDataDeleted = { [weak controller] in controller?.removePictures() }
         controller.delegate = context.coordinator
         controller.tabBar.accessibilityIdentifier = "tab-row"
@@ -120,6 +133,7 @@ private struct SystemTabs: UIViewControllerRepresentable {
                     root
                     .environment(model)
                     .environment(navigator)
+                    .environment(playerLayout)
                     .environment(\.tabBackTransition, backTransition)
                     .environment(\.tabRowClearance, Space.s.points)
                     .modifier(AccentRoot()))
@@ -128,14 +142,15 @@ private struct SystemTabs: UIViewControllerRepresentable {
         controller.installPlayer(
             AnyView(
                 PlayerOverlayLayer().environment(model).environment(navigator)
-                    .environment(controller.playerLayout).modifier(AccentRoot())))
+                    .environment(playerLayout).modifier(AccentRoot())))
         return controller
     }
 
     func updateUIViewController(_ controller: TabsController, context: Context) {
         controller.show(selection)
-        controller.playerHost?.view.isUserInteractionEnabled = playerOpen
         controller.navigator = navigator
+        controller.playerSheet?.corner = screenCorner
+        controller.callPlayer(playerCalls, to: playerOpen ? .up : .down)
         controller.backTransition = backTransition
         backTransition.stage = controller
         backTransition.onCompletion = { [weak controller] in controller?.view.setNeedsLayout() }
@@ -188,18 +203,58 @@ private final class TabsController: UITabBarController, UIGestureRecognizerDeleg
     private var barFrame: CGRect?
     private var barFrameObservations: [NSKeyValueObservation] = []
     private var barRepairs = 0
-    private(set) var playerHost: UIHostingController<AnyView>?
-    let playerLayout = PlayerOverlayLayout()
+    private(set) var playerSheet: PlayerSheet?
+    var playerLayout = PlayerOverlayLayout()
+    private var playerCall = 0
     private var pictures = TabPictures()
 
     func installPlayer(_ root: AnyView) {
         let host = UIHostingController(rootView: root)
         addChild(host)
         host.view.backgroundColor = .clear
-        host.view.isUserInteractionEnabled = false
-        view.addSubview(host.view)
+        // The player gets its insets from the layout. The display insets would change with each point that it moves.
+        host.safeAreaRegions = .keyboard
+        let sheet = PlayerSheet(content: host.view, layout: playerLayout)
+        sheet.turned = { [weak self] end in self?.playerTurned(to: end) }
+        sheet.left = { [weak self] in self?.returnFocus() }
+        view.addSubview(sheet)
         host.didMove(toParent: self)
-        playerHost = host
+        playerSheet = sheet
+    }
+
+    private func playerTurned(to end: SheetEnd) {
+        switch end {
+        case .up where model?.playback.item == nil:
+            // The queue ended while the player went down, so it has nothing to show.
+            navigator?.closePlayer()
+        case .up: navigator?.playerMoved(isOpen: true)
+        case .down: navigator?.playerMoved(isOpen: false)
+        }
+    }
+
+    /// Moves the player for a new command of the navigator. Every other update repeats the last one, and it must not
+    /// take the player from a finger.
+    func callPlayer(_ call: Int, to end: SheetEnd) {
+        guard call != playerCall else { return }
+        playerCall = call
+        playerSheet?.show(end)
+    }
+
+    /// Gives VoiceOver a control that shows when the player and its controls are gone.
+    private func returnFocus() {
+        guard UIAccessibility.isVoiceOverRunning else { return }
+        // The tab that the listener tapped to leave the player keeps the focus.
+        if let focused = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject {
+            let frame = focused.accessibilityFrame
+            let bar = UIAccessibility.convertToScreenCoordinates(tabBar.bounds, in: tabBar)
+            if bar.contains(CGPoint(x: frame.midX, y: frame.midY)) { return }
+        }
+        guard model?.playback.item != nil else {
+            // The mini player leaves with the last item, so the system chooses the first control of the page.
+            UIAccessibility.post(notification: .screenChanged, argument: nil)
+            return
+        }
+        Task { [layout = playerLayout] in layout.focusReturns += 1 }
     }
 
     override func viewDidLoad() {
@@ -263,13 +318,15 @@ private final class TabsController: UITabBarController, UIGestureRecognizerDeleg
         _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
     ) -> Bool {
         // Row taps must fail when Back begins; only the timeline's continuous drag can run beside it.
-        (gestureRecognizer === edgePan || other === edgePan) && other is UIPanGestureRecognizer
+        // A finger that caught the player must not also go back.
+        other !== playerSheet?.pan && (gestureRecognizer === edgePan || other === edgePan)
+            && other is UIPanGestureRecognizer
     }
 
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
     ) -> Bool {
-        gestureRecognizer === edgePan
+        gestureRecognizer === edgePan && other !== playerSheet?.pan
     }
 
     private func navigationController(in controller: UIViewController?) -> UINavigationController? {
@@ -312,8 +369,8 @@ private final class TabsController: UITabBarController, UIGestureRecognizerDeleg
     var backPage: UIView? { selectedViewController?.viewIfLoaded }
 
     func cover(with slide: UIView) {
-        if let player = playerHost?.view {
-            view.insertSubview(slide, belowSubview: player)
+        if let playerSheet {
+            view.insertSubview(slide, belowSubview: playerSheet)
         } else {
             view.addSubview(slide)
         }
@@ -434,7 +491,7 @@ private final class TabsController: UITabBarController, UIGestureRecognizerDeleg
         tabBar.frame = frame
         barFrame = frame
         observeBarFrame()
-        playerHost?.view.frame = view.bounds
+        playerSheet?.frame = view.bounds
         let top = view.window?.safeAreaInsets.top ?? view.safeAreaInsets.top
         let bottom = PlayerOverlayLayout.bottomInset(
             viewBottom: view.bounds.maxY, tabTop: tabBar.convert(tabBar.bounds, to: view).minY,
@@ -449,8 +506,11 @@ private final class TabsController: UITabBarController, UIGestureRecognizerDeleg
         var chrome: UIView = tabBar
         while let parent = chrome.superview, parent !== view { chrome = parent }
         if chrome.superview === view {
-            view.bringSubviewToFront(chrome)
-            if let playerHost { view.insertSubview(playerHost.view, belowSubview: chrome) }
+            // A view that is in its place stays there: a finger can hold the player during this pass.
+            if view.subviews.last !== chrome { view.bringSubviewToFront(chrome) }
+            if let playerSheet, view.subviews.dropLast().last !== playerSheet {
+                view.insertSubview(playerSheet, belowSubview: chrome)
+            }
         }
         // SwiftUI's display reader measures in global coordinates, so the bar reports its window coordinates.
         let bar = tabBar.convert(tabBar.bounds, to: nil)
@@ -578,7 +638,18 @@ struct TabStack<Root: View>: View {
                         .environment(\.isFrontPage, front)
                 }
         }
-        .accessibilityHidden(navigator.isPlayerOpen)
+        .modifier(PlayerCover())
+    }
+}
+
+/// Hides the page from VoiceOver while the player covers it. Its own view reads the place of the player, so that the
+/// page does not draw again.
+private struct PlayerCover: ViewModifier {
+    @Environment(AppNavigator.self) private var navigator
+    @Environment(PlayerOverlayLayout.self) private var layout
+
+    func body(content: Content) -> some View {
+        content.accessibilityHidden(layout.coversPage(isOpen: navigator.isPlayerOpen))
     }
 }
 

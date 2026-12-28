@@ -121,9 +121,9 @@ struct QuietSpellTests {
 
     @Test func aLongTouchHoldsTheRowsUntilThePageIsStill() {
         var spell = QuietSpell()
-        spell.touching(true, at: start)
+        spell.hold(.page, true, at: start)
         #expect(spell.wait(at: start.advanced(by: .seconds(60))) != nil)
-        spell.touching(false, at: start.advanced(by: .seconds(60)))
+        spell.hold(.page, false, at: start.advanced(by: .seconds(60)))
         #expect(spell.wait(at: start.advanced(by: .seconds(61))) != nil)
         #expect(spell.wait(at: start.advanced(by: .seconds(60) + QuietSpell.length)) == nil)
     }
@@ -152,24 +152,24 @@ struct QuietSpellTests {
 
     @Test func neverFollowsDuringATouch() {
         var spell = QuietSpell()
-        spell.touching(true, at: start)
+        spell.hold(.page, true, at: start)
         let early = spell.follow(at: start.advanced(by: .seconds(60)))
         #expect(!early)
-        spell.touching(false, at: start.advanced(by: .seconds(60)))
+        spell.hold(.page, false, at: start.advanced(by: .seconds(60)))
         let late = spell.follow(at: start.advanced(by: .seconds(68)))
         #expect(late)
     }
 
     @Test func aNoteHoldsTheRowsUntilASpellAfterItCloses() {
         var spell = QuietSpell()
-        spell.writing(true, at: start)
+        spell.hold(.note, true, at: start)
         let writing = spell.follow(at: start.advanced(by: .seconds(60)))
         #expect(!writing)
-        spell.hold(true, at: start.advanced(by: .seconds(61)))
-        spell.hold(false, at: start.advanced(by: .seconds(62)))
+        spell.hold(.scrub, true, at: start.advanced(by: .seconds(61)))
+        spell.hold(.scrub, false, at: start.advanced(by: .seconds(62)))
         let afterScrub = spell.follow(at: start.advanced(by: .seconds(70)))
         #expect(!afterScrub)
-        spell.writing(false, at: start.advanced(by: .seconds(80)))
+        spell.hold(.note, false, at: start.advanced(by: .seconds(80)))
         let justSaved = spell.follow(at: start.advanced(by: .seconds(81)))
         #expect(!justSaved)
         let later = spell.follow(at: start.advanced(by: .seconds(80) + QuietSpell.length))
@@ -178,29 +178,41 @@ struct QuietSpellTests {
 
     @Test func aScrollByTheAppStartsNoSpell() {
         var spell = QuietSpell()
-        spell.touching(false, at: start)
+        spell.hold(.page, false, at: start)
         #expect(spell.wait(at: start.advanced(by: .seconds(1))) == nil)
     }
 
     @Test func aNoteSwipeHoldsAcrossScrollChangesAndRestartsTheSpell() {
         var spell = QuietSpell()
         spell.touch(at: start)
-        spell.touchingNote(true, at: start.advanced(by: .seconds(7)))
-        spell.touching(true, at: start.advanced(by: .seconds(8)))
-        spell.touching(false, at: start.advanced(by: .seconds(9)))
+        spell.hold(.noteSwipe, true, at: start.advanced(by: .seconds(7)))
+        spell.hold(.page, true, at: start.advanced(by: .seconds(8)))
+        spell.hold(.page, false, at: start.advanced(by: .seconds(9)))
         #expect(!spell.follow(at: start.advanced(by: .seconds(60))))
-        spell.touchingNote(false, at: start.advanced(by: .seconds(60)))
+        spell.hold(.noteSwipe, false, at: start.advanced(by: .seconds(60)))
         #expect(!spell.follow(at: start.advanced(by: .seconds(67))))
         #expect(spell.follow(at: start.advanced(by: .seconds(68))))
     }
 
     @Test func aScrubHoldsTheRowsUntilTheFingerLiftsAndTheSpellEnds() {
         var spell = QuietSpell()
-        spell.hold(true, at: start)
+        spell.hold(.scrub, true, at: start)
         #expect(spell.wait(at: start.advanced(by: .seconds(60))) != nil)
-        spell.hold(false, at: start.advanced(by: .seconds(60)))
+        spell.hold(.scrub, false, at: start.advanced(by: .seconds(60)))
         #expect(spell.wait(at: start.advanced(by: .seconds(61))) != nil)
         #expect(spell.wait(at: start.advanced(by: .seconds(60) + QuietSpell.length)) == nil)
+    }
+
+    /// Two fingers can hold the rows at once, for example on the timeline and on the player.
+    @Test(arguments: [QuietSpell.Hold.page, .player, .tip, .note, .noteSwipe])
+    func aFingerThatLiftsFreesOnlyItsOwnHold(other: QuietSpell.Hold) {
+        var spell = QuietSpell()
+        spell.hold(.scrub, true, at: start)
+        spell.hold(other, true, at: start)
+        spell.hold(other, false, at: start.advanced(by: .seconds(1)))
+        #expect(!spell.follow(at: start.advanced(by: .seconds(60))))
+        spell.hold(.scrub, false, at: start.advanced(by: .seconds(60)))
+        #expect(spell.follow(at: start.advanced(by: .seconds(60) + QuietSpell.length)))
     }
 }
 

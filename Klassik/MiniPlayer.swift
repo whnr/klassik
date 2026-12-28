@@ -5,6 +5,8 @@ import SwiftUI
 struct MiniPlayer: View {
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
+    @Environment(PlayerOverlayLayout.self) private var layout
+    @AccessibilityFocusState private var isCoverFocused: Bool
     let side: TimelineSide
     let height: CGFloat
     let edgeInset: CGFloat
@@ -101,5 +103,7 @@ struct MiniPlayer: View {
         .accessibilityLabel(item.work.title)
         .accessibilityHint("Opens the player overlay.")
         .accessibilityIdentifier("mini-player-cover")
+        .accessibilityFocused($isCoverFocused)
+        .onChange(of: layout.focusReturns) { isCoverFocused = true }
     }
 }

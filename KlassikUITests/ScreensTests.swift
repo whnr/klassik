@@ -5566,6 +5566,46 @@ final class TimelineScreens: ScreensTestCase {
         snap(app, "15i-interactive-back-left")
     }
 
+    /// A Back swipe that stops half-way, as the system pop shows it: the page that leaves is whole up to the top and
+    /// the bottom of the screen, and the page below is darker than at rest.
+    @MainActor
+    func testBackSwipeHalfWay() throws {
+        for (side, dark) in [("right", false), ("left", true)] {
+            let look = dark ? ["-darkRoom"] : []
+            let app = try launchAndConnect(
+                arguments: ["-\(timelineSideKey)", side, backSlideArgument, "-holdBackSlide"] + look)
+            _ = pausedPlayerInLibrary(app)
+            XCTAssertTrue(waitUntilStill(composer(app, "Felix Mendelssohn")))
+            let below = try XCTUnwrap(ScreenPixels(app))
+            openTab(app, "Chronology")
+            expectBackArrow(app, to: "Composers")
+            XCTAssertTrue(waitUntilStill(app.buttons["place-back"]))
+            let leaving = try XCTUnwrap(ScreenPixels(app))
+            // The runner can lose a drag. A drag that the app saw is never made again.
+            let before = backSlideNumber(app)
+            for _ in 0..<3 where backSlideNumber(app) == before {
+                swipeFromLeftEdge(app, endX: 0.5, velocity: .slow)
+                _ = eventually(timeout: 3) { backSlideNumber(app) > before }
+            }
+            XCTAssertGreaterThan(backSlideNumber(app), before, "Three edge swipes did not start a Back")
+            snap(app, "15l-back-half-way-\(side)-\(dark ? "dark" : "light")")
+            let half = try XCTUnwrap(ScreenPixels(app))
+            // Above the clock and below the home indicator: the lines that hold only the ground of a page.
+            for y in [app.frame.minY + 2, app.frame.maxY - 5] {
+                func band(_ start: CGFloat, _ end: CGFloat) -> CGRect {
+                    CGRect(x: app.frame.width * start, y: y, width: app.frame.width * (end - start), height: 3)
+                }
+                let (left, right) = (band(0.1, 0.35), band(0.65, 0.95))
+                XCTAssertLessThan(
+                    half.ground(in: left), below.ground(in: left) - 6, "The page below is not dimmed at \(y), \(side)")
+                XCTAssertEqual(
+                    half.ground(in: right), leaving.ground(in: right), accuracy: 6,
+                    "The page that leaves is cut at \(y), \(side)")
+            }
+            app.terminate()
+        }
+    }
+
     /// The listener picks the edge in Settings.
     @MainActor
     func testTimelineSetting() throws {
@@ -7073,6 +7113,20 @@ class ScreensTestCase: XCTestCase {
             }
             guard count > 0 else { return nil }
             return (sum[0] / count, sum[1] / count, sum[2] / count)
+        }
+
+        /// The brightness of the ground in a rect: the median of red, green and blue together. Text and pictures that
+        /// cover less than half of the rect do not count.
+        func ground(in rect: CGRect) -> Int {
+            let xs = pixels(rect.minX...rect.maxX).clamped(to: 0..<width)
+            let ys = pixels(rect.minY...rect.maxY).clamped(to: 0..<height)
+            let sums = ys.flatMap { y in
+                xs.map { x in
+                    let index = (y * width + x) * 4
+                    return (0..<3).reduce(0) { $0 + Int(bytes[index + $1]) }
+                }
+            }.sorted()
+            return sums.isEmpty ? 0 : sums[sums.count / 2]
         }
 
         /// The WCAG 2 contrast of the darkest and the lightest pixel in a rect, in points.

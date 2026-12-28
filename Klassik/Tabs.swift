@@ -32,7 +32,6 @@ struct TabsView: View {
             onLayout: { tabBarFrame = $0 }
         )
         .ignoresSafeArea(.container)
-        .background { TabBackSurface(transition: backTransition) }
         .overlay {
             GeometryReader { safe in
                 let insets = safe.safeAreaInsets
@@ -134,14 +133,11 @@ private struct SystemTabs: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: TabsController, context: Context) {
-        let selected = AppTab.allCases.firstIndex(of: selection) ?? 0
-        if controller.selectedIndex != selected {
-            controller.takePicture()
-            controller.selectedIndex = selected
-        }
+        controller.show(selection)
         controller.playerHost?.view.isUserInteractionEnabled = playerOpen
         controller.navigator = navigator
         controller.backTransition = backTransition
+        backTransition.stage = controller
         backTransition.onCompletion = { [weak controller] in controller?.view.setNeedsLayout() }
         controller.onLayout = onLayout
         controller.reservedWidth = reservedWidth
@@ -170,7 +166,7 @@ private struct SystemTabs: UIViewControllerRepresentable {
     }
 }
 
-private final class TabsController: UITabBarController, UIGestureRecognizerDelegate {
+private final class TabsController: UITabBarController, UIGestureRecognizerDelegate, TabBackStage {
     var model: AppModel?
     var navigator: AppNavigator?
     var backTransition: TabBackTransition?
@@ -306,29 +302,42 @@ private final class TabsController: UITabBarController, UIGestureRecognizerDeleg
         pictures.removeAll()
     }
 
-    /// Covers the page with the picture of another tab, below the player and the tab bar.
-    private func showPicture(of tab: AppTab) -> UIView {
-        let picture: UIView
+    func show(_ tab: AppTab) {
+        let index = AppTab.allCases.firstIndex(of: tab) ?? 0
+        guard selectedIndex != index else { return }
+        takePicture()
+        selectedIndex = index
+    }
+
+    var backPage: UIView? { selectedViewController?.viewIfLoaded }
+
+    func cover(with slide: UIView) {
+        if let player = playerHost?.view {
+            view.insertSubview(slide, belowSubview: player)
+        } else {
+            view.addSubview(slide)
+        }
+    }
+
+    func showSelectedTab() {
+        guard let navigator else { return }
+        show(navigator.selection)
+        view.layoutIfNeeded()
+    }
+
+    /// The picture of another tab, for the page under a Back swipe.
+    private func picture(of tab: AppTab) -> UIView {
         if let model, let navigator,
             let taken = pictures.picture(
                 of: tab, look: look(of: model),
                 content: model.tabContent(of: tab, page: navigator.pages(in: tab).last))
         {
-            picture = taken
-        } else {
-            // An empty page is better than a picture with the wrong look or old content.
-            picture = UIView(frame: view.bounds)
-            picture.backgroundColor = Palette.backgroundPage.uiColor
+            return taken
         }
-        // A touch during the settling animation must reach the page below.
-        picture.isUserInteractionEnabled = false
-        picture.accessibilityElementsHidden = true
-        if let player = playerHost?.view {
-            view.insertSubview(picture, belowSubview: player)
-        } else {
-            view.addSubview(picture)
-        }
-        return picture
+        // An empty page is better than a picture with the wrong look or old content.
+        let empty = UIView(frame: view.bounds)
+        empty.backgroundColor = Palette.backgroundPage.uiColor
+        return empty
     }
 
     @objc private func dragBack(_ pan: UIScreenEdgePanGestureRecognizer) {
@@ -337,17 +346,16 @@ private final class TabsController: UITabBarController, UIGestureRecognizerDeleg
         case .began:
             let tab = navigator.selection
             guard let target = navigator.backTarget(for: tab) else { return }
-            let bottom = view.bounds.maxY - tabBar.frame.minY
             backTransition.beginDrag(
-                pageWidth: view.bounds.width, bottom: bottom,
-                showPrevious: { showPicture(of: target.tab) },
+                pageWidth: view.bounds.width, reduceMotion: UIAccessibility.isReduceMotionEnabled,
+                previous: { picture(of: target.tab) },
                 goBack: { navigator.goBack(from: tab) })
         case .changed:
             backTransition.update(distance: pan.translation(in: view).x)
         case .ended, .cancelled, .failed:
             backTransition.endDrag(
                 distance: pan.translation(in: view).x, velocity: pan.velocity(in: view).x,
-                cancelled: pan.state != .ended, reduceMotion: UIAccessibility.isReduceMotionEnabled)
+                cancelled: pan.state != .ended)
             // The next Back swipe may start while the page settles, so the gestures follow the new tab now.
             view.setNeedsLayout()
         default: break
@@ -501,7 +509,6 @@ struct TabStack<Root: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.tabBackTransition) private var backTransition
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.tabRowClearance) private var clearance
     let tab: AppTab
     @ViewBuilder let root: Root
 
@@ -527,9 +534,7 @@ struct TabStack<Root: View>: View {
                             let name = target.page?.backTitle(in: model.library) ?? target.tab.title
                             Button {
                                 if let backTransition {
-                                    backTransition.perform(
-                                        reduceMotion: reduceMotion, bottom: TabRow.height + clearance
-                                    ) {
+                                    backTransition.perform(reduceMotion: reduceMotion) {
                                         navigator.goBack(from: tab)
                                     }
                                 } else {

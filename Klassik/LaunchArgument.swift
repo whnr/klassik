@@ -13,6 +13,8 @@ enum LaunchArgument: String, CaseIterable, Sendable {
     /// Keeps the rules of the Back tip, as a listener meets them.
     case tipRules = "-tipRules"
     case traceBackSlide = "-traceBackSlide"
+    /// Keeps the page of a cross-tab Back swipe where the finger lifted.
+    case holdBackSlide = "-holdBackSlide"
     /// Keeps the Undo of a deleted note.
     case holdUndo = "-holdUndo"
     /// Holds a scrub at the share of the bar height that follows.

@@ -1,7 +1,7 @@
 {
-  "sha": "5064a03fd3cb072ddb48fa613137bdada0548db8",
+  "sha": "9ae6bb49ab06a12546693f59e291341eb03a42c6",
   "branch": "codex-sz-t8rs",
   "path": "codex-sz-t8rs",
-  "subject": "[sz-t8rs] Fill the first composers faster",
-  "ts": 1798495298
+  "subject": "[sz-t8rs] Keep one lookup failure small",
+  "ts": 1798498623
 }

@@ -26,7 +26,7 @@ private struct PictureCredit: View {
 }
 
 /// The whole picture with its credit, full screen. A swipe down or the system close button closes it, as for any
-/// full-screen overlay. Flo chose this over the specimen's sheet with Done.
+/// full-screen overlay, and not a sheet with Done as in the specimen.
 struct WholePicture: View {
     /// A flick that would carry the picture this far closes it.
     static let closeDistance = 120.0

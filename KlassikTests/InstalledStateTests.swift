@@ -122,7 +122,7 @@ struct InstalledStateTests {
             ])
     }
 
-    /// The key of a setting that no longer exists. An installed app still holds it, and nothing reads it.
+    /// A key that Klassik 0.32.0 and earlier wrote. An installed app can hold it, and nothing reads it.
     private static let tintStrength = "player.tintStrength"
 
     /// The strength was from 0 to 5. The player takes 3.0, whatever the listener stored.

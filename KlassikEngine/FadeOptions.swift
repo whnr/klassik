@@ -70,7 +70,7 @@ public struct FadeOptions: Sendable, Equatable {
         self.seek = seek
     }
 
-    /// The sound of the app, from the owner's Playback Lab capture: Smootherstep out and in, 100 ms each, and a
+    /// The sound of the app, chosen by ear from a Playback Lab capture: Smootherstep out and in, 100 ms each, and a
     /// crossfade at a seek, a skip or a jump. The app and the Lab presets share this one value.
     public static let spec = FadeOptions(
         outCurve: .smootherstep, inCurve: .smootherstep, outSeconds: 0.1, inSeconds: 0.1, seek: .crossfade)

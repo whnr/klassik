@@ -701,8 +701,8 @@ struct BackupTests {
         #expect(device.object(forKey: "server.url") == nil)
     }
 
-    /// Klassik 0.32.0 and earlier wrote the strength of the player tint, a setting that no longer exists. Both forms
-    /// of such a file restore, also with a value of another type, and the strength does not reach the device.
+    /// Klassik 0.32.0 and earlier wrote the strength of the player tint, which is no setting here. Both forms of
+    /// such a file restore, also with a value of another type, and the strength does not reach the device.
     @Test(arguments: ["2.5", "strong"], ["backup-valid-device-version-1", "backup-valid-device"])
     func aBackupWithTheStrengthOfThePlayerTintRestores(strength: String, fixture: String) throws {
         let text = try #require(String(data: BackupFixtures.data(fixture), encoding: .utf8))

@@ -1298,7 +1298,7 @@ struct PlaybackSessionTests {
         #expect(session.position == 5)
     }
 
-    // MARK: sz-b170: Bluetooth output disconnects
+    // MARK: Bluetooth output disconnects
 
     /// The output that went away leaves a dead graph in the engine. Play must build a new engine at the same place,
     /// and must not wake the old one.

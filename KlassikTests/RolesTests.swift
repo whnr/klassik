@@ -18,7 +18,8 @@ struct RolesTests {
             discNumber: 1, duration: duration, contributors: people)
     }
 
-    /// Flo's tags: conductor, soloists with their instrument, a named ensemble, arranger, lyricist, producer.
+    /// The tags of a well-kept library: conductor, soloists with their instrument, a named ensemble, arranger,
+    /// lyricist, producer.
     static let house = [
         who("conductor", "Rafael Kubelík", sort: "Kubelík, Rafael"),
         who("performer", "Bavarian Radio Symphony Orchestra", "orchestra"), who("performer", "Anne Sophie", "violin"),

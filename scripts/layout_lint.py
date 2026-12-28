@@ -1,4 +1,4 @@
-"""Refuses a literal layout number in the app's Swift code (sz-rs30.1.105.70).
+"""Refuses a literal layout number in the app's Swift code.
 
 Layout values come from Klassik/Layout.swift, which cites the specimen CSS, and from the generated
 Klassik/Tokens.swift. A view that types its own number drifts from the specimen. An exception goes into

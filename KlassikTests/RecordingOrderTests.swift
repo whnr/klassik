@@ -1010,7 +1010,7 @@ struct RecordingOrderTests {
         #expect(order.isFavourite(order.target(of: a, in: work)))
     }
 
-    /// Flo's check: offline, one favourite changes twice, and Diagnostics lists only the newest choice. A pull to
+    /// Offline, one favourite changes twice, and Diagnostics lists only the newest choice. A pull to
     /// refresh in Diagnostics checks the server and also sends that choice.
     @Test func diagnosticsRefreshChecksTheServerAndSendsTheNewestChoice() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

@@ -4,7 +4,7 @@ import Foundation
 /// Cuts the padding at the joins of MP3 tracks that carry no gapless data. The app and the Playback Lab share it.
 /// It reads the decoded edges of a complete file or of a stream, and never writes to a file.
 public enum PaddingTrim {
-    /// The values that the owner heard in the Playback Lab (sz-wgi8.11).
+    /// The values that proved right by ear in the Playback Lab.
     public static let settings = PaddingDetector.Settings()
 
     /// What the trim knows about one complete file, or about the decoded edges of a stream.

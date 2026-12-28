@@ -2918,8 +2918,8 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "03g-composer-article")
     }
 
-    /// The picture runs under the status bar and the Dynamic Island, with the back button beside the island
-    /// (sz-rs30.1.102). A light picture, in the light and the dark room.
+    /// The picture runs under the status bar and the Dynamic Island, with the back button beside the island.
+    /// A light picture, in the light and the dark room.
     @MainActor
     func testLightPictureUnderTheStatusBar() throws {
         snap(try pictureTop(), "03h-picture-top-light-light-room")
@@ -3005,7 +3005,7 @@ final class BrowseScreens: ScreensTestCase {
             NSPredicate(format: "identifier == 'work' AND label BEGINSWITH 'Nocturne No. 1 in B-flat minor'")
         ).firstMatch
         XCTAssertTrue(member.waitUntilExists(timeout: 10))
-        // Opening a set keeps its title where it is and pushes the works in below (sz-rs30.1.123).
+        // Opening a set keeps its title where it is and pushes the works in below.
         XCTAssertEqual(set.frame.minY, before, accuracy: 1, "Opening a set scrolled the list")
         // A list row's frame spans the whole cell, so the inset shows on the title text.
         let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Nocturne No. 1'")).firstMatch
@@ -3653,7 +3653,7 @@ final class PlaybackScreens: ScreensTestCase {
         snap(app, "07s-slow-connection")
     }
 
-    /// Show Audio Quality adds one line under the playback bar. Commas separate its fields (sz-u8f4).
+    /// Show Audio Quality adds one line under the playback bar. Commas separate its fields.
     @MainActor
     func testAudioQualityLine() throws {
         let app = try launchAndConnect()
@@ -4688,7 +4688,7 @@ final class PlaybackScreens: ScreensTestCase {
         let headingBefore = heading.frame
         let playBefore = play.frame
         play.tap()
-        // While a recording of the work plays, the pill pauses it (sz-swi9.4).
+        // While a recording of the work plays, the pill pauses it.
         XCTAssertTrue(eventually(timeout: 15) { play.label == "Pause" }, "The pill reads \(play.label) while it plays")
         for (element, original) in [(heading, headingBefore), (play, playBefore), (first, before)] {
             XCTAssertEqual(element.frame.minX - original.minX, -Measure.timeline / 2, accuracy: 1)
@@ -4775,7 +4775,7 @@ final class PlaybackScreens: ScreensTestCase {
         let wholeAlbum = app.buttons["play-album"]
         XCTAssertTrue(wholeAlbum.waitUntilExists(timeout: 10), "The recording page offers no Play Album")
         XCTAssertEqual(wholeAlbum.label, "Play Album")
-        // The page shows the cover, and Play and Play Album stand side by side (sz-3hcq.2).
+        // The page shows the cover, and Play and Play Album stand side by side.
         let cover = app.descendants(matching: .any)["hero-cover"].firstMatch
         XCTAssertTrue(cover.exists, "The recording page shows no cover")
         let play = app.buttons["play-recording"]
@@ -5220,7 +5220,7 @@ final class PlaybackScreens: ScreensTestCase {
         let built = app.staticTexts.matching(builtText).firstMatch
         XCTAssertFalse(built.exists, "A movement shows a built string")
         snap(app, "06c-tags")
-        // One tap on a cover pushes one album: two steps back reach the performer (sz-rs30.1.105.85).
+        // One tap on a cover pushes one album: two steps back reach the performer.
         back(app, times: 2)
         XCTAssertTrue(
             app.descendants(matching: .any)["performer-tabs"].firstMatch.waitUntilExists(timeout: 10),
@@ -7491,7 +7491,7 @@ class ScreensTestCase: XCTestCase {
     }
 
     /// A performer without a picture: the name sits where a page title sits, and the tabs follow at the specimen
-    /// gap, with no room for a Chronology button (sz-rs30.1.105.77).
+    /// gap, with no room for a Chronology button.
     @MainActor
     func checkPerformerHead(_ app: XCUIApplication, titleBottom: CGFloat) {
         let nameElement = app.descendants(matching: .any)["performer-name"].firstMatch
@@ -7506,7 +7506,7 @@ class ScreensTestCase: XCTestCase {
         let band = CGRect(x: element.minX, y: element.maxY - line, width: element.width, height: line)
         let name = ink(in: band, of: app, side: .right) ?? element
         let tabs = drawn(tabsElement, in: app)
-        // The name sits where the title of every other page sits (sz-3hcq.13). The name element reaches up under
+        // The name sits where the title of every other page sits. The name element reaches up under
         // the bar, so only the bottoms of the two lines compare.
         XCTAssertEqual(name.maxY, titleBottom, accuracy: 2, "Performer name is not at the page title: \(name)")
         expectPageEdges(name, in: app, "Performer name")
@@ -7530,7 +7530,7 @@ class ScreensTestCase: XCTestCase {
         tabsElement.buttons["Albums"].tap()
     }
 
-    /// The flat tabs of a person page: a tap selects the other tab and shows its content at once (sz-rs30.1.105.74).
+    /// The flat tabs of a person page: a tap selects the other tab and shows its content at once.
     @MainActor
     func checkTabs(_ app: XCUIApplication, _ identifier: String, from first: String, to second: String) {
         let tabs = app.descendants(matching: .any)[identifier].firstMatch
@@ -8109,9 +8109,9 @@ struct WalkCatalog: @unchecked Sendable {
     }
 }
 
-/// The app in the walk language on four screens: Settings, the Library and Search, a work page and the player
-/// (sz-odf9). The language comes from `KLASSIK_WALK_LANGUAGE` (a catalog language, such as `de`), or is the first
-/// language of the catalog that is not the source. The rest of the walk stays in the source language. The last test
+/// The app in the walk language on four screens: Settings, the Library and Search, a work page and the player.
+/// The language comes from `KLASSIK_WALK_LANGUAGE` (a catalog language, such as `de`), or is the first language of
+/// the catalog that is not the source. The rest of the walk stays in the source language. The last test
 /// doubles every text, as a pseudo-language does, to find text that a screen cuts off or lets leave its edge.
 final class LanguageScreens: ScreensTestCase {
     static let walk: WalkCatalog? = WalkCatalog.load(

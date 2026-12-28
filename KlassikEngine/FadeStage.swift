@@ -17,7 +17,7 @@ struct FadeRamp: Sendable {
     /// True from the start of a ramp that waits for the first sound until `release`.
     private(set) var isWaiting = false
 
-    /// True while the gain still moves, or sits off unity.
+    /// True when no ramp waits or runs and the gain is at unity, so that the samples pass unchanged.
     var isIdle: Bool { !isWaiting && done >= length && gain == 1 }
 
     /// Starts a ramp over `frames` frames, from `from` or else from the gain that the ramp has now.

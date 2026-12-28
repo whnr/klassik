@@ -258,7 +258,8 @@ struct PlaybackReadAheadTests {
         #expect(store.transfers["a-1"] === opening)
     }
 
-    @Test func theOpeningHoldEndsWhenTheEngineAsksForTheOpening() async throws {
+    @Test(arguments: [false, true])
+    func theOpeningHoldEndsWhenTheEngineAsksForTheOpening(acrossRecording: Bool) async throws {
         let started = MusicStorageTests.Started()
         let (session, engine, store) = try makeStreamingSession(started)
         defer {
@@ -267,18 +268,60 @@ struct PlaybackReadAheadTests {
             try? FileManager.default.removeItem(at: root)
         }
         session.connection.networkChanged(to: .cellular)
-        session.play(item("a", movements: 2))
+        let playing = item("b", movements: 2)
+        if acrossRecording {
+            session.play(queue: [item("a", movements: 1), playing])
+            engine.requested = 1
+            engine.end(0)
+        } else {
+            session.play(playing)
+        }
+        #expect(session.item?.recording.id == playing.recording.id)
+        #expect(session.movement == 0)
+        #expect(engine.loads.count == 1)
         engine.decodedSeconds = 3
         engine.encodedSeconds = 1
-        engine.playing = (0, 7)
-        try await wait { started.ids.count == 2 }
-        let opening = try #require(store.transfers["a-1"])
+        engine.playing = (engine.requested, 7)
+        try await wait { store.transfers["b-1"] != nil }
+        let opening = try #require(store.transfers["b-1"])
         engine.encodedSeconds = 0
         try await wait { opening.isHeld }
-        // The decoder of a-0 ended before a-0's transfer did: the engine now reads the opening's transfer.
-        engine.requested = 1
+        #expect(opening.isHeld, "The opening must yield while current playback has too little audio")
+        // The decoder of b-0 ended before its transfer did. The engine now reads the opening's transfer.
+        engine.requested += 1
         try await wait { !opening.isHeld }
         #expect(!opening.isHeld, "A held transfer starves the join")
+    }
+
+    @Test func aRepeatedRecordingKeepsItsCurrentTransferRunning() async throws {
+        let started = MusicStorageTests.Started()
+        let (session, engine, store) = try makeStreamingSession(started)
+        defer {
+            session.stop()
+            store.clearAll()
+            // The test uses a private temporary directory; failure to remove it cannot affect another test.
+            try? FileManager.default.removeItem(at: root)
+        }
+        session.connection.networkChanged(to: .cellular)
+        let playing = item("b", movements: 1)
+        session.play(queue: [item("a", movements: 1), playing])
+        let current = store.transfer(for: playing.recording.songs[0], client: InMemoryServer())
+        engine.requested = 1
+        engine.end(0)
+        engine.playing = (1, 7)
+        engine.decodedSeconds = 3
+        engine.encodedSeconds = 1
+        session.addToQueue(item("b", movements: 1))
+        #expect(session.item?.recording.id == playing.recording.id)
+        #expect(engine.loads.count == 1)
+        #expect(store.plan.wanted == ["b-0"])
+        #expect(!current.snapshot.complete)
+        try await Task.sleep(for: .milliseconds(600))
+        engine.encodedSeconds = 0
+        #expect((engine.bufferedSeconds ?? 0) < ReadAhead.competitionFloor)
+        try await wait { current.isHeld }
+        #expect(!current.isHeld, "The repeated opening shares the current track's transfer")
+        #expect(store.transfers["b-0"] === current)
     }
 
     @Test func clearMusicPausesPlaybackAndRefillsOnlyOnResume() async throws {

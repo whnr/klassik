@@ -738,15 +738,6 @@ enum Layout {
     /// css: chronology.html .chrono-lines .status-line | margin-top
     static let statusChronologyTop = Space.s.points
 
-    // MARK: Back to another tab
-
-    /// The page below starts this dark on a cross-tab Back. No API gives the value of the system pop, so it takes
-    /// the system dimming that the specimen copies from the simulator.
-    /// css: specimen.css .scrim | background | 0.2
-    static let backDimming: CGFloat = 0.2
-    /// css: specimen.css [data-theme="dark"] .scrim | background | 0.48
-    static let backDimmingDark: CGFloat = 0.48
-
     // MARK: Library tab
 
     /// The gap above a row title.

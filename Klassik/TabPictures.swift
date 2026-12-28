@@ -17,32 +17,59 @@ struct TabPictures {
         let boldText: Bool
     }
 
+    /// What the app shows now, beside the library and the data of the listener.
+    struct Now: Equatable {
+        /// The item and the movement that a page marks as playing.
+        var item: UUID?
+        var movement: Int?
+        var playingWork: String?
+        var chronology: Chronology.Position?
+        var status: StatusLineContent?
+        var offline = OfflineState.online
+        /// Rows dim by it, but only offline.
+        var onThisIPhone = OnThisIPhone.nothing
+    }
+
     /// What one page shows. A picture must never show content that the listener changed or deleted, but a change that
     /// its page does not show must not refuse it.
     struct Content: Equatable {
+        private let page: Page?
         private let indexVersion: Int
         /// A star change does not rebuild the index. Empty on a page that draws no favourites.
         private var starredSongs: Set<String> = []
         /// The listener data that the page draws. Every other field keeps its default.
         private var listener = DeviceStore.Data()
+        /// The part of the present state that the page draws. Every other field keeps its default.
+        private var now = Now()
 
         /// `page` is the top of the stack of `tab`, or nil at its root.
         init(
-            of tab: AppTab, page: Page?, indexVersion: Int, starredSongs: Set<String>, listener data: DeviceStore.Data
+            of tab: AppTab, page: Page?, indexVersion: Int, starredSongs: Set<String>, listener data: DeviceStore.Data,
+            now state: Now
         ) {
+            self.page = page
             self.indexVersion = indexVersion
             var drawsFavourites = true
             switch page {
             case nil:
                 switch tab {
-                case .library: listener.library = data.library
-                case .chronology: break
+                case .library:
+                    listener.library = data.library
+                    now.status = state.status
+                case .chronology:
+                    now.status = state.status
+                    now.playingWork = state.playingWork
+                    now.chronology = state.chronology
                 case .search: listener.recentSearches = data.recentSearches
                 }
             case .recording, .album:
                 listener.notes = data.notes
-            case .composers, .performers, .favourites, .genres, .roles, .results, .composer, .work, .performer,
-                .albums, .recordings, .worksToConfirm, .worksWithoutMatch, .albumsToTag:
+                now.item = state.item
+                now.movement = state.movement
+            case .work:
+                now.item = state.item
+            case .composers, .performers, .favourites, .genres, .roles, .results, .composer, .performer, .albums,
+                .recordings, .worksToConfirm, .worksWithoutMatch, .albumsToTag:
                 break
             case .settings, .diagnostics, .serverConnection:
                 drawsFavourites = false
@@ -52,6 +79,8 @@ struct TabPictures {
                 drawsFavourites = false
             }
             guard drawsFavourites else { return }
+            now.offline = state.offline
+            if state.offline.isOffline { now.onThisIPhone = state.onThisIPhone }
             self.starredSongs = starredSongs
             listener.favouriteWorks = data.favouriteWorks
             listener.favouriteAlbums = data.favouriteAlbums

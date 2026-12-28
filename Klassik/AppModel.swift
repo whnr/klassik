@@ -63,7 +63,10 @@ final class AppModel {
     func tabContent(of tab: AppTab, page: Page?) -> TabPictures.Content {
         TabPictures.Content(
             of: tab, page: page, indexVersion: library.indexVersion, starredSongs: library.starredSongs,
-            listener: listener.file.data)
+            listener: listener.file.data,
+            now: TabPictures.Now(
+                item: playback.item?.id, movement: playback.movement, playingWork: playingWork?.id,
+                chronology: chronology.left, status: statusLine, offline: offline, onThisIPhone: onThisIPhone))
     }
     /// The work of the audible track, also inside an album of several composers.
     var playingWork: WorkIndex.Work? { library.index.work(playing: playback.item, song: playback.coverSong) }

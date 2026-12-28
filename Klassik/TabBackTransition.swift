@@ -9,10 +9,12 @@ protocol TabBackStage: AnyObject {
     func cover(with view: UIView)
     /// Shows the tab that the navigator selects now. The page of that tab can then move in this turn.
     func showSelectedTab()
+    /// The corner radius of the display. The page that moves has the same corners.
+    var screenCorner: CGFloat { get }
 }
 
 /// Slides the page of a tab away on a cross-tab Back. The tab changes only when the finger lifts: a tab change
-/// blocks the main thread, and the page would lose the finger. So a cancelled drag has nothing to restore.
+/// blocks the main thread, and the page would lose the finger. Only a page without a true picture changes it before.
 @MainActor
 final class TabBackTransition {
     weak var stage: (any TabBackStage)?
@@ -31,23 +33,23 @@ final class TabBackTransition {
     var onCompletion: (() -> Void)?
     private let probe = BackSlideProbe.make()
 
-    /// The walk keeps the page where the finger lifted with `-holdBackSlide`. A screenshot cannot wait for a finger
-    /// that is down.
-    private static var holdsPage: Bool {
-        #if DEBUG
-            return LaunchArgument.holdBackSlide.isSet()
-        #else
-            return false
-        #endif
-    }
-
-    /// `previous` gives a picture of the previous tab, which shows under the page. The transition removes it.
-    func beginDrag(pageWidth: CGFloat, reduceMotion: Bool, previous: () -> UIView, goBack: @escaping () -> Void) {
+    /// `previous` gives a picture of the previous tab, which shows under the page. The transition removes it. Without
+    /// a picture it puts the tab itself on the stage and gives nil.
+    func beginDrag(pageWidth: CGFloat, reduceMotion: Bool, previous: () -> UIView?, goBack: @escaping () -> Void) {
         endSettling()
         guard !isRunning else { return }
         self.goBack = goBack
         if let snapshot = pageSnapshot() {
-            start(BackSlideView(leaving: snapshot, previous: previous(), reduceMotion: reduceMotion), reduceMotion)
+            let returning = reduceMotion ? pageSnapshot() : nil
+            let picture = previous()
+            let view = BackSlideView(
+                leaving: snapshot, returning: returning, previous: picture, corner: stage?.screenCorner ?? 0,
+                reduceMotion: reduceMotion)
+            if picture == nil {
+                view.reveal(stage?.backPage)
+                view.focusBelow(false)
+            }
+            start(view, reduceMotion)
             return
         }
         // Without a window or a snapshot no page slides. The drag still goes back when it completes.
@@ -61,7 +63,6 @@ final class TabBackTransition {
     /// UIKit can merge the moves of a drag on a busy main thread, so only the end surely has the whole distance.
     func endDrag(distance: CGFloat, velocity: CGFloat, cancelled: Bool) {
         update(distance: distance)
-        if Self.holdsPage { return }
         finish(completes: !cancelled && self.distance + velocity * 0.2 > width / 2, velocity: velocity)
     }
 
@@ -102,13 +103,14 @@ final class TabBackTransition {
             return
         }
         probe?.settling(view.page)
-        let fades = reduceMotion && completes
+        view.focusBelow(completes)
+        let fades = reduceMotion
         let rest = completes ? width : 0
         let slide = self.slide
         Motion.glide.animate(
             from: view.page.transform.tx, to: rest, speed: velocity, reduceMotion: reduceMotion
         ) {
-            if fades { view.fade() } else { view.show(at: rest) }
+            if fades { view.fade(completes: completes) } else { view.show(at: rest) }
         } completion: {
             // SwiftUI must show the new tab before the picture leaves the window.
             DispatchQueue.main.async { self.end(slide) }
@@ -129,6 +131,8 @@ final class TabBackTransition {
         guard ended == slide, isRunning else { return }
         slide += 1
         probe?.ended(completes: completes, in: view?.window ?? stage?.backPage?.window)
+        // A cancelled Back over the tab itself has to give the stage back to the page that leaves.
+        stage?.showSelectedTab()
         view?.remove()
         view = nil
         isRunning = false
@@ -145,7 +149,8 @@ final class TabBackTransition {
             probe?.replaced(in: stage?.backPage?.window)
             return
         }
-        let view = BackSlideView(leaving: snapshot, previous: nil, reduceMotion: reduceMotion)
+        let view = BackSlideView(
+            leaving: snapshot, previous: nil, corner: stage?.screenCorner ?? 0, reduceMotion: reduceMotion)
         withoutAnimation(action)
         stage?.showSelectedTab()
         view.reveal(stage?.backPage)

@@ -10,6 +10,7 @@ private final class Stage: TabBackStage {
     var backPage: UIView?
     /// The page of the previous tab, which `showSelectedTab` puts on screen.
     var next: UIView?
+    var screenCorner: CGFloat = 0
 
     init(in root: UIView, page: UIView) {
         self.root = root
@@ -78,7 +79,7 @@ struct TabBackTransitionTests {
                 picture.backgroundColor = .blue
                 return picture
             }, goBack: {})
-        transition.update(distance: root.bounds.width / 2)
+        transition.update(distance: root.bounds.width * 0.3)
         let (left, right) = (root.bounds.width * 0.2, root.bounds.width - 1)
         try await wait(for: .blue, at: CGPoint(x: left, y: root.bounds.midY), in: window)
         for y in [0, root.bounds.midY, root.bounds.maxY - 1] {
@@ -87,6 +88,89 @@ struct TabBackTransitionTests {
             let blue = try #require(rgb(at: below, in: window)?[2])
             #expect(blue < 245, "The page below is not dimmed at line \(y): \(blue)")
             #expect(colour(at: CGPoint(x: right, y: y), in: window) == .red, "The page is cut at line \(y)")
+        }
+        transition.endDrag(distance: 0, velocity: 0, cancelled: true)
+    }
+
+    /// A tab whose picture is old shows itself. The page below is then that page, never an empty view.
+    @Test func aDragWithoutAPictureShowsTheTabItself() async throws {
+        let window = try makeWindow()
+        defer { window.isHidden = true }
+        let root = try #require(window.rootViewController?.view)
+        let stage = try await drawnStage(in: window)
+        let leaving = try #require(stage.backPage)
+        let below = UIView(frame: root.bounds)
+        below.backgroundColor = .green
+        let transition = TabBackTransition()
+        transition.stage = stage
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            transition.onCompletion = { done.resume() }
+            transition.beginDrag(
+                pageWidth: root.bounds.width, reduceMotion: false,
+                previous: {
+                    stage.next = below
+                    stage.showSelectedTab()
+                    return nil
+                }, goBack: {})
+            transition.update(distance: root.bounds.width * 0.3)
+            #expect(below.window === window)
+            #expect(below.transform.tx < 0, "The page below does not move")
+            #expect(below.accessibilityElementsHidden, "VoiceOver reads a page that can go")
+            // The navigator still selects the tab that leaves, so the end of a cancelled drag shows it again.
+            stage.next = leaving
+            transition.endDrag(distance: root.bounds.width * 0.3, velocity: 0, cancelled: true)
+        }
+        #expect(stage.backPage === leaving)
+        #expect(leaving.window === window, "The page did not come back")
+        #expect(below.transform == .identity)
+        #expect(!below.accessibilityElementsHidden)
+        #expect(stage.slide == nil)
+    }
+
+    /// With Reduce Motion the page follows the finger, but it moves no more when the finger lifts.
+    @Test(arguments: [true, false]) func aSwipeFadesAtItsEndWithReduceMotion(completes: Bool) async throws {
+        let window = try makeWindow()
+        defer { window.isHidden = true }
+        // The release must still run when the test reads it.
+        window.layer.speed = 0.1
+        let stage = try await drawnStage(in: window)
+        let transition = TabBackTransition()
+        transition.stage = stage
+        transition.beginDrag(
+            pageWidth: window.bounds.width, reduceMotion: true, previous: { UIView(frame: window.bounds) }, goBack: {})
+        let distance = window.bounds.width * 0.7
+        transition.endDrag(distance: distance, velocity: 0, cancelled: !completes)
+        let slide = try #require(stage.slide)
+        let returning = try #require(slide.returning)
+        #expect(abs(slide.page.transform.tx - distance) < 0.5, "The page moves after the finger lifts")
+        #expect(slide.page.alpha == (completes ? 0 : 1))
+        #expect(returning.alpha == (completes ? 0 : 1))
+        #expect(returning.transform == .identity)
+        #expect(returning.frame.size == window.bounds.size)
+    }
+
+    /// The page that moves has the corners of the display, so the page below shows beside them.
+    @Test func thePageHasTheCornersOfTheDisplay() async throws {
+        let window = try makeWindow()
+        defer { window.isHidden = true }
+        let root = try #require(window.rootViewController?.view)
+        let stage = try await drawnStage(in: window)
+        stage.screenCorner = 60
+        let transition = TabBackTransition()
+        transition.stage = stage
+        transition.beginDrag(
+            pageWidth: root.bounds.width, reduceMotion: false,
+            previous: {
+                let picture = UIView(frame: root.bounds)
+                picture.backgroundColor = .blue
+                return picture
+            }, goBack: {})
+        let distance = root.bounds.width * 0.3
+        transition.update(distance: distance)
+        try await wait(for: .blue, at: CGPoint(x: distance - 20, y: root.bounds.midY), in: window)
+        let edge: [(CGFloat, Colour)] = [(1, .blue), (root.bounds.midY, .red), (root.bounds.maxY - 2, .blue)]
+        for (y, wanted) in edge {
+            #expect(colour(at: CGPoint(x: distance + 4, y: y), in: window) == wanted, "The edge is wrong at line \(y)")
         }
         transition.endDrag(distance: 0, velocity: 0, cancelled: true)
     }

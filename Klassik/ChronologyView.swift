@@ -108,6 +108,11 @@ private struct ChronologyPage: View {
             guard tab == .chronology else { return }
             position = model.chronology.open(chronology, playing: model.playingWork)
         }
+        .onAppear {
+            // A Back swipe can show the page before the tab changes. It must not change when the finger lifts.
+            guard navigator.selection != .chronology else { return }
+            position = model.chronology.open(chronology, playing: model.playingWork)
+        }
         .onChange(of: navigator.chronologyReturns) {
             let next = model.chronology.returnToCurrent(chronology, playing: model.playingWork)
             withAnimation(Motion.glide.animation(reduceMotion: reduceMotion)) { position = next }

@@ -283,6 +283,9 @@ final class ChronologyPlace {
     /// The composer that the listener last opened, for its mark in the overview.
     var lastOpened: String? { left?.composer }
 
+    /// True when the tab will open on the composer of a newly playing work, and not where the listener left it.
+    func opensAnew(playing: WorkIndex.Work?) -> Bool { playing != nil && playing?.id != openedOn }
+
     /// The tab opens: on the composer of a newly playing work, else where the listener left it.
     func open(_ chronology: Chronology, playing: WorkIndex.Work?) -> Chronology.Position {
         let fresh = playing.map(\.id) != openedOn ? playing : nil

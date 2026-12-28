@@ -27,7 +27,8 @@ struct TabPicturesTests {
     @Test func aTabKeepsItsPictureUntilTheLookChanges() throws {
         let page = try page()
         let content = TabPictures.Content(
-            of: .library, page: nil, indexVersion: 1, starredSongs: [], listener: DeviceStore.Data())
+            of: .library, page: nil, indexVersion: 1, starredSongs: [], listener: DeviceStore.Data(),
+            now: TabPictures.Now())
         var pictures = TabPictures()
         #expect(pictures.picture(of: .library, look: look(), content: content) == nil)
         pictures.take(of: page, tab: .library, look: look(), content: content)
@@ -115,6 +116,35 @@ struct TabPicturesTests {
             let cleared = try keepsPicture(of: .library, in: model) { model.library.clear() }
             #expect(!cleared, "An old index shows")
         }
+    }
+
+    /// The picture of a tab is of one page and one moment of the music.
+    @Test func anotherPageOrAnotherPlayingWorkRefusesThePicture() {
+        func content(_ tab: AppTab, _ page: Page?, _ now: TabPictures.Now) -> TabPictures.Content {
+            TabPictures.Content(
+                of: tab, page: page, indexVersion: 1, starredSongs: [], listener: DeviceStore.Data(), now: now)
+        }
+        let before = TabPictures.Now(item: UUID(), movement: 0, playingWork: "sonata")
+        let recording = Page.recording(work: "sonata", recording: "a")
+        #expect(content(.library, .work("sonata"), before) != content(.library, .work("trio"), before))
+        #expect(content(.library, .work("sonata"), before) != content(.library, nil, before))
+
+        var work = before
+        work.playingWork = "trio"
+        #expect(content(.chronology, nil, before) != content(.chronology, nil, work))
+        #expect(content(.library, .composers(), before) == content(.library, .composers(), work))
+
+        var movement = before
+        movement.movement = 1
+        #expect(content(.library, recording, before) != content(.library, recording, movement))
+
+        var composer = before
+        composer.chronology = Chronology.Position(level: .composer, composer: "Antonín Dvořák")
+        #expect(content(.chronology, nil, before) != content(.chronology, nil, composer))
+
+        var offline = before
+        offline.offline = .offline(.noNetwork)
+        #expect(content(.library, .composers(), before) != content(.library, .composers(), offline))
     }
 
     @Test func aWaitingChangeRefusesThePictureOfAPageThatShowsIt() async throws {

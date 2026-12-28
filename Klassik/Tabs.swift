@@ -117,8 +117,9 @@ private struct SystemTabs: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> TabsController {
         let controller = TabsController()
         controller.model = model
+        controller.back.model = model
         controller.playerLayout = playerLayout
-        model.listeningDataDeleted = { [weak controller] in controller?.removePictures() }
+        model.listeningDataDeleted = { [weak controller] in controller?.back.removePictures() }
         controller.delegate = context.coordinator
         controller.tabBar.accessibilityIdentifier = "tab-row"
         controller.tabs = AppTab.allCases.map { tab in
@@ -147,12 +148,16 @@ private struct SystemTabs: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: TabsController, context: Context) {
-        controller.show(selection)
+        let back = controller.back
+        back.navigator = navigator
+        back.transition = backTransition
+        back.side = side
+        back.screenCorner = screenCorner
+        back.follow(selection)
         controller.navigator = navigator
         controller.playerSheet?.corner = screenCorner
         controller.callPlayer(playerCalls, to: playerOpen ? .up : .down)
-        controller.backTransition = backTransition
-        backTransition.stage = controller
+        backTransition.stage = back
         backTransition.onCompletion = { [weak controller] in controller?.view.setNeedsLayout() }
         controller.onLayout = onLayout
         controller.reservedWidth = reservedWidth
@@ -173,7 +178,7 @@ private struct SystemTabs: UIViewControllerRepresentable {
             guard let index = controller.tabs.firstIndex(where: { $0 === tab }) else { return false }
             let tapped = AppTab.allCases[index]
             let dismissesCurrent = navigator.isPlayerOpen && navigator.selection == tapped
-            if navigator.selection != tapped { (controller as? TabsController)?.takePicture() }
+            if navigator.selection != tapped { (controller as? TabsController)?.back.takePicture() }
             navigator.selectTab(tapped)
             // UIKit must not pop the selected stack when its tab dismisses the player.
             return !dismissesCurrent
@@ -181,13 +186,10 @@ private struct SystemTabs: UIViewControllerRepresentable {
     }
 }
 
-private final class TabsController: UITabBarController, UIGestureRecognizerDelegate, TabBackStage {
+private final class TabsController: UITabBarController {
     var model: AppModel?
     var navigator: AppNavigator?
-    var backTransition: TabBackTransition?
-    private var edgePan: UIScreenEdgePanGestureRecognizer?
-    private weak var nativePan: UIGestureRecognizer?
-    private weak var nativePanView: UIView?
+    private(set) lazy var back = TabBackGesture(in: self)
     var reservedWidth: CGFloat = 0
     var side = TimelineSide.right
     var onLayout: (@MainActor (CGRect) -> Void)?
@@ -206,7 +208,6 @@ private final class TabsController: UITabBarController, UIGestureRecognizerDeleg
     private(set) var playerSheet: PlayerSheet?
     var playerLayout = PlayerOverlayLayout()
     private var playerCall = 0
-    private var pictures = TabPictures()
 
     func installPlayer(_ root: AnyView) {
         let host = UIHostingController(rootView: root)
@@ -220,6 +221,7 @@ private final class TabsController: UITabBarController, UIGestureRecognizerDeleg
         view.addSubview(sheet)
         host.didMove(toParent: self)
         playerSheet = sheet
+        back.playerSheet = sheet
     }
 
     private func playerTurned(to end: SheetEnd) {
@@ -276,149 +278,6 @@ private final class TabsController: UITabBarController, UIGestureRecognizerDeleg
         view.setNeedsLayout()
     }
 
-    /// The timeline is outside the navigation view. The window lets UIKit receive an edge touch through it.
-    private func configureBackGesture() {
-        guard backTransition?.isTracking != true, let navigator, let window = view.window else { return }
-        if nativePan?.state == .began || nativePan?.state == .changed { return }
-        if edgePan == nil {
-            let pan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(dragBack(_:)))
-            pan.edges = .left
-            pan.delegate = self
-            window.addGestureRecognizer(pan)
-            edgePan = pan
-        }
-        let root = navigator.pages(in: navigator.selection).isEmpty
-        edgePan?.isEnabled = root && !navigator.isPlayerOpen && navigator.backTarget(for: navigator.selection) != nil
-        let navigation = navigationController(in: selectedViewController)
-        let next =
-            !root && side == .left && !navigator.isPlayerOpen
-            ? navigation?.interactivePopGestureRecognizer : nil
-        if nativePan !== next {
-            if let nativePan, let nativePanView, nativePan.view !== nativePanView {
-                nativePanView.addGestureRecognizer(nativePan)
-            }
-            nativePan = next
-            nativePanView = next?.view
-            if let next { window.addGestureRecognizer(next) }
-        }
-    }
-
-    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard let pan = gestureRecognizer as? UIScreenEdgePanGestureRecognizer,
-            backTransition?.isTracking != true, let navigator,
-            navigator.pages(in: navigator.selection).isEmpty,
-            !navigator.isPlayerOpen, navigator.backTarget(for: navigator.selection) != nil
-        else { return false }
-        let velocity = pan.velocity(in: view)
-        return velocity.x > abs(velocity.y)
-    }
-
-    /// The timeline keeps taps and vertical scrubs; its horizontal drag must not block a cross-tab Back gesture.
-    func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
-    ) -> Bool {
-        // Row taps must fail when Back begins; only the timeline's continuous drag can run beside it.
-        // A finger that caught the player must not also go back.
-        other !== playerSheet?.pan && (gestureRecognizer === edgePan || other === edgePan)
-            && other is UIPanGestureRecognizer
-    }
-
-    func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
-    ) -> Bool {
-        gestureRecognizer === edgePan && other !== playerSheet?.pan
-    }
-
-    private func navigationController(in controller: UIViewController?) -> UINavigationController? {
-        if let navigation = controller as? UINavigationController { return navigation }
-        for child in controller?.children ?? [] {
-            if let navigation = navigationController(in: child) { return navigation }
-        }
-        return nil
-    }
-
-    private func look(of model: AppModel) -> TabPictures.Look {
-        TabPictures.Look(
-            style: traitCollection.userInterfaceStyle, contrast: traitCollection.accessibilityContrast,
-            textSize: traitCollection.preferredContentSizeCategory, side: side, accent: AccentChoice.shared.family,
-            showsTimeline: model.showsTimeline, boldText: traitCollection.legibilityWeight == .bold)
-    }
-
-    /// Keeps a picture of the tab that shows, for a later Back swipe to it. Call it before the tab changes.
-    func takePicture() {
-        guard let model, let navigator, AppTab.allCases.indices.contains(selectedIndex),
-            let page = selectedViewController?.viewIfLoaded
-        else { return }
-        let tab = AppTab.allCases[selectedIndex]
-        pictures.take(
-            of: page, tab: tab, look: look(of: model),
-            content: model.tabContent(of: tab, page: navigator.pages(in: tab).last))
-    }
-
-    func removePictures() {
-        pictures.removeAll()
-    }
-
-    func show(_ tab: AppTab) {
-        let index = AppTab.allCases.firstIndex(of: tab) ?? 0
-        guard selectedIndex != index else { return }
-        takePicture()
-        selectedIndex = index
-    }
-
-    var backPage: UIView? { selectedViewController?.viewIfLoaded }
-
-    func cover(with slide: UIView) {
-        if let playerSheet {
-            view.insertSubview(slide, belowSubview: playerSheet)
-        } else {
-            view.addSubview(slide)
-        }
-    }
-
-    func showSelectedTab() {
-        guard let navigator else { return }
-        show(navigator.selection)
-        view.layoutIfNeeded()
-    }
-
-    /// The picture of another tab, for the page under a Back swipe.
-    private func picture(of tab: AppTab) -> UIView {
-        if let model, let navigator,
-            let taken = pictures.picture(
-                of: tab, look: look(of: model),
-                content: model.tabContent(of: tab, page: navigator.pages(in: tab).last))
-        {
-            return taken
-        }
-        // An empty page is better than a picture with the wrong look or old content.
-        let empty = UIView(frame: view.bounds)
-        empty.backgroundColor = Palette.backgroundPage.uiColor
-        return empty
-    }
-
-    @objc private func dragBack(_ pan: UIScreenEdgePanGestureRecognizer) {
-        guard let navigator, let backTransition else { return }
-        switch pan.state {
-        case .began:
-            let tab = navigator.selection
-            guard let target = navigator.backTarget(for: tab) else { return }
-            backTransition.beginDrag(
-                pageWidth: view.bounds.width, reduceMotion: UIAccessibility.isReduceMotionEnabled,
-                previous: { picture(of: target.tab) },
-                goBack: { navigator.goBack(from: tab) })
-        case .changed:
-            backTransition.update(distance: pan.translation(in: view).x)
-        case .ended, .cancelled, .failed:
-            backTransition.endDrag(
-                distance: pan.translation(in: view).x, velocity: pan.velocity(in: view).x,
-                cancelled: pan.state != .ended)
-            // The next Back swipe may start while the page settles, so the gestures follow the new tab now.
-            view.setNeedsLayout()
-        default: break
-        }
-    }
-
     /// Marks the views inside the bar for a new measure. The bar keeps its own size: a new size of the bar marks its
     /// container for layout, and that layout gives the bar the full screen width.
     private func invalidateLayout(inside view: UIView) {
@@ -452,7 +311,7 @@ private final class TabsController: UITabBarController, UIGestureRecognizerDeleg
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        configureBackGesture()
+        back.configure()
         var frame = tabBar.frame
         if let barFrame, tabBar.frame == barFrame { barRepairs = 0 }
         // UIKit removes the home-indicator inset under a keyboard.

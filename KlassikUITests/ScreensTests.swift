@@ -5643,44 +5643,146 @@ final class TimelineScreens: ScreensTestCase {
         snap(app, "15i-interactive-back-left")
     }
 
-    /// A Back swipe that stops half-way, as the system pop shows it: the page that leaves is whole up to the top and
-    /// the bottom of the screen, and the page below is darker than at rest.
+    /// A Back swipe under a finger that rests near the middle: the page that leaves stands whole beside the finger,
+    /// from the top of the screen to the bottom, over a darker page. The same swipe inside a stack gives the picture of the
+    /// system pop, which is the measure of the look.
     @MainActor
     func testBackSwipeHalfWay() throws {
         for (side, dark) in [("right", false), ("left", true)] {
-            let look = dark ? ["-darkRoom"] : []
+            let look = "half-way-\(side)-\(dark ? "dark" : "light")"
             let app = try launchAndConnect(
-                arguments: ["-\(timelineSideKey)", side, backSlideArgument, "-holdBackSlide"] + look)
+                arguments: ["-\(timelineSideKey)", side, backSlideArgument] + (dark ? ["-darkRoom"] : []))
             _ = pausedPlayerInLibrary(app)
-            XCTAssertTrue(waitUntilStill(composer(app, "Felix Mendelssohn")))
-            let below = try XCTUnwrap(ScreenPixels(app))
+            back(app)
+            let entry = app.buttons["library-composers"]
+            XCTAssertTrue(waitUntilStill(entry))
+            let library = try XCTUnwrap(ScreenPixels(app))
+            entry.tap()
+            let row = composer(app, "Felix Mendelssohn")
+            XCTAssertTrue(waitUntilStill(row))
+            let composers = try XCTUnwrap(ScreenPixels(app))
+            let system = try heldBackSwipe(app, leaving: composers, picture: "15m-system-pop-\(look)")
+            print("System pop, \(look): \(system.measure(over: library))")
+            // The finger lifts before the middle, so the page returns.
+            if !row.waitUntilExists(timeout: 5) { entry.tap() }
+
             openTab(app, "Chronology")
             expectBackArrow(app, to: "Composers")
             XCTAssertTrue(waitUntilStill(app.buttons["place-back"]))
-            let leaving = try XCTUnwrap(ScreenPixels(app))
-            // The runner can lose a drag. A drag that the app saw is never made again.
-            let before = backSlideNumber(app)
-            for _ in 0..<3 where backSlideNumber(app) == before {
-                swipeFromLeftEdge(app, endX: 0.5, velocity: .slow)
-                _ = eventually(timeout: 3) { backSlideNumber(app) > before }
+            let chronology = try XCTUnwrap(ScreenPixels(app))
+            let slide = try heldBackSwipe(app, leaving: chronology, picture: "15l-back-\(look)")
+            print("Back between tabs, \(look): \(slide.measure(over: composers))")
+            XCTAssertEqual(slide.offset, app.frame.width * 0.45, accuracy: 30, "The page is not at the finger, \(look)")
+            // Above the clock and below the home indicator.
+            for y in [2, app.frame.height - 3] {
+                let below = CGRect(x: app.frame.width * 0.1, y: y, width: app.frame.width * 0.2, height: 1)
+                let drop = composers.ground(in: below) - slide.pixels.ground(in: below)
+                XCTAssertGreaterThanOrEqual(drop, 4, "The page below is not dimmed at \(y), \(look)")
+                // The corner of the display moves the edge in by its radius at the most.
+                let edge = slide.edge(at: y, tolerance: drop / 2)
+                XCTAssertGreaterThanOrEqual(edge, slide.offset - 1, "The page passes the finger at \(y), \(look)")
+                XCTAssertLessThan(edge, slide.offset + 75, "The page that leaves is cut at \(y), \(look)")
             }
-            XCTAssertGreaterThan(backSlideNumber(app), before, "Three edge swipes did not start a Back")
-            snap(app, "15l-back-half-way-\(side)-\(dark ? "dark" : "light")")
-            let half = try XCTUnwrap(ScreenPixels(app))
-            // Above the clock and below the home indicator: the lines that hold only the ground of a page.
-            for y in [app.frame.minY + 2, app.frame.maxY - 5] {
-                func band(_ start: CGFloat, _ end: CGFloat) -> CGRect {
-                    CGRect(x: app.frame.width * start, y: y, width: app.frame.width * (end - start), height: 3)
-                }
-                let (left, right) = (band(0.1, 0.35), band(0.65, 0.95))
+            // The shadow takes about 1% of the brightness. The dark ground is too dark to show it.
+            if !dark {
                 XCTAssertLessThan(
-                    half.ground(in: left), below.ground(in: left) - 6, "The page below is not dimmed at \(y), \(side)")
-                XCTAssertEqual(
-                    half.ground(in: right), leaving.ground(in: right), accuracy: 6,
-                    "The page that leaves is cut at \(y), \(side)")
+                    slide.brightness(before: 3, over: composers), slide.brightness(before: 45, over: composers) - 0.003,
+                    "The page that leaves has no shadow")
             }
             app.terminate()
         }
+    }
+
+    /// A favourite that changed after the listener left the Chronology makes its picture old. The swipe must still
+    /// show the Chronology under the page, and no empty ground.
+    @MainActor
+    func testBackSwipeAfterAChangeShowsThePageBelow() throws {
+        let app = try launchAndConnect(arguments: [backSlideArgument, "-offlineFavourites"])
+        openTab(app, "Chronology")
+        expectBackArrow(app, to: "Composers")
+        openTab(app, "Library")
+        let row = composer(app, "Felix Mendelssohn")
+        XCTAssertTrue(waitUntilStill(row))
+        row.tap()
+        let favourite = app.buttons["favourite-composer"]
+        XCTAssertTrue(waitUntilStill(favourite))
+        favourite.tap()
+        back(app, times: 2)
+        expectBackArrow(app, to: "Chronology")
+        XCTAssertTrue(waitUntilStill(app.buttons["library-composers"]))
+        let library = try XCTUnwrap(ScreenPixels(app))
+        let slide = try heldBackSwipe(app, leaving: library, picture: "15n-back-after-a-change")
+        let below = CGRect(x: 40, y: 120, width: slide.offset - 60, height: 400)
+        XCTAssertGreaterThan(slide.pixels.contrast(in: below) ?? 0, 3, "The page below is empty")
+        // The page returns with its tab after the finger lifts before the middle.
+        XCTAssertTrue(eventually(timeout: 5) { tab(app, "Library").isSelected }, "The cancelled swipe changed the tab")
+        XCTAssertTrue(app.buttons["library-composers"].waitUntilExists(timeout: 5))
+    }
+
+    /// The screen while a finger holds a Back swipe.
+    private struct HeldSwipe {
+        let pixels: ScreenPixels
+        /// The page that leaves, at rest.
+        let leaving: ScreenPixels
+        /// How far that page has moved, in points.
+        let offset: CGFloat
+        let width: CGFloat
+
+        /// The first point from which this line shows the page that leaves up to the right edge.
+        func edge(at y: CGFloat, tolerance: Int) -> CGFloat {
+            pixels.start(of: leaving, movedBy: offset, at: y, tolerance: tolerance)
+        }
+
+        /// The brightness of the page below, this far before the edge, as a share of its brightness at rest.
+        func brightness(before edge: CGFloat, over below: ScreenPixels) -> Double {
+            // The page below has made its part of the 0.3 of the width that it stands to the left at the start.
+            pixels.brightness(at: offset - edge, of: below, movedBy: -0.3 * (width - offset), rows: 120...520)
+        }
+
+        func measure(over below: ScreenPixels) -> String {
+            let left = Double(1 - offset / width)
+            let dimming = (1 - brightness(before: 45, over: below)) / left
+            let edge = (1 - brightness(before: 3, over: below)) / left
+            return "offset \(offset), full dimming \(dimming), with the shadow at the edge \(edge)"
+        }
+    }
+
+    private final class HeldScreen: @unchecked Sendable {
+        var screenshot: XCUIScreenshot?
+    }
+
+    /// Swipes back to just before the middle and takes a picture while the finger rests there. The gesture call spins
+    /// the main run loop while it waits, so a timer can take it. The runner can lose a drag, so a swipe that moved
+    /// nothing is made again.
+    @MainActor
+    private func heldBackSwipe(_ app: XCUIApplication, leaving: ScreenPixels, picture: String) throws -> HeldSwipe {
+        let width = app.frame.width
+        var held: HeldSwipe?
+        for _ in 0..<3 where held == nil {
+            let screen = HeldScreen()
+            let start = Date()
+            let timer = Timer(timeInterval: 0.5, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    // The drag takes about 1.5 s, and the finger then rests for 3 s.
+                    guard screen.screenshot == nil, Date().timeIntervalSince(start) > 2.5 else { return }
+                    screen.screenshot = app.screenshot()
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            swipeFromLeftEdge(app, endX: 0.45, velocity: .slow, hold: 3)
+            timer.invalidate()
+            guard let screenshot = screen.screenshot, let pixels = ScreenPixels(screenshot, width: width) else {
+                continue
+            }
+            let offset = pixels.shift(of: leaving, in: (width * 0.3)...(width * 0.5), right: width - 70)
+            if let offset { held = HeldSwipe(pixels: pixels, leaving: leaving, offset: offset, width: width) }
+            guard held != nil else { continue }
+            let attachment = XCTAttachment(screenshot: screenshot)
+            attachment.name = picture
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        return try XCTUnwrap(held, "No picture of three edge swipes shows the page beside the finger: \(picture)")
     }
 
     /// The listener picks the edge in Settings.
@@ -7120,6 +7222,54 @@ class ScreensTestCase: XCTestCase {
                 if mean < best.error { best = (y, mean) }
             }
             return best.error < 12 ? CGFloat(best.y) / scale : nil
+        }
+
+        private func sum(_ x: Int, _ y: Int) -> Int {
+            let index = (y * width + x) * 4
+            return Int(bytes[index]) + Int(bytes[index + 1]) + Int(bytes[index + 2])
+        }
+
+        /// How far a page has moved to the right since `rest`, in points. It compares the content between the moved
+        /// left edge, without a timeline there, and `right`. Nil when no place in the range shows the content.
+        func shift(of rest: ScreenPixels, in range: ClosedRange<CGFloat>, right: CGFloat) -> CGFloat? {
+            guard width == rest.width, height == rest.height else { return nil }
+            let rows = pixels(120...520).clamped(to: 0..<height)
+            func error(_ shift: Int) -> Double {
+                var (error, count) = (0, 0)
+                for y in stride(from: rows.lowerBound, to: rows.upperBound, by: 8) {
+                    for x in stride(from: shift + Int(40 * scale), to: min(width, Int(right * scale)), by: 4) {
+                        error += abs(sum(x, y) - rest.sum(x - shift, y))
+                        count += 1
+                    }
+                }
+                return count > 0 ? Double(error) / Double(count) : .infinity
+            }
+            let errors = pixels(range).map { (shift: $0, error: error($0)) }
+            guard let best = errors.min(by: { $0.error < $1.error }) else { return nil }
+            // Plain ground fits at each place, so the place must fit better than the usual one.
+            let usual = errors.map(\.error).sorted()[errors.count / 2]
+            return best.error < usual * 0.6 ? CGFloat(best.shift) / scale : nil
+        }
+
+        /// The first point of a line from which it shows the moved page `rest` up to the right edge.
+        func start(of rest: ScreenPixels, movedBy shift: CGFloat, at y: CGFloat, tolerance: Int) -> CGFloat {
+            let (shift, row) = (Int((shift * scale).rounded()), Int((y * scale).rounded()))
+            var x = width - 1
+            while x >= shift, abs(sum(x, row) - rest.sum(x - shift, row)) <= tolerance { x -= 1 }
+            return CGFloat(x + 1) / scale
+        }
+
+        /// The brightness at `x` as a share of the brightness that the page `rest`, moved by `shift`, has there. The
+        /// median of the rows ignores the edges of letters.
+        func brightness(
+            at x: CGFloat, of rest: ScreenPixels, movedBy shift: CGFloat, rows: ClosedRange<CGFloat>
+        ) -> Double {
+            let (here, there) = (Int((x * scale).rounded()), Int(((x - shift) * scale).rounded()))
+            guard (0..<width).contains(here), (0..<rest.width).contains(there) else { return 0 }
+            let shares = pixels(rows).clamped(to: 0..<min(height, rest.height)).map { y in
+                Double(sum(here, y)) / Double(max(1, rest.sum(there, y)))
+            }.sorted()
+            return shares.isEmpty ? 0 : shares[shares.count / 2]
         }
 
         /// True when the pixel differs from the pixel of the same row in the ground column.

@@ -371,9 +371,9 @@ struct LookupStatusTextTests {
         #expect(text == "Looking up 3 of 9 works, now Beethoven.")
     }
 
-    @Test func namesWikidataInProse() {
+    @Test func namesTheMusicBrainzCountBetweenComposers() {
         let text = LookupStatus.text(.init(done: 3, total: 9, composer: nil))
-        #expect(text == "Looking up 3 of 9 works in Wikidata.")
+        #expect(text == "MusicBrainz: 3 of 9 works checked in this pass.")
         #expect(!text.contains("·"))
     }
 }

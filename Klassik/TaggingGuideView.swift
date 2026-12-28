@@ -52,8 +52,6 @@ struct TaggingGuideView<Route: Hashable>: View {
             Section {
                 Link("Full Guide on GitHub", destination: TaggingGuide.fullGuide)
                     .accessibilityIdentifier("full-guide")
-            } footer: {
-                Text("It adds performers, dates, the field names of MP3, FLAC and M4A files, and common traps.")
             }
         }
         .pageTitle(L("How to Tag"))

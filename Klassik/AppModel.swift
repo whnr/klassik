@@ -677,7 +677,8 @@ final class AppModel {
     var statusLine: StatusLineContent? {
         StatusLineContent.of(
             sync: pullSync.phase, step: library.syncStep, received: library.received, lookup: lookups.job,
-            isOffline: offline.isOffline)
+            offline: offline,
+            firstPass: lookups.isUnfinished && library.syncedAt != nil && !library.classical.isEmpty)
     }
 
     /// How far the passes are. Nil without a library.

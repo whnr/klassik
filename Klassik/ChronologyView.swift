@@ -47,13 +47,9 @@ private struct ChronologyPage: View {
                 // Only the chart and the works move. The head names the next composer at once.
                 .transaction { $0.animation = nil }
             // The chart takes the room below the line and grows when the line goes.
-            Group {
-                if waitsOffline { OfflineLine().padding(.top, Layout.statusChronologyTop) }
-                // It is empty offline, but it stays: the open sheet of the four jobs belongs to it.
-                StatusLine(top: Layout.statusChronologyTop)
-            }
-            .padding(.leading, insets.left)
-            .padding(.trailing, insets.right)
+            StatusLine(top: Layout.statusChronologyTop, showsOffline: waitsOffline)
+                .padding(.leading, insets.left)
+                .padding(.trailing, insets.right)
             GeometryReader { proxy in
                 let rowHeight = rowLine + Chronology.Chart.rowPadding
                 ChronologyChart(
@@ -81,7 +77,7 @@ private struct ChronologyPage: View {
             .padding(.leading, gaps.left)
             .padding(.trailing, gaps.right)
         }
-        .motion(.glide, value: model.statusLine?.place)
+        .motion(.glide, value: model.statusLine != nil)
         .motion(.glide, value: waitsOffline)
         .background(Palette.backgroundPage)
         .toolbar {

@@ -202,27 +202,34 @@ struct LookupProgressTests {
 
     // MARK: One line at a time
 
-    @Test func theSyncGoesFirstThenTheLookup() throws {
+    @Test func theSyncGoesFirstThenTheLookup() {
         let lookup = job(.composers, 34, 112)
-        func line(_ phase: PullSync.Phase, _ job: LookupJob?, isOffline: Bool = false) -> StatusLineContent? {
-            StatusLineContent.of(sync: phase, step: .reading, received: 500, lookup: job, isOffline: isOffline)
+        func line(_ phase: PullSync.Phase, _ job: LookupJob?, offline: OfflineState = .online) -> StatusLineContent? {
+            StatusLineContent.of(sync: phase, step: .reading, received: 500, lookup: job, offline: offline)
         }
         #expect(line(.idle, nil) == nil)
+        #expect(
+            StatusLineContent.of(
+                sync: .idle, step: nil, received: 0, lookup: nil, offline: .online, firstPass: true)
+                == .background)
         #expect(line(.idle, lookup) == .lookup(lookup))
         #expect(line(.syncing, lookup) == .sync(["Syncing… 500 tracks"], isRunning: true, isSpoken: false))
-        #expect(
-            line(.done(background: true), lookup)
-                == .sync(
-                    ["Synced just now.", "Other info syncs in the background…"], isRunning: true, isSpoken: true))
-        // Nothing runs after a failure or a sync that left nothing to do, so the line has no spinner then.
+        #expect(line(.done(background: true), lookup) == .syncedWithBackground)
+        #expect(line(.done(background: true), nil) == .syncedWithBackground)
         #expect(line(.done(background: false), nil) == .sync(["Synced just now."], isRunning: false, isSpoken: true))
         guard case .sync(_, isRunning: false, isSpoken: true)? = line(.failed("No answer."), lookup) else {
             Issue.record("A failed sync must keep the line, without a spinner")
             return
         }
-        // Offline, the offline line has the place.
-        #expect(line(.idle, lookup, isOffline: true) == nil)
-        #expect(line(.syncing, lookup, isOffline: true) == nil)
+        #expect(line(.idle, lookup, offline: .offline(.chosen)) == .offline(.offline(.chosen)))
+        #expect(line(.syncing, lookup, offline: .offline(.noNetwork)) == .offline(.offline(.noNetwork)))
+    }
+
+    @Test func theProgressRowsNameWhatWasChecked() {
+        #expect(job(.composers, 1, 2).title == "Composer information")
+        #expect(job(.performers, 1, 2).title == "Performer information")
+        #expect(job(.works, 1, 2).title == "Works checked in MusicBrainz")
+        #expect(job(.covers, 1, 2).title == "Album covers")
     }
 
     // MARK: The counts of the passes
@@ -452,7 +459,7 @@ struct LookupProgressTests {
         #expect(reading.jobs.map(\.kind) == LookupJob.Kind.allCases)
         #expect(reading.jobs.last?.count == LookupCount(done: 0, total: 1))
         #expect(reading.waits == [.offline(.chosen)])
-        #expect(model.statusLine == nil)
+        #expect(model.statusLine == .offline(.offline(.chosen)))
     }
 
     @Test func theCoversCountMissingDiscsAndSettleTheOnesWithoutAnImage() async throws {

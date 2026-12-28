@@ -28,6 +28,10 @@ final class PullSync {
     @ObservationIgnored private var closing: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
 
+    static var backgroundMessage: String {
+        L("Pictures, dates and best known works fill in over time. You can listen now.")
+    }
+
     /// The texts of the line, one for each row. The catalog holds each whole text, so a language can order it.
     static func lines(_ phase: Phase, step: Library.SyncStep?, received: Int) -> [String] {
         switch phase {
@@ -39,7 +43,7 @@ final class PullSync {
             case .saving?: [L("Saving the library on this iPhone…")]
             }
         case .done(let background):
-            [L("Synced just now.")] + (background ? [L("Other info syncs in the background…")] : [])
+            [L("Synced just now.")] + (background ? [Self.backgroundMessage] : [])
         case .failed(let error):
             [L("Sync failed: \(error)"), L("The library on this iPhone stays as it was.")]
         }

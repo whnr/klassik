@@ -6,79 +6,97 @@ enum StatusLineContent: Equatable {
     /// `isSpoken` is false while the count goes up, because VoiceOver does not read each count.
     case sync([String], isRunning: Bool, isSpoken: Bool)
     case lookup(LookupJob)
+    case background
+    case syncedWithBackground
+    case offline(OfflineState)
 
-    /// Changes only when a line comes, goes or passes to the other kind of work, so that a new count moves nothing.
-    enum Place: Equatable { case sync, lookup }
+    @MainActor static func of(
+        sync phase: PullSync.Phase, step: Library.SyncStep?, received: Int, lookup: LookupJob?, offline: OfflineState,
+        firstPass: Bool = false
+    ) -> StatusLineContent? {
+        if offline.isOffline { return .offline(offline) }
+        if phase == .done(background: true) {
+            return .syncedWithBackground
+        }
+        let lines = PullSync.lines(phase, step: step, received: received)
+        guard lines.isEmpty else {
+            return .sync(lines, isRunning: phase == .syncing, isSpoken: phase != .syncing)
+        }
+        return lookup.map(StatusLineContent.lookup) ?? (firstPass ? .background : nil)
+    }
 
-    var place: Place {
+    var opensDetail: Bool {
         switch self {
-        case .sync: .sync
-        case .lookup: .lookup
+        case .lookup, .background, .syncedWithBackground: true
+        case .sync, .offline: false
         }
     }
 
-    /// Offline, the offline line has the place, because everything waits then.
-    @MainActor static func of(
-        sync phase: PullSync.Phase, step: Library.SyncStep?, received: Int, lookup: LookupJob?, isOffline: Bool
-    ) -> StatusLineContent? {
-        guard !isOffline else { return nil }
-        let lines = PullSync.lines(phase, step: step, received: received)
-        guard lines.isEmpty else {
-            return .sync(
-                lines, isRunning: phase == .syncing || phase == .done(background: true),
-                isSpoken: phase != .syncing)
+    fileprivate var mark: StatusMark? {
+        switch self {
+        case .sync(_, let isRunning, _): isRunning ? .spinner : nil
+        case .lookup(let job): job.isWaiting ? .pause : .spinner
+        case .background, .syncedWithBackground: .spinner
+        case .offline: .offline
         }
-        return lookup.map(StatusLineContent.lookup)
     }
 }
 
-/// The status line under the page title, at the left edge: a mark on the left of the words, on a quiet ground. It
-/// takes no height while there is nothing to say. A tap on the lookup line opens the four jobs.
+/// The status pill under the page title. Its ground stays while the words and mark change.
 struct StatusLine: View {
-    /// The gaps around the line. They belong to its touch area, and go with the line.
     var top: CGFloat = 0
     var bottom: CGFloat = 0
+    var showsOffline = true
     @Environment(AppModel.self) private var model
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var showsDetail = false
 
     var body: some View {
         let content = model.statusLine
-        // The old and the new line lie over each other while one fades into the other, so the page does not move.
-        ZStack(alignment: .topLeading) {
-            switch content {
-            case .sync(let lines, let isRunning, let isSpoken)?:
-                StatusGround(mark: isRunning ? .spinner : nil) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(lines, id: \.self) { Text($0) }
+        let visible = content != nil && (showsOffline || !model.offline.isOffline)
+        Group {
+            if visible, let content {
+                StatusGround(
+                    mark: content.mark, openDetail: content.opensDetail ? { showsDetail = true } : nil,
+                    spaceFor: lookupSpace(content)
+                ) {
+                    switch content {
+                    case .sync(let lines, _, let isSpoken):
+                        Text(verbatim: lines.joined(separator: " "))
+                            .accessibilityHidden(!isSpoken)
+                    case .lookup(let job):
+                        Text(detailWords(waiting: job.isWaiting))
+                    case .background:
+                        Text(detailWords(waiting: false))
+                    case .syncedWithBackground:
+                        Text(detailWords(waiting: false, synced: true))
+                    case .offline(let offline):
+                        OfflineChoiceText(offline: offline)
                     }
                 }
                 .padding(.top, top)
                 .padding(.bottom, bottom)
-                .accessibilityHidden(!isSpoken)
                 .transition(.opacity)
-            case .lookup(let job)?:
-                Button {
-                    showsDetail = true
-                } label: {
-                    StatusGround(mark: job.isWaiting ? .pause : .spinner) { Text(words(of: job)) }
-                        .padding(.top, top)
-                        .padding(.bottom, bottom)
-                        .contentShape(StatusTouchArea())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("lookup-line")
-                .transition(.opacity)
-            case nil: EmptyView()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .motion(.inPlace, value: content?.place)
+        .motion(.inPlace, value: visible)
         .sheet(isPresented: $showsDetail) { LookupDetailSheet() }
     }
 
-    private func words(of job: LookupJob) -> AttributedString {
-        AttributedString(job.line + " ") + LinkStyle(contrast: contrast).link(AttributedString(L("Details")), to: nil)
+    private func lookupSpace(_ content: StatusLineContent) -> AttributedString? {
+        guard model.lookups.isUnfinished || content == .syncedWithBackground else { return nil }
+        // Keep enough room for both the sync result and the waiting state, even in a larger text size.
+        return detailWords(waiting: true, synced: true)
+    }
+
+    private func detailWords(waiting: Bool, synced: Bool = false) -> AttributedString {
+        let words = synced
+            ? PullSync.lines(.done(background: true), step: nil, received: 0).joined(separator: " ")
+            : PullSync.backgroundMessage
+        return AttributedString(words + " ")
+            + LinkStyle(contrast: contrast).link(
+                AttributedString(waiting ? L("Waiting · Details") : L("Details")), to: nil)
     }
 }
 
@@ -90,38 +108,59 @@ private struct StatusTouchArea: Shape {
 }
 
 /// The ground, the mark and the type of the line, the same for a sync and a lookup.
-private struct StatusGround<Words: View>: View {
-    enum Mark { case spinner, pause }
+private enum StatusMark { case spinner, pause, offline }
 
+private struct StatusGround<Words: View>: View {
     /// Nil: nothing runs and nothing waits.
-    let mark: Mark?
+    let mark: StatusMark?
+    let openDetail: (() -> Void)?
+    let spaceFor: AttributedString?
     @ViewBuilder let words: Words
     @ScaledMetric(relativeTo: .footnote) private var markSize = Layout.statusMarkEm * TypeStyle.footnote.size
     @ScaledMetric(relativeTo: .footnote) private var lineHeight =
         TypeStyle.footnote.size * TypeStyle.footnote.lineHeight
 
     var body: some View {
-        HStack(alignment: .top, spacing: Layout.statusGap) {
-            if let mark {
-                Group {
-                    switch mark {
-                    case .spinner: StatusSpinner(size: markSize)
-                    case .pause: Image(systemName: "pause.circle")
-                    }
-                }
-                // As tall as the first line of the words.
-                .frame(width: markSize, height: lineHeight)
-                .accessibilityHidden(true)
+        Group {
+            if let openDetail {
+                Button(action: openDetail) { row.contentShape(StatusTouchArea()) }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("lookup-line")
+            } else {
+                row
             }
-            words
-                .multilineTextAlignment(.leading)
-                .keepsEveryLine()
+        }
+        .background(Palette.fillQuiet, in: .rect(cornerRadius: Layout.statusCorner))
+    }
+
+    private var row: some View {
+        HStack(alignment: .top, spacing: Layout.statusGap) {
+            Group {
+                switch mark {
+                case .spinner?: StatusSpinner(size: markSize)
+                case .pause?: Image(systemName: "pause.circle")
+                case .offline?: Image(systemName: "wifi.slash")
+                case nil: Color.clear
+                }
+            }
+            .frame(width: markSize, height: lineHeight)
+            .accessibilityHidden(true)
+            ZStack(alignment: .topLeading) {
+                if let spaceFor {
+                    Text(spaceFor)
+                        .hidden()
+                        .accessibilityHidden(true)
+                }
+                words
+            }
+            .multilineTextAlignment(.leading)
+            .keepsEveryLine()
         }
         .typeStyle(Layout.statusLine)
         .foregroundStyle(Palette.textSecondary)
         .padding(.vertical, Layout.statusVertical)
         .padding(.horizontal, Layout.statusHorizontal)
-        .background(Palette.fillQuiet, in: .rect(cornerRadius: Layout.statusCorner))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -154,6 +193,20 @@ private struct LookupDetailSheet: View {
         List {
             Section {
                 ForEach(reading?.jobs ?? []) { LookupJobRow(job: $0) }
+                let summary = model.enrichment.summary(of: model.library.index)
+                LabeledContent {
+                    Text(L("\(summary.dated) of \(summary.works)"))
+                        .typeStyle(.subheadline)
+                        .monospacedDigit()
+                } label: {
+                    Text("Works with a known composition year")
+                        .typeStyle(.body)
+                }
+                .labeledContentStyle(TrailingValue(alignment: .center))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(L("Works with a known composition year"))
+                .accessibilityValue(L("\(summary.dated) of \(summary.works)"))
+                .accessibilityIdentifier("lookup-years")
             } footer: {
                 Text(footer(waits: reading?.waits ?? []))
             }
@@ -171,7 +224,8 @@ private struct LookupDetailSheet: View {
     private func footer(waits: [LookupJob.Wait]) -> String {
         let purpose = L(
             "Klassik looks up dates, biographies and pictures, and loads your covers. Pages fill in as they arrive.")
-        return ([purpose] + waits.map(\.reason)).joined(separator: " ")
+        let dates = L("Composition years come from MusicBrainz, missing ones from Wikidata.")
+        return ([purpose, dates] + waits.map(\.reason)).joined(separator: " ")
     }
 }
 

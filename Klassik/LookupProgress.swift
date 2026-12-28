@@ -117,10 +117,10 @@ extension LookupJob.State {
 extension LookupJob {
     var title: String {
         switch kind {
-        case .composers: L("Composers")
-        case .performers: L("Performers")
-        case .works: L("Works")
-        case .covers: L("Covers")
+        case .composers: L("Composer information")
+        case .performers: L("Performer information")
+        case .works: L("Works checked in MusicBrainz")
+        case .covers: L("Album covers")
         }
     }
 

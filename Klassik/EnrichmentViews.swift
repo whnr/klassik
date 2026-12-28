@@ -4,7 +4,7 @@ import SwiftUI
 enum LookupStatus {
     static func text(_ progress: Enrichment.Progress) -> String {
         guard let composer = progress.composer else {
-            return L("Looking up \(progress.done) of \(progress.total) works in Wikidata.")
+            return L("MusicBrainz: \(progress.done) of \(progress.total) works checked in this pass.")
         }
         return L("Looking up \(progress.done) of \(progress.total) works, now \(composer).")
     }

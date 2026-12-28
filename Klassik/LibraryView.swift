@@ -32,7 +32,6 @@ struct LibraryView: View {
                 StatusLine(bottom: Layout.statusBottom)
                     .pageEdges()
                     .listRowSeparator(.hidden)
-                OfflineLine()
                 ConnectOwnServerLine()
                 ForEach(page.sections) { section in
                     LibrarySectionView(

@@ -1857,6 +1857,16 @@
         }
       }
     },
+    "Album covers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Albumcover"
+          }
+        }
+      }
+    },
     "Album sets one volume for a whole album, Work for each recording, Track for each track. Album and Work keep the loudness steps between movements. Off leaves the volume unchanged.": {
       "localizations": {
         "de": {
@@ -2477,6 +2487,16 @@
         }
       }
     },
+    "Composer information": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informationen zu Komponisten"
+          }
+        }
+      }
+    },
     "Composer is %@": {
       "localizations": {
         "de": {
@@ -2587,6 +2607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Composers wait for a connection that is not metered: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Composition years come from MusicBrainz, missing ones from Wikidata.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entstehungsjahre stammen aus MusicBrainz, fehlende aus Wikidata."
           }
         }
       }
@@ -2717,22 +2747,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cover"
-          }
-        }
-      }
-    },
-    "Covers": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cover"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Covers"
           }
         }
       }
@@ -3817,16 +3831,6 @@
         }
       }
     },
-    "It adds performers, dates, the field names of MP3, FLAC and M4A files, and common traps.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dort stehen auch Interpreten, Jahresangaben, die Feldnamen von MP3-, FLAC- und M4A-Dateien und häufige Fallen."
-          }
-        }
-      }
-    },
     "Joins the movements and lists all your recordings of the work.": {
       "localizations": {
         "de": {
@@ -4163,16 +4167,6 @@
         }
       }
     },
-    "Looking up %lld of %lld works in Wikidata.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Frage Werke in Wikidata ab: %lld von %lld."
-          }
-        }
-      }
-    },
     "Looking up %lld of %lld works, now %@.": {
       "localizations": {
         "de": {
@@ -4369,6 +4363,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "MusicBrainz"
+          }
+        }
+      }
+    },
+    "MusicBrainz: %lld of %lld works checked in this pass.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MusicBrainz: %lld von %lld Werken in diesem Durchlauf geprüft."
           }
         }
       }
@@ -5107,16 +5111,6 @@
         }
       }
     },
-    "Other info syncs in the background…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weitere Informationen werden im Hintergrund synchronisiert …"
-          }
-        }
-      }
-    },
     "Own work key (derived)": {
       "localizations": {
         "de": {
@@ -5267,6 +5261,16 @@
         }
       }
     },
+    "Performer information": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informationen zu Interpreten"
+          }
+        }
+      }
+    },
     "Performer is %@": {
       "localizations": {
         "de": {
@@ -5365,6 +5369,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bilder"
+          }
+        }
+      }
+    },
+    "Pictures, dates and best known works fill in over time. You can listen now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilder, Jahresangaben und die bekanntesten Werke kommen nach und nach dazu. Du kannst schon hören."
           }
         }
       }
@@ -7297,6 +7311,16 @@
         }
       }
     },
+    "Waiting · Details": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet · Details"
+          }
+        }
+      }
+    },
     "Waiting, %lld of %lld": {
       "localizations": {
         "de": {
@@ -7483,6 +7507,16 @@
         }
       }
     },
+    "Works checked in MusicBrainz": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In MusicBrainz geprüfte Werke"
+          }
+        }
+      }
+    },
     "Works wait for MusicBrainz.": {
       "localizations": {
         "de": {
@@ -7521,6 +7555,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Werke mit WORK-Tag"
+          }
+        }
+      }
+    },
+    "Works with a known composition year": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werke mit bekanntem Entstehungsjahr"
           }
         }
       }

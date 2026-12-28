@@ -574,37 +574,41 @@ final class PlacesScreens: ScreensTestCase {
         expectHairline(between: rows.element(boundBy: 0), and: rows.element(boundBy: 1), in: app, "Composer hairline")
     }
 
-    /// A pull on the tab shows the sync line under the large title, at the left edge. The line says the sync is done
-    /// and closes.
+    /// A pull during the first lookup pass returns to the same pill under the large title.
     @MainActor
     func testLibraryPullShowsTheSyncLine() throws {
-        let app = try launchAndConnect(openComposers: false, arguments: ["-paceLookups"])
-        let line = app.staticTexts["Synced just now."]
-        XCTAssertFalse(line.exists, "A sync that starts on its own shows no line")
-        // The pull starts on the large title, which no strip covers.
+        let app = try launchAndConnect(openComposers: false, arguments: ["-holdLookups"])
+        let line = app.buttons["lookup-line"]
         let heading = app.staticTexts["page-heading"]
         XCTAssertTrue(heading.waitForExistence(timeout: 30))
+        XCTAssertTrue(waitUntilStill(line, timeout: 30))
+        let before = line.frame
         let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
         heading.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0.2)
-        let shown = line.waitUntilExists(timeout: 10)
-        XCTAssertTrue(shown, "The pull shows no done line")
         XCTAssertTrue(
-            app.staticTexts["Other info syncs in the background…"].waitUntilExists(timeout: 5))
+            eventually(timeout: 10) { line.exists && line.label.contains("Synced just now.") },
+            "The pill does not show the sync result")
+        XCTAssertTrue(line.label.contains("You can listen now."))
         snap(app, "02w-library-sync-line")
-        XCTAssertGreaterThanOrEqual(line.frame.minY, heading.frame.maxY, "The line is not under the title")
-        XCTAssertLessThan(line.frame.midX, app.frame.midX, "The line does not stand at the left edge")
-        XCTAssertTrue(line.waitUntilGone(timeout: 7), "The background notice stays beyond five seconds")
+        XCTAssertEqual(line.frame.minX, before.minX, accuracy: 1)
+        XCTAssertEqual(line.frame.minY, before.minY, accuracy: 1)
+        XCTAssertEqual(line.frame.width, before.width, accuracy: 1)
+        XCTAssertEqual(line.frame.height, before.height, accuracy: 1)
+        XCTAssertTrue(
+            eventually(timeout: 7) { !line.label.contains("Synced just now.") },
+            "The sync result does not give way to the lookups")
+        XCTAssertEqual(line.frame.height, before.height, accuracy: 1)
     }
 
-    /// Until the first lookups are done, Library and Chronology name the running job in one line. A tap opens the
-    /// four jobs. `-holdLookups` keeps the works pass running, and people wait on the metered connection.
+    /// Until the first lookups are done, Library and Chronology explain the background work. A tap opens the detail.
+    /// `-holdLookups` keeps the works pass running, and people wait on the metered connection.
     @MainActor
     func testLookupLineOpensTheFourJobs() throws {
         let app = try launchAndConnect(openComposers: false, arguments: ["-holdLookups", "-meteredNetwork"])
         let line = app.buttons["lookup-line"]
         XCTAssertTrue(line.waitUntilExists(timeout: 30), "The Library shows no lookup line")
-        let works = NSPredicate(format: "label BEGINSWITH 'Still looking up works: '")
+        let works = NSPredicate(format: "label CONTAINS 'You can listen now.'")
         let named = expectation(for: works, evaluatedWith: line)
         XCTAssertEqual(XCTWaiter.wait(for: [named], timeout: 30), .completed, "The line reads \(line.label)")
         XCTAssertGreaterThanOrEqual(
@@ -616,14 +620,17 @@ final class PlacesScreens: ScreensTestCase {
         let jobs = app.descendants(matching: .any).matching(identifier: "lookup-job")
         XCTAssertEqual(jobs.count, 4)
         let composers = jobs.element(boundBy: 0)
-        XCTAssertEqual(composers.label, "Composers")
+        XCTAssertEqual(composers.label, "Composer information")
+        XCTAssertEqual(jobs.element(boundBy: 2).label, "Works checked in MusicBrainz")
         XCTAssertTrue(
             (composers.value as? String ?? "").hasPrefix("Waiting, "), "The composers do not wait for a connection")
+        let years = reveal(app.descendants(matching: .any)["lookup-years"], in: app)
+        XCTAssertEqual(years.label, "Works with a known composition year")
         snap(app, "02y-lookup-detail")
         app.buttons["sheet-done"].tap()
         XCTAssertTrue(app.staticTexts["In the Background"].waitUntilGone(timeout: 5))
 
-        // No composer has life dates yet, and the line says why the page is empty.
+        // No composer has life dates yet, and the pill explains why.
         openTab(app, "Chronology")
         XCTAssertTrue(app.staticTexts["No Composers"].waitUntilExists(timeout: 10))
         XCTAssertTrue(line.waitUntilExists(timeout: 5), "The Chronology shows no lookup line")
@@ -6010,6 +6017,8 @@ final class SettingsScreens: ScreensTestCase {
             XCTAssertFalse(app.buttons["guide-\(tag)"].exists, "\(tag) opens a list without an album")
         }
         reveal(row(app, "full-guide"), in: app)
+        XCTAssertFalse(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "common traps")).firstMatch.exists)
         snap(app, "09h-tagging-guide-bottom")
         back(app)
 
@@ -7976,6 +7985,8 @@ final class OnboardingScreens: ScreensTestCase {
         XCTAssertTrue(waitUntilStill(row(app, "guide-work")))
         snap(app, "00x-guide-language")
         reveal(row(app, "full-guide"), in: app)
+        XCTAssertFalse(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "häufige Fallen")).firstMatch.exists)
         snap(app, "00y-guide-language-bottom")
         back(app)
         XCTAssertTrue(waitUntilStill(welcome), "Back does not return to Welcome")

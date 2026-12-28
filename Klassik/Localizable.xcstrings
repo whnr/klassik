@@ -4163,22 +4163,28 @@
         }
       }
     },
+    "Looking up %lld of %lld works in MusicBrainz.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frage %lld von %lld Werken in MusicBrainz ab."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking up %lld of %lld works in MusicBrainz."
+          }
+        }
+      }
+    },
     "Looking up %lld of %lld works in Wikidata.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Frage Werke in Wikidata ab: %lld von %lld."
-          }
-        }
-      }
-    },
-    "Looking up %lld of %lld works, now %@.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Frage Werke ab: %lld von %lld, jetzt %@."
           }
         }
       }
@@ -6323,18 +6329,34 @@
         }
       }
     },
-    "Still looking up works: %lld of %lld.": {
+    "Still looking up works in MusicBrainz: %lld of %lld.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Werke werden noch abgefragt: %lld von %lld."
+            "value": "Frage noch Werke in MusicBrainz ab: %lld von %lld."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Still looking up works: %lld of %lld."
+            "value": "Still looking up works in MusicBrainz: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Still looking up works in Wikidata: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frage noch Werke in Wikidata ab: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still looking up works in Wikidata: %lld of %lld."
           }
         }
       }
@@ -7483,6 +7505,38 @@
         }
       }
     },
+    "Works in MusicBrainz": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werke in MusicBrainz"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works in MusicBrainz"
+          }
+        }
+      }
+    },
+    "Works in Wikidata": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werke in Wikidata"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works in Wikidata"
+          }
+        }
+      }
+    },
     "Works wait for MusicBrainz.": {
       "localizations": {
         "de": {
@@ -7511,6 +7565,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Works wait for MusicBrainz: %lld of %lld."
+          }
+        }
+      }
+    },
+    "Works wait for Wikidata.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werke warten auf Wikidata."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works wait for Wikidata."
+          }
+        }
+      }
+    },
+    "Works wait for Wikidata: %lld of %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werke warten auf Wikidata: %lld von %lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works wait for Wikidata: %lld of %lld."
           }
         }
       }

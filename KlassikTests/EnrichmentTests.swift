@@ -67,6 +67,16 @@ struct MusicBrainzTests {
         #expect(stub.requests.count == 2)
     }
 
+    @Test func aThrottleStopsTheNextTurn() async throws {
+        let pacer = Pacer(interval: 1.1)
+        try await pacer.wait()
+        let second = Task { try await pacer.wait() }
+        await pacer.take(.init(data: Data(), status: 429, retryAfter: 30))
+        await #expect(throws: Web.Failure.http(429)) {
+            try await second.value
+        }
+    }
+
     @Test func serverErrorThrows() async {
         let stub = MusicBrainzStub()
         stub.fail("work/\(MusicBrainzStub.etude)", status: 500)
@@ -225,6 +235,40 @@ struct EnrichmentTests {
             stub.requests == ["work?\"op. 10 no. 1\" AND artist:\"Chopin\"", "work/\(MusicBrainzStub.etude)"])
     }
 
+    @Test func countsActualRequestsIncludingParentsAndRetries() async {
+        let stub = MusicBrainzStub()
+        stub.fail("work/\(MusicBrainzStub.summerFirstMovement)", status: 503)
+        let enrichment = Enrichment(musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: Self.cacheURL())
+        await enrichment.enrich(Self.index)
+        #expect(enrichment.requests == stub.requests.count)
+        #expect(enrichment.wikidataRequests == 1)
+        #expect(enrichment.musicBrainzRequests == stub.requests.count - 1)
+        #expect(enrichment.count == LookupCount(done: 5, total: 5))
+        #expect(enrichment.wikidataCount == LookupCount(done: 5, total: 5))
+    }
+
+    @Test func repeatedParentsUseOneRequest() async {
+        let other = "00000000-0000-4000-8000-000000000001"
+        var bodies = MusicBrainzStub.recorded
+        bodies["work/\(other)"] = bodies["work/\(MusicBrainzStub.summerFirstMovement)"]?
+            .replacingOccurrences(of: MusicBrainzStub.summerFirstMovement, with: other)
+        bodies["work/\(MusicBrainzStub.summer)"] = bodies["work/\(MusicBrainzStub.summer)"]?
+            .replacingOccurrences(of: "\"begin\":\"1723\",\"end\":\"1723\",", with: "")
+        bodies["sparql?\(MusicBrainzStub.summer)"] = "{\"results\":{\"bindings\":[]}}"
+        let stub = MusicBrainzStub(bodies)
+        let index = WorkIndex(songs: [
+            Self.song("1", composer: "Antonio Vivaldi", work: "Summer", workID: MusicBrainzStub.summerFirstMovement),
+            Self.song("2", composer: "Antonio Vivaldi", work: "Summer II", workID: other),
+        ])
+        let enrichment = Enrichment(musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: Self.cacheURL())
+        for work in index.composers.flatMap(\.works) { enrichment.prefer(work: work.id) }
+        await enrichment.enrich(index)
+        #expect(stub.requests.filter { $0 == "work/\(MusicBrainzStub.summer)" }.count == 1)
+        #expect(stub.requests.filter { $0 == "sparql?\(MusicBrainzStub.summer)" }.count == 1)
+        #expect(enrichment.count == LookupCount(done: 2, total: 2))
+        #expect(enrichment.wikidataCount == LookupCount(done: 2, total: 2))
+    }
+
     @Test func secondPassFetchesNothing() async {
         let stub = MusicBrainzStub()
         let enrichment = Enrichment(musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: Self.cacheURL())
@@ -354,6 +398,19 @@ struct ComposerListTests {
     }
 
     /// Without a list, each work is searched as before.
+    @Test func aLargeCatalogueDoesNotSendCostlyPages() async {
+        var bodies = MusicBrainzStub.recorded
+        bodies["work?artist=\(Self.chopin)&offset=0"] = Self.page.replacingOccurrences(
+            of: "\"work-count\":9", with: "\"work-count\":1000")
+        let stub = MusicBrainzStub(bodies)
+        let enrichment = Enrichment(
+            musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL())
+        await enrichment.enrich(Self.index)
+        #expect(stub.requests.filter { $0.hasPrefix("work?artist=") }.count == 1)
+        #expect(enrichment.count == LookupCount(done: 5, total: 5))
+        #expect(enrichment.wikidataCount == LookupCount(done: 5, total: 5))
+    }
+
     @Test func failedListFallsBackToSearch() async {
         let stub = MusicBrainzStub()
         let enrichment = Enrichment(
@@ -366,13 +423,13 @@ struct ComposerListTests {
 
 @MainActor
 struct LookupStatusTextTests {
-    @Test func namesTheComposerInProse() {
-        let text = LookupStatus.text(.init(done: 3, total: 9, composer: "Beethoven"))
-        #expect(text == "Looking up 3 of 9 works, now Beethoven.")
+    @Test func namesMusicBrainzEvenWithoutAComposer() {
+        let text = LookupStatus.text(.init(done: 3, total: 9))
+        #expect(text == "Looking up 3 of 9 works in MusicBrainz.")
     }
 
     @Test func namesWikidataInProse() {
-        let text = LookupStatus.text(.init(done: 3, total: 9, composer: nil))
+        let text = LookupStatus.text(.init(done: 3, total: 9, source: .wikidata))
         #expect(text == "Looking up 3 of 9 works in Wikidata.")
         #expect(!text.contains("·"))
     }

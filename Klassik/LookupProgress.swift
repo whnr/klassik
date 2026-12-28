@@ -9,7 +9,7 @@ struct LookupCount: Equatable, Sendable {
 
 /// One job of the first background pass, in the order of the detail.
 struct LookupJob: Equatable, Identifiable, Sendable {
-    enum Kind: CaseIterable, Sendable { case composers, performers, works, covers }
+    enum Kind: CaseIterable, Sendable { case composers, performers, works, workDates, covers }
 
     /// What a job waits for.
     enum Wait: Equatable, Sendable {
@@ -17,6 +17,7 @@ struct LookupJob: Equatable, Identifiable, Sendable {
         case metered
         case wikidata
         case musicBrainz
+        case workDates
         /// Low Data Mode lets only the cover of what plays load (ADR 0059).
         case lowData
         case server
@@ -119,7 +120,8 @@ extension LookupJob {
         switch kind {
         case .composers: L("Composers")
         case .performers: L("Performers")
-        case .works: L("Works")
+        case .works: L("Works in MusicBrainz")
+        case .workDates: L("Works in Wikidata")
         case .covers: L("Covers")
         }
     }
@@ -132,7 +134,8 @@ extension LookupJob {
             return switch kind {
             case .composers: L("Still looking up composers: \(done) of \(total).")
             case .performers: L("Still looking up performers: \(done) of \(total).")
-            case .works: L("Still looking up works: \(done) of \(total).")
+            case .works: L("Still looking up works in MusicBrainz: \(done) of \(total).")
+            case .workDates: L("Still looking up works in Wikidata: \(done) of \(total).")
             case .covers: L("Still loading covers: \(done) of \(total).")
             }
         }
@@ -146,6 +149,7 @@ extension LookupJob {
                 ? L("Performers wait because Wikidata asked for a pause: \(done) of \(total).")
                 : L("Composers wait because Wikidata asked for a pause: \(done) of \(total).")
         case .musicBrainz: return L("Works wait for MusicBrainz: \(done) of \(total).")
+        case .workDates: return L("Works wait for Wikidata: \(done) of \(total).")
         case .lowData: return L("Covers wait while Low Data Mode is on: \(done) of \(total).")
         case .server: return L("Covers wait for the server: \(done) of \(total).")
         case .offline: return wait.reason
@@ -167,6 +171,7 @@ extension LookupJob.Wait {
         case .metered: L("Composers and performers wait for a connection that is not metered.")
         case .wikidata: L("Composers and performers wait because Wikidata asked for a pause.")
         case .musicBrainz: L("Works wait for MusicBrainz.")
+        case .workDates: L("Works wait for Wikidata.")
         case .lowData: L("Covers wait while Low Data Mode is on.")
         case .server: L("Covers wait for the server.")
         case .offline(let cause): OfflineState.offline(cause).line ?? ""

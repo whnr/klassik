@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// What the MusicBrainz lookup does now, as the label of its progress bar.
+/// The same source and whole-library count in each lookup label.
 enum LookupStatus {
     static func text(_ progress: Enrichment.Progress) -> String {
-        guard let composer = progress.composer else {
+        if progress.source == .wikidata {
             return L("Looking up \(progress.done) of \(progress.total) works in Wikidata.")
         }
-        return L("Looking up \(progress.done) of \(progress.total) works, now \(composer).")
+        return L("Looking up \(progress.done) of \(progress.total) works in MusicBrainz.")
     }
 }
 
@@ -27,16 +27,30 @@ struct EnrichmentStatusView: View {
         let family = AccentChoice.shared.family
         PageForm {
             Section {
-                if let progress = enrichment.progress {
-                    ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1))) {
-                        Text(LookupStatus.text(progress))
+                if let count = enrichment.count, let dates = enrichment.wikidataCount {
+                    if enrichment.progress != nil {
+                        ProgressView(value: Double(count.done), total: Double(max(count.total, 1))) {
+                            Text(LookupStatus.text(.init(done: count.done, total: count.total)))
+                        }
+                        .accessibilityIdentifier("lookup-progress")
+                        ProgressView(value: Double(dates.done), total: Double(max(dates.total, 1))) {
+                            Text(LookupStatus.text(.init(done: dates.done, total: dates.total, source: .wikidata)))
+                        }
+                        .accessibilityIdentifier("work-dates-progress")
+                    } else {
+                        LabeledContent("Works in MusicBrainz", value: L("\(count.done) of \(count.total)"))
+                            .ink()
+                            .accessibilityIdentifier("lookup-progress")
+                        LabeledContent("Works in Wikidata", value: L("\(dates.done) of \(dates.total)"))
+                            .ink()
+                            .accessibilityIdentifier("work-dates-progress")
                     }
-                    .accessibilityIdentifier("lookup-progress")
-                } else if let error = enrichment.lastError {
+                }
+                if let error = enrichment.lastError {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(Palette.textPrimary)
-                } else {
-                    LabeledContent("Status", value: summary.pending > 0 ? L("Waiting") : L("Up to date"))
+                } else if enrichment.progress == nil {
+                    LabeledContent("Status", value: enrichment.hasAllDates ? L("Up to date") : L("Waiting"))
                         .ink()
                 }
                 LabeledContent("Requests Since Start", value: enrichment.requests.localized())
@@ -44,7 +58,7 @@ struct EnrichmentStatusView: View {
                 Button("Look Up Missing Again", systemImage: "arrow.clockwise") {
                     Task { await enrichment.lookUpMissingAgain(index) }
                 }
-                .disabled(enrichment.progress != nil)
+                .disabled(enrichment.isBusy)
             } header: {
                 Text("Lookup")
             } footer: {

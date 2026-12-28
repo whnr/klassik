@@ -241,6 +241,7 @@ final class AppModel {
     /// replaces the one they show.
     private func followPlayingCover() {
         withObservationTracking {
+            enrichment.preferPlayingWork(playingWork?.id)
             if let song = playback.coverSong {
                 _ = albumCovers.candidates(for: song)
                 _ = albumCovers.arrival(for: song)
@@ -692,8 +693,13 @@ final class AppModel {
             LookupJob(kind: .performers, count: sweep.counts[.performer], state: people(.performer)),
             LookupJob(
                 kind: .works, count: enrichment.count,
-                state: .works(isRunning: enrichment.isBusy, hasFailed: enrichment.lastError != nil),
-                owesMore: !enrichment.hasAllDates),
+                state: .works(
+                    isRunning: enrichment.progress?.source == .musicBrainz,
+                    hasFailed: enrichment.musicBrainzFailed)),
+            LookupJob(
+                kind: .workDates, count: enrichment.wikidataCount,
+                state: enrichment.progress?.source == .wikidata ? .running
+                    : enrichment.wikidataFailed ? .waiting(.workDates) : .idle),
             LookupJob(
                 kind: .covers, count: albumCovers.count,
                 state: .covers(

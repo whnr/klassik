@@ -206,7 +206,7 @@ struct SettingsView: View {
     /// Progress while the lookup runs, else the works that wait for the listener.
     private var lookupState: String {
         let enrichment = model.enrichment
-        if let progress = enrichment.progress { return L("\(progress.done) of \(progress.total)") }
+        if let progress = enrichment.progress { return LookupStatus.text(progress) }
         let toConfirm = enrichment.summary(of: model.library.index).toConfirm.count
         if toConfirm > 0 { return L("\(toConfirm) to confirm") }
         switch model.sweep.state {

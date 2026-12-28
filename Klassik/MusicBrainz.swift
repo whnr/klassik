@@ -57,10 +57,13 @@ struct MusicBrainz: Sendable {
 
     /// The facts of a work. A movement walks up to its work: the facts then describe the whole work.
     /// Works in `known`, such as a composer's listed works, need no request.
-    func work(id: String, known: [String: Work] = [:]) async throws -> WorkFacts? {
+    func work(id: String, known: [String: Work] = [:], raw: WorkCache? = nil) async throws -> WorkFacts? {
         func find(_ id: String) async throws -> Work? {
             if let work = known[id] { return work }
-            return try await lookUp(id)
+            if let work = await raw?.work(id) { return work }
+            let work = try await lookUp(id)
+            if let work { await raw?.add([id: work]) }
+            return work
         }
         guard var work = try await find(id) else { return nil }
         var movement: Work?
@@ -74,6 +77,17 @@ struct MusicBrainz: Sendable {
         return WorkFacts(
             id: work.id, title: work.title, composed: composed, source: composed == nil ? nil : .musicBrainz,
             composerID: work.composerID ?? movement?.composerID)
+    }
+
+    /// One pass can reach the same parent from several movement IDs.
+    actor WorkCache {
+        private var works: [String: Work] = [:]
+
+        func work(_ id: String) -> Work? { works[id] }
+
+        func add(_ known: [String: Work]) {
+            works.merge(known) { _, latest in latest }
+        }
     }
 
     /// The ID of the composer of this name, if MusicBrainz knows exactly one person by it.
@@ -207,14 +221,16 @@ struct MusicBrainz: Sendable {
     private func get(_ path: String, _ query: [URLQueryItem]) async throws -> Data? {
         let url = Self.base.appending(path: path).appending(
             queryItems: query + [URLQueryItem(name: "fmt", value: "json")])
-        let request = Web.request(url, accept: "application/json")
+        let request = Web.request(url, accept: "application/json", timeout: 15)
         for attempt in 0..<3 {
-            await pacer.wait(extra: Double(attempt) * 2)
+            try await pacer.wait(extra: Double(attempt) * 2)
             try Task.checkCancellation()
             let answer = try await fetch(request)
+            await pacer.take(answer)
+            try Task.checkCancellation()
             switch answer.status {
             case 400, 404: return nil
-            case 503 where attempt < 2: continue
+            case 503 where attempt < 2 && answer.retryAfter == nil: continue
             default: return try answer.body()
             }
         }
@@ -315,14 +331,30 @@ actor Pacer {
 
     private let interval: Double
     private var next = ContinuousClock.now
+    private var heldUntil = ContinuousClock.now
 
     init(interval: Double) {
         self.interval = interval
     }
 
-    func wait(extra: Double = 0) async {
-        let start = max(next, .now) + .seconds(extra)
-        next = start + .seconds(interval)
-        try? await Task.sleep(until: start)
+    func wait(extra: Double = 0) async throws {
+        if extra > 0 { try await Task.sleep(for: .seconds(extra)) }
+        while true {
+            try Task.checkCancellation()
+            // An answer can extend the hold while another caller waits for its turn.
+            if heldUntil > .now { throw Web.Failure.http(429) }
+            if next <= .now {
+                next = .now + .seconds(interval)
+                return
+            }
+            try await Task.sleep(until: next)
+        }
+    }
+
+    func take(_ answer: Web.Response) {
+        guard answer.status == 429 || answer.status == 503 else { return }
+        // MusicBrainz gives a 503 for excess traffic. With no header, its retry waits two seconds.
+        let delay = answer.status == 503 && answer.retryAfter == nil ? 2 : max(5, answer.retryAfter ?? 5)
+        heldUntil = max(heldUntil, .now + .seconds(delay))
     }
 }

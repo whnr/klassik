@@ -56,6 +56,9 @@ struct LibraryView: View {
             .onChange(of: editor?.selected) { scrollToSelected(proxy) }
             .onChange(of: rows) { scrollToSelected(proxy) }
         }
+        .onChange(of: page.firstRowWorks(in: library.index), initial: true) { _, ids in
+            model.enrichment.preferLibraryWorks(ids)
+        }
         .toolbarTip(.libraryEdit, when: editor == nil)
         .pageTitle(L("Library"))
         .toolbar {

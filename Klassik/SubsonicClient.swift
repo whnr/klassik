@@ -53,6 +53,11 @@ struct ServerCredentials: Equatable, Sendable {
     }
 }
 
+/// `Setting.swift` knows no credentials, because the UI tests compile it too.
+extension Setting {
+    func key(of listener: ServerCredentials) -> String { key(server: listener.url, username: listener.username) }
+}
+
 /// What the server reports about itself.
 struct ServerInfo: Equatable, Sendable, Codable {
     var apiVersion: String

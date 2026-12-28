@@ -1,3 +1,5 @@
+import Foundation
+
 /// Every value that the app keeps in `UserDefaults`, by its key. An installed app holds the keys and the types, so
 /// neither changes. The queue and the plays that wait are the one exception: they are listening data of an account,
 /// under `ServerPort.listeningDataKey`.
@@ -31,6 +33,7 @@ enum Setting: String, CaseIterable, Sendable {
     case firstComposer = "library.classicalFilterFirstComposer"
     case firstPassDone = "lookups.firstPassDone"
     case shownTips = "tips.shown"
+    /// Older builds kept the Back tip here. It counts as one of the shown tips.
     case backTipShown = "backTipShown"
     case chronologyPlace = "chronology.position"
     case dailyPick = "library.dailyPick"
@@ -43,51 +46,64 @@ enum Setting: String, CaseIterable, Sendable {
     case accounts = "server.accounts"
     case serverInfo = "server.info"
 
-    enum Kind: Sendable {
-        case string, bool, integer, double, strings, url
+    /// The key of a setting that the device keeps for each server and user.
+    func key(server: URL, username: String) -> String { "\(rawValue).\(server.absoluteString)|\(username)" }
+
+    /// The types that a backup carries. `Backup.swift` reads, checks and writes each of them without a default case,
+    /// so a type that it cannot carry does not compile here.
+    enum BackupKind: CaseIterable, Sendable {
+        case string, bool, double, strings
+        /// A value that the app stores as JSON bytes.
+        case json
+    }
+
+    enum DeviceKind: Sendable {
+        case string, bool, integer, strings, url
         /// A dictionary of texts.
         case texts
         /// A value that the app stores as JSON bytes.
         case json
     }
 
-    var kind: Kind { entry.kind }
-
-    /// A setting outside the backup never enters a file and never leaves one: no account, no server answer, no
-    /// device limit, no place in the app.
-    var isInBackup: Bool { entry.isInBackup }
+    /// The type of a setting and its place.
+    enum Entry: Sendable {
+        case backup(BackupKind)
+        /// The setting never enters a file and never leaves one: no account, no server answer, no device limit, no
+        /// place in the app.
+        case device(DeviceKind)
+    }
 
     /// No default, so that a new setting cannot miss its place in the backup.
-    private var entry: (kind: Kind, isInBackup: Bool) {
+    var entry: Entry {
         switch self {
-        case .accent: (.string, true)
-        case .timelineSide: (.string, true)
-        case .separatesPartialWorks: (.bool, true)
-        case .swipeLeading: (.strings, true)
-        case .swipeTrailing: (.strings, true)
-        case .tintStrength: (.double, true)
-        case .scrobbles: (.bool, true)
-        case .volumeLeveling: (.string, true)
-        case .showsAudioQuality: (.bool, true)
-        case .closesMP3Gaps: (.bool, true)
-        case .movementNumbers: (.string, true)
-        case .textFallback: (.string, true)
-        case .classicalFilter: (.json, true)
-        case .musicLimit: (.integer, false)
-        case .staysOffline: (.bool, false)
-        case .showsTaps: (.bool, false)
-        case .classicalFilterSet: (.bool, false)
-        case .firstComposer: (.bool, false)
-        case .firstPassDone: (.string, false)
-        case .shownTips: (.strings, false)
-        case .backTipShown: (.bool, false)
-        case .chronologyPlace: (.json, false)
-        case .dailyPick: (.texts, false)
-        case .legacyLibraryRows: (.strings, false)
-        case .serverURL: (.url, false)
-        case .serverUsername: (.string, false)
-        case .accounts: (.json, false)
-        case .serverInfo: (.json, false)
+        case .accent: .backup(.string)
+        case .timelineSide: .backup(.string)
+        case .separatesPartialWorks: .backup(.bool)
+        case .swipeLeading: .backup(.strings)
+        case .swipeTrailing: .backup(.strings)
+        case .tintStrength: .backup(.double)
+        case .scrobbles: .backup(.bool)
+        case .volumeLeveling: .backup(.string)
+        case .showsAudioQuality: .backup(.bool)
+        case .closesMP3Gaps: .backup(.bool)
+        case .movementNumbers: .backup(.string)
+        case .textFallback: .backup(.string)
+        case .classicalFilter: .backup(.json)
+        case .musicLimit: .device(.integer)
+        case .staysOffline: .device(.bool)
+        case .showsTaps: .device(.bool)
+        case .classicalFilterSet: .device(.bool)
+        case .firstComposer: .device(.bool)
+        case .firstPassDone: .device(.string)
+        case .shownTips: .device(.strings)
+        case .backTipShown: .device(.bool)
+        case .chronologyPlace: .device(.json)
+        case .dailyPick: .device(.texts)
+        case .legacyLibraryRows: .device(.strings)
+        case .serverURL: .device(.url)
+        case .serverUsername: .device(.string)
+        case .accounts: .device(.json)
+        case .serverInfo: .device(.json)
         }
     }
 }

@@ -36,6 +36,20 @@ struct JSONFileTests {
         #expect(try String(contentsOf: url, encoding: .utf8) == #"{"date":700000000}"#)
     }
 
+    /// The app cannot tell whether a file is in a closed folder, so it must not take the file for a missing one.
+    @Test func aFileThatTheAppCannotReachIsAFailure() throws {
+        let folder = url.deletingLastPathComponent().path(percentEncoded: false)
+        defer { clean() }
+        try JSONFile.write([1], to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder)
+        // It runs before `clean`, which needs the folder open.
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        #expect(throws: CocoaError.self) { try JSONFile.read([Int].self, from: url) }
+        #expect(throws: CocoaError.self) { try JSONFile.remove(url) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
+        #expect(try JSONFile.read([Int].self, from: url) == [1])
+    }
+
     @Test func aDamagedFileThrowsAndStays() throws {
         defer { clean() }
         try JSONFile.write(to: url) { Data("damaged".utf8) }

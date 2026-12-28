@@ -291,14 +291,13 @@ struct BackupTests {
         row.conditions = [[symphony]]
         device.library = LibrarySetup(rows: [row])
         var settings: [String: JSONValue] = [:]
-        for setting in BackupSettings.all {
-            switch setting.kind {
+        for (setting, kind) in BackupSettings.all {
+            switch kind {
             case .string: settings[setting.rawValue] = .string("album")
             case .bool: settings[setting.rawValue] = .bool(true)
             case .double: settings[setting.rawValue] = .double(0.5)
             case .strings: settings[setting.rawValue] = .array([.string("download")])
             case .json: settings[setting.rawValue] = .object(["rules": .array([])])
-            case .integer, .url, .texts: Issue.record("The schema has no type for \(setting)")
             }
         }
         let file = Backup.device(
@@ -723,6 +722,25 @@ struct BackupTests {
         let restored = defaults()
         BackupSettings.replace(in: restored, with: settings)
         #expect(BackupSettings.read(restored) == settings)
+    }
+
+    /// The list of the settings does not matter here: a new type must make the way before a setting uses it.
+    @Test(arguments: Setting.BackupKind.allCases)
+    func everyTypeOfABackupMakesTheWayThroughAFile(kind: Setting.BackupKind) throws {
+        let value: JSONValue =
+            switch kind {
+            case .string: .string("text")
+            case .bool: .bool(true)
+            case .double: .double(2.5)
+            case .strings: .array([.string("one"), .string("")])
+            case .json: .object(["conditions": .array([])])
+            }
+        let device = defaults()
+        #expect(kind.accepts(value))
+        kind.write(value, to: device, key: "key")
+        #expect(kind.read(from: device, key: "key") == value)
+        kind.write(.null, to: device, key: "key")
+        #expect(kind.read(from: device, key: "key") == value)
     }
 
     // MARK: The library

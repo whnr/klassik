@@ -542,13 +542,6 @@ struct LibraryCache: Codable, Sendable {
     var isCurrent: Bool { format == Self.currentFormat }
 }
 
-extension Setting {
-    /// The key of a setting that the device keeps for each server and user.
-    func key(of listener: ServerCredentials) -> String {
-        "\(rawValue).\(listener.url.absoluteString)|\(listener.username)"
-    }
-}
-
 extension Library {
     /// A work and recording as the library holds them now. A queue copy can lack movements or other recordings, so
     /// favourite changes must not read it.

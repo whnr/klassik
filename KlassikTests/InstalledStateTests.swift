@@ -50,25 +50,25 @@ struct InstalledStateTests {
         ]
     }
 
-    private func isValue(_ value: Any?, of kind: Setting.Kind) -> Bool {
-        switch kind {
-        case .string: value is String
-        case .bool: value is Bool
-        case .integer: value is Int64
-        case .double: value is Double
-        case .strings: value is [String]
-        case .texts: value is [String: String]
-        case .url: value is URL
-        case .json: value is Data
+    private func isValue(_ value: Any?, of entry: Setting.Entry) -> Bool {
+        switch entry {
+        case .backup(.string), .device(.string): value is String
+        case .backup(.bool), .device(.bool): value is Bool
+        case .device(.integer): value is Int64
+        case .backup(.double): value is Double
+        case .backup(.strings), .device(.strings): value is [String]
+        case .device(.texts): value is [String: String]
+        case .device(.url): value is URL
+        case .backup(.json), .device(.json): value is Data
         }
     }
 
     @Test func theListHoldsEverySettingWithItsTypeAndItsPlaceInTheBackup() {
         let stored = choices.merging(state) { choice, _ in choice }
         #expect(Set(Setting.allCases.map(\.rawValue)) == Set(stored.keys))
-        #expect(Set(BackupSettings.all.map(\.rawValue)) == Set(choices.keys))
+        #expect(Set(BackupSettings.all.map { $0.setting.rawValue }) == Set(choices.keys))
         for setting in Setting.allCases {
-            #expect(isValue(stored[setting.rawValue], of: setting.kind), "\(setting)")
+            #expect(isValue(stored[setting.rawValue], of: setting.entry), "\(setting)")
         }
     }
 

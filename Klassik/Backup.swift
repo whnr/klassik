@@ -306,7 +306,7 @@ enum BackupShape {
     /// into maps, or from its key with dots. Other keys are settings of a newer build and stay out.
     private static func flat(_ settings: [String: Any]) -> [String: Any] {
         var flat: [String: Any] = [:]
-        for key in BackupSettings.all.map(\.rawValue) {
+        for key in BackupSettings.all.map({ $0.setting.rawValue }) {
             let split = key.split(separator: ".").map(String.init)
             if let value = value(at: path(key), in: settings) ?? value(at: split, in: settings) ?? settings[key] {
                 flat[key] = value
@@ -637,7 +637,8 @@ extension Backup.Listener {
 
 // MARK: Settings
 
-extension Setting.Kind {
+/// Each switch names every type, so that a new one cannot stay out of a file without a sign.
+extension Setting.BackupKind {
     /// The type rule of `#Settings` in the schema. The file holds the bytes of a JSON value as an object, so that a
     /// person can read it.
     func accepts(_ value: JSONValue) -> Bool {
@@ -648,14 +649,48 @@ extension Setting.Kind {
                 if case .string = item { return true }
                 return false
             }
-        default: return false
+        case (.string, _), (.bool, _), (.double, _), (.strings, _), (.json, _): return false
+        }
+    }
+
+    /// Nil when the device holds a value of another type.
+    func read(from defaults: UserDefaults, key: String) -> JSONValue? {
+        switch self {
+        case .string: defaults.string(forKey: key).map(JSONValue.string)
+        case .bool: .bool(defaults.bool(forKey: key))
+        case .double: .double(defaults.double(forKey: key))
+        case .strings: defaults.stringArray(forKey: key).map { .array($0.map(JSONValue.string)) }
+        case .json: defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
+        }
+    }
+
+    /// Writes nothing when the value has another type.
+    func write(_ value: JSONValue, to defaults: UserDefaults, key: String) {
+        guard accepts(value) else { return }
+        switch (self, value) {
+        case (.string, .string(let text)): defaults.set(text, forKey: key)
+        case (.bool, .bool(let flag)): defaults.set(flag, forKey: key)
+        case (.double, .double(let number)): defaults.set(number, forKey: key)
+        case (.double, .int(let number)): defaults.set(Double(number), forKey: key)
+        case (.strings, .array(let items)):
+            let texts = items.compactMap { item -> String? in
+                if case .string(let text) = item { return text }
+                return nil
+            }
+            defaults.set(texts, forKey: key)
+        case (.json, _): defaults.set(try? JSONEncoder().encode(value), forKey: key)
+        // `accepts` has refused these.
+        case (.string, _), (.bool, _), (.double, _), (.strings, _): break
         }
     }
 }
 
 /// Reads and writes the settings that a full backup carries.
 enum BackupSettings {
-    static let all = Setting.allCases.filter(\.isInBackup)
+    static let all = Setting.allCases.compactMap { setting -> (setting: Setting, kind: Setting.BackupKind)? in
+        guard case .backup(let kind) = setting.entry else { return nil }
+        return (setting, kind)
+    }
 
     /// The device keeps the classical filter for each server and user. Every other setting has one place.
     private static func storedKey(_ setting: Setting, of listener: ServerCredentials?) -> String {
@@ -666,32 +701,21 @@ enum BackupSettings {
     /// The settings that the listener changed. A setting at its default is not stored and stays out.
     static func read(_ defaults: UserDefaults, of listener: ServerCredentials? = nil) -> [String: JSONValue] {
         var settings: [String: JSONValue] = [:]
-        for setting in all {
+        for (setting, kind) in all {
             let key = setting.rawValue
             let stored = storedKey(setting, of: listener)
             guard defaults.object(forKey: stored) != nil else { continue }
-            switch setting.kind {
-            case .string: settings[key] = defaults.string(forKey: stored).map(JSONValue.string)
-            case .bool: settings[key] = .bool(defaults.bool(forKey: stored))
-            case .double: settings[key] = .double(defaults.double(forKey: stored))
-            case .strings:
-                settings[key] = defaults.stringArray(forKey: stored).map { .array($0.map(JSONValue.string)) }
-            case .json:
-                let bytes = defaults.data(forKey: stored)
-                settings[key] = bytes.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
-            // The backup holds no setting of these types.
-            case .integer, .url, .texts: continue
-            }
+            settings[key] = kind.read(from: defaults, key: stored)
         }
         return settings
     }
 
     /// A known key whose value has the wrong type breaks the schema. An unknown key is a setting of a newer build.
     static func validate(_ settings: [String: JSONValue]) throws {
-        for setting in all.sorted(by: { $0.rawValue < $1.rawValue }) {
+        for (setting, kind) in all.sorted(by: { $0.setting.rawValue < $1.setting.rawValue }) {
             let key = setting.rawValue
             guard let value = settings[key] else { continue }
-            guard setting.kind.accepts(value) else {
+            guard kind.accepts(value) else {
                 throw BackupError.invalid((["settings"] + BackupShape.path(key)).joined(separator: "."), .form)
             }
             if setting == .classicalFilter, !isClassicalFilter(value) {
@@ -711,24 +735,11 @@ enum BackupSettings {
     static func replace(
         in defaults: UserDefaults, of listener: ServerCredentials? = nil, with settings: [String: JSONValue]
     ) {
-        for setting in all {
+        for (setting, kind) in all {
             let stored = storedKey(setting, of: listener)
             defaults.removeObject(forKey: stored)
-            guard let value = settings[setting.rawValue], setting.kind.accepts(value) else { continue }
-            switch (setting.kind, value) {
-            case (.string, .string(let text)): defaults.set(text, forKey: stored)
-            case (.bool, .bool(let flag)): defaults.set(flag, forKey: stored)
-            case (.double, .double(let number)): defaults.set(number, forKey: stored)
-            case (.double, .int(let number)): defaults.set(Double(number), forKey: stored)
-            case (.strings, .array(let items)):
-                let texts = items.compactMap { item -> String? in
-                    if case .string(let text) = item { return text }
-                    return nil
-                }
-                defaults.set(texts, forKey: stored)
-            case (.json, _): defaults.set(try? JSONEncoder().encode(value), forKey: stored)
-            default: continue
-            }
+            guard let value = settings[setting.rawValue] else { continue }
+            kind.write(value, to: defaults, key: stored)
         }
     }
 }

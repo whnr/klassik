@@ -49,6 +49,23 @@ struct ListenerDataTests {
         #expect(device.attach(other).data == data)
     }
 
+    /// The migration reads the file first, and it must not take a file that it cannot reach for a missing one.
+    @Test func aFileThatTheAppCannotReachRefusesEveryWrite() throws {
+        let root = folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let device = ListenerData(folder: root)
+        try device.attach(listener).save(data)
+        let path = root.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+        // It runs before the removal, which needs the folder open.
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path) }
+        let file = device.attach(listener)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+        #expect(file.loadError != nil)
+        #expect(throws: ListenerFile.Unreadable.self) { try file.save(DeviceStore.Data(favouriteWorks: ["new"])) }
+        #expect(device.attach(listener).data == data)
+    }
+
     /// A damaged file refuses every write. Delete removes it, and the listener can keep data again.
     @Test func deleteReplacesADamagedFile() throws {
         let root = folder()

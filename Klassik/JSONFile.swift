@@ -8,8 +8,20 @@ enum JSONFile {
 
     /// Nil when there is no file.
     static func read<Value: Decodable>(_ type: Value.Type, from url: URL) throws -> Value? {
-        guard exists(url) else { return nil }
-        return try logged("Reading", url) { try JSONDecoder().decode(type, from: Data(contentsOf: url)) }
+        try read(from: url) { try JSONDecoder().decode(type, from: $0) }
+    }
+
+    /// For a caller that reads the JSON itself.
+    static func read<Value>(from url: URL, json: (Data) throws -> Value) throws -> Value? {
+        try logged("Reading", url) {
+            let data: Data
+            do {
+                data = try Data(contentsOf: url)
+            } catch where isAbsence(error) {
+                return nil
+            }
+            return try json(data)
+        }
     }
 
     /// The old file stays whole until the new one is complete.
@@ -28,12 +40,19 @@ enum JSONFile {
 
     /// A file that does not exist counts as removed.
     static func remove(_ url: URL) throws {
-        guard exists(url) else { return }
-        try logged("Removing", url) { try FileManager.default.removeItem(at: url) }
+        try logged("Removing", url) {
+            do {
+                try FileManager.default.removeItem(at: url)
+            } catch where isAbsence(error) {
+                return
+            }
+        }
     }
 
-    private static func exists(_ url: URL) -> Bool {
-        FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+    /// The step itself says that there is no file. `fileExists` is also false for a file that the app cannot reach.
+    private static func isAbsence(_ error: any Error) -> Bool {
+        let code = (error as? CocoaError)?.code
+        return code == .fileNoSuchFile || code == .fileReadNoSuchFile
     }
 
     /// The log names the file and the code only: the text of a decoding error can hold data of the listener.

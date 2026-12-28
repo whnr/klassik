@@ -154,6 +154,9 @@ final class TrackStore {
         }
     }
 
+    // Both lists are written where the caller runs. A list and the release of its track files are one step: a cancel,
+    // a removal or a sign-out between them would leave files without an owner.
+
     private func remember(_ item: Pending) throws {
         let changed = pending.filter { $0.recording.id != item.recording.id } + [item]
         try JSONFile.write(changed, to: files.pending)

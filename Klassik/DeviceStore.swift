@@ -100,10 +100,8 @@ struct DeviceStore {
     /// Removes the key `recordingOrder`, which older builds stored. Other keys stay as they are. A file that
     /// does not parse stays untouched, so a damaged file is never replaced.
     func removeLegacyOrder() throws {
-        guard FileManager.default.fileExists(atPath: url.path),
-            var object = try JSONSerialization.jsonObject(with: Foundation.Data(contentsOf: url)) as? [String: Any],
-            object.removeValue(forKey: "recordingOrder") != nil
-        else { return }
+        let stored = try JSONFile.read(from: url, json: { try JSONSerialization.jsonObject(with: $0) })
+        guard var object = stored as? [String: Any], object.removeValue(forKey: "recordingOrder") != nil else { return }
         try JSONFile.write(to: url) { try JSONSerialization.data(withJSONObject: object) }
     }
 
@@ -192,7 +190,8 @@ final class ListenerFile {
         } catch { loadError = error.localizedDescription }
     }
 
-    /// Writes the file, then keeps the change in memory.
+    /// Writes the file, then keeps the change in memory. It writes where the caller runs, because each caller builds
+    /// on the last stored data, and the same account can open its file again at once.
     func save(_ changed: DeviceStore.Data) throws {
         if let loadError { throw Unreadable(message: loadError) }
         guard changed != data else { return }

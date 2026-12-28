@@ -88,14 +88,15 @@ struct RecordingView: View {
             // A scroll by the app itself is not a touch. The list has no tap gesture of its own, so row controls keep their
             // taps. Each control touches the spell itself.
             .onScrollPhaseChange { _, phase in
-                spell.touching(phase == .tracking || phase == .interacting || phase == .decelerating)
+                spell.hold(.page, phase == .tracking || phase == .interacting || phase == .decelerating)
             }
             // A finger that moves the player touches the page too.
-            .modifier(PlayerHold { spell.hold($0) })
-            .onChange(of: model.isScrubbing) { _, scrubbing in spell.hold(scrubbing) }
-            .onChange(of: draft != nil) { _, writing in spell.writing(writing) }
+            .modifier(PlayerHold { spell.hold(.player, $0) })
+            // A new item replaces this page, also during a hold, so the page reads each hold when it appears.
+            .onChange(of: model.isScrubbing, initial: true) { _, scrubbing in spell.hold(.scrub, scrubbing) }
+            .onChange(of: draft != nil) { _, writing in spell.hold(.note, writing) }
             // An open tip stands at a row, so the rows stay still until it closes.
-            .onChange(of: model.tips.open != nil) { _, isOpen in spell.hold(isOpen) }
+            .onChange(of: model.tips.open != nil, initial: true) { _, isOpen in spell.hold(.tip, isOpen) }
             // A deleted note offers Undo for a few seconds.
             .task(id: removed.deletes) {
                 guard removed.latest != nil else { return }
@@ -440,7 +441,7 @@ struct RecordingView: View {
                     draft: $draft,
                     elapsed: elapsed,
                     save: { model.notes.save($0, at: place) },
-                    touching: { spell.touchingNote($0) },
+                    touching: { spell.hold(.noteSwipe, $0) },
                     jump: { plays in jump(to: note, row: index, plays: plays) },
                     delete: {
                         spell.touch()
@@ -493,7 +494,7 @@ private struct PlayerHold: ViewModifier {
     let changed: (Bool) -> Void
 
     func body(content: Content) -> some View {
-        content.onChange(of: layout?.place == .held) { _, holds in changed(holds) }
+        content.onChange(of: layout?.place == .held, initial: true) { _, holds in changed(holds) }
     }
 }
 

@@ -8,6 +8,12 @@ final class PlayerOverlayLayout {
     var bottom: CGFloat = 0
     /// The place of the sheet that holds the player.
     var place = PlayerPlace.down
+    /// Counts the times that the player left and VoiceOver needs a new control.
+    var focusReturns = 0
+
+    /// True until the sheet is down, also when the navigator closed the player. VoiceOver reads the player in this
+    /// time and the page after it, never both.
+    func coversPage(isOpen: Bool) -> Bool { isOpen || place != .down }
 
     static func bottomInset(viewBottom: CGFloat, tabTop: CGFloat, keyboardVisible: Bool) -> CGFloat {
         // The keyboard safe area already excludes the covered tab bar. Another inset leaves visible rows outside the list's hit area.
@@ -25,7 +31,7 @@ struct PlayerOverlayLayer: View {
     var body: some View {
         ZStack {
             // The player stays until its sheet is down.
-            if navigator.isPlayerOpen || layout.place != .down, let item = model.playback.item ?? lastItem {
+            if layout.coversPage(isOpen: navigator.isPlayerOpen), let item = model.playback.item ?? lastItem {
                 PlayerOverlay(item: item)
                     // A tip stands at its control, so it waits until the player stands.
                     .environment(\.isFrontPage, navigator.isPlayerOpen && layout.place == .up)

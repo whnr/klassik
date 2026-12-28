@@ -7,6 +7,7 @@ struct TabsView: View {
     @State private var navigator: AppNavigator
     @AppStorage(Setting.timelineSide.rawValue) private var side = TimelineSide.standard
     @State private var backTransition = TabBackTransition()
+    @State private var playerLayout = PlayerOverlayLayout()
     @State private var tabBarFrame: CGRect?
     /// The corner radius of the display.
     @State private var screenCorner = CGFloat.zero
@@ -30,6 +31,8 @@ struct TabsView: View {
             side: side,
             reservedWidth: playing ? MiniPlayer.width(height: rowHeight, edgeInset: pillInset) + Space.s.points : 0,
             playerOpen: navigator.isPlayerOpen,
+            playerCalls: navigator.playerCalls,
+            playerLayout: playerLayout,
             screenCorner: screenCorner,
             accent: AccentChoice.shared.family,
             onLayout: { tabBarFrame = $0 }
@@ -82,6 +85,7 @@ struct TabsView: View {
         }
         .ignoresSafeArea(.keyboard)
         .environment(navigator)
+        .environment(playerLayout)
     }
 }
 
@@ -104,6 +108,8 @@ private struct SystemTabs: UIViewControllerRepresentable {
     let side: TimelineSide
     let reservedWidth: CGFloat
     let playerOpen: Bool
+    let playerCalls: Int
+    let playerLayout: PlayerOverlayLayout
     let screenCorner: CGFloat
     /// A new pick updates the controller, so the tab bar takes the new tint.
     let accent: AccentFamily
@@ -112,6 +118,7 @@ private struct SystemTabs: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> TabsController {
         let controller = TabsController()
         controller.model = model
+        controller.playerLayout = playerLayout
         model.listeningDataDeleted = { [weak controller] in controller?.removePictures() }
         controller.delegate = context.coordinator
         controller.tabBar.accessibilityIdentifier = "tab-row"
@@ -127,6 +134,7 @@ private struct SystemTabs: UIViewControllerRepresentable {
                     root
                     .environment(model)
                     .environment(navigator)
+                    .environment(playerLayout)
                     .environment(\.tabBackTransition, backTransition)
                     .environment(\.tabRowClearance, Space.s.points)
                     .modifier(AccentRoot()))
@@ -135,7 +143,7 @@ private struct SystemTabs: UIViewControllerRepresentable {
         controller.installPlayer(
             AnyView(
                 PlayerOverlayLayer().environment(model).environment(navigator)
-                    .environment(controller.playerLayout).modifier(AccentRoot())))
+                    .environment(playerLayout).modifier(AccentRoot())))
         return controller
     }
 
@@ -147,7 +155,7 @@ private struct SystemTabs: UIViewControllerRepresentable {
         }
         controller.navigator = navigator
         controller.playerSheet?.corner = screenCorner
-        controller.playerSheet?.show(playerOpen ? .up : .down)
+        controller.callPlayer(playerCalls, to: playerOpen ? .up : .down)
         controller.backTransition = backTransition
         backTransition.onCompletion = { [weak controller] in controller?.view.setNeedsLayout() }
         controller.onLayout = onLayout
@@ -200,7 +208,8 @@ private final class TabsController: UITabBarController, UIGestureRecognizerDeleg
     private var barFrameObservations: [NSKeyValueObservation] = []
     private var barRepairs = 0
     private(set) var playerSheet: PlayerSheet?
-    let playerLayout = PlayerOverlayLayout()
+    var playerLayout = PlayerOverlayLayout()
+    private var playerCall = 0
     private var pictures = TabPictures()
 
     func installPlayer(_ root: AnyView) {
@@ -211,6 +220,7 @@ private final class TabsController: UITabBarController, UIGestureRecognizerDeleg
         host.safeAreaRegions = .keyboard
         let sheet = PlayerSheet(content: host.view, layout: playerLayout)
         sheet.turned = { [weak self] end in self?.playerTurned(to: end) }
+        sheet.left = { [weak self] in self?.returnFocus() }
         view.addSubview(sheet)
         host.didMove(toParent: self)
         playerSheet = sheet
@@ -220,10 +230,35 @@ private final class TabsController: UITabBarController, UIGestureRecognizerDeleg
         switch end {
         case .up where model?.playback.item == nil:
             // The queue ended while the player went down, so it has nothing to show.
-            playerSheet?.show(.down)
-        case .up: navigator?.openPlayer()
-        case .down: navigator?.closePlayer()
+            navigator?.closePlayer()
+        case .up: navigator?.playerMoved(isOpen: true)
+        case .down: navigator?.playerMoved(isOpen: false)
         }
+    }
+
+    /// Moves the player for a new command of the navigator. Every other update repeats the last one, and it must not
+    /// take the player from a finger.
+    func callPlayer(_ call: Int, to end: SheetEnd) {
+        guard call != playerCall else { return }
+        playerCall = call
+        playerSheet?.show(end)
+    }
+
+    /// Gives VoiceOver a control that shows when the player and its controls are gone.
+    private func returnFocus() {
+        guard UIAccessibility.isVoiceOverRunning else { return }
+        // The tab that the listener tapped to leave the player keeps the focus.
+        if let focused = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject {
+            let frame = focused.accessibilityFrame
+            let bar = UIAccessibility.convertToScreenCoordinates(tabBar.bounds, in: tabBar)
+            if bar.contains(CGPoint(x: frame.midX, y: frame.midY)) { return }
+        }
+        guard model?.playback.item != nil else {
+            // The mini player leaves with the last item, so the system chooses the first control of the page.
+            UIAccessibility.post(notification: .screenChanged, argument: nil)
+            return
+        }
+        Task { [layout = playerLayout] in layout.focusReturns += 1 }
     }
 
     override func viewDidLoad() {
@@ -598,7 +633,18 @@ struct TabStack<Root: View>: View {
                         .environment(\.isFrontPage, front)
                 }
         }
-        .accessibilityHidden(navigator.isPlayerOpen)
+        .modifier(PlayerCover())
+    }
+}
+
+/// Hides the page from VoiceOver while the player covers it. Its own view reads the place of the player, so that the
+/// page does not draw again.
+private struct PlayerCover: ViewModifier {
+    @Environment(AppNavigator.self) private var navigator
+    @Environment(PlayerOverlayLayout.self) private var layout
+
+    func body(content: Content) -> some View {
+        content.accessibilityHidden(layout.coversPage(isOpen: navigator.isPlayerOpen))
     }
 }
 

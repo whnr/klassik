@@ -3836,14 +3836,15 @@ final class PlaybackScreens: ScreensTestCase {
         expectPlayerClosed(app)
     }
 
-    /// Pulls the player down and holds it there. The page behind must show in the strip above the player.
+    /// Pulls the player down and holds it there. The page behind must show in the strip above the player. The first
+    /// `scrolled` points of the way bring the page to its top.
     @MainActor
     private func pullPlayer(
-        _ app: XCUIApplication, from start: XCUICoordinate, to end: CGVector, picture: String,
+        _ app: XCUIApplication, from start: XCUICoordinate, to end: CGVector, scrolled: CGFloat = 0, picture: String,
         file: StaticString = #filePath, line: UInt = #line
     ) {
         // The player's top edge follows the finger, and an element query inside a held gesture reads no frame.
-        let top = app.frame.height * end.dy - start.screenPoint.y
+        let top = app.frame.height * end.dy - start.screenPoint.y - scrolled
         let width = app.frame.width
         let strip = StripSample()
         let clock = Date()
@@ -3931,6 +3932,59 @@ final class PlaybackScreens: ScreensTestCase {
         snap(app, "05f-pull-from-row-after")
         XCTAssertTrue(closed, "A pull past the top from a row did not close the player")
         XCTAssertTrue(app.buttons["show-player"].waitUntilExists(timeout: 10))
+    }
+
+    /// One drag down from a row of a scrolled page brings the page to its top and then moves the player. XCUITest draws
+    /// one line for a touch, so the way back up is in PlayerSheetTests.
+    @MainActor
+    func testOneDragScrollsThePageAndThenPullsThePlayer() throws {
+        let app = try launchAndConnect()
+        openRecording(app)
+        playPaused(app)
+        openPlayer(app)
+        let player = app.descendants(matching: .any)["player-overlay"].firstMatch
+        let cover = player.descendants(matching: .any)["hero-cover"].firstMatch
+        let row = player.descendants(matching: .any)["movement"].firstMatch
+        XCTAssertTrue(cover.waitUntilExists(timeout: 10))
+        XCTAssertTrue(row.waitUntilExists(timeout: 10), "No row to start the drag on")
+        // The player shows its header for one quiet spell, so the page is at its top.
+        let top = cover.frame.minY
+        let from = rowTopInset(of: row)
+        from.press(
+            forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -80)), withVelocity: .slow,
+            thenHoldForDuration: 0.2)
+        let scrolled = top - cover.frame.minY
+        XCTAssertGreaterThan(scrolled, 20, "The drag up did not scroll the page")
+        pullPlayer(
+            app, from: rowTopInset(of: row), to: CGVector(dx: 0.9, dy: 0.95), scrolled: scrolled,
+            picture: "player-pulled-after-scroll")
+        expectPlayerClosed(app)
+    }
+
+    /// The position bar keeps its touch: a scrub that runs far down at the top of the page moves neither the page nor
+    /// the player.
+    @MainActor
+    func testDownwardScrubKeepsThePlayer() throws {
+        let app = try launchAndConnect()
+        openRecording(app)
+        playPaused(app)
+        openPlayer(app)
+        let handle = app.buttons["player-handle"]
+        let standing = handle.frame.minY
+        let position = app.sliders["position"]
+        XCTAssertTrue(position.waitUntilExists(timeout: 10))
+        let beginning = position.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+        beginning.tap()
+        let start = Self.seconds(position.value as? String ?? "")
+        // Longer than the 120 points that close the player.
+        beginning.press(
+            forDuration: 0.05,
+            thenDragTo: beginning.withOffset(CGVector(dx: position.frame.width * 0.7, dy: 200)), withVelocity: .slow,
+            thenHoldForDuration: 0.2)
+        let landed = Self.seconds(position.value as? String ?? "")
+        XCTAssertGreaterThan(landed, start, "The scrub did not reach the position bar")
+        XCTAssertFalse(handle.waitUntilGone(timeout: 2), "The scrub closed the player")
+        XCTAssertEqual(handle.frame.minY, standing, accuracy: 1, "The scrub moved the player")
     }
 
     /// The top inset of the playing row, above its title and right of centre. The touch area of the position bar

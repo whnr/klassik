@@ -70,6 +70,27 @@ struct ListPageTests {
         #expect(narrowed.sections.first?.lines.map(\.name) == ["Johann Sebastian Bach"])
     }
 
+    /// Without a heading nothing unfolds a section, so its rows show. The fold returns with the second section.
+    @Test(arguments: [("bach", .today), ("beeth", .all)] as [(String, ListPage.Section.ID)])
+    func aFoldedSectionShowsItsRowsWhileItStandsAlone(findText: String, folded: ListPage.Section.ID) {
+        var visit = ListPageVisit(kind: .composers)
+        visit.today = ["Johann Sebastian Bach"]
+        var folds = SectionFolds()
+        folds.toggle(folded.rawValue)
+        func foldedSections() -> [ListPage.Section.ID] {
+            let page = ListPage(index: index, listener: .init(), visit: visit, date: date)
+            return page.sections.filter { $0.isFolded(in: folds) }.map(\.id)
+        }
+        #expect(foldedSections() == [folded])
+        visit.findText = findText
+        let alone = ListPage(index: index, listener: .init(), visit: visit, date: date)
+        #expect(alone.sections.map(\.id) == [folded])
+        #expect(alone.sections.first?.lines.count == 1)
+        #expect(foldedSections().isEmpty)
+        visit.findText = ""
+        #expect(foldedSections() == [folded])
+    }
+
     @Test func aFreshVisitRestoresItsInputsWithoutChangingTheRowOrTheStandardSettings() {
         var row = LibraryRowSetup(kind: .composers)
         row.conditions = [[.init(kind: .composer, name: "Frédéric Chopin")]]
@@ -849,13 +870,11 @@ struct ListPageTests {
     }
 
     /// Three composers carry four works. Each work is a row of its own; its recordings stand in that row.
-    @Test func aCountPassesTheOpenRowsAboveItsHeading() throws {
+    @Test func eachSectionCountsItsRows() throws {
         let page = ListPage(
             index: recordingIndex, listener: try favouritesListener(), visit: .init(kind: .favourites), date: date)
-        #expect(page.rows(above: .composers, folded: []) == 0)
-        #expect(page.rows(above: .albums, folded: []) == 7)
-        #expect(page.rows(above: .performers, folded: []) == 8)
-        #expect(page.rows(above: .performers, folded: [.composers]) == 1)
+        #expect(page.sectionRows.map(\.key) == ["composers", "albums", "performers"])
+        #expect(page.sectionRows.map(\.count) == [7, 1, 2])
     }
 
     @Test func favouritesBestKnownSortsOnlyThePeople() throws {

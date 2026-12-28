@@ -9,10 +9,7 @@ struct DisclosureRow<Label: View>: View {
             label
                 .labeledContentStyle(TrailingValue())
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .typeStyle(.footnote)
-                .fontWeight(.semibold)
-                .foregroundStyle(Palette.textTertiary)
+            DisclosureArrow()
                 .accessibilityHidden(true)
         }
     }

@@ -220,7 +220,7 @@ private struct ListedWorksSheet: View {
                     Button {
                         open(work)
                     } label: {
-                        HStack {
+                        DisclosureRow {
                             VStack(alignment: .leading, spacing: Layout.rowLineGap) {
                                 MarkedTitle(title: work.title, isFavourite: model.recordingOrder.isFavourite(work))
                                     .ink()
@@ -228,11 +228,6 @@ private struct ListedWorksSheet: View {
                                     .typeStyle(.footnote)
                                     .foregroundStyle(Palette.textSecondary)
                             }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .typeStyle(.footnote)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(Palette.textTertiary)
                         }
                     }
                     .buttonStyle(.plain)

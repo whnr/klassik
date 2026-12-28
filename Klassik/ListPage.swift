@@ -112,13 +112,11 @@ struct ListPage {
     var sorts: [ListPageSort] { traits.sorts }
     var resultsCount: String { WorkIndex.Recording.count(count, traits.sheetNoun) }
 
-    /// The rows between the sentence and the heading of a section. A group member is a row of its own.
-    func rows(above id: Section.ID, folded: Set<Section.ID>) -> Int {
-        sections
-            .prefix { $0.id != id }
-            .filter { !folded.contains($0.id) }
-            .flatMap(\.lines)
-            .reduce(0) { $0 + 1 + $1.children.count }
+    /// The rows of each section. A group member is a row of its own.
+    var sectionRows: [SectionRows] {
+        sections.map { section in
+            SectionRows(key: section.id.rawValue, count: section.lines.reduce(0) { $0 + 1 + $1.children.count })
+        }
     }
 
     static func composers(in index: WorkIndex) -> [Person] {

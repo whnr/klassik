@@ -117,7 +117,18 @@ struct PageLines<Row: ViewModifier>: View {
         }
     }
 
-    @ViewBuilder private func label(_ line: PageLine, compact: Bool) -> some View {
+    private func label(_ line: PageLine, compact: Bool) -> some View {
+        Group {
+            if line.destination == .closedAlbum {
+                content(line, compact: compact)
+            } else {
+                DisclosureRow { content(line, compact: compact) }
+            }
+        }
+        .contentShape(.rect)
+    }
+
+    private func content(_ line: PageLine, compact: Bool) -> some View {
         HStack(spacing: Layout.rowGap) {
             if !compact && line.picture != .none { picture(line, width: Layout.listFace) }
             if compact {
@@ -140,14 +151,7 @@ struct PageLines<Row: ViewModifier>: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if form != .grid, line.destination != .closedAlbum {
-                Image(systemName: "chevron.right")
-                    .typeStyle(.footnote)
-                    .foregroundStyle(Palette.textTertiary)
-                    .accessibilityHidden(true)
-            }
         }
-        .contentShape(.rect)
     }
 
     private func name(_ line: PageLine) -> some View {

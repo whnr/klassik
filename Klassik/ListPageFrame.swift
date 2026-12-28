@@ -4,73 +4,29 @@ import SwiftUI
 struct ListPageFrame: View {
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let page: ListPage
     @Binding var visit: ListPageVisit
-    @State private var showsFilters = false
-    @State private var folded: Set<ListPage.Section.ID> = []
+    @State private var folds = SectionFolds()
     @FocusState private var focused: Bool
 
     var body: some View {
-        ScrollViewReader { proxy in
-            list(proxy)
-        }
-    }
-
-    private func list(_ proxy: ScrollViewProxy) -> some View {
-        PageList {
-            HStack(spacing: Layout.searchRowGap) {
-                SearchField(
-                    text: $visit.findText, focused: $focused,
-                    prompt: "Find",
-                    identifier: "list-find")
-                FiltersButton(conditions: showsFilters ? 0 : visit.conditions.count, isOpen: showsFilters) {
-                    focused = false
-                    showsFilters.toggle()
-                }
-            }
-            .pageEdges(top: Layout.listFindTop, bottom: Layout.listFindBottom)
-            .listRowSeparator(.hidden)
-            Text(summary)
-                .typeStyle(.body)
-                .foregroundStyle(Palette.textPrimary)
-                .environment(
-                    \.openURL,
-                    OpenURLAction { url in
-                        if let key = SectionSentence.key(of: url), let id = ListPage.Section.ID(rawValue: key) {
-                            open(id, proxy)
-                        } else {
-                            visit.showAll()
-                        }
-                        return .handled
-                    }
-                )
-                .pageEdges(bottom: page.count == 0 ? 0 : Layout.listFirstGap)
-                .listRowSeparator(.hidden)
-                .accessibilityIdentifier("list-summary")
+        FindPage(
+            title: page.title, prompt: "Find", findText: $visit.findText, focused: $focused,
+            conditions: visit.conditions.count
+        ) { proxy in
+            SummaryLine(
+                sentence: page.sentence, counts: page.sectionCounts, sections: page.sectionRows,
+                isEmpty: page.count == 0, identifier: "list-summary", proxy: proxy, folds: $folds,
+                reset: visit.conditions.isEmpty ? nil : { visit.showAll() })
             ForEach(page.sections) { section in
                 if let title = section.title {
-                    CountedHeading(
-                        title, count: section.headingCount,
-                        fold: (
-                            folded.contains(section.id),
-                            {
-                                withAnimation(Motion.open.animation(reduceMotion: reduceMotion)) {
-                                    if folded.contains(section.id) {
-                                        folded.remove(section.id)
-                                    } else {
-                                        folded.insert(section.id)
-                                    }
-                                }
-                            }
-                        ),
+                    FoldHeading(
+                        title: title, section: section.id.rawValue, count: section.headingCount,
                         // The summary already supplies the first section's gap, as list.css draws it.
-                        top: page.kind == .favourites && section.id == page.sections.first?.id ? 0 : Layout.sectionTop
-                    )
-                    .id(section.id)
+                        top: page.kind == .favourites && section.id == page.sections.first?.id ? 0 : Layout.sectionTop,
+                        folds: $folds)
                 }
-                if !folded.contains(section.id) {
+                if !folds.isFolded(section.id.rawValue) {
                     lines(section)
                 }
             }
@@ -87,14 +43,9 @@ struct ListPageFrame: View {
                 .listRowSeparator(.hidden)
                 .accessibilityIdentifier("list-empty")
             }
-        }
-        .pageTitle(page.title)
-        .environment(\.pageHeadingBottom, 0)
-        .scrollDismissesKeyboard(.immediately)
-        .sheet(isPresented: $showsFilters) {
+        } filters: {
             ListPageFilters(page: page, visit: $visit, pool: pool)
         }
-        .onDisappear { showsFilters = false }
     }
 
     /// Favourites names its own lines, so the walk tells a favourite composer from one that only carries favourites.
@@ -119,22 +70,6 @@ struct ListPageFrame: View {
         focused = false
         let start = ResultsStart(term: .init(scope: .genres, name: name), conditions: visit.conditions)
         navigator.open(.results(start), in: navigator.selection)
-    }
-
-    private var summary: AttributedString {
-        ListPageSummary.text(
-            page.sentence, counts: page.sectionCounts, canReset: !visit.conditions.isEmpty,
-            style: LinkStyle(contrast: contrast))
-    }
-
-    /// A tap on a count unfolds its section and brings its heading to the top.
-    private func open(_ id: ListPage.Section.ID, _ proxy: ScrollViewProxy) {
-        withAnimation(Motion.open.animation(reduceMotion: reduceMotion)) { _ = folded.remove(id) }
-        let rows = page.rows(above: id, folded: folded)
-        Task {
-            await Task.yield()
-            Motion.scroll(passing: rows, reduceMotion: reduceMotion) { proxy.scrollTo(id, anchor: .top) }
-        }
     }
 
     /// Picker counts follow find text but leave the current conditions for the picker to apply. Each item is one
@@ -187,22 +122,6 @@ private struct FavouriteLine: ViewModifier {
     }
 }
 
-/// The sentence under the find row. With conditions it ends with the link "reset filters".
-enum ListPageSummary {
-    static let reset = URL(string: "klassik-list:reset")
-
-    static func text(
-        _ sentence: String, counts: [SectionCount] = [], canReset: Bool, style: LinkStyle
-    ) -> AttributedString {
-        var text = SectionSentence.link(sentence, counts: counts, style: style)
-        if canReset {
-            text += AttributedString("; ") + style.link(AttributedString(L("reset filters")), to: reset)
-        }
-        text += AttributedString(".")
-        return text
-    }
-}
-
 private struct ListPageFilters: View {
     private enum Level: String { case settings, filter, sort, form }
     @Environment(\.dismiss) private var dismiss
@@ -237,12 +156,12 @@ private struct ListPageFilters: View {
                 EditCard {
                     switch level {
                     case .settings:
-                        setting("Filter", value: filterLabel, level: .filter)
+                        setting(L("Filter"), value: visit.conditions.settingValue, level: .filter)
                         LineSeparator()
-                        setting("Sort", value: visit.sort.title, level: .sort)
+                        setting(L("Sort"), value: visit.sort.title, level: .sort)
                         if page.forms.count > 1 {
                             LineSeparator()
-                            setting("Form", value: visit.form.title, level: .form)
+                            setting(L("Form"), value: visit.form.title, level: .form)
                         }
                     case .sort:
                         ForEach(Array(page.sorts.enumerated()), id: \.offset) { position, sort in
@@ -277,50 +196,12 @@ private struct ListPageFilters: View {
         }
     }
 
-    private var filterLabel: String {
-        let terms = visit.conditions.flatMap(\.terms)
-        guard let first = terms.first else { return L("None") }
-        return terms.count == 1 ? first.label : L("\(terms.count) terms")
-    }
-
-    private func setting(_ key: String, value: String, level: Level) -> some View {
-        Button {
-            self.level = level
-        } label: {
-            DisclosureRow {
-                HStack(spacing: Layout.editLineGap) {
-                    Text(LocalizedStringKey(key)).foregroundStyle(Palette.textPrimary)
-                    Spacer(minLength: 0)
-                    Text(verbatim: value).foregroundStyle(Palette.textSecondary)
-                        .multilineTextAlignment(.trailing)
-                }
-            }
-            .typeStyle(.body)
-            .padding(.horizontal, Layout.editLineInset)
-            .frame(minHeight: Layout.editLineHeight)
-            .contentShape(.rect)
-        }
-        .buttonStyle(FlatPress())
-        .accessibilityIdentifier("list-setting-\(level.rawValue)")
+    private func setting(_ title: String, value: String, level: Level) -> some View {
+        SettingLine(title: title, value: value) { self.level = level }
+            .accessibilityIdentifier("list-setting-\(level.rawValue)")
     }
 
     private func choice(_ name: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: Layout.editLineGap) {
-                Image(systemName: "checkmark")
-                    .foregroundStyle(Palette.tint)
-                    .frame(width: Layout.editCheckWidth)
-                    .opacity(selected ? 1 : 0)
-                    .accessibilityHidden(true)
-                Text(verbatim: name).foregroundStyle(Palette.textPrimary)
-                Spacer(minLength: 0)
-            }
-            .typeStyle(.body)
-            .padding(.horizontal, Layout.editLineInset)
-            .frame(minHeight: Layout.editLineHeight)
-            .contentShape(.rect)
-        }
-        .buttonStyle(FlatPress())
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        ChoiceRow(isChosen: selected, choose: action) { Text(verbatim: name) }
     }
 }

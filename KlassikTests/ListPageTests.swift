@@ -849,13 +849,11 @@ struct ListPageTests {
     }
 
     /// Three composers carry four works. Each work is a row of its own; its recordings stand in that row.
-    @Test func aCountPassesTheOpenRowsAboveItsHeading() throws {
+    @Test func eachSectionCountsItsRows() throws {
         let page = ListPage(
             index: recordingIndex, listener: try favouritesListener(), visit: .init(kind: .favourites), date: date)
-        #expect(page.rows(above: .composers, folded: []) == 0)
-        #expect(page.rows(above: .albums, folded: []) == 7)
-        #expect(page.rows(above: .performers, folded: []) == 8)
-        #expect(page.rows(above: .performers, folded: [.composers]) == 1)
+        #expect(page.sectionRows.map(\.key) == ["composers", "albums", "performers"])
+        #expect(page.sectionRows.map(\.count) == [7, 1, 2])
     }
 
     @Test func favouritesBestKnownSortsOnlyThePeople() throws {

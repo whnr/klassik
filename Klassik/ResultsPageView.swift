@@ -7,7 +7,6 @@ struct ResultsPageView: View {
     @Environment(AppModel.self) private var model
     @State private var visit: ResultsVisit
     @State private var joining: Int?
-    @State private var showsFilters = false
     @State private var live = LiveSearch()
     @FocusState private var focused: Bool
 
@@ -16,12 +15,6 @@ struct ResultsPageView: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            page(proxy)
-        }
-    }
-
-    private func page(_ proxy: ScrollViewProxy) -> some View {
         let library = model.library
         let typed = !visit.findText.trimmingCharacters(in: .whitespaces).isEmpty
         let found = typed ? live.results : nil
@@ -31,40 +24,28 @@ struct ResultsPageView: View {
             listener: { SearchResults.listener(for: $0, model: model) }, isFavourite: { order.isFavourite($0) })
         // While a search runs, the page keeps the last results, as Search does.
         let settled = !typed || live.isShowing(visit.findText)
-        return PageList {
-            HStack(spacing: Layout.searchRowGap) {
-                SearchField(
-                    text: $visit.findText, focused: $focused, prompt: "Find in results", identifier: "list-find")
-                FiltersButton(conditions: showsFilters ? 0 : visit.conditions.count, isOpen: showsFilters) {
-                    focused = false
-                    showsFilters.toggle()
-                }
-            }
-            .pageEdges(top: Layout.listFindTop, bottom: Layout.listFindBottom)
-            .listRowSeparator(.hidden)
+        FindPage(
+            title: page.title, prompt: "Find in results", findText: $visit.findText, focused: $focused,
+            conditions: visit.conditions.count
+        ) { proxy in
             if settled || page.count > 0 {
                 SearchResults(
                     results: page.filtered.results, matching: page.filtered.matching, proxy: proxy, lines: page.lines,
-                    filtered: .init(
-                        sentence: page.sentence, canReset: !visit.conditions.isEmpty,
-                        reset: {
-                            visit.conditions = []
-                            joining = nil
-                        }))
+                    filtered: .init(sentence: page.sentence, reset: visit.conditions.isEmpty ? nil : { reset() }))
             }
-        }
-        .pageTitle(page.title)
-        .environment(\.pageHeadingBottom, 0)
-        .scrollDismissesKeyboard(.immediately)
-        .sheet(isPresented: $showsFilters) {
+        } filters: {
             FilterSheet(
                 conditions: $visit.conditions, joining: $joining, pool: library.searchFilters.pool(of: found),
                 results: page.count, done: {})
         }
-        .onDisappear { showsFilters = false }
         .task(id: Query(text: visit.findText, version: library.indexVersion)) {
             await live.show(visit.findText, version: library.indexVersion) { await library.results(for: $0) }
         }
+    }
+
+    private func reset() {
+        visit.conditions = []
+        joining = nil
     }
 
     /// A search runs again when the text or the index changes.

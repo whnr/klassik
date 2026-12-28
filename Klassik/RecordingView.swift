@@ -342,15 +342,12 @@ struct RecordingView: View {
                 if let wholeAlbum {
                     // The playing album pauses and resumes, so the button says that.
                     let playsAlbum = player.recording?.id == wholeAlbum.recording.id
-                    let title = playsAlbum ? (player.isPaused ? L("Resume Album") : L("Pause Album")) : L("Play Album")
+                    let action = PlayAction(isCurrent: playsAlbum, isPaused: player.isPaused)
                     Button {
                         spell.touch()
                         player.play(wholeAlbum)
                     } label: {
-                        CapsuleLabel(
-                            title: title,
-                            systemImage: playsAlbum && !player.isPaused ? "pause.fill" : "play.fill",
-                            filled: false)
+                        CapsuleLabel(title: albumWord(action), systemImage: action.systemImage, filled: false)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("play-album")
@@ -373,6 +370,14 @@ struct RecordingView: View {
             .accessibilityIdentifier("show-player")
             .modifier(ShareOfWidth(share: Layout.showPlayerShare))
             .padding(.top, Layout.showPlayerTop)
+        }
+    }
+
+    private func albumWord(_ action: PlayAction) -> String {
+        switch action {
+        case .play: L("Play Album")
+        case .pause: L("Pause Album")
+        case .resume: L("Resume Album")
         }
     }
 
@@ -401,8 +406,7 @@ struct RecordingView: View {
                         SectionHeading(part.title)
                         Spacer()
                         if isOverlay {
-                            Image(systemName: "chevron.right")
-                                .foregroundStyle(Palette.textSecondary)
+                            DisclosureArrow()
                                 .accessibilityIdentifier("album-work-disclosure")
                         }
                     }

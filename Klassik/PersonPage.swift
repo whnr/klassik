@@ -80,34 +80,19 @@ private struct PersonMatchSheet: View {
     }
 
     private func choice(_ match: PersonMatch?, title: String, description: String?) -> some View {
-        let isSelected = selected == match?.qid
-        return Button {
+        ChoiceRow(isChosen: selected == match?.qid) {
             model.people.choose(match, for: person)
         } label: {
-            HStack(spacing: Layout.editLineGap) {
-                Image(systemName: "checkmark")
-                    .foregroundStyle(Palette.tint)
-                    .frame(width: Layout.editCheckWidth)
-                    .opacity(isSelected ? 1 : 0)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: Layout.rowLineGap) {
-                    Text(verbatim: title).foregroundStyle(Palette.textPrimary)
-                    if let description {
-                        Text(verbatim: description)
-                            .typeStyle(.subheadline)
-                            .foregroundStyle(Palette.textSecondary)
-                    }
+            VStack(alignment: .leading, spacing: Layout.rowLineGap) {
+                Text(verbatim: title)
+                if let description {
+                    Text(verbatim: description)
+                        .typeStyle(.subheadline)
+                        .foregroundStyle(Palette.textSecondary)
                 }
-                Spacer(minLength: 0)
             }
-            .typeStyle(.body)
-            .padding(.horizontal, Layout.editLineInset)
             .padding(.vertical, Layout.rowPadding)
-            .frame(minHeight: Layout.editLineHeight)
-            .contentShape(.rect)
         }
-        .buttonStyle(FlatPress())
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(match.map { "person-match-\($0.qid)" } ?? "person-match-none")
     }
 }

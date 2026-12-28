@@ -27,6 +27,13 @@ extension Search.Term {
 extension [Search.Condition] {
     var askItem: Bool { contains { $0.terms.contains(where: \.asksItem) } }
 
+    /// The value of the Filter setting of a page or a Library row: the only term, or how many there are.
+    var settingValue: String {
+        let terms = flatMap(\.terms)
+        guard let first = terms.first else { return L("None") }
+        return terms.count == 1 ? first.label : L("\(terms.count) terms")
+    }
+
     /// The conditions that a recording of an item in this state must still meet, each with its position here. A
     /// condition that keeps no term passes no recording.
     func remaining(for state: Search.ItemState) -> [(position: Int, condition: Search.Condition)] {

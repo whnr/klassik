@@ -36,6 +36,7 @@ struct WorkView: View {
                 let player = model.playback
                 // While any recording of the work plays, the pill pauses it. Else it plays the top of the list.
                 let playsThisWork = player.item?.work.id == work.id
+                let action = PlayAction(isCurrent: playsThisWork, isPaused: player.isPaused)
                 HStack(spacing: Layout.buttonRowGap) {
                     Button {
                         if playsThisWork {
@@ -45,8 +46,7 @@ struct WorkView: View {
                         }
                     } label: {
                         CapsuleLabel(
-                            title: playsThisWork ? (player.isPaused ? "Resume" : "Pause") : "Play top recording",
-                            systemImage: playsThisWork && !player.isPaused ? "pause.fill" : "play.fill", filled: true)
+                            title: action.word("Play top recording"), systemImage: action.systemImage, filled: true)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("play-work")
@@ -236,10 +236,7 @@ private struct RecordingRow: View {
                 if isPlaying {
                     slot
                 } else {
-                    Image(systemName: "chevron.right")
-                        .typeStyle(.footnote)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Palette.textTertiary)
+                    DisclosureArrow()
                         .accessibilityHidden(true)
                 }
             }
@@ -261,20 +258,17 @@ private struct RecordingRow: View {
     /// The round button of the playing row pauses and resumes it, so the listener need not leave the page.
     private var slot: some View {
         let player = model.playback
+        let action = PlayAction(isCurrent: true, isPaused: player.isPaused)
         return Button {
             player.togglePause()
         } label: {
-            Image(systemName: player.isPaused ? "play.fill" : "pause.fill")
-                .typeStyle(.caption1)
-                .foregroundStyle(Palette.tint)
-                .frame(width: Layout.roundButton, height: Layout.roundButton)
-                .background(Palette.fillQuiet, in: .circle)
+            RoundPlayLabel(action: action)
                 .contentShape(.rect.inset(by: (Layout.roundButton - Measure.hitTarget) / 2))
                 // The button must not make the row taller than its text (specimen `.row .round`).
                 .padding(.vertical, Layout.roundInRow)
         }
         .buttonStyle(.borderless)
-        .accessibilityLabel(player.isPaused ? "Resume" : "Pause")
+        .accessibilityLabel(LocalizedStringKey(action.word()))
         .accessibilityIdentifier("recording-slot")
     }
 }

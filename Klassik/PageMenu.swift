@@ -90,9 +90,11 @@ struct PageMenu: Equatable, Sendable {
 
     /// The first item of a row's long-press menu. The playing recording pauses and resumes, so its label says that.
     static func play(isPlaying: Bool, isPaused: Bool) -> Item {
-        Item(
-            action: .play, title: isPlaying ? (isPaused ? L("Resume") : L("Pause")) : L("Play"),
-            systemImage: isPlaying && !isPaused ? "pause" : "play")
+        let play = PlayAction(isCurrent: isPlaying, isPaused: isPaused)
+        // A menu draws the outlined symbols of its other items.
+        return Item(
+            action: .play, title: L(String.LocalizationValue(play.word())),
+            systemImage: play == .pause ? "pause" : "play")
     }
 
     private static func item(for download: Download, needsServer: Bool, onThisIPhone: Bool) -> Item {

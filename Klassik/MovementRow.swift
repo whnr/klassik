@@ -83,6 +83,7 @@ struct MovementRow: View {
                     .foregroundStyle(Palette.textSecondary)
             }
             if opens {
+                // The tint sets it apart from a `DisclosureArrow`: it opens the row in place (player.html `.disclose`).
                 Image(systemName: "chevron.right")
                     .typeStyle(.footnote)
                     .fontWeight(.semibold)
@@ -96,21 +97,17 @@ struct MovementRow: View {
 
     private var playButton: some View {
         let player = model.playback
-        let pauses = isCurrent && !player.isPaused
+        let action = PlayAction(isCurrent: isCurrent, isPaused: player.isPaused)
         return Button {
             if isCurrent { player.togglePause() } else { play() }
         } label: {
-            Image(systemName: pauses ? "pause.fill" : "play.fill")
-                .typeStyle(.caption1)
-                .foregroundStyle(isCurrent ? Palette.tint : Palette.textSecondary)
-                .frame(width: Layout.roundButton, height: Layout.roundButton)
-                .background(Palette.fillQuiet, in: .circle)
+            RoundPlayLabel(action: action)
                 // The circle, not its hit frame, ends on the page edge, as the specimen `.round` does.
                 .frame(width: Measure.hitTarget, height: Measure.hitTarget, alignment: .trailing)
                 .contentShape(.rect)
         }
         .buttonStyle(.borderless)
-        .accessibilityLabel(isCurrent ? (player.isPaused ? "Resume" : "Pause") : "Play from here")
+        .accessibilityLabel(LocalizedStringKey(action.word("Play from here")))
         .accessibilityIdentifier(isCurrent ? "movement-slot" : "play-movement")
         .disabled(isDimmed && !isCurrent)
         .accessibilityHint(isDimmed ? RowDimming.spoken : "")

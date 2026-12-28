@@ -4,7 +4,7 @@ import UIKit
 @testable import Klassik
 
 @MainActor
-struct PlaceBackTransitionTests {
+struct TabBackTransitionTests {
     private let width: CGFloat = 400
 
     /// A tab change blocks the main thread, so the page follows the finger only when the tab waits for the lift.
@@ -14,7 +14,7 @@ struct PlaceBackTransitionTests {
         #expect(swipe.backsWhileDown == 0, "The tab changed under the finger")
         #expect(swipe.showedPicture, "No picture under the page")
         #expect(swipe.backs == 1)
-        #expect(!swipe.keepsPicture, "The picture covers the place")
+        #expect(!swipe.keepsPicture, "The picture covers the tab")
     }
 
     /// The tab holds the focus and the keyboard, so a swipe that never changes it leaves both as they were.
@@ -22,13 +22,13 @@ struct PlaceBackTransitionTests {
         let swipe = try await slide(distance: 0.1, cancelled: false)
         #expect(swipe.showedPicture, "No picture under the page")
         #expect(swipe.backs == 0)
-        #expect(!swipe.keepsPicture, "The picture covers the place")
+        #expect(!swipe.keepsPicture, "The picture covers the tab")
     }
 
     @Test func aCancelledSwipeNeverChangesTheTab() async throws {
         let swipe = try await slide(distance: 0.7, cancelled: true)
         #expect(swipe.backs == 0)
-        #expect(!swipe.keepsPicture, "The picture covers the place")
+        #expect(!swipe.keepsPicture, "The picture covers the tab")
     }
 
     /// Without a window the page cannot slide. The swipe still goes back, as the arrow does.
@@ -51,7 +51,7 @@ struct PlaceBackTransitionTests {
         let surface = UIView()
         window.addSubview(surface)
         defer { surface.removeFromSuperview() }
-        let transition = PlaceBackTransition()
+        let transition = TabBackTransition()
         transition.surface = surface
         let pictures = [UIView(), UIView()]
         var backs = 0
@@ -76,12 +76,12 @@ struct PlaceBackTransitionTests {
         #expect(backs == 1)
     }
 
-    /// The last frame still shows the page of the first Back. The picture of the second must hold only the new place.
+    /// The last frame still shows the page of the first Back. The picture of the second must hold only the new tab.
     @Test func theSecondPageHoldsNoStripOfTheFirst() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         let controller = UIViewController()
-        let place: UIView = controller.view
+        let tab: UIView = controller.view
         window.rootViewController = controller
         window.isHidden = false
         defer { window.isHidden = true }
@@ -89,21 +89,21 @@ struct PlaceBackTransitionTests {
         window.layer.speed = 0.1
         // The right edge of the page: the last part that a page on its way out leaves.
         let edge = CGPoint(x: window.bounds.maxX - Measure.timeline - 4, y: window.bounds.midY)
-        let transition = PlaceBackTransition()
-        transition.surface = place
-        place.backgroundColor = .red
+        let transition = TabBackTransition()
+        transition.surface = tab
+        tab.backgroundColor = .red
         try await wait(for: .red, at: edge, in: window)
-        transition.perform(reduceMotion: false, bottom: 0) { place.backgroundColor = .green }
-        // The strip that the page has left shows the new place, and the edge still shows the page.
+        transition.perform(reduceMotion: false, bottom: 0) { tab.backgroundColor = .green }
+        // The strip that the page has left shows the new tab, and the edge still shows the page.
         let left = CGPoint(x: Measure.timeline + 1, y: edge.y)
         try await wait(for: .green, at: left, in: window)
         #expect(colour(at: edge, in: window) == .red, "The first page is gone, so the test proves nothing")
         transition.beginDrag(
             pageWidth: window.bounds.width, bottom: 0,
             showPrevious: {
-                let picture = UIView(frame: place.bounds)
+                let picture = UIView(frame: tab.bounds)
                 picture.backgroundColor = .blue
-                place.addSubview(picture)
+                tab.addSubview(picture)
                 return picture
             }, goBack: {})
         // Blue at the margin proves that this frame has the second Back.
@@ -162,7 +162,7 @@ struct PlaceBackTransitionTests {
         let surface = UIView()
         window.addSubview(surface)
         defer { surface.removeFromSuperview() }
-        let transition = PlaceBackTransition()
+        let transition = TabBackTransition()
         transition.surface = surface
         let picture = UIView()
         var swipe = Swipe()
@@ -186,7 +186,7 @@ struct PlaceBackTransitionTests {
     }
 
     private func goesBackWithoutASlide(distance: CGFloat, cancelled: Bool = false) -> Bool {
-        let transition = PlaceBackTransition()
+        let transition = TabBackTransition()
         var isBack = false
         transition.beginDrag(pageWidth: width, bottom: 0, showPrevious: { UIView() }, goBack: { isBack = true })
         #expect(!isBack, "The tab changed under the finger")

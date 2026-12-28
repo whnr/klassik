@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 extension EnvironmentValues {
-    /// False on a page that lies behind another page, another place or the player. Only the front page shows its tip.
+    /// False on a page that lies behind another page, another tab or the player. Only the front page shows its tip.
     @Entry var isFrontPage = true
 }
 

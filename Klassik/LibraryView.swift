@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Library place: the listener's own collection, as rows in the order the listener sets.
+/// The Library tab: the listener's own collection, as rows in the order the listener sets.
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

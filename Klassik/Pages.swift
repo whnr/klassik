@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A page that a link pushes onto the stack of a place. A page names its thing by ID, so that a page follows
+/// A page that a link pushes onto the stack of a tab. A page names its thing by ID, so that a page follows
 /// the library when a sync changes it.
 enum Page: Hashable {
     case settings

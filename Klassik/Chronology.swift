@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import Observation
 
-/// The Chronology place: every composer with life dates as a line in birth order, and one
+/// The Chronology tab: every composer with life dates as a line in birth order, and one
 /// composer among their contemporaries. Inputs are the work index and the person facts. Views draw its output.
 struct Chronology: Sendable {
     /// A period of music history, drawn as a band in the overview.
@@ -269,7 +269,7 @@ struct Chronology: Sendable {
 @MainActor @Observable
 final class ChronologyPlace {
     private(set) var left: Chronology.Position?
-    /// The playing work that the place last opened on. A new work opens it again on its composer.
+    /// The playing work that the tab last opened on. A new work opens it again on its composer.
     private var openedOn: String?
     private let defaults: UserDefaults
 
@@ -283,7 +283,7 @@ final class ChronologyPlace {
     /// The composer that the listener last opened, for its mark in the overview.
     var lastOpened: String? { left?.composer }
 
-    /// The place opens: on the composer of a newly playing work, else where the listener left it.
+    /// The tab opens: on the composer of a newly playing work, else where the listener left it.
     func open(_ chronology: Chronology, playing: WorkIndex.Work?) -> Chronology.Position {
         let fresh = playing.map(\.id) != openedOn ? playing : nil
         // Missing person facts must not consume the request to open the playing composer.

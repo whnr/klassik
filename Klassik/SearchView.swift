@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Search place: one field at the top under the back arrow, no large title, and the
+/// The Search tab: one field at the top under the back arrow, no large title, and the
 /// results in sections under it. Only the results scroll. Filters beside the field opens the conditions in a sheet;
 /// the results stay live above it.
 /// The field is drawn here, not by `searchable`: the system would move that field to the bottom of the screen,
@@ -71,7 +71,7 @@ struct SearchView: View {
                 SearchResults(results: filtered.results, matching: filtered.matching, proxy: proxy)
             }
         }
-        .navigationTitle(Place.search.title)
+        .navigationTitle(AppTab.search.title)
         .navigationBarTitleDisplayMode(.inline)
         .environment(\.pageHeading, "")
         .safeAreaInset(edge: .top, spacing: 0) {

@@ -59,10 +59,10 @@ final class AppModel {
     private(set) var onThisIPhone = OnThisIPhone.nothing
     /// The timeline and the mini player show while an item is in playback; the page insets follow them.
     var showsTimeline: Bool { playback.item != nil }
-    /// The state of everything that a picture of this place can show, with `page` on top of its stack.
-    func placeContent(of place: Place, page: Page?) -> PlacePictures.Content {
-        PlacePictures.Content(
-            of: place, page: page, indexVersion: library.indexVersion, starredSongs: library.starredSongs,
+    /// The state of everything that a picture of this tab can show, with `page` on top of its stack.
+    func tabContent(of tab: AppTab, page: Page?) -> TabPictures.Content {
+        TabPictures.Content(
+            of: tab, page: page, indexVersion: library.indexVersion, starredSongs: library.starredSongs,
             listener: listener.file.data)
     }
     /// The work of the audible track, also inside an album of several composers.
@@ -77,7 +77,7 @@ final class AppModel {
     let sweep: PersonSweep
     let swipes = SwipeSettings()
     let tips: TipDesk
-    /// The pictures of the places can show listening data, so they go with it.
+    /// The pictures of the tabs can show listening data, so they go with it.
     @ObservationIgnored var listeningDataDeleted: (@MainActor () -> Void)?
     /// The Library rows share the device file too.
     private(set) var libraryRows: LibraryRows

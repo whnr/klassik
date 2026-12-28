@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The Chronology place: the overview of all composers, or one composer among the contemporaries.
+/// The Chronology tab: the overview of all composers, or one composer among the contemporaries.
 /// It sorts the whole library, so it is a view of its own: a move to another composer must not build it again.
 struct ChronologyView: View {
     @Environment(AppModel.self) private var model
@@ -104,8 +104,8 @@ private struct ChronologyPage: View {
                 navigator.open(.work(work.id), in: .chronology)
             }
         }
-        .onChange(of: navigator.selection, initial: true) { _, place in
-            guard place == .chronology else { return }
+        .onChange(of: navigator.selection, initial: true) { _, tab in
+            guard tab == .chronology else { return }
             position = model.chronology.open(chronology, playing: model.playingWork)
         }
         .onChange(of: navigator.chronologyReturns) {

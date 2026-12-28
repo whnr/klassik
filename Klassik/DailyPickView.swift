@@ -40,13 +40,13 @@ struct DailyPickView: View {
     }
 
     private func open(_ page: Page) {
-        let place = navigator.selection
+        let tab = navigator.selection
         Task {
             switch page {
             case .composer, .performer: await model.preparePortrait(for: page)
             default: break
             }
-            navigator.open(page, in: place)
+            navigator.open(page, in: tab)
         }
     }
 }

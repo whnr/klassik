@@ -144,7 +144,7 @@ struct RecordingView: View {
             .animation(
                 Motion.inPlace.animation(reduceMotion: reduceMotion), value: isPlayingThis ? player.movement : nil)
         }
-        // A name in the header or in a row opens its page in the place below, also from the overlay.
+        // A name in the header or in a row opens its page in the tab below, also from the overlay.
         .environment(
             \.openURL,
             OpenURLAction { url in
@@ -312,14 +312,14 @@ struct RecordingView: View {
         return model.library.index.performer(named: name) == nil ? nil : .performer(name)
     }
 
-    /// A link of the overlay opens in the place below and closes the player. The player never owns a page stack.
+    /// A link of the overlay opens in the tab below and closes the player. The player never owns a page stack.
     private func follow(_ target: Page) {
-        let place = navigator.selection
+        let tab = navigator.selection
         if isOverlay { navigator.closePlayer() }
         Task {
             // A person page waits for its local picture, as every person link does.
             await model.preparePortrait(for: target)
-            navigator.open(target, in: place)
+            navigator.open(target, in: tab)
         }
     }
 
@@ -381,7 +381,7 @@ struct RecordingView: View {
         }
     }
 
-    /// A player link belongs to the place below the overlay. The player never owns a page stack.
+    /// A player link belongs to the tab below the overlay. The player never owns a page stack.
     @ViewBuilder private func pageLink<Label: View>(to page: Page, @ViewBuilder label: () -> Label) -> some View {
         if isOverlay {
             Button {

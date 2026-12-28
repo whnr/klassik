@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// The search of the Search place over the work index. It finds works, people and albums by word
+/// The search of the Search tab over the work index. It finds works, people and albums by word
 /// starts, with case and diacritics folded. It knows no catalogue prefixes and no aliases: "op67" does
 /// not find "Op. 67", and "K. 626" does not find "KV 626".
 struct Search: Sendable {

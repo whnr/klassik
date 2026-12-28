@@ -335,8 +335,19 @@ struct TipDeskTests {
         hidden.isOnboarding = false
         hidden.offerBack(from: back, beside: .favourite)
         hidden.settle()
-        #expect(hidden.backAnchor == back)
+        #expect(hidden.backAnchor == nil)
         let shown = TipDesk.forLaunch(arguments: [], defaults: try defaults())
         #expect(shown.tip(at: .libraryEdit) != nil)
+    }
+
+    @Test(arguments: ["-showTips", "-tipRules"])
+    func theBackTipWalksCanShowOnlyBack(_ argument: String) throws {
+        let desk = TipDesk.forLaunch(arguments: ["-resetServer", "-hideTips", argument], defaults: try defaults())
+        let back = UUID()
+        desk.isOnboarding = false
+        desk.offerBack(from: back, beside: .favourite)
+        desk.settle()
+        #expect(desk.tip(at: .favourite) == nil)
+        #expect(desk.backAnchor == back)
     }
 }

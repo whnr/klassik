@@ -3420,9 +3420,9 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(composer(app, "Ludwig van Beethoven").waitUntilExists(timeout: 10))
         composer(app, "Ludwig van Beethoven").tap()
         XCTAssertTrue(work.waitUntilExists(timeout: 10))
-        work.tap()
+        tapVisible(work, in: app)
         let play = app.buttons["play-work"]
-        XCTAssertTrue(play.waitUntilExists(timeout: 10))
+        XCTAssertTrue(play.waitUntilExists(timeout: 10), "No work page after offline relaunch: \(visibleTexts(app))")
         XCTAssertTrue(play.isEnabled)
         XCTAssertFalse(app.staticTexts["offline-why"].exists)
         snap(app, "05z-offline-work-local-recording")

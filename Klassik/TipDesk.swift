@@ -16,6 +16,7 @@ enum TipControl: String, CaseIterable, Codable, Sendable {
     case composerLine
     case libraryEdit
     case searchFilters
+    case back
 
     /// The edge of a control in a page at which its tip stands. Nil while the tip has no room there.
     func edge(of frame: CGRect, on stage: TipStage) -> Edge? {
@@ -24,8 +25,8 @@ enum TipControl: String, CaseIterable, Codable, Sendable {
         // At the largest text sizes no side holds the whole tip. A third of the screen is enough, and the text scrolls.
         let room = min(stage.room, stage.area.height / 3)
         switch self {
-        case .addNote:
-            // The playback controls stand above this button.
+        case .addNote, .back:
+            // The controls above these anchors must stay clear.
             return below >= room ? .bottom : nil
         case .composerLine:
             if above >= room { return .top }
@@ -133,6 +134,7 @@ enum TipPosition: Equatable {
 @MainActor @Observable
 final class TipDesk {
     static let shownKey = "tips.shown"
+    private static let legacyBackKey = "backTipShown"
 
     struct Open: Equatable {
         let tip: ControlTip
@@ -140,6 +142,7 @@ final class TipDesk {
         let edge: Edge
         var height: CGFloat = .infinity
         var width: CGFloat = .infinity
+        var backFrame: CGRect?
 
         /// The arrow lies on the edge of the bubble that faces the control.
         var arrowEdge: Edge {
@@ -163,15 +166,15 @@ final class TipDesk {
     /// The IDs of the tips that have shown on this device.
     private var shown: Set<String>
 
-    private struct BackOffer {
+    private struct BackOffer: Equatable {
         let anchor: UUID
         let control: TipControl?
+        let frame: CGRect?
         var waits = false
     }
 
-    private var hidesBack = false
+    private var repeatsBack = false
     private var backOffer: BackOffer?
-    private(set) var backAnchor: UUID?
 
     /// Onboarding shows no tip. A new desk waits until the app says that Onboarding is over.
     var isOnboarding = true {
@@ -182,6 +185,7 @@ final class TipDesk {
     }
     /// True while a sheet is open or a playback control is in use.
     @ObservationIgnored var isHeld: @MainActor () -> Bool = { false }
+    @ObservationIgnored var isOtherPresentationUp: @MainActor () -> Bool = { false }
     @ObservationIgnored private var offers: [UUID: Offer] = [:]
     @ObservationIgnored private var timer: Task<Void, Never>?
     private let tips: [ControlTip]
@@ -194,16 +198,23 @@ final class TipDesk {
         self.defaults = defaults
         self.rest = rest
         shown = Set(defaults.stringArray(forKey: Self.shownKey) ?? [])
+        if defaults.bool(forKey: Self.legacyBackKey) { shown.insert("back") }
     }
 
     /// `-hideTips` switches the tips off, so that a tip never stops a UI walk. `-resetServer` forgets the shown tips.
     static func forLaunch(
         arguments: [String] = ProcessInfo.processInfo.arguments, defaults: UserDefaults = .standard
     ) -> TipDesk {
-        if arguments.contains("-resetServer") { defaults.removeObject(forKey: shownKey) }
+        let resets = arguments.contains("-resetServer")
+        if resets {
+            defaults.removeObject(forKey: shownKey)
+            defaults.removeObject(forKey: legacyBackKey)
+        }
         let hidesTips = arguments.contains("-hideTips")
-        let desk = TipDesk(tips: hidesTips ? [] : ControlTip.bundled, defaults: defaults)
-        desk.hidesBack = hidesTips && !arguments.contains("-showTips") && !arguments.contains("-tipRules")
+        let showsBack = arguments.contains("-showTips") || arguments.contains("-tipRules")
+        let tips = ControlTip.bundled.filter { !hidesTips || (showsBack && $0.control == .back) }
+        let desk = TipDesk(tips: tips, defaults: defaults)
+        desk.repeatsBack = resets && arguments.contains("-showTips")
         return desk
     }
 
@@ -238,35 +249,46 @@ final class TipDesk {
 
     var hasShown: Bool { tips.contains { shown.contains($0.id) } }
 
-    /// Back competes for the same turn as a control tip. Its row appears only after the desk settles.
-    func offerBack(from anchor: UUID, beside control: TipControl?) {
-        guard !hidesBack, backOffer?.anchor != anchor else { return }
-        backAnchor = nil
-        backOffer = BackOffer(anchor: anchor, control: control)
+    /// Back takes the turn only on an opening without another tip.
+    func offerBack(from anchor: UUID, beside control: TipControl?, frame: CGRect?) {
+        guard repeatsBack || tip(at: .back) != nil || open?.anchor == anchor else { return }
+        let waits = backOffer?.anchor == anchor ? backOffer?.waits ?? false : false
+        let offer = BackOffer(anchor: anchor, control: control, frame: frame, waits: waits)
+        guard backOffer != offer else { return }
+        backOffer = offer
         look()
     }
 
     func withdrawBack(_ anchor: UUID) {
         guard backOffer?.anchor == anchor else { return }
         backOffer = nil
-        backAnchor = nil
-        look()
+        close(anchor)
     }
 
-    private var nextBack: UUID? {
+    private var nextBack: Open? {
         guard let backOffer, !backOffer.waits,
             backOffer.control.map({ tip(at: $0) == nil }) ?? true,
-            !offers.values.contains(where: { $0.waits && $0.control != .timeline })
+            !offers.values.contains(where: { $0.waits && $0.control != .timeline }),
+            let tip = repeatsBack ? tips.first(where: { $0.control == .back }) : self.tip(at: .back),
+            let frame = backOffer.frame, let offer = backPosition(for: backOffer),
+            edge(of: offer) != nil
         else { return nil }
-        return backOffer.anchor
+        let height = height(of: offer, edge: .bottom)
+        guard height > 0 else { return nil }
+        return Open(tip: tip, anchor: backOffer.anchor, edge: .bottom, height: height, backFrame: frame)
+    }
+
+    private func backPosition(for offer: BackOffer) -> Offer? {
+        guard let frame = offer.frame else { return nil }
+        return Offer(control: .back, position: .bar(.bottom, frame: frame))
     }
 
     /// Settings, Show Tips Again.
     func showAgain() {
         shown = []
         backOffer?.waits = false
-        backAnchor = nil
         defaults.removeObject(forKey: Self.shownKey)
+        defaults.removeObject(forKey: Self.legacyBackKey)
         for anchor in offers.keys { offers[anchor]?.waits = false }
         look()
     }
@@ -274,11 +296,7 @@ final class TipDesk {
     /// Opens the first tip in turn. True when something holds that tip back, so that the desk must look again.
     @discardableResult
     func settle() -> Bool {
-        guard open == nil, backAnchor == nil, !isOnboarding else { return false }
-        guard let next else {
-            if let nextBack, !isHeld() { backAnchor = nextBack }
-            return nextBack != nil && backAnchor == nil
-        }
+        guard open == nil, !isOnboarding, let next = self.next ?? nextBack else { return false }
         if isHeld() { return true }
         backOffer?.waits = true
         // The timeline comes with the music, over any page. The tip of that page then waits for the next opening.
@@ -344,22 +362,24 @@ final class TipDesk {
     private func look() {
         timer?.cancel()
         if let current = open {
-            if let offer = offers[current.anchor], edge(of: offer) != nil, !isOnboarding {
+            let back = backOffer.flatMap { $0.anchor == current.anchor ? backPosition(for: $0) : nil }
+            if let offer = offers[current.anchor] ?? back, edge(of: offer) != nil, !isOnboarding,
+                !isOtherPresentationUp()
+            {
                 let height = height(of: offer, edge: current.edge)
                 let width = width(of: offer, edge: current.edge)
                 if height > 0, width > 0 {
                     if current.height != height { open?.height = height }
                     if current.width != width { open?.width = width }
+                    if current.tip.control == .back, current.backFrame != backOffer?.frame {
+                        open?.backFrame = backOffer?.frame
+                    }
                     return
                 }
             }
             open = nil
         }
-        if backAnchor != nil, next != nil {
-            backAnchor = nil
-            backOffer?.waits = true
-        }
-        guard backAnchor == nil, !isOnboarding, next != nil || nextBack != nil else { return }
+        guard !isOnboarding, next != nil || nextBack != nil else { return }
         timer = Task { [weak self, rest] in
             repeat {
                 do { try await Task.sleep(for: rest) } catch { return }

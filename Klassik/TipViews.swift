@@ -1,5 +1,4 @@
 import SwiftUI
-import TipKit
 import UIKit
 
 extension EnvironmentValues {
@@ -21,10 +20,12 @@ extension View {
         modifier(BarTipAnchor(control: isOffered ? control : nil, edge: edge, part: part))
     }
 
-    /// Marks the first trailing button of the toolbar, from the page below it. The tip stands under the button.
-    /// The page presents it: iOS lets a popover of a toolbar button grow out of the button and cover it.
-    func toolbarTip(_ control: TipControl, when isOffered: Bool = true) -> some View {
-        modifier(ToolbarTipAnchor(control: isOffered ? control : nil))
+    /// Marks a toolbar button from the page below it. A popover of the button itself can cover that button.
+    /// Back waits until the tip of the page, if any, has shown.
+    func toolbarTip(
+        _ control: TipControl, beside pageControl: TipControl? = nil, when isOffered: Bool = true
+    ) -> some View {
+        modifier(ToolbarTipAnchor(control: control, pageControl: pageControl, isOffered: isOffered))
     }
 }
 
@@ -68,7 +69,9 @@ private struct BarTipAnchor: ViewModifier {
 private struct ToolbarTipAnchor: ViewModifier {
     @Environment(AppModel.self) private var model: AppModel?
     @Environment(\.isFrontPage) private var isFrontPage
-    let control: TipControl?
+    let control: TipControl
+    let pageControl: TipControl?
+    let isOffered: Bool
     @State private var anchor = UUID()
     @State private var button = ToolbarButton()
     @State private var frame: CGRect?
@@ -76,47 +79,85 @@ private struct ToolbarTipAnchor: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background { ToolbarButtonProbe(button: button).accessibilityHidden(true) }
-            .task(id: isFrontPage ? control : nil) {
-                guard isFrontPage, let control else {
-                    model?.tips.withdraw(anchor)
+            .task(id: isFrontPage && isOffered) {
+                guard isFrontPage, isOffered else {
+                    withdraw()
                     return
                 }
                 // UIKit does not report changes to the bar button frame to the SwiftUI page.
                 while !Task.isCancelled {
-                    let measured = button.frame
+                    let measured = control == .back ? button.backFrame : button.frame
                     if frame != measured { frame = measured }
-                    if let frame, let page = button.page {
-                        model?.tips.offer(control, from: anchor, at: .bar(.bottom, frame: page.convert(frame, to: nil)))
+                    let global = measured.flatMap { frame in button.page?.convert(frame, to: nil) }
+                    if control == .back {
+                        model?.tips.offerBack(from: anchor, beside: pageControl, frame: global)
+                    } else if let global {
+                        model?.tips.offer(control, from: anchor, at: .bar(.bottom, frame: global))
                     } else {
-                        model?.tips.withdraw(anchor)
+                        withdraw()
                     }
                     do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
                 }
             }
-            .onDisappear { model?.tips.withdraw(anchor) }
+            .onDisappear { withdraw() }
             .modifier(TipPopover(anchor: anchor, part: frame))
+    }
+
+    private func withdraw() {
+        if control == .back {
+            model?.tips.withdrawBack(anchor)
+        } else {
+            model?.tips.withdraw(anchor)
+        }
     }
 }
 
-/// Finds the first trailing button of the navigation bar over a page.
+/// Finds the navigation bar over a page.
 @MainActor
 private final class ToolbarButton {
     weak var page: UIView?
 
-    var navigationBar: UINavigationBar? {
+    private var navigationController: UINavigationController? {
         guard let page, page.window != nil else { return nil }
         var responder: UIResponder? = page
         while let current = responder, (current as? UIViewController)?.navigationController == nil {
             responder = current.next
         }
-        return (responder as? UIViewController)?.navigationController?.navigationBar
+        return (responder as? UIViewController)?.navigationController
     }
 
-    /// In the coordinates of the page. A button without a frame cannot offer a tip.
+    var navigationBar: UINavigationBar? { navigationController?.navigationBar }
+
+    /// The first trailing button, in the coordinates of the page.
     var frame: CGRect? {
         guard let page, let item = navigationBar?.topItem else { return nil }
         let buttons = item.trailingItemGroups.flatMap(\.barButtonItems) + (item.rightBarButtonItems ?? [])
         return buttons.compactMap { $0.frame(in: page) }.filter { !$0.isEmpty }.min { $0.minX < $1.minX }
+    }
+
+    /// UIKit does not expose the native Back button's frame. The walk checks this estimate against BackButton.
+    var backFrame: CGRect? {
+        guard let page, let window = page.window, let bar = navigationBar,
+            navigationController?.transitionCoordinator == nil,
+            bar.window === window, !bar.isHidden, bar.backItem != nil, bar.topItem?.hidesBackButton == false,
+            bar.effectiveUserInterfaceLayoutDirection == .leftToRight,
+            window.bounds.width < window.bounds.height,
+            let frame = BackTipPlace.frame(in: bar.bounds, margins: bar.layoutMargins)
+        else { return nil }
+        return bar.convert(frame, to: page)
+    }
+}
+
+enum BackTipPlace {
+    /// Back stands at the leading margin. The source reaches the bottom of the bar to keep both buttons clear.
+    static func frame(in bar: CGRect, margins: UIEdgeInsets) -> CGRect? {
+        let width = Measure.hitTarget
+        guard bar.width.isFinite, bar.height.isFinite, bar.minX.isFinite, bar.minY.isFinite,
+            bar.height >= width, bar.width >= width + width,
+            margins.left >= 0, margins.left <= width, margins.right >= 0, margins.right <= width
+        else { return nil }
+        let frame = CGRect(x: bar.minX + margins.left, y: bar.minY, width: width, height: bar.height)
+        return bar.contains(frame) ? frame : nil
     }
 }
 
@@ -233,7 +274,8 @@ private struct TipPopover: ViewModifier {
             arrowEdge: open?.arrowEdge
         ) { tip in
             TipBubble(
-                tip: tip, height: open?.height ?? .infinity, availableWidth: open?.width ?? .infinity
+                tip: tip, height: open?.height ?? .infinity, availableWidth: open?.width ?? .infinity,
+                backFrame: open?.backFrame
             ) { tips?.close(anchor) }
             // An iPhone turns a popover into a sheet without it.
             .presentationCompactAdaptation(.popover)
@@ -251,6 +293,7 @@ private struct TipBubble: View {
     let tip: ControlTip
     let height: CGFloat
     let availableWidth: CGFloat
+    let backFrame: CGRect?
     let close: () -> Void
 
     var body: some View {
@@ -297,8 +340,8 @@ private struct TipBubble: View {
         min(availableWidth, tip.control == .timeline ? Self.widthBesideTimeline : Self.width)
     }
 
-    private var words: some View {
-        VStack(alignment: .leading, spacing: Layout.tipLineGap) {
+    @ViewBuilder private var words: some View {
+        let content = VStack(alignment: .leading, spacing: Layout.tipLineGap) {
             Text(LocalizedStringKey(tip.title))
                 .typeStyle(.headline)
             Text(LocalizedStringKey(tip.text))
@@ -309,6 +352,12 @@ private struct TipBubble: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("tip-\(tip.id)")
+        if let backFrame, ProcessInfo.processInfo.arguments.contains("-showTips") {
+            // The walk compares the popover source with the native button, whose frame XCTest can read.
+            content.accessibilityValue(Text(verbatim: NSCoder.string(for: backFrame)))
+        } else {
+            content
+        }
     }
 
     private var closeButton: some View {
@@ -331,18 +380,15 @@ private struct TipBubble: View {
 /// Settings: every tip comes again, the one of the back button too.
 struct ShowTipsAgainButton: View {
     @Environment(AppModel.self) private var model
-    @AppStorage(BackTip.shownKey) private var backTipShown = false
 
     var body: some View {
         Button {
-            backTipShown = false
-            Task { await BackTip().resetEligibility() }
             model.tips.showAgain()
         } label: {
             InkLabel("Show Tips Again", systemImage: "lightbulb")
         }
         // Off means that every tip is still to come.
-        .disabled(!model.tips.hasShown && !backTipShown)
+        .disabled(!model.tips.hasShown)
         .accessibilityIdentifier("show-tips-again")
     }
 }
@@ -350,13 +396,22 @@ struct ShowTipsAgainButton: View {
 /// What the system presents over the app: a sheet, an alert, a dialog or a popover.
 @MainActor
 enum SystemPresentation {
-    static var isUp: Bool {
+    static var isUp: Bool { hasPresentation(ignoringTip: false) }
+
+    /// Tips are the only popovers on iPhone. A presentation above a tip still holds the page.
+    static var isOtherUp: Bool { hasPresentation(ignoringTip: true) }
+
+    private static func hasPresentation(ignoringTip: Bool) -> Bool {
         UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
-            .contains(where: presents)
+            .contains { presents($0, ignoringTip: ignoringTip) }
     }
 
-    private static func presents(_ controller: UIViewController) -> Bool {
-        controller.presentedViewController != nil || controller.children.contains(where: presents)
+    private static func presents(_ controller: UIViewController, ignoringTip: Bool) -> Bool {
+        if let presented = controller.presentedViewController {
+            if !ignoringTip || presented.modalPresentationStyle != .popover { return true }
+            if presents(presented, ignoringTip: false) { return true }
+        }
+        return controller.children.contains { presents($0, ignoringTip: ignoringTip) }
     }
 }

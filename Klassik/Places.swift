@@ -1,5 +1,4 @@
 import SwiftUI
-import TipKit
 import UIKit
 
 /// The system tab controller keeps each place and its stack, with room beside its bar for the mini player.
@@ -563,18 +562,28 @@ struct PlaceStack<Root: View>: View {
                     ForwardItem(place: place, next: next)
                 }
                 .navigationDestination(for: Page.self) { page in
-                    // From the second page on, the back button has a pages menu behind it.
-                    // A repeated copy of the first page gets index 0 and shows no back tip.
+                    // From the third page on, the back button can jump past the preceding page.
+                    // A repeated copy of the first destination gets index 0 and shows no Back tip.
                     let front = isFront(page)
                     let deep = (navigator.pages(in: place).firstIndex(of: page) ?? 0) >= 1
                     PageView(page: page)
                         .modifier(PlaceInsets())
                         .modifier(PageForward(place: place))
-                        .modifier(BackTipOpening(page: page, eligible: front && deep))
+                        .toolbarTip(.back, beside: page.tipControl, when: front && deep)
                         .environment(\.isFrontPage, front)
                 }
         }
         .accessibilityHidden(navigator.isPlayerOpen)
+    }
+}
+
+extension Page {
+    fileprivate var tipControl: TipControl? {
+        switch self {
+        case .composer, .performer: .favourite
+        case .work: .recording
+        default: nil
+        }
     }
 }
 
@@ -602,142 +611,8 @@ private struct PlaceInsets: ViewModifier {
     }
 }
 
-/// Tells the listener once that the back button opens a list of the pages behind it.
-struct BackTip: Tip {
-    static let shownKey = "backTipShown"
-
-    var title: Text { Text("Hold Back to Go Further") }
-    var message: Text? { Text("Touch and hold the back button to jump to any page behind this one.") }
-    var image: Image? { Image(systemName: "chevron.backward") }
-    var options: [any TipOption] { [Tips.MaxDisplayCount(1)] }
-}
-
-/// Registers a page opening even when its back tip row is not in the list yet.
-private struct BackTipOpening: ViewModifier {
-    @Environment(AppModel.self) private var model
-    @AppStorage(BackTip.shownKey) private var hasShown = false
-    @State private var anchor = UUID()
-    let page: Page
-    let eligible: Bool
-
-    private var control: TipControl? {
-        switch page {
-        case .composer, .performer: .favourite
-        case .work: .recording
-        default: nil
-        }
-    }
-
-    private var offersBack: Bool {
-        let arguments = ProcessInfo.processInfo.arguments
-        let testing = arguments.contains("-resetServer") && arguments.contains("-showTips")
-        return eligible && (!hasShown || model.tips.backAnchor == anchor || testing)
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .environment(\.backTipAnchor, anchor)
-            .onChange(of: offersBack, initial: true) { _, offers in
-                if offers {
-                    model.tips.offerBack(from: anchor, beside: control)
-                } else {
-                    model.tips.withdrawBack(anchor)
-                }
-            }
-            .onAppear {
-                if offersBack { model.tips.offerBack(from: anchor, beside: control) }
-            }
-            .onDisappear { model.tips.withdrawBack(anchor) }
-    }
-}
-
-/// The row of the tip in a list. The desk gives it the turn of this page opening.
-struct BackTipRow: View {
-    @Environment(\.backTipAnchor) private var anchor
-    @Environment(AppModel.self) private var model: AppModel?
-    @AppStorage(BackTip.shownKey) private var hasShown = false
-
-    var body: some View {
-        if let anchor, model?.tips.backAnchor == anchor {
-            TipView(BackTip())
-                .tipViewStyle(
-                    PageTipStyle {
-                        // TipKit can record its display count after the listener has already left the page.
-                        hasShown = true
-                        BackTipProbe.publish()
-                    }
-                )
-                .tipBackground(Palette.backgroundRow.color)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-        }
-    }
-}
-
-/// A tip in the type and colours of a page row: the title in ink, the message one level quieter, the mark in
-/// the tint of the app.
-struct PageTipStyle: TipViewStyle {
-    let onDisplay: () -> Void
-
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.m.points) {
-            configuration.image?
-                .typeStyle(.headline)
-                .foregroundStyle(Palette.tint)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Layout.rowLineGap) {
-                configuration.title?
-                    .typeStyle(.headline)
-                    .foregroundStyle(Palette.textPrimary)
-                configuration.message?
-                    .typeStyle(.subheadline)
-                    .foregroundStyle(Palette.textSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                configuration.tip.invalidate(reason: .tipClosed)
-            } label: {
-                Image(systemName: "xmark")
-                    .typeStyle(.footnote)
-                    .foregroundStyle(Palette.textTertiary)
-            }
-            .buttonStyle(FlatPress())
-            .accessibilityLabel("Close Tip")
-            .accessibilityIdentifier("back-tip-close")
-        }
-        // The row insets of the list give the page edges; the tip adds only its height.
-        .padding(.vertical, Space.l.points)
-        .accessibilityElement(children: .contain)
-        .onAppear(perform: onDisplay)
-    }
-}
-
-/// TipKit owns its accessibility tree. The walk reads the persisted record through a separate window element.
-@MainActor
-private enum BackTipProbe {
-    private static let element: UIView = {
-        let view = UIView(frame: CGRect(origin: .zero, size: CGSize(width: 1, height: 1)))
-        view.isUserInteractionEnabled = false
-        view.isAccessibilityElement = true
-        view.accessibilityIdentifier = "back-tip-record"
-        return view
-    }()
-
-    static func publish() {
-        guard ProcessInfo.processInfo.arguments.contains("-tipRules") else { return }
-        guard
-            let window = UIApplication.shared.connectedScenes
-                .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
-        else { return }
-        element.accessibilityValue = String(UserDefaults.standard.bool(forKey: BackTip.shownKey))
-        if element.superview !== window { window.addSubview(element) }
-    }
-}
-
 extension EnvironmentValues {
     @Entry var placeBackTransition: PlaceBackTransition? = nil
-    /// Identifies the page opening whose back tip can take a turn.
-    @Entry var backTipAnchor: UUID? = nil
     /// The height above the bottom safe area that the tab row takes, with its gap.
     @Entry var tabRowClearance = TabRow.clearance(safeArea: 0)
 }

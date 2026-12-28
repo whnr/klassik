@@ -113,15 +113,35 @@ class OrderTests(unittest.TestCase):
         self.assertIn("'Pause' stands after 'Works'", problems[0])
         self.assertIn("python3 scripts/l10n_check.py --sort", problems[0])
 
-    def test_the_check_reads_the_order(self):
-        unsorted = {"T": catalog(dict.fromkeys(["Works", "Album"], {}))}
+    def check(self, text):
+        """The output of the check on a repository with this catalog file."""
         printed = io.StringIO()
-        with (
-            unittest.mock.patch.object(l10n_check, "load", return_value=unsorted),
-            contextlib.redirect_stdout(printed),
-        ):
-            self.assertEqual(l10n_check.main([]), 1)
-        self.assertIn("--sort", printed.getvalue())
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "Klassik").mkdir()
+            (root / l10n_check.CATALOGS[0]).write_text(text, encoding="utf-8")
+            (root / l10n_check.TIPS).write_bytes((l10n_check.ROOT / l10n_check.TIPS).read_bytes())
+            with unittest.mock.patch.object(l10n_check, "ROOT", root), contextlib.redirect_stdout(printed):
+                self.assertEqual(l10n_check.main([]), 1)
+        return printed.getvalue()
+
+    def test_the_check_reads_the_order(self):
+        printed = self.check(dumped({"Works": {}, "Album": {}}))
+        self.assertIn("'Album' stands after 'Works'", printed)
+        self.assertNotIn("format of the repository", printed)
+
+    def test_the_check_refuses_the_spacing_of_xcode_and_names_the_repair(self):
+        printed = self.check(xcode_spacing(dict(sorted(REVIEW_STRINGS.items()))))
+        self.assertIn(f"not in the format of the repository; write it again: {l10n_check.SORT}", printed)
+        self.assertNotIn("stands after", printed)
+
+    def test_the_check_refuses_a_key_that_stands_twice(self):
+        self.assertIn("'strings' > 'Pause' stands twice", self.check(TWICE))
+
+    def test_a_language_that_stands_twice_is_named_with_its_key(self):
+        text = dumped({"Pause": {"localizations": {"de": unit("Anhalten"), "xx": unit("Pause")}}})
+        problems = l10n_check.check_doubles("T", text.replace('"xx"', '"de"'))
+        self.assertEqual(problems, ["T: 'strings' > 'Pause' > 'localizations' > 'de' stands twice; keep one"])
 
     def sort(self, text):
         """The catalog file after --sort."""
@@ -143,12 +163,15 @@ class OrderTests(unittest.TestCase):
         )
         self.assertEqual(l10n_check.check_order("T", json.loads(text)), [])
 
-    def test_the_sort_refuses_a_key_that_stands_twice(self):
-        # A merge that keeps both sides can leave the same key twice. JSON would drop the first one.
-        twice = dumped({"Pause": {}, "Other": {}}).replace("Other", "Pause")
-        with self.assertRaises(SystemExit):
-            self.sort(twice)
-        self.assertEqual(self.left, twice)
+    def test_the_sort_writes_the_spacing_of_xcode_in_the_repository_format(self):
+        text = self.sort(xcode_spacing(REVIEW_STRINGS))
+        self.assertEqual(text, dumped(dict(sorted(REVIEW_STRINGS.items()))))
+        self.assertEqual(l10n_check.check_format("T", text), [])
+
+    def test_the_sort_refuses_a_key_that_stands_twice_and_names_it(self):
+        with self.assertRaisesRegex(SystemExit, "'Pause' stands twice"):
+            self.sort(TWICE)
+        self.assertEqual(self.left, TWICE)
 
 
 class SwiftTests(unittest.TestCase):
@@ -270,6 +293,15 @@ REVIEW_STRINGS = {
 
 def dumped(strings):
     return json.dumps(catalog(strings), ensure_ascii=False, indent=2) + "\n"
+
+
+def xcode_spacing(strings):
+    """The spacing of a save in Xcode: a space before the colon, and no line end after the last brace."""
+    return json.dumps(catalog(strings), ensure_ascii=False, indent=2, separators=(",", " : "))
+
+
+# A merge that keeps both sides can leave the same key twice.
+TWICE = dumped({"Pause": {}, "Other": {}}).replace("Other", "Pause")
 
 
 class ReviewTests(unittest.TestCase):

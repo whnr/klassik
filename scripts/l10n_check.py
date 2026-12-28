@@ -9,7 +9,7 @@ The catalogs are Klassik/Localizable.xcstrings and Klassik/InfoPlist.xcstrings. 
 languages that the catalogs hold, and the source language is the catalog's `sourceLanguage`. The check fails when:
 
 - a key lacks a text in a language of the catalogs, or a text is not "translated", or the catalog marks a key stale;
-- the keys of a catalog are not sorted;
+- the keys of a catalog are not sorted, a key stands twice, or the file is not in the format of the repository;
 - no Swift code of the app and no entry of project.yml names a key;
 - a plural key lacks a plural form that its language uses, or a text has other format specifiers than its key;
 - `CFBundleLocalizations` in project.yml differs from the languages of the catalogs;
@@ -19,7 +19,8 @@ languages that the catalogs hold, and the source language is the catalog's `sour
   scripts/truncation_allowed.txt.
 
 python3 scripts/l10n_check.py                        runs the check
-python3 scripts/l10n_check.py --sort                 sorts the keys of the catalogs and changes nothing else
+python3 scripts/l10n_check.py --sort                 sorts the keys of the catalogs and writes them in the
+                                                     format of the repository. It changes no text.
 python3 scripts/l10n_check.py --table --language xx  prints the source texts and the texts of language xx as a
                                                      Markdown table, for the review of that language
 python3 scripts/l10n_check.py --review --language xx shows one text of language xx at a time, with the places of its
@@ -41,6 +42,7 @@ from typing import NamedTuple
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOGS = ("Klassik/Localizable.xcstrings", "Klassik/InfoPlist.xcstrings")
+SORT = "python3 scripts/l10n_check.py --sort"
 PROJECT = ROOT / "project.yml"
 # The tips. The title and the text of each entry are catalog keys.
 TIPS = "Klassik/Tips.json"
@@ -208,8 +210,38 @@ def check_order(path: str, catalog: dict) -> list[str]:
     keys = list(catalog.get("strings", {}))
     for before, key in zip(keys, keys[1:], strict=False):
         if key < before:
-            return [f"{path}: {key!r} stands after {before!r}; sort the keys: python3 scripts/l10n_check.py --sort"]
+            return [f"{path}: {key!r} stands after {before!r}; sort the keys: {SORT}"]
     return []
+
+
+def check_doubles(path: str, text: str) -> list[str]:
+    """The keys that stand twice in one object. `json` keeps only the last one, so a write would drop a text."""
+    problems: list[str] = []
+
+    def walk(pairs: tuple, parents: list[str]) -> None:
+        seen: set[str] = set()
+        for key, value in pairs:
+            place = [*parents, repr(key)]
+            if key in seen:
+                problems.append(f"{path}: {' > '.join(place)} stands twice; keep one")
+            seen.add(key)
+            if isinstance(value, tuple):
+                walk(value, place)
+
+    walk(json.loads(text, object_pairs_hook=tuple), [])
+    return problems
+
+
+def check_format(path: str, text: str) -> list[str]:
+    """What a write by this script would change in the file besides the order.
+
+    Xcode writes another spacing. The next write by this script would then change every line, and conflict with every
+    branch that adds a text.
+    """
+    problems = check_doubles(path, text)
+    if not problems and dump(json.loads(text)) != text:
+        problems.append(f"{path}: not in the format of the repository; write it again: {SORT}")
+    return problems
 
 
 # MARK: Swift literals
@@ -428,6 +460,11 @@ def table(catalogs: dict[str, dict], language: str) -> str:
     return "\n".join(rows)
 
 
+def read(root: pathlib.Path, path: str) -> str:
+    """The text of a catalog with its line ends as they are."""
+    return (root / path).read_bytes().decode("utf-8")
+
+
 def load(root: pathlib.Path = ROOT) -> dict[str, dict]:
     return {path: json.loads((root / path).read_text(encoding="utf-8")) for path in CATALOGS if (root / path).exists()}
 
@@ -486,16 +523,15 @@ def replace_file(path: pathlib.Path, text: str) -> None:
     draft.replace(path)
 
 
-def require_format(root: pathlib.Path, catalogs: dict[str, dict]) -> None:
-    """Stops before a write that would change more than it should, such as drop a key that stands twice."""
-    for path, catalog in catalogs.items():
-        if dump(catalog) != (root / path).read_bytes().decode("utf-8"):
-            raise SystemExit(f"{path}: not in the format that this script writes, or a key stands twice")
+def stop_on(problems: list[str]) -> None:
+    if problems:
+        raise SystemExit("\n".join(problems))
 
 
 def sort_catalogs(root: pathlib.Path) -> None:
+    """Writes every catalog sorted and in the format of the repository, or none when a key stands twice."""
     catalogs = load(root)
-    require_format(root, catalogs)
+    stop_on([problem for path in catalogs for problem in check_doubles(path, read(root, path))])
     for path, catalog in catalogs.items():
         catalog["strings"] = dict(sorted(catalog["strings"].items()))
         replace_file(root / path, dump(catalog))
@@ -583,7 +619,8 @@ def typed(answer: str, current: str) -> str:
 def review(root: pathlib.Path, language: str, state: pathlib.Path, ask=input, say=print) -> None:
     """Shows one term at a time. Each answer is saved before the next term."""
     catalogs = load(root)
-    require_format(root, catalogs)
+    # A fix writes the whole file, so it must change no other line.
+    stop_on([problem for path in catalogs for problem in check_format(path, read(root, path))])
     source = source_language(catalogs)
     found = terms(catalogs, language)
     done = json.loads(state.read_text(encoding="utf-8")) if state.exists() else {}
@@ -628,12 +665,12 @@ def review(root: pathlib.Path, language: str, state: pathlib.Path, ask=input, sa
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Checks the localization of the app.")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--sort", action="store_true", help="sort the keys of the catalogs")
+    mode.add_argument("--sort", action="store_true", help="sort the catalogs and write the repository format")
     mode.add_argument("--table", action="store_true", help="print the texts of one language for review")
     mode.add_argument("--review", action="store_true", help="review one language term by term, and fix texts")
     parser.add_argument("--language", help="the language of --table and --review (required with them)")
     args = parser.parse_args(argv)
-    catalogs = load()
+    catalogs = load(ROOT)
     languages = languages_of(catalogs)
     if args.table or args.review:
         if args.language is None:
@@ -658,6 +695,7 @@ def main(argv: list[str]) -> int:
     keys: set[str] = set()
     for path, catalog in catalogs.items():
         problems += check_catalog(path, catalog, languages, source)
+        problems += check_format(path, read(ROOT, path))
         problems += check_order(path, catalog)
         keys |= set(catalog.get("strings", {}))
     if not catalogs:

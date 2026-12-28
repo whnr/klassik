@@ -86,7 +86,10 @@ private struct ToolbarTipAnchor: ViewModifier {
                 }
                 // UIKit does not report changes to the bar button frame to the SwiftUI page.
                 while !Task.isCancelled {
-                    let measured = control == .back ? button.backFrame : button.frame
+                    // The coordinator also covers the popover's own presentation.
+                    // Keep the source during that transition, while the page is still in front.
+                    let backIsOpen = control == .back && model?.tips.open?.anchor == anchor
+                    let measured = control == .back ? button.backFrame(whileOpen: backIsOpen) : button.frame
                     if frame != measured { frame = measured }
                     let global = measured.flatMap { frame in button.page?.convert(frame, to: nil) }
                     if control == .back {
@@ -136,9 +139,9 @@ private final class ToolbarButton {
     }
 
     /// UIKit does not expose the native Back button's frame. The walk checks this estimate against BackButton.
-    var backFrame: CGRect? {
+    func backFrame(whileOpen: Bool) -> CGRect? {
         guard let page, let window = page.window, let bar = navigationBar,
-            navigationController?.transitionCoordinator == nil,
+            whileOpen || navigationController?.transitionCoordinator == nil,
             bar.window === window, !bar.isHidden, bar.backItem != nil, bar.topItem?.hidesBackButton == false,
             bar.effectiveUserInterfaceLayoutDirection == .leftToRight,
             window.bounds.width < window.bounds.height,
@@ -409,7 +412,10 @@ enum SystemPresentation {
 
     private static func presents(_ controller: UIViewController, ignoringTip: Bool) -> Bool {
         if let presented = controller.presentedViewController {
-            if !ignoringTip || presented.modalPresentationStyle != .popover { return true }
+            if !ignoringTip { return true }
+            if presented.modalPresentationStyle != .popover, presented.popoverPresentationController == nil {
+                return true
+            }
             if presents(presented, ignoringTip: false) { return true }
         }
         return controller.children.contains { presents($0, ignoringTip: ignoringTip) }

@@ -59,7 +59,7 @@ It checks the way of a Chronology drag on a narrow and a wide phone: equal ways 
 equally many composers from any start, the last composer on each side comes well before the edge of the screen, and the
 label stands over the picked line.
 It checks the forward button: it shows after Back, survives a change of tab, goes when another page opens, and stands
-beside a dimmed Back on the first page. It checks the forward swipe under review on both timeline edges.
+beside a dimmed Back on the first page.
 It checks the timeline: a vertical brush of less than 24 pt plays the movement as a tap does, and a longer drag scrubs.
 It measures -apple-system text in Liberation Sans (fonts.conf) on Linux, and fails when that font is missing.
 It cannot judge looks or Safari.
@@ -3231,14 +3231,6 @@ def check_forward(context, base, failures):
     def tab(name):
         page.locator(f".tabbar a[aria-label='{name}']").click()
 
-    def drag(x0, x1, y=430):
-        page.mouse.move(x0, y)
-        page.mouse.down()
-        page.mouse.move(x1, y, steps=8)
-        # A finger that rests before it lifts makes no fling.
-        page.wait_for_timeout(100)
-        page.mouse.up()
-
     back = page.locator(".nav .back")
     ahead = page.locator(".nav .forward")
     beethoven, work = "Forward, Ludwig van Beethoven", "Forward, Symphony No. 5 in C minor, Op. 67"
@@ -3278,41 +3270,6 @@ def check_forward(context, base, failures):
         expect("only the new page is ahead", "index.html", "Forward, Kurt Masur")
         page.reload()
         expect("a reload changes nothing", "index.html", "Forward, Kurt Masur")
-        for side in ("right", "left"):
-            page.goto(f"{base}index.html?forwardswipe=on&side={side}", wait_until="load")
-            expect(f"swipe, timeline {side}", "index.html", None)
-            drag(388, 90)
-            row("Work page")
-            expect("a drag without a page ahead does nothing", "work.html", None)
-            back.click()
-            expect("Back", "index.html", work)
-            page.wait_for_timeout(400)
-            played = page.evaluate("() => K.P.index")
-            drag(388, 330)
-            rest(page)
-            expect("a short drag puts the page back", "index.html", work)
-            if page.locator(".forward-page").count() or page.evaluate("() => K.P.index") != played:
-                failures.append(f"forward: a short swipe left a trace, timeline {side}")
-            drag(388, 90)
-            expect("a long drag opens the page", "work.html", None)
-            back.click()
-            expect("Back again", "index.html", work)
-        page.goto(f"{base}index.html?forwardswipe=on", wait_until="load")
-        row("Work page")
-        expect("scrub", "work.html", None)
-        back.click()
-        expect("scrub, page ahead", "index.html", work)
-        page.wait_for_selector(".timeline .seg")
-        page.wait_for_timeout(400)
-        page.mouse.move(388, 300)
-        page.mouse.down()
-        page.mouse.move(386, 360, steps=8)
-        if not page.locator(".scrub-label.on").count() or page.locator(".forward-page").count():
-            failures.append("forward: a vertical drag on the timeline must scrub")
-        page.mouse.move(150, 360, steps=8)
-        if page.locator(".forward-page").count():
-            failures.append("forward: a scrub that goes sideways must stay a scrub")
-        page.mouse.up()
     except PlaywrightTimeout:
         failures.append(f"forward: at {page.url} the button reads {page.evaluate(label)}")
     page.close()

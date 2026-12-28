@@ -6470,7 +6470,7 @@ class ScreensTestCase: XCTestCase {
         // On a loaded runner the fixture server can answer a ping after the app's 10 second read limit. The
         // Connect page then shows the timeout, and the listener taps Sign In again, as the test does. Any other
         // state is a real failure and ends the wait at once.
-        let timeout = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "The request timed out."))
+        let timeout = app.staticTexts["connect-timeout"]
         // Connect goes when the first sync has ended.
         var opened = false
         for attempt in 1...3 {
@@ -6479,7 +6479,7 @@ class ScreensTestCase: XCTestCase {
             if opened { break }
             // Signed in, and the first sync still runs. The server that answered slowly enough to time out a ping
             // also slows the sync, so the sync gets its own time. A library that never arrives still fails here.
-            if !timeout.firstMatch.exists {
+            if !timeout.exists {
                 opened = connect.waitUntilGone(timeout: 60)
                 break
             }

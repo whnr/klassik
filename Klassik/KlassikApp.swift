@@ -147,10 +147,10 @@ struct RootView: View {
             }
             for attempt in 1...3 {
                 if await model.signIn(login) != nil {
-                    let failure = model.walkSignInFailure
-                    if (failure as? URLError)?.code == .timedOut, attempt < 3 { continue }
+                    let failure = model.signInFailure
+                    if model.signInTimedOut, attempt < 3 { continue }
                     // Error descriptions can contain the request URL or server-supplied login data.
-                    if (failure as? URLError)?.code == .timedOut {
+                    if model.signInTimedOut {
                         walkSignInError = "Sign-in failed: The request timed out."
                     } else if case .server(let code, _)? = failure as? SubsonicError {
                         walkSignInError = "Sign-in failed: Subsonic error \(code)"

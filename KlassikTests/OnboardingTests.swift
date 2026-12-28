@@ -574,6 +574,31 @@ struct OnboardingTests {
         #expect(phone.store.load() == nil)
     }
 
+    @Test func signInDistinguishesTimeoutFromOtherFailures() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        let hostname = host(of: login)
+
+        MusicServer.set(hostname) { $0.transportError = .timedOut }
+        #expect(await model.signIn(login) != nil)
+        #expect(model.signInTimedOut)
+        #expect(model.onboarding == .welcome)
+
+        MusicServer.set(hostname) {
+            $0.transportError = nil
+            $0.refusesLogin = true
+        }
+        #expect(await model.signIn(login) != nil)
+        #expect(!model.signInTimedOut)
+
+        MusicServer.set(hostname) { $0.refusesLogin = false }
+        #expect(await model.signIn(login) == nil)
+        #expect(!model.signInTimedOut)
+        #expect(model.onboarding == .filter)
+    }
+
     @Test func aFailedLoginToAnotherAccountKeepsTheFirst() async throws {
         let phone = try Phone()
         defer { phone.clear() }
@@ -735,6 +760,7 @@ final class MusicServer: URLProtocol {
         var refusesLogin = false
         var refusesLibrary = false
         var isDown = false
+        var transportError: URLError.Code?
         /// The IDs of the songs in the saved queue.
         var queue: [String] = []
         /// Seconds before an answer.
@@ -774,6 +800,10 @@ final class MusicServer: URLProtocol {
     }
 
     private func answer(_ script: Script) {
+        if let code = script.transportError {
+            client?.urlProtocol(self, didFailWithError: URLError(code))
+            return
+        }
         guard !script.isDown, let url = request.url,
             let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
         else {

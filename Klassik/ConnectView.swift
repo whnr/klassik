@@ -113,7 +113,7 @@ struct ConnectView: View {
         } else if let error {
             Text(verbatim: error)
                 .foregroundStyle(.red)
-                .accessibilityIdentifier("connect-error")
+                .accessibilityIdentifier(model.signInTimedOut ? "connect-timeout" : "connect-error")
         }
     }
 

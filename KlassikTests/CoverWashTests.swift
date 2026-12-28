@@ -51,12 +51,6 @@ struct CoverWashTests {
         return SRGB(red: unit(red), green: unit(green), blue: unit(blue))
     }
 
-    @Test func tintSliderUsesTheRequestedRangeAndDefault() {
-        #expect(CoverWash.defaultStrength == 3)
-        #expect(CoverWash.strengthRange == 0...5)
-        #expect(CoverWash.strengthStep == 0.5)
-    }
-
     @Test func picturePlaceholderKeepsTheUnselectedMarkVisible() throws {
         for (_, style, contrast) in Self.rooms {
             let traits = UITraitCollection { traits in
@@ -140,27 +134,21 @@ struct CoverWashTests {
 
     // MARK: Ground
 
-    /// The ground takes the room's lightness and at most its chroma.
+    /// The ground takes three times the chroma of the cover, up to three times the limit of the room. A light room
+    /// gives up 0.06 of its lightness for it, a dark one 0.02.
     @Test(arguments: WashRoom.allCases)
     func groundKeepsTheRoomLimits(room: WashRoom) {
+        let lightness = room.lightness - (room.isDark ? 0.02 : 0.06)
         for hue in stride(from: 0.0, to: 360, by: 15) {
             for chroma in [0.01, 0.2] {
                 let ground = OKLCH(CoverWash.ground(CoverHue.Pick(hue: hue, chroma: chroma), in: room))
-                #expect(abs(ground.lightness - room.lightness) < 0.005, "\(room) \(hue)")
-                #expect(ground.chroma <= min(chroma, room.chromaLimit) + 0.002, "\(room) \(hue)")
-                #expect(ground.chroma >= min(chroma, room.chromaLimit) - 0.003, "\(room) \(hue)")
-                if ground.chroma > 0.008 { #expect(Self.distance(ground.hue, hue) < 3, "\(room) \(hue)") }
+                #expect(abs(ground.lightness - lightness) < 0.005, "\(room) \(hue)")
+                #expect(ground.chroma <= 3 * min(chroma, room.chromaLimit) + 0.002, "\(room) \(hue)")
+                #expect(Self.distance(ground.hue, hue) < 3, "\(room) \(hue)")
             }
-        }
-    }
-
-    @Test(arguments: WashRoom.allCases)
-    func strengthChoicesStayDistinctAfterGamutMapping(room: WashRoom) {
-        for hue in stride(from: 0.0, to: 360, by: 20) {
-            let pick = CoverHue.Pick(hue: hue, chroma: 0.15)
-            let grounds = [1.0, 2.0, 3.0].map { CoverWash.ground(pick, in: room, strength: $0) }
-            #expect(grounds[0] != grounds[1])
-            #expect(grounds[1] != grounds[2])
+            // Every hue holds this chroma in sRGB, so gamut mapping takes none of it.
+            let faint = OKLCH(CoverWash.ground(CoverHue.Pick(hue: hue, chroma: 0.01), in: room))
+            #expect(abs(faint.chroma - 0.03) < 0.002, "\(room) \(hue)")
         }
     }
 
@@ -178,14 +166,14 @@ struct CoverWashTests {
         #expect(WashRoom(colorScheme: .dark, contrast: .increased) == .darkIncreasedContrast)
     }
 
-    /// A grey cover takes the accent: the ground has the tint's hue at the room's full chroma.
+    /// A grey cover takes the accent: the ground has the tint's hue, with more chroma than the limit of the room.
     @Test func greyCoverTakesTheAccent() throws {
         for (room, style, contrast) in Self.rooms {
             let tint = Self.base(.tint, style: style, contrast: contrast)
             let wash = CoverWash.wash(nil, in: room) { Self.base($0, style: style, contrast: contrast) }
             let ground = OKLCH(wash.ground)
             #expect(Self.distance(ground.hue, OKLCH(tint).hue) < 3, "\(room)")
-            #expect(abs(ground.chroma - room.chromaLimit) < 0.003, "\(room)")
+            #expect(ground.chroma > 2 * room.chromaLimit, "\(room)")
         }
     }
 
@@ -193,15 +181,12 @@ struct CoverWashTests {
 
     /// Text, the tint and the favourite keep their targets on every wash and on the page ground that it fades into,
     /// in every room. The wash replaces no ground.
-    @Test(arguments: Array(stride(from: 0.0, through: 5.0, by: 0.5)))
-    func solvedColoursKeepTheirTargets(strength: Double) throws {
+    @Test func solvedColoursKeepTheirTargets() throws {
         for (room, style, contrast) in Self.rooms {
             let page = Self.base(.backgroundPage, style: style, contrast: contrast)
             for hue in stride(from: 0.0, to: 360, by: 20) {
                 let pick = CoverHue.Pick(hue: hue, chroma: 0.15)
-                let wash = CoverWash.wash(pick, in: room, strength: strength) {
-                    Self.base($0, style: style, contrast: contrast)
-                }
+                let wash = CoverWash.wash(pick, in: room) { Self.base($0, style: style, contrast: contrast) }
                 #expect(Set(wash.colours.keys).isSubset(of: CoverWash.solvedColours))
                 for colour in CoverWash.solvedColours {
                     let target = try #require(room.target(of: colour))

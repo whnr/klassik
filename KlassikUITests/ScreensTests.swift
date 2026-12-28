@@ -5660,12 +5660,11 @@ final class SettingsScreens: ScreensTestCase {
         XCTAssertTrue(reveal(app.buttons["diagnostics"], in: app).isHittable)
         for _ in 0..<6 where !row(app, "timeline-side").isHittable { app.swipeDown() }
         snap(app, "08c-settings-top")
-        // Flo's groups: Playback, Library, Colour, Advanced settings, About. Each row follows the one before it.
+        // The groups: Playback, Library, Colour, Advanced settings, About. Each row follows the one before it.
         let order = [
             "timeline-side", "replaygain", "audio-quality-setting", "scrobbles", "close-mp3-gaps", "classical-filter",
             "tagging-guide", "movement-numbers", "partial-works", "swipe-actions",
             "local-storage", "export-backup", "restore-backup", "delete-listening-data", "accent",
-            "player-tint-strength",
             "data-enrichment", "server-connection", "diagnostics", "licences", "source-code", "show-tips-again",
         ]
         reveal(row(app, order[0]), in: app)
@@ -5679,7 +5678,6 @@ final class SettingsScreens: ScreensTestCase {
         for _ in 0..<6 where !app.switches["scrobbles"].isHittable { app.swipeDown() }
         XCTAssertTrue(reveal(app.switches["scrobbles"], in: app).exists, "Scrobbles is not in Playback")
 
-        // Swipe Actions in Library comes before the tint in Colour, because the walk only scrolls down.
         reveal(app.buttons["swipe-actions"], in: app).tap()
         XCTAssertTrue(app.navigationBars["Swipe Actions"].waitUntilExists(timeout: 10))
         // The list shows the buttons as the row does: Play Next left of Add to Queue.
@@ -5688,16 +5686,6 @@ final class SettingsScreens: ScreensTestCase {
         XCTAssertTrue(playNext.waitUntilExists(timeout: 10) && addToQueue.exists, "No swipe left actions")
         XCTAssertLessThan(playNext.frame.minY, addToQueue.frame.minY, "Add to Queue is above Play Next")
         snap(app, "08b-swipe-actions")
-        back(app)
-
-        let tint = reveal(app.sliders["player-tint-strength"], in: app)
-        XCTAssertTrue(tint.isHittable)
-        XCTAssertEqual(tint.value as? String, "3×")
-        adjust(tint, toStrength: "0×")
-        adjust(tint, toStrength: "2.5×")
-        adjust(tint, toStrength: "5×")
-        adjust(tint, toStrength: "3×")
-        snap(app, "08f-player-tint-setting")
     }
 
     /// The rows keep their ground and ink in the dark room.
@@ -5733,33 +5721,6 @@ final class SettingsScreens: ScreensTestCase {
         XCTAssertTrue(text.waitUntilExists(timeout: 10), "The Yams licence did not open")
         XCTAssertTrue(text.label.contains("MIT"), "The Yams licence is not the MIT text")
         snap(app, "08h-licence-text")
-    }
-
-    /// The slider value is a label ("2.5×"), not a percentage, and XCUITest has no step API, only `adjust`, which drags
-    /// from a thumb place it can only estimate. The value never falls as the aim rises, so the aim is bisected on the
-    /// value read back until it equals the target. The bound is generous for the 11 stops; the final value is asserted.
-    @MainActor
-    func adjust(_ slider: XCUIElement, toStrength value: String) {
-        func strength(_ label: String?) -> Double? {
-            label.flatMap { Double($0.replacingOccurrences(of: "×", with: "")) }
-        }
-        guard let wanted = strength(value) else { return XCTFail("\(value) is not a strength") }
-        var low: CGFloat = 0
-        var high: CGFloat = 1
-        var aim = CGFloat(wanted / 5)
-        var lastAim = aim
-        var tries = 0
-        while tries < 16 {
-            slider.adjust(toNormalizedSliderPosition: aim)
-            tries += 1
-            lastAim = aim
-            guard let now = strength(slider.value as? String), now != wanted else { break }
-            if now < wanted { low = aim } else { high = aim }
-            aim = (low + high) / 2
-        }
-        XCTAssertEqual(
-            slider.value as? String, value,
-            "The slider did not reach \(value) after \(tries) tries; the last aim was \(lastAim)")
     }
 
     /// The drawn ink of the page title, after the push has settled.

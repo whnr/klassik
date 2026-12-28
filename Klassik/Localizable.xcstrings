@@ -3781,16 +3781,6 @@
         }
       }
     },
-    "How strongly the cover colours the player.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wie stark das Cover den Player färbt."
-          }
-        }
-      }
-    },
     "How to Tag": {
       "localizations": {
         "de": {
@@ -5455,16 +5445,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gespielte Titel bleiben hier. Ist die Grenze erreicht, gehen die am längsten nicht gespielten zuerst."
-          }
-        }
-      }
-    },
-    "Player Tint": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Player-Tönung"
           }
         }
       }

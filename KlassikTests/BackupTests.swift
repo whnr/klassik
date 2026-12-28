@@ -295,7 +295,6 @@ struct BackupTests {
             switch kind {
             case .string: settings[setting.rawValue] = .string("album")
             case .bool: settings[setting.rawValue] = .bool(true)
-            case .double: settings[setting.rawValue] = .double(0.5)
             case .strings: settings[setting.rawValue] = .array([.string("download")])
             case .json: settings[setting.rawValue] = .object(["rules": .array([])])
             }
@@ -310,7 +309,6 @@ struct BackupTests {
         #expect(!lines.contains { $0.wholeMatch(of: /[A-Za-z]+(\.[A-Za-z]+)+:.*/) != nil })
         #expect(lines.contains("player:"))
         #expect(lines.contains("closesMP3Gaps: true"))
-        #expect(lines.contains("tintStrength: 0.5"))
         #expect(lines.contains("textFallback: album"))
         #expect(lines.contains("classicalFilter:"))
         #expect(lines.filter { $0 == "library:" }.count == 1)
@@ -357,7 +355,7 @@ struct BackupTests {
     /// into maps, which doubled a level (`settings: settings:`). The older classical rules stay out.
     @Test func earlierFormsOfTheSettingsStillRead() throws {
         let expected: [String: JSONValue] = [
-            Setting.textFallback.rawValue: .string("Deutsch"), Setting.tintStrength.rawValue: .int(2),
+            Setting.textFallback.rawValue: .string("Deutsch"), Setting.scrobbles.rawValue: .bool(false),
         ]
         let version1 = "  settings.textFallback: Deutsch\n  library.filter.rules:\n    rules: []\n"
         let doubled =
@@ -370,8 +368,8 @@ struct BackupTests {
         for (fixture, settings) in forms {
             let text = try #require(String(data: BackupFixtures.data(fixture), encoding: .utf8))
             let head = try #require(text.components(separatedBy: "\nsettings:\n").first)
-            let strength = fixture.hasSuffix("1") ? "  player.tintStrength: 2\n" : "  player:\n    tintStrength: 2\n"
-            let file = try Backup.read(Data((head + "\nsettings:\n" + settings + strength).utf8))
+            let scrobbles = fixture.hasSuffix("1") ? "  player.scrobbles: false\n" : "  player:\n    scrobbles: false\n"
+            let file = try Backup.read(Data((head + "\nsettings:\n" + settings + scrobbles).utf8))
             #expect(file.settings?.filter { $0.key != Setting.classicalFilter.rawValue } == expected, "\(settings)")
         }
     }
@@ -384,7 +382,6 @@ struct BackupTests {
         #expect(old.version == 1 && current.version == 2)
         #expect(old.recentSearches?.first?.conditions == [[.init(kind: .composer, name: "Ludwig van Beethoven")]])
         #expect(old.library?.rows.first?.conditions == [[.init(kind: .genre, name: "Symphony")]])
-        #expect(old.settings?[Setting.tintStrength.rawValue] == .int(2))
         #expect(old.settings?[Setting.scrobbles.rawValue] == .bool(false))
         #expect(old.recentSearches == current.recentSearches)
         #expect(old.library == current.library)
@@ -693,15 +690,35 @@ struct BackupTests {
         device.set(["play", "queue"], forKey: Setting.swipeLeading.rawValue)
         device.set("http://cache", forKey: "server.info")
         let settings: [String: JSONValue] = [
-            Setting.accent.rawValue: .string("Green"), Setting.tintStrength.rawValue: .int(2),
+            Setting.accent.rawValue: .string("Green"), Setting.scrobbles.rawValue: .bool(false),
             "server.url": .string("x"),
         ]
         BackupSettings.replace(in: device, with: settings)
         #expect(device.string(forKey: Setting.accent.rawValue) == "Green")
-        #expect(device.double(forKey: Setting.tintStrength.rawValue) == 2)
+        #expect(device.object(forKey: Setting.scrobbles.rawValue) as? Bool == false)
         #expect(device.object(forKey: Setting.swipeLeading.rawValue) == nil)
         #expect(device.string(forKey: "server.info") == "http://cache")
         #expect(device.object(forKey: "server.url") == nil)
+    }
+
+    /// Klassik 0.32.0 and earlier wrote the strength of the player tint, a setting that no longer exists. Both forms
+    /// of such a file restore, also with a value of another type, and the strength does not reach the device.
+    @Test(arguments: ["2.5", "strong"], ["backup-valid-device-version-1", "backup-valid-device"])
+    func aBackupWithTheStrengthOfThePlayerTintRestores(strength: String, fixture: String) throws {
+        let text = try #require(String(data: BackupFixtures.data(fixture), encoding: .utf8))
+        #expect(text.contains("tintStrength: 2\n"))
+        let old = Data(text.replacingOccurrences(of: "tintStrength: 2\n", with: "tintStrength: \(strength)\n").utf8)
+        let file = try Backup.read(old)
+        let settings = try #require(file.settings)
+        #expect(settings[Setting.scrobbles.rawValue] == .bool(false))
+        #expect(!settings.keys.contains { $0.contains("tintStrength") })
+
+        let device = defaults()
+        BackupSettings.replace(in: device, with: settings)
+        #expect(device.object(forKey: Setting.scrobbles.rawValue) as? Bool == false)
+        #expect(device.object(forKey: "player.tintStrength") == nil)
+        let again = try #require(String(data: file.encoded(), encoding: .utf8))
+        #expect(!again.contains("tintStrength"))
     }
 
     @Test func settingsTravelAsPlainJSON() throws {
@@ -731,7 +748,6 @@ struct BackupTests {
             switch kind {
             case .string: .string("text")
             case .bool: .bool(true)
-            case .double: .double(2.5)
             case .strings: .array([.string("one"), .string("")])
             case .json: .object(["conditions": .array([])])
             }

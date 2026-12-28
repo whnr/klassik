@@ -30,7 +30,7 @@ struct InstalledStateTests {
         [
             "accentFamily": "Plum", "timeline.side": "left", "composerWorks.separatePartial": false,
             "swipe.leading": ["playNext", ""], "swipe.trailing": ["reference", "download"],
-            "player.tintStrength": 2.5, "player.scrobbles": false, "player.volumeLeveling": "album",
+            "player.scrobbles": false, "player.volumeLeveling": "album",
             "player.showsAudioQuality": true, "player.closesMP3Gaps": true, "player.movementNumbers": "roman",
             "settings.textFallback": "off", "library.classicalFilter": json(#"{"conditions":[]}"#),
         ]
@@ -55,7 +55,6 @@ struct InstalledStateTests {
         case .backup(.string), .device(.string): value is String
         case .backup(.bool), .device(.bool): value is Bool
         case .device(.integer): value is Int64
-        case .backup(.double): value is Double
         case .backup(.strings), .device(.strings): value is [String]
         case .device(.texts): value is [String: String]
         case .device(.url): value is URL
@@ -90,6 +89,7 @@ struct InstalledStateTests {
             if let url = value as? URL { defaults.set(url, forKey: key) } else { defaults.set(value, forKey: key) }
         }
         defaults.set(json(#"{"conditions":[]}"#), forKey: Setting.classicalFilter.key(of: listener))
+        defaults.set(2.5, forKey: Self.tintStrength)
 
         let swipes = SwipeSettings(defaults: defaults)
         #expect(swipes.leading == [.playNext, nil])
@@ -115,11 +115,29 @@ struct InstalledStateTests {
                 "composerWorks.separatePartial": .bool(false),
                 "swipe.leading": .array([.string("playNext"), .string("")]),
                 "swipe.trailing": .array([.string("reference"), .string("download")]),
-                "player.tintStrength": .double(2.5), "player.scrobbles": .bool(false),
+                "player.scrobbles": .bool(false),
                 "player.volumeLeveling": .string("album"), "player.showsAudioQuality": .bool(true),
                 "player.closesMP3Gaps": .bool(true), "player.movementNumbers": .string("roman"),
                 "settings.textFallback": .string("off"), "library.classicalFilter": .object(["conditions": .array([])]),
             ])
+    }
+
+    /// The key of a setting that no longer exists. An installed app still holds it, and nothing reads it.
+    private static let tintStrength = "player.tintStrength"
+
+    /// The strength was from 0 to 5. The player takes 3.0, whatever the listener stored.
+    @Test(arguments: [0.0, 2.5, 5.0])
+    func anUpdateShowsTheTintAtItsOneStrength(stored: Double) {
+        UserDefaults.standard.set(stored, forKey: Self.tintStrength)
+        defer { UserDefaults.standard.removeObject(forKey: Self.tintStrength) }
+        #expect(!Setting.allCases.map(\.rawValue).contains(Self.tintStrength))
+        #expect(CoverWash.strength == 3)
+        // 0.935 of lightness less 0.03 for each strength above 1, and three times the chroma of the cover.
+        let expected = OKLCH(lightness: 0.875, chroma: 0.06, hue: 40)
+        let ground = OKLCH(CoverWash.ground(CoverHue.Pick(hue: 40, chroma: 0.02), in: .light))
+        #expect(abs(ground.lightness - expected.lightness) < 0.001)
+        #expect(abs(ground.chroma - expected.chroma) < 0.001)
+        #expect(abs(ground.hue - expected.hue) < 1)
     }
 
     // MARK: Files

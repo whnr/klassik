@@ -1,7 +1,7 @@
 import KlassikEngine
 import SwiftUI
 
-/// Settings, in groups, in the order Flo set: Playback, Library, Colour, Advanced settings, About.
+/// Settings, in groups, in this order: Playback, Library, Colour, Advanced settings, About.
 struct SettingsView: View {
     /// Klassik is open source. The link opens in the browser.
     static let sourceCode = URL(string: "https://github.com/whnr/klassik")!
@@ -20,10 +20,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(Setting.timelineSide.rawValue) private var timelineSide = TimelineSide.standard
     @AppStorage(Setting.separatesPartialWorks.rawValue) private var separatesPartial = true
-    @AppStorage(Setting.tintStrength.rawValue) private var tintStrength = CoverWash.defaultStrength
     @State private var deleteError: String?
-
-    private var tintLabel: String { "\(tintStrength.localized())×" }
 
     var body: some View {
         @Bindable var player = model.playback
@@ -133,25 +130,6 @@ struct SettingsView: View {
                 .id(family)
             } header: {
                 SectionHeading("Colour")
-            }
-
-            Section {
-                VStack {
-                    LabeledContent("Player Tint") {
-                        Text(tintLabel)
-                    }
-                    .accessibilityHidden(true)
-                    Slider(
-                        value: $tintStrength, in: CoverWash.strengthRange, step: CoverWash.strengthStep
-                    ) {
-                        Text("Player Tint")
-                    }
-                    // VoiceOver reads the strength, not the slider percentage.
-                    .accessibilityValue(tintLabel)
-                    .accessibilityIdentifier("player-tint-strength")
-                }
-            } footer: {
-                Text("How strongly the cover colours the player.")
             }
 
             Section {

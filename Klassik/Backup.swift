@@ -79,7 +79,7 @@ struct Backup: Codable, Equatable, Sendable {
     var favouriteWorks: [String]?
     var recentSearches: [RecentSearch]?
     var library: LibrarySetup?
-    /// By stored key, such as `player.tintStrength`. The file nests one map for each dot.
+    /// By stored key, such as `player.movementNumbers`. The file nests one map for each dot.
     var settings: [String: JSONValue]?
     var decisions: Decisions?
 }
@@ -303,7 +303,7 @@ enum BackupShape {
     }
 
     /// Each setting that Klassik backs up, by its stored key. It reads from its path, from its stored key split
-    /// into maps, or from its key with dots. Other keys are settings of a newer build and stay out.
+    /// into maps, or from its key with dots. Other keys are settings of another build and stay out.
     private static func flat(_ settings: [String: Any]) -> [String: Any] {
         var flat: [String: Any] = [:]
         for key in BackupSettings.all.map({ $0.setting.rawValue }) {
@@ -643,13 +643,13 @@ extension Setting.BackupKind {
     /// person can read it.
     func accepts(_ value: JSONValue) -> Bool {
         switch (self, value) {
-        case (.string, .string), (.bool, .bool), (.double, .int), (.double, .double), (.json, .object): return true
+        case (.string, .string), (.bool, .bool), (.json, .object): return true
         case (.strings, .array(let items)):
             return items.allSatisfy { item in
                 if case .string = item { return true }
                 return false
             }
-        case (.string, _), (.bool, _), (.double, _), (.strings, _), (.json, _): return false
+        case (.string, _), (.bool, _), (.strings, _), (.json, _): return false
         }
     }
 
@@ -658,7 +658,6 @@ extension Setting.BackupKind {
         switch self {
         case .string: defaults.string(forKey: key).map(JSONValue.string)
         case .bool: .bool(defaults.bool(forKey: key))
-        case .double: .double(defaults.double(forKey: key))
         case .strings: defaults.stringArray(forKey: key).map { .array($0.map(JSONValue.string)) }
         case .json: defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
         }
@@ -670,8 +669,6 @@ extension Setting.BackupKind {
         switch (self, value) {
         case (.string, .string(let text)): defaults.set(text, forKey: key)
         case (.bool, .bool(let flag)): defaults.set(flag, forKey: key)
-        case (.double, .double(let number)): defaults.set(number, forKey: key)
-        case (.double, .int(let number)): defaults.set(Double(number), forKey: key)
         case (.strings, .array(let items)):
             let texts = items.compactMap { item -> String? in
                 if case .string(let text) = item { return text }
@@ -680,7 +677,7 @@ extension Setting.BackupKind {
             defaults.set(texts, forKey: key)
         case (.json, _): defaults.set(try? JSONEncoder().encode(value), forKey: key)
         // `accepts` has refused these.
-        case (.string, _), (.bool, _), (.double, _), (.strings, _): break
+        case (.string, _), (.bool, _), (.strings, _): break
         }
     }
 }
@@ -710,7 +707,7 @@ enum BackupSettings {
         return settings
     }
 
-    /// A known key whose value has the wrong type breaks the schema. An unknown key is a setting of a newer build.
+    /// A known key whose value has the wrong type breaks the schema. An unknown key is a setting of another build.
     static func validate(_ settings: [String: JSONValue]) throws {
         for (setting, kind) in all.sorted(by: { $0.setting.rawValue < $1.setting.rawValue }) {
             let key = setting.rawValue

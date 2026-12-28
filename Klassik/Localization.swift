@@ -169,12 +169,6 @@ extension BinaryInteger {
     }
 }
 
-extension BinaryFloatingPoint {
-    func localized() -> String {
-        formatted(FloatingPointFormatStyle<Self>(locale: Localization.shared.locale))
-    }
-}
-
 extension Date {
     func localized(date: Date.FormatStyle.DateStyle, time: Date.FormatStyle.TimeStyle) -> String {
         formatted(Date.FormatStyle(date: date, time: time, locale: Localization.shared.locale))

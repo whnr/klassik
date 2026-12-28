@@ -10,7 +10,6 @@ enum Setting: String, CaseIterable, Sendable {
     case separatesPartialWorks = "composerWorks.separatePartial"
     case swipeLeading = "swipe.leading"
     case swipeTrailing = "swipe.trailing"
-    case tintStrength = "player.tintStrength"
     case scrobbles = "player.scrobbles"
     case volumeLeveling = "player.volumeLeveling"
     case showsAudioQuality = "player.showsAudioQuality"
@@ -52,7 +51,7 @@ enum Setting: String, CaseIterable, Sendable {
     /// The types that a backup carries. `Backup.swift` reads, checks and writes each of them without a default case,
     /// so a type that it cannot carry does not compile here.
     enum BackupKind: CaseIterable, Sendable {
-        case string, bool, double, strings
+        case string, bool, strings
         /// A value that the app stores as JSON bytes.
         case json
     }
@@ -81,7 +80,6 @@ enum Setting: String, CaseIterable, Sendable {
         case .separatesPartialWorks: .backup(.bool)
         case .swipeLeading: .backup(.strings)
         case .swipeTrailing: .backup(.strings)
-        case .tintStrength: .backup(.double)
         case .scrobbles: .backup(.bool)
         case .volumeLeveling: .backup(.string)
         case .showsAudioQuality: .backup(.bool)

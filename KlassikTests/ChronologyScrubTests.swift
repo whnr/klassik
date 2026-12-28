@@ -8,7 +8,7 @@ import Testing
 struct ChronologyScrubTests {
     private let lift = Date(timeIntervalSinceReferenceDate: 1000)
     private let camera = ChronologyCamera(
-        firstLane: 60, pitch: 8, left: 52, right: 180, top: 1800, years: 100, height: 600)
+        firstLane: 60, pitch: 8, left: 52, right: 180, yearZero: -10_800, yearPitch: 6, height: 600)
     private var pose: ChronologyPose {
         ChronologyPose(camera: camera, overview: false, inks: [])
     }

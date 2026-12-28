@@ -1,5 +1,7 @@
 """Tests of scripts/l10n_check.py."""
 
+import contextlib
+import io
 import json
 import pathlib
 import sys
@@ -98,6 +100,55 @@ class CatalogTests(unittest.TestCase):
             "B": {"localizations": {"es": unit("B")}},
         }
         self.assertEqual(l10n_check.languages_of({"T": catalog(strings)}), ["en", "de", "es", "fr"])
+
+
+class OrderTests(unittest.TestCase):
+    def test_sorted_keys_pass(self):
+        strings = dict.fromkeys(["%@ of %@", "Album", "Works", "album", "\u201c%@\u201d"], {})
+        self.assertEqual(l10n_check.check_order("T", catalog(strings)), [])
+
+    def test_a_wrong_order_fails_and_names_the_repair(self):
+        problems = l10n_check.check_order("T", catalog(dict.fromkeys(["Album", "Works", "Pause", "Clear"], {})))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("'Pause' stands after 'Works'", problems[0])
+        self.assertIn("python3 scripts/l10n_check.py --sort", problems[0])
+
+    def test_the_check_reads_the_order(self):
+        unsorted = {"T": catalog(dict.fromkeys(["Works", "Album"], {}))}
+        printed = io.StringIO()
+        with (
+            unittest.mock.patch.object(l10n_check, "load", return_value=unsorted),
+            contextlib.redirect_stdout(printed),
+        ):
+            self.assertEqual(l10n_check.main([]), 1)
+        self.assertIn("--sort", printed.getvalue())
+
+    def sort(self, text):
+        """The catalog file after --sort."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "Klassik").mkdir()
+            path = root / l10n_check.CATALOGS[0]
+            path.write_text(text, encoding="utf-8")
+            try:
+                l10n_check.sort_catalogs(root)
+            finally:
+                self.left = path.read_text(encoding="utf-8")
+        return self.left
+
+    def test_the_sort_moves_whole_entries_and_nothing_else(self):
+        text = self.sort(dumped(REVIEW_STRINGS))
+        self.assertEqual(
+            text, dumped({key: REVIEW_STRINGS[key] for key in ["%lld works", "Composed\u00a0%@", "Pause"]})
+        )
+        self.assertEqual(l10n_check.check_order("T", json.loads(text)), [])
+
+    def test_the_sort_refuses_a_key_that_stands_twice(self):
+        # A merge that keeps both sides can leave the same key twice. JSON would drop the first one.
+        twice = dumped({"Pause": {}, "Other": {}}).replace("Other", "Pause")
+        with self.assertRaises(SystemExit):
+            self.sort(twice)
+        self.assertEqual(self.left, twice)
 
 
 class SwiftTests(unittest.TestCase):

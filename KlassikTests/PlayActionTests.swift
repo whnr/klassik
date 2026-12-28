@@ -9,6 +9,7 @@ struct PlayActionTests {
         #expect(action == .play)
         #expect(action.word() == "Play")
         #expect(action.word("Play from here") == "Play from here")
+        #expect(action.symbol == "play")
         #expect(action.systemImage == "play.fill")
     }
 
@@ -16,6 +17,7 @@ struct PlayActionTests {
         let action = PlayAction(isCurrent: true, isPaused: false)
         #expect(action == .pause)
         #expect(action.word("Play from here") == "Pause")
+        #expect(action.symbol == "pause")
         #expect(action.systemImage == "pause.fill")
     }
 
@@ -23,6 +25,7 @@ struct PlayActionTests {
         let action = PlayAction(isCurrent: true, isPaused: true)
         #expect(action == .resume)
         #expect(action.word("Play from here") == "Resume")
+        #expect(action.symbol == "play")
         #expect(action.systemImage == "play.fill")
     }
 }

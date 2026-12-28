@@ -87,18 +87,6 @@ struct SearchResults: View {
     }
 }
 
-/// The line in place of results when nothing matches.
-struct SearchNoMatch: View {
-    var body: some View {
-        Text("No work, name or album matches.")
-            .typeStyle(.subheadline)
-            .foregroundStyle(Palette.textSecondary)
-            .listRowSeparator(.hidden)
-            .pageEdges(top: Layout.searchNoMatchTop)
-            .accessibilityIdentifier("search-no-match")
-    }
-}
-
 /// A work row and an album row keep the playing mark, the swipes and the long-press menu of their list rows.
 private struct SearchRow: ViewModifier {
     @Environment(AppModel.self) private var model

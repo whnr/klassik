@@ -128,18 +128,18 @@ struct PageLines<Row: ViewModifier>: View {
         .contentShape(.rect)
     }
 
-    private func content(_ line: PageLine, compact: Bool) -> some View {
-        HStack(spacing: Layout.rowGap) {
-            if !compact && line.picture != .none { picture(line, width: Layout.listFace) }
-            if compact {
-                LabeledContent {
-                    count(line)
-                } label: {
-                    name(line)
-                }
-                .labeledContentStyle(
-                    TrailingValue(alignment: line.destination.person == nil ? .firstTextBaseline : .center))
-            } else {
+    @ViewBuilder private func content(_ line: PageLine, compact: Bool) -> some View {
+        if compact {
+            LabeledContent {
+                count(line)
+            } label: {
+                name(line)
+            }
+            .labeledContentStyle(
+                TrailingValue(alignment: line.destination.person == nil ? .firstTextBaseline : .center))
+        } else {
+            HStack(spacing: Layout.rowGap) {
+                if line.picture != .none { picture(line, width: Layout.listFace) }
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
                     name(line)
                     facts(line)

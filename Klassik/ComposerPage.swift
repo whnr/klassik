@@ -16,7 +16,7 @@ struct ComposerPage: View {
     /// keeps its offset. A system disclosure group scrolls the list to its new rows.
     @State private var openSets: Set<ComposerWorks.SetID> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(ComposerWorks.separatesPartialKey) private var separatesPartial = true
+    @AppStorage(Setting.separatesPartialWorks.rawValue) private var separatesPartial = true
 
     var body: some View {
         let people = model.people
@@ -318,7 +318,7 @@ struct PersonHero: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.displayScale) private var displayScale
-    @AppStorage(TimelineSide.storageKey) private var side = TimelineSide.standard
+    @AppStorage(Setting.timelineSide.rawValue) private var side = TimelineSide.standard
     let name: String
     let facts: PersonFacts?
     let line: String?

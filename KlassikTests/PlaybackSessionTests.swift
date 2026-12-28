@@ -1015,7 +1015,7 @@ struct PlaybackSessionTests {
         #expect(title() == "III. Adagio")
         session.movementNumbering = .arabic
         #expect(title() == "3. Adagio")
-        defaults.set(MovementNumbering.off.rawValue, forKey: PlaybackSettings.movementNumberingKey)
+        defaults.set(MovementNumbering.off.rawValue, forKey: Setting.movementNumbers.rawValue)
         session.reloadSettings()
         #expect(title() == "Adagio")
     }

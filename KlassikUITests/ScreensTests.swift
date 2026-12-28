@@ -2990,7 +2990,7 @@ final class BrowseScreens: ScreensTestCase {
 
         // The defaults read the arguments, so Stay Offline holds for this launch only.
         app.terminate()
-        app.launchArguments = ["-hideTips", "-\(Self.staysOfflineKey)", "YES"]
+        app.launchArguments = ["-hideTips", "-\(Setting.staysOffline.rawValue)", "YES"]
         app.launch()
         let missing = NSPredicate(format: "label CONTAINS %@", "Not on this iPhone")
         let cards = app.descendants(matching: .any).matching(identifier: "library-card")
@@ -3056,9 +3056,6 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(reveal(album, in: app).label.hasSuffix("Not on this iPhone"), album.label)
         snap(app, "43g-offline-performer")
     }
-
-    /// The key of `ServerConnection.staysOfflineKey`, which the walk cannot import.
-    private static let staysOfflineKey = "offline.stay"
 
     /// The Fifth has two recordings in the fixture, so a hairline lies between their rows.
     @MainActor

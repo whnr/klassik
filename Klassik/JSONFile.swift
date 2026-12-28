@@ -1,0 +1,83 @@
+import Foundation
+import os
+
+/// The one way to read, write and remove a JSON file of the app. A failure goes to the app log and to the caller, so
+/// a caller that has no place for it may drop it.
+enum JSONFile {
+    private static let log = Logger(subsystem: "de.whnr.klassik", category: "files")
+
+    /// Nil when there is no file.
+    static func read<Value: Decodable>(_ type: Value.Type, from url: URL) throws -> Value? {
+        guard exists(url) else { return nil }
+        return try logged("Reading", url) { try JSONDecoder().decode(type, from: Data(contentsOf: url)) }
+    }
+
+    /// The old file stays whole until the new one is complete.
+    static func write(_ value: some Encodable, to url: URL) throws {
+        try write(to: url) { try JSONEncoder().encode(value) }
+    }
+
+    /// For a caller that makes the JSON itself.
+    static func write(to url: URL, json: () throws -> Data) throws {
+        try logged("Writing", url) {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try json().write(to: url, options: .atomic)
+        }
+    }
+
+    /// A file that does not exist counts as removed.
+    static func remove(_ url: URL) throws {
+        guard exists(url) else { return }
+        try logged("Removing", url) { try FileManager.default.removeItem(at: url) }
+    }
+
+    private static func exists(_ url: URL) -> Bool {
+        FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+    }
+
+    /// The log names the file and the code only: the text of a decoding error can hold data of the listener.
+    private static func logged<Value>(_ step: String, _ url: URL, _ body: () throws -> Value) throws -> Value {
+        do {
+            return try body()
+        } catch {
+            let cause = error as NSError
+            let text = "\(step) \(url.lastPathComponent) failed: \(cause.domain) \(cause.code)"
+            log.error("\(text, privacy: .public)")
+            throw error
+        }
+    }
+}
+
+/// Writes one JSON file off the main thread. Each step waits for the one before, so an older value never replaces a
+/// newer one, and a removed file does not come back.
+@MainActor
+final class JSONFileWriter {
+    typealias Failed = @MainActor @Sendable (any Error) -> Void
+
+    let url: URL
+    /// The last step. It ends after every step before it.
+    private(set) var last: Task<Void, Never>?
+
+    init(_ url: URL) {
+        self.url = url
+    }
+
+    /// `failed` runs before the next step starts. Without it, the app log alone holds the failure.
+    func write(_ value: some Encodable & Sendable, failed: @escaping Failed = { _ in }) {
+        let url = url
+        enqueue(failed) { try JSONFile.write(value, to: url) }
+    }
+
+    func remove(failed: @escaping Failed = { _ in }) {
+        let url = url
+        enqueue(failed) { try JSONFile.remove(url) }
+    }
+
+    private func enqueue(_ failed: @escaping Failed, _ step: @escaping @Sendable () throws -> Void) {
+        last = Task.detached { [previous = last] in
+            await previous?.value
+            do { try step() } catch { await failed(error) }
+        }
+    }
+}

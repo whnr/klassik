@@ -268,8 +268,6 @@ struct Chronology: Sendable {
 /// Where the listener left the Chronology, kept on the device, and the playing work it last opened on.
 @MainActor @Observable
 final class ChronologyPlace {
-    static let storageKey = "chronology.position"
-
     private(set) var left: Chronology.Position?
     /// The playing work that the place last opened on. A new work opens it again on its composer.
     private var openedOn: String?
@@ -277,7 +275,7 @@ final class ChronologyPlace {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        left = defaults.data(forKey: Self.storageKey).flatMap {
+        left = defaults.data(forKey: Setting.chronologyPlace.rawValue).flatMap {
             try? JSONDecoder().decode(Chronology.Position.self, from: $0)
         }
     }
@@ -310,7 +308,10 @@ final class ChronologyPlace {
     /// The listener moves to a composer or to the overview.
     func keep(_ position: Chronology.Position) {
         left = position
-        if let data = try? JSONEncoder().encode(position) { defaults.set(data, forKey: Self.storageKey) }
+        // Plain values always encode.
+        if let data = try? JSONEncoder().encode(position) {
+            defaults.set(data, forKey: Setting.chronologyPlace.rawValue)
+        }
     }
 
     /// The Chronology button of a composer page opens on that composer.
@@ -322,7 +323,7 @@ final class ChronologyPlace {
     func clear() {
         left = nil
         openedOn = nil
-        defaults.removeObject(forKey: Self.storageKey)
+        defaults.removeObject(forKey: Setting.chronologyPlace.rawValue)
     }
 }
 

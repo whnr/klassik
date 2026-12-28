@@ -228,9 +228,6 @@ extension [String] {
 /// next to favourites and notes.
 @MainActor @Observable
 final class LibraryRows {
-    /// The key under which older builds kept the row order in UserDefaults.
-    nonisolated static let legacyKey = "library.rows"
-
     private let file: ListenerFile
     private let defaults: UserDefaults
 
@@ -240,14 +237,14 @@ final class LibraryRows {
         self.file = file
         self.defaults = defaults
         guard file.isOnDevice, file.loadError == nil else { return }
-        guard let stored = defaults.stringArray(forKey: Self.legacyKey) else { return }
+        guard let stored = defaults.stringArray(forKey: Setting.legacyLibraryRows.rawValue) else { return }
         if file.data.library == nil {
             var changed = file.data
             let order = Self.legacyOrder(stored: stored)
             changed.library = LibrarySetup(rows: order.map(LibraryRowSetup.init(standard:)))
             guard (try? file.save(changed)) != nil else { return }
         }
-        defaults.removeObject(forKey: Self.legacyKey)
+        defaults.removeObject(forKey: Setting.legacyLibraryRows.rawValue)
     }
 
     /// The default rows, with identities that stay the same between launches.
@@ -296,7 +293,7 @@ final class LibraryRows {
 
     func reset() {
         guard !isLocked else { return }
-        defaults.removeObject(forKey: Self.legacyKey)
+        defaults.removeObject(forKey: Setting.legacyLibraryRows.rawValue)
         var changed = file.data
         changed.library = nil
         try? file.save(changed)

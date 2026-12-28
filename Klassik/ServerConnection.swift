@@ -36,14 +36,12 @@ final class ServerConnection {
         }
     }
 
-    nonisolated static let staysOfflineKey = "offline.stay"
-
     /// Stay Offline: Klassik does not try the server until the listener turns it off, also after a restart.
     var staysOffline: Bool {
         didSet {
             guard staysOffline != oldValue else { return }
             let stays = staysOffline
-            defaults.set(stays, forKey: Self.staysOfflineKey)
+            defaults.set(stays, forKey: Setting.staysOffline.rawValue)
             choice.withLock { $0 = stays }
             dataModeChanged(from: oldValue ? .offline : network.dataMode)
             onChoice?()
@@ -70,7 +68,7 @@ final class ServerConnection {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let stays = defaults.bool(forKey: Self.staysOfflineKey)
+        let stays = defaults.bool(forKey: Setting.staysOffline.rawValue)
         staysOffline = stays
         choice.withLock { $0 = stays }
     }

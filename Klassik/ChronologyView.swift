@@ -23,7 +23,7 @@ private struct ChronologyPage: View {
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(TimelineSide.storageKey) private var side = TimelineSide.standard
+    @AppStorage(Setting.timelineSide.rawValue) private var side = TimelineSide.standard
     @State private var position = Chronology.Position(level: .overview, composer: nil)
     @State private var listed: ListedWorks?
     @State private var tipLine = ChronologyTipLine()

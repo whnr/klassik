@@ -321,7 +321,7 @@ struct WorkView: View {
     let work: WorkIndex.Work
     @State private var playBottom: CGFloat?
 
-    @AppStorage(ComposerWorks.separatesPartialKey) private var separatesPartial = true
+    @AppStorage(Setting.separatesPartialWorks.rawValue) private var separatesPartial = true
 
     private var lists: (recordings: [RecordingOrder.Row], partial: [RecordingOrder.Row]) {
         model.recordingOrder.lists(of: work, separatingPartial: separatesPartial)
@@ -1360,7 +1360,7 @@ private struct UndoBanner: View {
     /// longer than the toast stays to tap two Undos.
     static var stay: Duration {
         #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-holdUndo") { return .seconds(60) }
+            if LaunchArgument.holdUndo.isSet() { return .seconds(60) }
         #endif
         return .seconds(6)
     }

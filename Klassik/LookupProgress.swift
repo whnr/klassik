@@ -180,7 +180,6 @@ extension LookupJob.Wait {
 /// is done. A later pass, such as the one after a sync, runs without the line.
 @MainActor @Observable
 final class LookupProgress {
-    nonisolated static let doneKey = "lookups.firstPassDone"
     /// Another job, a pause or the end of the work must last this long before the line changes, so that nothing blinks.
     nonisolated static let settleTime = Duration.seconds(1)
     /// Work must last this long before a line comes. The line moves the page, so a short pass would move it down and up
@@ -224,10 +223,10 @@ final class LookupProgress {
         stop()
         self.account = account
         guard let account else {
-            defaults.removeObject(forKey: Self.doneKey)
+            defaults.removeObject(forKey: Setting.firstPassDone.rawValue)
             return
         }
-        isUnfinished = defaults.string(forKey: Self.doneKey) != account
+        isUnfinished = defaults.string(forKey: Setting.firstPassDone.rawValue) != account
         guard isUnfinished else { return }
         self.read = read
         follow(generation)
@@ -251,7 +250,7 @@ final class LookupProgress {
         }
         if let reading, reading.isDone {
             stop()
-            defaults.set(account, forKey: Self.doneKey)
+            defaults.set(account, forKey: Setting.firstPassDone.rawValue)
         } else {
             take(reading?.current)
         }

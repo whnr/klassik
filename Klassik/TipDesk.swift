@@ -132,8 +132,6 @@ enum TipPosition: Equatable {
 /// has not shown on this device, once the page rests, and never two at a time.
 @MainActor @Observable
 final class TipDesk {
-    static let shownKey = "tips.shown"
-
     struct Open: Equatable {
         let tip: ControlTip
         let anchor: UUID
@@ -193,17 +191,20 @@ final class TipDesk {
         self.tips = tips
         self.defaults = defaults
         self.rest = rest
-        shown = Set(defaults.stringArray(forKey: Self.shownKey) ?? [])
+        shown = Set(defaults.stringArray(forKey: Setting.shownTips.rawValue) ?? [])
     }
 
     /// `-hideTips` switches the tips off, so that a tip never stops a UI walk. `-resetServer` forgets the shown tips.
     static func forLaunch(
         arguments: [String] = ProcessInfo.processInfo.arguments, defaults: UserDefaults = .standard
     ) -> TipDesk {
-        if arguments.contains("-resetServer") { defaults.removeObject(forKey: shownKey) }
-        let hidesTips = arguments.contains("-hideTips")
+        if LaunchArgument.resetServer.isSet(in: arguments) {
+            defaults.removeObject(forKey: Setting.shownTips.rawValue)
+        }
+        let hidesTips = LaunchArgument.hideTips.isSet(in: arguments)
+        let showsBack = LaunchArgument.showTips.isSet(in: arguments) || LaunchArgument.tipRules.isSet(in: arguments)
         let desk = TipDesk(tips: hidesTips ? [] : ControlTip.bundled, defaults: defaults)
-        desk.hidesBack = hidesTips && !arguments.contains("-showTips") && !arguments.contains("-tipRules")
+        desk.hidesBack = hidesTips && !showsBack
         return desk
     }
 
@@ -266,7 +267,7 @@ final class TipDesk {
         shown = []
         backOffer?.waits = false
         backAnchor = nil
-        defaults.removeObject(forKey: Self.shownKey)
+        defaults.removeObject(forKey: Setting.shownTips.rawValue)
         for anchor in offers.keys { offers[anchor]?.waits = false }
         look()
     }
@@ -286,7 +287,7 @@ final class TipDesk {
             offers[anchor]?.waits = true
         }
         shown.insert(next.tip.id)
-        defaults.set(shown.sorted(), forKey: Self.shownKey)
+        defaults.set(shown.sorted(), forKey: Setting.shownTips.rawValue)
         self.open = next
         return false
     }

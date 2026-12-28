@@ -18,9 +18,9 @@ struct SettingsView: View {
     static var version: String { version(from: Bundle.main.infoDictionary) }
 
     @Environment(AppModel.self) private var model
-    @AppStorage(TimelineSide.storageKey) private var timelineSide = TimelineSide.standard
-    @AppStorage(ComposerWorks.separatesPartialKey) private var separatesPartial = true
-    @AppStorage(CoverWash.strengthKey) private var tintStrength = CoverWash.defaultStrength
+    @AppStorage(Setting.timelineSide.rawValue) private var timelineSide = TimelineSide.standard
+    @AppStorage(Setting.separatesPartialWorks.rawValue) private var separatesPartial = true
+    @AppStorage(Setting.tintStrength.rawValue) private var tintStrength = CoverWash.defaultStrength
     @State private var deleteError: String?
 
     private var tintLabel: String { "\(tintStrength.localized())×" }

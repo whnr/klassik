@@ -126,11 +126,11 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     # The walk measures the screens against the same layout tokens as the app. `Tokens.swift` reads the palette
-    # overrides and the accent pick, so their files come along.
+    # overrides and the accent pick, so their files come along, with the list of the settings.
     sources:
       [
         KlassikUITests, Klassik/Tokens.swift, Klassik/Layout.swift, Klassik/PaletteOverrides.swift,
-        Klassik/Accent.swift, Klassik/Localization.swift,
+        Klassik/Accent.swift, Klassik/Localization.swift, Klassik/Setting.swift,
       ]
     dependencies:
       - target: Klassik

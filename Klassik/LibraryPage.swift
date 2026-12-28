@@ -148,14 +148,12 @@ struct LibraryPage {
 
     // MARK: Daily pick
 
-    static let dailyPickKey = "library.dailyPick"
-
     /// Keep only today's identity. A library update must not replace an available pick during the same day.
     private static func dailyPick(
         _ row: LibraryRowSetup, index: WorkIndex, dayKey: String, defaults: UserDefaults?
     ) -> Section? {
-        let stored = defaults?.dictionary(forKey: dailyPickKey) as? [String: String]
-        if stored?["day"] != dayKey { defaults?.removeObject(forKey: dailyPickKey) }
+        let stored = defaults?.dictionary(forKey: Setting.dailyPick.rawValue) as? [String: String]
+        if stored?["day"] != dayKey { defaults?.removeObject(forKey: Setting.dailyPick.rawValue) }
         var candidates: [(key: String, pick: () -> Pick)] = []
         for work in index.composers.flatMap(\.works) {
             for recording in work.recordings where !recording.isAlbum && recording.isComplete {
@@ -187,7 +185,7 @@ struct LibraryPage {
         var generator = SeededGenerator(seed: dayKey)
         let retained = stored?["day"] == dayKey ? candidates.first { $0.key == stored?["identity"] } : nil
         let chosen = retained ?? candidates[Int(generator.next() % UInt64(candidates.count))]
-        defaults?.set(["day": dayKey, "identity": chosen.key], forKey: dailyPickKey)
+        defaults?.set(["day": dayKey, "identity": chosen.key], forKey: Setting.dailyPick.rawValue)
         return Section(
             id: row.id, kindName: row.kind.rawValue, title: nil, titlePage: nil, pick: chosen.pick())
     }

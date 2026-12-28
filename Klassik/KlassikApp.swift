@@ -45,9 +45,9 @@ struct KlassikApp: App {
     /// A test run reuses the simulator, and these switches survive a relaunch. Each run starts with their defaults.
     /// It runs before the first colour, because the first colour reads the accent.
     private static func resetSettingsForTheWalk() {
-        guard ProcessInfo.processInfo.arguments.contains("-resetServer") else { return }
-        for key in [TapIndicator.storageKey, AccentFamily.storageKey, Localization.fallbackKey] {
-            UserDefaults.standard.removeObject(forKey: key)
+        guard LaunchArgument.resetServer.isSet() else { return }
+        for setting in [Setting.showsTaps, .accent, .textFallback] {
+            UserDefaults.standard.removeObject(forKey: setting.rawValue)
         }
     }
 
@@ -71,7 +71,7 @@ struct KlassikApp: App {
     /// on the runner. Release builds follow the system.
     private static var launchScheme: ColorScheme? {
         #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-darkRoom") { return .dark }
+            if LaunchArgument.darkRoom.isSet() { return .dark }
         #endif
         return nil
     }
@@ -88,7 +88,7 @@ struct KlassikApp: App {
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(TapIndicator.storageKey) private var showTaps = false
+    @AppStorage(Setting.showsTaps.rawValue) private var showTaps = false
     #if DEBUG
         @State private var walkSignInError: String?
     #endif
@@ -148,8 +148,7 @@ struct RootView: View {
     #if DEBUG
         /// The walk can skip the taps, but needs the same account, first sync and filter as a listener.
         private func signInForWalk() async {
-            let arguments = ProcessInfo.processInfo.arguments
-            guard arguments.contains("-walkSignIn"), arguments.contains("-resetServer"),
+            guard LaunchArgument.walkSignIn.isSet(), LaunchArgument.resetServer.isSet(),
                 model.onboarding == .welcome, !model.didStartWalkSignIn
             else { return }
             // The model lives for the launch, including a return to Welcome after Sign Out.

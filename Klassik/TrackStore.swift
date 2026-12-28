@@ -71,7 +71,7 @@ final class TrackStore {
 
     var cacheLimit: Int64 {
         didSet {
-            defaults.set(cacheLimit, forKey: Self.limitKey)
+            defaults.set(cacheLimit, forKey: Setting.musicLimit.rawValue)
             budget.limit = cacheLimit
             evict()
         }
@@ -100,7 +100,6 @@ final class TrackStore {
     /// A track file is on the device: for playback when the flag is true, else for a download. Its embedded art
     /// is read then, never by a fetch of its own (ADR 0059).
     @ObservationIgnored var loaded: (@MainActor (Song, URL, Bool) -> Void)?
-    private static let limitKey = "store.cacheLimit"
 
     init(
         cacheFolder: URL = .cachesDirectory.appending(path: "tracks"),
@@ -124,14 +123,15 @@ final class TrackStore {
         self.files = files
         loader = TrackLoader(files: files, load: fetch, background: background)
         self.defaults = defaults
-        let limit = defaults.object(forKey: Self.limitKey) as? Int64 ?? Self.defaultLimit
+        let limit = defaults.object(forKey: Setting.musicLimit.rawValue) as? Int64 ?? Self.defaultLimit
         cacheLimit = limit
         budget = AudioStorageBudget(limit: limit)
-        downloads = (try? JSONDecoder().decode([Download].self, from: Data(contentsOf: files.manifest))) ?? []
+        // A damaged list must not stop the app. It then counts as empty, and the app log holds the failure.
+        downloads = (try? JSONFile.read([Download].self, from: files.manifest)) ?? []
         // No transfer runs yet, so a partial file is left over from an earlier run.
         files.remove(from: cacheFolder) { $0.isPartial }
         rescan()
-        pending = (try? JSONDecoder().decode([Pending].self, from: Data(contentsOf: files.pending))) ?? []
+        pending = (try? JSONFile.read([Pending].self, from: files.pending)) ?? []
         // The menu shows a download that the last run did not finish as running, until `resumeDownloads` starts it.
         for item in pending where !isDownloaded(item.recording) { progress[item.recording.id] = 0 }
     }
@@ -156,14 +156,14 @@ final class TrackStore {
 
     private func remember(_ item: Pending) throws {
         let changed = pending.filter { $0.recording.id != item.recording.id } + [item]
-        try files.writeList(changed, to: files.pending)
+        try JSONFile.write(changed, to: files.pending)
         pending = changed
     }
 
     private func forget(_ id: String) throws {
         guard pending.contains(where: { $0.recording.id == id }) else { return }
         let changed = pending.filter { $0.recording.id != id }
-        try files.writeList(changed, to: files.pending)
+        try JSONFile.write(changed, to: files.pending)
         pending = changed
     }
 
@@ -541,12 +541,13 @@ final class TrackStore {
         progress = [:]
         failures = [:]
         pending = []
-        try? FileManager.default.removeItem(at: files.pending)
+        // A list that stays names files that are gone. The log of `JSONFile` holds the failure.
+        try? JSONFile.remove(files.pending)
         for task in fetches.values { task.cancel() }
         fetches = [:]
         downloads = []
         try? FileManager.default.removeItem(at: files.downloads)
-        try? FileManager.default.removeItem(at: files.manifest)
+        try? JSONFile.remove(files.manifest)
         clearCache()
     }
 

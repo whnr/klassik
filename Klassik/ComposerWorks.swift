@@ -29,12 +29,9 @@ struct ComposerWorks: Sendable {
         }
     }
 
-    /// The user default that lists partial works apart. Flo's setting is on by default.
-    static let separatesPartialKey = "composerWorks.separatePartial"
-
     /// Reads the setting where no view holds it. Missing means on.
     static var separatesPartial: Bool {
-        UserDefaults.standard.object(forKey: separatesPartialKey) as? Bool ?? true
+        UserDefaults.standard.object(forKey: Setting.separatesPartialWorks.rawValue) as? Bool ?? true
     }
 
     let works: [WorkIndex.Work]

@@ -6,7 +6,7 @@ import UIKit
 struct PlacesView: View {
     @Environment(AppModel.self) private var model
     @State private var navigator: AppNavigator
-    @AppStorage(TimelineSide.storageKey) private var side = TimelineSide.standard
+    @AppStorage(Setting.timelineSide.rawValue) private var side = TimelineSide.standard
     @State private var backTransition = PlaceBackTransition()
     @State private var tabBarFrame: CGRect?
     @State private var pillInset = Measure.timeline + Space.xs.points
@@ -583,7 +583,7 @@ struct PlaceStack<Root: View>: View {
 /// UIKit keeps the native tab bar visible as the page stack changes.
 private struct PlaceInsets: ViewModifier {
     @Environment(AppModel.self) private var model
-    @AppStorage(TimelineSide.storageKey) private var side = TimelineSide.standard
+    @AppStorage(Setting.timelineSide.rawValue) private var side = TimelineSide.standard
     @Environment(\.tabRowClearance) private var clearance
 
     func body(content: Content) -> some View {

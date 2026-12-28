@@ -4,11 +4,10 @@ import UIKit
 /// of the last Back. It exists only with the launch argument, so the app that a listener runs has no probe.
 @MainActor
 final class BackSlideProbe: NSObject {
-    static let argument = "-traceBackSlide"
     static let identifier = "back-slide-trace"
 
     static func make() -> BackSlideProbe? {
-        ProcessInfo.processInfo.arguments.contains(argument) ? BackSlideProbe() : nil
+        LaunchArgument.traceBackSlide.isSet() ? BackSlideProbe() : nil
     }
 
     private var trace = BackSlideTrace.replaced

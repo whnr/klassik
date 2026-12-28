@@ -104,22 +104,14 @@ struct DeviceStore {
             var object = try JSONSerialization.jsonObject(with: Foundation.Data(contentsOf: url)) as? [String: Any],
             object.removeValue(forKey: "recordingOrder") != nil
         else { return }
-        try JSONSerialization.data(withJSONObject: object).write(to: url, options: .atomic)
+        try JSONFile.write(to: url) { try JSONSerialization.data(withJSONObject: object) }
     }
 
-    func load() throws -> Data {
-        guard FileManager.default.fileExists(atPath: url.path) else { return Data() }
-        return try JSONDecoder().decode(Data.self, from: Foundation.Data(contentsOf: url))
-    }
+    func load() throws -> Data { try JSONFile.read(Data.self, from: url) ?? Data() }
 
-    func save(_ data: Data) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(data).write(to: url, options: .atomic)
-    }
+    func save(_ data: Data) throws { try JSONFile.write(data, to: url) }
 
-    func delete() throws {
-        if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
-    }
+    func delete() throws { try JSONFile.remove(url) }
 }
 
 /// Released builds store this form, with `songs` in every change, so a new case must not change it.

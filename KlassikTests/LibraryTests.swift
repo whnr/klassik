@@ -328,3 +328,10 @@ struct LibraryTests {
         #expect(roles() == ["piano"])
     }
 }
+
+/// The cache file of a library, for the tests that start with one.
+extension LibraryCache {
+    static func read(from url: URL) throws -> LibraryCache { try #require(try JSONFile.read(Self.self, from: url)) }
+
+    func write(to url: URL) throws { try JSONFile.write(self, to: url) }
+}

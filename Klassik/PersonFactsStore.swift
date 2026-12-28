@@ -121,18 +121,16 @@ final class PersonFactsStore {
     private(set) var loading: Set<String> = []
 
     private let service: PersonFactsService
-    private let cacheURL: URL
-    private var saving: Task<Void, Never>?
+    private let file: JSONFileWriter
 
     init(
         service: PersonFactsService = PersonFactsService(),
         cacheURL: URL = .applicationSupportDirectory.appending(path: "person-facts.json")
     ) {
         self.service = service
-        self.cacheURL = cacheURL
-        if let data = try? Data(contentsOf: cacheURL), let cache = try? JSONDecoder().decode(Cache.self, from: data) {
-            self.cache = cache
-        }
+        file = JSONFileWriter(cacheURL)
+        // A file that does not read starts empty, and the lookups fill it again.
+        cache = (try? JSONFile.read(Cache.self, from: cacheURL)) ?? Cache()
     }
 
     // MARK: Reading
@@ -370,7 +368,7 @@ final class PersonFactsStore {
         save()
     }
 
-    func saved() async { await saving?.value }
+    func saved() async { await file.last?.value }
 
     /// Records when the background pass tries a failed person again. The person stays unchecked.
     func postpone(_ key: String, due: Date) {
@@ -577,20 +575,11 @@ final class PersonFactsStore {
 
     func clear() {
         cache = Cache()
-        try? FileManager.default.removeItem(at: cacheURL)
+        file.remove()
     }
 
-    /// Each write waits for the one before, so an older cache never overwrites a newer one.
-    private func save() {
-        let cache = cache
-        let url = cacheURL
-        saving = Task.detached { [previous = saving] in
-            await previous?.value
-            try? FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? JSONEncoder().encode(cache).write(to: url, options: .atomic)
-        }
-    }
+    /// The file is a cache: after a failed write, the next lookup saves all of it again.
+    private func save() { file.write(cache) }
 }
 
 extension PersonFactsStore {

@@ -275,7 +275,7 @@ struct BackupTests {
     }
 
     @Test func aFullBackupReadsBackAsWritten() throws {
-        let file = backup(settings: [AccentFamily.storageKey: .string("Green")])
+        let file = backup(settings: [Setting.accent.rawValue: .string("Green")])
         #expect(try Backup.read(file.encoded()) == file)
     }
 
@@ -290,13 +290,15 @@ struct BackupTests {
         var row = LibraryRowSetup(kind: .recordings, id: "row-1")
         row.conditions = [[symphony]]
         device.library = LibrarySetup(rows: [row])
-        let settings = BackupSettings.keys.mapValues { kind -> JSONValue in
-            switch kind {
-            case .string: .string("album")
-            case .bool: .bool(true)
-            case .double: .double(0.5)
-            case .strings: .array([.string("download")])
-            case .json: .object(["rules": .array([])])
+        var settings: [String: JSONValue] = [:]
+        for setting in BackupSettings.all {
+            switch setting.kind {
+            case .string: settings[setting.rawValue] = .string("album")
+            case .bool: settings[setting.rawValue] = .bool(true)
+            case .double: settings[setting.rawValue] = .double(0.5)
+            case .strings: settings[setting.rawValue] = .array([.string("download")])
+            case .json: settings[setting.rawValue] = .object(["rules": .array([])])
+            case .integer, .url, .texts: Issue.record("The schema has no type for \(setting)")
             }
         }
         let file = Backup.device(
@@ -356,7 +358,7 @@ struct BackupTests {
     /// into maps, which doubled a level (`settings: settings:`). The older classical rules stay out.
     @Test func earlierFormsOfTheSettingsStillRead() throws {
         let expected: [String: JSONValue] = [
-            Localization.fallbackKey: .string("Deutsch"), CoverWash.strengthKey: .int(2),
+            Setting.textFallback.rawValue: .string("Deutsch"), Setting.tintStrength.rawValue: .int(2),
         ]
         let version1 = "  settings.textFallback: Deutsch\n  library.filter.rules:\n    rules: []\n"
         let doubled =
@@ -371,7 +373,7 @@ struct BackupTests {
             let head = try #require(text.components(separatedBy: "\nsettings:\n").first)
             let strength = fixture.hasSuffix("1") ? "  player.tintStrength: 2\n" : "  player:\n    tintStrength: 2\n"
             let file = try Backup.read(Data((head + "\nsettings:\n" + settings + strength).utf8))
-            #expect(file.settings?.filter { $0.key != Library.filterKey } == expected, "\(settings)")
+            #expect(file.settings?.filter { $0.key != Setting.classicalFilter.rawValue } == expected, "\(settings)")
         }
     }
 
@@ -383,13 +385,13 @@ struct BackupTests {
         #expect(old.version == 1 && current.version == 2)
         #expect(old.recentSearches?.first?.conditions == [[.init(kind: .composer, name: "Ludwig van Beethoven")]])
         #expect(old.library?.rows.first?.conditions == [[.init(kind: .genre, name: "Symphony")]])
-        #expect(old.settings?[CoverWash.strengthKey] == .int(2))
-        #expect(old.settings?[PlaybackSettings.scrobblesKey] == .bool(false))
+        #expect(old.settings?[Setting.tintStrength.rawValue] == .int(2))
+        #expect(old.settings?[Setting.scrobbles.rawValue] == .bool(false))
         #expect(old.recentSearches == current.recentSearches)
         #expect(old.library == current.library)
         // Klassik does not convert the classical rules of older versions, so they stay out.
-        #expect(old.settings?[Library.filterKey] == nil)
-        #expect(old.settings == current.settings?.filter { $0.key != Library.filterKey })
+        #expect(old.settings?[Setting.classicalFilter.rawValue] == nil)
+        #expect(old.settings == current.settings?.filter { $0.key != Setting.classicalFilter.rawValue })
 
         var restored = DeviceStore.Data()
         try old.restore(into: &restored, recordings: [])
@@ -688,33 +690,34 @@ struct BackupTests {
 
     @Test func aRestoreReplacesTheSettings() throws {
         let device = defaults()
-        device.set("Claret", forKey: AccentFamily.storageKey)
-        device.set(["play", "queue"], forKey: SwipeSettings.leadingKey)
+        device.set("Claret", forKey: Setting.accent.rawValue)
+        device.set(["play", "queue"], forKey: Setting.swipeLeading.rawValue)
         device.set("http://cache", forKey: "server.info")
         let settings: [String: JSONValue] = [
-            AccentFamily.storageKey: .string("Green"), CoverWash.strengthKey: .int(2), "server.url": .string("x"),
+            Setting.accent.rawValue: .string("Green"), Setting.tintStrength.rawValue: .int(2),
+            "server.url": .string("x"),
         ]
         BackupSettings.replace(in: device, with: settings)
-        #expect(device.string(forKey: AccentFamily.storageKey) == "Green")
-        #expect(device.double(forKey: CoverWash.strengthKey) == 2)
-        #expect(device.object(forKey: SwipeSettings.leadingKey) == nil)
+        #expect(device.string(forKey: Setting.accent.rawValue) == "Green")
+        #expect(device.double(forKey: Setting.tintStrength.rawValue) == 2)
+        #expect(device.object(forKey: Setting.swipeLeading.rawValue) == nil)
         #expect(device.string(forKey: "server.info") == "http://cache")
         #expect(device.object(forKey: "server.url") == nil)
     }
 
     @Test func settingsTravelAsPlainJSON() throws {
         let device = defaults()
-        device.set(false, forKey: PlaybackSettings.scrobblesKey)
-        device.set(["play", ""], forKey: SwipeSettings.trailingKey)
-        device.set(Data(#"{"conditions":[]}"#.utf8), forKey: Library.filterKey)
+        device.set(false, forKey: Setting.scrobbles.rawValue)
+        device.set(["play", ""], forKey: Setting.swipeTrailing.rawValue)
+        device.set(Data(#"{"conditions":[]}"#.utf8), forKey: Setting.classicalFilter.rawValue)
         device.set(1_000_000, forKey: "store.cacheLimit")
 
         let settings = BackupSettings.read(device)
         #expect(
             settings == [
-                PlaybackSettings.scrobblesKey: .bool(false),
-                SwipeSettings.trailingKey: .array([.string("play"), .string("")]),
-                Library.filterKey: .object(["conditions": .array([])]),
+                Setting.scrobbles.rawValue: .bool(false),
+                Setting.swipeTrailing.rawValue: .array([.string("play"), .string("")]),
+                Setting.classicalFilter.rawValue: .object(["conditions": .array([])]),
             ])
 
         let restored = defaults()

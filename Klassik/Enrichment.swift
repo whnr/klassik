@@ -115,7 +115,7 @@ final class Enrichment {
 
     private let musicBrainz: MusicBrainz
     private let wikidata: Wikidata
-    private let cacheURL: URL
+    private let file: JSONFileWriter
     private let isConnectionGood: @MainActor @Sendable () -> Bool
     /// The library as it is now, for a pass after a wait. Without it, that pass takes the works of the one before.
     private let currentIndex: (@MainActor @Sendable () -> WorkIndex)?
@@ -136,7 +136,6 @@ final class Enrichment {
     private static let failuresInPlace = 2
     /// Changes with each stop. A stopped pass starts no retry.
     @ObservationIgnored private var generation = 0
-    private var saving: Task<Void, Never>?
 
     init(
         musicBrainz: MusicBrainz = MusicBrainz(), wikidata: Wikidata = Wikidata(),
@@ -148,12 +147,11 @@ final class Enrichment {
         self.isConnectionGood = isConnectionGood
         self.currentIndex = currentIndex
         self.sleep = sleep
-        self.cacheURL = cacheURL
+        file = JSONFileWriter(cacheURL)
         self.musicBrainz = musicBrainz
         self.wikidata = wikidata
-        if let data = try? Data(contentsOf: cacheURL), let cache = try? JSONDecoder().decode(Cache.self, from: data) {
-            self.cache = cache
-        }
+        // A file that does not read starts empty, and the lookups fill it again.
+        cache = (try? JSONFile.read(Cache.self, from: cacheURL)) ?? Cache()
     }
 
     // MARK: Reading
@@ -555,21 +553,12 @@ final class Enrichment {
         }
     }
 
-    /// Each write waits for the one before, so an older cache never overwrites a newer one.
-    private func save() {
-        let cache = cache
-        let url = cacheURL
-        saving = Task.detached { [previous = saving] in
-            await previous?.value
-            try? FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? JSONEncoder().encode(cache).write(to: url, options: .atomic)
-        }
-    }
+    /// The file is a cache: after a failed write, the next lookup saves all of it again.
+    private func save() { file.write(cache) }
 
     func clear() {
         cache = Cache()
-        try? FileManager.default.removeItem(at: cacheURL)
+        file.remove()
     }
 
     private static func taggedID(of work: WorkIndex.Work) -> String? {
@@ -578,11 +567,11 @@ final class Enrichment {
 }
 
 extension Enrichment {
-    /// UI tests pass MusicBrainz and Wikidata answers in KLASSIK_MUSICBRAINZ_STUB, so the screen walk does not
+    /// UI tests pass MusicBrainz and Wikidata answers in `LaunchVariable.musicBrainzStub`, so the screen walk does not
     /// depend on the network. Release builds always ask the services.
     static func forLaunch(library: Library, isConnectionGood: @escaping @MainActor @Sendable () -> Bool) -> Enrichment {
         #if DEBUG
-            if let json = ProcessInfo.processInfo.environment["KLASSIK_MUSICBRAINZ_STUB"],
+            if let json = LaunchVariable.musicBrainzStub.value,
                 let bodies = try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))
             {
                 let fetch: Web.Fetch = { request in
@@ -590,9 +579,9 @@ extension Enrichment {
                     return .init(data: Data((body ?? "").utf8), status: body == nil ? 404 : 200)
                 }
                 // Real request pacing keeps background work observable while XCTest waits for the refresh control to settle.
-                let paced = ProcessInfo.processInfo.arguments.contains("-paceLookups")
+                let paced = LaunchArgument.paceLookups.isSet()
                 // A pass that stands after its first request keeps the lookup line on the screen for the walk.
-                let held = ProcessInfo.processInfo.arguments.contains("-holdLookups")
+                let held = LaunchArgument.holdLookups.isSet()
                 return Enrichment(
                     musicBrainz: MusicBrainz(
                         fetch: fetch, pacer: paced ? .musicBrainz : Pacer(interval: held ? 600 : 0)),

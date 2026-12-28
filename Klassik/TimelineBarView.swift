@@ -106,12 +106,10 @@ struct TimelineBarView: View {
     /// that is down, and the label goes away when the finger lifts.
     private static var pinnedScrub: Double? {
         #if DEBUG
-            let arguments = ProcessInfo.processInfo.arguments
-            if let index = arguments.firstIndex(of: "-pinScrub"), arguments.indices.contains(index + 1) {
-                return Double(arguments[index + 1])
-            }
+            return LaunchArgument.pinScrub.value().flatMap { Double($0) }
+        #else
+            return nil
         #endif
-        return nil
     }
 
     private var alignment: Alignment { side == .right ? .trailing : .leading }

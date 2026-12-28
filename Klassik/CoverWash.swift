@@ -260,7 +260,6 @@ enum WashRoom: CaseIterable, Sendable {
 /// The wash of the player while it plays, and the colours that stay readable on it.
 enum CoverWash {
     /// Temporary installed-app comparison until Flo selects the cover tint strength.
-    static let strengthKey = "player.tintStrength"
     static let defaultStrength = 3.0
     static let strengthRange = 0.0...5.0
     static let strengthStep = 0.5
@@ -402,7 +401,7 @@ struct CoverWashModifier: ViewModifier {
     /// The song whose cover gives the hue, or nil when the item has no song.
     let song: Song?
     let isPlaying: Bool
-    @AppStorage(CoverWash.strengthKey) private var strength = CoverWash.defaultStrength
+    @AppStorage(Setting.tintStrength.rawValue) private var strength = CoverWash.defaultStrength
     @State private var loaded: Loaded?
     @State private var scroll = WashScroll()
 

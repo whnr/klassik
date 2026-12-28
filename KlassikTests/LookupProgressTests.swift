@@ -450,7 +450,7 @@ struct LookupProgressTests {
         let cache = root.appending(path: "library.json")
         try LibraryCache(server: login.url, username: login.username, syncedAt: .now, songs: [song]).write(to: cache)
         try store.save(login)
-        defaults.set(true, forKey: ServerConnection.staysOfflineKey)
+        defaults.set(true, forKey: Setting.staysOffline.rawValue)
         let model = AppModel(
             store: store, library: Library(cacheURL: cache, defaults: defaults),
             listener: ListenerData(folder: root.appending(path: "listeners")), defaults: defaults,

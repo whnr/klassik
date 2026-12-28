@@ -207,7 +207,7 @@ struct ClassicalFilterTests {
         defer { device.clear() }
         let rules = Data(#"{"rules":[{"conditions":[{"kind":"genreContains","text":"Oper"}]}]}"#.utf8)
         device.defaults.set(rules, forKey: "library.filter.rules")
-        device.defaults.set(rules, forKey: Library.deviceFilterKey(of: Self.joe))
+        device.defaults.set(rules, forKey: Setting.classicalFilter.key(of: Self.joe))
         let library = try await device.launch([song("o", genre: "Oper"), song("c", genre: "Classical", work: "W")])
         #expect(library.filter == library.defaultFilter)
         #expect(library.classical.map(\.id) == ["c"])
@@ -225,7 +225,7 @@ struct ClassicalFilterTests {
         try await old.launch(songs).filter = filter
         let settings = BackupSettings.read(old.defaults, of: Self.joe)
         #expect(
-            settings[Library.filterKey]
+            settings[Setting.classicalFilter.rawValue]
                 == .object([
                     "conditions": .array([
                         .object([

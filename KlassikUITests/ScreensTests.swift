@@ -7234,7 +7234,7 @@ class ScreensTestCase: XCTestCase {
         func shift(of rest: ScreenPixels, in range: ClosedRange<CGFloat>, right: CGFloat) -> CGFloat? {
             guard width == rest.width, height == rest.height else { return nil }
             let rows = pixels(120...520).clamped(to: 0..<height)
-            func error(_ shift: Int) -> Double {
+            func misfit(_ shift: Int) -> Double {
                 var (error, count) = (0, 0)
                 for y in stride(from: rows.lowerBound, to: rows.upperBound, by: 8) {
                     for x in stride(from: shift + Int(40 * scale), to: min(width, Int(right * scale)), by: 4) {
@@ -7244,18 +7244,18 @@ class ScreensTestCase: XCTestCase {
                 }
                 return count > 0 ? Double(error) / Double(count) : .infinity
             }
-            let errors = pixels(range).map { (shift: $0, error: error($0)) }
+            let errors = pixels(range).map { (shift: $0, error: misfit($0)) }
             guard let best = errors.min(by: { $0.error < $1.error }) else { return nil }
             // Plain ground fits at each place, so the place must fit better than the usual one.
-            let usual = errors.map(\.error).sorted()[errors.count / 2]
+            let usual = errors.map { $0.error }.sorted()[errors.count / 2]
             return best.error < usual * 0.6 ? CGFloat(best.shift) / scale : nil
         }
 
         /// The first point of a line from which it shows the moved page `rest` up to the right edge.
         func start(of rest: ScreenPixels, movedBy shift: CGFloat, at y: CGFloat, tolerance: Int) -> CGFloat {
-            let (shift, row) = (Int((shift * scale).rounded()), Int((y * scale).rounded()))
+            let (way, row) = (Int((shift * scale).rounded()), Int((y * scale).rounded()))
             var x = width - 1
-            while x >= shift, abs(sum(x, row) - rest.sum(x - shift, row)) <= tolerance { x -= 1 }
+            while x >= way, abs(sum(x, row) - rest.sum(x - way, row)) <= tolerance { x -= 1 }
             return CGFloat(x + 1) / scale
         }
 

@@ -78,9 +78,9 @@ struct SearchView: View {
             HStack(spacing: Layout.searchRowGap) {
                 SearchField(text: $text, focused: $focused, submit: commit)
                 FiltersButton(conditions: conditions.count, isOpen: $showsFilters, focused: $focused)
-                // The tip speaks of an empty search. Text or a condition takes it away.
-                .barTip(
-                    .searchFilters, edge: .bottom, when: text.isEmpty && conditions.isEmpty && !showsFilters)
+                    // The tip speaks of an empty search. Text or a condition takes it away.
+                    .barTip(
+                        .searchFilters, edge: .bottom, when: text.isEmpty && conditions.isEmpty && !showsFilters)
                 RoundButton(
                     symbol: "xmark", icon: Layout.searchResetIcon, label: "Clear search and filters",
                     identifier: "search-reset", isEnabled: !text.isEmpty || !conditions.isEmpty

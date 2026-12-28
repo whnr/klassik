@@ -25,8 +25,7 @@ final class GaplessTests: XCTestCase {
         let client = SubsonicClient(
             credentials: ServerCredentials(
                 url: url, username: env["KLASSIK_USERNAME"] ?? "", password: env["KLASSIK_PASSWORD"] ?? ""))
-        let found = try await client.searchAlbums("Mendelssohn").first { $0.name == "Mendelssohn: Violin Concerto" }
-        let songs = try await client.album(id: XCTUnwrap(found).id).songs
+        let songs = try await client.fixtureSongs(ofAlbum: "Mendelssohn: Violin Concerto")
         guard songs.count == Self.movementSamples.count else {
             return XCTFail("Found \(songs.count) movements of Op. 64")
         }
@@ -100,8 +99,7 @@ final class GaplessTests: XCTestCase {
         let client = SubsonicClient(
             credentials: ServerCredentials(
                 url: url, username: env["KLASSIK_USERNAME"] ?? "", password: env["KLASSIK_PASSWORD"] ?? ""))
-        let found = try await client.searchAlbums("Glide").first { $0.name == "Glide in FLAC" }
-        let songs = try await client.album(id: XCTUnwrap(found).id).songs
+        let songs = try await client.fixtureSongs(ofAlbum: "Glide in FLAC")
         XCTAssertEqual(songs.map(\.suffix), ["flac", "flac", "flac"])
 
         let folder = FileManager.default.temporaryDirectory.appending(path: "flac-\(UUID().uuidString)")

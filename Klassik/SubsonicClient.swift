@@ -93,17 +93,10 @@ enum SubsonicError: LocalizedError, Equatable {
     }
 }
 
+/// An album that the listener starred.
 struct Album: Decodable, Sendable, Identifiable, Hashable {
     var id: String
     var name: String
-    var artist: String?
-    var year: Int?
-    var song: [Song]?
-
-    /// Tracks in disc and track order.
-    var songs: [Song] {
-        (song ?? []).sorted { ($0.discNumber ?? 0, $0.track ?? 0) < ($1.discNumber ?? 0, $1.track ?? 0) }
-    }
 }
 
 /// A track with the OpenSubsonic fields Klassik reads. The library cache stores it as it is.
@@ -206,7 +199,6 @@ struct SubsonicResponse: Decodable, Sendable {
     var error: Failure?
     var openSubsonicExtensions: [Extension]?
     var searchResult3: SearchResult?
-    var album: Album?
     var song: Song?
     var playQueue: ServerPlayQueue?
     var indexes: Indexes?
@@ -223,7 +215,6 @@ struct SubsonicResponse: Decodable, Sendable {
     }
 
     struct SearchResult: Decodable, Sendable {
-        var album: [Album]?
         var song: [Song]?
     }
 
@@ -240,13 +231,7 @@ struct SubsonicResponse: Decodable, Sendable {
         }
         var answer = self
         answer.song = clean(song.map { [$0] })?.first
-        answer.album?.song = clean(album?.song)
         answer.searchResult3?.song = clean(searchResult3?.song)
-        answer.searchResult3?.album = searchResult3?.album?.map { album in
-            var album = album
-            album.song = clean(album.song)
-            return album
-        }
         return answer
     }
 }
@@ -283,18 +268,6 @@ struct SubsonicClient: Sendable {
         return info
     }
 
-    func searchAlbums(_ query: String) async throws -> [Album] {
-        try await get(
-            "search3",
-            [
-                URLQueryItem(name: "query", value: query),
-                URLQueryItem(name: "artistCount", value: "0"),
-                URLQueryItem(name: "albumCount", value: "50"),
-                URLQueryItem(name: "songCount", value: "0"),
-            ]
-        ).searchResult3?.album ?? []
-    }
-
     /// One page of all tracks. OpenSubsonic servers return the whole library for an empty query.
     func songs(offset: Int, count: Int) async throws -> [Song] {
         try await get(
@@ -307,13 +280,6 @@ struct SubsonicClient: Sendable {
                 URLQueryItem(name: "songOffset", value: String(offset)),
             ], retry: .longRead
         ).searchResult3?.song ?? []
-    }
-
-    func album(id: String) async throws -> Album {
-        guard let album = try await get("getAlbum", [URLQueryItem(name: "id", value: id)]).album else {
-            throw SubsonicError.notSubsonic
-        }
-        return album
     }
 
     /// Changes when the server scans new or changed files. The classic `getIndexes` date alone can miss a change
@@ -420,7 +386,7 @@ struct SubsonicClient: Sendable {
     /// The only calls that the sample server gets, besides the addresses of covers and streams. The list names the
     /// reads and not the writes, so that a new call stays on this iPhone until someone adds it here.
     private static let sampleCalls: Set = [
-        "ping", "getOpenSubsonicExtensions", "getIndexes", "getScanStatus", "search3", "getAlbum",
+        "ping", "getOpenSubsonicExtensions", "getIndexes", "getScanStatus", "search3",
     ]
 
     /// Every call of the API goes through here, so this is the one place that keeps a write from the sample server.

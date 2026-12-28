@@ -19,10 +19,9 @@ struct StreamingPlaybackTests {
                 url: url, username: env["KLASSIK_USERNAME"] ?? "", password: env["KLASSIK_PASSWORD"] ?? ""))
     }
 
-    static func album(_ search: String, named name: String) async throws -> (SubsonicClient, [Song]) {
+    static func album(_ name: String) async throws -> (SubsonicClient, [Song]) {
         let client = try client()
-        let found = try await client.searchAlbums(search).first { $0.name == name }
-        return (client, try await client.album(id: try #require(found).id).songs)
+        return (client, try await client.fixtureSongs(ofAlbum: name))
     }
 
     static func resource(of song: Song, from client: SubsonicClient) async throws -> (Data, String?) {
@@ -89,7 +88,7 @@ struct StreamingPlaybackTests {
     /// The decoder crosses repeated storage wraps without changing source samples or requesting a complete file.
     @Test(arguments: ["mp3", "flac"])
     func aBoundedWindowMatchesTheCompleteFilePrefix(suffix: String) async throws {
-        let (client, songs) = try await Self.album("Early Playback", named: "Early Playback \(suffix.uppercased())")
+        let (client, songs) = try await Self.album("Early Playback \(suffix.uppercased())")
         let song = try #require(songs.first)
         let (data, validator) = try await Self.resource(of: song, from: client)
         // The window exceeds measured opening reads and still forces repeated wraps.
@@ -185,7 +184,7 @@ struct StreamingPlaybackTests {
 
     /// A complete transfer can still contain fewer decoded samples than its timing header declares.
     @Test func aDecoderEndBeforeTheDeclaredSampleCountFails() async throws {
-        let (client, songs) = try await Self.album("Glide", named: "Glide in FLAC")
+        let (client, songs) = try await Self.album("Glide in FLAC")
         let song = try #require(songs.first)
         var data = try await Self.bytes(of: song, from: client)
         let info = try #require(FLACStreamInfo.parse(Array(data.prefix(42))))
@@ -210,7 +209,7 @@ struct StreamingPlaybackTests {
     /// The first run also loads the system codec, so the gate takes the faster of two runs and reports both.
     @Test(arguments: ["mp3", "flac"])
     func firstSoundComesBeforeTheFileIsComplete(suffix: String) async throws {
-        let (client, songs) = try await Self.album("Early Playback", named: "Early Playback \(suffix.uppercased())")
+        let (client, songs) = try await Self.album("Early Playback \(suffix.uppercased())")
         let song = try #require(songs.first)
         let data = try await Self.bytes(of: song, from: client)
         #expect(data.count >= 100_000_000)
@@ -271,7 +270,7 @@ struct StreamingPlaybackTests {
     /// A render tap establishes sound separately from decoder output and scheduling events.
     @MainActor @Test(arguments: ["mp3", "flac"])
     func theEngineRendersBeforeLargeResourcesFinish(suffix: String) async throws {
-        let (client, songs) = try await Self.album("Early Playback", named: "Early Playback \(suffix.uppercased())")
+        let (client, songs) = try await Self.album("Early Playback \(suffix.uppercased())")
         let song = try #require(songs.first)
         let (data, validator) = try await Self.resource(of: song, from: client)
         let transfer = self.transfer(
@@ -314,7 +313,7 @@ struct StreamingPlaybackTests {
 
     /// A read far past the arrived bytes asks the server for a validated range instead of waiting for the file.
     @Test func aRangeReadsTheEndOfTheFile() async throws {
-        let (client, songs) = try await Self.album("Early Playback", named: "Early Playback MP3")
+        let (client, songs) = try await Self.album("Early Playback MP3")
         let song = try #require(songs.first)
         let (data, validator) = try await Self.resource(of: song, from: client)
         #expect(validator != nil, "The fixture server must identify its range responses")
@@ -420,7 +419,7 @@ struct StreamingPlaybackTests {
 
     /// A server that goes away during playback pauses quietly: no notice, only the one server status.
     @MainActor @Test func aServerThatGoesAwayPausesQuietly() async throws {
-        let (client, songs) = try await Self.album("Glide", named: "Glide in FLAC")
+        let (client, songs) = try await Self.album("Glide in FLAC")
         let song = try #require(songs.first)
         let data = try await Self.bytes(of: song, from: client)
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
@@ -454,7 +453,7 @@ struct StreamingPlaybackTests {
 
     /// A server that stops sending shows no slow-connection line: the line is for a slow transfer only.
     @MainActor @Test func aStalledServerShowsNoSlowLine() async throws {
-        let (client, songs) = try await Self.album("Glide", named: "Glide in FLAC")
+        let (client, songs) = try await Self.album("Glide in FLAC")
         let song = try #require(songs.first)
         let data = try await Self.bytes(of: song, from: client)
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
@@ -482,22 +481,22 @@ struct StreamingPlaybackTests {
 
     /// Both recordings share the production node. The tap measures each join against the continuous fixture glide.
     @MainActor
-    @Test(arguments: [("Mendelssohn", "Mendelssohn: Violin Concerto", "mp3"), ("Glide", "Glide in FLAC", "flac")])
-    func renderedJoinsSpanRecordings(search: String, name: String, suffix: String) async throws {
-        try await renderJoins(search: search, name: name, suffix: suffix, lateBy: nil)
+    @Test(arguments: [("Mendelssohn: Violin Concerto", "mp3"), ("Glide in FLAC", "flac")])
+    func renderedJoinsSpanRecordings(name: String, suffix: String) async throws {
+        try await renderJoins(name: name, suffix: suffix, lateBy: nil)
     }
 
     /// A decoder that waits on the runner must not change an offline render. The second movement arrives after the
     /// pump has drained the first, which is the wait that a slow runner causes.
     @MainActor
-    @Test(arguments: [("Mendelssohn", "Mendelssohn: Violin Concerto", "mp3"), ("Glide", "Glide in FLAC", "flac")])
-    func renderedJoinsSpanRecordingsWhenTheDecoderWaits(search: String, name: String, suffix: String) async throws {
-        try await renderJoins(search: search, name: name, suffix: suffix, lateBy: .milliseconds(1_500))
+    @Test(arguments: [("Mendelssohn: Violin Concerto", "mp3"), ("Glide in FLAC", "flac")])
+    func renderedJoinsSpanRecordingsWhenTheDecoderWaits(name: String, suffix: String) async throws {
+        try await renderJoins(name: name, suffix: suffix, lateBy: .milliseconds(1_500))
     }
 
     @MainActor
-    private func renderJoins(search: String, name: String, suffix: String, lateBy: Duration?) async throws {
-        let (client, songs) = try await Self.album(search, named: name)
+    private func renderJoins(name: String, suffix: String, lateBy: Duration?) async throws {
+        let (client, songs) = try await Self.album(name)
         let late = lateBy.map { (id: songs[1].id, delay: $0) }
         var resources: [String: Data] = [:]
         for song in songs { resources[song.id] = try await Self.bytes(of: song, from: client) }
@@ -570,9 +569,9 @@ struct StreamingPlaybackTests {
     // MARK: Sample-exact output
 
     /// Streamed decoding gives the samples that the complete-file path plays, encoder delay and padding cut.
-    @Test(arguments: [("Mendelssohn", "Mendelssohn: Violin Concerto", "mp3"), ("Glide", "Glide in FLAC", "flac")])
-    func streamedTracksMatchTheCompleteFile(search: String, name: String, suffix: String) async throws {
-        let (client, songs) = try await Self.album(search, named: name)
+    @Test(arguments: [("Mendelssohn: Violin Concerto", "mp3"), ("Glide in FLAC", "flac")])
+    func streamedTracksMatchTheCompleteFile(name: String, suffix: String) async throws {
+        let (client, songs) = try await Self.album(name)
         #expect(songs.count == GaplessTests.movementSamples.count)
         for (index, song) in songs.enumerated() {
             let data = try await Self.bytes(of: song, from: client)
@@ -588,9 +587,9 @@ struct StreamingPlaybackTests {
     }
 
     /// Streamed movements back to back join without a gap: the glide runs on across each join.
-    @Test(arguments: [("Mendelssohn", "Mendelssohn: Violin Concerto", "mp3"), ("Glide", "Glide in FLAC", "flac")])
-    func streamedMovementsJoinWithoutGap(search: String, name: String, suffix: String) async throws {
-        let (client, songs) = try await Self.album(search, named: name)
+    @Test(arguments: [("Mendelssohn: Violin Concerto", "mp3"), ("Glide in FLAC", "flac")])
+    func streamedMovementsJoinWithoutGap(name: String, suffix: String) async throws {
+        let (client, songs) = try await Self.album(name)
         var joined: [Float] = []
         for (index, song) in songs.enumerated() {
             let data = try await Self.bytes(of: song, from: client)
@@ -611,7 +610,7 @@ struct StreamingPlaybackTests {
 
     /// Pause can reach the engine while its first callback waits. Resuming must still start that same load.
     @MainActor @Test func pauseBeforeTheFirstBytesKeepsTheLoad() async throws {
-        let (client, songs) = try await Self.album("Glide", named: "Glide in FLAC")
+        let (client, songs) = try await Self.album("Glide in FLAC")
         let song = try #require(songs.first)
         let data = try await Self.bytes(of: song, from: client)
         let transfer = self.transfer("paused.flac", length: data.count)
@@ -643,7 +642,7 @@ struct StreamingPlaybackTests {
     /// The real engine plays three streamed movements in order. A stall in the second one makes the node run dry;
     /// the engine waits quietly, reports the slow connection, and plays on from the next sample.
     @MainActor @Test func theEngineStartsFromAStreamAndRecoversFromAStall() async throws {
-        let (client, songs) = try await Self.album("Glide", named: "Glide in FLAC")
+        let (client, songs) = try await Self.album("Glide in FLAC")
         var transfers: [String: TrackTransfer] = [:]
         var feeders: [Task<Void, Never>] = []
         for (index, song) in songs.enumerated() {
@@ -702,7 +701,7 @@ struct StreamingPlaybackTests {
     /// The next recording opens while the current one still decodes. A slow open then finishes before the join
     /// and cannot run the node dry. The tail of movement 1 is withheld, so only an early open passes.
     @MainActor @Test func theNextRecordingOpensBeforeTheCurrentOneEnds() async throws {
-        let (client, songs) = try await Self.album("Glide", named: "Glide in FLAC")
+        let (client, songs) = try await Self.album("Glide in FLAC")
         var transfers: [String: TrackTransfer] = [:]
         var tail: (data: Data, offset: Int)?
         var feeders: [Task<Void, Never>] = []

@@ -22,10 +22,7 @@ final class EarlyPlaybackTests: XCTestCase {
         let client = SubsonicClient(
             credentials: ServerCredentials(
                 url: url, username: env["KLASSIK_USERNAME"] ?? "", password: env["KLASSIK_PASSWORD"] ?? ""))
-        let album = try await client.searchAlbums("Early Playback").first {
-            $0.name == "Early Playback \(suffix.uppercased())"
-        }
-        let songs = try await client.album(id: XCTUnwrap(album).id).songs
+        let songs = try await client.fixtureSongs(ofAlbum: "Early Playback \(suffix.uppercased())")
         let song = try XCTUnwrap(songs.first)
         // The resource is hundreds of MB. A fresh session never reuses the keep-alive connection of the lookups above,
         // and a download to disk never buffers the body in memory; the decoder reads the mapped file.

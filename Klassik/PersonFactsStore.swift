@@ -124,7 +124,7 @@ final class PersonFactsStore {
     private let file: JSONFileWriter
 
     init(
-        service: PersonFactsService = PersonFactsService(entityBatcher: WikidataEntityBatcher()),
+        service: PersonFactsService = PersonFactsService(),
         cacheURL: URL = .applicationSupportDirectory.appending(path: "person-facts.json")
     ) {
         self.service = service

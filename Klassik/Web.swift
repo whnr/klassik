@@ -40,11 +40,15 @@ enum Web {
         return format.date(from: header).map { max(0, $0.timeIntervalSince(now)) }
     }
 
+    /// The sentence for a failed lookup. The passes ask again without the listener.
     static func lookupErrorText(_ error: Error) -> String {
-        if let failure = error as? URLError, failure.code == .notConnectedToInternet {
-            return L("The lookup needs an internet connection.")
+        let offline: Set<URLError.Code> = [
+            .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff,
+        ]
+        if let failure = error as? URLError, offline.contains(failure.code) {
+            return L("The lookup needs an internet connection. Klassik tries again by itself.")
         }
-        return L("The lookup service is unavailable. Try again later.")
+        return L("The lookup service is unavailable. Klassik tries again by itself.")
     }
 
     /// The host decides the User-Agent, so no source can send the wrong one.

@@ -156,8 +156,8 @@ struct PersonFacts: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// Reads person facts from Wikidata, Wikipedia and Wikimedia Commons. A test stubs the
-/// fetch closure. A missing part gives nil. A failed request throws.
+/// Reads person facts from Wikidata, Wikipedia and Wikimedia Commons. One request asks about one person. A test
+/// stubs the fetch closure. A missing part gives nil. A failed request throws.
 struct PersonFactsService: Sendable {
     static let wikidata = URL(string: "https://www.wikidata.org/w/api.php")!
     static let commons = URL(string: "https://commons.wikimedia.org/w/api.php")!
@@ -184,9 +184,6 @@ struct PersonFactsService: Sendable {
 
     var fetch = Web.network
     var pacer = WikimediaPacer.shared
-    var entityBatcher: WikidataEntityBatcher?
-    /// Only fresh composers that run together can contribute IDs to a batch.
-    @TaskLocal static var batchesEntities = false
     var now: @Sendable () -> Date = { .now }
     /// The languages of descriptions and biographies, read at each request so that a change applies at once.
     var textLanguages: @Sendable () -> TextLanguages = { Localization.shared.textLanguages }
@@ -337,7 +334,7 @@ struct PersonFactsService: Sendable {
     private func searchTitles(_ search: String) async throws -> [String] {
         let found = try await get(
             Self.wikidata, ["action": "query", "list": "search", "srsearch": search, "srlimit": "10"])
-        return Array((found?.titles ?? []).filter(Self.isQID).prefix(10))
+        return (found?.titles ?? []).filter(Self.isQID)
     }
 
     private func matches(titles: [String]) async throws -> [PersonMatch] {
@@ -350,26 +347,12 @@ struct PersonFactsService: Sendable {
     }
 
     private func items(_ qids: [String], props: String, _ texts: TextLanguages) async throws -> ActionAnswer? {
-        let fields = WikidataEntityBatcher.Fields(properties: props, languages: Self.labelLanguages(texts))
-        let fetch: @Sendable ([String]) async throws -> Data = { ids in
-            let url = Self.wikidata.appending(queryItems: [
-                URLQueryItem(name: "action", value: "wbgetentities"),
-                URLQueryItem(name: "ids", value: ids.joined(separator: "|")),
-                URLQueryItem(name: "props", value: fields.properties),
-                URLQueryItem(name: "languages", value: fields.languages),
-                URLQueryItem(name: "format", value: "json"),
-                URLQueryItem(name: "maxlag", value: Self.maxlag),
+        try await get(
+            Self.wikidata,
+            [
+                "action": "wbgetentities", "ids": qids.joined(separator: "|"), "props": props,
+                "languages": Self.labelLanguages(texts),
             ])
-            return try await send(url).body()
-        }
-        let data: Data
-        if Self.batchesEntities, let entityBatcher {
-            data = try await entityBatcher.data(ids: qids, fields: fields, fetch: fetch)
-        } else {
-            data = try await fetch(qids)
-        }
-        try Task.checkCancellation()
-        return ActionAnswer(data)
     }
 
     private func bio(title: String, language: AppLanguage) async throws -> (text: String, page: URL?)? {

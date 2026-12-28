@@ -22,18 +22,29 @@ actor WikimediaPacer {
     private var throttles = 0
     private var throttleGeneration = 0
     private var active = 0
-    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private(set) var waiting: [Waiter] = []
 
-    /// At most three API requests may be in flight, including page requests.
-    func send(_ request: URLRequest, fetch: Web.Fetch) async throws -> Web.Response {
-        while active >= 3 {
-            await withCheckedContinuation { waiting.append($0) }
+    /// Where a request waits for one of the three places.
+    enum Order {
+        case first
+        /// Behind every waiting request of the order `first`.
+        case last
+    }
+
+    struct Waiter {
+        var order: Order
+        var continuation: CheckedContinuation<Void, Never>
+    }
+
+    /// At most three requests may be in flight, including page and picture requests.
+    func send(_ request: URLRequest, order: Order = .first, fetch: Web.Fetch) async throws -> Web.Response {
+        if active < 3 {
+            active += 1
+        } else {
+            // The request that ends hands its place over, so `active` stays.
+            await withCheckedContinuation { waiting.append(Waiter(order: order, continuation: $0)) }
         }
-        active += 1
-        defer {
-            active -= 1
-            if !waiting.isEmpty { waiting.removeFirst().resume() }
-        }
+        defer { leave() }
         while true {
             try Task.checkCancellation()
             guard let generation = await turn() else {
@@ -48,7 +59,7 @@ actor WikimediaPacer {
                 try Task.checkCancellation()
                 return response
             }
-            guard throttled(retryAfter: response.retryAfter) != nil else {
+            guard throttled(retryAfter: response.retryAfter, sentIn: generation) != nil else {
                 throw Web.Failure.http(response.status == 200 ? 503 : response.status)
             }
         }
@@ -63,6 +74,14 @@ actor WikimediaPacer {
         self.sleep = sleep
         self.now = now
         self.next = now()
+    }
+
+    private func leave() {
+        guard !waiting.isEmpty else {
+            active -= 1
+            return
+        }
+        waiting.remove(at: waiting.firstIndex { $0.order == .first } ?? 0).continuation.resume()
     }
 
     /// Waits for the request's turn. Returns nil, and takes no turn, when a throttle holds requests back
@@ -90,10 +109,21 @@ actor WikimediaPacer {
     /// the wait is longer than `longestWait` and the request must fail.
     /// The wait is Retry-After, at least 5 seconds, and doubles for each throttle in a row.
     /// A Retry-After that is not a number or is negative counts as absent. One above `longestHold` is cut to it.
-    private func throttled(retryAfter: Double?) -> Double? {
+    /// Requests that ran together can all get the same throttle. Only the first answer doubles the wait. A later
+    /// one can make the hold longer with its own Retry-After.
+    private func throttled(retryAfter: Double?, sentIn generation: Int) -> Double? {
+        let header = retryAfter.flatMap { $0.isNaN ? nil : min(max($0, 0), Self.longestHold) } ?? 0
+        guard generation == throttleGeneration else {
+            let wait = max(header, Self.minimumWait)
+            let end = now() + .seconds(wait)
+            if end > next {
+                next = end
+                throttleGeneration += 1
+            }
+            return wait <= Self.longestWait ? wait : nil
+        }
         throttles += 1
         throttleGeneration += 1
-        let header = retryAfter.flatMap { $0.isNaN ? nil : min(max($0, 0), Self.longestHold) } ?? 0
         let wait = max(header, Self.minimumWait * Double(1 << min(throttles - 1, 10)))
         next = max(next, now() + .seconds(wait))
         guard wait <= Self.longestWait else {

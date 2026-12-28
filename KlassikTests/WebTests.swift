@@ -79,8 +79,13 @@ struct WebTests {
     }
 
     @Test func aLookupFailureHasAPlainSentence() {
-        #expect(Web.lookupErrorText(Web.Failure.http(503)) == "The lookup service is unavailable. Try again later.")
-        #expect(Web.lookupErrorText(URLError(.timedOut)) == "The lookup service is unavailable. Try again later.")
+        let unavailable = "The lookup service is unavailable. Klassik tries again by itself."
+        #expect(Web.lookupErrorText(Web.Failure.http(503)) == unavailable)
+        #expect(Web.lookupErrorText(URLError(.timedOut)) == unavailable)
+        let offline = "The lookup needs an internet connection. Klassik tries again by itself."
+        for code in [URLError.Code.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed] {
+            #expect(Web.lookupErrorText(URLError(code)) == offline)
+        }
     }
 
     @Test func retryAfterAcceptsAnHTTPDate() {

@@ -282,7 +282,7 @@ final class PersonSweep {
         let pictures = Array(pictureWork.values)
         let previous = stopping
         pass?.cancel()
-        pictures.forEach { $0.cancel() }
+        for picture in pictures { picture.cancel() }
         stopping = Task {
             await previous?.value
             await pass?.value
@@ -310,11 +310,17 @@ final class PersonSweep {
 
         var waiting: ArraySlice<Person> { people[next...] }
 
-        /// Composers go before every waiting performer, as at the start of a pass.
+        /// The place after the last waiting composer. Composers go before every waiting performer.
+        private var composersEnd: Int { waiting.lastIndex { $0.kind == .composer }.map { $0 + 1 } ?? next }
+
+        /// Puts a failed person behind the others of their kind.
+        mutating func retry(_ person: Person) {
+            people.insert(person, at: person.kind == .composer ? composersEnd : people.endIndex)
+        }
+
         mutating func add(_ found: Plan) {
             let jobs = PersonSweep.order(found)
-            let performers = waiting.firstIndex { $0.kind == .performer } ?? people.endIndex
-            people.insert(contentsOf: jobs.filter { $0.kind == .composer }, at: performers)
+            people.insert(contentsOf: jobs.filter { $0.kind == .composer }, at: composersEnd)
             people += jobs.filter { $0.kind == .performer }
             new.formUnion(found.new)
             total += jobs.count
@@ -359,7 +365,7 @@ final class PersonSweep {
     }
 
     /// Runs a pass to its end, and returns when it ends or is stopped.
-    /// A failed person goes to the end of the queue, so that it does not hold up the others.
+    /// A failed person goes behind the others of their kind, so that one failure does not hold up the rest.
     func run(_ people: [Person]) async {
         await loadMissingPictures(of: people)
         guard !Task.isCancelled else { return }
@@ -369,6 +375,7 @@ final class PersonSweep {
         add(people, to: &queue)
         var tries: [Person: Int] = [:]
         var failuresInARow = 0
+        var pausesInARow = 0
         var done = 0
         await withTaskGroup(of: (Person, Bool).self) { group in
             var active = 0
@@ -383,20 +390,20 @@ final class PersonSweep {
                     let moved = queue.people.remove(at: front)
                     queue.people.insert(moved, at: queue.next)
                 }
-                while let person = queue.waiting.first, isConnectionGood() {
-                    // The first row needs its portraits quickly. Later composers leave more room for page requests.
+                // Two failures in a row point to a service problem. Then the running lookups end, and after the pause
+                // one lookup tests the service.
+                while let person = queue.waiting.first, failuresInARow < 2 || active == 0, isConnectionGood() {
+                    // The first row needs its portraits quickly. Then the pass sends less beside the pages.
                     let limit =
                         person.kind == .composer && tries[person] == nil
-                        ? (startedComposers < 10 ? 3 : 2) : 1
+                        ? (startedComposers < LibraryPage.firstComposerCount ? 3 : 2) : 1
                     guard active < limit else { break }
                     queue.next += 1
                     active += 1
                     if person.kind == .composer { startedComposers += 1 }
                     state = .running(done: done, total: queue.total)
                     group.addTask(priority: .utility) { @MainActor in
-                        await PersonFactsService.$batchesEntities.withValue(limit > 1) {
-                            (person, await self.settle(person))
-                        }
+                        (person, await self.settle(person))
                     }
                     if limit == 1 { break }
                 }
@@ -406,13 +413,16 @@ final class PersonSweep {
                 shown.removeAll { $0 == person }
                 if settled {
                     failuresInARow = 0
+                    pausesInARow = 0
                 } else {
                     failuresInARow += 1
                     tries[person, default: 0] += 1
                     let retries = tries[person, default: 0] < Self.triesPerPass
-                    if retries { queue.people.append(person) } else { postpone(person) }
+                    if retries { queue.retry(person) } else { postpone(person) }
                     if active == 0 && (!queue.waiting.isEmpty || !arriving.isEmpty) {
-                        await backOff(failuresInARow: failuresInARow)
+                        // Lookups that fail together are one sign of trouble, so the wait doubles once for each pause.
+                        if failuresInARow > 1 { pausesInARow += 1 }
+                        await backOff(pausesInARow: pausesInARow)
                     }
                     if Task.isCancelled { break }
                     if retries { continue }
@@ -457,8 +467,8 @@ final class PersonSweep {
 
     /// One failure waits only for Wikimedia's Retry-After. Failures in a row point to a service problem: from
     /// the second, the pass waits 1, 2, 4 minutes and so on, at most one hour, or longer when Retry-After asks.
-    private func backOff(failuresInARow failures: Int) async {
-        let backoff = Self.backOffSeconds(afterFailures: failures - 1)
+    private func backOff(pausesInARow pauses: Int) async {
+        let backoff = Self.backOffSeconds(afterFailures: pauses)
         let wait = max(backoff, Int((await store.throttleHold()).rounded(.up)))
         guard wait > 0 else { return }
         state = .paused(.slowDown(until: now().addingTimeInterval(Double(wait))))
@@ -485,7 +495,12 @@ final class PersonSweep {
 
     /// Looks one person up, or asks again for their facts. Returns false when a request failed.
     private func settle(_ person: Person) async -> Bool {
-        guard !Task.isCancelled, !store.loading.contains(person.tag) else { return false }
+        // A page can load the same person. Its answer settles them too, and a page request is no failed try.
+        while !Task.isCancelled, store.loading.contains(person.tag) {
+            // Only a cancelled pass ends this sleep early, and the next check sees that.
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        guard !Task.isCancelled else { return false }
         let before = portrait(of: person)
         let isNew = store.cache.checked[person.key] == nil
         var ok: Bool

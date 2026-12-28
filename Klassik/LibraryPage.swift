@@ -127,6 +127,9 @@ struct LibraryPage {
 
     // MARK: First composer
 
+    /// How many composers the first row holds.
+    static let firstComposerCount = 10
+
     /// The composers that Onboarding offers, and whom the people pass looks up first: the ones with the most works.
     /// The index lists no Unknown Composer among its composers.
     static func firstComposers(in index: WorkIndex) -> [WorkIndex.Composer] {
@@ -134,7 +137,7 @@ struct LibraryPage {
             if $0.works.count != $1.works.count { return $0.works.count > $1.works.count }
             return $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
-        return Array(ordered.prefix(10))
+        return Array(ordered.prefix(firstComposerCount))
     }
 
     /// The Composers row of Onboarding. Nil without a composer.

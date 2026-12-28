@@ -6639,34 +6639,34 @@
         }
       }
     },
-    "The lookup needs an internet connection.": {
+    "The lookup needs an internet connection. Klassik tries again by itself.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Abfrage braucht eine Internetverbindung."
+            "value": "Die Abfrage braucht eine Internetverbindung. Klassik versucht es von selbst erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The lookup needs an internet connection."
+            "value": "The lookup needs an internet connection. Klassik tries again by itself."
           }
         }
       }
     },
-    "The lookup service is unavailable. Try again later.": {
+    "The lookup service is unavailable. Klassik tries again by itself.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Abfragedienst ist nicht erreichbar. Versuche es später erneut."
+            "value": "Der Abfragedienst ist nicht erreichbar. Klassik versucht es von selbst erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The lookup service is unavailable. Try again later."
+            "value": "The lookup service is unavailable. Klassik tries again by itself."
           }
         }
       }

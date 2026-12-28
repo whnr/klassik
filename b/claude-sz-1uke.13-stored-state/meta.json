@@ -1,7 +1,7 @@
 {
-  "sha": "633eba611aa7b378b1029a4b09e325c4dcf490fc",
+  "sha": "761223e3c62b5107d19b2bb4c71edf67ff8a317d",
   "branch": "claude-sz-1uke.13-stored-state",
   "path": "claude-sz-1uke.13-stored-state",
-  "subject": "Give files, settings and arguments one home",
-  "ts": 1798456287
+  "subject": "Report unreadable files, type the backup settings",
+  "ts": 1798458587
 }

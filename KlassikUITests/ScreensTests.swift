@@ -1417,13 +1417,10 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(forward.waitUntilGone(timeout: 5), "Forward stays without a page ahead")
 
         // The menu of Back jumps over the composer.
-        let systemBack = app.navigationBars.buttons["BackButton"].firstMatch
-        XCTAssertTrue(waitUntilStill(systemBack))
-        systemBack.press(forDuration: 1.2)
-        let list = menuItem(app, "Composers")
-        XCTAssertTrue(list.waitUntilExists(timeout: 10), "A hold on Back lists no pages")
-        list.tap()
-        XCTAssertTrue(app.navigationBars["Composers"].waitUntilExists(timeout: 10), "The jump did not reach the list")
+        jumpWithBackMenu(app)
+        XCTAssertTrue(
+            app.navigationBars["Composers"].waitUntilExists(timeout: 10),
+            "The jump did not reach the list, but \(app.navigationBars.firstMatch.identifier)")
         XCTAssertEqual(find.value as? String, "mendelssohn", "Back lost the visit of the list")
         expectForward(app, to: name, "The jump shows no Forward to the composer")
         forward.tap()
@@ -1456,6 +1453,19 @@ final class PlacesScreens: ScreensTestCase {
         expectForward(app, to: name, "Forward lost the composer")
         XCTAssertNotEqual(find.value as? String, "mendelssohn", "Forward kept the find text of the last visit")
         XCTAssertTrue(composer(app, "Frédéric Chopin").waitUntilExists(timeout: 10), "Forward kept the filtered list")
+    }
+
+    /// Holds Back, slides to the second page of its menu and lifts there, which skips the previous page.
+    /// The menu opens over Back, with the previous page under the finger. A lift in place picks that page, so it lands
+    /// where a plain tap lands. The button of the next page then has the label that a menu item would have.
+    @MainActor
+    private func jumpWithBackMenu(_ app: XCUIApplication) {
+        let back = app.navigationBars.buttons["BackButton"].firstMatch
+        XCTAssertTrue(waitUntilStill(back), "Back kept moving")
+        // iOS starts a bar menu at the top of its button: 10 points of margin, then rows of 42 points.
+        let secondRow = back.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 66, dy: 10 + 42 * 1.5))
+        back.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 1.2, thenDragTo: secondRow, withVelocity: .slow, thenHoldForDuration: 1)
     }
 
     /// Waits until the forward button stands still and reads the title of the page that it opens.
@@ -1607,14 +1617,15 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].exists, "The tap on Back left the page")
         XCTAssertEqual(row.frame, before)
 
-        XCTAssertTrue(waitUntilStill(systemBack))
-        systemBack.press(forDuration: 1.2)
-        let list = menuItem(app, "Composers")
-        XCTAssertTrue(list.waitUntilExists(timeout: 10), "A hold on Back lists no pages")
-        list.tap()
-        XCTAssertTrue(app.navigationBars["Composers"].waitUntilExists(timeout: 10))
+        // Library lies behind the list, so only the menu of Back reaches it in one step.
+        jumpWithBackMenu(app)
+        XCTAssertTrue(
+            app.buttons["library-composers"].waitUntilExists(timeout: 10),
+            "The hold on Back did not reach Library, but \(app.navigationBars.firstMatch.identifier)")
         let forward = app.buttons["page-forward"].firstMatch
-        expectForward(app, to: "Felix Mendelssohn", "The jump shows no Forward to the composer")
+        expectForward(app, to: "Composers", "The jump shows no Forward to the list")
+        forward.tap()
+        expectForward(app, to: "Felix Mendelssohn", "The jump lost Forward to the composer")
         forward.tap()
         try expectBackTipPlace(app)
         closeTip(app, "back")

@@ -1,5 +1,4 @@
 import SwiftUI
-import TipKit
 
 /// The system starts Klassik again for a finished background transfer. It then needs the session at launch, and
 /// the handler it passes is called when the session has delivered its events.
@@ -39,7 +38,6 @@ struct KlassikApp: App {
                 .foregroundColor: Palette.textPrimary.uiColor,
             ]
         }
-        Self.configureTips()
     }
 
     /// A test run reuses the simulator, and these switches survive a relaunch. Each run starts with their defaults.
@@ -49,22 +47,6 @@ struct KlassikApp: App {
         for setting in [Setting.showsTaps, .accent, .textFallback] {
             UserDefaults.standard.removeObject(forKey: setting.rawValue)
         }
-    }
-
-    /// The UI walk starts every run from the same state. It hides the tip, except for the runs that look at it:
-    /// `-showTips` shows it on every page, `-tipRules` keeps the rules of the tip, as a listener meets them.
-    private static func configureTips() {
-        let arguments = ProcessInfo.processInfo.arguments
-        if arguments.contains("-resetServer") {
-            try? Tips.resetDatastore()
-            UserDefaults.standard.removeObject(forKey: BackTip.shownKey)
-            if arguments.contains("-showTips") {
-                Tips.showAllTipsForTesting()
-            } else if !arguments.contains("-tipRules") {
-                Tips.hideAllTipsForTesting()
-            }
-        }
-        try? Tips.configure([.displayFrequency(.immediate)])
     }
 
     /// The UI walk takes the dark room with `-darkRoom`: the simulator appearance does not reach a launched app

@@ -53,7 +53,7 @@ import Testing
         #expect(bach.left == mendelssohn.left)
         #expect(bach.right == mendelssohn.right)
         // Bach lived 65 years, Mendelssohn 38.
-        #expect(bach.years > mendelssohn.years)
+        #expect(bach.yearPitch < mendelssohn.yearPitch)
     }
 
     @Test func theOverviewShowsEveryLifeFromTheTopToTheBottom() {
@@ -176,6 +176,62 @@ import Testing
         #expect(overview.overview == 1)
         #expect(chronology.composers.indices.allSatisfy { overview.ink(of: $0).dim == 0 })
         #expect(chronology.composers.indices.filter { overview.ink(of: $0).focus == 1 } == [5])
+    }
+
+    /// All, a composer, another one, and All again.
+    nonisolated private static let moves: [(Int?, Int?)] = [(nil, 5), (5, nil), (2, 6), (6, 2)]
+
+    private static func pose(_ chronology: Chronology, on lane: Int?) -> ChronologyPose {
+        let focus = lane.map { chronology.composers[$0] }
+        return chronology.pose(at: rest(chronology, on: lane), focus: focus, lastOpened: nil, picked: nil)
+    }
+
+    /// The places that the listener sees move: each lane, and the years at the top, the middle and the bottom.
+    private static func marks(_ camera: ChronologyCamera, of chronology: Chronology) -> [CGFloat] {
+        chronology.composers.indices.map(camera.x) + [1668, 1850, 2031].map(camera.y)
+    }
+
+    /// A slide that is ahead of the zoom shows as two motions.
+    @Test(arguments: ChronologyCameraTests.moves) func theSlideAndTheZoomAreAlwaysEquallyFar(from: Int?, to: Int?) {
+        let chronology = ChronologyTests.chronology
+        let start = Self.pose(chronology, on: from)
+        let end = Self.pose(chronology, on: to)
+        let first = Self.marks(start.camera, of: chronology)
+        let last = Self.marks(end.camera, of: chronology)
+        for share in [0.1, 0.25, 0.5, 0.75, 0.9] {
+            var way = end - start
+            way.scale(by: share)
+            let camera = (start + way).camera
+            for (index, mark) in Self.marks(camera, of: chronology).enumerated() {
+                let place = first[index] + (last[index] - first[index]) * CGFloat(share)
+                #expect(abs(mark - place) < 0.001)
+            }
+        }
+    }
+
+    /// A new place on the way: the marks go on from where they are, at their speed, and still move as one.
+    @Test(arguments: ChronologyCameraTests.moves) func anInterruptedMoveStaysOneMotion(from: Int?, to: Int?) {
+        let chronology = ChronologyTests.chronology
+        var pose = Self.pose(chronology, on: from)
+        var speed = ChronologyPose.zero
+        var marks = Self.marks(pose.camera, of: chronology)
+        var speeds = marks.map { _ in CGFloat.zero }
+        // The second target comes while the first motion is fast.
+        for (lane, frames) in [(to, 6), (3, 60)] as [(Int?, Int)] {
+            let target = Self.pose(chronology, on: lane)
+            let ends = Self.marks(target.camera, of: chronology)
+            for _ in 0..<frames {
+                Motion.spring.update(value: &pose, velocity: &speed, target: target, deltaTime: 1 / 60)
+                for index in marks.indices {
+                    // Each mark on a spring of its own, from the same start to the same end.
+                    Motion.spring.update(
+                        value: &marks[index], velocity: &speeds[index], target: ends[index], deltaTime: 1 / 60)
+                }
+                for (shown, alone) in zip(Self.marks(pose.camera, of: chronology), marks) {
+                    #expect(abs(shown - alone) < 0.01)
+                }
+            }
+        }
     }
 
     /// SwiftUI moves the picture through these operations.

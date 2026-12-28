@@ -13,7 +13,7 @@ enum LibraryTitles {
     /// The name of the row kind. A sheet heading takes one short line at every text size; the settings below it
     /// name the filter and the sort.
     static func heading(of row: LibraryRowSetup, in language: AppLanguage? = nil) -> String {
-        kindTitle(row.kind, reader(language))
+        Localization.shared.string(row.kind.traits.title, in: language)
     }
 
     /// Whether the title already says the sort, so that the subtitle does not repeat it.
@@ -44,13 +44,12 @@ enum LibraryTitles {
     private static func plan(of row: LibraryRowSetup, in language: AppLanguage?) -> Plan {
         // swift-format-ignore: AlwaysUseLowerCamelCase
         let L = reader(language)
+        let traits = row.kind.traits
         let terms = row.conditions.flatMap { $0 }
-        let sortable = ![.pick, .saved, .links].contains(row.kind)
-        let named = sortable && row.sort != LibraryRowSetup(kind: row.kind).sort
-        let favourite = terms.map(\.kind) == [.favourite] ? favouriteTitle(row.kind, L) : nil
-        let natural = favourite == nil && named ? naturalTitle(kind: row.kind, sort: row.sort, L) : nil
-        var plan = Plan(
-            head: favourite ?? natural ?? kindTitle(row.kind, L), qualifier: nil, namesSort: natural != nil)
+        let named = !traits.sorts.isEmpty && row.sort != traits.startSort
+        let favourite = terms.map(\.kind) == [.favourite] ? traits.favouriteTitle : nil
+        let natural = favourite == nil && named ? traits.sorts.first(where: { $0.sort == row.sort })?.title : nil
+        var plan = Plan(head: L(favourite ?? natural ?? traits.title), qualifier: nil, namesSort: natural != nil)
         if row.kind == .saved, !terms.isEmpty {
             let language = language ?? Localization.shared.language
             plan.qualifier = row.filterSummary(in: language)
@@ -65,59 +64,5 @@ enum LibraryTitles {
 
     private static func reader(_ language: AppLanguage?) -> (String.LocalizationValue) -> String {
         { Localization.shared.string($0, in: language) }
-    }
-
-    /// The titles that read well as one phrase. Tag values never take part.
-    // swift-format-ignore: AlwaysUseLowerCamelCase
-    private static func naturalTitle(
-        kind: LibraryRowKind, sort: LibrarySort, _ L: (String.LocalizationValue) -> String
-    ) -> String? {
-        switch (kind, sort) {
-        case (.composers, .best): L("Best known composers")
-        case (.composers, .az): L("Composers A to Z")
-        case (.performers, .best): L("Best known performers")
-        case (.performers, .az): L("Performers A to Z")
-        case (.works, .az): L("Works A to Z")
-        case (.works, .newest): L("Newest works")
-        case (.recordings, .az): L("Recordings A to Z")
-        case (.recordings, .newest): L("Newest recordings")
-        case (.albums, .random): L("Random albums")
-        case (.albums, .az): L("Albums A to Z")
-        case (.favourites, .az): L("Favourites A to Z")
-        case (.favourites, .newest): L("Newest favourites")
-        default: nil
-        }
-    }
-
-    /// The Favourites term alone names these rows. Another kind takes the term as its qualifier.
-    // swift-format-ignore: AlwaysUseLowerCamelCase
-    private static func favouriteTitle(
-        _ kind: LibraryRowKind, _ L: (String.LocalizationValue) -> String
-    ) -> String? {
-        switch kind {
-        case .composers: L("Favourite composers")
-        case .performers: L("Favourite performers")
-        case .recordings: L("Favourite recordings")
-        case .albums: L("Favourite albums")
-        default: nil
-        }
-    }
-
-    // swift-format-ignore: AlwaysUseLowerCamelCase
-    private static func kindTitle(_ kind: LibraryRowKind, _ L: (String.LocalizationValue) -> String) -> String {
-        switch kind {
-        case .composers: L("Composers")
-        case .performers: L("Performers")
-        case .works: L("Works")
-        case .recordings: L("Recordings")
-        case .albums: L("Albums")
-        case .favourites: L("Favourites")
-        case .added: L("Recently added")
-        case .heard: L("Recently heard")
-        case .iphone: L("On this iPhone")
-        case .pick: L("Daily pick")
-        case .saved: L("Saved search")
-        case .links: L("Link list")
-        }
     }
 }

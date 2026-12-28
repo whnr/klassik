@@ -279,17 +279,13 @@ struct LibrarySectionView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Palette.fillQuiet, in: RoundedRectangle(cornerRadius: Layout.libraryLinkCorner))
                 .contentShape(.rect)
-                if let page = link.page {
-                    Button {
-                        navigator.open(page, in: navigator.selection)
-                    } label: {
-                        tile
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("library-link-\(link.id)")
-                } else {
+                Button {
+                    navigator.open(link.page, in: navigator.selection)
+                } label: {
                     tile
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("library-link-\(link.id)")
             }
         }
         .padding(.leading, edges.leading)
@@ -470,26 +466,28 @@ struct ListPageView: View {
         switch visit.kind {
         case .albums: return ListPage.Listener(albums: Set(order.favouriteAlbums.map(\.id)))
         // A value line has no favourite state.
-        case .genres: return ListPage.Listener()
+        case .genres, .roles: return ListPage.Listener()
         case .recordings:
             let starred = model.library.starredSongs
             return ListPage.Listener(isFavouriteRecording: { $0.isFavourite(starred: starred) })
         case .favourites:
             let starred = model.library.starredSongs
             return ListPage.Listener(
-                people: people(of: .composers), albums: Set(order.favouriteAlbums.map(\.id)),
-                isFavouriteRecording: { $0.isFavourite(starred: starred) }, performers: people(of: .performers),
+                people: people(.composer), albums: Set(order.favouriteAlbums.map(\.id)),
+                isFavouriteRecording: { $0.isFavourite(starred: starred) }, performers: people(.performer),
                 works: Set(order.favouriteWorks.map(\.id)))
-        default: return ListPage.Listener(people: people(of: visit.kind))
+        case .composers: return ListPage.Listener(people: people(.composer))
+        case .performers: return ListPage.Listener(people: people(.performer))
         }
     }
 
     /// Best known divides by the median of one kind of person, so each kind reads only its own facts.
-    private func people(of kind: ListPageKind) -> [String: ListPage.Listener.Person] {
-        let personKind: Person.Kind = kind == .performers ? .performer : .composer
+    private func people(_ kind: Person.Kind) -> [String: ListPage.Listener.Person] {
+        let index = model.library.index
+        let people = kind == .performer ? ListPage.performers(in: index) : ListPage.composers(in: index)
         return Dictionary(
-            ListPage.people(of: kind, in: model.library.index).map {
-                let facts = model.people.facts(of: Person(kind: personKind, tag: $0.name))
+            people.map {
+                let facts = model.people.facts(of: Person(kind: kind, tag: $0.name))
                 return (
                     $0.name,
                     ListPage.Listener.Person(

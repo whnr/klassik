@@ -31,16 +31,19 @@ enum LibraryLink: String, CaseIterable, Identifiable, Sendable {
 
     var id: Self { self }
 
-    var title: String {
+    /// The page that the tile opens.
+    var listPage: ListPageKind {
         switch self {
-        case .composers: L("Composers")
-        case .performers: L("Performers")
-        case .albums: L("Albums")
-        case .genres: L("Genres")
-        case .roles: L("Roles")
-        case .favourites: L("Favourites")
+        case .composers: .composers
+        case .performers: .performers
+        case .albums: .albums
+        case .genres: .genres
+        case .roles: .roles
+        case .favourites: .favourites
         }
     }
+
+    var title: String { L(listPage.traits.title) }
 }
 
 extension LibraryRowSetup {
@@ -78,15 +81,11 @@ extension LibraryRowSetup {
 
     // MARK: Settings
 
-    /// The kinds that Add row offers, in order. A saved search waits for its own work (Flo 2026-11-27).
-    static let addable: [LibraryRowKind] = [
-        .pick, .composers, .performers, .recordings, .albums, .favourites, .added, .heard, .links, .iphone,
-    ]
+    /// The kinds that Add row offers, in order.
+    static let addable = LibraryRowKind.allCases.filter { $0.traits.summary != nil }
 
     /// These kinds take their kind from Source: the listener turns a Composers row into an Albums row.
     private static let unitKinds: [LibraryRowKind] = [.composers, .performers, .recordings, .albums]
-
-    private var isPeople: Bool { kind == .composers || kind == .performers }
 
     /// The settings that exist for the row. A link list sets its links elsewhere, a Daily pick draws from the
     /// whole library. Page shows only where the title's page offers more than one form.
@@ -99,16 +98,7 @@ extension LibraryRowSetup {
     }
 
     /// The forms of the list page that the title opens, its standard form first.
-    var pageForms: [ListPageForm] {
-        switch kind {
-        case .composers: ListPageKind.composers.forms
-        case .performers: ListPageKind.performers.forms
-        case .albums, .added: ListPageKind.albums.forms
-        case .recordings, .heard, .saved, .iphone: ListPageKind.recordings.forms
-        case .favourites: ListPageKind.favourites.forms
-        case .pick, .works, .links: []
-        }
-    }
+    var pageForms: [ListPageForm] { kind.traits.listPage?.traits.forms ?? [] }
 
     func choices(for field: LibraryEditField) -> [LibraryChoice] {
         func make(_ options: [(id: String, title: String)], current: String) -> [LibraryChoice] {
@@ -122,9 +112,11 @@ extension LibraryRowSetup {
         case .sort:
             return make(sortOptions.map { ($0.rawValue, Self.sortLabel($0)) }, current: sort.rawValue)
         case .form:
-            return make(formOptions.map { ($0.rawValue, formLabel($0)) }, current: form.rawValue)
+            let traits = kind.traits
+            return make(
+                traits.forms.map { ($0.rawValue, Self.formLabel($0, look: traits.look)) }, current: form.rawValue)
         case .count:
-            return make(countOptions.map { (String($0), $0.localized()) }, current: String(count))
+            return make(form.counts.map { (String($0), $0.localized()) }, current: String(count))
         case .page:
             return make(pageForms.map { ($0.rawValue, $0.title) }, current: (page ?? pageForms.first)?.rawValue ?? "")
         }
@@ -157,41 +149,19 @@ extension LibraryRowSetup {
 
     private var sourceOptions: [(id: String, title: String)] {
         if Self.unitKinds.contains(kind) {
-            return Self.unitKinds.map { ($0.rawValue, LibraryPage.title(of: LibraryRowSetup(kind: $0))) }
+            return Self.unitKinds.map { ($0.rawValue, L($0.traits.title)) }
         }
-        switch kind {
-        case .added: return [(kind.rawValue, L("Albums"))]
-        case .heard: return [(kind.rawValue, L("Recordings"))]
-        case .pick: return [(kind.rawValue, L("Whole library"))]
-        default: return [(kind.rawValue, LibraryPage.title(of: LibraryRowSetup(kind: kind)))]
-        }
+        let traits = kind.traits
+        return [(kind.rawValue, L(traits.sourceTitle ?? traits.title))]
     }
 
-    private var sortOptions: [LibrarySort] {
-        switch kind {
-        case .composers, .performers: [.random, .best, .az]
-        case .works, .recordings: [.random, .az, .newest]
-        case .albums: [.newest, .random, .az]
-        case .favourites: [.random, .az, .newest]
-        case .added, .iphone: [.newest, .random, .az]
-        case .heard: [.heard, .random, .az]
-        case .pick, .saved, .links: []
-        }
-    }
-
-    /// Faces for people, covers or tiles for the rest. Favourites mix faces and covers, so they stay a strip.
-    private var formOptions: [LibraryForm] {
-        if isPeople { return [.faces] }
-        if kind == .favourites { return [.covers] }
-        return [.covers, .tiles]
-    }
-
-    private var countOptions: [Int] { form == .tiles ? [3, 6, 9] : [6, 9, 12] }
+    private var sortOptions: [LibrarySort] { kind.traits.sorts.map(\.sort) }
 
     private mutating func fit() {
-        if !sortOptions.contains(sort) { sort = LibraryRowSetup(kind: kind).sort }
-        if !formOptions.contains(form) { form = formOptions[0] }
-        if !countOptions.contains(count) { count = 9 }
+        let traits = kind.traits
+        if !traits.sorts.contains(where: { $0.sort == sort }) { sort = traits.startSort }
+        if !traits.forms.contains(form) { form = traits.forms[0] }
+        if !form.counts.contains(count) { count = 9 }
         if let page, !pageForms.contains(page) { self.page = nil }
     }
 
@@ -208,21 +178,24 @@ extension LibraryRowSetup {
         default:
             break
         }
+        let traits = kind.traits
         var parts: [String] = []
-        if [.added, .heard, .iphone].contains(kind) { parts.append(sourceOptions[0].title) }
+        if let source = traits.sourceTitle { parts.append(L(source)) }
         if kind != .saved, conditions.flatMap({ $0 }).count > 1 { parts.append(filterSummary) }
         if !LibraryTitles.namesSort(of: self) {
             parts.append(parts.isEmpty ? Self.sortLabel(sort) : LibraryTitles.sortWord(sort))
         }
-        parts.append(countText)
+        parts.append(countText(look: traits.look))
         return Self.joined(parts)
     }
 
-    private var countText: String {
+    private func countText(look: LibraryPage.Look) -> String {
         if form == .tiles { return L("\(count) tiles") }
-        if isPeople { return L("\(count) faces") }
-        if kind == .favourites { return L("\(count) faces and covers") }
-        return L("\(count) covers")
+        return switch look {
+        case .faces: L("\(count) faces")
+        case .mixed: L("\(count) faces and covers")
+        case .pick, .covers, .links: L("\(count) covers")
+        }
     }
 
     private static func joined(_ parts: [String]) -> String {
@@ -241,11 +214,11 @@ extension LibraryRowSetup {
         }
     }
 
-    private func formLabel(_ form: LibraryForm) -> String {
+    private static func formLabel(_ form: LibraryForm, look: LibraryPage.Look) -> String {
         switch form {
         case .faces: L("Strip of faces")
         case .tiles: L("Tiles of covers")
-        case .covers: kind == .favourites ? L("Strip of faces and covers") : L("Strip of covers")
+        case .covers: look == .mixed ? L("Strip of faces and covers") : L("Strip of covers")
         }
     }
 }

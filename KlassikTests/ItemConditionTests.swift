@@ -197,12 +197,12 @@ struct ItemConditionTests {
 
     @Test func aPageOffersTheSwitchesThatItsLinesCanMeet() {
         for kind in [ListPageKind.composers, .performers, .albums, .recordings] {
-            #expect(kind.filterSwitches == [.onThisIPhone, .favourites, .neverHeard])
+            #expect(kind.traits.filterSwitches == [.onThisIPhone, .favourites, .neverHeard])
         }
-        #expect(ListPageKind.favourites.filterSwitches == [.onThisIPhone, .neverHeard])
+        #expect(ListPageKind.favourites.traits.filterSwitches == [.onThisIPhone, .neverHeard])
         // A genre or a role has no favourite or heard state.
-        #expect(ListPageKind.genres.filterSwitches == [.onThisIPhone])
-        #expect(ListPageKind.roles.filterSwitches == [.onThisIPhone])
+        #expect(ListPageKind.genres.traits.filterSwitches == [.onThisIPhone])
+        #expect(ListPageKind.roles.traits.filterSwitches == [.onThisIPhone])
     }
 
     @Test func aRowTitleHandsItsSwitchTermsToThePage() throws {

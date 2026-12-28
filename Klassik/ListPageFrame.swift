@@ -75,10 +75,11 @@ struct ListPageFrame: View {
                 }
             }
             if let empty = page.empty {
+                let text = empty == .library ? page.traits.empty : nil
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
-                    Text(emptyTitle(empty))
+                    Text(verbatim: L(text?.title ?? "No matches"))
                         .typeStyle(.headline)
-                    Text(emptyMessage(empty))
+                    Text(verbatim: L(text?.message ?? "Change the find text or filters."))
                         .typeStyle(.body)
                         .foregroundStyle(Palette.textSecondary)
                 }
@@ -133,30 +134,6 @@ struct ListPageFrame: View {
         Task {
             await Task.yield()
             Motion.scroll(passing: rows, reduceMotion: reduceMotion) { proxy.scrollTo(id, anchor: .top) }
-        }
-    }
-
-    private func emptyTitle(_ empty: ListPage.Empty) -> LocalizedStringKey {
-        switch (empty, page.kind) {
-        case (.matches, _): "No matches"
-        case (.library, .performers): "No performers yet"
-        case (.library, .albums): "No albums yet"
-        case (.library, .recordings): "No recordings yet"
-        case (.library, .roles): "No roles yet"
-        case (.library, .genres): "No genres yet"
-        case (.library, _): "No composers yet"
-        }
-    }
-
-    private func emptyMessage(_ empty: ListPage.Empty) -> LocalizedStringKey {
-        switch (empty, page.kind) {
-        case (.matches, _): "Change the find text or filters."
-        case (.library, .performers): "Performers in your library appear here."
-        case (.library, .albums): "Albums in your library appear here."
-        case (.library, .recordings): "Recordings in your library appear here."
-        case (.library, .roles): "Roles in your library appear here."
-        case (.library, .genres): "Genres in your library appear here."
-        case (.library, _): "Composers in your library appear here."
         }
     }
 
@@ -251,7 +228,7 @@ private struct ListPageFilters: View {
             FilterSheet(
                 conditions: $visit.conditions, joining: $joining, pool: pool, results: page.count,
                 done: {}, title: settings ? "Filter" : "Filters", back: settings ? { level = .settings } : nil,
-                noun: page.noun, switches: page.kind.filterSwitches)
+                noun: page.traits.sheetNoun, switches: page.traits.filterSwitches)
         } else {
             SheetFrame(
                 title: title, count: page.resultsCount,

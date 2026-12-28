@@ -129,14 +129,14 @@ struct LibraryPageTests {
 
     static func page(
         rows: [LibraryRowSetup] = LibraryRows.standard, favourites: LibraryPage.Favourites = .init(),
-        day: Int = 10, unbuiltLinks: Bool = false, index: WorkIndex = LibraryPageTests.index,
+        day: Int = 10, index: WorkIndex = LibraryPageTests.index,
         pickDefaults: UserDefaults? = nil
     ) -> LibraryPage {
         var parts = DateComponents(year: 2026, month: 11, day: day, hour: 12)
         parts.calendar = Calendar(identifier: .gregorian)
         return LibraryPage(
             index: index, favourites: favourites, rows: rows, date: parts.date!, calendar: parts.calendar!,
-            unbuiltLinks: unbuiltLinks, pickDefaults: pickDefaults)
+            pickDefaults: pickDefaults)
     }
 
     private func row(_ kind: LibraryRowKind, id: String = "r", configure: (inout LibraryRowSetup) -> Void = { _ in })
@@ -402,7 +402,7 @@ struct LibraryPageTests {
 
     @Test func noLinkTileOpensRecordings() throws {
         let list = row(.links) { $0.links = LibraryRowSetup.defaultLinks + ["recordings"] }
-        let page = Self.page(rows: [list], unbuiltLinks: true)
+        let page = Self.page(rows: [list])
         let links = try #require(page.sections.first?.links)
         #expect(!links.contains { if case .recordings = $0.page { true } else { false } })
     }
@@ -559,11 +559,9 @@ struct LibraryPageTests {
     }
 
     @Test(arguments: ["works", "playlists"])
-    func aLinkWithoutAPageStaysFlagged(id: String) throws {
+    func aStoredLinkWithoutAPageGivesNoTile(id: String) throws {
         let list = row(.links) { $0.links = [id, "performers"] }
         #expect(try #require(Self.page(rows: [list]).sections.first?.links).map(\.id) == ["performers"])
-        let flagged = Self.page(rows: [list], unbuiltLinks: true)
-        #expect(try #require(flagged.sections.first?.links).map(\.id) == [id, "performers"])
         #expect(Self.page(rows: [row(.links) { $0.links = [id] }]).sections.isEmpty)
     }
 

@@ -14,13 +14,13 @@ enum RolesPage {
     static func lines(index: WorkIndex, conditions: [Search.Condition], filters: SearchFilters?) -> [Line] {
         let filters = conditions.isEmpty ? nil : filters ?? SearchFilters(index: index)
         let passing = filters?.recordings(matching: conditions)
-        let composers = ListPage.people(of: .composers, in: index).filter { composer in
+        let composers = ListPage.composers(in: index).filter { composer in
             passing.map { ids in composer.recordings.contains { ids.contains($0.id) } } ?? true
         }
         // Each performer counts once for each role that they hold on a recording that passes.
         var performers: [ListPage.Person] = []
         var holders: [String: Int] = [:]
-        for performer in ListPage.people(of: .performers, in: index) {
+        for performer in ListPage.performers(in: index) {
             var roles = Set<String>()
             var kept = false
             for recording in performer.recordings

@@ -4,7 +4,7 @@ import Testing
 @testable import Klassik
 @testable import KlassikEngine
 
-/// The app language, its catalog and the formats that follow it (sz-odf9). Tests name concrete languages to read
+/// The app language, its catalog and the formats that follow it. Tests name concrete languages to read
 /// their texts; the app code names none.
 extension AppLanguage {
     static let english = AppLanguage("en")

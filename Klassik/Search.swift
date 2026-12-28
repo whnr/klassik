@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// The search of the Search place over the work index. It finds works, people and albums by word
+/// The search of the Search tab over the work index. It finds works, people and albums by word
 /// starts, with case and diacritics folded. It knows no catalogue prefixes and no aliases: "op67" does
 /// not find "Op. 67", and "K. 626" does not find "KV 626".
 struct Search: Sendable {
@@ -273,12 +273,16 @@ extension Search {
             ].filter { $0.0 > 0 }.map { SectionCount(label: $0.1, key: $0.2) }
         }
 
-        /// The rows between the sentence and the heading of a section.
-        func rows(above key: String, folds: SectionFolds) -> Int {
-            [("Composers", composers), ("Works", works), ("Albums", albums), ("Performers", performers)]
-                .prefix { $0.0 != key }
-                .filter { !folds.isFolded($0.0) }
-                .reduce(0) { $0 + $1.1.count }
+        /// The counts that the sentence links. It names no section when only one has results.
+        var linkedCounts: [SectionCount] { sectionCounts.count > 1 ? sectionCounts : [] }
+
+        var sectionRows: [SectionRows] {
+            [
+                SectionRows(key: "Composers", count: composers.count),
+                SectionRows(key: "Works", count: works.count),
+                SectionRows(key: "Albums", count: albums.count),
+                SectionRows(key: "Performers", count: performers.count),
+            ]
         }
 
         /// "13 results: 9 Works, 4 Albums". One section names none.

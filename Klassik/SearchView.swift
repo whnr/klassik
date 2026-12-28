@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Search place: one field at the top under the back arrow, no large title, and the
+/// The Search tab: one field at the top under the back arrow, no large title, and the
 /// results in sections under it. Only the results scroll. Filters beside the field opens the conditions in a sheet;
 /// the results stay live above it.
 /// The field is drawn here, not by `searchable`: the system would move that field to the bottom of the screen,
@@ -66,30 +66,21 @@ struct SearchView: View {
                     }
                 }
             } else if filtered.results.isEmpty && settled {
-                Text("No work, name or album matches.")
-                    .typeStyle(.subheadline)
-                    .foregroundStyle(Palette.textSecondary)
-                    .listRowSeparator(.hidden)
-                    .pageEdges(top: Layout.searchNoMatchTop)
-                    .accessibilityIdentifier("search-no-match")
+                SearchNoMatch()
             } else if !filtered.results.isEmpty {
                 SearchResults(results: filtered.results, matching: filtered.matching, proxy: proxy)
             }
         }
-        .navigationTitle(Place.search.title)
+        .navigationTitle(AppTab.search.title)
         .navigationBarTitleDisplayMode(.inline)
         .environment(\.pageHeading, "")
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: Layout.searchRowGap) {
                 SearchField(text: $text, focused: $focused, submit: commit)
-                FiltersButton(conditions: showsFilters ? 0 : conditions.count, isOpen: showsFilters) {
-                    // The keyboard goes down as the sheet rises; the sheet never rides on the search keyboard.
-                    focused = false
-                    showsFilters.toggle()
-                }
-                // The tip speaks of an empty search. Text or a condition takes it away.
-                .barTip(
-                    .searchFilters, edge: .bottom, when: text.isEmpty && conditions.isEmpty && !showsFilters)
+                FiltersButton(conditions: conditions.count, isOpen: $showsFilters, focused: $focused)
+                    // The tip speaks of an empty search. Text or a condition takes it away.
+                    .barTip(
+                        .searchFilters, edge: .bottom, when: text.isEmpty && conditions.isEmpty && !showsFilters)
                 RoundButton(
                     symbol: "xmark", icon: Layout.searchResetIcon, label: "Clear search and filters",
                     identifier: "search-reset", isEnabled: !text.isEmpty || !conditions.isEmpty

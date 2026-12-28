@@ -10,7 +10,7 @@ struct SampleServerTests {
 
     /// Every call that may reach the sample server.
     private static let reads: Set = [
-        "ping", "getOpenSubsonicExtensions", "getIndexes", "getScanStatus", "search3", "getAlbum",
+        "ping", "getOpenSubsonicExtensions", "getIndexes", "getScanStatus", "search3",
     ]
 
     /// A login on a server of its own, with a user of its own in the Keychain. Other listeners left a star, plays and a

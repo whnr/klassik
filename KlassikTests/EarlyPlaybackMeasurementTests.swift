@@ -116,7 +116,7 @@ struct EarlyPlaybackMeasurementTests {
     /// delay from threshold readiness to rendered sound, the bytes at first sound, and starvation against the
     /// predicted exhaustion of the bounded buffer. Ratio 2 also changes the network path during playback.
     @MainActor @Test func throughputRatiosFollowTheStartRule() async throws {
-        let (client, songs) = try await StreamingPlaybackTests.album("Early Playback", named: "Early Playback MP3")
+        let (client, songs) = try await StreamingPlaybackTests.album("Early Playback MP3")
         let song = try #require(songs.first)
         let (data, validator) = try await StreamingPlaybackTests.resource(of: song, from: client)
         #expect(data.count >= 100_000_000)
@@ -233,9 +233,9 @@ struct EarlyPlaybackMeasurementTests {
     /// A seek inside a stream that is still arriving starts at the chosen sample and joins the next movement
     /// without inserted or missing frames.
     @MainActor
-    @Test(arguments: [("Mendelssohn", "Mendelssohn: Violin Concerto", "mp3"), ("Glide", "Glide in FLAC", "flac")])
-    func aSeekInsideAStreamJoinsExactly(search: String, name: String, suffix: String) async throws {
-        let (client, songs) = try await StreamingPlaybackTests.album(search, named: name)
+    @Test(arguments: [("Mendelssohn: Violin Concerto", "mp3"), ("Glide in FLAC", "flac")])
+    func aSeekInsideAStreamJoinsExactly(name: String, suffix: String) async throws {
+        let (client, songs) = try await StreamingPlaybackTests.album(name)
         let played = Array(songs.prefix(2))
         var transfers: [String: TrackTransfer] = [:]
         var feeders: [Task<Void, Never>] = []
@@ -282,7 +282,7 @@ struct EarlyPlaybackMeasurementTests {
     /// The gain stage follows the audible recording. The report gives how far after the join the new gain starts;
     /// the join itself keeps every frame (ADR 0060).
     @MainActor @Test func theRecordingGainChangesAtTheJoin() async throws {
-        let (client, songs) = try await StreamingPlaybackTests.album("Glide", named: "Glide in FLAC")
+        let (client, songs) = try await StreamingPlaybackTests.album("Glide in FLAC")
         var resources: [String: Data] = [:]
         for song in songs { resources[song.id] = try await StreamingPlaybackTests.bytes(of: song, from: client) }
         let data = resources

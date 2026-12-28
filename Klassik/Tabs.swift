@@ -1,12 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// The system tab controller keeps each place and its stack, with room beside its bar for the mini player.
-struct PlacesView: View {
+/// The system tab controller keeps each tab and its stack, with room beside its bar for the mini player.
+struct TabsView: View {
     @Environment(AppModel.self) private var model
     @State private var navigator: AppNavigator
-    @AppStorage(TimelineSide.storageKey) private var side = TimelineSide.standard
-    @State private var backTransition = PlaceBackTransition()
+    @AppStorage(Setting.timelineSide.rawValue) private var side = TimelineSide.standard
+    @State private var backTransition = TabBackTransition()
     @State private var tabBarFrame: CGRect?
     @State private var pillInset = Measure.timeline + Space.xs.points
     @ScaledMetric(relativeTo: .body) private var tipRoom = TipStage.standardRoom
@@ -23,7 +23,7 @@ struct PlacesView: View {
     var body: some View {
         let playing = model.showsTimeline
         let rowHeight = tabBarFrame?.height ?? TabRow.height
-        SystemPlaces(
+        SystemTabs(
             model: model, navigator: navigator, selection: navigator.selection, backTransition: backTransition,
             side: side,
             reservedWidth: playing ? MiniPlayer.width(height: rowHeight, edgeInset: pillInset) + Space.s.points : 0,
@@ -32,7 +32,7 @@ struct PlacesView: View {
             onLayout: { tabBarFrame = $0 }
         )
         .ignoresSafeArea(.container)
-        .background { PlaceBackSurface(transition: backTransition) }
+        .background { TabBackSurface(transition: backTransition) }
         .overlay {
             GeometryReader { safe in
                 let insets = safe.safeAreaInsets
@@ -91,11 +91,11 @@ private struct AccentRoot: ViewModifier {
 }
 
 /// UIKit supplies glass selection, drag tracking and accessibility. Only the bar's available width changes.
-private struct SystemPlaces: UIViewControllerRepresentable {
+private struct SystemTabs: UIViewControllerRepresentable {
     let model: AppModel
     let navigator: AppNavigator
-    let selection: Place
-    let backTransition: PlaceBackTransition
+    let selection: AppTab
+    let backTransition: TabBackTransition
     let side: TimelineSide
     let reservedWidth: CGFloat
     let playerOpen: Bool
@@ -103,28 +103,28 @@ private struct SystemPlaces: UIViewControllerRepresentable {
     let accent: AccentFamily
     let onLayout: @MainActor (CGRect) -> Void
 
-    func makeUIViewController(context: Context) -> PlacesController {
-        let controller = PlacesController()
+    func makeUIViewController(context: Context) -> TabsController {
+        let controller = TabsController()
         controller.model = model
         model.listeningDataDeleted = { [weak controller] in controller?.removePictures() }
         controller.delegate = context.coordinator
         controller.tabBar.accessibilityIdentifier = "tab-row"
-        controller.tabs = Place.allCases.map { place in
+        controller.tabs = AppTab.allCases.map { tab in
             let root: AnyView
-            switch place {
-            case .library: root = AnyView(PlaceStack(place: place) { LibraryView() })
-            case .chronology: root = AnyView(PlaceStack(place: place) { ChronologyView() })
-            case .search: root = AnyView(PlaceStack(place: place) { SearchView() })
+            switch tab {
+            case .library: root = AnyView(TabStack(tab: tab) { LibraryView() })
+            case .chronology: root = AnyView(TabStack(tab: tab) { ChronologyView() })
+            case .search: root = AnyView(TabStack(tab: tab) { SearchView() })
             }
             let host = UIHostingController(
                 rootView:
                     root
                     .environment(model)
                     .environment(navigator)
-                    .environment(\.placeBackTransition, backTransition)
+                    .environment(\.tabBackTransition, backTransition)
                     .environment(\.tabRowClearance, Space.s.points)
                     .modifier(AccentRoot()))
-            return place.tab(host)
+            return tab.systemTab(host)
         }
         controller.installPlayer(
             AnyView(
@@ -133,8 +133,8 @@ private struct SystemPlaces: UIViewControllerRepresentable {
         return controller
     }
 
-    func updateUIViewController(_ controller: PlacesController, context: Context) {
-        let selected = Place.allCases.firstIndex(of: selection) ?? 0
+    func updateUIViewController(_ controller: TabsController, context: Context) {
+        let selected = AppTab.allCases.firstIndex(of: selection) ?? 0
         if controller.selectedIndex != selected {
             controller.takePicture()
             controller.selectedIndex = selected
@@ -158,22 +158,22 @@ private struct SystemPlaces: UIViewControllerRepresentable {
         init(navigator: AppNavigator) { self.navigator = navigator }
 
         func tabBarController(_ controller: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
-            // The position in the tab list names the place.
+            // The position in the tab list names the app tab.
             guard let index = controller.tabs.firstIndex(where: { $0 === tab }) else { return false }
-            let place = Place.allCases[index]
-            let dismissesCurrent = navigator.isPlayerOpen && navigator.selection == place
-            if navigator.selection != place { (controller as? PlacesController)?.takePicture() }
-            navigator.selectTab(place)
+            let tapped = AppTab.allCases[index]
+            let dismissesCurrent = navigator.isPlayerOpen && navigator.selection == tapped
+            if navigator.selection != tapped { (controller as? TabsController)?.takePicture() }
+            navigator.selectTab(tapped)
             // UIKit must not pop the selected stack when its tab dismisses the player.
             return !dismissesCurrent
         }
     }
 }
 
-private final class PlacesController: UITabBarController, UIGestureRecognizerDelegate {
+private final class TabsController: UITabBarController, UIGestureRecognizerDelegate {
     var model: AppModel?
     var navigator: AppNavigator?
-    var backTransition: PlaceBackTransition?
+    var backTransition: TabBackTransition?
     private var edgePan: UIScreenEdgePanGestureRecognizer?
     private weak var nativePan: UIGestureRecognizer?
     private weak var nativePanView: UIView?
@@ -194,7 +194,7 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
     private var barRepairs = 0
     private(set) var playerHost: UIHostingController<AnyView>?
     let playerLayout = PlayerOverlayLayout()
-    private var pictures = PlacePictures()
+    private var pictures = TabPictures()
 
     func installPlayer(_ root: AnyView) {
         let host = UIHostingController(rootView: root)
@@ -284,35 +284,35 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
         return nil
     }
 
-    private func look(of model: AppModel) -> PlacePictures.Look {
-        PlacePictures.Look(
+    private func look(of model: AppModel) -> TabPictures.Look {
+        TabPictures.Look(
             style: traitCollection.userInterfaceStyle, contrast: traitCollection.accessibilityContrast,
             textSize: traitCollection.preferredContentSizeCategory, side: side, accent: AccentChoice.shared.family,
             showsTimeline: model.showsTimeline, boldText: traitCollection.legibilityWeight == .bold)
     }
 
-    /// Keeps a picture of the place that shows, for a later Back swipe to it. Call it before the tab changes.
+    /// Keeps a picture of the tab that shows, for a later Back swipe to it. Call it before the tab changes.
     func takePicture() {
-        guard let model, let navigator, Place.allCases.indices.contains(selectedIndex),
+        guard let model, let navigator, AppTab.allCases.indices.contains(selectedIndex),
             let page = selectedViewController?.viewIfLoaded
         else { return }
-        let place = Place.allCases[selectedIndex]
+        let tab = AppTab.allCases[selectedIndex]
         pictures.take(
-            of: page, place: place, look: look(of: model),
-            content: model.placeContent(of: place, page: navigator.pages(in: place).last))
+            of: page, tab: tab, look: look(of: model),
+            content: model.tabContent(of: tab, page: navigator.pages(in: tab).last))
     }
 
     func removePictures() {
         pictures.removeAll()
     }
 
-    /// Covers the page with the picture of another place, below the player and the tab bar.
-    private func showPicture(of place: Place) -> UIView {
+    /// Covers the page with the picture of another tab, below the player and the tab bar.
+    private func showPicture(of tab: AppTab) -> UIView {
         let picture: UIView
         if let model, let navigator,
             let taken = pictures.picture(
-                of: place, look: look(of: model),
-                content: model.placeContent(of: place, page: navigator.pages(in: place).last))
+                of: tab, look: look(of: model),
+                content: model.tabContent(of: tab, page: navigator.pages(in: tab).last))
         {
             picture = taken
         } else {
@@ -335,20 +335,20 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
         guard let navigator, let backTransition else { return }
         switch pan.state {
         case .began:
-            let place = navigator.selection
-            guard let target = navigator.backTarget(for: place) else { return }
+            let tab = navigator.selection
+            guard let target = navigator.backTarget(for: tab) else { return }
             let bottom = view.bounds.maxY - tabBar.frame.minY
             backTransition.beginDrag(
                 pageWidth: view.bounds.width, bottom: bottom,
-                showPrevious: { showPicture(of: target.place) },
-                goBack: { navigator.goBack(from: place) })
+                showPrevious: { showPicture(of: target.tab) },
+                goBack: { navigator.goBack(from: tab) })
         case .changed:
             backTransition.update(distance: pan.translation(in: view).x)
         case .ended, .cancelled, .failed:
             backTransition.endDrag(
                 distance: pan.translation(in: view).x, velocity: pan.velocity(in: view).x,
                 cancelled: pan.state != .ended, reduceMotion: UIAccessibility.isReduceMotionEnabled)
-            // The next Back swipe may start while the page settles, so the gestures follow the new place now.
+            // The next Back swipe may start while the page settles, so the gestures follow the new tab now.
             view.setNeedsLayout()
         default: break
         }
@@ -456,10 +456,10 @@ private final class PlacesController: UITabBarController, UIGestureRecognizerDel
     }
 }
 
-extension Place {
-    /// Every place is a plain `UITab`: a `UISearchTab` would draw Search apart in its own circle, and the three
+extension AppTab {
+    /// Every tab is a plain `UITab`: a `UISearchTab` would draw Search apart in its own circle, and the three
     /// tabs must share one capsule. The Search page draws its own field.
-    @MainActor func tab(_ host: UIViewController) -> UITab {
+    @MainActor func systemTab(_ host: UIViewController) -> UITab {
         let tab = UITab(title: title, image: image, identifier: rawValue) { _ in host }
         // UITab declares no accessibility identifier. In a Release build a protocol cast of the tab is a forced
         // cast that stops the app at launch. A run-time check of the setter is safe in every build.
@@ -493,47 +493,47 @@ enum TabRow {
     }
 }
 
-/// The `NavigationStack` of one place. Its pages are the stack of the navigator. The back button of a page is the
-/// system one. A root has none, so a root that the listener reached from another place gets an arrow and an
-/// edge swipe back to that place.
-struct PlaceStack<Root: View>: View {
+/// The `NavigationStack` of one tab. Its pages are the stack of the navigator. The back button of a page is the
+/// system one. A root has none, so a root that the listener reached from another tab gets an arrow and an
+/// edge swipe back to that tab.
+struct TabStack<Root: View>: View {
     @Environment(AppNavigator.self) private var navigator
     @Environment(AppModel.self) private var model
-    @Environment(\.placeBackTransition) private var backTransition
+    @Environment(\.tabBackTransition) private var backTransition
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.tabRowClearance) private var clearance
-    let place: Place
+    let tab: AppTab
     @ViewBuilder let root: Root
 
-    /// True for the page on top of the place that shows, while the player is closed. A nil page is the root.
+    /// True for the page on top of the tab that shows, while the player is closed. A nil page is the root.
     private func isFront(_ page: Page?) -> Bool {
-        navigator.selection == place && !navigator.isPlayerOpen && navigator.pages(in: place).last == page
+        navigator.selection == tab && !navigator.isPlayerOpen && navigator.pages(in: tab).last == page
     }
 
     var body: some View {
-        let target = navigator.backTarget(for: place)
-        let next = navigator.nextPage(in: place)
+        let target = navigator.backTarget(for: tab)
+        let next = navigator.nextPage(in: tab)
         NavigationStack(
             path: Binding(
-                get: { navigator.pages(in: place) },
-                set: { navigator.setPages($0, in: place) })
+                get: { navigator.pages(in: tab) },
+                set: { navigator.setPages($0, in: tab) })
         ) {
             root
-                .modifier(PlaceInsets())
+                .modifier(TabInsets())
                 .environment(\.isFrontPage, isFront(nil))
                 .toolbar {
                     if let target {
                         ToolbarItem(placement: .topBarLeading) {
-                            let name = target.page?.backTitle(in: model.library) ?? target.place.title
+                            let name = target.page?.backTitle(in: model.library) ?? target.tab.title
                             Button {
                                 if let backTransition {
                                     backTransition.perform(
                                         reduceMotion: reduceMotion, bottom: TabRow.height + clearance
                                     ) {
-                                        navigator.goBack(from: place)
+                                        navigator.goBack(from: tab)
                                     }
                                 } else {
-                                    navigator.goBack(from: place)
+                                    navigator.goBack(from: tab)
                                 }
                             } label: {
                                 // The system back button of iOS 27 draws the chevron only. The label keeps the name.
@@ -559,16 +559,16 @@ struct PlaceStack<Root: View>: View {
                         // Each button has its own glass, as beside the system back button.
                         ToolbarSpacer(.fixed, placement: .topBarLeading)
                     }
-                    ForwardItem(place: place, next: next)
+                    ForwardItem(tab: tab, next: next)
                 }
                 .navigationDestination(for: Page.self) { page in
                     // From the third page on, the back button can jump past the preceding page.
                     // A repeated copy of the first destination gets index 0 and shows no Back tip.
                     let front = isFront(page)
-                    let deep = (navigator.pages(in: place).firstIndex(of: page) ?? 0) >= 1
+                    let deep = (navigator.pages(in: tab).firstIndex(of: page) ?? 0) >= 1
                     PageView(page: page)
-                        .modifier(PlaceInsets())
-                        .modifier(PageForward(place: place))
+                        .modifier(TabInsets())
+                        .modifier(PageForward(tab: tab))
                         .toolbarTip(.back, beside: page.tipControl, when: front && deep)
                         .environment(\.isFrontPage, front)
                 }
@@ -590,9 +590,9 @@ extension Page {
 /// Keeps the last rows of a page clear of the tab row, and the scroll indicator clear of the timeline.
 /// Each page needs its own inset: an inset on the `NavigationStack` does not move the last rows of a pushed List.
 /// UIKit keeps the native tab bar visible as the page stack changes.
-private struct PlaceInsets: ViewModifier {
+private struct TabInsets: ViewModifier {
     @Environment(AppModel.self) private var model
-    @AppStorage(TimelineSide.storageKey) private var side = TimelineSide.standard
+    @AppStorage(Setting.timelineSide.rawValue) private var side = TimelineSide.standard
     @Environment(\.tabRowClearance) private var clearance
 
     func body(content: Content) -> some View {
@@ -612,7 +612,7 @@ private struct PlaceInsets: ViewModifier {
 }
 
 extension EnvironmentValues {
-    @Entry var placeBackTransition: PlaceBackTransition? = nil
+    @Entry var tabBackTransition: TabBackTransition? = nil
     /// The height above the bottom safe area that the tab row takes, with its gap.
     @Entry var tabRowClearance = TabRow.clearance(safeArea: 0)
 }

@@ -144,7 +144,7 @@ struct RecordingView: View {
             .animation(
                 Motion.inPlace.animation(reduceMotion: reduceMotion), value: isPlayingThis ? player.movement : nil)
         }
-        // A name in the header or in a row opens its page in the place below, also from the overlay.
+        // A name in the header or in a row opens its page in the tab below, also from the overlay.
         .environment(
             \.openURL,
             OpenURLAction { url in
@@ -312,14 +312,14 @@ struct RecordingView: View {
         return model.library.index.performer(named: name) == nil ? nil : .performer(name)
     }
 
-    /// A link of the overlay opens in the place below and closes the player. The player never owns a page stack.
+    /// A link of the overlay opens in the tab below and closes the player. The player never owns a page stack.
     private func follow(_ target: Page) {
-        let place = navigator.selection
+        let tab = navigator.selection
         if isOverlay { navigator.closePlayer() }
         Task {
             // A person page waits for its local picture, as every person link does.
             await model.preparePortrait(for: target)
-            navigator.open(target, in: place)
+            navigator.open(target, in: tab)
         }
     }
 
@@ -342,15 +342,12 @@ struct RecordingView: View {
                 if let wholeAlbum {
                     // The playing album pauses and resumes, so the button says that.
                     let playsAlbum = player.recording?.id == wholeAlbum.recording.id
-                    let title = playsAlbum ? (player.isPaused ? L("Resume Album") : L("Pause Album")) : L("Play Album")
+                    let action = PlayAction(isCurrent: playsAlbum, isPaused: player.isPaused)
                     Button {
                         spell.touch()
                         player.play(wholeAlbum)
                     } label: {
-                        CapsuleLabel(
-                            title: title,
-                            systemImage: playsAlbum && !player.isPaused ? "pause.fill" : "play.fill",
-                            filled: false)
+                        CapsuleLabel(title: albumWord(action), systemImage: action.systemImage, filled: false)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("play-album")
@@ -376,7 +373,15 @@ struct RecordingView: View {
         }
     }
 
-    /// A player link belongs to the place below the overlay. The player never owns a page stack.
+    private func albumWord(_ action: PlayAction) -> String {
+        switch action {
+        case .play: L("Play Album")
+        case .pause: L("Pause Album")
+        case .resume: L("Resume Album")
+        }
+    }
+
+    /// A player link belongs to the tab below the overlay. The player never owns a page stack.
     @ViewBuilder private func pageLink<Label: View>(to page: Page, @ViewBuilder label: () -> Label) -> some View {
         if isOverlay {
             Button {
@@ -401,8 +406,7 @@ struct RecordingView: View {
                         SectionHeading(part.title)
                         Spacer()
                         if isOverlay {
-                            Image(systemName: "chevron.right")
-                                .foregroundStyle(Palette.textSecondary)
+                            DisclosureArrow()
                                 .accessibilityIdentifier("album-work-disclosure")
                         }
                     }

@@ -177,7 +177,7 @@ public final class GaplessEngine: PlaybackEngine {
     }
 
     /// Where the sound goes and what changes it, or nil before the first track connects. A host reads it to say what
-    /// reaches the output (sz-u8f4).
+    /// reaches the output.
     public var signalPath: PlaybackSignalPath? {
         guard let outputs = outputFormats, let format = loadState.format else { return nil }
         return PlaybackSignalPath(
@@ -462,7 +462,7 @@ public final class GaplessEngine: PlaybackEngine {
 
     /// The first track sets the graph: its own sample rate and channel count, never converted by the app. The
     /// session is asked for that rate before the graph connects, so that the output node reads the rate that the
-    /// hardware runs at (sz-u8f4).
+    /// hardware runs at.
     func connect(_ incoming: AVAudioFormat, generation: Int) async throws -> Link {
         guard let engine = loadState.engine, let node = loadState.node else { return .gone }
         if let format = loadState.format {

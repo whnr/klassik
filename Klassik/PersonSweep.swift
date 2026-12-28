@@ -46,7 +46,7 @@ final class PersonSweep {
     /// How long a pass without a suitable connection waits before it looks again.
     nonisolated static let connectionCheck = Duration.seconds(30)
     /// Page views that Wikimedia did not answer make the person due again after this many days, not after the
-    /// interval of the facts, so that Best known does not sort the person last for a month or a year.
+    /// interval of the facts, so that Best known does not sort the person too low for a month or a year.
     static let pageViewsWaitDays = 1.0
     /// The most shown performers that the pass keeps in front. A long scroll through the performers adds more.
     static let shownLimit = 100

@@ -1,17 +1,17 @@
 import SwiftUI
 import UIKit
 
-/// Slides the page of a place away on a cross-tab Back. The tab changes only when the finger lifts: a tab change
+/// Slides the page of a tab away on a cross-tab Back. The tab changes only when the finger lifts: a tab change
 /// blocks the main thread, and the page would lose the finger. So a cancelled drag has nothing to restore.
 @MainActor
-final class PlaceBackTransition {
+final class TabBackTransition {
     weak var surface: UIView?
     private(set) var isRunning = false
     /// A finger drives the page. The settling animation after it lifts does not count.
     private(set) var isTracking = false
     private var overlay: UIView?
     private var snapshot: UIView?
-    /// The picture of the previous place under the page of a drag. The arrow has none: its tab changes at once.
+    /// The picture of the previous tab under the page of a drag. The arrow has none: its tab changes at once.
     private var previous: UIView?
     /// Changes the tab at the end of a drag.
     private var goBack: (() -> Void)?
@@ -23,7 +23,7 @@ final class PlaceBackTransition {
     var onCompletion: (() -> Void)?
     private let probe = BackSlideProbe.make()
 
-    /// `showPrevious` puts a picture of the previous place under the page and returns it. The transition removes it.
+    /// `showPrevious` puts a picture of the previous tab under the page and returns it. The transition removes it.
     func beginDrag(pageWidth: CGFloat, bottom: CGFloat, showPrevious: () -> UIView, goBack: @escaping () -> Void) {
         let removed = endSettling()
         guard !isRunning else { return }
@@ -153,8 +153,8 @@ final class PlaceBackTransition {
 }
 
 /// The window supplies the rendered page, including its scroll position, without rebuilding its SwiftUI stack.
-struct PlaceBackSurface: UIViewRepresentable {
-    let transition: PlaceBackTransition
+struct TabBackSurface: UIViewRepresentable {
+    let transition: TabBackTransition
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()

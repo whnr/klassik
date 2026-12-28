@@ -216,7 +216,8 @@ enum WashRoom: CaseIterable, Sendable {
 
     var isIncreasedContrast: Bool { self == .lightIncreasedContrast || self == .darkIncreasedContrast }
 
-    /// The lightness of the ground. Increase Contrast in the dark keeps the dark ground: no other is set.
+    /// The lightness of the ground before `CoverWash.ground` makes room for its chroma. Increase Contrast in the dark
+    /// keeps the dark ground: no other is set.
     var lightness: Double {
         switch self {
         case .light: 0.935
@@ -225,7 +226,7 @@ enum WashRoom: CaseIterable, Sendable {
         }
     }
 
-    /// The most chroma that the ground may take.
+    /// The most chroma that the ground takes from the cover, before `CoverWash.strength` multiplies it.
     var chromaLimit: Double {
         switch self {
         case .light: 0.026
@@ -259,11 +260,8 @@ enum WashRoom: CaseIterable, Sendable {
 
 /// The wash of the player while it plays, and the colours that stay readable on it.
 enum CoverWash {
-    /// Temporary installed-app comparison until Flo selects the cover tint strength.
-    static let strengthKey = "player.tintStrength"
-    static let defaultStrength = 3.0
-    static let strengthRange = 0.0...5.0
-    static let strengthStep = 0.5
+    /// How many times the chroma limit of the room the ground takes.
+    static let strength = 3.0
 
     /// The colours that are solved again on the wash.
     static let solvedColours: [Palette] = [.textPrimary, .textSecondary, .tint, .favourite, .favouriteOff]
@@ -274,8 +272,8 @@ enum CoverWash {
         var colours: [Palette: SRGB]
     }
 
-    /// Stronger chroma needs lightness headroom, so gamut mapping does not collapse the comparison choices.
-    static func ground(_ pick: CoverHue.Pick, in room: WashRoom, strength: Double = 1) -> SRGB {
+    /// Stronger chroma needs lightness headroom, so that gamut mapping takes less of it.
+    static func ground(_ pick: CoverHue.Pick, in room: WashRoom) -> SRGB {
         OKLCH(
             lightness: room.lightness - (strength - 1) * (room.isDark ? 0.01 : 0.03),
             chroma: min(pick.chroma, room.chromaLimit) * strength, hue: pick.hue
@@ -310,8 +308,8 @@ enum CoverWash {
     /// The wash and the colours that it replaces. `base` gives a colour of the asset catalog in the room.
     /// The wash fades into the page ground, so each colour reaches its target on both ends of the fade. Every
     /// colour between the two ends has a luminance between theirs, so the colour reaches its target there too.
-    static func wash(_ pick: CoverHue.Pick?, in room: WashRoom, strength: Double = 1, base: (Palette) -> SRGB) -> Wash {
-        let ground = ground(pick ?? accent(base(.tint)), in: room, strength: strength)
+    static func wash(_ pick: CoverHue.Pick?, in room: WashRoom, base: (Palette) -> SRGB) -> Wash {
+        let ground = ground(pick ?? accent(base(.tint)), in: room)
         let page = base(.backgroundPage)
         var colours: [Palette: SRGB] = [:]
         for colour in solvedColours {
@@ -402,7 +400,6 @@ struct CoverWashModifier: ViewModifier {
     /// The song whose cover gives the hue, or nil when the item has no song.
     let song: Song?
     let isPlaying: Bool
-    @AppStorage(CoverWash.strengthKey) private var strength = CoverWash.defaultStrength
     @State private var loaded: Loaded?
     @State private var scroll = WashScroll()
 
@@ -438,9 +435,7 @@ struct CoverWashModifier: ViewModifier {
         let load = Load(song: song, covers: covers)
         let wash: CoverWash.Wash? =
             if isPlaying, let loaded = Self.shown(loaded, item: item, slot: load.slot) {
-                CoverWash.wash(loaded.pick, in: room, strength: strength) {
-                    SRGB($0.color.resolve(in: environment))
-                }
+                CoverWash.wash(loaded.pick, in: room) { SRGB($0.color.resolve(in: environment)) }
             } else {
                 nil
             }

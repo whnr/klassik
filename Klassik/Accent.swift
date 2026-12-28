@@ -3,8 +3,6 @@ import Observation
 import Synchronization
 
 extension AccentFamily: Identifiable {
-    static let storageKey = "accentFamily"
-
     var id: Self { self }
 
     var title: String {
@@ -28,7 +26,7 @@ final class AccentChoice: Observable, Sendable {
     private let stored: Mutex<AccentFamily>
     private let key: String
 
-    init(storageKey: String = AccentFamily.storageKey) {
+    init(storageKey: String = Setting.accent.rawValue) {
         key = storageKey
         stored = Mutex(Self.saved(storageKey))
     }

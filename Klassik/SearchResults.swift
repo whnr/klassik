@@ -7,8 +7,8 @@ struct SearchResults: View {
     struct Filtered {
         /// The sentence of `ResultsPage`, without the reset link.
         var sentence: String
-        var canReset: Bool
-        var reset: () -> Void
+        /// Nil without conditions.
+        var reset: (() -> Void)?
     }
 
     @Environment(AppModel.self) private var model
@@ -20,21 +20,7 @@ struct SearchResults: View {
     var lines: Search.Lines?
     /// Set on the Results page. Search names no conditions in its sentence.
     var filtered: Filtered?
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var folds = SectionFolds()
-
-    /// A section keeps its heading when folded and drops its rows. Reduce Motion gets the short cross-fade.
-    private func heading(_ title: String, count: Int) -> CountedHeading {
-        CountedHeading(
-            title, count: count,
-            fold: (
-                folds.isFolded(title),
-                {
-                    withAnimation(Motion.open.animation(reduceMotion: reduceMotion)) { folds.toggle(title) }
-                }
-            ))
-    }
 
     /// The listener facts of the people that the results show, each as their list page reads them.
     @MainActor static func listener(for results: Search.Results, model: AppModel) -> ListPage.Listener {
@@ -61,12 +47,7 @@ struct SearchResults: View {
         let albums = Dictionary(results.albums.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         sentence(lines)
         if filtered != nil && lines.total == 0 {
-            Text("No work, name or album matches.")
-                .typeStyle(.subheadline)
-                .foregroundStyle(Palette.textSecondary)
-                .listRowSeparator(.hidden)
-                .pageEdges(top: Layout.searchNoMatchTop)
-                .accessibilityIdentifier("search-no-match")
+            SearchNoMatch()
         }
         section("Composers", lines.composers) { _ in SearchRow() }
         section("Works", lines.works) { SearchRow(work: $0.destination.work.flatMap { works[$0] }) }
@@ -77,51 +58,18 @@ struct SearchResults: View {
     /// "13 results: 9 Works, 4 Albums." opens the results, under the pinned find row; a section of one reads singular.
     /// The Results page adds its conditions and "reset filters", as a list page does.
     private func sentence(_ lines: Search.Lines) -> some View {
-        let style = LinkStyle(contrast: contrast)
-        let counts = lines.sectionCounts
-        let text: AttributedString
-        if let filtered {
-            text = ListPageSummary.text(
-                filtered.sentence, counts: counts.count > 1 ? counts : [], canReset: filtered.canReset, style: style)
-        } else {
-            text = SectionSentence.linked(lines.sentence + ".", counts: counts, style: style)
-        }
-        return Text(text)
-            .typeStyle(.body)
-            .foregroundStyle(Palette.textPrimary)
-            .environment(
-                \.openURL,
-                OpenURLAction { url in
-                    if let key = SectionSentence.key(of: url) {
-                        open(key, in: lines)
-                    } else {
-                        filtered?.reset()
-                    }
-                    return .handled
-                }
-            )
-            .pageEdges(bottom: lines.total == 0 ? 0 : Layout.listFirstGap)
-            .listRowSeparator(.hidden)
-            .accessibilityIdentifier(filtered == nil ? "search-summary" : "list-summary")
-    }
-
-    /// A tap on a count unfolds its section and brings its heading to the top.
-    private func open(_ key: String, in lines: Search.Lines) {
-        if folds.isFolded(key) {
-            withAnimation(Motion.open.animation(reduceMotion: reduceMotion)) { folds.toggle(key) }
-        }
-        let rows = lines.rows(above: key, folds: folds)
-        Task {
-            await Task.yield()
-            Motion.scroll(passing: rows, reduceMotion: reduceMotion) { proxy.scrollTo(key, anchor: .top) }
-        }
+        SummaryLine(
+            sentence: filtered?.sentence ?? lines.sentence, counts: lines.linkedCounts, sections: lines.sectionRows,
+            isEmpty: lines.total == 0, identifier: filtered == nil ? "search-summary" : "list-summary", proxy: proxy,
+            folds: $folds, reset: filtered?.reset)
     }
 
     @ViewBuilder
     private func section(_ title: String, _ lines: [PageLine], row: @escaping (PageLine) -> SearchRow) -> some View {
         if !lines.isEmpty {
             Section {
-                heading(title, count: lines.count).id(title)
+                FoldHeading(
+                    title: title, section: title, count: lines.count, top: Layout.sectionTop, folds: $folds)
                 if !folds.isFolded(title) {
                     PageLines(lines: lines, form: .rich, identifier: Self.identifier, row: row)
                 }

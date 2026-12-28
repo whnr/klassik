@@ -16,7 +16,7 @@ struct ComposerPage: View {
     /// keeps its offset. A system disclosure group scrolls the list to its new rows.
     @State private var openSets: Set<ComposerWorks.SetID> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(ComposerWorks.separatesPartialKey) private var separatesPartial = true
+    @AppStorage(Setting.separatesPartialWorks.rawValue) private var separatesPartial = true
 
     var body: some View {
         let people = model.people
@@ -128,7 +128,7 @@ struct ComposerPage: View {
                 if isOpen { openSets.remove(id) } else { openSets.insert(id) }
             }
         } label: {
-            HStack {
+            HStack(spacing: Layout.rowGap) {
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
                     Text(id.name)
                         .typeStyle(.body)
@@ -137,11 +137,8 @@ struct ComposerPage: View {
                         .typeStyle(.footnote)
                         .foregroundStyle(Palette.textSecondary)
                 }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .typeStyle(.footnote)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Palette.textTertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                DisclosureArrow()
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
                     .accessibilityHidden(true)
             }

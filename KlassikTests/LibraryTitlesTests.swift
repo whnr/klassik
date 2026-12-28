@@ -3,7 +3,7 @@ import Testing
 
 @testable import Klassik
 
-/// Row titles come whole from the string table, in every language the app holds (sz-augz.10).
+/// Row titles come whole from the string table, in every language the app holds.
 @MainActor
 struct LibraryTitlesTests {
     private func row(

@@ -26,9 +26,9 @@ struct AccountSignOutTests {
         try firstFile.save(firstData)
         try secondFile.save(secondData)
         try store.save(first)
-        defaults.set(true, forKey: ServerConnection.staysOfflineKey)
+        defaults.set(true, forKey: Setting.staysOffline.rawValue)
         for login in [first, second] {
-            defaults.set(true, forKey: Library.filterSetKey(of: login))
+            defaults.set(true, forKey: Setting.classicalFilterSet.key(of: login))
         }
 
         let cache = root.appending(path: "library.json")

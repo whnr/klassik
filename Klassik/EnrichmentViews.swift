@@ -79,13 +79,6 @@ struct EnrichmentStatusView: View {
                 }
             }
 
-            Section("Composers") {
-                LabeledContent(
-                    "With Life Dates", value: L("\(summary.composersWithDates) of \(summary.composers)")
-                )
-                .ink()
-            }
-
             PeopleSection(sweep: model.sweep, checked: model.people.cache.checked.count)
 
             Section {

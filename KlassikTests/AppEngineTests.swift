@@ -4,7 +4,7 @@ import Testing
 @testable import Klassik
 @testable import KlassikEngine
 
-/// The engine of the app plays with the fades of the owner's spec, the same value as the Playback Lab.
+/// The engine of the app plays with the fades of `FadeOptions.spec`, the same value as the Playback Lab.
 @Suite(.serialized)
 @MainActor
 struct AppEngineTests {

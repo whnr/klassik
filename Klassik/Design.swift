@@ -377,7 +377,7 @@ private struct PageEdges: ViewModifier {
 
 /// The page edges of the timeline side without a list row, such as a scrolling row of chips.
 private struct PagePadding: ViewModifier {
-    @AppStorage(TimelineSide.storageKey) private var side = TimelineSide.standard
+    @AppStorage(Setting.timelineSide.rawValue) private var side = TimelineSide.standard
     @Environment(AppModel.self) private var model: AppModel?
     @Environment(\.pageContentPositioned) private var positioned
     private var timeline: Bool { !positioned && model?.showsTimeline == true }
@@ -392,7 +392,7 @@ private struct PagePadding: ViewModifier {
 
 /// Moves the whole list with one transform. UIKit keeps every row's layout and text width unchanged.
 private struct PageContentPosition: ViewModifier {
-    @AppStorage(TimelineSide.storageKey) private var side = TimelineSide.standard
+    @AppStorage(Setting.timelineSide.rawValue) private var side = TimelineSide.standard
     @Environment(AppModel.self) private var model: AppModel?
 
     func body(content: Content) -> some View {

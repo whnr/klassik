@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 extension EnvironmentValues {
-    /// False on a page that lies behind another page, another place or the player. Only the front page shows its tip.
+    /// False on a page that lies behind another page, another tab or the player. Only the front page shows its tip.
     @Entry var isFrontPage = true
 }
 
@@ -355,7 +355,7 @@ private struct TipBubble: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("tip-\(tip.id)")
-        if let backFrame, ProcessInfo.processInfo.arguments.contains("-showTips") {
+        if let backFrame, LaunchArgument.showTips.isSet() {
             // The walk compares the popover source with the native button, whose frame XCTest can read.
             content.accessibilityValue(Text(verbatim: NSCoder.string(for: backFrame)))
         } else {

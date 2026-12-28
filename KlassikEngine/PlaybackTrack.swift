@@ -49,7 +49,7 @@ public struct PlaybackTrack: Sendable, Hashable, Identifiable {
         self.replayGain = replayGain
     }
 
-    /// Why iOS cannot play this file, or nil. The engine refuses these formats (sz-u8f4).
+    /// Why iOS cannot play this file, or nil. The engine refuses these formats.
     public var unsupportedFormat: UnsupportedFormat? {
         switch suffix?.lowercased() {
         case "opus": .opus

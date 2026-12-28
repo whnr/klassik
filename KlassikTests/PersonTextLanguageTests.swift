@@ -3,7 +3,7 @@ import Testing
 
 @testable import Klassik
 
-/// The language of the texts that Wikidata and Wikipedia give (sz-odf9): the app language first, then the fallback.
+/// The language of the texts that Wikidata and Wikipedia give: the app language first, then the fallback.
 @MainActor
 struct PersonTextLanguageTests {
     /// The languages of a run. A test changes them, as the listener does in Settings.

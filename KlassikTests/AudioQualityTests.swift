@@ -3,7 +3,7 @@ import Testing
 @testable import Klassik
 @testable import KlassikEngine
 
-/// The quality line says what the app and iOS report, and never claims a bit-perfect path (sz-u8f4).
+/// The quality line says what the app and iOS report, and never claims a bit-perfect path.
 struct AudioQualityTests {
     private func path(
         engine: Double, hardware: Double, mixer: Double? = nil, channels: Int = 2, gainStage: Bool = false

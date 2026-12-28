@@ -107,11 +107,11 @@ struct DailyPickTests {
         #expect(next.title == "New")
         let tomorrow = LibraryPageTests.page(rows: [row()], day: 11, index: Self.whole, pickDefaults: defaults)
         #expect(tomorrow.sections.first?.pick?.page == drawn(Self.whole, day: 11)?.page)
-        let stored = try #require(defaults.dictionary(forKey: LibraryPage.dailyPickKey) as? [String: String])
+        let stored = try #require(defaults.dictionary(forKey: Setting.dailyPick.rawValue) as? [String: String])
         #expect(stored["day"] == "2026-11-11")
         #expect(stored.count == 2)
         _ = LibraryPageTests.page(rows: [row()], day: 12, index: WorkIndex(), pickDefaults: defaults)
-        #expect(defaults.object(forKey: LibraryPage.dailyPickKey) == nil)
+        #expect(defaults.object(forKey: Setting.dailyPick.rawValue) == nil)
     }
 
     @Test func aLaterDateCanDrawAnotherPick() {

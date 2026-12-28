@@ -139,8 +139,8 @@ struct MusicBrainzTests {
     }
 
     @Test func composerByName() async throws {
-        let found = try await MusicBrainzStub().musicBrainz.composer(named: "Frédéric Chopin")
-        #expect(found == ComposerFacts(id: MusicBrainzStub.chopin, name: "Fryderyk Chopin", born: 1810, died: 1849))
+        let found = try await MusicBrainzStub().musicBrainz.composerID(named: "Frédéric Chopin")
+        #expect(found == MusicBrainzStub.chopin)
     }
 
     @Test func wikidataGivesTheEarliestYear() async throws {
@@ -182,7 +182,7 @@ struct EnrichmentTests {
         FileManager.default.temporaryDirectory.appending(path: "enrichment-\(UUID().uuidString).json")
     }
 
-    @Test func passFillsDatesLinksAndComposers() async {
+    @Test func passFillsDatesAndLinks() async {
         let stub = MusicBrainzStub()
         let enrichment = Enrichment(musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: Self.cacheURL())
         await enrichment.enrich(Self.index)
@@ -209,9 +209,20 @@ struct EnrichmentTests {
         #expect(found.count == 2)
         #expect(enrichment.link(of: Self.work("Nocturne in C-sharp minor, Op. posth.")) == .unmatched)
 
-        #expect(enrichment.composer(named: "Antonio Vivaldi")?.born == 1678)
-        #expect(enrichment.composer(named: "Frédéric Chopin")?.died == 1849)
+        // The dates of a composer come from Wikidata, with the person.
+        #expect(!stub.requests.contains { $0.hasPrefix("artist/") })
         #expect(enrichment.lastError == nil)
+    }
+
+    /// Only a list of works needs the MusicBrainz ID of the composer.
+    @Test func oneOpenWorkAsksForNoComposer() async {
+        let stub = MusicBrainzStub()
+        let enrichment = Enrichment(musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: Self.cacheURL())
+        let title = "Étude in C major, Op. 10 No. 1"
+        await enrichment.enrich(WorkIndex(songs: [Self.song("2", composer: "Frédéric Chopin", work: title)]))
+        #expect(enrichment.composed(Self.work(title))?.span == YearSpan(1829))
+        #expect(
+            stub.requests == ["work?\"op. 10 no. 1\" AND artist:\"Chopin\"", "work/\(MusicBrainzStub.etude)"])
     }
 
     @Test func secondPassFetchesNothing() async {

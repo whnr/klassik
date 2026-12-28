@@ -95,24 +95,6 @@ private struct Foot: View {
     }
 }
 
-/// The check mark before a choice or a link. It keeps its place when the line is not checked.
-/// The glyph has a fixed size. If it grew with the text, it would leave its column and touch the name.
-private struct CheckMark: View {
-    let isOn: Bool
-
-    var body: some View {
-        Image(systemName: "checkmark")
-            .resizable()
-            .scaledToFit()
-            .fontWeight(.semibold)
-            .foregroundStyle(Palette.tint)
-            .frame(width: Layout.editCheckGlyph)
-            .frame(width: Layout.editCheckWidth)
-            .opacity(isOn ? 1 : 0)
-            .accessibilityHidden(true)
-    }
-}
-
 extension View {
     /// The look of a system list in the sheet, as `EditCard` draws the other levels.
     fileprivate func editListLook() -> some View {
@@ -347,48 +329,19 @@ private struct RowSettings: View {
         return L("The title follows these settings: \(LibraryPage.title(of: row)).")
     }
 
-    private var filterLabel: String {
-        let terms = row.conditions.flatMap { $0 }
-        guard let first = terms.first else { return L("None") }
-        return terms.count == 1 ? first.searchTerm.label : L("\(terms.count) terms")
-    }
-
     @ViewBuilder
     private func line(_ field: LibraryEditField) -> some View {
         let choices = row.choices(for: field)
-        let only = field != .filter && choices.count < 2
-        let label = HStack(spacing: Layout.editLineGap) {
-            Text(verbatim: field.title)
-                .typeStyle(.body)
-                .foregroundStyle(Palette.textPrimary)
-            Spacer(minLength: 0)
-            Text(verbatim: field == .filter ? filterLabel : choices.first(where: \.isCurrent)?.title ?? "")
-                .typeStyle(.body)
-                .foregroundStyle(Palette.textSecondary)
-                .multilineTextAlignment(.trailing)
-            if !only {
-                Image(systemName: "chevron.right")
-                    .typeStyle(.footnote)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Palette.textTertiary)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.leading, Layout.editLineInset)
-        .padding(.trailing, Layout.editLineInset)
-        .frame(minHeight: Layout.editLineHeight)
-        .contentShape(.rect)
-        if only {
-            label.accessibilityElement(children: .combine)
+        let value =
+            field == .filter ? row.searchConditions.settingValue : choices.first(where: \.isCurrent)?.title ?? ""
+        if field != .filter && choices.count < 2 {
+            SettingText(title: field.title, value: value)
+                .sheetLine()
+                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("edit-field-\(field.rawValue)")
         } else {
-            Button {
-                editor.level = .choice(row.id, field)
-            } label: {
-                label
-            }
-            .buttonStyle(FlatPress())
-            .accessibilityIdentifier("edit-field-\(field.rawValue)")
+            SettingLine(title: field.title, value: value) { editor.level = .choice(row.id, field) }
+                .accessibilityIdentifier("edit-field-\(field.rawValue)")
         }
     }
 }
@@ -474,26 +427,14 @@ private struct Choices: View {
     var body: some View {
         EditCard {
             ForEach(Array(row.choices(for: field).enumerated()), id: \.element.id) { position, choice in
-                Button {
+                ChoiceRow(isChosen: choice.isCurrent) {
                     editor.choose(choice.id, for: field, ofRow: row.id)
                     editor.level = .row(row.id)
                 } label: {
-                    HStack(spacing: Layout.editLineGap) {
-                        CheckMark(isOn: choice.isCurrent)
-                        Text(verbatim: choice.title)
-                            .typeStyle(.body)
-                            .foregroundStyle(Palette.textPrimary)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.leading, Layout.editLineInset)
-                    .padding(.trailing, Layout.editLineInset)
-                    .frame(minHeight: Layout.editLineHeight)
-                    .contentShape(.rect)
+                    Text(verbatim: choice.title)
                 }
-                .buttonStyle(FlatPress())
-                .overlay(alignment: .top) { if position > 0 { LineSeparator() } }
-                .accessibilityAddTraits(choice.isCurrent ? .isSelected : [])
                 .accessibilityIdentifier("edit-choice-\(choice.id)")
+                .overlay(alignment: .top) { if position > 0 { LineSeparator() } }
             }
         }
     }

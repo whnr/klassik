@@ -16,11 +16,11 @@ struct SegmentJoinTests {
     @MainActor
     @Test(
         .timeLimit(.minutes(5)),
-        arguments: [("Mendelssohn", "Mendelssohn: Violin Concerto", "mp3"), ("Glide", "Glide in FLAC", "flac")])
-    func twoFileSegmentsJoinExactly(search: String, name: String, suffix: String) async throws {
+        arguments: [("Mendelssohn: Violin Concerto", "mp3"), ("Glide in FLAC", "flac")])
+    func twoFileSegmentsJoinExactly(name: String, suffix: String) async throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let (client, songs) = try await StreamingPlaybackTests.album(search, named: name)
+        let (client, songs) = try await StreamingPlaybackTests.album(name)
         var files: [URL] = []
         var ranges: [Range<Int64>] = []
         for (index, song) in songs.prefix(2).enumerated() {

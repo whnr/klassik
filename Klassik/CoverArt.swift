@@ -379,7 +379,7 @@ final class AlbumCovers {
         stop()
         file = next
         // The links load before the first frame, so that a page never shows a placeholder for a kept cover.
-        links = next.flatMap { try? JSONDecoder().decode(CoverLinks.self, from: Data(contentsOf: $0)) } ?? CoverLinks()
+        links = next.flatMap { try? JSONFile.read(CoverLinks.self, from: $0) } ?? CoverLinks()
         arrivals = [:]
         open = []
         unchecked = []
@@ -401,7 +401,8 @@ final class AlbumCovers {
         let previous = save
         save = Task {
             await previous?.value
-            await Task.detached(priority: .utility) { try? FileManager.default.removeItem(at: file) }.value
+            // Links that stay name no file, so the next sign-in fetches each cover again.
+            await Task.detached(priority: .utility) { try? JSONFile.remove(file) }.value
         }
     }
 
@@ -703,12 +704,8 @@ final class AlbumCovers {
             let snapshot = self.links
             let releases = pendingRelease
             let written = await Task.detached(priority: .utility) {
-                do {
-                    try FileManager.default.createDirectory(
-                        at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try JSONEncoder().encode(snapshot).write(to: file, options: .atomic)
-                    return true
-                } catch { return false }
+                // `saveFailed` asks for the next try.
+                (try? JSONFile.write(snapshot, to: file)) != nil
             }.value
             guard self.file == file else { return }
             saveFailed = !written

@@ -5,12 +5,9 @@
     /// The UI walk takes a slow connection with `-slowMusic`: each track arrives far below its bitrate, so the
     /// player shows the slow-connection line (ADR 0060).
     enum SlowMusic {
-        static let argument = "-slowMusic"
         /// Bytes for each delivery, four times a second: about 40 kbit/s.
         static let chunk = 1_250
         static let interval = Duration.milliseconds(250)
-
-        static var isOn: Bool { ProcessInfo.processInfo.arguments.contains(argument) }
 
         /// Loads the whole track from the server first, then hands it to the transfer slowly.
         @MainActor static func transport(_ song: Song, _ client: any ServerPort, _ transfer: TrackTransfer) {

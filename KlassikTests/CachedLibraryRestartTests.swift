@@ -20,7 +20,7 @@ struct CachedLibraryRestartTests {
             password: "fixture")
         try store.save(login)
         // The listener set the filter before the restart, so the start goes through to the end.
-        defaults.set(true, forKey: Library.filterSetKey(of: login))
+        defaults.set(true, forKey: Setting.classicalFilterSet.key(of: login))
         let cache = root.appending(path: "library.json")
         let artFolder = root.appending(path: "art")
         let linksFolder = root.appending(path: "covers")

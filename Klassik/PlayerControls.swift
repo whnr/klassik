@@ -9,10 +9,11 @@ struct PlayerControls: View {
     @ScaledMetric(relativeTo: .title2) private var mainIcon = Layout.playerMainIcon
 
     var body: some View {
+        let action = PlayAction(isCurrent: true, isPaused: player.isPaused)
         HStack(spacing: 0) {
             control("Previous", "backward.fill") { player.previous() }
             gap
-            control(player.isPaused ? "Resume" : "Pause", player.isPaused ? "play.fill" : "pause.fill", main: true) {
+            control(action.word(), action.systemImage, main: true) {
                 player.togglePause()
             }
             gap

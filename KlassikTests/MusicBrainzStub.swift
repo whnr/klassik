@@ -71,12 +71,6 @@ final class MusicBrainzStub: @unchecked Sendable {
           {"id":{"type":"literal","value":"\(nocturne)"},"date":{"datatype":"http://www.w3.org/2001/XMLSchema#dateTime","type":"literal","value":"1833-01-01T00:00:00Z"}},
           {"id":{"type":"literal","value":"\(nocturne)"},"date":{"datatype":"http://www.w3.org/2001/XMLSchema#dateTime","type":"literal","value":"1832-01-01T00:00:00Z"}}]}}
         """,
-        "artist/\(vivaldi)": """
-        {"id":"\(vivaldi)","name":"Antonio Vivaldi","type":"Person","life-span":{"begin":"1678-03-04","end":"1741-07-28","ended":true}}
-        """,
-        "artist/\(chopin)": """
-        {"id":"\(chopin)","name":"Fryderyk Chopin","type":"Person","life-span":{"begin":"1810-03-01","end":"1849-10-17","ended":true}}
-        """,
         "work?\"op. 10 no. 1\" AND artist:\"Chopin\"": """
         {"count":1,"works":[{"id":"\(etude)","score":100,"title":"Étude in C major, op. 10 no. 1: Allegro"}]}
         """,
@@ -102,7 +96,7 @@ final class MusicBrainzStub: @unchecked Sendable {
           {"id":"6e6efb69-17ea-3687-af9c-3ba6d06f8446","score":90,"title":"Violinkonzert in e-Moll, op. 64: III. Allegretto non troppo – Allegro molto vivace"}]}
         """,
         "artist?(artist:\"Frédéric Chopin\" OR alias:\"Frédéric Chopin\") AND type:person": """
-        {"count":1,"artists":[{"id":"\(chopin)","name":"Fryderyk Chopin","score":100,"life-span":{"begin":"1810-03-01","end":"1849-10-17"}}]}
+        {"count":1,"artists":[{"id":"\(chopin)","name":"Fryderyk Chopin","score":100}]}
         """,
     ]
 }

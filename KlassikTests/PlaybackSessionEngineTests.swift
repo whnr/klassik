@@ -63,9 +63,7 @@ struct PlaybackSessionEngineTests {
         let fixtureClient = SubsonicClient(
             credentials: ServerCredentials(
                 url: server, username: env["KLASSIK_USERNAME"] ?? "", password: env["KLASSIK_PASSWORD"] ?? ""))
-        let albums = try await fixtureClient.searchAlbums("Glide")
-        let album = try #require(albums.first { $0.name == "Glide in FLAC" })
-        let songs = try await fixtureClient.album(id: album.id).songs
+        let songs = try await fixtureClient.fixtureSongs(ofAlbum: "Glide in FLAC")
         let song = try #require(songs.first)
         let (data, response) = try await URLSession.shared.data(from: fixtureClient.streamURL(songID: song.id))
         #expect((response as? HTTPURLResponse)?.statusCode == 200)

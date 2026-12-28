@@ -2,7 +2,7 @@ import Testing
 
 @testable import KlassikEngine
 
-/// Opus and Ogg files fail with a name, not with a general decoder error (sz-u8f4).
+/// Opus and Ogg files fail with a name, not with a general decoder error.
 @MainActor
 struct UnsupportedFormatTests {
     @Test func opusFailsWithItsName() async throws {

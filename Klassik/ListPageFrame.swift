@@ -26,7 +26,7 @@ struct ListPageFrame: View {
                         top: page.kind == .favourites && section.id == page.sections.first?.id ? 0 : Layout.sectionTop,
                         folds: $folds)
                 }
-                if !folds.isFolded(section.id.rawValue) {
+                if !section.isFolded(in: folds) {
                     lines(section)
                 }
             }

@@ -70,6 +70,27 @@ struct ListPageTests {
         #expect(narrowed.sections.first?.lines.map(\.name) == ["Johann Sebastian Bach"])
     }
 
+    /// Without a heading nothing unfolds a section, so its rows show. The fold returns with the second section.
+    @Test(arguments: [("bach", .today), ("beeth", .all)] as [(String, ListPage.Section.ID)])
+    func aFoldedSectionShowsItsRowsWhileItStandsAlone(findText: String, folded: ListPage.Section.ID) {
+        var visit = ListPageVisit(kind: .composers)
+        visit.today = ["Johann Sebastian Bach"]
+        var folds = SectionFolds()
+        folds.toggle(folded.rawValue)
+        func foldedSections() -> [ListPage.Section.ID] {
+            let page = ListPage(index: index, listener: .init(), visit: visit, date: date)
+            return page.sections.filter { $0.isFolded(in: folds) }.map(\.id)
+        }
+        #expect(foldedSections() == [folded])
+        visit.findText = findText
+        let alone = ListPage(index: index, listener: .init(), visit: visit, date: date)
+        #expect(alone.sections.map(\.id) == [folded])
+        #expect(alone.sections.first?.lines.count == 1)
+        #expect(foldedSections().isEmpty)
+        visit.findText = ""
+        #expect(foldedSections() == [folded])
+    }
+
     @Test func aFreshVisitRestoresItsInputsWithoutChangingTheRowOrTheStandardSettings() {
         var row = LibraryRowSetup(kind: .composers)
         row.conditions = [[.init(kind: .composer, name: "Frédéric Chopin")]]

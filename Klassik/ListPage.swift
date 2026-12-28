@@ -73,6 +73,9 @@ struct ListPage {
 
         var headingCount: Int { shownCount ?? lines.count }
 
+        /// Only a heading can unfold its section, so a section without one always shows its rows.
+        func isFolded(in folds: SectionFolds) -> Bool { title != nil && folds.isFolded(id.rawValue) }
+
         /// "9 Today": the count the sentence links to the section.
         var countLabel: String {
             "\(lines.count.localized()) \(id == .today ? L("Today") : L("All others"))"

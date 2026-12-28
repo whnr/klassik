@@ -1646,7 +1646,10 @@ final class PlacesScreens: ScreensTestCase {
     @MainActor
     func testBackTipAtLargestText() throws {
         let app = try launchAndConnect(
+            openComposers: false,
             arguments: ["-showTips", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        reveal(app.buttons["library-composers"], in: app).tap()
+        XCTAssertTrue(app.navigationBars["Composers"].waitUntilExists(timeout: 10))
         reveal(composer(app, "Felix Mendelssohn"), in: app).tap()
         try expectBackTipPlace(app)
         XCTAssertTrue(app.frame.contains(app.buttons["tip-close"].frame))
@@ -1686,6 +1689,8 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(tip.label.contains("Touch and hold the back button to jump to any page behind this one."))
         let close = app.buttons["tip-close"]
         XCTAssertTrue(waitUntilStill(close))
+        XCTAssertTrue(app.frame.contains(close.frame), "The close button leaves the screen")
+        XCTAssertTrue(close.isHittable, "The close button cannot be tapped")
         let back = app.navigationBars.buttons["BackButton"].firstMatch
         XCTAssertTrue(back.exists)
         let source = NSCoder.cgRect(for: try XCTUnwrap(tip.value as? String))

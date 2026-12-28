@@ -477,30 +477,12 @@ final class PlacesScreens: ScreensTestCase {
 
     /// Records a play of the fixture track `title` on the server, as the app's scrobble does.
     private func scrobble(_ title: String, minutesAgo: Int) throws {
-        struct Found: Decodable {
-            struct Response: Decodable {
-                struct Result: Decodable {
-                    struct Song: Decodable {
-                        var id: String
-                        var title: String
-                    }
-                    var song: [Song]?
-                }
-                var searchResult3: Result?
-            }
-            var response: Response
-            enum CodingKeys: String, CodingKey { case response = "subsonic-response" }
-        }
-        let found = try JSONDecoder().decode(
-            Found.self,
-            from: try fixtureRequest(
-                "search3", [.init(name: "query", value: title), .init(name: "songCount", value: "5")]))
-        let song = try XCTUnwrap(found.response.searchResult3?.song?.first { $0.title == title }, "No track \(title)")
+        let id = try fixtureTrack(title)
         let time = Int((Date.now.timeIntervalSince1970 - Double(minutesAgo * 60)) * 1000)
         let answer = try fixtureRequest(
             "scrobble",
             [
-                .init(name: "id", value: song.id), .init(name: "submission", value: "true"),
+                .init(name: "id", value: id), .init(name: "submission", value: "true"),
                 .init(name: "time", value: "\(time)"),
             ])
         XCTAssertTrue(String(decoding: answer, as: UTF8.self).contains("\"ok\""), "The server refused the play")
@@ -6398,6 +6380,38 @@ class ScreensTestCase: XCTestCase {
         return try XCTUnwrap(body, "\(method) gave no answer")
     }
 
+    /// The server ID of the fixture track `title`.
+    func fixtureTrack(_ title: String) throws -> String {
+        struct Found: Decodable {
+            struct Response: Decodable {
+                struct Result: Decodable {
+                    struct Song: Decodable {
+                        var id: String
+                        var title: String
+                    }
+                    var song: [Song]?
+                }
+                var searchResult3: Result?
+            }
+            var response: Response
+            enum CodingKeys: String, CodingKey { case response = "subsonic-response" }
+        }
+        let found = try JSONDecoder().decode(
+            Found.self,
+            from: try fixtureRequest(
+                "search3", [.init(name: "query", value: title), .init(name: "songCount", value: "5")]))
+        return try XCTUnwrap(found.response.searchResult3?.song?.first { $0.title == title }, "No track \(title)").id
+    }
+
+    /// A queue of one track, as another device of the listener leaves it on the server.
+    func leaveFixtureQueue(_ title: String) throws {
+        let id = try fixtureTrack(title)
+        let answer = try fixtureRequest(
+            "savePlayQueue",
+            [.init(name: "id", value: id), .init(name: "current", value: id), .init(name: "position", value: "1000")])
+        XCTAssertTrue(String(decoding: answer, as: UTF8.self).contains("\"ok\""), "The server refused the queue")
+    }
+
     /// The walks share one account, and its queue can come from another walk.
     func clearFixtureQueue() throws {
         let answer = try fixtureRequest("savePlayQueue", [])
@@ -7816,11 +7830,11 @@ extension XCUIElement {
 /// The way from the first launch to the first composer page.
 final class OnboardingScreens: ScreensTestCase {
     /// Welcome, Connect with a refused login, then the Classical Filter with Continue off and on, then the first
-    /// composer, whose page has the Library behind it.
+    /// composer, whose page has the Library behind it. Nothing plays before the first recording that the listener
+    /// starts, although the server holds a queue.
     @MainActor
     func testFirstLaunchLeadsToTheFirstComposer() throws {
-        // The shared fixture account can have a queue from another walk. A fresh listener has no queue.
-        try clearFixtureQueue()
+        try leaveFixtureQueue(Self.queued)
         let app = try launchFresh(tips: true)
         let welcome = app.buttons["welcome-connect"]
         XCTAssertTrue(welcome.waitUntilExists(timeout: 10), "A fresh install does not open Welcome")
@@ -7935,16 +7949,84 @@ final class OnboardingScreens: ScreensTestCase {
             app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 30), "The face opens no composer page")
         XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 10))
         XCTAssertTrue(tab(app, "Library").isSelected)
+        expectNothingPlays(app)
         snap(app, "00q-first-composer-page")
         back(app)
         expectTip(app, "rows", title: "Make the Library Your Own")
         closeTip(app, "rows")
         XCTAssertTrue(app.buttons["library-settings"].waitUntilExists(timeout: 10), "Back does not open the Library")
+        expectNothingPlays(app)
         snap(app, "00f-library-after-onboarding")
+
+        // The first recording brings the timeline, and the timeline brings its tip.
+        let forward = app.buttons["page-forward"].firstMatch
+        XCTAssertTrue(forward.waitUntilExists(timeout: 10), "No Forward to the composer")
+        forward.tap()
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+        reveal(app.buttons.matching(identifier: "work").firstMatch, in: app).tap()
+        expectTip(app, "recordings", title: "Put Your Recording First")
+        closeTip(app, "recordings")
+        expectNothingPlays(app)
+        app.buttons["play-work"].tap()
+        expectTip(app, "timeline", title: "The Music at Your Fingertips")
+        XCTAssertTrue(timeline(app).exists, "The first recording shows no timeline")
+        snap(app, "00z-first-recording")
+        closeTip(app, "timeline")
 
         app.terminate()
         app.launch()
         XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 30), "Onboarding shows again")
+    }
+
+    /// The same account after a sign-out takes the steps of a new installation. The listener skips the first composer,
+    /// and the queue of the server comes back.
+    @MainActor
+    func testSignInAfterASignOutTakesEveryStep() throws {
+        let app = try launchAndConnect(openComposers: false)
+        // A reset launch restores no queue, so the app starts again as a listener has it.
+        app.terminate()
+        app.launchArguments = ["-hideTips"]
+        app.launch()
+        waitForLibrary(app, openComposers: false)
+        openSettings(app)
+        reveal(app.buttons["server-connection"], in: app).tap()
+        XCTAssertTrue(app.navigationBars["Server Connection"].waitUntilExists(timeout: 10))
+        reveal(app.buttons["sign-out"], in: app).tap()
+        let confirm = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", "Sign Out of ", "sign-out")
+        ).firstMatch
+        XCTAssertTrue(confirm.waitUntilExists(timeout: 5), "No confirmation")
+        confirm.tap()
+
+        try leaveFixtureQueue(Self.queued)
+        let welcome = app.buttons["welcome-connect"]
+        XCTAssertTrue(welcome.waitUntilExists(timeout: 10), "Sign Out did not show Welcome")
+        XCTAssertTrue(waitUntilStill(welcome))
+        welcome.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["connect"]), "Welcome does not open Connect")
+        signIn(app)
+        XCTAssertFalse(app.tabBars["tab-row"].exists, "The sign-in opens the app without a first composer")
+        app.buttons["filter-continue"].tap()
+        let skip = app.buttons["first-composer-library"]
+        XCTAssertTrue(skip.waitUntilExists(timeout: 30), "Continue opens no first composer")
+        XCTAssertTrue(waitUntilStill(skip))
+        XCTAssertTrue(app.buttons["library-card"].firstMatch.exists, "The step offers no composer")
+        expectNothingPlays(app)
+        snap(app, "00za-first-composer-after-sign-out")
+        skip.tap()
+        waitForLibrary(app, openComposers: false)
+        XCTAssertTrue(
+            app.descendants(matching: .any)["mini-player"].firstMatch.waitUntilExists(timeout: 30),
+            "The queue of the server did not come back")
+    }
+
+    /// The track of the queue on the server. The first composer of the walk did not write it.
+    private static let queued = "Nocturne No. 4 in F major, Op. 15 No. 1"
+
+    @MainActor
+    private func expectNothingPlays(_ app: XCUIApplication) {
+        XCTAssertFalse(app.descendants(matching: .any)["mini-player"].firstMatch.exists, "A player bar shows")
+        XCTAssertFalse(timeline(app).exists, "A timeline shows")
     }
 
     /// The sample server without sign-up and without the Classical Filter, then the way to another server. The build

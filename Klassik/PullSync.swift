@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The sync line that a pull on the Library tab starts. `StatusLine` draws it. It names each step of the full
 /// sync while it runs, then briefly says that other info syncs in the background.
-/// Only a pull starts it: a sync that starts on its own stays quiet.
+/// Only a pull starts it: a sync that starts on its own stays quiet. `AppModel.statusLine` has the one exception.
 @MainActor @Observable
 final class PullSync {
     enum Phase: Equatable {

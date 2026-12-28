@@ -34,13 +34,25 @@ struct LibraryView: View {
                     .listRowSeparator(.hidden)
                 OfflineLine()
                 ConnectOwnServerLine()
-                ForEach(page.sections) { section in
-                    LibrarySectionView(
-                        section: section, isSelected: editor?.selected == section.id,
-                        select: selection(of: section.id)
-                    )
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
+                switch model.libraryState {
+                case .ready:
+                    ForEach(page.sections) { section in
+                        LibrarySectionView(
+                            section: section, isSelected: editor?.selected == section.id,
+                            select: selection(of: section.id)
+                        )
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                    }
+                case .reading, .missing:
+                    // The status line names the read while it runs. Offline there is no such line.
+                    if model.statusLine == nil {
+                        LibraryReadStatus()
+                            .pageEdges()
+                            .listRowSeparator(.hidden)
+                    }
+                case .unknown:
+                    EmptyView()
                 }
             }
             // The last row scrolls above the edit sheet, so the row being edited stays in view. Content margins
@@ -56,7 +68,7 @@ struct LibraryView: View {
             .onChange(of: editor?.selected) { scrollToSelected(proxy) }
             .onChange(of: rows) { scrollToSelected(proxy) }
         }
-        .toolbarTip(.libraryEdit, when: editor == nil)
+        .toolbarTip(.libraryEdit, when: editor == nil && model.libraryState == .ready)
         .pageTitle(L("Library"))
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {

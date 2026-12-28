@@ -26,7 +26,7 @@ final class AppModel {
     private(set) var isStarting = true
     /// Whether the listener set the classical filter of this server and user with Continue.
     private(set) var isFilterSet = false
-    /// Whether the listener still picks a first composer after Continue. Only a sign-in through Onboarding asks for it.
+    /// Whether the listener still picks a first composer after Continue. Only a sign-in without a library asks for it.
     private var picksFirstComposer = false
     /// The page that Onboarding hands over: the app opens on it, with the Library behind it.
     private(set) var firstPage: Page?
@@ -358,21 +358,14 @@ final class AppModel {
         return picksFirstComposer ? .composer : nil
     }
 
-    /// Sign In: checks the login, then reads the library, which the Classical Filter page needs. A listener who has
-    /// set the filter before goes to the app at once. Returns the error text if the server rejects the login.
+    /// Sign In: checks the login, then reads the library, which the Classical Filter page needs. Returns the error text
+    /// if the server rejects the login.
     func signIn(_ login: ServerCredentials) async -> String? {
         let candidate = recognized(login)
         // Back from the Classical Filter page and forward again: nothing changed, so the page needs no server.
         if candidate == credentials, library.syncedAt != nil { return nil }
-        let isNew = credentials == nil || isAnotherAccount(candidate)
         if let error = await connect(candidate) { return error }
-        if onboarding == .filter {
-            if isNew {
-                defaults.set(true, forKey: Setting.firstComposer.key(of: candidate))
-                picksFirstComposer = true
-            }
-            await readLibrary()
-        }
+        if onboarding == .filter { await readLibrary() }
         return nil
     }
 
@@ -396,7 +389,6 @@ final class AppModel {
             picksFirstComposer = true
             isFilterSet = true
         }
-        // A listener who was here before goes to the app, which starts by itself.
         guard onboarding == .composer, let client else { return nil }
         isStarting = true
         await library.load(for: sample)
@@ -468,6 +460,13 @@ final class AppModel {
         if onboarding == .composer, library.syncedAt != nil, library.index.composers.isEmpty { openLibrary() }
     }
 
+    /// Sign-out keeps the steps of an account, but it removes the library. A listener who comes back to an empty app
+    /// thus takes the same steps as a new one. `credentials` reads the steps, so this runs before a change of them.
+    private func restartOnboarding(of account: ServerCredentials) {
+        defaults.removeObject(forKey: Setting.classicalFilterSet.key(of: account))
+        defaults.set(true, forKey: Setting.firstComposer.key(of: account))
+    }
+
     /// Whether the login is for another server or user. Its downloads and its library then leave the device.
     func isAnotherAccount(_ candidate: ServerCredentials) -> Bool {
         credentials.map { !$0.isSameAccount(as: candidate) } ?? false
@@ -481,6 +480,7 @@ final class AppModel {
             let info = try await SubsonicClient(credentials: candidate).ping()
             if isAnotherAccount(candidate) { signOut() }
             let isNew = credentials == nil
+            if library.songs.isEmpty { restartOnboarding(of: candidate) }
             credentials = candidate
             serverInfo = info
             serverReached = true
@@ -510,7 +510,9 @@ final class AppModel {
 
     /// Shows the cached library at once, then checks the server and syncs again.
     /// Then looks up the works on MusicBrainz and the persons on Wikidata, side by side.
-    /// Before Continue it ends with the sync. The queue waits for the end of Onboarding, which shows no player.
+    /// Before Continue it ends with the sync. The queue waits for the end of Onboarding, which shows no player. A
+    /// listener who chose a first composer still has the first recording before them, so the queue waits for the next
+    /// launch. Its timeline would also take the turn of the tips on those pages.
     func start() async {
         guard let credentials, let client else { return }
         isStarting = true
@@ -521,7 +523,7 @@ final class AppModel {
         await openLookups()
         sweepPeople()
         // A queue that the device keeps needs no server. The UI walk requires a fresh player on each reset launch.
-        if onboarding == nil, connection.allowsRequests || !client.keepsQueue,
+        if onboarding == nil, firstPage == nil, connection.allowsRequests || !client.keepsQueue,
             !LaunchArgument.resetServer.isSet()
         {
             await playback.restoreQueue { library.album($0) }
@@ -673,11 +675,24 @@ final class AppModel {
         return albumCovers.isFetching || sweepRestart != nil || sweep.isRunning || enrichment.isBusy
     }
 
-    /// The line under the title of Library and Chronology.
+    /// What the Library tab has to show.
+    enum LibraryState { case unknown, reading, missing, ready }
+
+    /// A library without a track is unknown until the app has looked for the file of the last sync. Then the server
+    /// has to send it: the read runs, or it ended without one.
+    var libraryState: LibraryState {
+        if !library.songs.isEmpty { return .ready }
+        guard library.hasLookedForCache else { return .unknown }
+        return library.isSyncing || isStarting ? .reading : .missing
+    }
+
+    /// The line under the title of Library and Chronology. A sync that starts on its own stays quiet, except the one
+    /// that fills an empty Library.
     var statusLine: StatusLineContent? {
-        StatusLineContent.of(
-            sync: pullSync.phase, step: library.syncStep, received: library.received, lookup: lookups.job,
-            isOffline: offline.isOffline)
+        let isFirstRead = pullSync.phase == .idle && libraryState == .reading
+        return StatusLineContent.of(
+            sync: isFirstRead ? .syncing : pullSync.phase, step: library.syncStep, received: library.received,
+            lookup: lookups.job, isOffline: offline.isOffline)
     }
 
     /// How far the passes are. Nil without a library.

@@ -40,6 +40,9 @@ final class Library {
     private(set) var syncedAt: Date?
     /// The server answered a sync with no track. No edit of the filter can then let an album through.
     var hasNoMusic: Bool { syncedAt != nil && songs.isEmpty }
+    /// Whether the app has looked for the library of the last sync on the device. Before that, an empty library says
+    /// nothing.
+    private(set) var hasLookedForCache = false
     /// The last successful check of the server's change marker, or the last sync.
     private(set) var checkedAt: Date?
     private(set) var isSyncing = false
@@ -308,6 +311,7 @@ final class Library {
         let generation = generation
         // Without a readable cache, the sync reads the library again.
         let cache = await Task.detached { try? JSONFile.read(LibraryCache.self, from: url) }.value
+        hasLookedForCache = true
         guard generation == self.generation, let cache, cache.server == credentials.url,
             cache.username == credentials.username, songs.isEmpty
         else { return }

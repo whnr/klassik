@@ -198,4 +198,6 @@ final class RecordingNowPlaying: NowPlayingCenter {
     var nowPlayingInfo: [String: Any]?
     var playbackState = MPNowPlayingPlaybackState.unknown
     var rate: Double? { nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] as? Double }
+    var elapsed: Double? { nowPlayingInfo?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double }
+    var artwork: MPMediaItemArtwork? { nowPlayingInfo?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork }
 }

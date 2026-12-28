@@ -218,7 +218,7 @@ struct EarlyPlaybackMeasurementTests {
             #expect(starved == nil, "ratio \(ratio): a sustainable connection must not starve")
             // The next opening may compete only above this floor; decoded audio alone never reaches it.
             #expect(
-                playable >= PlaybackSession.competitionFloor, "ratio \(ratio): arrived audio must count as buffered")
+                playable >= ReadAhead.competitionFloor, "ratio \(ratio): arrived audio must count as buffered")
         }
         if let predicted {
             let offset = try #require(starvedAfter, "ratio \(ratio): a bounded buffer must run dry at r < 1")

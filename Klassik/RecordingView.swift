@@ -12,8 +12,6 @@ struct RecordingView: View {
     /// Set on the album page, which lists the tracks of the album.
     var album: WorkIndex.Album?
     var isOverlay = false
-    /// The drag that the heading of the player takes to close it. Set on the overlay only.
-    var closeDrag: PlayerCloseDrag?
     /// The rows that the listener opened, by track position.
     @State private var opened: Set<Int> = []
     @State private var spell = QuietSpell()
@@ -23,8 +21,6 @@ struct RecordingView: View {
     @State private var removed = RemovedNotes()
     /// Where the notes of each row live, by track position.
     @State private var places: [NotePlace?] = []
-    /// True while a drag that began with the rows at the top runs. Only such a drag closes the player.
-    @State private var dragFromTop = false
 
     private var isPlayingThis: Bool { model.playback.recording?.id == recording.id }
 
@@ -91,22 +87,16 @@ struct RecordingView: View {
             // A finger on the page, or a scroll that it started, holds the rows. The spell begins when the page is still.
             // A scroll by the app itself is not a touch. The list has no tap gesture of its own, so row controls keep their
             // taps. Each control touches the spell itself.
-            .onScrollPhaseChange { old, phase, context in
-                spell.touching(phase == .tracking || phase == .interacting || phase == .decelerating)
-                // A drag that starts at the top and pulls past it closes the player, as a system sheet closes. A
-                // drag that scrolls up to the top only bounces. The rubber band halves the drag, so 60 points of
-                // pull ask for about 120 points of finger travel, the travel that closes the player at its handle.
-                let pull = -(context.geometry.contentOffset.y + context.geometry.contentInsets.top)
-                if phase == .interacting, old != .interacting { dragFromTop = pull >= -1 }
-                if isOverlay, dragFromTop, old == .interacting, phase != .interacting, pull > 60 {
-                    // The player leaves downwards. Apple does not document which way the velocity counts as positive.
-                    closeDrag?.close(abs(context.velocity?.dy ?? 0))
-                }
+            .onScrollPhaseChange { _, phase in
+                spell.hold(.page, phase == .tracking || phase == .interacting || phase == .decelerating)
             }
-            .onChange(of: model.isScrubbing) { _, scrubbing in spell.hold(scrubbing) }
-            .onChange(of: draft != nil) { _, writing in spell.writing(writing) }
+            // A finger that moves the player touches the page too.
+            .modifier(PlayerHold { spell.hold(.player, $0) })
+            // A new item replaces this page, also during a hold, so the page reads each hold when it appears.
+            .onChange(of: model.isScrubbing, initial: true) { _, scrubbing in spell.hold(.scrub, scrubbing) }
+            .onChange(of: draft != nil) { _, writing in spell.hold(.note, writing) }
             // An open tip stands at a row, so the rows stay still until it closes.
-            .onChange(of: model.tips.open != nil) { _, isOpen in spell.hold(isOpen) }
+            .onChange(of: model.tips.open != nil, initial: true) { _, isOpen in spell.hold(.tip, isOpen) }
             // A deleted note offers Undo for a few seconds.
             .task(id: removed.deletes) {
                 guard removed.latest != nil else { return }
@@ -240,18 +230,7 @@ struct RecordingView: View {
     private var showsPlayer: Bool { isOverlay && isPlayingThis }
 
     /// The cover, the title, then what every track shares in centred lines, the facts and the Play buttons. Names with a page are links.
-    @ViewBuilder private func hero(_ page: PlayerPage) -> some View {
-        let content = heroContent(page)
-        if let drag = closeDrag {
-            // The zone covers the cover, the title, the subtitle and the names. The links in it keep their taps: the
-            // pan begins only after a downward move.
-            content.contentShape(.rect).gesture(drag.heroGesture)
-        } else {
-            content
-        }
-    }
-
-    private func heroContent(_ page: PlayerPage) -> some View {
+    private func hero(_ page: PlayerPage) -> some View {
         VStack(spacing: Layout.heroGap) {
             heading()
             if let composer = page.composer {
@@ -462,7 +441,7 @@ struct RecordingView: View {
                     draft: $draft,
                     elapsed: elapsed,
                     save: { model.notes.save($0, at: place) },
-                    touching: { spell.touchingNote($0) },
+                    touching: { spell.hold(.noteSwipe, $0) },
                     jump: { plays in jump(to: note, row: index, plays: plays) },
                     delete: {
                         spell.touch()
@@ -505,6 +484,17 @@ struct RecordingView: View {
         } else {
             player.play(QueueItem(work: work, recording: recording), from: row, at: note.at)
         }
+    }
+}
+
+/// Reports when a finger takes the player and when it lifts. Its own view reads the place, so that the page does not
+/// draw again.
+private struct PlayerHold: ViewModifier {
+    @Environment(PlayerOverlayLayout.self) private var layout: PlayerOverlayLayout?
+    let changed: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: layout?.place == .held, initial: true) { _, holds in changed(holds) }
     }
 }
 

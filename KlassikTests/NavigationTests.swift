@@ -376,6 +376,27 @@ struct NavigatorTests {
         #expect(navigator.pages(in: .library) == ["composer", "work", "recording"])
     }
 
+    /// A finger can hold a player that is already closed for the navigator. Each command must reach it.
+    @Test func everyNavigationCommandCallsThePlayer() {
+        let navigator = Navigator<String>()
+        var calls = navigator.playerCalls
+        func expectCall(_ name: String, _ command: () -> Void) {
+            command()
+            #expect(navigator.playerCalls > calls, "\(name) does not call the player")
+            #expect(!navigator.isPlayerOpen)
+            calls = navigator.playerCalls
+        }
+        expectCall("Another tab") { navigator.selectTab(.search) }
+        expectCall("The same tab") { navigator.selectTab(.search) }
+        expectCall("Back to a tab") { navigator.goBack(from: .search) }
+        expectCall("A page") { navigator.open("work", in: .library) }
+        expectCall("The chart") { navigator.showChronology() }
+        expectCall("Close") { navigator.closePlayer() }
+        navigator.playerMoved(isOpen: true)
+        #expect(navigator.isPlayerOpen)
+        #expect(navigator.playerCalls == calls, "The finger that moved the player calls it too")
+    }
+
     @Test func theEndOfPlaybackClosesThePlayerAndKeepsThePage() {
         let navigator = Navigator<String>()
         navigator.setPages(["composer", "work"], in: .library)

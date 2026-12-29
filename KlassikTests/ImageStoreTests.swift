@@ -145,8 +145,8 @@ struct ImageStoreTests {
         server.answer = (Data(), 500)
         #expect(
             await PortraitLoader.keep(first, replacing: first, screen: screen, store: store, fetch: fetch) == .failed)
-        // The source says for sure that it has no such picture, or gives a file that is none.
-        for answer in [(Data(), 404), (Data("no picture".utf8), 200)] {
+        // The source has no such picture, refuses every size of it, or gives a file that is none.
+        for answer in [(Data(), 404), (Data(), 403), (Data("no picture".utf8), 200)] {
             server.answer = answer
             #expect(
                 await PortraitLoader.keep(first, replacing: first, screen: screen, store: store, fetch: fetch)
@@ -160,6 +160,43 @@ struct ImageStoreTests {
         #expect(!store.contains(first.url.absoluteString))
         #expect(PortraitLoader.ready(first, store: store) == nil)
         #expect(store.contains(second.url.absoluteString))
+    }
+
+    @Test func aBusyPictureServerDoesNotGetARequestForEverySize() async throws {
+        let store = try await makeStore()
+        let commons = "https://upload.wikimedia.org/wikipedia/commons"
+        let portrait = PersonPortrait(
+            url: URL(string: "\(commons)/thumb/a/ab/B.jpg/500px-B.jpg")!,
+            original: URL(string: "\(commons)/a/ab/B.jpg")!, width: 6000, height: 6000)
+        let screen = PortraitSize.Screen(hero: CGSize(width: 440, height: 470), scale: 3)
+        #expect(PortraitSize.candidates(portrait, screen: screen).count > 1)
+        let server = PictureServer((Data(), 503))
+        #expect(
+            await PortraitLoader.keep(
+                portrait, replacing: nil, screen: screen, store: store, fetch: { await server.fetch($0) }) == .failed)
+        #expect(server.requests.count == 1)
+    }
+
+    /// Nil: the file is larger than the cap.
+    @Test(arguments: [nil, 400, 403] as [Int?])
+    func aRefusedSizeGivesWayToTheNextOne(status: Int?) async throws {
+        let store = try await makeStore()
+        let commons = "https://upload.wikimedia.org/wikipedia/commons"
+        let portrait = PersonPortrait(
+            url: URL(string: "\(commons)/thumb/a/ab/B.jpg/500px-B.jpg")!,
+            original: URL(string: "\(commons)/a/ab/B.jpg")!, width: 6000, height: 6000)
+        let screen = PortraitSize.Screen(hero: CGSize(width: 440, height: 470), scale: 3)
+        let first = try #require(PortraitSize.candidates(portrait, screen: screen).first)
+        let red = try png(.red)
+        let result = await PortraitLoader.keep(
+            portrait, replacing: nil, screen: screen, store: store,
+            fetch: { request in
+                guard request.url == first else { return .init(data: red, status: 200) }
+                guard let status else { throw PortraitLoader.TooLarge() }
+                return .init(data: Data(), status: status)
+            })
+        #expect(result == .kept)
+        #expect(!store.contains(first.absoluteString))
     }
 
     @Test func aPageShowsThePictureThatTheLookupKeptWithoutTheNetwork() async throws {

@@ -233,6 +233,15 @@ enum PortraitLoader {
     /// Streams the body and stops at the cap, so that a huge file never sits in memory. A redirect to a host
     /// outside the trusted list ends the request.
     static let network: Web.Fetch = { request in
+        try await WikimediaPacer.shared.send(request, fetch: fetchPicture)
+    }
+
+    /// The pictures of the people lookup. They let the requests of an open page go first.
+    private static let lookupNetwork: Web.Fetch = { request in
+        try await WikimediaPacer.shared.send(request, order: .last, fetch: fetchPicture)
+    }
+
+    private static let fetchPicture: Web.Fetch = { request in
         let (bytes, response) = try await session.bytes(for: request, delegate: RedirectGuard())
         guard response.expectedContentLength <= Int64(maxBytes) else { throw TooLarge() }
         var data = Data()
@@ -240,14 +249,17 @@ enum PortraitLoader {
             data.append(byte)
             if data.count > maxBytes { throw TooLarge() }
         }
-        return .init(data: data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
+        let http = response as? HTTPURLResponse
+        return .init(
+            data: data, status: http?.statusCode ?? 0,
+            retryAfter: Web.retryAfter(http?.value(forHTTPHeaderField: "Retry-After")))
     }
 
     /// The download of the app. A UI test that stubs the facts also stubs the picture.
     static var launchDownload: Web.Fetch { stubbed(download) }
 
     /// The network of the people lookup, past the store, because a lookup replaces the kept picture.
-    static var launchNetwork: Web.Fetch { stubbed(network) }
+    static var launchNetwork: Web.Fetch { stubbed(lookupNetwork) }
 
     private static func stubbed(_ fetch: @escaping Web.Fetch) -> Web.Fetch {
         #if DEBUG
@@ -274,18 +286,21 @@ enum PortraitLoader {
         store: ImageStore, fetch: Web.Fetch = PortraitLoader.launchNetwork
     ) async -> PictureKeep {
         await store.loaded()
-        var result = PictureKeep.missing
         let wanted = PortraitSize.candidates(portrait, screen: screen)
         for candidate in wanted {
             guard let request = Self.request(for: candidate) else { continue }
-            // Any lost request leaves the picture open, so its error does not matter.
-            guard let answer = try? await fetch(request),
-                answer.isSuccess || CoverArt.hasNoFile(status: answer.status)
-            else {
-                result = .failed
+            let answer: Web.Response
+            do {
+                answer = try await fetch(request)
+            } catch is TooLarge {
                 continue
+            } catch {
+                // A lost request says nothing about the size. The next pass can try the same file.
+                return .failed
             }
+            if saysNothingAboutTheFile(answer.status) { return .failed }
             let data = answer.data
+            // Commons refuses some sizes of a file and gives others.
             guard answer.isSuccess, !data.isEmpty, data.count <= maxBytes else { continue }
             guard let loaded = await decoding.decode(data, url: candidate, screen: screen) else {
                 if Task.isCancelled { return .failed }
@@ -306,7 +321,12 @@ enum PortraitLoader {
             prepare(loaded, for: portrait, store: store)
             return .kept
         }
-        return result
+        return .missing
+    }
+
+    /// True when the server is busy or broken, or gave no status. Any other answer is about the file at this size.
+    private static func saysNothingAboutTheFile(_ status: Int) -> Bool {
+        status == 0 || status == 429 || status >= 500
     }
 
     /// Every file of a picture that a page of any size can keep.

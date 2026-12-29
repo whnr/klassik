@@ -524,7 +524,7 @@ final class Enrichment {
             try await body()
             lastError = nil
         } catch {
-            if !Task.isCancelled { lastError = error.localizedDescription }
+            if !Task.isCancelled { lastError = Web.lookupErrorText(error) }
         }
     }
 

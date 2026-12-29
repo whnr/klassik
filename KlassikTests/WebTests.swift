@@ -78,6 +78,22 @@ struct WebTests {
         #expect(agent.hasPrefix("Klassik/") && agent.hasSuffix(" ( https://github.com/whnr/klassik )"))
     }
 
+    @Test func aLookupFailureHasAPlainSentence() {
+        let unavailable = "The lookup service is unavailable. Klassik tries again by itself."
+        #expect(Web.lookupErrorText(Web.Failure.http(503)) == unavailable)
+        #expect(Web.lookupErrorText(URLError(.timedOut)) == unavailable)
+        let offline = "The lookup needs an internet connection. Klassik tries again by itself."
+        for code in [URLError.Code.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed] {
+            #expect(Web.lookupErrorText(URLError(code)) == offline)
+        }
+    }
+
+    @Test func retryAfterAcceptsAnHTTPDate() {
+        #expect(Web.retryAfter("120", now: .distantPast) == 120)
+        let now = Date(timeIntervalSince1970: 0)
+        #expect(Web.retryAfter("Thu, 01 Jan 1970 00:01:00 GMT", now: now) == 60)
+    }
+
     @Test(arguments: [0, 199, 300, 404, 503])
     func onlyASuccessHasABody(status: Int) throws {
         #expect(throws: Web.Failure.http(status)) { try Web.Response(data: Data(), status: status).body() }

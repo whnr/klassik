@@ -3010,8 +3010,10 @@ final class BrowseScreens: ScreensTestCase {
         let last = app.buttons.matching(
             NSPredicate(format: "identifier == 'work' AND label BEGINSWITH 'Nocturne No. 2 in E-flat major'")
         ).firstMatch
-        XCTAssertEqual(member.frame.minY, set.frame.maxY, accuracy: 1, "The first work is not below its set")
-        XCTAssertEqual(last.frame.minY, member.frame.maxY, accuracy: 1, "The works do not stand in a row")
+        // A frame can leave out the insets of its row.
+        let gaps = -1...(2 * Layout.rowPadding + 1)
+        XCTAssertTrue(gaps.contains(member.frame.minY - set.frame.maxY), "The first work is not below its set")
+        XCTAssertTrue(gaps.contains(last.frame.minY - member.frame.maxY), "The works do not stand in a row")
         XCTAssertEqual(member.frame.height, last.frame.height, accuracy: 1, "A work is cut off")
         // Opening a set keeps its title where it is and pushes the works in below.
         XCTAssertEqual(set.frame.minY, before, accuracy: 1, "Opening a set scrolled the list")

@@ -23,30 +23,36 @@ struct ComposerSet: View {
     /// The set is the last row of its section.
     let isLast: Bool
     let rows: Unfolding
+    /// The page around the list. Only a move of the title reads its place, so a page that moves builds nothing again.
     let page: GeometryProxy
+    @ScaledMetric(relativeTo: .body) private var titleLine = TypeStyle.body.size * TypeStyle.body.lineHeight
+    @ScaledMetric(relativeTo: .footnote) private var detailLine =
+        TypeStyle.footnote.size * TypeStyle.footnote.lineHeight
+    @ScaledMetric(space: .inGroup) private var gap: CGFloat
 
     var body: some View {
         title
-            .background {
-                UnfoldingMeasure(rows: rows, items: works, page: page, inset: Layout.rowPadding) {
-                    SetMemberLabel(work: $0)
-                }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .global).maxY
+            } action: { bottom in
+                let floor = page.frame(in: .global).maxY + page.safeAreaInsets.bottom
+                rows.room = floor - bottom - Layout.rowPadding
             }
-            .onChange(of: works.map(\.id)) { rows.settle() }
-        ForEach(Array(works.enumerated())[rows.indices(of: works.count)], id: \.element.id) { index, work in
-            WorkLink(work: work) {
-                UnfoldingRow(rows: rows, index: index) { SetMemberLabel(work: work) }
-            }
-            // The system arrow would stand in the middle of a row that is half out.
-            .navigationLinkIndicatorVisibility(.hidden)
-            .pageEdges()
-            .itemSeparator(first: false, last: isLast && index == works.count - 1)
+            .onChange(of: content) { _, content in rows.change(to: content) }
+            .onChange(of: reduceMotion) { rows.settle() }
+        ForEach(rows.shown(of: works)) { work in
+            SetMember(work: work, rows: rows)
+                .itemSeparator(first: false, last: isLast && work.id == works.last?.id)
         }
+    }
+
+    private var content: Unfolding.Rows {
+        Unfolding.Rows(ids: works.map(\.id), height: titleLine + gap + detailLine + 2 * Layout.rowPadding)
     }
 
     private var title: some View {
         Button {
-            rows.toggle(reduceMotion: reduceMotion)
+            rows.toggle(content, reduceMotion: reduceMotion)
         } label: {
             HStack(spacing: Layout.rowGap) {
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
@@ -74,13 +80,17 @@ struct ComposerSet: View {
     }
 }
 
-/// A work of a set. It holds the insets of its row, so that they slide with the text.
-private struct SetMemberLabel: View {
+/// A work of a set.
+private struct SetMember: View {
     let work: WorkIndex.Work
+    let rows: Unfolding
 
     var body: some View {
-        DisclosureRow { WorkRowLabel(work: work) }
-            .padding(.leading, Layout.setMemberLeading - Layout.centredEdge)
-            .padding(.vertical, Layout.rowPadding)
+        let inset = rows.part(of: work.id) == nil ? Layout.rowPadding : 0
+        WorkLink(work: work) {
+            UnfoldingLabel(rows: rows, id: work.id, padding: Layout.rowPadding) { WorkRowLabel(work: work) }
+        }
+        .padding(.leading, Layout.setMemberLeading - Layout.centredEdge)
+        .pageEdges(top: inset, bottom: inset)
     }
 }

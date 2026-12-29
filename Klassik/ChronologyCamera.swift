@@ -37,8 +37,12 @@ struct ChronologyReach: Equatable, Sendable {
     /// The lane that a finger picks after its way from where it went down. Past the last line it stays there.
     func lane(after travel: CGFloat) -> Int? {
         guard !lanes.isEmpty else { return nil }
+        // A chart without width has no way between its lines.
+        guard way > 0 else { return lanes[start] }
+        let most = CGFloat(lanes.count)
         // `Int` cuts towards zero, so the finger needs the same way to the left and to the right.
-        return lanes[min(max(start + Int(travel / way), 0), lanes.count - 1)]
+        let passed = Int(min(max(travel / way, -most), most))
+        return lanes[min(max(start + passed, 0), lanes.count - 1)]
     }
 }
 
@@ -128,6 +132,22 @@ struct ChronologyPose: VectorArithmetic, Sendable {
     }
 
     var magnitudeSquared: Double { numbers.reduce(0) { $0 + $1 * $1 } }
+}
+
+/// The facts that the chart draws. A lane belongs to one ordered set of composers, so new facts wait until the chart
+/// stands still. A glide and a scrub keep the lanes of their start.
+struct ChronologyFacts {
+    private var held: Chronology?
+
+    func shown(_ latest: Chronology) -> Chronology { held ?? latest }
+
+    mutating func chart(rests: Bool, latest: Chronology) {
+        if rests {
+            held = nil
+        } else if held == nil {
+            held = latest
+        }
+    }
 }
 
 /// One composer in the picture.

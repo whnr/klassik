@@ -4,137 +4,316 @@ import UIKit
 
 @testable import Klassik
 
-/// The way of the edge of unfolding rows.
-struct RowSlideTests {
-    private static let frame: TimeInterval = 1 / 60
+private final class HandTicks: FrameTicks {
+    private(set) var tick: (@MainActor (TimeInterval) -> Void)?
+    func start(_ tick: @escaping @MainActor (TimeInterval) -> Void) { self.tick = tick }
+    func stop() { tick = nil }
+}
 
-    private func slide(rows: Int, height: CGFloat = 64, room: CGFloat = 2000, opens: Bool = true) throws -> RowSlide {
-        try #require(RowSlide(heights: Array(repeating: height, count: rows), room: room, opens: opens))
-    }
+/// The way of the edge of unfolding rows.
+struct RowEdgeTests {
+    private static let frame: TimeInterval = 1 / 60
+    private let limit = Motion.topSpeed(over: 128)
 
     /// The place of the edge at each frame, until it rests.
-    private func run(_ slide: inout RowSlide, frame: TimeInterval = Self.frame) -> [CGFloat] {
-        var places = [slide.opened]
-        while !slide.isAtRest, places.count < 1000 {
-            slide.advance(by: frame)
-            places.append(slide.opened)
+    private func run(_ edge: inout RowEdge, to target: CGFloat, frame: TimeInterval = Self.frame) -> [CGFloat] {
+        var places = [edge.place]
+        while !edge.rests(at: target, limit: limit), places.count < 1000 {
+            edge.advance(by: frame, to: target, limit: limit)
+            places.append(edge.place)
         }
         return places
     }
 
-    private var limit: CGFloat { Motion.topSpeed(over: 128) }
-
-    @Test(arguments: [2, 3, 10, 30]) func noListOpensFasterThanTwoRows(rows: Int) throws {
-        var slide = try slide(rows: rows)
+    @Test(arguments: [2, 3, 10, 30]) func noListOpensFasterThanTwoRows(rows: Int) {
+        var edge = RowEdge(place: 0)
+        let whole = CGFloat(rows) * 64
         var fastest: CGFloat = 0
-        while !slide.isAtRest {
-            let before = slide.opened
-            slide.advance(by: Self.frame)
-            #expect(slide.opened >= before)
-            #expect(slide.opened - before <= limit * Self.frame + 0.001)
-            fastest = max(fastest, slide.speed)
+        while !edge.rests(at: whole, limit: limit) {
+            let before = edge.place
+            edge.advance(by: Self.frame, to: whole, limit: limit)
+            #expect(edge.place >= before)
+            #expect(edge.place - before <= limit * Self.frame + 0.001)
+            fastest = max(fastest, edge.speed)
         }
         // Two rows and more all reach the limit.
         #expect(abs(fastest - limit) < limit * 0.01)
     }
 
+    @Test func oneRowStaysBelowTheLimit() {
+        var edge = RowEdge(place: 0)
+        var fastest: CGFloat = 0
+        while !edge.rests(at: 64, limit: limit) {
+            edge.advance(by: Self.frame, to: 64, limit: limit)
+            fastest = max(fastest, edge.speed)
+        }
+        #expect(fastest > limit * 0.45 && fastest < limit * 0.55)
+    }
+
     /// The speed belongs to the rest of the way, and not to the length of the list.
-    @Test(arguments: [3, 10, 30]) func eachListSlowsDownAsTwoRowsDo(rows: Int) throws {
-        func speeds(_ rows: Int) throws -> [CGFloat] {
-            var slide = try slide(rows: rows)
+    @Test(arguments: [3, 10, 30]) func eachListSlowsDownAsTwoRowsDo(rows: Int) {
+        func speeds(_ rows: Int) -> [CGFloat] {
+            var edge = RowEdge(place: 0)
             var speeds: [CGFloat] = []
             let whole = CGFloat(rows) * 64
             for rest in [80, 60, 40, 20, 10, 5] as [CGFloat] {
-                while whole - slide.opened > rest { slide.advance(by: 1 / 1000) }
-                speeds.append(slide.speed)
+                while whole - edge.place > rest { edge.advance(by: 1 / 1000, to: whole, limit: limit) }
+                speeds.append(edge.speed)
             }
             return speeds
         }
-        for (speed, short) in zip(try speeds(rows), try speeds(2)) { #expect(abs(speed - short) < limit * 0.03) }
+        for (speed, short) in zip(speeds(rows), speeds(2)) { #expect(abs(speed - short) < limit * 0.03) }
     }
 
-    @Test func theCloseIsTheOpenBackwards() throws {
-        var opening = try slide(rows: 8)
-        var closing = try slide(rows: 8, opens: false)
-        let opened = run(&opening)
-        let closed = run(&closing)
+    @Test func theCloseIsTheOpenBackwards() {
+        var opening = RowEdge(place: 0)
+        var closing = RowEdge(place: 512)
+        let opened = run(&opening, to: 512)
+        let closed = run(&closing, to: 0)
         #expect(opened.count == closed.count)
         for (down, up) in zip(opened, closed) { #expect(abs(down + up - 512) < 0.001) }
     }
 
-    @Test func aSecondTapTurnsRoundFromThePresentPlaceAndSpeed() throws {
-        var slide = try slide(rows: 8)
-        for _ in 0..<15 { slide.advance(by: Self.frame) }
-        let place = slide.opened
-        let speed = slide.speed
-        slide.opens = false
-        #expect(slide.opened == place)
-        #expect(slide.speed == speed)
-        slide.advance(by: 1 / 1000)
-        #expect(abs(slide.opened - place) < 1)
-        #expect(slide.speed > 0 && slide.speed < speed)
-        #expect(run(&slide).allSatisfy { $0 >= 0 })
-        #expect(slide.isAtRest)
+    @Test func aNewTargetTurnsRoundFromThePresentPlaceAndSpeed() {
+        var edge = RowEdge(place: 0)
+        for _ in 0..<15 { edge.advance(by: Self.frame, to: 512, limit: limit) }
+        let place = edge.place
+        let speed = edge.speed
+        edge.advance(by: 1 / 1000, to: 0, limit: limit)
+        #expect(abs(edge.place - place) < 1)
+        #expect(edge.speed > 0 && edge.speed < speed)
+        let places = run(&edge, to: 0)
+        #expect(places.allSatisfy { $0 >= 0 })
+        #expect(edge.rests(at: 0, limit: limit))
     }
 
-    /// The last row comes out first, with its lower edge ahead, and the visible parts always fill the opening.
-    @Test func theRowsComeOutFromUnderTheParentRow() throws {
-        var slide = try slide(rows: 4)
-        #expect(slide.indices.isEmpty)
-        while slide.opened < 80 { slide.advance(by: Self.frame) }
-        #expect(slide.indices == 2..<4)
-        #expect(slide.visibleHeight(of: 3) == 64)
-        #expect(slide.visibleHeight(of: 1) == 0)
-        while !slide.isAtRest {
-            let visible = (0..<4).map(slide.visibleHeight)
-            #expect(abs(visible.reduce(0, +) - slide.opened) < 0.001)
-            slide.advance(by: Self.frame)
-        }
-        #expect(slide.indices == 0..<4)
+    @Test func aLateFrameMakesNoJump() {
+        var edge = RowEdge(place: 0)
+        for _ in 0..<20 { edge.advance(by: Self.frame, to: 640, limit: limit) }
+        let place = edge.place
+        edge.advance(by: 2, to: 640, limit: limit)
+        #expect(edge.place - place <= limit / 30 + 0.001)
     }
 
-    @Test func onlyTheRowsInTheRoomMove() throws {
-        let slide = try slide(rows: 100, room: 500)
-        #expect(slide.heights.count == 8)
-        #expect(RowSlide(heights: [64, 64], room: 0, opens: true) == nil)
-        #expect(RowSlide(heights: [], room: 500, opens: true) == nil)
-    }
-
-    @Test func aLateFrameMakesNoJump() throws {
-        var slide = try slide(rows: 10)
-        for _ in 0..<20 { slide.advance(by: Self.frame) }
-        let place = slide.opened
-        slide.advance(by: 2)
-        #expect(slide.opened - place <= limit / 30 + 0.001)
-    }
-
-    @Test func theFrameRateChangesNothing() throws {
-        var slow = try slide(rows: 8)
-        var fast = try slide(rows: 8)
-        for _ in 0..<30 { slow.advance(by: 1 / 60) }
-        for _ in 0..<60 { fast.advance(by: 1 / 120) }
-        #expect(abs(slow.opened - fast.opened) < 0.5)
+    @Test func theFrameRateChangesNothing() {
+        var slow = RowEdge(place: 0)
+        var fast = RowEdge(place: 0)
+        for _ in 0..<30 { slow.advance(by: 1 / 60, to: 512, limit: limit) }
+        for _ in 0..<60 { fast.advance(by: 1 / 120, to: 512, limit: limit) }
+        #expect(abs(slow.place - fast.place) < 0.5)
     }
 }
 
-/// The rows in a system list, frame by frame.
-@MainActor struct UnfoldingRowsTests {
-    private struct Item: Identifiable {
-        let id: Int
+/// The rows without a list. The test reports the height of each row that the list would build.
+@MainActor struct UnfoldingTests {
+    @MainActor private final class Stage {
+        let ticks: HandTicks
+        let rows: Unfolding
+        var ids: [String]
+        /// The heights that differ from the reference row of 64 points.
+        var heights: [String: CGFloat] = [:]
+        let limit = Motion.topSpeed(over: 128)
+
+        init(count: Int, room: CGFloat) {
+            let ticks = HandTicks()
+            self.ticks = ticks
+            let rows = Unfolding(ticks: ticks)
+            rows.room = room
+            self.rows = rows
+            ids = (0..<count).map { "\($0)" }
+        }
+
+        var content: Unfolding.Rows { Unfolding.Rows(ids: ids, height: 64) }
+        var shown: [String] { rows.shown(of: ids) }
+        /// The way of the rows below, as the list lays it out.
+        var edge: CGFloat { shown.reduce(0) { $0 + (rows.part(of: $1) ?? height($1)) } }
+
+        func height(_ id: String) -> CGFloat { heights[id] ?? 64 }
+
+        func toggle(reduceMotion: Bool = false) {
+            rows.toggle(content, reduceMotion: reduceMotion)
+            report()
+        }
+
+        func report() {
+            for id in shown.prefix(40) { rows.measured(height(id), of: id) }
+        }
+
+        /// One frame. False: the motion ended.
+        func frame() -> Bool {
+            guard let tick = ticks.tick else { return false }
+            tick(1 / 60)
+            report()
+            return ticks.tick != nil
+        }
+
+        /// Runs to the end. The edge never goes faster than the limit. Gives the last place on the way.
+        func run() -> CGFloat {
+            var place = edge
+            var frames = 0
+            while frame(), frames < 1000 {
+                // A row of less than a point waits.
+                #expect(abs(edge - place) <= limit / 60 + 1.01, "Frame \(frames): from \(place) to \(edge)")
+                place = edge
+                frames += 1
+            }
+            #expect(frames > 5 && frames < 1000)
+            return place
+        }
     }
 
-    private final class HandTicks: FrameTicks {
-        private(set) var tick: (@MainActor (TimeInterval) -> Void)?
-        func start(_ tick: @escaping @MainActor (TimeInterval) -> Void) { self.tick = tick }
-        func stop() { tick = nil }
+    /// The last row comes out first. Only the top one is cut.
+    @Test func theRowsComeOutFromUnderTheParentRow() {
+        let stage = Stage(count: 4, room: 2000)
+        stage.toggle()
+        #expect(stage.shown.isEmpty)
+        while stage.edge < 80 { #expect(stage.frame()) }
+        #expect(stage.shown == ["2", "3"])
+        #expect(stage.rows.part(of: "3") == nil)
+        #expect(abs((stage.rows.part(of: "2") ?? 0) + 64 - stage.edge) < 0.001)
+        #expect(abs(stage.run() - 256) < 2)
+        #expect(stage.shown == stage.ids && stage.edge == 256)
+        stage.toggle()
+        #expect(stage.edge == 256)
+        #expect(stage.run() < 2)
+        #expect(stage.shown.isEmpty)
+    }
+
+    /// The limit belongs to the text size, and not to the rows that happen to be on the screen.
+    @Test func tallRowsAreNotFasterThanLowOnes() {
+        let stage = Stage(count: 12, room: 700)
+        for id in stage.ids where id != "3" { stage.heights[id] = 128 }
+        stage.toggle()
+        _ = stage.run()
+        stage.toggle()
+        _ = stage.run()
+        #expect(stage.shown.isEmpty)
+    }
+
+    @Test func onlyTheRowsInTheRoomMove() {
+        let stage = Stage(count: 300, room: 500)
+        stage.toggle()
+        #expect(stage.run() < 513)
+        #expect(stage.shown.count == 300)
+        stage.toggle()
+        #expect(stage.shown.count == 8)
+    }
+
+    /// The parent row stands at the end of the page.
+    @Test func withoutRoomOneRowMoves() {
+        let stage = Stage(count: 300, room: -20)
+        stage.toggle()
+        #expect(stage.run() < 65)
+        #expect(stage.shown.count == 300)
+    }
+
+    /// The page scrolls up while the rows come out, so more of them must fill the screen.
+    @Test func aScrollDuringTheOpeningBringsMoreRows() {
+        let stage = Stage(count: 300, room: 500)
+        stage.toggle()
+        for _ in 0..<20 { #expect(stage.frame()) }
+        stage.rows.room = 900
+        #expect(stage.run() >= 899)
+        #expect(stage.shown.count == 300)
+    }
+
+    /// The second set of rows goes back under the first one, and then all go under the parent row.
+    @Test func aCloseDuringTheSecondWayTakesAllRowsBack() {
+        let stage = Stage(count: 300, room: 500)
+        stage.toggle()
+        stage.rows.room = 900
+        while stage.edge < 600 { #expect(stage.frame()) }
+        #expect(stage.shown.first == "0")
+        stage.toggle()
+        #expect(stage.edge >= 600)
+        #expect(stage.run() < 2)
+        #expect(stage.shown.isEmpty)
+    }
+
+    /// A scroll while the rows go back shows the rows below, which follow the edge.
+    @Test func aScrollDuringTheCloseChangesNothing() {
+        let stage = Stage(count: 300, room: 500)
+        stage.toggle()
+        _ = stage.run()
+        stage.toggle()
+        for _ in 0..<10 { #expect(stage.frame()) }
+        stage.rows.room = 900
+        #expect(stage.run() < 2)
+    }
+
+    @Test(arguments: [true, false]) func newRowsOnTheWayKeepTheEdge(opens: Bool) {
+        let stage = Stage(count: 6, room: 2000)
+        stage.toggle()
+        if !opens {
+            _ = stage.run()
+            stage.toggle()
+        }
+        for _ in 0..<15 { #expect(stage.frame()) }
+        // One row comes, and later most of them go. Then the rows are lower than the way to the edge.
+        for ids in [["new"] + stage.ids, ["0"]] {
+            let place = stage.edge
+            stage.ids = ids
+            stage.rows.change(to: stage.content)
+            stage.report()
+            #expect(abs(stage.edge - place) < 1.01)
+        }
+        #expect(abs(stage.run() - (opens ? 64 : 0)) < 2)
+        #expect(stage.shown == (opens ? ["0"] : []))
+    }
+
+    /// A title that wraps after a lookup, or a new text size.
+    @Test func aNewHeightOnTheWayKeepsTheEdge() {
+        let stage = Stage(count: 6, room: 2000)
+        stage.toggle()
+        for _ in 0..<20 { #expect(stage.frame()) }
+        let place = stage.edge
+        for id in stage.ids { stage.heights[id] = 90 }
+        stage.report()
+        #expect(abs(stage.edge - place) < 1.01)
+        #expect(abs(stage.run() - 540) < 2)
+    }
+
+    @Test func reduceMotionFadesTheRowsInTheirPlace() {
+        let stage = Stage(count: 5, room: 500)
+        stage.toggle(reduceMotion: true)
+        #expect(stage.shown == stage.ids && stage.rows.opacity == 0)
+        #expect(stage.frame())
+        #expect(stage.rows.opacity > 0 && stage.rows.opacity < 1)
+        #expect(stage.edge == 320)
+        while stage.frame() {}
+        #expect(stage.rows.opacity == 1)
+        stage.toggle(reduceMotion: true)
+        #expect(stage.frame())
+        #expect(stage.shown == stage.ids && stage.rows.opacity < 1)
+        while stage.frame() {}
+        #expect(stage.shown.isEmpty)
+    }
+
+    @Test func reduceMotionDuringAMotionEndsIt() {
+        let stage = Stage(count: 5, room: 500)
+        stage.toggle()
+        #expect(stage.frame())
+        stage.rows.settle()
+        #expect(stage.ticks.tick == nil)
+        #expect(stage.shown == stage.ids && stage.edge == 320)
+    }
+}
+
+/// The rows as links in a system list, frame by frame.
+@MainActor struct UnfoldingListTests {
+    private struct Item: Identifiable {
+        let id: String
+        let height: CGFloat
     }
 
     @MainActor private final class Frames {
         var parent = CGRect.null
         var next = CGRect.null
+        var last = CGRect.null
     }
 
-    private static let height: CGFloat = 64
+    private static let height: CGFloat = 44
+    private static let padding: CGFloat = 10
 
     private struct Stage: View {
         let rows: Unfolding
@@ -143,37 +322,62 @@ struct RowSlideTests {
 
         var body: some View {
             GeometryReader { page in
-                List {
-                    Text("Nocturnes")
-                        .frame(maxWidth: .infinity, minHeight: UnfoldingRowsTests.height)
-                        .background { UnfoldingMeasure(rows: rows, items: items, page: page, inset: 0) { row($0) } }
-                        .onGeometryChange(for: CGRect.self) {
-                            $0.frame(in: .global)
-                        } action: {
-                            frames.parent = $0
+                NavigationStack {
+                    List {
+                        Text("Nocturnes")
+                            .frame(maxWidth: .infinity, minHeight: UnfoldingListTests.height)
+                            .onGeometryChange(for: CGRect.self) {
+                                $0.frame(in: .global)
+                            } action: {
+                                frames.parent = $0
+                                rows.room = page.frame(in: .global).maxY + page.safeAreaInsets.bottom - $0.maxY
+                            }
+                            .listRowInsets(EdgeInsets())
+                        ForEach(rows.shown(of: items)) { Row(rows: rows, item: $0) }
+                        Text("Next")
+                            .frame(maxWidth: .infinity, minHeight: UnfoldingListTests.height)
+                            .onGeometryChange(for: CGRect.self) {
+                                $0.frame(in: .global)
+                            } action: {
+                                frames.next = $0
+                            }
+                            .listRowInsets(EdgeInsets())
+                        NavigationLink(value: "plain") {
+                            Text("Plain").frame(minHeight: UnfoldingListTests.height)
                         }
-                        .listRowInsets(EdgeInsets())
-                    ForEach(Array(items.enumerated())[rows.indices(of: items.count)], id: \.element.id) { index, item in
-                        UnfoldingRow(rows: rows, index: index) { row(item) }
+                        .listRowInsets(UnfoldingListTests.insets(UnfoldingListTests.padding))
+                        Text("Last")
+                            .onGeometryChange(for: CGRect.self) {
+                                $0.frame(in: .global)
+                            } action: {
+                                frames.last = $0
+                            }
                             .listRowInsets(EdgeInsets())
                     }
-                    Text("Next")
-                        .frame(maxWidth: .infinity, minHeight: UnfoldingRowsTests.height)
-                        .onGeometryChange(for: CGRect.self) {
-                            $0.frame(in: .global)
-                        } action: {
-                            frames.next = $0
-                        }
-                        .listRowInsets(EdgeInsets())
+                    .listStyle(.plain)
+                    .environment(\.defaultMinListRowHeight, 0)
                 }
-                .listStyle(.plain)
-                .environment(\.defaultMinListRowHeight, 0)
             }
         }
+    }
 
-        private func row(_ item: Item) -> some View {
-            Text(verbatim: "Nocturne \(item.id)").frame(maxWidth: .infinity, minHeight: UnfoldingRowsTests.height)
+    private struct Row: View {
+        let rows: Unfolding
+        let item: Item
+
+        var body: some View {
+            let inset = rows.part(of: item.id) == nil ? UnfoldingListTests.padding : 0
+            NavigationLink(value: item.id) {
+                UnfoldingLabel(rows: rows, id: item.id, padding: UnfoldingListTests.padding) {
+                    Text(verbatim: "Nocturne \(item.id)").frame(minHeight: item.height)
+                }
+            }
+            .listRowInsets(UnfoldingListTests.insets(inset))
         }
+    }
+
+    private static func insets(_ vertical: CGFloat) -> EdgeInsets {
+        EdgeInsets(top: vertical, leading: 0, bottom: vertical, trailing: 0)
     }
 
     private static func cells(in view: UIView) -> [UICollectionViewCell] {
@@ -190,91 +394,51 @@ struct RowSlideTests {
     }
 
     /// The row below moves with the edge in each frame, the parent row stays, and no cell runs a motion of its own.
-    @Test(arguments: [2, 5]) func theRowBelowMovesWithTheEdge(count: Int) async throws {
+    /// At rest each row is as high as a plain link of the system.
+    @Test(arguments: [[44, 44], [44, 88, 44, 66, 44]] as [[CGFloat]])
+    func theRowBelowMovesWithTheEdge(heights: [CGFloat]) async throws {
         let ticks = HandTicks()
         let rows = Unfolding(ticks: ticks)
         let frames = Frames()
-        let window = try show(rows, count: count, frames: frames)
+        let items = heights.enumerated().map { Item(id: "\($0)", height: $1) }
+        let content = Unfolding.Rows(ids: items.map(\.id), height: Self.height + 2 * Self.padding)
+        let window = try show(rows, items: items, frames: frames)
         defer { window.isHidden = true }
-        let isShown = try await settled(window) { !frames.parent.isNull && !frames.next.isNull }
+        let isShown = try await settled(window) { !frames.parent.isNull && !frames.next.isNull && !frames.last.isNull }
         #expect(isShown)
         let parent = frames.parent
+        let plain = frames.last.minY - frames.next.maxY
         for opens in [true, false] {
-            rows.toggle(reduceMotion: false)
+            rows.toggle(content, reduceMotion: false)
             #expect(rows.isOpen == opens)
-            let isMeasured = try await settled(window) { ticks.tick != nil }
-            #expect(isMeasured, "The rows were not measured")
             var frame = 0
             while let tick = ticks.tick, frame < 200 {
                 tick(1 / 60)
                 frame += 1
-                let visible = rows.indices(of: count).reduce(CGFloat.zero) {
-                    $0 + (rows.visibleHeight(of: $1) ?? Self.height)
-                }
                 // A list rounds each row to a pixel.
-                let isAtEdge = try await settled(window) { abs(frames.next.minY - parent.maxY - visible) < 1.5 }
-                #expect(
-                    isAtEdge,
-                    "Frame \(frame): the row below stands at \(frames.next.minY), the opening is \(visible)")
+                let isAtEdge = try await settled(window) {
+                    let visible = rows.shown(of: items).reduce(CGFloat.zero) {
+                        $0 + (rows.part(of: $1.id) ?? $1.height + 2 * Self.padding)
+                    }
+                    return abs(frames.next.minY - parent.maxY - visible) < 1.5
+                }
+                #expect(isAtEdge, "Frame \(frame): the row below stands at \(frames.next.minY)")
                 #expect(abs(frames.parent.minY - parent.minY) < 0.5)
                 let moving = Self.cells(in: window).filter { $0.layer.animationKeys()?.isEmpty == false }
                 #expect(moving.isEmpty, "Frame \(frame): the list animates \(moving.count) cells")
             }
             #expect(frame > 10 && frame < 200, "The motion took \(frame) frames")
-            #expect(rows.indices(of: count).count == (opens ? count : 0))
+            #expect(rows.shown(of: items).count == (opens ? items.count : 0))
+            let whole = opens ? heights.reduce(0) { $0 + $1 - Self.height + plain } : 0
+            #expect(abs(frames.next.minY - parent.maxY - whole) < 1.5)
         }
     }
 
-    @Test func aLongListBuildsOnlyTheRowsOnTheScreenUntilItStands() async throws {
-        let ticks = HandTicks()
-        let rows = Unfolding(ticks: ticks)
-        let window = try show(rows, count: 300, frames: Frames())
-        defer { window.isHidden = true }
-        rows.toggle(reduceMotion: false)
-        let isMeasured = try await settled(window) { ticks.tick != nil }
-        #expect(isMeasured, "The rows were not measured")
-        var most = 0
-        while let tick = ticks.tick {
-            most = max(most, rows.indices(of: 300).count)
-            tick(1 / 60)
-        }
-        #expect(most > 2)
-        #expect(CGFloat(most - 1) * Self.height < window.bounds.height)
-        #expect(rows.indices(of: 300) == 0..<300)
-    }
-
-    @Test func reduceMotionMovesNoRow() {
-        let ticks = HandTicks()
-        let rows = Unfolding(ticks: ticks)
-        rows.toggle(reduceMotion: true)
-        #expect(rows.isOpen && !rows.isMeasuring && ticks.tick == nil)
-        #expect(rows.indices(of: 5) == 0..<5)
-        #expect(rows.visibleHeight(of: 0) == nil)
-        rows.toggle(reduceMotion: true)
-        #expect(rows.indices(of: 5).isEmpty)
-    }
-
-    /// A tap before the first frame, and new rows during the motion.
-    @Test func anEarlySecondTapAndNewRowsEndAtTheirPlace() {
-        let ticks = HandTicks()
-        let rows = Unfolding(ticks: ticks)
-        rows.toggle(reduceMotion: false)
-        rows.toggle(reduceMotion: false)
-        #expect(!rows.isOpen && !rows.isMeasuring && rows.indices(of: 3).isEmpty)
-        rows.toggle(reduceMotion: false)
-        for index in 0..<3 { rows.measured(64, of: index, among: 3, room: 500) }
-        #expect(ticks.tick != nil)
-        rows.settle()
-        #expect(ticks.tick == nil)
-        #expect(rows.isOpen && rows.indices(of: 4) == 0..<4)
-    }
-
-    private func show(_ rows: Unfolding, count: Int, frames: Frames) throws -> UIWindow {
+    private func show(_ rows: Unfolding, items: [Item], frames: Frames) throws -> UIWindow {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
-        window.rootViewController = UIHostingController(
-            rootView: Stage(rows: rows, items: (0..<count).map { Item(id: $0) }, frames: frames))
+        window.rootViewController = UIHostingController(rootView: Stage(rows: rows, items: items, frames: frames))
         window.isHidden = false
         return window
     }

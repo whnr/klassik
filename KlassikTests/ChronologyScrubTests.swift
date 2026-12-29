@@ -39,6 +39,14 @@ struct ChronologyScrubTests {
         #expect(ChronologyReach(lanes: [], start: 0, way: 12).lane(after: 40) == nil)
     }
 
+    /// A chart without width has all its lines in one place.
+    @Test func aChartWithoutWidthKeepsTheLineWhereTheDragBegins() {
+        for travel in [0, 40, -40] as [CGFloat] {
+            #expect(ChronologyReach(lanes: [0, 1, 2], start: 1, way: 0).lane(after: travel) == 1)
+        }
+        #expect(ChronologyReach(lanes: [0, 1, 2], start: 1, way: .leastNonzeroMagnitude).lane(after: 40) == 2)
+    }
+
     // MARK: The touch
 
     @Test func aLiftMovesToThePickedLaneAndLetsTheChartGo() {

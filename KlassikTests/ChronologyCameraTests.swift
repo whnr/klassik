@@ -234,6 +234,33 @@ import Testing
         }
     }
 
+    /// A sync or a lookup adds a composer during a glide. The lanes of the glide stay those of its start.
+    @Test func newFactsWaitUntilTheChartRests() {
+        let old = Self.crowd(5)
+        let new = Self.crowd(6)
+        let newest = Self.crowd(7)
+        var facts = ChronologyFacts()
+        #expect(facts.shown(new).composers.count == 6)
+        facts.chart(rests: false, latest: old)
+        #expect(facts.shown(new).composers.map(\.name) == old.composers.map(\.name))
+        // A new target or a finger on the way is still the same motion.
+        facts.chart(rests: false, latest: new)
+        #expect(facts.shown(newest).composers.count == 5)
+        facts.chart(rests: true, latest: newest)
+        #expect(facts.shown(newest).composers.count == 7)
+    }
+
+    /// At this width the overview has no room for its lines.
+    @Test func aDragOnAChartWithoutWidthPicksALine() {
+        let chronology = Self.crowd(5)
+        let width = Chronology.Chart.gutter + Chronology.Chart.overviewInset
+        for size in [CGSize(width: width, height: 540), .zero] {
+            let camera = chronology.camera(on: nil, size: size, rowHeight: Self.rowHeight)
+            let lane = chronology.reach(from: 0, inOverview: true, camera: camera).lane(after: 30)
+            #expect(lane.map { chronology.composers.indices.contains($0) } ?? true)
+        }
+    }
+
     /// SwiftUI moves the picture through these operations.
     @Test func aPoseIsHalfWayBetweenTwoPlaces() {
         let chronology = Self.crowd(5)

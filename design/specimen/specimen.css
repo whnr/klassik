@@ -990,7 +990,7 @@ h1[class] {
   cursor: default;
 }
 
-/* The progress bar of a running lookup (ADR 0042). */
+/* The progress bar of a running lookup. */
 .bar {
   display: block;
   width: 100%;

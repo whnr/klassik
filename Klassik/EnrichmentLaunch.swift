@@ -12,14 +12,11 @@ extension Enrichment {
                     let body = request.url.flatMap { bodies[stubKey($0)] }
                     return .init(data: Data((body ?? "").utf8), status: body == nil ? 404 : 200)
                 }
-                // Real request pacing keeps background work observable while XCTest waits for the refresh control to settle.
-                let paced = LaunchArgument.paceLookups.isSet()
                 // A pass that stands after its first request keeps the lookup line on the screen for the walk.
                 let held = LaunchArgument.holdLookups.isSet()
                 return Enrichment(
-                    musicBrainz: MusicBrainz(
-                        fetch: fetch, pacer: paced ? .musicBrainz : Pacer(interval: held ? 600 : 0)),
-                    wikidata: Wikidata(fetch: fetch, pacer: paced ? .wikidata : Pacer(interval: 0)),
+                    musicBrainz: MusicBrainz(fetch: fetch, pacer: Pacer(interval: held ? 600 : 0)),
+                    wikidata: Wikidata(fetch: fetch, pacer: Pacer(interval: 0)),
                     isConnectionGood: isConnectionGood, currentIndex: { library.index })
             }
         #endif

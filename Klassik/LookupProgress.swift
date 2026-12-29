@@ -7,7 +7,7 @@ struct LookupCount: Equatable, Sendable {
     var total: Int
 }
 
-/// One job of the first background pass, in the order of the detail.
+/// One job of the first background pass. The order gives priority to the line.
 struct LookupJob: Equatable, Identifiable, Sendable {
     enum Kind: CaseIterable, Sendable { case composers, performers, works, workDates, covers }
 
@@ -57,7 +57,7 @@ struct LookupReading: Equatable, Sendable {
 
     var isDone: Bool { jobs.allSatisfy(\.isDone) }
 
-    /// The job that the line names: the first that runs. When nothing runs, the first that waits. A job without a
+    /// The job that the line follows: the first that runs. When nothing runs, the first that waits. A job without a
     /// number to show gives no line.
     var current: LookupJob? {
         let open = jobs.filter { !$0.isDone && ($0.count?.total ?? 0) > 0 }
@@ -120,39 +120,9 @@ extension LookupJob {
         switch kind {
         case .composers: L("Composers")
         case .performers: L("Performers")
-        case .works: L("Works in MusicBrainz")
-        case .workDates: L("Works in Wikidata")
-        case .covers: L("Covers")
-        }
-    }
-
-    /// The sentence of the line. The catalog holds each whole text, so a language can order it.
-    var line: String {
-        let done = count?.done ?? 0
-        let total = count?.total ?? 0
-        guard case .waiting(let wait) = state else {
-            return switch kind {
-            case .composers: L("Still looking up composers: \(done) of \(total).")
-            case .performers: L("Still looking up performers: \(done) of \(total).")
-            case .works: L("Still looking up works in MusicBrainz: \(done) of \(total).")
-            case .workDates: L("Still looking up works in Wikidata: \(done) of \(total).")
-            case .covers: L("Still loading covers: \(done) of \(total).")
-            }
-        }
-        switch wait {
-        case .metered:
-            return kind == .performers
-                ? L("Performers wait for a connection that is not metered: \(done) of \(total).")
-                : L("Composers wait for a connection that is not metered: \(done) of \(total).")
-        case .wikidata:
-            return kind == .performers
-                ? L("Performers wait because Wikidata asked for a pause: \(done) of \(total).")
-                : L("Composers wait because Wikidata asked for a pause: \(done) of \(total).")
-        case .musicBrainz: return L("Works wait for MusicBrainz: \(done) of \(total).")
-        case .workDates: return L("Works wait for Wikidata: \(done) of \(total).")
-        case .lowData: return L("Covers wait while Low Data Mode is on: \(done) of \(total).")
-        case .server: return L("Covers wait for the server: \(done) of \(total).")
-        case .offline: return wait.reason
+        case .works: L("Works")
+        case .workDates: L("Work dates")
+        case .covers: L("Album covers")
         }
     }
 
@@ -168,11 +138,11 @@ extension LookupJob.Wait {
     /// The sentence under the detail.
     var reason: String {
         switch self {
-        case .metered: L("Composers and performers wait for a connection that is not metered.")
-        case .wikidata: L("Composers and performers wait because Wikidata asked for a pause.")
+        case .metered: L("Composer and performer info waits for unmetered data.")
+        case .wikidata: L("Wikidata asked for a pause.")
         case .musicBrainz: L("Works wait for MusicBrainz.")
-        case .workDates: L("Works wait for Wikidata.")
-        case .lowData: L("Covers wait while Low Data Mode is on.")
+        case .workDates: L("Work dates wait for Wikidata.")
+        case .lowData: L("Covers wait in Low Data Mode.")
         case .server: L("Covers wait for the server.")
         case .offline(let cause): OfflineState.offline(cause).line ?? ""
         }
@@ -181,7 +151,7 @@ extension LookupJob.Wait {
 
 // MARK: The line of the first pass
 
-/// The job that the lookup line of Library and Chronology names, until the first pass over the library of an account
+/// The job that drives the lookup line of Library and Chronology, until the first pass over the library of an account
 /// is done. A later pass, such as the one after a sync, runs without the line.
 @MainActor @Observable
 final class LookupProgress {

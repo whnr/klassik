@@ -19,7 +19,6 @@ enum LaunchArgument: String, CaseIterable, Sendable {
     case pinScrub = "-pinScrub"
     case darkRoom = "-darkRoom"
     case darkPicture = "-darkPicture"
-    case paceLookups = "-paceLookups"
     case holdLookups = "-holdLookups"
     /// A device without a network, because a simulator shares the network of its Mac.
     case noNetwork = "-noNetwork"

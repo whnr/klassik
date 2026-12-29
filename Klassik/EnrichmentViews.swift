@@ -4,9 +4,9 @@ import SwiftUI
 enum LookupStatus {
     static func text(_ progress: Enrichment.Progress) -> String {
         if progress.source == .wikidata {
-            return L("Looking up \(progress.done) of \(progress.total) works in Wikidata.")
+            return L("Checked dates for \(progress.done) of \(progress.total) works in Wikidata.")
         }
-        return L("Looking up \(progress.done) of \(progress.total) works in MusicBrainz.")
+        return L("Checked \(progress.done) of \(progress.total) works in MusicBrainz.")
     }
 }
 
@@ -38,10 +38,10 @@ struct EnrichmentStatusView: View {
                         }
                         .accessibilityIdentifier("work-dates-progress")
                     } else {
-                        LabeledContent("Works in MusicBrainz", value: L("\(count.done) of \(count.total)"))
+                        LabeledContent("Works checked in MusicBrainz", value: L("\(count.done) of \(count.total)"))
                             .ink()
                             .accessibilityIdentifier("lookup-progress")
-                        LabeledContent("Works in Wikidata", value: L("\(dates.done) of \(dates.total)"))
+                        LabeledContent("Work dates checked in Wikidata", value: L("\(dates.done) of \(dates.total)"))
                             .ink()
                             .accessibilityIdentifier("work-dates-progress")
                     }

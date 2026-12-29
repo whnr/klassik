@@ -14,7 +14,7 @@ struct LookupProgressTests {
         LookupJob(kind: kind, count: LookupCount(done: done, total: total), state: state)
     }
 
-    /// The four jobs, all done but the given ones.
+    /// The jobs, all done but the given ones.
     private func reading(_ open: LookupJob...) -> LookupReading {
         LookupReading(
             jobs: LookupJob.Kind.allCases.map { kind in
@@ -33,13 +33,10 @@ struct LookupProgressTests {
     @Test func theFirstRunningJobHasTheLine() {
         let all = reading(
             job(.composers, 34, 112), job(.performers, 0, 428), job(.works, 210, 1384), job(.covers, 96, 391))
-        #expect(all.current?.line == "Still looking up composers: 34 of 112.")
-        #expect(
-            reading(job(.performers, 57, 428), job(.covers, 1, 2)).current?.line
-                == "Still looking up performers: 57 of 428.")
-        #expect(
-            reading(job(.works, 1130, 1384)).current?.line == "Still looking up works in MusicBrainz: 1,130 of 1,384.")
-        #expect(reading(job(.covers, 380, 391)).current?.line == "Still loading covers: 380 of 391.")
+        #expect(all.current?.kind == .composers)
+        #expect(reading(job(.performers, 57, 428), job(.covers, 1, 2)).current?.kind == .performers)
+        #expect(reading(job(.works, 1_130, 1_384)).current?.kind == .works)
+        #expect(reading(job(.covers, 380, 391)).current?.kind == .covers)
     }
 
     @Test func worksGoOnWhilePeopleWaitForAConnection() {
@@ -54,19 +51,20 @@ struct LookupProgressTests {
     @Test(
         arguments: [
             (.composers, .metered), (.performers, .metered), (.composers, .wikidata), (.performers, .wikidata),
-            (.works, .musicBrainz), (.covers, .lowData), (.covers, .server),
+            (.works, .musicBrainz), (.workDates, .workDates), (.covers, .lowData), (.covers, .server),
         ] as [(LookupJob.Kind, LookupJob.Wait)])
     func aWaitingJobNamesItsReason(kind: LookupJob.Kind, wait: LookupJob.Wait) throws {
-        let line = try #require(reading(job(kind, 34, 112, .waiting(wait))).current?.line)
-        #expect(line.contains("wait"))
-        #expect(line.hasSuffix(": 34 of 112."))
+        let current = try #require(reading(job(kind, 34, 112, .waiting(wait))).current)
+        let content = StatusLineContent.lookup(current)
+        #expect(content.mark == .pause)
+        #expect(content.detailMessage == wait.reason)
         #expect(!wait.reason.isEmpty)
     }
 
     @Test func onlyPeopleLeftOnAMeteredConnection() {
         let waiting = reading(
             job(.composers, 34, 112, .waiting(.metered)), job(.performers, 0, 428, .waiting(.metered)))
-        #expect(waiting.current?.line == "Composers wait for a connection that is not metered: 34 of 112.")
+        #expect(waiting.current?.state == .waiting(.metered))
     }
 
     @Test func aJobThatHasNotCountedOrStartedGivesNoLineAndIsNotDone() {
@@ -154,6 +152,8 @@ struct LookupProgressTests {
         passes.reading = reading(job(.composers, 5, 6))
         try await Task.sleep(for: .milliseconds(50))
         #expect(progress.job == nil)
+        #expect(
+            StatusLineContent.of(sync: .idle, step: nil, received: 0, lookup: progress.job, offline: .online) == nil)
         passes.reading = reading()
         try await settle { !progress.isUnfinished }
         #expect(progress.job == nil)
@@ -205,27 +205,54 @@ struct LookupProgressTests {
 
     // MARK: One line at a time
 
-    @Test func theSyncGoesFirstThenTheLookup() throws {
+    @Test func theSyncGoesFirstThenTheLookup() {
         let lookup = job(.composers, 34, 112)
-        func line(_ phase: PullSync.Phase, _ job: LookupJob?, isOffline: Bool = false) -> StatusLineContent? {
-            StatusLineContent.of(sync: phase, step: .reading, received: 500, lookup: job, isOffline: isOffline)
+        func line(_ phase: PullSync.Phase, _ job: LookupJob?, offline: OfflineState = .online) -> StatusLineContent? {
+            StatusLineContent.of(sync: phase, step: .reading, received: 500, lookup: job, offline: offline)
         }
         #expect(line(.idle, nil) == nil)
         #expect(line(.idle, lookup) == .lookup(lookup))
         #expect(line(.syncing, lookup) == .sync(["Syncing… 500 tracks"], isRunning: true, isSpoken: false))
-        #expect(
-            line(.done(background: true), lookup)
-                == .sync(
-                    ["Synced just now.", "Other info syncs in the background…"], isRunning: true, isSpoken: true))
-        // Nothing runs after a failure or a sync that left nothing to do, so the line has no spinner then.
+        #expect(line(.done(background: true), lookup) == .syncedWithBackground(lookup))
+        #expect(line(.done(background: true), nil) == .syncedWithBackground(nil))
         #expect(line(.done(background: false), nil) == .sync(["Synced just now."], isRunning: false, isSpoken: true))
         guard case .sync(_, isRunning: false, isSpoken: true)? = line(.failed("No answer."), lookup) else {
             Issue.record("A failed sync must keep the line, without a spinner")
             return
         }
-        // Offline, the offline line has the place.
-        #expect(line(.idle, lookup, isOffline: true) == nil)
-        #expect(line(.syncing, lookup, isOffline: true) == nil)
+        #expect(line(.idle, lookup, offline: .offline(.chosen)) == .offline(.offline(.chosen)))
+        #expect(line(.syncing, lookup, offline: .offline(.noNetwork)) == .offline(.offline(.noNetwork)))
+    }
+
+    @Test func theMarkAndWordsFollowTheJob() {
+        let running = job(.works, 1, 2)
+        let waiting = job(.workDates, 1, 2, .waiting(.workDates))
+        #expect(StatusLineContent.lookup(running).mark == .spinner)
+        #expect(StatusLineContent.lookup(job(.workDates, 1, 2, .idle)).mark == nil)
+        #expect(
+            StatusLineContent.lookup(running).detailMessage
+                == "You can listen now. Dates and pictures arrive bit by bit.")
+        #expect(StatusLineContent.syncedWithBackground(nil).mark == nil)
+        #expect(StatusLineContent.syncedWithBackground(waiting).mark == .pause)
+        #expect(StatusLineContent.lookup(waiting).detailMessage == "Work dates wait for Wikidata.")
+    }
+
+    @Test func theReserveIncludesTheSyncStatesEvenAfterTheFirstPass() {
+        let reserve = StatusLineContent.reserve
+        let longestCount = PullSync.lines(.syncing, step: .reading, received: Int.max)
+        #expect(reserve.contains(longestCount[0]))
+        #expect(reserve.contains("Synced just now. Dates and pictures arrive bit by bit. Details"))
+        #expect(reserve.contains("Saving the library on this iPhone…"))
+        #expect(reserve.contains("Work dates wait for Wikidata. Details"))
+        #expect(reserve.contains("Offline, as you chose. Go Online"))
+    }
+
+    @Test func theProgressRowsNameWhatWasChecked() {
+        #expect(job(.composers, 1, 2).title == "Composers")
+        #expect(job(.performers, 1, 2).title == "Performers")
+        #expect(job(.works, 1, 2).title == "Works")
+        #expect(job(.workDates, 1, 2).title == "Work dates")
+        #expect(job(.covers, 1, 2).title == "Album covers")
     }
 
     // MARK: The counts of the passes
@@ -474,7 +501,7 @@ struct LookupProgressTests {
         #expect(reading.jobs.map(\.kind) == LookupJob.Kind.allCases)
         #expect(reading.jobs.last?.count == LookupCount(done: 0, total: 1))
         #expect(reading.waits == [.offline(.chosen)])
-        #expect(model.statusLine == nil)
+        #expect(model.statusLine == .offline(.offline(.chosen)))
     }
 
     @Test func theCoversCountMissingDiscsAndSettleTheOnesWithoutAnImage() async throws {

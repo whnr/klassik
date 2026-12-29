@@ -689,8 +689,8 @@ final class AppModel {
     /// The line under the title of Library and Chronology.
     var statusLine: StatusLineContent? {
         StatusLineContent.of(
-            sync: pullSync.phase, step: library.syncStep, received: library.received, lookup: lookups.job,
-            isOffline: offline.isOffline)
+            sync: pullSync.phase, step: library.syncStep, received: library.received,
+            lookup: pullSync.phase == .done(background: true) ? lookupReading?.current : lookups.job, offline: offline)
     }
 
     /// How far the passes are. Nil without a library.

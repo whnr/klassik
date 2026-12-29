@@ -61,7 +61,7 @@ struct PullSyncTests {
         #expect(PullSync.lines(.done(background: false), step: nil, received: 0) == ["Synced just now."])
         #expect(
             PullSync.lines(.done(background: true), step: nil, received: 0)
-                == ["Synced just now.", "Other info syncs in the background…"])
+                == ["Synced just now.", "Dates and pictures arrive bit by bit."])
     }
 
     @Test func aFailedSyncStaysAndSaysTheLibraryIsKept() async throws {
@@ -166,7 +166,10 @@ struct PullSyncTests {
         await settle { pull.phase == .idle }
         #expect(pull.phase == .idle)
         #expect(!finished)
-        #expect(announced == ["Synced just now. Other info syncs in the background…"])
+        #expect(
+            announced == [
+                "Synced just now. Dates and pictures arrive bit by bit."
+            ])
         gate.isOpen = true
         await work.value
         #expect(finished)

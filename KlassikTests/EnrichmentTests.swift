@@ -517,12 +517,12 @@ struct ComposerListTests {
 struct LookupStatusTextTests {
     @Test func namesMusicBrainzEvenWithoutAComposer() {
         let text = LookupStatus.text(.init(done: 3, total: 9))
-        #expect(text == "Looking up 3 of 9 works in MusicBrainz.")
+        #expect(text == "Checked 3 of 9 works in MusicBrainz.")
     }
 
     @Test func namesWikidataInProse() {
         let text = LookupStatus.text(.init(done: 3, total: 9, source: .wikidata))
-        #expect(text == "Looking up 3 of 9 works in Wikidata.")
+        #expect(text == "Checked dates for 3 of 9 works in Wikidata.")
         #expect(!text.contains("·"))
     }
 }

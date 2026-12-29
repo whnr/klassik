@@ -574,37 +574,41 @@ final class PlacesScreens: ScreensTestCase {
         expectHairline(between: rows.element(boundBy: 0), and: rows.element(boundBy: 1), in: app, "Composer hairline")
     }
 
-    /// A pull on the tab shows the sync line under the large title, at the left edge. The line says the sync is done
-    /// and closes.
+    /// A pull during the first lookup pass returns to the same pill under the large title.
     @MainActor
     func testLibraryPullShowsTheSyncLine() throws {
-        let app = try launchAndConnect(openComposers: false, arguments: ["-paceLookups"])
-        let line = app.staticTexts["Synced just now."]
-        XCTAssertFalse(line.exists, "A sync that starts on its own shows no line")
-        // The pull starts on the large title, which no strip covers.
+        let app = try launchAndConnect(openComposers: false, arguments: ["-holdLookups"])
+        let line = app.buttons["lookup-line"]
         let heading = app.staticTexts["page-heading"]
         XCTAssertTrue(heading.waitForExistence(timeout: 30))
+        XCTAssertTrue(waitUntilStill(line, timeout: 30))
+        let before = line.frame
         let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
         heading.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0.2)
-        let shown = line.waitUntilExists(timeout: 10)
-        XCTAssertTrue(shown, "The pull shows no done line")
         XCTAssertTrue(
-            app.staticTexts["Other info syncs in the background…"].waitUntilExists(timeout: 5))
+            eventually(timeout: 10) { line.exists && line.label.contains("Synced just now.") },
+            "The pill does not show the sync result")
+        XCTAssertTrue(line.label.contains("Dates and pictures"))
         snap(app, "02w-library-sync-line")
-        XCTAssertGreaterThanOrEqual(line.frame.minY, heading.frame.maxY, "The line is not under the title")
-        XCTAssertLessThan(line.frame.midX, app.frame.midX, "The line does not stand at the left edge")
-        XCTAssertTrue(line.waitUntilGone(timeout: 7), "The background notice stays beyond five seconds")
+        XCTAssertEqual(line.frame.minX, before.minX, accuracy: 1)
+        XCTAssertEqual(line.frame.minY, before.minY, accuracy: 1)
+        XCTAssertEqual(line.frame.width, before.width, accuracy: 1)
+        XCTAssertEqual(line.frame.height, before.height, accuracy: 1)
+        XCTAssertTrue(
+            eventually(timeout: 7) { !line.label.contains("Synced just now.") },
+            "The sync result does not give way to the lookups")
+        XCTAssertEqual(line.frame.height, before.height, accuracy: 1)
     }
 
-    /// Until the first lookups are done, Library and Chronology name the running job in one line. A tap opens the
-    /// five jobs. `-holdLookups` keeps the works pass running, and people wait on the metered connection.
+    /// Until the first lookups are done, Library and Chronology explain the background work. A tap opens the detail.
+    /// `-holdLookups` keeps the works pass running, and people wait on the metered connection.
     @MainActor
     func testLookupLineOpensTheFiveJobs() throws {
         let app = try launchAndConnect(openComposers: false, arguments: ["-holdLookups", "-meteredNetwork"])
         let line = app.buttons["lookup-line"]
         XCTAssertTrue(line.waitUntilExists(timeout: 30), "The Library shows no lookup line")
-        let works = NSPredicate(format: "label BEGINSWITH 'Still looking up works in MusicBrainz: '")
+        let works = NSPredicate(format: "label CONTAINS 'You can listen now.'")
         let named = expectation(for: works, evaluatedWith: line)
         XCTAssertEqual(XCTWaiter.wait(for: [named], timeout: 30), .completed, "The line reads \(line.label)")
         XCTAssertGreaterThanOrEqual(
@@ -613,29 +617,54 @@ final class PlacesScreens: ScreensTestCase {
 
         line.tap()
         XCTAssertTrue(app.staticTexts["In the Background"].waitUntilExists(timeout: 10), "The tap opens no detail")
+        app.staticTexts["In the Background"].swipeUp()
         let jobs = app.descendants(matching: .any).matching(identifier: "lookup-job")
-        XCTAssertEqual(jobs.count, 5)
-        let composers = jobs.element(boundBy: 0)
-        XCTAssertEqual(composers.label, "Composers")
+        let composers = jobs.matching(NSPredicate(format: "label == %@", "Composers")).firstMatch
+        XCTAssertTrue(composers.waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.staticTexts["lookup-wikidata"].exists)
+        XCTAssertTrue(jobs.matching(NSPredicate(format: "label == %@", "Performers")).firstMatch.exists)
         XCTAssertTrue(
             (composers.value as? String ?? "").hasPrefix("Waiting, "), "The composers do not wait for a connection")
-        let musicBrainz = jobs.element(boundBy: 2)
-        let wikidata = jobs.element(boundBy: 3)
-        XCTAssertEqual(musicBrainz.label, "Works in MusicBrainz")
-        XCTAssertEqual(wikidata.label, "Works in Wikidata")
-        XCTAssertTrue((musicBrainz.value as? String ?? "").hasSuffix(" of 11"))
-        XCTAssertTrue((wikidata.value as? String ?? "").hasSuffix(" of 11"))
+        let dates = jobs.matching(NSPredicate(format: "label == %@", "Work dates")).firstMatch
+        XCTAssertTrue(reveal(dates, in: app).exists)
+        XCTAssertTrue((dates.value as? String ?? "").hasSuffix(" of 11"))
+        let worksCount = jobs.matching(NSPredicate(format: "label == %@", "Works")).firstMatch
+        XCTAssertTrue(reveal(worksCount, in: app).exists)
+        XCTAssertTrue((worksCount.value as? String ?? "").hasSuffix(" of 11"))
+        XCTAssertTrue(app.staticTexts["lookup-musicbrainz"].exists)
         snap(app, "02y-lookup-detail")
+        let covers = jobs.matching(NSPredicate(format: "label == %@", "Album covers")).firstMatch
+        XCTAssertTrue(reveal(covers, in: app).exists)
+        XCTAssertTrue(app.staticTexts["lookup-server"].exists)
         app.buttons["sheet-done"].tap()
         XCTAssertTrue(app.staticTexts["In the Background"].waitUntilGone(timeout: 5))
 
-        // No composer has life dates yet, and the line says why the page is empty.
+        // No composer has life dates yet, and the pill explains why.
         openTab(app, "Chronology")
         XCTAssertTrue(app.staticTexts["No Composers"].waitUntilExists(timeout: 10))
         XCTAssertTrue(line.waitUntilExists(timeout: 5), "The Chronology shows no lookup line")
         XCTAssertGreaterThanOrEqual(
             line.frame.minY, app.staticTexts["All composers"].frame.maxY, "The line is not under the head")
         snap(app, "02z-chronology-lookup-line")
+    }
+
+    @MainActor
+    func testLookupPillAtLargestTextSize() throws {
+        let app = try launchAndConnect(
+            openComposers: false,
+            arguments: [
+                "-holdLookups", "-meteredNetwork",
+                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+            ])
+        let line = app.buttons["lookup-line"]
+        XCTAssertTrue(line.waitUntilExists(timeout: 30))
+        for _ in 0..<6 where !line.isHittable { app.swipeDown() }
+        XCTAssertLessThan(line.frame.height, app.frame.height / 3)
+        snap(app, "02za-library-lookup-large-text")
+        openTab(app, "Chronology")
+        XCTAssertTrue(line.waitUntilExists(timeout: 10))
+        XCTAssertLessThan(line.frame.height, app.frame.height / 3)
+        snap(app, "02zb-chronology-lookup-large-text")
     }
 
     /// Edit raises the half-height sheet over the live tab. Add, select, set, move and delete change the tab at once,

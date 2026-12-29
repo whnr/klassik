@@ -2,7 +2,7 @@ import Observation
 import SwiftUI
 
 /// The sync line that a pull on the Library tab starts. `StatusLine` draws it. It names each step of the full
-/// sync while it runs, then briefly says that other info syncs in the background.
+/// sync while it runs, then reports the result.
 /// Only a pull starts it: a sync that starts on its own stays quiet.
 @MainActor @Observable
 final class PullSync {
@@ -28,6 +28,10 @@ final class PullSync {
     @ObservationIgnored private var closing: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
 
+    static var backgroundMessage: String {
+        L("You can listen now. Dates and pictures arrive bit by bit.")
+    }
+
     /// The texts of the line, one for each row. The catalog holds each whole text, so a language can order it.
     static func lines(_ phase: Phase, step: Library.SyncStep?, received: Int) -> [String] {
         switch phase {
@@ -39,7 +43,7 @@ final class PullSync {
             case .saving?: [L("Saving the library on this iPhone…")]
             }
         case .done(let background):
-            [L("Synced just now.")] + (background ? [L("Other info syncs in the background…")] : [])
+            [L("Synced just now.")] + (background ? [L("Dates and pictures arrive bit by bit.")] : [])
         case .failed(let error):
             [L("Sync failed: \(error)"), L("The library on this iPhone stays as it was.")]
         }

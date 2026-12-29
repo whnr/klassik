@@ -8,7 +8,7 @@ struct LaunchArgumentTests {
         #expect(
             Set(LaunchArgument.allCases.map(\.rawValue)) == [
                 "-resetServer", "-walkSignIn", "-hideTips", "-showTips", "-tipRules", "-traceBackSlide", "-holdUndo",
-                "-pinScrub", "-darkRoom", "-darkPicture", "-paceLookups", "-holdLookups", "-noNetwork",
+                "-pinScrub", "-darkRoom", "-darkPicture", "-holdLookups", "-noNetwork",
                 "-meteredNetwork", "-slowMusic", "-offlineFavourites",
             ])
         #expect(

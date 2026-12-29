@@ -2,6 +2,10 @@ import SwiftUI
 
 /// Which part of the Chronology picture the chart shows. The picture has one lane for each composer and one height for
 /// each year, and both stay. So a motion moves only the camera, and axis, lines and dots agree in every frame.
+///
+/// Each place is a start and a number of equal steps, across and down alike. A spring that moves these numbers then
+/// moves every mark along one straight line, and the slide and the zoom end together. The number of years on the
+/// screen would not do: it divides, so the zoom would stay behind the slide and catch up at the end.
 struct ChronologyCamera: Equatable, Sendable {
     /// The place of the first lane, and the way from one lane to the next.
     var firstLane: CGFloat
@@ -9,9 +13,9 @@ struct ChronologyCamera: Equatable, Sendable {
     /// The edges of the lanes.
     var left: CGFloat
     var right: CGFloat
-    /// The year at the top edge of the chart, and how many years fit its height.
-    var top: CGFloat
-    var years: CGFloat
+    /// The place of the year 0, far above the chart, and the way from one year to the next.
+    var yearZero: CGFloat
+    var yearPitch: CGFloat
     var height: CGFloat
 
     /// The place of a composer in focus.
@@ -19,7 +23,7 @@ struct ChronologyCamera: Equatable, Sendable {
 
     func x(_ lane: Int) -> CGFloat { firstLane + CGFloat(lane) * pitch }
 
-    func y(_ year: Int) -> CGFloat { (CGFloat(year) - top) / years * height }
+    func y(_ year: Int) -> CGFloat { yearZero + CGFloat(year) * yearPitch }
 }
 
 /// What a sideways drag can pick: the lines on the screen, the one where it begins, and the way for each.
@@ -33,8 +37,12 @@ struct ChronologyReach: Equatable, Sendable {
     /// The lane that a finger picks after its way from where it went down. Past the last line it stays there.
     func lane(after travel: CGFloat) -> Int? {
         guard !lanes.isEmpty else { return nil }
+        // A chart without width has no way between its lines.
+        guard way > 0 else { return lanes[start] }
+        let most = CGFloat(lanes.count)
         // `Int` cuts towards zero, so the finger needs the same way to the left and to the right.
-        return lanes[min(max(start + Int(travel / way), 0), lanes.count - 1)]
+        let passed = Int(min(max(travel / way, -most), most))
+        return lanes[min(max(start + passed, 0), lanes.count - 1)]
     }
 }
 
@@ -58,8 +66,8 @@ struct ChronologyPose: VectorArithmetic, Sendable {
 
     init(camera: ChronologyCamera, overview: Bool, inks: [Weights], workLane: Int? = nil) {
         let head: [CGFloat] = [
-            camera.firstLane, camera.pitch, camera.left, camera.right, camera.top, camera.years, camera.height,
-            overview ? 1 : 0,
+            camera.firstLane, camera.pitch, camera.left, camera.right, camera.yearZero, camera.yearPitch,
+            camera.height, overview ? 1 : 0,
         ]
         numbers =
             (head
@@ -70,8 +78,8 @@ struct ChronologyPose: VectorArithmetic, Sendable {
 
     var camera: ChronologyCamera {
         ChronologyCamera(
-            firstLane: numbers[0], pitch: numbers[1], left: numbers[2], right: numbers[3], top: numbers[4],
-            years: numbers[5], height: numbers[6])
+            firstLane: numbers[0], pitch: numbers[1], left: numbers[2], right: numbers[3], yearZero: numbers[4],
+            yearPitch: numbers[5], height: numbers[6])
     }
 
     /// 1 in the overview, 0 with one composer in focus.
@@ -126,6 +134,22 @@ struct ChronologyPose: VectorArithmetic, Sendable {
     var magnitudeSquared: Double { numbers.reduce(0) { $0 + $1 * $1 } }
 }
 
+/// The facts that the chart draws. A lane belongs to one ordered set of composers, so new facts wait until the chart
+/// stands still. A glide and a scrub keep the lanes of their start.
+struct ChronologyFacts {
+    private var held: Chronology?
+
+    func shown(_ latest: Chronology) -> Chronology { held ?? latest }
+
+    mutating func chart(rests: Bool, latest: Chronology) {
+        if rests {
+            held = nil
+        } else if held == nil {
+            held = latest
+        }
+    }
+}
+
 /// One composer in the picture.
 struct ChronologyLine: Equatable, Sendable {
     var segments: [Chronology.Segment]
@@ -168,19 +192,18 @@ extension Chronology {
             let years = overviewYears ?? 0...1
             let left = gutter + Chart.overviewInset
             let pitch = (size.width - left) / CGFloat(max(1, composers.count))
+            let yearPitch = size.height / CGFloat(years.upperBound - years.lowerBound)
             return ChronologyCamera(
                 firstLane: left + pitch / 2, pitch: pitch, left: 0, right: size.width,
-                top: CGFloat(years.lowerBound), years: CGFloat(years.upperBound - years.lowerBound),
-                height: size.height)
+                yearZero: -CGFloat(years.lowerBound) * yearPitch, yearPitch: yearPitch, height: size.height)
         }
         let scale = scale(of: focus, height: size.height, rowHeight: rowHeight)
-        // A chart that has no height yet must not divide by zero.
-        let perYear = max(0.01, scale.y(focus.born + 1) - scale.y(focus.born))
+        // In a chart lower than two rows the years would run upwards.
+        let yearPitch = max(0, scale.y(focus.born + 1) - scale.y(focus.born))
         var camera = ChronologyCamera(
             firstLane: 0, pitch: 0, left: gutter + Chart.laneInset,
             right: Chart.lanesRight(width: size.width, yearWidth: yearWidth),
-            top: CGFloat(focus.born) - rowHeight / 2 / perYear, years: max(1, size.height / perYear),
-            height: size.height)
+            yearZero: rowHeight / 2 - CGFloat(focus.born) * yearPitch, yearPitch: yearPitch, height: size.height)
         camera.pitch = (camera.right - camera.left) / CGFloat(2 * Chart.side + 1)
         camera.firstLane = camera.middle - CGFloat(composers.firstIndex(of: focus) ?? 0) * camera.pitch
         return camera

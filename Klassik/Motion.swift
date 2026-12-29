@@ -58,6 +58,20 @@ extension Motion {
     }
 }
 
+/// The speed limit of a list that unfolds. The spring alone covers a long way in the time of a short one, so many rows
+/// would appear at once.
+extension Motion {
+    /// The spring reaches its limit on a way of this many rows. Each longer way runs at the limit and then slows down
+    /// as this one does.
+    static let openRows = 2
+
+    /// The highest speed of the spring on a way that it starts at rest, in points per second. A spring without bounce
+    /// has it after `duration / 2π`.
+    static func topSpeed(over way: CGFloat) -> CGFloat {
+        way * CGFloat(2 * .pi / spring.duration / M_E)
+    }
+}
+
 /// The two places where a sheet rests.
 enum SheetEnd {
     case up

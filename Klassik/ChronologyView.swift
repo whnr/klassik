@@ -10,7 +10,7 @@ struct ChronologyView: View {
         let enrichment = model.enrichment
         let people = model.people
         ChronologyPage(
-            chronology: Chronology(
+            latest: Chronology(
                 index: model.library.index, facts: { people.facts(of: .composer($0)) },
                 year: { enrichment.composed($0)?.span.start }))
     }
@@ -18,19 +18,23 @@ struct ChronologyView: View {
 
 /// The page draws what `Chronology` gives and holds the position.
 private struct ChronologyPage: View {
-    let chronology: Chronology
+    let latest: Chronology
 
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(Setting.timelineSide.rawValue) private var side = TimelineSide.standard
     @State private var position = Chronology.Position(level: .overview, composer: nil)
+    @State private var facts = ChronologyFacts()
     @State private var listed: ListedWorks?
     @State private var tipLine = ChronologyTipLine()
     /// The footnote line of a row of works, scaled with Dynamic Type.
     @ScaledMetric(relativeTo: .footnote) private var rowLine = TypeStyle.footnote.size * TypeStyle.footnote.lineHeight
 
+    private var chronology: Chronology { facts.shown(latest) }
+
     var body: some View {
+        let chronology = self.chronology
         let focus = position.level == .composer ? chronology.composer(named: position.composer) : nil
         let playing = model.playingWork
         let order = model.recordingOrder
@@ -55,7 +59,7 @@ private struct ChronologyPage: View {
                 ChronologyChart(
                     chronology: chronology, focus: focus, playing: playing, lines: lines,
                     lastOpened: model.chronology.lastOpened, size: proxy.size, rowHeight: rowHeight, gaps: gaps,
-                    tipLine: tipLine, move: move, list: list
+                    tipLine: tipLine, rests: { facts.chart(rests: $0, latest: latest) }, move: move, list: list
                 )
                 // The works stand at their final place at once, so lines and dots must not glide to a new height.
                 .transaction(value: proxy.size) { $0.animation = nil }
@@ -77,8 +81,7 @@ private struct ChronologyPage: View {
             .padding(.leading, gaps.left)
             .padding(.trailing, gaps.right)
         }
-        .motion(.glide, value: model.statusLine != nil)
-        .motion(.glide, value: waitsOffline)
+        .motion(.glide, value: model.statusLine != nil && (waitsOffline || !model.offline.isOffline))
         .background(Palette.backgroundPage)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -264,6 +267,8 @@ private struct ChronologyChart: View {
     /// The room beside the chart up to the edges of the screen.
     let gaps: (left: CGFloat, right: CGFloat)
     let tipLine: ChronologyTipLine
+    /// Says when the chart comes to rest and when it leaves it.
+    let rests: (Bool) -> Void
     let move: (Chronology.Position) -> Void
     let list: (Chronology.Row) -> Void
 
@@ -306,6 +311,7 @@ private struct ChronologyChart: View {
             .transaction { $0.animation = nil }
             // Only a frame at rest has its lines where the tip expects them.
             .onChange(of: frame == rest ? restingLine : nil, initial: true) { _, line in tipLine.frame = line }
+            .onChange(of: frame == rest && !scrub.isRunning, initial: true) { _, isAtRest in rests(isAtRest) }
         }
         .id(scrub.catches)
         // Each place cross-fades as a whole when Reduce Motion is on.

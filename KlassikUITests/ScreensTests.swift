@@ -7983,11 +7983,13 @@ final class OnboardingScreens: ScreensTestCase {
     @MainActor
     func testSignInAfterASignOutTakesEveryStep() throws {
         let app = try launchAndConnect(openComposers: false)
-        // A reset launch restores no queue, so the app starts again as a listener has it.
+        // A reset launch restores no queue. Start with an empty server queue so Sign Out has no write to finish.
         app.terminate()
+        try clearFixtureQueue()
         app.launchArguments = ["-hideTips"]
         app.launch()
         waitForLibrary(app, openComposers: false)
+        expectNothingPlays(app)
         openSettings(app)
         reveal(app.buttons["server-connection"], in: app).tap()
         XCTAssertTrue(app.navigationBars["Server Connection"].waitUntilExists(timeout: 10))
@@ -8018,6 +8020,11 @@ final class OnboardingScreens: ScreensTestCase {
         XCTAssertTrue(
             app.descendants(matching: .any)["mini-player"].firstMatch.waitUntilExists(timeout: 30),
             "The queue of the server did not come back")
+        XCTAssertEqual(app.buttons["mini-player-pause"].label, "Resume")
+        openPlayer(app)
+        let title = app.buttons["favourite-recording"]
+        XCTAssertTrue(title.waitUntilExists(timeout: 10))
+        XCTAssertTrue(title.label.hasPrefix("Nocturne No. 4"), "The restored recording is \(title.label)")
     }
 
     /// The track of the queue on the server. The first composer of the walk did not write it.

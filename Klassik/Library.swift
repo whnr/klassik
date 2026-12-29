@@ -40,8 +40,7 @@ final class Library {
     private(set) var syncedAt: Date?
     /// The server answered a sync with no track. No edit of the filter can then let an album through.
     var hasNoMusic: Bool { syncedAt != nil && songs.isEmpty }
-    /// Whether the app has looked for the library of the last sync on the device. Before that, an empty library says
-    /// nothing.
+    /// Whether the current account has a cache read or a completed sync. Before that, an empty library says nothing.
     private(set) var hasLookedForCache = false
     /// The last successful check of the server's change marker, or the last sync.
     private(set) var checkedAt: Date?
@@ -306,14 +305,16 @@ final class Library {
     /// Loads the cache if it belongs to this server and user.
     func load(for credentials: ServerCredentials) async {
         openFilter(of: credentials)
-        guard songs.isEmpty else { return }
+        guard !hasLookedForCache, songs.isEmpty else { return }
         let url = cacheFile.url
         let generation = generation
+        await cacheWrite?.value
+        guard generation == self.generation else { return }
         // Without a readable cache, the sync reads the library again.
         let cache = await Task.detached { try? JSONFile.read(LibraryCache.self, from: url) }.value
+        guard generation == self.generation, !hasLookedForCache else { return }
         hasLookedForCache = true
-        guard generation == self.generation, let cache, cache.server == credentials.url,
-            cache.username == credentials.username, songs.isEmpty
+        guard let cache, cache.server == credentials.url, cache.username == credentials.username, songs.isEmpty
         else { return }
         owner = (cache.server, cache.username)
         // An older cache lacks fields that a sync fills, so it syncs even when the server did not change.
@@ -410,6 +411,7 @@ final class Library {
             syncStep = .applyingFilter
             await Task.yield()
             guard generation == self.generation else { return }
+            hasLookedForCache = true
             show(songs, syncedAt: syncedAt)
             checkedAt = syncedAt
             let cache = LibraryCache(
@@ -473,6 +475,9 @@ final class Library {
 
     func clear() {
         generation += 1
+        hasLookedForCache = false
+        owner = nil
+        marker = nil
         isSyncing = false
         isChecking = false
         finishRefreshWaiters()

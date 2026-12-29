@@ -1,5 +1,6 @@
 import Foundation
 import KlassikEngine
+import MediaPlayer
 import Observation
 
 @MainActor @Observable
@@ -28,6 +29,8 @@ final class AppModel {
     private(set) var isFilterSet = false
     /// Whether the listener still picks a first composer after Continue. Only a sign-in without a library asks for it.
     private var picksFirstComposer = false
+    /// A signed-in account without a saved step needs its retained library checked before Onboarding can open.
+    private(set) var needsOnboardingDecision = false
     /// The page that Onboarding hands over: the app opens on it, with the Library behind it.
     private(set) var firstPage: Page?
     /// Covers and lookups start only for what the set filter lets through (ADR 0059). True once the index follows it.
@@ -116,7 +119,8 @@ final class AppModel {
         listener: ListenerData = ListenerData(), defaults: UserDefaults = .standard,
         trackStore: TrackStore? = nil, albumCovers: AlbumCovers? = nil, enrichment: Enrichment? = nil,
         people: PersonFactsStore? = nil,
-        sampleServer: ServerCredentials? = SampleServer.login(in: Bundle.main.infoDictionary)
+        sampleServer: ServerCredentials? = SampleServer.login(in: Bundle.main.infoDictionary),
+        nowPlaying: any NowPlayingCenter = MPNowPlayingInfoCenter.default()
     ) {
         self.store = store
         self.sampleServer = sampleServer
@@ -136,7 +140,8 @@ final class AppModel {
         let albumCovers = albumCovers ?? AlbumCovers(store: ImageStore.albumArt)
         self.albumCovers = albumCovers
         playback = PlaybackSession(
-            engine: GaplessEngine.forApp(tracks: tracks), store: tracks, connection: connection)
+            engine: GaplessEngine.forApp(tracks: tracks), store: tracks, connection: connection,
+            nowPlaying: nowPlaying)
         lookups = LookupProgress(defaults: defaults)
         let enrichment = enrichment ?? .forLaunch(library: library) { connection.dataMode != .offline }
         self.enrichment = enrichment
@@ -275,10 +280,15 @@ final class AppModel {
         reconnectSync?.cancel()
         let order = recordingOrder
         let playback = playback
+        let account = credentials
         reconnectSync = Task {
             await Self.synchronizeAfterReconnect(
                 order: order,
-                listening: { await playback.synchronizeListeningData() },
+                listening: { [weak self] in
+                    await playback.synchronizeListeningData()
+                    guard let self, !Task.isCancelled, self.credentials == account else { return }
+                    await self.restoreQueueIfReady()
+                },
                 isUnreachable: {
                     ServerTrouble.worst([order.serverTrouble, playback.listeningTrouble]) == .unreachable
                 })
@@ -354,6 +364,7 @@ final class AppModel {
     /// The step of Onboarding that the listener comes to, also after a restart. Nil: the app.
     var onboarding: OnboardingStep? {
         if credentials == nil { return .welcome }
+        if needsOnboardingDecision { return nil }
         if !isFilterSet { return .filter }
         return picksFirstComposer ? .composer : nil
     }
@@ -369,10 +380,12 @@ final class AppModel {
         return nil
     }
 
-    /// Reads the library for the Classical Filter page. Onboarding has no Settings, so the listener could not turn
-    /// off Stay Offline there.
+    /// Onboarding has no Settings or Go Online link. The Library has its own offline action.
+    var canRetryLibraryRead: Bool { onboarding != nil || !staysOffline }
+
     func readLibrary() async {
-        staysOffline = false
+        guard canRetryLibraryRead else { return }
+        if onboarding != nil { staysOffline = false }
         await start()
         await library.waitForRefresh()
     }
@@ -480,8 +493,9 @@ final class AppModel {
             let info = try await SubsonicClient(credentials: candidate).ping()
             if isAnotherAccount(candidate) { signOut() }
             let isNew = credentials == nil
-            if library.songs.isEmpty { restartOnboarding(of: candidate) }
+            if isNew { restartOnboarding(of: candidate) }
             credentials = candidate
+            if needsOnboardingDecision { await readKeptLibrary() }
             serverInfo = info
             serverReached = true
             lastCheck = .now
@@ -518,16 +532,12 @@ final class AppModel {
         isStarting = true
         defer { isStarting = false }
         tracks.resumeDownloads(client: client)
-        await library.load(for: credentials)
+        await readKeptLibrary()
         guard credentials == self.credentials else { return }
         await openLookups()
+        guard credentials == self.credentials else { return }
         sweepPeople()
-        // A queue that the device keeps needs no server. The UI walk requires a fresh player on each reset launch.
-        if onboarding == nil, firstPage == nil, connection.allowsRequests || !client.keepsQueue,
-            !LaunchArgument.resetServer.isSet()
-        {
-            await playback.restoreQueue { library.album($0) }
-        }
+        await restoreQueueIfReady()
         guard connection.allowsRequests else {
             skipFirstComposerWithoutOne()
             return
@@ -547,6 +557,29 @@ final class AppModel {
         // The listener can go back to the Classical Filter during the wait.
         guard allowsLookups else { return }
         await Self.enrich(library.index, enrichment: enrichment, sweep: sweep)
+    }
+
+    /// The cache of an older installation is proof that the listener already has a library.
+    func readKeptLibrary() async {
+        guard let credentials else { return }
+        await library.load(for: credentials)
+        guard credentials == self.credentials, needsOnboardingDecision, library.hasLookedForCache else { return }
+        if library.syncedAt != nil {
+            defaults.set(true, forKey: Setting.classicalFilterSet.key(of: credentials))
+            isFilterSet = true
+        } else {
+            restartOnboarding(of: credentials)
+            picksFirstComposer = true
+        }
+        needsOnboardingDecision = false
+    }
+
+    /// The server queue waits until the library is known and the guided first recording is no longer ahead.
+    private func restoreQueueIfReady() async {
+        guard let client, !needsOnboardingDecision, library.hasLookedForCache, onboarding == nil,
+            firstPage == nil, connection.allowsRequests || !client.keepsQueue, !LaunchArgument.resetServer.isSet()
+        else { return }
+        await playback.restoreQueue { library.album($0) }
     }
 
     /// Whether covers, people and works may load: the filter is set, and Stay Offline is off.
@@ -593,7 +626,7 @@ final class AppModel {
     /// The pass that the system starts while Klassik is in the background. It ends when the pass ends or the
     /// system takes the time away.
     func sweepPeopleInBackground() async {
-        if library.index.albums.isEmpty, let credentials { await library.load(for: credentials) }
+        if library.index.albums.isEmpty { await readKeptLibrary() }
         await openLookups()
         sweepPeople()
         await sweep.finish()
@@ -609,7 +642,7 @@ final class AppModel {
     /// Foreground and reconnect: asks the server whether the library changed, and syncs only if it did.
     /// It runs quietly: a failed check leaves the server status to say so.
     func checkForChanges() async {
-        guard let client = allowedClient else { return }
+        guard library.hasLookedForCache, !needsOnboardingDecision, let client = allowedClient else { return }
         let before = library.syncedAt
         await Self.checkForChanges(library: library, client: client)
         guard library.syncedAt != before, allowsLookups else { return }
@@ -686,6 +719,10 @@ final class AppModel {
         return library.isSyncing || isStarting ? .reading : .missing
     }
 
+    var showsLibraryReadStatus: Bool {
+        libraryState == .missing || (libraryState == .reading && statusLine == nil)
+    }
+
     /// The line under the title of Library and Chronology. A sync that starts on its own stays quiet, except the one
     /// that fills an empty Library.
     var statusLine: StatusLineContent? {
@@ -737,6 +774,7 @@ final class AppModel {
     }
 
     func signOut() {
+        reconnectSync?.cancel()
         playback.server = nil
         albumCovers.signOut()
         tracks.clearAll()
@@ -868,6 +906,7 @@ final class AppModel {
         followLookups()
         isFilterSet = credentials.map { defaults.bool(forKey: Setting.classicalFilterSet.key(of: $0)) } ?? false
         picksFirstComposer = credentials.map { defaults.bool(forKey: Setting.firstComposer.key(of: $0)) } ?? false
+        needsOnboardingDecision = credentials != nil && !isFilterSet && !picksFirstComposer
         firstPage = nil
         startsLookups = false
         albumCovers.networkAllowed = false

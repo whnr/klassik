@@ -29,9 +29,11 @@ struct LibraryView: View {
             PageList {
                 // The row stays while the line is gone, so that a line that comes or goes moves no page that is
                 // scrolled away from it.
-                StatusLine(bottom: Layout.statusBottom)
-                    .pageEdges()
-                    .listRowSeparator(.hidden)
+                if model.libraryState != .missing {
+                    StatusLine(bottom: Layout.statusBottom)
+                        .pageEdges()
+                        .listRowSeparator(.hidden)
+                }
                 OfflineLine()
                 ConnectOwnServerLine()
                 switch model.libraryState {
@@ -45,8 +47,7 @@ struct LibraryView: View {
                         .listRowSeparator(.hidden)
                     }
                 case .reading, .missing:
-                    // The status line names the read while it runs. Offline there is no such line.
-                    if model.statusLine == nil {
+                    if model.showsLibraryReadStatus {
                         LibraryReadStatus()
                             .pageEdges()
                             .listRowSeparator(.hidden)

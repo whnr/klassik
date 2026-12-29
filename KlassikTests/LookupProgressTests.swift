@@ -466,7 +466,7 @@ struct LookupProgressTests {
         let online = reading(job(.composers, 34, 112), job(.covers, 96, 391, .waiting(.lowData)))
         let offline = online.paused(by: .offline(cause))
         #expect(offline.jobs.map(\.count) == online.jobs.map(\.count))
-        #expect(offline.jobs.map(\.trail) == ["Waiting, 34 of 112", "Done", "Done", "Waiting, 96 of 391"])
+        #expect(offline.jobs.map(\.trail) == ["Waiting, 34 of 112", "Done", "Done", "Done", "Waiting, 96 of 391"])
         #expect(offline.waits.map(\.reason) == [OfflineState.offline(cause).line ?? ""])
         // The offline line has the place of the lookup line.
         #expect(offline.current == nil)

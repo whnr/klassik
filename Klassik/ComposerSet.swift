@@ -90,6 +90,7 @@ private struct SetMember: View {
         WorkLink(work: work) {
             UnfoldingLabel(rows: rows, id: work.id, padding: Layout.rowPadding) { WorkRowLabel(work: work) }
         }
+        .unfoldingLink(rows, id: work.id)
         .padding(.leading, Layout.setMemberLeading - Layout.centredEdge)
         .pageEdges(top: inset, bottom: inset)
     }

@@ -381,6 +381,7 @@ struct RowEdgeTests {
                     Text(verbatim: "Nocturne \(item.id)").frame(minHeight: item.height)
                 }
             }
+            .unfoldingLink(rows, id: item.id)
             .listRowInsets(UnfoldingListTests.insets(inset))
         }
     }
@@ -413,7 +414,13 @@ struct RowEdgeTests {
         let content = Unfolding.Rows(ids: items.map(\.id), height: Self.height + 2 * Self.padding)
         let window = try show(rows, items: items, frames: frames)
         defer { window.isHidden = true }
-        let isShown = try await settled(window) { !frames.parent.isNull && !frames.next.isNull && !frames.last.isNull }
+        // The bars move the page after its first layout, so the places count only when they repeat.
+        var before = CGRect.null
+        let isShown = try await settled(window) {
+            let stands = !frames.parent.isNull && !frames.next.isNull && frames.last == before
+            before = frames.last
+            return stands && !before.isNull
+        }
         #expect(isShown)
         let parent = frames.parent
         let plain = frames.last.minY - frames.next.maxY
@@ -424,14 +431,21 @@ struct RowEdgeTests {
             while let tick = ticks.tick, frame < 200 {
                 tick(1 / 60)
                 frame += 1
+                var visible: CGFloat = 0
                 // A list rounds each row to a pixel.
                 let isAtEdge = try await settled(window) {
-                    let visible = rows.shown(of: items).reduce(CGFloat.zero) {
+                    visible = rows.shown(of: items).reduce(CGFloat.zero) {
                         $0 + (rows.part(of: $1.id) ?? $1.height + 2 * Self.padding)
                     }
                     return abs(frames.next.minY - parent.maxY - visible) < 1.5
                 }
-                try #require(isAtEdge, "Frame \(frame): the row below stands at \(frames.next.minY)")
+                let cells = Self.cells(in: window).map(\.frame.height)
+                try #require(
+                    isAtEdge,
+                    """
+                    Frame \(frame): the row below stands at \(frames.next.minY), the edge at \(parent.maxY + visible). \
+                    The parent row moved from \(parent) to \(frames.parent). Cells: \(cells)
+                    """)
                 #expect(abs(frames.parent.minY - parent.minY) < 0.5)
                 let moving = Self.cells(in: window).filter { $0.layer.animationKeys()?.isEmpty == false }
                 #expect(moving.isEmpty, "Frame \(frame): the list animates \(moving.count) cells")

@@ -254,7 +254,8 @@ final class Unfolding {
 /// The label of an unfolding row. The part above the edge of the parent row is cut off.
 ///
 /// A list cannot cut the insets of a row. So `padding` stands for them in the row that is half out, whose own vertical
-/// insets are 0.
+/// insets are 0. That row also draws its own arrow, which `unfoldingLink` asks for: the arrow of the system would hold
+/// the row open at its own height.
 struct UnfoldingLabel<Content: View>: View {
     let rows: Unfolding
     let id: String
@@ -264,16 +265,27 @@ struct UnfoldingLabel<Content: View>: View {
     var body: some View {
         let part = rows.part(of: id)
         RowWindow(visible: part) {
-            content
-                .onGeometryChange(for: CGFloat.self) {
-                    $0.size.height
-                } action: {
-                    rows.measured($0 + 2 * padding, of: id)
-                }
-                .padding(.vertical, part == nil ? 0 : padding)
+            HStack(spacing: Layout.rowGap) {
+                content
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        rows.measured($0 + 2 * padding, of: id)
+                    }
+                if part != nil { DisclosureArrow().accessibilityHidden(true) }
+            }
+            .padding(.vertical, part == nil ? 0 : padding)
         }
         .clipped()
         .opacity(rows.opacity)
+    }
+}
+
+extension View {
+    /// The link around an `UnfoldingLabel`. Only a row that is whole has the arrow of the system.
+    func unfoldingLink(_ rows: Unfolding, id: String) -> some View {
+        navigationLinkIndicatorVisibility(rows.part(of: id) == nil ? .automatic : .hidden)
     }
 }
 
@@ -292,5 +304,13 @@ private struct RowWindow: SwiftUI.Layout {
         subviews.first?.place(
             at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading,
             proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+
+    /// The baselines of a cut row lie above its bounds. A cell that aligns to them is higher than the visible part.
+    func explicitAlignment(
+        of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) -> CGFloat? {
+        guard visible == nil else { return nil }
+        return subviews.first?.dimensions(in: ProposedViewSize(width: bounds.width, height: nil))[explicit: guide]
     }
 }

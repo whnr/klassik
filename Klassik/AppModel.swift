@@ -294,7 +294,7 @@ final class AppModel {
         let order = recordingOrder
         let playback = playback
         let account = credentials
-        reconnectSync = Task {
+        reconnectSync = Task { [weak self] in
             await Self.synchronizeAfterReconnect(
                 order: order,
                 listening: { [weak self] in

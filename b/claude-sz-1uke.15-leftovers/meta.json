@@ -1,7 +1,7 @@
 {
-  "sha": "7a47d76dc618e9ba74d7f9707c66d593a50434c1",
+  "sha": "3addddcd0c4d8ff0f95bb7213e639c389404d128",
   "branch": "claude-sz-1uke.15-leftovers",
   "path": "claude-sz-1uke.15-leftovers",
-  "subject": "[sz-vxru] Decode the album fixture in the test",
-  "ts": 1798502867
+  "subject": "[sz-1uke.15] Give held lookups a request to hold",
+  "ts": 1798506488
 }

@@ -1,6 +1,7 @@
 """Tests for the screenshot scripts: python3 -m unittest discover -s scripts -p "test_screens.py"."""
 
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -15,6 +16,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import ci_summary  # noqa: E402
 import screen_baseline  # noqa: E402
 import screen_report  # noqa: E402
+import walk_runner  # noqa: E402
 
 WALK = """
 final class PlacesScreens: ScreensTestCase {
@@ -230,6 +232,9 @@ class RetryReportTests(unittest.TestCase):
                 '  case "$*" in *-retry.xcresult*) ;; '
                 '*) [ -z "$TEST_ATTACHMENTS" ] || cp "$TEST_ATTACHMENTS"/* "$dest" ;; esac; exit 0; fi\n'
                 'if [ "$1" = xcresulttool ]; then exit 0; fi\n'
+                'if [ "$1 $2" = "simctl list" ]; then '
+                'echo \'{"devices":{"runtime":[{"udid":"fixture","deviceTypeIdentifier":"type"}]}}\'; exit 0; fi\n'
+                'if [ "$1 $2" = "simctl create" ]; then echo fresh; exit 0; fi\n'
                 'echo "${2:-$1}" >> "$TEST_COMMANDS"\n'
                 "exit 0\n"
             )
@@ -249,8 +254,26 @@ class RetryReportTests(unittest.TestCase):
             "  exit 0 ;;\nesac\n"
             'echo "$*" >> "$TEST_COMMANDS"\n'
             '[ "$1" != build-for-testing ] || { echo "SwiftDriver Klassik"; exit 0; }\n'
-            'while [ $# -gt 0 ]; do [ "$1" != -resultBundlePath ] || mkdir -p "$2"; shift; done\n'
+            'while [ $# -gt 0 ]; do if [ "$1" = -resultBundlePath ]; then result=$2; mkdir -p "$2"; fi; shift; done\n'
             'n=$(grep -c "^test-without-building" "$TEST_COMMANDS")\n'
+            'if [ "$n" = 1 ] && [ -n "$DYLD_FIXTURE" ]; then\n'
+            '  if [ "$DYLD_PRIOR_FAILURE" = 1 ]; then\n'
+            "    echo \"Test Case '-[KlassikUITests.PlayTests testPlay]' started.\"\n"
+            '    echo "<unknown>:0: error: Failed to application de.whnr.klassik is not running"\n'
+            "    echo \"Test Case '-[KlassikUITests.PlayTests testPlay]' failed (1.0 seconds).\"\n"
+            "  else\n"
+            "    echo \"Test Case '-[KlassikUITests.PlayTests testPlay]' passed (1.0 seconds).\"\n"
+            "  fi\n"
+            "  echo \"Test Case '-[KlassikUITests.PlayTests testBroken]' started.\"\n"
+            '  echo "    t =     0.00s Start Test at 2026-12-28 23:55:36.897"\n'
+            '  mkdir -p "$result/Staging/1_Test/Diagnostics"\n'
+            '  cp "$DYLD_FIXTURE" '
+            '"$result/Staging/1_Test/Diagnostics/StandardOutputAndStandardError-de.whnr.klassik.txt"\n'
+            "  sleep 30; exit 65; fi\n"
+            'if [ "$n" = 2 ] && [ -n "$DYLD_FIXTURE" ]; then\n'
+            "  echo \"Test Case '-[KlassikUITests.PlayTests testBroken]' passed (1.0 seconds).\"\n"
+            "  echo \"Test Case '-[KlassikUITests.PlayTests testUnrun]' passed (1.0 seconds).\"\n"
+            "  exit 0; fi\n"
             'if [ "$n" = 1 ] && [ "$LAUNCH_FAILS" = 1 ]; then echo "Testing failed:"; exit 65; fi\n'
             'if [ "$n" = 1 ] || [ "$ALWAYS_FAIL" = 1 ]; then state=failed; code=65; else state=passed; code=0; fi\n'
             "echo \"Test Case '-[Tests testPlay]' $state (1.0 seconds).\"\n"
@@ -271,6 +294,8 @@ class RetryReportTests(unittest.TestCase):
             "ENUMERATE_FAILS": "0" if expected is not None else "1",
             "ALWAYS_FAIL": "1" if always_fail else "0",
             "LAUNCH_FAILS": "0",
+            "DYLD_FIXTURE": "",
+            "DYLD_PRIOR_FAILURE": "0",
             "GITHUB_STEP_SUMMARY": str(temporary / "summary"),
             **(extra_env or {}),
         }
@@ -281,6 +306,7 @@ class RetryReportTests(unittest.TestCase):
             env=env,
             capture_output=True,
             text=True,
+            timeout=20,
         )
         commands = (temporary / "commands").read_text().splitlines()
         return run, out, commands
@@ -317,6 +343,118 @@ class RetryReportTests(unittest.TestCase):
         self.assertEqual(sum(c.startswith("test-without-building") for c in commands), 1)
         self.assertIsNone(screen_report.retry_plan(tests))
 
+    def test_interrupted_walk_retries_only_the_broken_and_unrun_tests_on_a_fresh_simulator(self):
+        tests = case_tree("Passed", [])
+        tests["testNodes"][0]["children"][0]["children"][0]["children"][0]["nodeIdentifier"] = "PlayTests/testBroken()"
+        tests["testNodes"][0]["children"][0]["children"][0]["children"].append(
+            {"nodeType": "Test Case", "nodeIdentifier": "PlayTests/testUnrun()", "result": "Passed"}
+        )
+        options = dict(
+            phase="ui",
+            retry_json=tests,
+            expected=("PlayTests/testPlay", "PlayTests/testBroken", "PlayTests/testUnrun"),
+            extra_env={
+                "KLASSIK_UI": "play",
+                "KLASSIK_UI_TESTS": "PlayTests",
+                "UI_TESTS_REQUIRED": "true",
+                "DYLD_FIXTURE": str(pathlib.Path(__file__).parent / "fixtures/dyld-launch.txt"),
+            },
+        )
+        run, out, commands = self.run_screens("unreadable", **options)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        runs = [c for c in commands if c.startswith("test-without-building")]
+        self.assertEqual(len(runs), 2)
+        self.assertIn("id=fresh", runs[1])
+        self.assertIn("-only-testing:KlassikUITests/PlayTests/testBroken", runs[1])
+        self.assertIn("-only-testing:KlassikUITests/PlayTests/testUnrun", runs[1])
+        self.assertNotIn("-only-testing:KlassikUITests/PlayTests/testPlay", runs[1])
+        self.assertIn("Simulator missing dyld cache", (out / "screens.log").read_text())
+        self.assertIn("**Runner error, retried**", run.stdout)
+        self.assertEqual(ci_summary.warnings(run.stdout), [])
+        cancelled = case_tree("Passed", [])
+        cancelled["testNodes"][0]["children"][0]["children"][0]["children"].append(
+            {"nodeType": "Test Case", "nodeIdentifier": "PlayTests/testUnrun()", "result": "Skipped"}
+        )
+        run, _, commands = self.run_screens(cancelled, **options)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("-only-testing:KlassikUITests/PlayTests/testUnrun", "\n".join(commands))
+        options["extra_env"]["DYLD_PRIOR_FAILURE"] = "1"
+        run, _, commands = self.run_screens("unreadable", **options)
+        self.assertNotEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("PlayTests/testPlay", run.stdout)
+
+    def test_app_crash_before_the_dyld_proof_in_the_same_test_still_blocks(self):
+        # The interruption leaves no readable bundle, so only the report on the host shows the crash.
+        name = "-[KlassikUITests.PlayTests testPlay]"
+        log = f"Test Case '{name}' started.\n"
+        started = datetime.datetime(2026, 12, 28, 23, 55, 36, tzinfo=datetime.timezone.utc)
+        for image, seconds, crashed in (("Klassik", 40, True), ("dyld", 40, False), ("Klassik", 10, False)):
+            with self.subTest(image=image, seconds=seconds), tempfile.TemporaryDirectory() as directory:
+                result = pathlib.Path(directory) / "screens.xcresult"
+                path = attachments(result / "Staging", ((image, "start"),)) / "751D7689.ips"
+                body = json.loads(path.read_text().split("\n", 1)[1])
+                body |= {"procName": "Klassik", "captureTime": f"2026-12-28 23:55:{seconds}.1234 +0000"}
+                path.write_text("{}\n" + json.dumps(body))
+                self.assertEqual(walk_runner.app_crashed(result, started, "no-device"), crashed)
+                tests = walk_runner.interrupted_results(log, name, {}, crashed)
+                blocks = ["KlassikUITests/PlayTests/testPlay"] if crashed else []
+                self.assertEqual(screen_report.assertion_failures(tests), blocks)
+
+    def test_dyld_crash_report_is_live_proof(self):
+        output = (pathlib.Path(__file__).parent / "fixtures/dyld-launch.txt").read_text()
+        started = datetime.datetime(2026, 12, 28, 23, 55, 36, tzinfo=datetime.timezone.utc)
+        with tempfile.TemporaryDirectory() as directory:
+            result = pathlib.Path(directory) / "screens.xcresult"
+            path = attachments(result / "Staging", (("dyld", "start"),)) / "751D7689.ips"
+            body = json.loads(path.read_text().split("\n", 1)[1])
+            body |= {
+                "procName": "Klassik",
+                "captureTime": "2026-12-28 23:55:41.1234 +0000",
+                "termination": {"namespace": "DYLD", "reasons": [output]},
+            }
+            path.write_text("{}\n" + json.dumps(body))
+            self.assertIsNotNone(walk_runner.live_proof(result, "", started, "no-device"))
+
+    def test_an_empty_array_never_expands_bare(self):
+        # The unit tests run without the walk runner, and bash 3.2 of macOS stops at a bare empty array.
+        script = (pathlib.Path(__file__).parent / "screens.sh").read_text()
+        self.assertIn('${runner[@]+"${runner[@]}"} xcodebuild', script)
+
+    def test_dyld_launch_proof_names_the_runner_error(self):
+        output = (pathlib.Path(__file__).parent / "fixtures/dyld-launch.txt").read_text()
+        self.assertTrue(screen_report.missing_dyld_cache(output))
+        self.assertFalse(screen_report.missing_dyld_cache(output.replace("no dyld cache", "no such file")))
+        self.assertFalse(screen_report.missing_dyld_cache("Application de.whnr.klassik is not running"))
+        self.assertFalse(screen_report.missing_dyld_cache(output.replace("/System/Library/", "@rpath/")))
+
+    def test_dyld_crash_with_app_frame_stays_a_fault(self):
+        output = (pathlib.Path(__file__).parent / "fixtures/dyld-launch.txt").read_text()
+        for image in ("Klassik", "KlassikEngine", "dyld"):
+            with self.subTest(image=image), tempfile.TemporaryDirectory() as directory:
+                folder = attachments(directory, ((image, "start"),))
+                path = folder / "751D7689.ips"
+                header, body = path.read_text().split("\n", 1)
+                report = json.loads(body)
+                report["termination"] = {"namespace": "DYLD", "reasons": [output]}
+                path.write_text(header + "\n" + json.dumps(report))
+                causes = screen_report.crash_causes(folder)
+                self.assertEqual(
+                    causes["PlayTests/testPlay"],
+                    screen_report.DYLD_CACHE if image == "dyld" else screen_report.APP_CRASH,
+                )
+
+    def test_app_crash_with_process_loss_still_blocks(self):
+        tests = case_tree("Failed", ["Application 'de.whnr.klassik' does not have a process ID"])
+        with tempfile.TemporaryDirectory() as directory:
+            causes = screen_report.crash_causes(attachments(directory, APP_ABORT_STACK))
+        self.assertIsNone(screen_report.retry_plan(tests, causes))
+        self.assertEqual(screen_report.assertion_failures(tests, causes), ["KlassikTests/PlayTests/testPlay"])
+
+    def test_dyld_proof_with_an_assertion_still_blocks(self):
+        tests = case_tree("Failed", [screen_report.DYLD_CACHE, "XCTAssertTrue failed"])
+        self.assertIsNone(screen_report.retry_plan(tests))
+        self.assertEqual(screen_report.assertion_failures(tests), ["KlassikTests/PlayTests/testPlay"])
+
     def test_audio_service_deadlock_is_a_named_runner_error(self):
         # Run 48127614017: AudioToolbox aborted the app because the simulator audio service gave no answer.
         tests = case_tree("Failed", [CRASH])
@@ -333,7 +471,7 @@ class RetryReportTests(unittest.TestCase):
         self.assertIsNone(screen_report.retry_plan(tests, {}))
         with tempfile.TemporaryDirectory() as directory:
             causes = screen_report.crash_causes(attachments(directory, APP_ABORT_STACK))
-            self.assertEqual(causes, {})
+            self.assertEqual(causes, {"PlayTests/testPlay": screen_report.APP_CRASH})
             other = screen_report.crash_causes(attachments(directory, AUDIO_RPC_STACK, "PlayTests/testOther()"))
         self.assertIsNone(screen_report.retry_plan(tests, other))
         self.assertEqual(screen_report.assertion_failures(tests, other), ["KlassikTests/PlayTests/testPlay"])
@@ -353,13 +491,13 @@ class RetryReportTests(unittest.TestCase):
         trap = (("libswiftCore.dylib", "_assertionFailure(_:_:file:line:flags:)"),) + APP_ABORT_STACK[2:]
         with tempfile.TemporaryDirectory() as directory:
             folder = attachments(directory, trap)
-            self.assertEqual(screen_report.crash_causes(folder), {})
+            self.assertEqual(screen_report.crash_causes(folder), {"PlayTests/testPlay": screen_report.APP_CRASH})
             report = json.loads((folder / "751D7689.ips").read_text().split("\n", 1)[1])
             for thread in report["threads"]:
                 thread.pop("triggered", None)
             (folder / "751D7689.ips").write_text("{}\n" + json.dumps(report))
             causes = screen_report.crash_causes(folder)
-        self.assertEqual(causes, {})
+        self.assertEqual(causes, {"PlayTests/testPlay": screen_report.APP_CRASH})
         self.assertEqual(screen_report.retry_plan(tests, causes), ["KlassikTests/PlayTests/testOther"])
         self.assertEqual(screen_report.assertion_failures(tests, causes), ["KlassikTests/PlayTests/testPlay"])
 

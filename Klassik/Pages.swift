@@ -190,6 +190,13 @@ struct PageView: View {
             ResultsPageView(start: start)
         case .composer, .performer, .work, .sources, .recording, .rawTags, .album:
             libraryPage
+                .onAppear {
+                    switch page {
+                    case .work(let id), .sources(let id), .recording(let id, _), .rawTags(let id, _):
+                        model.enrichment.prefer(work: id)
+                    default: break
+                    }
+                }
         case .dataEnrichment:
             EnrichmentStatusView()
         case .worksToConfirm:

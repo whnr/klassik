@@ -103,23 +103,21 @@ struct TabBackTransitionTests {
         below.backgroundColor = .green
         let transition = TabBackTransition()
         transition.stage = stage
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            transition.onCompletion = { done.resume() }
-            transition.beginDrag(
-                pageWidth: root.bounds.width, reduceMotion: false,
-                previous: {
-                    stage.next = below
-                    stage.showSelectedTab()
-                    return nil
-                }, goBack: {})
-            transition.update(distance: root.bounds.width * 0.3)
-            #expect(below.window === window)
-            #expect(below.transform.tx < 0, "The page below does not move")
-            #expect(below.accessibilityElementsHidden, "VoiceOver reads a page that can go")
-            // The navigator still selects the tab that leaves, so the end of a cancelled drag shows it again.
-            stage.next = leaving
-            transition.endDrag(distance: root.bounds.width * 0.3, velocity: 0, cancelled: true)
-        }
+        transition.beginDrag(
+            pageWidth: root.bounds.width, reduceMotion: false,
+            previous: {
+                stage.next = below
+                stage.showSelectedTab()
+                return nil
+            }, goBack: {})
+        transition.update(distance: root.bounds.width * 0.3)
+        #expect(below.window === window)
+        #expect(below.transform.tx < 0, "The page below does not move")
+        #expect(below.accessibilityElementsHidden, "VoiceOver reads a page that can go")
+        // The navigator still selects the tab that leaves, so the end of a cancelled drag shows it again.
+        stage.next = leaving
+        transition.endDrag(distance: root.bounds.width * 0.3, velocity: 0, cancelled: true)
+        try await waitForTheEnd(of: transition)
         #expect(stage.backPage === leaving)
         #expect(leaving.window === window, "The page did not come back")
         #expect(below.transform == .identity)
@@ -185,12 +183,9 @@ struct TabBackTransitionTests {
         let transition = TabBackTransition()
         transition.stage = stage
         var backs = 0
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            transition.onCompletion = { done.resume() }
-            transition.perform(reduceMotion: false) { backs += 1 }
-            #expect(stage.slide?.page.bounds.size == window.bounds.size, "The page is not whole")
-            if !transition.isRunning { done.resume() }
-        }
+        transition.perform(reduceMotion: false) { backs += 1 }
+        #expect(stage.slide?.page.bounds.size == window.bounds.size, "The page is not whole")
+        try await waitForTheEnd(of: transition)
         #expect(backs == 1)
         #expect(stage.backPage === next)
         #expect(next.transform == .identity)
@@ -367,6 +362,12 @@ struct TabBackTransitionTests {
         var keepsPicture = false
     }
 
+    /// An end that never comes fails the test and does not hold the run.
+    private func waitForTheEnd(of transition: TabBackTransition) async throws {
+        for _ in 0..<1000 where transition.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(!transition.isRunning, "The slide did not end")
+    }
+
     /// Swipes over a real window. `distance` is a part of its width.
     private func slide(distance: CGFloat, cancelled: Bool) async throws -> Swipe {
         let window = try makeWindow()
@@ -376,17 +377,13 @@ struct TabBackTransitionTests {
         transition.stage = stage
         let picture = UIView()
         var swipe = Swipe()
-        var isDone = false
-        transition.onCompletion = { isDone = true }
         transition.beginDrag(
             pageWidth: window.bounds.width, reduceMotion: false, previous: { picture },
             goBack: { swipe.backs += 1 })
         swipe.showedPicture = picture.window === window
         swipe.backsWhileDown = swipe.backs
         transition.endDrag(distance: window.bounds.width * distance, velocity: 0, cancelled: cancelled)
-        // An end that never comes fails the test and does not hold the run.
-        for _ in 0..<1000 where !isDone { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(isDone, "The slide did not end")
+        try await waitForTheEnd(of: transition)
         swipe.keepsPicture = picture.superview != nil
         #expect(picture.transform == .identity, "The next Back shows the picture out of place")
         #expect(!transition.isRunning)

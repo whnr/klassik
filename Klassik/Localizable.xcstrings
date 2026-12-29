@@ -1267,6 +1267,16 @@
         }
       }
     },
+    "%lld of %lld works have a composition year so far.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld von %2$lld Werken haben bisher ein Entstehungsjahr."
+          }
+        }
+      }
+    },
     "%lld others": {
       "localizations": {
         "de": {
@@ -1857,6 +1867,16 @@
         }
       }
     },
+    "Album covers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Albumcover"
+          }
+        }
+      }
+    },
     "Album sets one volume for a whole album, Work for each recording, Track for each track. Album and Work keep the loudness steps between movements. Off leaves the volume unchanged.": {
       "localizations": {
         "de": {
@@ -2227,6 +2247,26 @@
         }
       }
     },
+    "Checked %lld of %lld works in MusicBrainz.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld von %2$lld Werken in MusicBrainz geprüft."
+          }
+        }
+      }
+    },
+    "Checked dates for %lld of %lld works in Wikidata.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld von %2$lld Werken in Wikidata auf Entstehungsjahre geprüft."
+          }
+        }
+      }
+    },
     "Checking…": {
       "localizations": {
         "de": {
@@ -2477,6 +2517,16 @@
         }
       }
     },
+    "Composer and performer info waits for unmetered data.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Infos zu Personen warten auf eine Verbindung ohne Datenlimit."
+          }
+        }
+      }
+    },
     "Composer is %@": {
       "localizations": {
         "de": {
@@ -2507,38 +2557,6 @@
         }
       }
     },
-    "Composers and performers wait because Wikidata asked for a pause.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Komponisten und Interpreten warten, weil Wikidata um eine Pause gebeten hat."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Composers and performers wait because Wikidata asked for a pause."
-          }
-        }
-      }
-    },
-    "Composers and performers wait for a connection that is not metered.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Komponisten und Interpreten warten auf eine Verbindung ohne Datenlimit."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Composers and performers wait for a connection that is not metered."
-          }
-        }
-      }
-    },
     "Composers appear here when Wikidata gives their life dates.": {
       "localizations": {
         "de": {
@@ -2559,34 +2577,12 @@
         }
       }
     },
-    "Composers wait because Wikidata asked for a pause: %lld of %lld.": {
+    "Composition years come from MusicBrainz, missing ones from Wikidata.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Komponisten warten, weil Wikidata um eine Pause gebeten hat: %lld von %lld."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Composers wait because Wikidata asked for a pause: %lld of %lld."
-          }
-        }
-      }
-    },
-    "Composers wait for a connection that is not metered: %lld of %lld.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Komponisten warten auf eine Verbindung ohne Datenlimit: %lld von %lld."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Composers wait for a connection that is not metered: %lld of %lld."
+            "value": "Entstehungsjahre stammen aus MusicBrainz, fehlende aus Wikidata."
           }
         }
       }
@@ -2596,7 +2592,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entstehungsjahre kommen von MusicBrainz, fehlende von Wikidata. Die Chronologie und die Werkseiten zeigen sie."
+            "value": "Entstehungsjahre stammen aus MusicBrainz, fehlende aus Wikidata. Die Chronologie und die Werkseiten zeigen sie."
           }
         }
       }
@@ -2721,22 +2717,6 @@
         }
       }
     },
-    "Covers": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cover"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Covers"
-          }
-        }
-      }
-    },
     "Covers of what you added last": {
       "localizations": {
         "de": {
@@ -2773,50 +2753,12 @@
         }
       }
     },
-    "Covers wait for the server: %lld of %lld.": {
+    "Covers wait in Low Data Mode.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cover warten auf den Server: %lld von %lld."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Covers wait for the server: %lld of %lld."
-          }
-        }
-      }
-    },
-    "Covers wait while Low Data Mode is on.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cover warten, solange der Datensparmodus an ist."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Covers wait while Low Data Mode is on."
-          }
-        }
-      }
-    },
-    "Covers wait while Low Data Mode is on: %lld of %lld.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cover warten, solange der Datensparmodus an ist: %lld von %lld."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Covers wait while Low Data Mode is on: %lld of %lld."
+            "value": "Albumcover warten im Datensparmodus."
           }
         }
       }
@@ -2877,6 +2819,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Daten und Quellen"
+          }
+        }
+      }
+    },
+    "Dates and pictures arrive bit by bit.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jahreszahlen und Bilder kommen nach und nach dazu."
           }
         }
       }
@@ -3817,16 +3769,6 @@
         }
       }
     },
-    "It adds performers, dates, the field names of MP3, FLAC and M4A files, and common traps.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dort stehen auch Interpreten, Jahresangaben, die Feldnamen von MP3-, FLAC- und M4A-Dateien und häufige Fallen."
-          }
-        }
-      }
-    },
     "Joins the movements and lists all your recordings of the work.": {
       "localizations": {
         "de": {
@@ -3893,22 +3835,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klassik spielt weiter aus der Bibliothek auf diesem iPhone. Änderungen warten, bis der Server antwortet."
-          }
-        }
-      }
-    },
-    "Klassik looks up dates, biographies and pictures, and loads your covers. Pages fill in as they arrive.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Klassik fragt Jahreszahlen, Biografien und Bilder ab und lädt deine Cover. Die Seiten füllen sich nach und nach."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Klassik looks up dates, biographies and pictures, and loads your covers. Pages fill in as they arrive."
           }
         }
       }
@@ -4159,26 +4085,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Frage Personen ab: %lld von %lld"
-          }
-        }
-      }
-    },
-    "Looking up %lld of %lld works in Wikidata.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Frage Werke in Wikidata ab: %lld von %lld."
-          }
-        }
-      }
-    },
-    "Looking up %lld of %lld works, now %@.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Frage Werke ab: %lld von %lld, jetzt %@."
           }
         }
       }
@@ -5107,16 +5013,6 @@
         }
       }
     },
-    "Other info syncs in the background…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weitere Informationen werden im Hintergrund synchronisiert …"
-          }
-        }
-      }
-    },
     "Own work key (derived)": {
       "localizations": {
         "de": {
@@ -5303,38 +5199,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Interpreten in deiner Bibliothek erscheinen hier."
-          }
-        }
-      }
-    },
-    "Performers wait because Wikidata asked for a pause: %lld of %lld.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Interpreten warten, weil Wikidata um eine Pause gebeten hat: %lld von %lld."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Performers wait because Wikidata asked for a pause: %lld of %lld."
-          }
-        }
-      }
-    },
-    "Performers wait for a connection that is not metered: %lld of %lld.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Interpreten warten auf eine Verbindung ohne Datenlimit: %lld von %lld."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Performers wait for a connection that is not metered: %lld of %lld."
           }
         }
       }
@@ -6275,70 +6139,6 @@
         }
       }
     },
-    "Still loading covers: %lld of %lld.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cover werden noch geladen: %lld von %lld."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Still loading covers: %lld of %lld."
-          }
-        }
-      }
-    },
-    "Still looking up composers: %lld of %lld.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Komponisten werden noch abgefragt: %lld von %lld."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Still looking up composers: %lld of %lld."
-          }
-        }
-      }
-    },
-    "Still looking up performers: %lld of %lld.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Interpreten werden noch abgefragt: %lld von %lld."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Still looking up performers: %lld of %lld."
-          }
-        }
-      }
-    },
-    "Still looking up works: %lld of %lld.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Werke werden noch abgefragt: %lld von %lld."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Still looking up works: %lld of %lld."
-          }
-        }
-      }
-    },
     "Stop": {
       "localizations": {
         "de": {
@@ -6425,6 +6225,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Synchronisierungsfehler"
+          }
+        }
+      }
+    },
+    "Sync failed. Library unchanged.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierung fehlgeschlagen. Bibliothek unverändert."
           }
         }
       }
@@ -7373,12 +7183,32 @@
         }
       }
     },
+    "Wikidata": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wikidata"
+          }
+        }
+      }
+    },
     "Wikidata (published)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Wikidata (veröffentlicht)"
+          }
+        }
+      }
+    },
+    "Wikidata asked for a pause.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wikidata hat um eine Pause gebeten."
           }
         }
       }
@@ -7433,6 +7263,36 @@
         }
       }
     },
+    "Work dates": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entstehungsjahre"
+          }
+        }
+      }
+    },
+    "Work dates checked in Wikidata": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Wikidata geprüfte Entstehungsjahre"
+          }
+        }
+      }
+    },
+    "Work dates wait for Wikidata.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jahreszahlen warten auf Wikidata."
+          }
+        }
+      }
+    },
     "Work key (derived)": {
       "localizations": {
         "de": {
@@ -7483,6 +7343,16 @@
         }
       }
     },
+    "Works checked in MusicBrainz": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In MusicBrainz geprüfte Werke"
+          }
+        }
+      }
+    },
     "Works wait for MusicBrainz.": {
       "localizations": {
         "de": {
@@ -7495,22 +7365,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Works wait for MusicBrainz."
-          }
-        }
-      }
-    },
-    "Works wait for MusicBrainz: %lld of %lld.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Werke warten auf MusicBrainz: %lld von %lld."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Works wait for MusicBrainz: %lld of %lld."
           }
         }
       }
@@ -7551,6 +7405,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ja"
+          }
+        }
+      }
+    },
+    "You can listen now. Dates and pictures arrive bit by bit.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst schon hören. Jahreszahlen und Bilder kommen nach und nach dazu."
+          }
+        }
+      }
+    },
+    "Your Server": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Server"
           }
         }
       }

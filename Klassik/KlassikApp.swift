@@ -77,7 +77,10 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if let step = model.onboarding {
+            if model.needsOnboardingDecision {
+                Color.clear
+                    .task { await model.readKeptLibrary() }
+            } else if let step = model.onboarding {
                 OnboardingView(step: step, login: model.credentials)
             } else {
                 TabsView(opening: model.firstPage)

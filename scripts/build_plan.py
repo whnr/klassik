@@ -31,6 +31,7 @@ BUILD_FILES = (
     "scripts/sample_server.py",
     "scripts/screen_report.py",
     "scripts/screens.sh",
+    "scripts/walk_runner.py",
     "scripts/simulator.sh",
     "scripts/start-simulator.sh",
 )

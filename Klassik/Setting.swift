@@ -27,8 +27,8 @@ enum Setting: String, CaseIterable, Sendable {
     // What the app remembers by itself.
     /// Whether the listener set the filter of a server and user with Continue, under `key(of:)`.
     case classicalFilterSet = "library.classicalFilterSet"
-    /// Whether a listener who signed in through Onboarding still picks a first composer, under `key(of:)`. An update
-    /// of the app sets nothing, so a listener who knows the app never sees the step.
+    /// Whether a listener who signed in without a library on the device still picks a first composer, under `key(of:)`.
+    /// An update of the app sets nothing, so a listener who stays signed in never sees the step.
     case firstComposer = "library.classicalFilterFirstComposer"
     case firstPassDone = "lookups.firstPassDone"
     case shownTips = "tips.shown"

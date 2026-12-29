@@ -319,6 +319,11 @@ struct WorkIndex: Sendable {
         albumPositions[key].map { albums[$0] }
     }
 
+    /// The album that an untagged work stands for.
+    func album(of work: Work) -> Album? {
+        work.albumKey.flatMap { album($0) }
+    }
+
     /// The recordings without a composer on one album. They have no page of their own, so the album stands in for them.
     struct UncreditedPart: Identifiable, Sendable {
         var album: Album

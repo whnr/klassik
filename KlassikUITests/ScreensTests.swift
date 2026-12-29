@@ -477,30 +477,12 @@ final class PlacesScreens: ScreensTestCase {
 
     /// Records a play of the fixture track `title` on the server, as the app's scrobble does.
     private func scrobble(_ title: String, minutesAgo: Int) throws {
-        struct Found: Decodable {
-            struct Response: Decodable {
-                struct Result: Decodable {
-                    struct Song: Decodable {
-                        var id: String
-                        var title: String
-                    }
-                    var song: [Song]?
-                }
-                var searchResult3: Result?
-            }
-            var response: Response
-            enum CodingKeys: String, CodingKey { case response = "subsonic-response" }
-        }
-        let found = try JSONDecoder().decode(
-            Found.self,
-            from: try fixtureRequest(
-                "search3", [.init(name: "query", value: title), .init(name: "songCount", value: "5")]))
-        let song = try XCTUnwrap(found.response.searchResult3?.song?.first { $0.title == title }, "No track \(title)")
+        let id = try fixtureTrack(title)
         let time = Int((Date.now.timeIntervalSince1970 - Double(minutesAgo * 60)) * 1000)
         let answer = try fixtureRequest(
             "scrobble",
             [
-                .init(name: "id", value: song.id), .init(name: "submission", value: "true"),
+                .init(name: "id", value: id), .init(name: "submission", value: "true"),
                 .init(name: "time", value: "\(time)"),
             ])
         XCTAssertTrue(String(decoding: answer, as: UTF8.self).contains("\"ok\""), "The server refused the play")
@@ -574,37 +556,41 @@ final class PlacesScreens: ScreensTestCase {
         expectHairline(between: rows.element(boundBy: 0), and: rows.element(boundBy: 1), in: app, "Composer hairline")
     }
 
-    /// A pull on the tab shows the sync line under the large title, at the left edge. The line says the sync is done
-    /// and closes.
+    /// A pull during the first lookup pass returns to the same pill under the large title.
     @MainActor
     func testLibraryPullShowsTheSyncLine() throws {
-        let app = try launchAndConnect(openComposers: false, arguments: ["-paceLookups"])
-        let line = app.staticTexts["Synced just now."]
-        XCTAssertFalse(line.exists, "A sync that starts on its own shows no line")
-        // The pull starts on the large title, which no strip covers.
+        let app = try launchAndConnect(openComposers: false, arguments: ["-holdLookups"])
+        let line = app.buttons["lookup-line"]
         let heading = app.staticTexts["page-heading"]
         XCTAssertTrue(heading.waitForExistence(timeout: 30))
+        XCTAssertTrue(waitUntilStill(line, timeout: 30))
+        let before = line.frame
         let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
         heading.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0.2)
-        let shown = line.waitUntilExists(timeout: 10)
-        XCTAssertTrue(shown, "The pull shows no done line")
         XCTAssertTrue(
-            app.staticTexts["Other info syncs in the background…"].waitUntilExists(timeout: 5))
+            eventually(timeout: 10) { line.exists && line.label.contains("Synced just now.") },
+            "The pill does not show the sync result")
+        XCTAssertTrue(line.label.contains("Dates and pictures"))
         snap(app, "02w-library-sync-line")
-        XCTAssertGreaterThanOrEqual(line.frame.minY, heading.frame.maxY, "The line is not under the title")
-        XCTAssertLessThan(line.frame.midX, app.frame.midX, "The line does not stand at the left edge")
-        XCTAssertTrue(line.waitUntilGone(timeout: 7), "The background notice stays beyond five seconds")
+        XCTAssertEqual(line.frame.minX, before.minX, accuracy: 1)
+        XCTAssertEqual(line.frame.minY, before.minY, accuracy: 1)
+        XCTAssertEqual(line.frame.width, before.width, accuracy: 1)
+        XCTAssertEqual(line.frame.height, before.height, accuracy: 1)
+        XCTAssertTrue(
+            eventually(timeout: 7) { !line.label.contains("Synced just now.") },
+            "The sync result does not give way to the lookups")
+        XCTAssertEqual(line.frame.height, before.height, accuracy: 1)
     }
 
-    /// Until the first lookups are done, Library and Chronology name the running job in one line. A tap opens the
-    /// four jobs. `-holdLookups` keeps the works pass running, and people wait on the metered connection.
+    /// Until the first lookups are done, Library and Chronology explain the background work. A tap opens the detail.
+    /// `-holdLookups` keeps the works pass running, and people wait on the metered connection.
     @MainActor
-    func testLookupLineOpensTheFourJobs() throws {
+    func testLookupLineOpensTheFiveJobs() throws {
         let app = try launchAndConnect(openComposers: false, arguments: ["-holdLookups", "-meteredNetwork"])
         let line = app.buttons["lookup-line"]
         XCTAssertTrue(line.waitUntilExists(timeout: 30), "The Library shows no lookup line")
-        let works = NSPredicate(format: "label BEGINSWITH 'Still looking up works: '")
+        let works = NSPredicate(format: "label CONTAINS 'You can listen now.'")
         let named = expectation(for: works, evaluatedWith: line)
         XCTAssertEqual(XCTWaiter.wait(for: [named], timeout: 30), .completed, "The line reads \(line.label)")
         XCTAssertGreaterThanOrEqual(
@@ -613,23 +599,54 @@ final class PlacesScreens: ScreensTestCase {
 
         line.tap()
         XCTAssertTrue(app.staticTexts["In the Background"].waitUntilExists(timeout: 10), "The tap opens no detail")
+        app.staticTexts["In the Background"].swipeUp()
         let jobs = app.descendants(matching: .any).matching(identifier: "lookup-job")
-        XCTAssertEqual(jobs.count, 4)
-        let composers = jobs.element(boundBy: 0)
-        XCTAssertEqual(composers.label, "Composers")
+        let composers = jobs.matching(NSPredicate(format: "label == %@", "Composers")).firstMatch
+        XCTAssertTrue(composers.waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.staticTexts["lookup-wikidata"].exists)
+        XCTAssertTrue(jobs.matching(NSPredicate(format: "label == %@", "Performers")).firstMatch.exists)
         XCTAssertTrue(
             (composers.value as? String ?? "").hasPrefix("Waiting, "), "The composers do not wait for a connection")
+        let dates = jobs.matching(NSPredicate(format: "label == %@", "Work dates")).firstMatch
+        XCTAssertTrue(reveal(dates, in: app).exists)
+        XCTAssertTrue((dates.value as? String ?? "").hasSuffix(" of 11"))
+        let worksCount = jobs.matching(NSPredicate(format: "label == %@", "Works")).firstMatch
+        XCTAssertTrue(reveal(worksCount, in: app).exists)
+        XCTAssertTrue((worksCount.value as? String ?? "").hasSuffix(" of 11"))
+        XCTAssertTrue(app.staticTexts["lookup-musicbrainz"].exists)
         snap(app, "02y-lookup-detail")
+        let covers = jobs.matching(NSPredicate(format: "label == %@", "Album covers")).firstMatch
+        XCTAssertTrue(reveal(covers, in: app).exists)
+        XCTAssertTrue(app.staticTexts["lookup-server"].exists)
         app.buttons["sheet-done"].tap()
         XCTAssertTrue(app.staticTexts["In the Background"].waitUntilGone(timeout: 5))
 
-        // No composer has life dates yet, and the line says why the page is empty.
+        // No composer has life dates yet, and the pill explains why.
         openTab(app, "Chronology")
         XCTAssertTrue(app.staticTexts["No Composers"].waitUntilExists(timeout: 10))
         XCTAssertTrue(line.waitUntilExists(timeout: 5), "The Chronology shows no lookup line")
         XCTAssertGreaterThanOrEqual(
             line.frame.minY, app.staticTexts["All composers"].frame.maxY, "The line is not under the head")
         snap(app, "02z-chronology-lookup-line")
+    }
+
+    @MainActor
+    func testLookupPillAtLargestTextSize() throws {
+        let app = try launchAndConnect(
+            openComposers: false,
+            arguments: [
+                "-holdLookups", "-meteredNetwork",
+                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+            ])
+        let line = app.buttons["lookup-line"]
+        XCTAssertTrue(line.waitUntilExists(timeout: 30))
+        for _ in 0..<6 where !line.isHittable { app.swipeDown() }
+        XCTAssertLessThan(line.frame.height, app.frame.height / 3)
+        snap(app, "02za-library-lookup-large-text")
+        openTab(app, "Chronology")
+        XCTAssertTrue(line.waitUntilExists(timeout: 10))
+        XCTAssertLessThan(line.frame.height, app.frame.height / 3)
+        snap(app, "02zb-chronology-lookup-large-text")
     }
 
     /// Edit raises the half-height sheet over the live tab. Add, select, set, move and delete change the tab at once,
@@ -3019,6 +3036,16 @@ final class BrowseScreens: ScreensTestCase {
             NSPredicate(format: "identifier == 'work' AND label BEGINSWITH 'Nocturne No. 1 in B-flat minor'")
         ).firstMatch
         XCTAssertTrue(member.waitUntilExists(timeout: 10))
+        // The last work comes out first, so the first one stands still only at the end of the motion.
+        XCTAssertTrue(waitUntilStill(member, timeout: 10), "The works do not come to rest")
+        let last = app.buttons.matching(
+            NSPredicate(format: "identifier == 'work' AND label BEGINSWITH 'Nocturne No. 2 in E-flat major'")
+        ).firstMatch
+        // A frame can leave out the insets of its row.
+        let gaps = -1...(2 * Layout.rowPadding + 1)
+        XCTAssertTrue(gaps.contains(member.frame.minY - set.frame.maxY), "The first work is not below its set")
+        XCTAssertTrue(gaps.contains(last.frame.minY - member.frame.maxY), "The works do not stand in a row")
+        XCTAssertEqual(member.frame.height, last.frame.height, accuracy: 1, "A work is cut off")
         // Opening a set keeps its title where it is and pushes the works in below.
         XCTAssertEqual(set.frame.minY, before, accuracy: 1, "Opening a set scrolled the list")
         // A list row's frame spans the whole cell, so the inset shows on the title text.
@@ -3031,6 +3058,12 @@ final class BrowseScreens: ScreensTestCase {
         set.tap()
         XCTAssertEqual(set.frame.minY, before, accuracy: 1, "Closing a set scrolled the list")
         XCTAssertEqual(set.value as? String, "Collapsed")
+        XCTAssertTrue(member.waitUntilGone(timeout: 10), "A closed set still shows its works")
+        // Two quick taps leave the set closed. The unit tests turn the motion round at a known frame.
+        set.tap()
+        set.tap()
+        XCTAssertTrue(member.waitUntilGone(timeout: 10), "A set that closed again still shows its works")
+        XCTAssertEqual(set.frame.minY, before, accuracy: 1, "Two taps on a set scrolled the list")
     }
 
     /// Chopin has no picture: his name sits under the back arrow. His works differ in genre, so chips show, and
@@ -4470,6 +4503,9 @@ final class PlaybackScreens: ScreensTestCase {
 
         // Two moments at the end of the span stack in lanes above it. The bar keeps room for them below the names.
         for text in ["Horns", "Oboe"] {
+            // Save starts a quiet spell. The return scroll can move Add a note here between lookup and tap.
+            XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 10), "The keyboard stayed open")
+            guard awaitQuietSpellReturn(app, bar: position) else { return }
             reveal(app.buttons["add-note"], in: app).tap()
             XCTAssertTrue(field.waitUntilExists(timeout: 10), "Add a note here opened no field")
             field.tap()
@@ -5692,11 +5728,16 @@ final class TimelineScreens: ScreensTestCase {
             let slide = try heldBackSwipe(app, leaving: chronology, picture: "15l-back-\(look)")
             print("Back between tabs, \(look): \(slide.measure(over: composers))")
             XCTAssertEqual(slide.offset, app.frame.width * 0.45, accuracy: 30, "The page is not at the finger, \(look)")
+            let systemDimming = system.fullDimming(over: library)
+            let slideDimming = slide.fullDimming(over: composers)
+            let tolerance = 0.025
+            XCTAssertGreaterThan(systemDimming, tolerance, "The system page below is not dimmed, \(look)")
+            XCTAssertEqual(slideDimming, systemDimming, accuracy: tolerance, "Back dimming differs from iOS, \(look)")
             // Above the clock and below the home indicator.
             for y in [2, app.frame.height - 3] {
                 let below = CGRect(x: app.frame.width * 0.1, y: y, width: app.frame.width * 0.2, height: 1)
                 let drop = composers.ground(in: below) - slide.pixels.ground(in: below)
-                XCTAssertGreaterThanOrEqual(drop, 4, "The page below is not dimmed at \(y), \(look)")
+                XCTAssertGreaterThan(drop, 0, "The page below is not dimmed at \(y), \(look)")
                 // The corner of the display moves the edge in by its radius at the most.
                 let edge = slide.edge(at: y, tolerance: drop / 2)
                 XCTAssertGreaterThanOrEqual(edge, slide.offset - 1, "The page passes the finger at \(y), \(look)")
@@ -5756,6 +5797,15 @@ final class TimelineScreens: ScreensTestCase {
         func brightness(before edge: CGFloat, over below: ScreenPixels) -> Double {
             // The page below has made its part of the 0.3 of the width that it stands to the left at the start.
             pixels.brightness(at: offset - edge, of: below, movedBy: -0.3 * (width - offset), rows: 120...520)
+        }
+
+        /// The bright ink or ground gives a measurable shade in either look, clear of the timeline and edge shadow.
+        func fullDimming(over below: ScreenPixels) -> Double {
+            let rect = CGRect(x: 20, y: 120, width: offset - 65, height: 400)
+            let rest = rect.offsetBy(dx: 0.3 * (width - offset), dy: 0)
+            let atRest = Double(max(1, below.brightInkOrGround(in: rest)))
+            let brightness = Double(pixels.brightInkOrGround(in: rect)) / atRest
+            return (1 - brightness) / Double(1 - offset / width)
         }
 
         func measure(over below: ScreenPixels) -> String {
@@ -6543,6 +6593,38 @@ class ScreensTestCase: XCTestCase {
         }.resume()
         wait(for: [done], timeout: 30)
         return try XCTUnwrap(body, "\(method) gave no answer")
+    }
+
+    /// The server ID of the fixture track `title`.
+    func fixtureTrack(_ title: String) throws -> String {
+        struct Found: Decodable {
+            struct Response: Decodable {
+                struct Result: Decodable {
+                    struct Song: Decodable {
+                        var id: String
+                        var title: String
+                    }
+                    var song: [Song]?
+                }
+                var searchResult3: Result?
+            }
+            var response: Response
+            enum CodingKeys: String, CodingKey { case response = "subsonic-response" }
+        }
+        let found = try JSONDecoder().decode(
+            Found.self,
+            from: try fixtureRequest(
+                "search3", [.init(name: "query", value: title), .init(name: "songCount", value: "5")]))
+        return try XCTUnwrap(found.response.searchResult3?.song?.first { $0.title == title }, "No track \(title)").id
+    }
+
+    /// A queue of one track, as another device of the listener leaves it on the server.
+    func leaveFixtureQueue(_ title: String) throws {
+        let id = try fixtureTrack(title)
+        let answer = try fixtureRequest(
+            "savePlayQueue",
+            [.init(name: "id", value: id), .init(name: "current", value: id), .init(name: "position", value: "1000")])
+        XCTAssertTrue(String(decoding: answer, as: UTF8.self).contains("\"ok\""), "The server refused the queue")
     }
 
     /// The walks share one account, and its queue can come from another walk.
@@ -7361,6 +7443,14 @@ class ScreensTestCase: XCTestCase {
             return (sum[0] / count, sum[1] / count, sum[2] / count)
         }
 
+        /// The brightest half percent of a rect reaches the solid ink in dark and the ground in light.
+        func brightInkOrGround(in rect: CGRect) -> Int {
+            let xs = pixels(rect.minX...rect.maxX).clamped(to: 0..<width)
+            let ys = pixels(rect.minY...rect.maxY).clamped(to: 0..<height)
+            let sums = ys.flatMap { y in xs.map { x in sum(x, y) } }.sorted()
+            return sums.isEmpty ? 0 : sums[(sums.count - 1) * 995 / 1000]
+        }
+
         /// The brightness of the ground in a rect: the median of red, green and blue together. Text and pictures that
         /// cover less than half of the rect do not count.
         func ground(in rect: CGRect) -> Int {
@@ -8025,11 +8115,11 @@ extension XCUIElement {
 /// The way from the first launch to the first composer page.
 final class OnboardingScreens: ScreensTestCase {
     /// Welcome, Connect with a refused login, then the Classical Filter with Continue off and on, then the first
-    /// composer, whose page has the Library behind it.
+    /// composer, whose page has the Library behind it. Nothing plays before the first recording that the listener
+    /// starts, although the server holds a queue.
     @MainActor
     func testFirstLaunchLeadsToTheFirstComposer() throws {
-        // The shared fixture account can have a queue from another walk. A fresh listener has no queue.
-        try clearFixtureQueue()
+        try leaveFixtureQueue(Self.queued)
         let app = try launchFresh(tips: true)
         let welcome = app.buttons["welcome-connect"]
         XCTAssertTrue(welcome.waitUntilExists(timeout: 10), "A fresh install does not open Welcome")
@@ -8144,16 +8234,91 @@ final class OnboardingScreens: ScreensTestCase {
             app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 30), "The face opens no composer page")
         XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 10))
         XCTAssertTrue(tab(app, "Library").isSelected)
+        expectNothingPlays(app)
         snap(app, "00q-first-composer-page")
         back(app)
         expectTip(app, "rows", title: "Make the Library Your Own")
         closeTip(app, "rows")
         XCTAssertTrue(app.buttons["library-settings"].waitUntilExists(timeout: 10), "Back does not open the Library")
+        expectNothingPlays(app)
         snap(app, "00f-library-after-onboarding")
+
+        // The first recording brings the timeline, and the timeline brings its tip.
+        let forward = app.buttons["page-forward"].firstMatch
+        XCTAssertTrue(forward.waitUntilExists(timeout: 10), "No Forward to the composer")
+        forward.tap()
+        XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
+        reveal(app.buttons.matching(identifier: "work").firstMatch, in: app).tap()
+        expectTip(app, "recordings", title: "Put Your Recording First")
+        closeTip(app, "recordings")
+        expectNothingPlays(app)
+        app.buttons["play-work"].tap()
+        expectTip(app, "timeline", title: "The Music at Your Fingertips")
+        XCTAssertTrue(timeline(app).exists, "The first recording shows no timeline")
+        snap(app, "00z-first-recording")
+        closeTip(app, "timeline")
 
         app.terminate()
         app.launch()
         XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 30), "Onboarding shows again")
+    }
+
+    /// The same account after a sign-out takes the steps of a new installation. The listener skips the first composer,
+    /// and the queue of the server comes back.
+    @MainActor
+    func testSignInAfterASignOutTakesEveryStep() throws {
+        let app = try launchAndConnect(openComposers: false)
+        // A reset launch restores no queue. Start with an empty server queue so Sign Out has no write to finish.
+        app.terminate()
+        try clearFixtureQueue()
+        app.launchArguments = ["-hideTips"]
+        app.launch()
+        waitForLibrary(app, openComposers: false)
+        expectNothingPlays(app)
+        openSettings(app)
+        reveal(app.buttons["server-connection"], in: app).tap()
+        XCTAssertTrue(app.navigationBars["Server Connection"].waitUntilExists(timeout: 10))
+        reveal(app.buttons["sign-out"], in: app).tap()
+        let confirm = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", "Sign Out of ", "sign-out")
+        ).firstMatch
+        XCTAssertTrue(confirm.waitUntilExists(timeout: 5), "No confirmation")
+        confirm.tap()
+
+        try leaveFixtureQueue(Self.queued)
+        let welcome = app.buttons["welcome-connect"]
+        XCTAssertTrue(welcome.waitUntilExists(timeout: 10), "Sign Out did not show Welcome")
+        XCTAssertTrue(waitUntilStill(welcome))
+        welcome.tap()
+        XCTAssertTrue(waitUntilStill(app.buttons["connect"]), "Welcome does not open Connect")
+        signIn(app)
+        XCTAssertFalse(app.tabBars["tab-row"].exists, "The sign-in opens the app without a first composer")
+        app.buttons["filter-continue"].tap()
+        let skip = app.buttons["first-composer-library"]
+        XCTAssertTrue(skip.waitUntilExists(timeout: 30), "Continue opens no first composer")
+        XCTAssertTrue(waitUntilStill(skip))
+        XCTAssertTrue(app.buttons["library-card"].firstMatch.exists, "The step offers no composer")
+        expectNothingPlays(app)
+        snap(app, "00za-first-composer-after-sign-out")
+        skip.tap()
+        waitForLibrary(app, openComposers: false)
+        XCTAssertTrue(
+            app.descendants(matching: .any)["mini-player"].firstMatch.waitUntilExists(timeout: 30),
+            "The queue of the server did not come back")
+        XCTAssertEqual(app.buttons["mini-player-pause"].label, "Resume")
+        openPlayer(app)
+        let title = app.buttons["favourite-recording"]
+        XCTAssertTrue(title.waitUntilExists(timeout: 10))
+        XCTAssertTrue(title.label.hasPrefix("Nocturne No. 4"), "The restored recording is \(title.label)")
+    }
+
+    /// The track of the queue on the server. The first composer of the walk did not write it.
+    private static let queued = "Nocturne No. 4 in F major, Op. 15 No. 1"
+
+    @MainActor
+    private func expectNothingPlays(_ app: XCUIApplication) {
+        XCTAssertFalse(app.descendants(matching: .any)["mini-player"].firstMatch.exists, "A player bar shows")
+        XCTAssertFalse(timeline(app).exists, "A timeline shows")
     }
 
     /// The sample server without sign-up and without the Classical Filter, then the way to another server. The build

@@ -5,46 +5,6 @@ import Observation
 /// Tags are the truth: this only fills gaps. Facts are cached by MusicBrainz ID and fetched once.
 @MainActor @Observable
 final class Enrichment {
-    struct Cache: Codable, Sendable {
-        /// Facts by the MusicBrainz ID that the tag or the search gave.
-        var works: [String: WorkFacts] = [:]
-        /// IDs that MusicBrainz does not know.
-        var unknownIDs: Set<String> = []
-        /// MusicBrainz IDs of works without one in the tags, by Klassik work ID: a clear match or the
-        /// listener's choice.
-        var links: [String: String] = [:]
-        /// Matches that the listener must confirm once, by Klassik work ID.
-        var candidates: [String: [WorkCandidate]] = [:]
-        /// Klassik work IDs that found no match, or whose match the listener turned down.
-        var unmatched: Set<String> = []
-        /// MusicBrainz artist IDs by the composer name in the tags.
-        var composerIDs: [String: String] = [:]
-        var unknownComposers: Set<String> = []
-        /// MusicBrainz IDs of undated works that Wikidata was asked about.
-        var askedWikidata: Set<String> = []
-        /// Klassik work IDs whose match the listener turned down. They are never looked up again.
-        var rejected: Set<String> = []
-        /// Klassik work IDs whose link the listener chose. A backup carries only these links.
-        var confirmed: Set<String> = []
-
-        init() {}
-
-        /// A cache from an older version lacks the newer fields, and a field that this version does not know stays out.
-        init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            works = try values.decodeIfPresent([String: WorkFacts].self, forKey: .works) ?? [:]
-            unknownIDs = try values.decodeIfPresent(Set<String>.self, forKey: .unknownIDs) ?? []
-            links = try values.decodeIfPresent([String: String].self, forKey: .links) ?? [:]
-            candidates = try values.decodeIfPresent([String: [WorkCandidate]].self, forKey: .candidates) ?? [:]
-            unmatched = try values.decodeIfPresent(Set<String>.self, forKey: .unmatched) ?? []
-            composerIDs = try values.decodeIfPresent([String: String].self, forKey: .composerIDs) ?? [:]
-            unknownComposers = try values.decodeIfPresent(Set<String>.self, forKey: .unknownComposers) ?? []
-            askedWikidata = try values.decodeIfPresent(Set<String>.self, forKey: .askedWikidata) ?? []
-            rejected = try values.decodeIfPresent(Set<String>.self, forKey: .rejected) ?? []
-            confirmed = try values.decodeIfPresent(Set<String>.self, forKey: .confirmed) ?? []
-        }
-    }
-
     enum Source: Equatable, Sendable {
         case musicBrainz, wikidata
 
@@ -72,7 +32,7 @@ final class Enrichment {
     struct Progress: Equatable, Sendable {
         var done: Int
         var total: Int
-        var composer: String?
+        var source: Source = .musicBrainz
     }
 
     /// What the lookup found for the tagged works of the library.
@@ -99,17 +59,33 @@ final class Enrichment {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
         }
     }
-    private(set) var progress: Progress?
-    /// How many tagged works of the library need no lookup any more, for the lookup line. Nil before the first pass.
+    private var activeSource: Source?
+    var progress: Progress? {
+        guard let source = activeSource, let value = source == .musicBrainz ? count : wikidataCount else { return nil }
+        return Progress(done: value.done, total: value.total, source: source)
+    }
+    /// The library of the counts.
+    private var countedIndex: WorkIndex?
+    /// Both sources count every tagged work in the library. Untagged albums have no work to look up.
+    /// The counts are stored, because a view reads them often and each count walks the library.
     private(set) var count: LookupCount?
-    /// True when the last pass also got every date that `count` does not show: the work dates that only Wikidata has.
-    private(set) var hasAllDates = false
+    private(set) var wikidataCount: LookupCount?
+    @ObservationIgnored private var countedAt = ContinuousClock.now
+    @ObservationIgnored private var savedAt = ContinuousClock.now
+    var hasAllDates: Bool {
+        guard let count, let wikidataCount else { return false }
+        return count.done == count.total && wikidataCount.done == wikidataCount.total
+    }
     private(set) var lastError: String?
-    /// Requests sent since the app started, to show how much the lookup costs.
-    private(set) var requests = 0
+    private(set) var musicBrainzFailed = false
+    private(set) var wikidataFailed = false
+    private(set) var musicBrainzRequests = 0
+    private(set) var wikidataRequests = 0
+    var requests: Int { musicBrainzRequests + wikidataRequests }
 
-    private let musicBrainz: MusicBrainz
-    private let wikidata: Wikidata
+    private var musicBrainz: MusicBrainz
+    private var wikidata: Wikidata
+    @ObservationIgnored private var queue = WorkQueue()
     private let file: JSONFileWriter
     private let isConnectionGood: @MainActor @Sendable () -> Bool
     /// The library as it is now, for a pass after a wait. Without it, that pass takes the works of the one before.
@@ -125,10 +101,6 @@ final class Enrichment {
     @ObservationIgnored private(set) var retry: Task<Void, Never>?
     /// The passes in a row that got no work settled before they failed.
     @ObservationIgnored private var failuresInARow = 0
-    /// How often MusicBrainz failed for a work, by Klassik work ID, since its last answer for that work.
-    @ObservationIgnored private var failures: [String: Int] = [:]
-    /// A work that failed this often goes to the end of the pass.
-    private static let failuresInPlace = 2
     /// Changes with each stop. A stopped pass starts no retry.
     @ObservationIgnored private var generation = 0
 
@@ -147,24 +119,65 @@ final class Enrichment {
         self.wikidata = wikidata
         // A file that does not read starts empty, and the lookups fill it again.
         cache = (try? JSONFile.read(Cache.self, from: cacheURL)) ?? Cache()
+        let musicFetch = musicBrainz.fetch
+        self.musicBrainz.fetch = { [weak self] request in
+            try await self?.willSend(to: .musicBrainz)
+            return try await musicFetch(request)
+        }
+        let dateFetch = wikidata.fetch
+        self.wikidata.fetch = { [weak self] request in
+            try await self?.willSend(to: .wikidata)
+            return try await dateFetch(request)
+        }
     }
+
+    /// Counts each request where it goes out. The listener can choose Stay Offline while a request waits for its turn.
+    private func willSend(to source: Source) throws {
+        guard isConnectionGood() else { throw URLError(.notConnectedToInternet) }
+        switch source {
+        case .musicBrainz: musicBrainzRequests += 1
+        case .wikidata: wikidataRequests += 1
+        }
+    }
+
+    private func recount() {
+        countedAt = .now
+        var works = LookupCount(done: 0, total: 0)
+        var dates = 0
+        let cache = cache
+        for composer in countedIndex?.composers ?? [] {
+            for work in composer.works where work.isTagged {
+                works.total += 1
+                guard !cache.needsLookUp(work) else { continue }
+                works.done += 1
+                // A work without facts has no date to ask for.
+                if let facts = cache.facts(of: work), cache.isUndated(facts) { continue }
+                dates += 1
+            }
+        }
+        // An empty library says nothing about its works.
+        let isCounted = countedIndex?.albums.isEmpty == false
+        count = isCounted ? works : nil
+        wikidataCount = isCounted ? LookupCount(done: dates, total: works.total) : nil
+    }
+
+    /// Works that settle together share one walk over the library, and one write of the file.
+    private func publish() {
+        if countedAt.duration(to: .now) > .milliseconds(500) { recount() }
+        if savedAt.duration(to: .now) > .seconds(5) { save() }
+    }
+
+    func prefer(work id: String) { queue.open(id) }
+
+    func preferPlayingWork(_ id: String?) { queue.play(id) }
+
+    func preferLibraryWorks(_ ids: [String]) { queue.firstRows = ids }
 
     // MARK: Reading
 
-    func link(of work: WorkIndex.Work) -> Link {
-        if let id = Self.taggedID(of: work) { return .tagged(id) }
-        if let id = cache.links[work.id] { return .found(id) }
-        if let found = cache.candidates[work.id] { return .candidates(found) }
-        return cache.unmatched.contains(work.id) ? .unmatched : .pending
-    }
+    func link(of work: WorkIndex.Work) -> Link { cache.link(of: work) }
 
-    func musicBrainzID(of work: WorkIndex.Work) -> String? {
-        Self.taggedID(of: work) ?? cache.links[work.id]
-    }
-
-    func facts(of work: WorkIndex.Work) -> WorkFacts? {
-        musicBrainzID(of: work).flatMap { cache.works[$0] }
-    }
+    func facts(of work: WorkIndex.Work) -> WorkFacts? { cache.facts(of: work) }
 
     /// When the work was composed, and who says so.
     func composed(_ work: WorkIndex.Work) -> (span: YearSpan, source: Source)? {
@@ -192,16 +205,14 @@ final class Enrichment {
     // MARK: Listener
 
     func confirm(_ candidate: WorkCandidate, for work: WorkIndex.Work) async {
-        accept(candidate.id, for: work.id)
+        cache.accept(candidate.id, for: work.id)
         save()
-        await run {
-            try await self.lookUp(work, in: [:], complete: false)
-            try await self.askWikidata()
-        }
+        await lookUp(work)
     }
 
     func reject(_ work: WorkIndex.Work) {
-        turnDown(work.id)
+        cache.turnDown(work.id)
+        recount()
         save()
     }
 
@@ -209,45 +220,37 @@ final class Enrichment {
     func restore(_ decisions: [Backup.Decisions.WorkDecision]) {
         for decision in decisions {
             switch decision.musicBrainz {
-            case .item(let id): accept(id, for: decision.key)
-            case .noMatch: turnDown(decision.key)
+            case .item(let id): cache.accept(id, for: decision.key)
+            case .noMatch: cache.turnDown(decision.key)
             }
         }
+        recount()
         save()
-    }
-
-    private func accept(_ id: String, for key: String) {
-        cache.candidates[key] = nil
-        cache.unmatched.remove(key)
-        cache.rejected.remove(key)
-        cache.links[key] = id
-        cache.confirmed.insert(key)
-    }
-
-    private func turnDown(_ key: String) {
-        cache.candidates[key] = nil
-        cache.links[key] = nil
-        cache.confirmed.remove(key)
-        cache.unmatched.insert(key)
-        cache.rejected.insert(key)
     }
 
     /// Forgets what Klassik knows about the work and asks again, for example after a fix in MusicBrainz.
     /// A match the listener confirmed stays.
     func lookUpAgain(_ work: WorkIndex.Work) async {
-        if let id = musicBrainzID(of: work) {
-            cache.works[id] = nil
-            cache.unknownIDs.remove(id)
-            cache.askedWikidata.remove(id)
+        cache.forget(work)
+        // Without the list, this work would become unmatched and nobody asked.
+        if cache.onlyListMatches(work), let index = currentIndex?() ?? countedIndex {
+            prefer(work: work.id)
+            await enrich(index)
         } else {
-            cache.candidates[work.id] = nil
-            cache.unmatched.remove(work.id)
-            cache.rejected.remove(work.id)
+            await lookUp(work)
         }
+    }
+
+    private func lookUp(_ work: WorkIndex.Work) async {
         await run {
-            try await self.lookUp(work, in: [:], complete: false)
-            try await self.askWikidata()
+            while self.cache.needsLookUp(work) { try await self.ask(for: work, in: .unwanted) }
+            let ids = self.facts(of: work).map { [$0.id] } ?? []
+            guard try await self.askWikidata(ids: ids) else {
+                self.wikidataFailed = true
+                throw Web.Failure.http(503)
+            }
         }
+        retryIfNeeded()
     }
 
     /// Asks again for every work and composer without a match, for example after many fixes in MusicBrainz.
@@ -261,11 +264,12 @@ final class Enrichment {
 
     // MARK: Lookup
 
-    /// Looks up every tagged work and composer that is not in the cache yet, composer by composer.
-    /// A network failure ends the pass. A later one goes on from there by itself, after a growing wait.
+    /// Looks up every tagged work that is open. Failed works remain open for the next pass.
     func enrich(_ index: WorkIndex) async {
         guard !isPassRunning else {
+            countedIndex = index
             queued = index
+            recount()
             return
         }
         // This pass takes the place of the one that waits.
@@ -277,41 +281,23 @@ final class Enrichment {
     private func pass(_ index: WorkIndex) async {
         let generation = generation
         isPassRunning = true
-        hasAllDates = false
-        var planned = LookupCount(done: 0, total: 0)
-        let open = index.composers.map { composer -> (composer: WorkIndex.Composer, works: [WorkIndex.Work]) in
-            let works = composer.works.filter { work in
-                guard work.isTagged else { return false }
-                planned.total += 1
-                if needsLookUp(work) { return true }
-                planned.done += 1
-                return false
-            }
-            return (composer, works.sorted { rank(of: [$0]) < rank(of: [$1]) })
+        countedIndex = index
+        recount()
+        if queue.firstRows.isEmpty {
+            queue.firstRows = LibraryPage.firstComposers(in: index).flatMap(\.works).map(\.id)
         }
-        let onTime = open.filter { rank(of: $0.works) == 0 }
-        let late = open.filter { rank(of: $0.works) > 0 }.sorted { rank(of: $0.works) < rank(of: $1.works) }
-        progress = Progress(done: 0, total: planned.total - planned.done)
-        // An empty library says nothing about its works. A library without a tagged work has none to look up.
-        count = index.albums.isEmpty ? nil : planned
+        musicBrainzFailed = false
+        wikidataFailed = false
+        let before = (count?.done ?? 0) + (wikidataCount?.done ?? 0)
         let lookups = Task {
             await run {
-                try await self.enrich(onTime)
-                var answered = try await self.askWikidata()
-                if !late.isEmpty {
-                    try await self.enrich(late)
-                    answered = try await self.askWikidata()
-                }
-                try Task.checkCancellation()
-                // A queued pass has newer works.
-                self.hasAllDates = answered && self.queued == nil
+                try await self.enrichWorks(index)
             }
         }
         passLookups = lookups
         await lookups.value
         passLookups = nil
-        if let progress, progress.done > 0 { failuresInARow = 0 }
-        progress = nil
+        activeSource = nil
         isPassRunning = false
         if let next = queued {
             queued = nil
@@ -319,37 +305,129 @@ final class Enrichment {
             return
         }
         guard generation == self.generation else { return }
-        if hasAllDates {
+        if hasAllDates || index.albums.isEmpty {
             failuresInARow = 0
             retry = nil
         } else {
+            if (count?.done ?? 0) + (wikidataCount?.done ?? 0) > before { failuresInARow = 0 }
             failuresInARow += 1
             retryLater(index)
         }
     }
 
-    private func enrich(_ composers: [(composer: WorkIndex.Composer, works: [WorkIndex.Work])]) async throws {
-        for (composer, works) in composers where !works.isEmpty {
-            progress?.composer = composer.name
-            try await enrich(composer, works)
-            save()
+    /// What the pass does in one turn. A turn sends the requests of one work or of one page, so that a work that the
+    /// listener opens waits for one turn only.
+    private enum Turn {
+        /// The composer ID or the next page of the composer's list.
+        case list
+        case work(WorkIndex.Work)
+        /// The list failed, and nothing else can match the work.
+        case later
+    }
+
+    private func enrichWorks(_ index: WorkIndex) async throws {
+        queue.start(index, failedPasses: failuresInARow) { cache.needsLookUp($0) }
+        let raw = MusicBrainz.WorkCache()
+        var failure: (any Error)?
+        var hasDatedFirstRows = false
+        while let next = queue.next(where: { cache.needsLookUp($0) }) {
+            // Works that a list settles send nothing. The screen gets its turn between them.
+            await Task.yield()
+            try Task.checkCancellation()
+            guard isConnectionGood() else {
+                musicBrainzFailed = true
+                failure = URLError(.notConnectedToInternet)
+                break
+            }
+            if !hasDatedFirstRows, !queue.isFirst(next) {
+                hasDatedFirstRows = true
+                try await askWikidata()
+            }
+            if activeSource != .musicBrainz { activeSource = .musicBrainz }
+            let turn = self.turn(for: next, in: index)
+            let sent = musicBrainzRequests
+            do {
+                switch turn {
+                case .list: try await readList(of: next.composer, raw: raw)
+                case .work(let work): try await lookUp(work, raw: raw)
+                case .later: queue.putOff(next)
+                }
+                if musicBrainzRequests > sent { queue.answered() }
+            } catch {
+                try Task.checkCancellation()
+                musicBrainzFailed = true
+                failure = error
+                guard goesOn(after: turn, of: next) else { break }
+            }
+            publish()
         }
-        progress?.composer = nil
+        try Task.checkCancellation()
+        recount()
+        if let count, count.done == count.total {
+            musicBrainzFailed = false
+            failure = nil
+        }
+        if isConnectionGood(), try await askWikidata() == false {
+            wikidataFailed = true
+            failure = failure ?? Web.Failure.http(503)
+        }
+        if let failure, !hasAllDates { throw failure }
     }
 
-    /// The place of works in a pass: zero keeps the order of the library. Works that keep failing go last, the ones
-    /// with the fewest failures first, so that no work holds up the others.
-    private func rank(of works: [WorkIndex.Work]) -> Int {
-        let most = works.map { failures[$0.id, default: 0] }.max() ?? 0
-        return most < Self.failuresInPlace ? 0 : most
+    private func turn(for work: WorkIndex.Work, in index: WorkIndex) -> Turn {
+        let composer = work.composer
+        let needsList = cache.onlyListMatches(work)
+        let composerID = knownComposerID(composer, in: index)
+        // A tagged work names its composer. A work that the listener wants does not wait for a list.
+        let goesAlone =
+            queue.isLastRound || queue.isUrgent(work) || (composerID == nil && cache.musicBrainzID(of: work) != nil)
+        if needsList || !goesAlone, queue.wantsList(of: composer, needsIt: { cache.onlyListMatches($0) }) {
+            if composerID != nil { return .list }
+            // A name can be ambiguous, so the tagged works go before the name search (ADR 0011).
+            let isTagged = { (other: WorkIndex.Work) in
+                self.cache.musicBrainzID(of: other) != nil && self.cache.needsLookUp(other)
+            }
+            if let tagged = queue.first(of: composer, where: isTagged) { return .work(tagged) }
+            guard index.composer(named: composer)?.works.contains(where: isTagged) == true else { return .list }
+            // A tagged work failed, so the composer is not known yet.
+            queue.failList(of: composer)
+        }
+        return needsList && queue.list(of: composer).isFailed ? .later : .work(work)
     }
 
-    /// The shortest wait is a minute. MusicBrainz counts requests over about a second, so the wait also ends every
-    /// refusal for too many requests.
+    /// Notes the failure of a turn. Returns false when the pass must end.
+    private func goesOn(after turn: Turn, of next: WorkIndex.Work) -> Bool {
+        switch turn {
+        case .list:
+            queue.failList(of: next.composer)
+            return queue.fail(cache.onlyListMatches(next) ? next : nil)
+        case .work(let work): return queue.fail(work)
+        case .later: return true
+        }
+    }
+
+    private func lookUp(_ work: WorkIndex.Work, raw: MusicBrainz.WorkCache) async throws {
+        try await ask(for: work, in: queue.list(of: work.composer), raw: raw)
+        // The listener looks at this work, so its date does not wait for a full query.
+        if queue.isUrgent(work), let facts = facts(of: work) { try await askWikidata(ids: [facts.id]) }
+    }
+
+    private func retryIfNeeded() {
+        guard !isPassRunning, retry == nil, !hasAllDates,
+            let index = currentIndex?() ?? countedIndex, !index.albums.isEmpty
+        else { return }
+        failuresInARow = max(1, failuresInARow)
+        retryLater(index)
+    }
+
+    /// The first retry waits a minute, or longer when a source asked for it.
     private func retryLater(_ index: WorkIndex) {
-        let wait = PersonSweep.backOffSeconds(afterFailures: failuresInARow)
+        let wait = Duration.seconds(PersonSweep.backOffSeconds(afterFailures: failuresInARow))
+        let pacers = [musicBrainz.pacer, wikidata.pacer]
         retry = Task { [weak self, sleep = self.sleep] in
-            await sleep(.seconds(wait))
+            var longest = wait
+            for pacer in pacers { longest = max(longest, await pacer.hold) }
+            await sleep(longest)
             // Without a connection no request goes out, and the wait does not grow.
             while !Task.isCancelled, self?.isConnectionGood() == false {
                 await sleep(PersonSweep.connectionCheck)
@@ -366,74 +444,65 @@ final class Enrichment {
         passLookups?.cancel()
         queued = nil
         lastError = nil
-        failures = [:]
-        count = nil
-        hasAllDates = false
+        countedIndex = nil
+        activeSource = nil
+        musicBrainzFailed = false
+        wikidataFailed = false
+        queue.clear()
+        recount()
         generation += 1
         failuresInARow = 0
         retry?.cancel()
         retry = nil
     }
 
-    private func needsLookUp(_ work: WorkIndex.Work) -> Bool {
-        switch link(of: work) {
-        case .tagged(let id), .found(let id): cache.works[id] == nil && !cache.unknownIDs.contains(id)
-        case .pending: true
-        case .candidates, .unmatched: false
-        }
-    }
-
-    /// Lists the composer's works when that costs fewer requests than a search for each work.
-    /// The matches then come from the list, on the device.
-    private func enrich(_ composer: WorkIndex.Composer, _ open: [WorkIndex.Work]) async throws {
-        // Only the list needs the ID of the composer.
-        if open.count >= 2 { try await lookUpComposerID(composer.name, works: open) }
-        var known: [String: MusicBrainz.Work] = [:]
-        var complete = false
-        if let id = cache.composerIDs[composer.name], open.count >= 2 {
-            let first = try await listWorks(of: id, offset: 0)
-            for work in first.works { known[work.id] = work }
-            let pages = (first.total + MusicBrainz.pageSize - 1) / MusicBrainz.pageSize
-            if first.total > 0, pages - 1 <= open.count {
-                for page in 1..<max(pages, 1) {
-                    for work in try await listWorks(of: id, offset: page * MusicBrainz.pageSize).works {
-                        known[work.id] = work
-                    }
-                }
-                complete = true
+    /// Reads the composer ID, then one page for each turn.
+    private func readList(of composer: String, raw: MusicBrainz.WorkCache) async throws {
+        guard let id = cache.composerIDs[composer] else {
+            guard composer != Song.unknownComposer, !cache.unknownComposers.contains(composer) else {
+                queue.skipList(of: composer)
+                return
             }
+            if let id = try await musicBrainz.composerID(named: composer) {
+                cache.composerIDs[composer] = id
+            } else {
+                cache.unknownComposers.insert(composer)
+            }
+            return
         }
-        for work in open {
-            try await lookUp(work, in: known, complete: complete)
-            progress?.done += 1
-            count?.done += 1
-        }
+        let page = try await musicBrainz.works(composerID: id, offset: queue.offset(of: composer))
+        try Task.checkCancellation()
+        queue.add(page, to: composer)
+        await raw.add(queue.list(of: composer).known)
     }
 
-    private func listWorks(of composerID: String, offset: Int) async throws -> (works: [MusicBrainz.Work], total: Int) {
-        requests += 1
-        return try await musicBrainz.works(composerID: composerID, offset: offset)
+    /// The composer ID that a settled work gives.
+    private func knownComposerID(_ name: String, in index: WorkIndex) -> String? {
+        if let id = cache.composerIDs[name] { return id }
+        let works = index.composer(named: name)?.works ?? []
+        guard let id = works.lazy.compactMap({ self.facts(of: $0)?.composerID }).first else { return nil }
+        cache.composerIDs[name] = id
+        return id
     }
 
-    /// Looks up one work and counts its failures in a row.
-    private func lookUp(_ work: WorkIndex.Work, in known: [String: MusicBrainz.Work], complete: Bool) async throws {
-        do {
-            try await ask(for: work, in: known, complete: complete)
-            failures[work.id] = nil
-        } catch {
-            // A stop is no failure of the work.
-            if !Task.isCancelled { failures[work.id, default: 0] += 1 }
-            throw error
-        }
-    }
-
-    /// `known` holds listed works of the composer. If `complete`, it holds all of them and no search is needed.
-    private func ask(for work: WorkIndex.Work, in known: [String: MusicBrainz.Work], complete: Bool) async throws {
-        if let id = musicBrainzID(of: work) {
+    /// One step for one work: a search for its ID, or its facts by the ID.
+    private func ask(
+        for work: WorkIndex.Work, in list: WorkQueue.List, raw: MusicBrainz.WorkCache? = nil
+    ) async throws {
+        let known = list.known
+        if let id = cache.musicBrainzID(of: work) {
             guard cache.works[id] == nil, !cache.unknownIDs.contains(id) else { return }
-            if known[id] == nil { requests += 1 }
-            if let facts = try await musicBrainz.work(id: id, known: known) {
+            if var facts = try await musicBrainz.work(id: id, known: known, raw: raw) {
+                try Task.checkCancellation()
+                if facts.composed == nil,
+                    let known = cache.works.values.first(where: { $0.id == facts.id && $0.composed != nil })
+                {
+                    facts.composed = known.composed
+                    facts.source = known.source
+                }
                 cache.works[id] = facts
+                // The first composer relation can name another person, so a later work does not change the ID.
+                if cache.composerIDs[work.composer] == nil { cache.composerIDs[work.composer] = facts.composerID }
             } else {
                 cache.unknownIDs.insert(id)
             }
@@ -445,19 +514,18 @@ final class Enrichment {
             (found, byCatalogue) = MusicBrainz.candidates(
                 in: Array(known.values), composerID: composerID, title: work.title)
         }
-        if found.isEmpty, !complete, let catalogue = CatalogueNumber.find(in: work.title) {
-            requests += 1
+        // A whole list needs no search.
+        if found.isEmpty, !list.isWhole, let catalogue = CatalogueNumber.find(in: work.title) {
             found = try await musicBrainz.candidates(composer: work.composer, catalogue: catalogue)
             byCatalogue = true
         }
         // A restore can bring the listener's decision while the search runs. The decision wins.
         guard !cache.rejected.contains(work.id) else { return }
-        guard cache.links[work.id] == nil else { return try await ask(for: work, in: known, complete: complete) }
+        guard cache.links[work.id] == nil else { return }
         // Two works with the same words but no shared catalogue number are two works, not two spellings.
         let best = byCatalogue ? MusicBrainz.confident(found, for: work.title) : (found.count == 1 ? found.first : nil)
         if let best {
             cache.links[work.id] = best.id
-            try await ask(for: work, in: known, complete: complete)
         } else if found.isEmpty {
             cache.unmatched.insert(work.id)
         } else {
@@ -465,59 +533,42 @@ final class Enrichment {
         }
     }
 
-    /// The composer ID comes from a work of the composer, else from a search by name.
-    private func lookUpComposerID(_ name: String, works: [WorkIndex.Work]) async throws {
-        guard cache.composerIDs[name] == nil else { return }
-        if let id = works.lazy.compactMap({ self.facts(of: $0)?.composerID }).first {
-            cache.composerIDs[name] = id
-            return
-        }
-        // A tagged work names the composer for certain; a name can be ambiguous.
-        if let tagged = works.first(where: { Self.taggedID(of: $0) != nil }) {
-            try await lookUp(tagged, in: [:], complete: false)
-            if let id = facts(of: tagged)?.composerID {
-                cache.composerIDs[name] = id
-                return
-            }
-        }
-        guard !cache.unknownComposers.contains(name), name != Song.unknownComposer else { return }
-        requests += 1
-        if let id = try await musicBrainz.composerID(named: name) {
-            cache.composerIDs[name] = id
-        } else {
-            cache.unknownComposers.insert(name)
-        }
-    }
-
     /// Asks Wikidata for the works that MusicBrainz has no date for, many works in one query. Returns false when a
-    /// query got no answer.
-    @discardableResult private func askWikidata() async throws -> Bool {
-        var answered = true
-        let undated = cache.works.values.filter { $0.composed == nil && !cache.askedWikidata.contains($0.id) }
-            .map(\.id)
+    /// query got no answer. The other queries then wait too, because Wikidata has a problem.
+    @discardableResult private func askWikidata(ids: [String]? = nil) async throws -> Bool {
+        var open = Set(cache.works.values.filter { cache.isUndated($0) }.map(\.id))
+        if let ids { open.formIntersection(ids) }
+        guard !open.isEmpty else { return true }
+        let undated = open.sorted()
+        try Task.checkCancellation()
+        if isPassRunning { activeSource = .wikidata }
+        defer { recount() }
         for start in stride(from: 0, to: undated.count, by: Wikidata.batchSize) {
-            try Task.checkCancellation()
             let batch = Array(undated[start..<min(start + Wikidata.batchSize, undated.count)])
-            requests += 1
-            // Wikidata only fills gaps, so its failure does not end the pass.
-            guard let years = try? await wikidata.published(musicBrainzIDs: batch) else {
-                answered = false
-                continue
+            let years: [String: Int]
+            do {
+                years = try await wikidata.published(musicBrainzIDs: batch)
+            } catch {
+                try Task.checkCancellation()
+                return false
             }
+            try Task.checkCancellation()
             for key in cache.works.keys {
                 guard let facts = cache.works[key], facts.composed == nil, let year = years[facts.id] else { continue }
                 cache.works[key]?.composed = YearSpan(year)
                 cache.works[key]?.source = .wikidata
             }
             cache.askedWikidata.formUnion(batch)
+            publish()
         }
-        return answered
+        return true
     }
 
     private func run(_ body: @MainActor () async throws -> Void) async {
         running += 1
         defer {
             running -= 1
+            recount()
             save()
         }
         do {
@@ -529,58 +580,14 @@ final class Enrichment {
     }
 
     /// The file is a cache: after a failed write, the next lookup saves all of it again.
-    private func save() { file.write(cache) }
+    private func save() {
+        savedAt = .now
+        file.write(cache)
+    }
 
     func clear() {
         cache = Cache()
+        recount()
         file.remove()
     }
-
-    private static func taggedID(of work: WorkIndex.Work) -> String? {
-        WorkKind.musicBrainz.value(in: work.id)
-    }
-}
-
-extension Enrichment {
-    /// UI tests pass MusicBrainz and Wikidata answers in `LaunchVariable.musicBrainzStub`, so the screen walk does not
-    /// depend on the network. Release builds always ask the services.
-    static func forLaunch(library: Library, isConnectionGood: @escaping @MainActor @Sendable () -> Bool) -> Enrichment {
-        #if DEBUG
-            if let json = LaunchVariable.musicBrainzStub.value,
-                let bodies = try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))
-            {
-                let fetch: Web.Fetch = { request in
-                    let body = request.url.flatMap { bodies[stubKey($0)] }
-                    return .init(data: Data((body ?? "").utf8), status: body == nil ? 404 : 200)
-                }
-                // Real request pacing keeps background work observable while XCTest waits for the refresh control to settle.
-                let paced = LaunchArgument.paceLookups.isSet()
-                // A pass that stands after its first request keeps the lookup line on the screen for the walk.
-                let held = LaunchArgument.holdLookups.isSet()
-                return Enrichment(
-                    musicBrainz: MusicBrainz(
-                        fetch: fetch, pacer: paced ? .musicBrainz : Pacer(interval: held ? 600 : 0)),
-                    wikidata: Wikidata(fetch: fetch, pacer: paced ? .wikidata : Pacer(interval: 0)),
-                    isConnectionGood: isConnectionGood, currentIndex: { library.index })
-            }
-        #endif
-        return Enrichment(isConnectionGood: isConnectionGood, currentIndex: { library.index })
-    }
-
-    #if DEBUG
-        /// "work/<id>", "work?<query>", "artist?<query>", "work?artist=<id>&offset=<n>", or
-        /// "sparql?<MusicBrainz IDs, sorted, joined by commas>".
-        nonisolated static func stubKey(_ url: URL) -> String {
-            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
-            if url.host == "query.wikidata.org" {
-                let ids = (value("query") ?? "").split(separator: "\"").filter { UUID(uuidString: String($0)) != nil }
-                return "sparql?" + ids.map(String.init).sorted().joined(separator: ",")
-            }
-            let path = url.path.replacingOccurrences(of: "/ws/2/", with: "")
-            if path.contains("/") { return path }
-            if let artist = value("artist") { return "\(path)?artist=\(artist)&offset=\(value("offset") ?? "0")" }
-            return path + (value("query").map { "?" + $0 } ?? "")
-        }
-    #endif
 }

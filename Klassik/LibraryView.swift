@@ -29,18 +29,31 @@ struct LibraryView: View {
             PageList {
                 // The row stays while the line is gone, so that a line that comes or goes moves no page that is
                 // scrolled away from it.
-                StatusLine(bottom: Layout.statusBottom)
-                    .pageEdges()
-                    .listRowSeparator(.hidden)
-                OfflineLine()
+                // Without a track, the read status below says why. The pill then has only the offline state.
+                if model.libraryState != .missing || model.offline.isOffline {
+                    StatusLine(bottom: Layout.statusBottom)
+                        .pageEdges()
+                        .listRowSeparator(.hidden)
+                }
                 ConnectOwnServerLine()
-                ForEach(page.sections) { section in
-                    LibrarySectionView(
-                        section: section, isSelected: editor?.selected == section.id,
-                        select: selection(of: section.id)
-                    )
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
+                switch model.libraryState {
+                case .ready:
+                    ForEach(page.sections) { section in
+                        LibrarySectionView(
+                            section: section, isSelected: editor?.selected == section.id,
+                            select: selection(of: section.id)
+                        )
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                    }
+                case .reading, .missing:
+                    if model.showsLibraryReadStatus {
+                        LibraryReadStatus()
+                            .pageEdges()
+                            .listRowSeparator(.hidden)
+                    }
+                case .unknown:
+                    EmptyView()
                 }
             }
             // The last row scrolls above the edit sheet, so the row being edited stays in view. Content margins
@@ -56,7 +69,10 @@ struct LibraryView: View {
             .onChange(of: editor?.selected) { scrollToSelected(proxy) }
             .onChange(of: rows) { scrollToSelected(proxy) }
         }
-        .toolbarTip(.libraryEdit, when: editor == nil)
+        .onChange(of: page.firstRowWorks(in: library.index), initial: true) { _, ids in
+            model.enrichment.preferLibraryWorks(ids)
+        }
+        .toolbarTip(.libraryEdit, when: editor == nil && model.libraryState == .ready)
         .pageTitle(L("Library"))
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {

@@ -57,10 +57,13 @@ struct MusicBrainz: Sendable {
 
     /// The facts of a work. A movement walks up to its work: the facts then describe the whole work.
     /// Works in `known`, such as a composer's listed works, need no request.
-    func work(id: String, known: [String: Work] = [:]) async throws -> WorkFacts? {
+    func work(id: String, known: [String: Work] = [:], raw: WorkCache? = nil) async throws -> WorkFacts? {
         func find(_ id: String) async throws -> Work? {
             if let work = known[id] { return work }
-            return try await lookUp(id)
+            if let work = await raw?.work(id) { return work }
+            let work = try await lookUp(id)
+            if let work { await raw?.add([id: work]) }
+            return work
         }
         guard var work = try await find(id) else { return nil }
         var movement: Work?
@@ -74,6 +77,17 @@ struct MusicBrainz: Sendable {
         return WorkFacts(
             id: work.id, title: work.title, composed: composed, source: composed == nil ? nil : .musicBrainz,
             composerID: work.composerID ?? movement?.composerID)
+    }
+
+    /// One pass can reach the same parent from several movement IDs.
+    actor WorkCache {
+        private var works: [String: Work] = [:]
+
+        func work(_ id: String) -> Work? { works[id] }
+
+        func add(_ known: [String: Work]) {
+            works.merge(known) { _, latest in latest }
+        }
     }
 
     /// The ID of the composer of this name, if MusicBrainz knows exactly one person by it.
@@ -203,22 +217,16 @@ struct MusicBrainz: Sendable {
         return try JSONDecoder().decode(Work.self, from: data)
     }
 
-    /// Returns nil for an ID or search that MusicBrainz does not know. A busy server gets two more tries.
+    /// Returns nil for an ID or search that MusicBrainz does not know. MusicBrainz answers 503 to a client that is too
+    /// fast, and to everybody when it is busy.
     private func get(_ path: String, _ query: [URLQueryItem]) async throws -> Data? {
         let url = Self.base.appending(path: path).appending(
             queryItems: query + [URLQueryItem(name: "fmt", value: "json")])
-        let request = Web.request(url, accept: "application/json")
-        for attempt in 0..<3 {
-            await pacer.wait(extra: Double(attempt) * 2)
-            try Task.checkCancellation()
-            let answer = try await fetch(request)
-            switch answer.status {
-            case 400, 404: return nil
-            case 503 where attempt < 2: continue
-            default: return try answer.body()
-            }
-        }
-        return nil
+        let answer = try await pacer.send(
+            Web.request(url, accept: "application/json", timeout: 15),
+            isThrottle: { $0.status == 429 || $0.status == 503 }, fetch: fetch)
+        if answer.status == 400 || answer.status == 404 { return nil }
+        return try answer.body()
     }
 
     /// Lucene treats these characters as syntax.
@@ -305,24 +313,5 @@ extension [WorkCandidate] {
     var preferringWholeWorks: [WorkCandidate] {
         let whole = filter { !$0.title.contains(":") }
         return whole.isEmpty ? self : whole
-    }
-}
-
-/// Spaces requests to one service, so that all lookups together stay inside its rate limit.
-actor Pacer {
-    static let musicBrainz = Pacer(interval: 1.1)
-    static let wikidata = Pacer(interval: 1.1)
-
-    private let interval: Double
-    private var next = ContinuousClock.now
-
-    init(interval: Double) {
-        self.interval = interval
-    }
-
-    func wait(extra: Double = 0) async {
-        let start = max(next, .now) + .seconds(extra)
-        next = start + .seconds(interval)
-        try? await Task.sleep(until: start)
     }
 }

@@ -39,6 +39,50 @@ struct PlaybackHistoryTests {
         #expect(abs(restored.position - 12.345) < 0.001)
     }
 
+    @Test func interruptedQueueSaveSurvivesRelaunch() async throws {
+        let server = InMemoryServer()
+        let defaults = try defaults()
+        let first = item("first")
+        let history = PlaybackHistory(server: server, defaults: defaults)
+        history.save(items: [first], movement: 0, position: 1)
+        await history.flush()
+        await server.setSaveError(URLError(.cancelled))
+        history.save(items: [first], movement: 1, position: 3)
+        await history.flush()
+        // The server lost its queue while the background request was interrupted.
+        await server.setQueue(nil)
+        await server.setSaveError(nil)
+
+        let nextLaunch = PlaybackHistory(server: server, defaults: defaults)
+        let restored = try #require(try await nextLaunch.restore())
+        #expect(restored.items.map(\.id) == [first.id])
+        #expect(restored.movement == 1)
+        #expect(restored.position == 3)
+        #expect(await server.queue?.current == "first-1")
+        #expect(await server.queue?.position == 3000)
+
+        // Once the write reaches the server, a change from another client takes precedence.
+        await server.setQueue(nil)
+        let laterLaunch = PlaybackHistory(server: server, defaults: defaults)
+        #expect(try await laterLaunch.restore() == nil)
+    }
+
+    @Test func interruptedQueueClearSurvivesRelaunch() async throws {
+        let server = InMemoryServer()
+        let defaults = try defaults()
+        let history = PlaybackHistory(server: server, defaults: defaults)
+        history.save(items: [item("first")], movement: 0, position: 1)
+        await history.flush()
+        await server.setSaveError(URLError(.cancelled))
+        history.save(items: [], movement: 0, position: 0)
+        await history.flush()
+        await server.setSaveError(nil)
+
+        let nextLaunch = PlaybackHistory(server: server, defaults: defaults)
+        #expect(try await nextLaunch.restore() == nil)
+        #expect(await server.queue?.entry?.isEmpty == true)
+    }
+
     @Test func serverQueueWinsAndKeepsItsOrder() async throws {
         let server = InMemoryServer()
         let defaults = try defaults()

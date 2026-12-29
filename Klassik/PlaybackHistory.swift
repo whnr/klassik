@@ -37,11 +37,20 @@ final class PlaybackHistory {
         var position: Int64
     }
 
+    private struct QueueWrite: Codable {
+        var token = UUID()
+        var items: [QueueItem]
+        var place: QueuePlace
+
+        var ids: [String] { items.flatMap(\.recording.songs).map(\.id) }
+    }
+
     /// Keep the newest 1,000 plays; discard the oldest events when offline storage fills.
     static let scrobbleLimit = 1000
 
     private var pending: [Scrobble]
     private var placeKey: String { server.listeningDataKey + ".place" }
+    private var queueWriteKey: String { server.listeningDataKey + ".pending" }
     private var scrobblesKey: String { server.listeningDataKey + ".scrobbles" }
     var server: any ServerPort
     private let defaults: UserDefaults
@@ -67,21 +76,47 @@ final class PlaybackHistory {
     }
 
     func save(items: [QueueItem], movement: Int, position: Double) {
-        let songs = items.flatMap(\.recording.songs)
         let current =
             items.first?.recording.songs.indices.contains(movement) == true
             ? items.first?.recording.songs[movement].id : nil
         let milliseconds = Int64(max(0, position) * 1000)
-        if let data = try? JSONEncoder().encode(items) { defaults.set(data, forKey: server.listeningDataKey) }
-        guard server.keepsQueue else {
-            let place = QueuePlace(current: current, position: milliseconds)
+        let place = QueuePlace(current: current, position: milliseconds)
+        if server.keepsQueue {
+            let write = QueueWrite(items: items, place: place)
+            // The write must survive termination during a server request.
+            if let data = try? JSONEncoder().encode(write) { defaults.set(data, forKey: queueWriteKey) }
+            sendQueue(write)
+        } else {
             // Two plain values always encode.
             if let data = try? JSONEncoder().encode(place) { defaults.set(data, forKey: placeKey) }
-            return
         }
-        enqueue(.queue) { [server] in
-            try await server.savePlayQueue(ids: songs.map(\.id), current: current, position: milliseconds)
+        if let data = try? JSONEncoder().encode(items) { defaults.set(data, forKey: server.listeningDataKey) }
+    }
+
+    private func sendQueue(_ write: QueueWrite) {
+        let key = queueWriteKey
+        let itemsKey = server.listeningDataKey
+        enqueue(.queue) { [server, defaults] in
+            try await server.savePlayQueue(
+                ids: write.ids, current: write.place.current, position: write.place.position)
+            let pending = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(QueueWrite.self, from: $0) }
+            if pending?.token == write.token {
+                if let data = try? JSONEncoder().encode(write.items) { defaults.set(data, forKey: itemsKey) }
+                defaults.removeObject(forKey: key)
+            }
         }
+    }
+
+    private var pendingQueue: QueueWrite? {
+        defaults.data(forKey: queueWriteKey).flatMap { try? JSONDecoder().decode(QueueWrite.self, from: $0) }
+    }
+
+    func retryQueue() async {
+        guard server.keepsQueue, pendingQueue != nil else { return }
+        await flush()
+        guard let pendingQueue else { return }
+        sendQueue(pendingQueue)
+        await flush()
     }
 
     /// The queue that the device keeps in place of the server.
@@ -96,9 +131,18 @@ final class PlaybackHistory {
 
     /// `album` finds a whole album of the library. Without it, a queue item cannot prove that it holds the album.
     func restore(album: @MainActor (String) -> WorkIndex.Album? = { _ in nil }) async throws -> Restored? {
-        let local = defaults.data(forKey: server.listeningDataKey)
-            .flatMap { try? JSONDecoder().decode([QueueItem].self, from: $0) }
-        let kept = try await server.keepsQueue ? server.getPlayQueue() : deviceQueue(local)
+        await retryQueue()
+        let local: [QueueItem]?
+        let kept: ServerPlayQueue?
+        if server.keepsQueue, let pending = pendingQueue {
+            local = pending.items
+            let songs = pending.items.flatMap(\.recording.songs)
+            kept = ServerPlayQueue(current: pending.place.current, position: pending.place.position, entry: songs)
+        } else {
+            local = defaults.data(forKey: server.listeningDataKey)
+                .flatMap { try? JSONDecoder().decode([QueueItem].self, from: $0) }
+            kept = try await server.keepsQueue ? server.getPlayQueue() : deviceQueue(local)
+        }
         guard let saved = kept, let songs = saved.entry, !songs.isEmpty,
             let current = saved.current, let index = songs.firstIndex(where: { $0.id == current })
         else { return nil }

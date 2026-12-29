@@ -258,6 +258,7 @@ final class PlaybackSession {
 
     func synchronizeListeningData() async {
         history?.retryScrobbles()
+        if canSaveQueue || restored { await history?.retryQueue() }
         await history?.flush()
     }
 

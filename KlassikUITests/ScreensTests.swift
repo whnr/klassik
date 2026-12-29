@@ -7260,7 +7260,7 @@ class ScreensTestCase: XCTestCase {
         let ink = drawn(heading, in: app)
         let height = min(ink.height, Layout.sectionHeading.size)
         let lastLine = CGRect(
-            x: heading.frame.minX, y: ink.maxY - height, width: heading.frame.width, height: height)
+            x: heading.frame.minX, y: ink.maxY - height, width: ink.maxX - heading.frame.minX, height: height)
         let screen = try XCTUnwrap(ScreenPixels(app))
         let groups = screen.inkGroups(in: lastLine, gap: 2)
         guard groups.count >= 2 else { return XCTFail("No disclosure at the end of the heading: \(groups)") }

@@ -899,6 +899,9 @@ enum Layout {
     /// A section heading of a content page.
     /// css: specimen.css .section-head | font
     static let sectionHeading = TypeStyle.sectionHeading
+    /// The gap from a linked heading to its arrow, in em.
+    /// css: specimen.css .section-head | gap | 0.3em
+    static let sectionHeadingArrowGap: CGFloat = 0.3
     /// The meta line under a page title and the lines of a recording row.
     /// css: work.html "meta t-subheadline" | class
     static let metaLine = TypeStyle.subheadline

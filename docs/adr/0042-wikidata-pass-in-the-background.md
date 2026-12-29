@@ -3,7 +3,6 @@
 Date: 2026-11-14. Decided by Flo in the 0.13.0 device notes. Refined by Flo on 2026-11-15, before the build
 reached his phone: parallel start, one person for each lookup, Wikimedia's pace and spread re-checks.
 Replaces the rule "fetched once" and the 1.1-second pace of [0011](0011-composition-dates-from-musicbrainz-and-wikidata.md) for the facts of persons.
-The rule "Requests go one at a time" is replaced by [0062](0062-three-wikimedia-requests-at-once.md).
 
 ## Context
 

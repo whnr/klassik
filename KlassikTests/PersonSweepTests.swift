@@ -878,8 +878,9 @@ struct PersonSweepTests {
             cacheURL: FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json"))
         let (store, stub) = try makeStore()
         let sweep = PersonSweep(store: store, now: { Self.start })
+        // MusicBrainz is asked only for a work with a catalogue number.
         let index = WorkIndex(songs: [
-            EnrichmentTests.song("1", composer: "Johann Sebastian Bach", work: "Cello Suite No. 1")
+            EnrichmentTests.song("1", composer: "Johann Sebastian Bach", work: "Cello Suite No. 1, BWV 1007")
         ])
         let pass = Task {
             await AppModel.enrich(index, enrichment: enrichment, sweep: sweep)

@@ -102,9 +102,10 @@ struct OnboardingTests {
         return song
     }
 
-    /// One classical album and one that the default filter keeps out.
+    /// One classical album and one that the default filter keeps out. MusicBrainz is asked only for a work with a
+    /// catalogue number.
     private static let songs = [
-        song("sonata", genre: "Classical", work: "Sonata No. 1", composer: "Ludwig van Beethoven"),
+        song("sonata", genre: "Classical", work: "Sonata No. 1, Op. 2 No. 1", composer: "Ludwig van Beethoven"),
         song("hit", genre: "Pop", work: "Hit", composer: "Joe"),
     ]
 
@@ -314,7 +315,7 @@ struct OnboardingTests {
         let hold = HeldSleep()
         let model = phone.launch(worksHold: hold)
         let login = try makeLogin()
-        let clara = Self.song("trio", genre: "Classical", work: "Piano Trio", composer: "Clara Schumann")
+        let clara = Self.song("trio", genre: "Classical", work: "Piano Trio, Op. 17", composer: "Clara Schumann")
         MusicServer.set(host(of: login)) { $0.songs.append(clara) }
         #expect(await model.signIn(login) == nil)
         await model.setFilter()

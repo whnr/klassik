@@ -538,8 +538,13 @@ final class PlacesScreens: ScreensTestCase {
         }
         // The default rows start with the Daily pick: a sentence and a cover that opens the item.
         XCTAssertTrue(app.buttons["library-pick-cover"].exists, "The tab shows no Daily pick")
-        XCTAssertTrue(app.buttons["library-composers"].exists)
+        let composers = app.buttons["library-composers"]
+        XCTAssertTrue(composers.exists)
+        XCTAssertEqual(composers.label, "Composers")
+        XCTAssertTrue(composers.images.allElementsBoundByIndex.isEmpty)
         snap(app, "02-library")
+        XCTAssertTrue(reveal(composers, in: app).isHittable)
+        try expectInlineDisclosure(composers, in: app)
         app.buttons["library-composers"].tap()
         XCTAssertTrue(waitUntilStill(composer(app, "Felix Mendelssohn"), timeout: 30))
         snap(app, "02d-composers")
@@ -5030,17 +5035,23 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
         let work = app.buttons.matching(identifier: "album-work").firstMatch
         XCTAssertTrue(reveal(work, in: app).isHittable)
-        XCTAssertFalse(work.images["album-work-disclosure"].exists, "The system link has a second chevron")
+        XCTAssertTrue(work.images.allElementsBoundByIndex.isEmpty, "The arrow is a separate accessibility element")
+        try expectInlineDisclosure(work, in: app)
         // The heading is text, so it draws no accent colour; a control tint on the link would.
         XCTAssertNil(try accentInk(of: work, in: app), "The album work heading is not in text colour")
         snap(app, "05f-album-work")
+        let title = work.label
+        XCTAssertEqual(title, "Violin Concerto in E minor, Op. 64")
         startPlaying(app)
         pause(app)
         app.buttons["mini-player-cover"].tap()
         let overlayWork = app.descendants(matching: .any)["player-overlay"]
             .buttons.matching(identifier: "album-work").firstMatch
         XCTAssertTrue(reveal(overlayWork, in: app).isHittable)
-        XCTAssertEqual(overlayWork.images.matching(identifier: "album-work-disclosure").count, 1)
+        XCTAssertTrue(overlayWork.images.allElementsBoundByIndex.isEmpty)
+        XCTAssertEqual(overlayWork.label, title)
+        try expectInlineDisclosure(overlayWork, in: app)
+        XCTAssertNil(try accentInk(of: overlayWork, in: app), "The album work heading is not in text colour")
         snap(app, "05g-album-work-overlay")
         overlayWork.tap()
         XCTAssertTrue(app.buttons["favourite-recording"].waitUntilExists(timeout: 10))
@@ -7241,6 +7252,29 @@ class ScreensTestCase: XCTestCase {
     func drawn(_ element: XCUIElement, in app: XCUIApplication, side: PillEdge = .right) -> CGRect {
         let frame = element.frame
         return ink(in: frame, of: app, side: side) ?? frame
+    }
+
+    /// The arrow is part of the text, so its placement must be read from the drawn ink.
+    @MainActor
+    func expectInlineDisclosure(_ heading: XCUIElement, in app: XCUIApplication) throws {
+        let ink = drawn(heading, in: app)
+        let height = min(ink.height, Layout.sectionHeading.size)
+        let lastLine = CGRect(
+            x: heading.frame.minX, y: ink.maxY - height, width: heading.frame.width, height: height)
+        let screen = try XCTUnwrap(ScreenPixels(app))
+        let groups = screen.inkGroups(in: lastLine, gap: 2)
+        guard groups.count >= 2 else { return XCTFail("No disclosure at the end of the heading: \(groups)") }
+        let arrow = groups[groups.count - 1]
+        let word = groups[groups.count - 2]
+        XCTAssertLessThanOrEqual(arrow.upperBound - arrow.lowerBound, 14, "The final mark is too wide")
+        XCTAssertLessThanOrEqual(arrow.lowerBound - word.upperBound, 16, "The arrow stands apart from the title")
+        let arrowRect = CGRect(
+            x: arrow.lowerBound, y: lastLine.minY, width: arrow.upperBound - arrow.lowerBound, height: height)
+        let wordRect = CGRect(
+            x: word.lowerBound, y: lastLine.minY, width: word.upperBound - word.lowerBound, height: height)
+        XCTAssertLessThan(
+            try XCTUnwrap(screen.contrast(in: arrowRect)), try XCTUnwrap(screen.contrast(in: wordRect)),
+            "The disclosure must have quieter ink than the heading")
     }
 
     /// The capsule's flat fill separates its visible label from the accessibility frame of the whole row.

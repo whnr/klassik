@@ -99,7 +99,7 @@ struct LibrarySectionView: View {
             Button {
                 navigator.open(page, in: navigator.selection)
             } label: {
-                headLine(DisclosureRow { text })
+                headLine(SectionHeading(linkTitle: title).label)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("library-\(section.kindName)")

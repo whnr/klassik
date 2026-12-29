@@ -55,8 +55,22 @@ struct MP3GaplessInfoTests {
             {"id":"s2","title":"II. Andante","track":2,"discNumber":1,"duration":2,"suffix":"mp3"},
             {"id":"s1","title":"I. Allegro molto appassionato","track":1,"discNumber":1,"duration":3,"suffix":"mp3"}]}}}
             """#
-        let album = try #require(SubsonicClient.decode(Data(json.utf8)).album)
-        #expect(album.songs.map(\.id) == ["s1", "s2"])
+        struct Answer: Decodable {
+            struct Body: Decodable {
+                struct Album: Decodable {
+                    var song: [Song]
+                }
+
+                var album: Album
+            }
+
+            var body: Body
+
+            enum CodingKeys: String, CodingKey { case body = "subsonic-response" }
+        }
+
+        let answer = try JSONDecoder().decode(Answer.self, from: Data(json.utf8))
+        #expect(WorkIndex.movements(answer.body.album.song).map(\.id) == ["s1", "s2"])
     }
 
     @Test func streamAsksForOriginalFile() throws {

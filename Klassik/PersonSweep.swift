@@ -327,6 +327,13 @@ final class PersonSweep {
         }
     }
 
+    /// How one lookup of a pass ended.
+    private struct Lookup: Sendable {
+        let person: Person
+        /// False when a request failed.
+        let settled: Bool
+    }
+
     private func add(_ people: [Person], to queue: inout Queue) {
         let found = plan(people)
         queue.add(found)
@@ -377,7 +384,7 @@ final class PersonSweep {
         var failuresInARow = 0
         var pausesInARow = 0
         var done = 0
-        await withTaskGroup(of: (Person, Bool).self) { group in
+        await withTaskGroup(of: Lookup.self) { group in
             var active = 0
             var startedComposers = 0
             while !Task.isCancelled {
@@ -402,16 +409,20 @@ final class PersonSweep {
                     active += 1
                     if person.kind == .composer { startedComposers += 1 }
                     state = .running(done: done, total: queue.total)
-                    group.addTask(priority: .utility) { @MainActor in
-                        (person, await self.settle(person))
+                    // `@MainActor in` here stops the build: the isolation checker of Swift 6 cannot check such a child task
+                    // (swiftlang/swift#83642). `settle` runs on the main actor by its own isolation.
+                    group.addTask(priority: .utility) {
+                        let settled = await self.settle(person)
+                        return Lookup(person: person, settled: settled)
                     }
                     if limit == 1 { break }
                 }
                 if active == 0 { continue }
-                guard let (person, settled) = await group.next(), !Task.isCancelled else { break }
+                guard let lookup = await group.next(), !Task.isCancelled else { break }
+                let person = lookup.person
                 active -= 1
                 shown.removeAll { $0 == person }
-                if settled {
+                if lookup.settled {
                     failuresInARow = 0
                     pausesInARow = 0
                 } else {

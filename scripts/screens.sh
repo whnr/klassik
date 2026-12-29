@@ -17,7 +17,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 out=$(mkdir -p "$1" && cd "$1" && pwd)
-rm -rf "$out"/*.xcresult "$out/timings.txt" "$out/results.txt" "$out/"*-retries.txt "$out/"*-console.txt "$out/"*-tests.json
+rm -rf "$out"/*.xcresult "$out/timings.txt" "$out/results.txt" "$out/"*-retries.txt "$out/"*-console.txt "$out/"*-tests.json "$out/"*-interrupted.json "$out/"*-runner-errors.md
 required=${UI_TESTS_REQUIRED:-false}
 mode=${KLASSIK_PHASE:-all}
 case "$mode" in all | build | unit | ui | measure) ;; *) echo "Unknown phase: $mode" >&2; exit 2 ;; esac
@@ -62,7 +62,7 @@ phase simulator
 # Waits for the simulator and sets the status bar. Compilation does not need a booted simulator, so a full run
 # (the build job) boots in the background while it compiles and waits here only after the build.
 boot() {
-  xcrun simctl bootstatus "$udid" -b >/dev/null
+  xcrun simctl bootstatus "$udid" -b >/dev/null || return 1
   xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiBars 3 --cellularMode notSupported \
     --batteryState charged --batteryLevel 100 || echo "No status bar override: the screenshot diff shows the clock."
   phase boot
@@ -127,13 +127,17 @@ xcodebuild_tests() {
   local bundle=$1 result=$2 append=$3
   shift 3
   local status=0
+  local runner=()
+  if [ "$bundle" = screens ]; then
+    runner=(python3 scripts/walk_runner.py "$result" "$result-interrupted.json" "$udid")
+  fi
   TEST_RUNNER_KLASSIK_SERVER_URL=http://127.0.0.1:4533 \
   TEST_RUNNER_KLASSIK_USERNAME=fixture \
   TEST_RUNNER_KLASSIK_PASSWORD=fixture \
   TEST_RUNNER_KLASSIK_LATENCY_LIMITS=${KLASSIK_LATENCY_LIMITS:-0} \
   TEST_RUNNER_KLASSIK_WALK_LANGUAGE=${KLASSIK_WALK_LANGUAGE:-} \
   TEST_RUNNER_KLASSIK_CATALOG="$PWD/Klassik/Localizable.xcstrings" \
-  xcodebuild test-without-building \
+  "${runner[@]}" xcodebuild test-without-building \
     "${common[@]}" \
     -collect-test-diagnostics never \
     "$@" \
@@ -152,32 +156,57 @@ expected_tests() {
 }
 
 # Runs the failed and the never-run tests of a failed run once more and sets retry_status for run_tests.
-# A test counts only with a passed result in the first or the retry bundle, so a run that ended early cannot pass.
+# A test counts only with a passed result. A dyld interruption can leave XCTest completions in the raw log only.
 # A retry that cannot be planned keeps the exit status of the first run, which run_tests passes in retry_status.
 retry_tests() {
   local bundle=$1 plan="$out/$bundle-retry-plan.txt" expected="$out/$bundle-expected.txt" target
   shift
   local unplanned="::error::No retry of $bundle:"
-  expected_tests "$expected" "$@" || { echo "$unplanned the requested tests are unknown."; return 0; }
   : > "$plan"
-  if [ -d "$out/$bundle.xcresult" ]; then
+  if [ -d "$out/$bundle.xcresult" ] || [ -f "$out/$bundle.xcresult-interrupted.json" ]; then
     # An unreadable bundle may hold finished tests; a rerun of the selection would repeat them.
-    xcrun xcresulttool get test-results tests --path "$out/$bundle.xcresult" > "$out/$bundle-tests.json" 2> /dev/null ||
-      { echo "$unplanned the result bundle is unreadable."; return 0; }
+    if [ -f "$out/$bundle.xcresult-interrupted.json" ]; then
+      cp "$out/$bundle.xcresult-interrupted.json" "$out/$bundle-tests.json"
+    else
+      xcrun xcresulttool get test-results tests --path "$out/$bundle.xcresult" > "$out/$bundle-tests.json" 2> /dev/null ||
+        { echo "$unplanned the result bundle is unreadable."; return 0; }
+    fi
     # A crash report can prove that a crash of the app under test is a runner error. Without a report, a crash stays a
     # fault of the app.
     rm -rf "$out/crash-$bundle"
-    xcrun xcresulttool export attachments --path "$out/$bundle.xcresult" --output-path "$out/crash-$bundle" > /dev/null ||
-      echo "::warning::No attachments exported from $bundle.xcresult: a crash counts as a fault of the app."
+    if ! xcrun xcresulttool export attachments --path "$out/$bundle.xcresult" --output-path "$out/crash-$bundle" > /dev/null; then
+      if [ -f "$out/$bundle.xcresult-interrupted.json" ]; then
+        echo "Interrupted bundle: no crash attachments exported."
+      else
+        echo "::warning::No attachments exported from $bundle.xcresult: a crash counts as a fault of the app."
+      fi
+    fi
     python3 scripts/screen_report.py retry-plan "$out/$bundle-tests.json" "$out/crash-$bundle" > "$plan" ||
       { echo "$unplanned no plan."; return 0; }
+  else
+    echo ALL > "$plan"
+  fi
+  local dyld=""
+  if [ "$bundle" = screens ] && [ -f "$out/$bundle-tests.json" ]; then
+    dyld=$(python3 scripts/screen_report.py dyld-failures "$out/$bundle-tests.json" "$out/crash-$bundle") || return 0
+  fi
+  if [ -n "$dyld" ] || [ -f "$out/$bundle.xcresult-interrupted.json" ]; then
+    local fresh
+    fresh=$(python3 scripts/walk_runner.py fresh "$udid") || return 0
+    xcrun simctl shutdown "$udid" || true
+    trap 'xcrun simctl shutdown "$udid" || true; xcrun simctl delete "$udid" || true' EXIT
+    common=("${common[@]/platform=iOS Simulator,id=$udid,arch=arm64/platform=iOS Simulator,id=$fresh,arch=arm64}")
+    udid=$fresh
+    echo "Retry simulator: $udid"
+    boot || return 0
+  fi
+  expected_tests "$expected" "$@" || { echo "$unplanned the requested tests are unknown."; return 0; }
+  if [ -f "$out/$bundle-tests.json" ]; then
     # Tests after an early runner exit have no result at all; the retry runs them too.
     target=$(printf '%s\n' "$@" | sed -n 's/^-only-testing:\([^/]*\).*/\1/p' | sort -u)
     case "$target" in "" | *$'\n'*) echo "$unplanned the selection has no single test target."; return 0 ;; esac
     python3 scripts/screen_report.py unrun "$expected" "$target" "$out/$bundle-tests.json" >> "$plan" ||
       { echo "$unplanned the unrun tests are unknown."; return 0; }
-  else
-    echo ALL > "$plan"
   fi
   [ -s "$plan" ] || return 0
   local selection=()
@@ -229,7 +258,7 @@ run_tests() {
     retry_tests "$bundle" "$@"
     status=$retry_status
   fi
-  python3 scripts/screen_report.py retries "$out/$bundle.log" > "$out/$bundle-retries.txt" || return $?
+  python3 scripts/screen_report.py retries "$out/$bundle.log" "$out/$bundle-tests.json" "$out/crash-$bundle" > "$out/$bundle-retries.txt" || return $?
   [ ! -f "$out/$bundle-runner-errors.md" ] || cat "$out/$bundle-runner-errors.md" >> "$out/$bundle-retries.txt"
   cat "$out/$bundle-retries.txt"
   if grep -q '^\*\*Flaky' "$out/$bundle-retries.txt"; then
@@ -248,6 +277,8 @@ export_attachments() {
   rm -rf "$out/raw-$bundle"
   if xcrun xcresulttool export attachments --path "$out/$bundle.xcresult" --output-path "$out/raw-$bundle"; then
     python3 scripts/name_screenshots.py "$out/raw-$bundle" "$out"
+  elif [ -f "$out/$bundle.xcresult-interrupted.json" ]; then
+    echo "Interrupted bundle: no screenshot attachments exported."
   else
     echo "::warning::No attachments exported from $bundle.xcresult."
   fi

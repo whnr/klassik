@@ -53,6 +53,7 @@ class NeedsBuildTests(unittest.TestCase):
             "Config/Klassik.xcconfig",
             ".github/workflows/test.yml",
             "scripts/screens.sh",
+            "scripts/walk_runner.py",
         ):
             self.assertTrue(build_plan.needs_build([*PR_371, path]), path)
 

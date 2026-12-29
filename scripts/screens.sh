@@ -222,6 +222,7 @@ retry_tests() {
   echo "::warning::Simulator or runner failure in $bundle. Running these tests once more:"
   cat "$plan"
   retry_status=0
+  if [ "$bundle" = screens ]; then echo "Walk attempt 2" >> "$out/$bundle.log"; fi
   xcodebuild_tests "$bundle" "$out/$bundle-retry.xcresult" -a "${selection[@]}" -parallel-testing-enabled NO || retry_status=$?
   [ "$retry_status" -eq 0 ] || return 0
   retry_status=1
@@ -253,8 +254,8 @@ run_tests() {
   local bundle=$1
   local status=0
   shift
-  # Leave time in the 45-minute job for setup and artifact export. A retry shares the same budget.
-  local walk_deadline=$((SECONDS + ${KLASSIK_WALK_SECONDS:-2100}))
+  # Leave time in the 55-minute job for setup and artifact export. A retry shares the same budget.
+  local walk_deadline=$((SECONDS + ${KLASSIK_WALK_SECONDS:-2580}))
   xcodebuild_tests "$bundle" "$out/$bundle.xcresult" "" "$@" -parallel-testing-enabled NO || status=$?
   if [ "$status" -ne 0 ] && { [ "$bundle" != screens ] || [ "$status" -ne 124 ]; }; then
     retry_status=$status

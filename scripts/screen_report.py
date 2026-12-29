@@ -726,7 +726,8 @@ def retry_report(log, run_attempt=1, dyld_cases=None):
         return "\n".join(lines + ["No failed test attempts recorded.", ""])
     lines += ["| Test | Attempts | Outcome | First failure |", "|---|---|---|---|"]
     if deadline_failure:
-        lines.append(f"| Walk group deadline exceeded | 1 | failed | {deadline_failure} |")
+        walk_attempts = 2 if "Walk attempt 2" in log.splitlines() else 1
+        lines.append(f"| Walk group deadline exceeded | {walk_attempts} | failed | {deadline_failure} |")
     for name, runs in failed.items():
         first = next(run for run in runs if run[0] == "failed")
         detail = "; ".join(first[2]) or first[3]

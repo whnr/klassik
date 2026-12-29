@@ -143,6 +143,14 @@ def interrupted_results(log, broken, bundle, crashed=False):
     return {"testNodes": [{"nodeType": "UI test bundle", "name": "KlassikUITests", "children": nodes}]}
 
 
+def signal_group(process, sig):
+    try:
+        os.killpg(process.pid, sig)
+    except (ProcessLookupError, PermissionError):
+        # macOS can refuse signals to a group that contains only zombies.
+        pass
+
+
 def run(result, interrupted, udid, seconds, command):
     group_deadline = time.monotonic() + seconds
     process = subprocess.Popen(
@@ -151,8 +159,9 @@ def run(result, interrupted, udid, seconds, command):
     lines = queue.Queue()
 
     def read():
-        for line in process.stdout:
-            lines.put(line)
+        with process.stdout:
+            for line in process.stdout:
+                lines.put(line)
         lines.put(None)
 
     threading.Thread(target=read, daemon=True).start()
@@ -199,11 +208,8 @@ def run(result, interrupted, udid, seconds, command):
                     f"{active} running for {now - active_since:.1f} s" if active_since is not None else "no active test"
                 )
                 print(f"::error::Walk group deadline exceeded: {detail}", flush=True)
-                try:
-                    os.killpg(process.pid, signal.SIGINT)
-                except ProcessLookupError:
-                    pass
-                deadline = min(deadline, now + 10) if deadline is not None else now + 10
+                signal_group(process, signal.SIGINT)
+                deadline = min(deadline, now + 60) if deadline is not None else now + 60
             if active and started and not broken and not timed_out and now >= next_check:
                 next_check = now + 0.5
                 if proof := live_proof(result, "".join(log[begin:]), started, udid):
@@ -211,31 +217,23 @@ def run(result, interrupted, udid, seconds, command):
                     # The interruption can leave no readable bundle, so the crash of this test is looked up now.
                     crashed = app_crashed(result, started, udid)
                     print(f"Walk stopped: {DYLD_CACHE} in {broken}\n{proof}", flush=True)
-                    try:
-                        os.killpg(process.pid, signal.SIGINT)
-                    except ProcessLookupError:
-                        pass
-                    deadline = now + 10
+                    signal_group(process, signal.SIGINT)
+                    deadline = now + 60
             if deadline and now >= deadline:
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                deadline = None
-                if timed_out:
-                    break
+                signal_group(process, signal.SIGKILL)
+                break
             # A process that xcodebuild left behind can hold the output open.
-            if broken and not line and process.poll() is not None:
+            if (broken or timed_out) and not line and process.poll() is not None:
                 break
         try:
             status = process.wait(timeout=10 if broken or timed_out else None)
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
+            signal_group(process, signal.SIGKILL)
             status = process.wait()
     finally:
-        if process.poll() is None:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
+        # The leader can exit before the children in its process group.
+        signal_group(process, signal.SIGKILL)
+        process.wait()
     if timed_out:
         return 124
     if broken:

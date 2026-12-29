@@ -55,6 +55,20 @@ struct LibraryPageTests {
         #expect(page.sections[0].cards.map(\.name) == ["C", "B", "A"])
     }
 
+    @Test func firstRowWorkPriorityFollowsBestKnownAsFactsArrive() {
+        let index = WorkIndex(songs: [
+            Self.song("a", composer: "A", work: "First"), Self.song("b", composer: "B", work: "Second"),
+        ])
+        let rows = [row(.composers) { $0.sort = .best }]
+        let before = LibraryPage(index: index, favourites: .init(), rows: rows, date: .now)
+        #expect(before.sections.first?.cards.map(\.name) == ["A", "B"])
+        let people = BestKnown.People(composers: ["B": .init(sitelinks: 100)])
+        let after = LibraryPage(index: index, favourites: .init(), rows: rows, date: .now, people: people)
+        #expect(after.sections.first?.cards.map(\.name) == ["B", "A"])
+        #expect(before.firstRowWorks(in: index) == index.composers.flatMap(\.works).map(\.id))
+        #expect(after.firstRowWorks(in: index) == index.composers.reversed().flatMap(\.works).map(\.id))
+    }
+
     @Test func bestKnownIsAnOptInChoiceForPeopleOnly() {
         for kind in [LibraryRowKind.composers, .performers] {
             var setup = LibraryRowSetup(kind: kind)

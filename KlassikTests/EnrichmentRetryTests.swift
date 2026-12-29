@@ -65,8 +65,8 @@ struct EnrichmentRetryTests {
 
     @Test func aSettledWorkShortensTheNextWait() async throws {
         for _ in 0..<2 { stub.fail(Self.summer, status: 500) }
-        // The third pass asks Wikidata before and after the work that failed twice.
-        for _ in 0..<2 { stub.fail("sparql?\(MusicBrainzStub.nocturne)", status: 503) }
+        // The third pass settles Summer, but the Wikidata query stays open.
+        for _ in 0..<3 { stub.fail("sparql?\(MusicBrainzStub.nocturne)", status: 503) }
         let enrichment = makeEnrichment()
         await enrichment.enrich(EnrichmentTests.index)
         // The third pass settles the work, but Wikidata does not answer.
@@ -233,29 +233,47 @@ struct EnrichmentRetryTests {
         #expect(enrichment.hasAllDates)
     }
 
-    @Test func aWorkThatFailsTwiceLetsTheOthersGoFirst() async throws {
-        // The first work of the first composer.
+    @Test func aFailedWorkLetsTheOthersGoFirst() async throws {
         for _ in 0..<3 { stub.fail("work?\"op. 10 no. 1\" AND artist:\"Chopin\"", status: 500) }
         let enrichment = makeEnrichment()
         await enrichment.enrich(EnrichmentTests.index)
-        for wait in [60, 120] {
+        for wait in [60, 120, 240] {
+            #expect(enrichment.count == LookupCount(done: 4, total: 5))
+            #expect(enrichment.wikidataCount == LookupCount(done: 4, total: 5))
+            #expect(enrichment.composed(EnrichmentTests.work("Summer"))?.span == YearSpan(1723))
+            #expect(enrichment.link(of: EnrichmentTests.work("Étude in C major, Op. 10 No. 1")) == .pending)
             #expect(try await nextWait(of: enrichment) == wait)
             let retry = enrichment.retry
             held.end()
             await retry?.value
         }
-        // The third pass looks up the other works of the composer and the other composer before the failing one.
-        #expect(enrichment.count == LookupCount(done: 4, total: 5))
-        #expect(enrichment.composed(EnrichmentTests.work("Summer"))?.span == YearSpan(1723))
-        #expect(enrichment.link(of: EnrichmentTests.work("Étude in C major, Op. 10 No. 1")) == .pending)
-        // The settled works shorten the wait.
-        #expect(try await nextWait(of: enrichment) == 60)
-        let retry = enrichment.retry
-        held.end()
-        await retry?.value
         #expect(enrichment.composed(EnrichmentTests.work("Étude in C major, Op. 10 No. 1"))?.span == YearSpan(1829))
         #expect(enrichment.hasAllDates)
         #expect(enrichment.retry == nil)
+    }
+
+    @Test func anOpenedWorkMovesAheadOfTheFirstRowsDuringThePass() async {
+        let hold = HeldSleep()
+        let enrichment = makeHeldEnrichment(hold)
+        let summer = EnrichmentTests.work("Summer")
+        let etude = EnrichmentTests.work("Étude in C major, Op. 10 No. 1")
+        let nocturne = EnrichmentTests.work("Nocturne in E-flat major, Op. 9 No. 2")
+        enrichment.preferLibraryWorks([summer.id, etude.id])
+        let pass = Task { await enrichment.enrich(EnrichmentTests.index) }
+        #expect(await hold.next() == 1)
+        enrichment.prefer(work: nocturne.id)
+        hold.end()
+        await pass.value
+        let sent = stub.requests
+        #expect(sent.first == Self.summer)
+        let opened = sent.firstIndex(of: "work?\"op. 9 no. 2\" AND artist:\"Chopin\"")
+        let firstRow = sent.firstIndex(of: "work?\"op. 10 no. 1\" AND artist:\"Chopin\"")
+        if let opened, let firstRow {
+            #expect(opened < firstRow)
+        } else {
+            Issue.record("Both works must be looked up")
+        }
+        #expect(enrichment.hasAllDates)
     }
 
     @Test func datesThatWikidataDidNotAnswerAreAskedAgain() async throws {

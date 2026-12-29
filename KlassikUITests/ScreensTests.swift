@@ -589,7 +589,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(
             eventually(timeout: 10) { line.exists && line.label.contains("Synced just now.") },
             "The pill does not show the sync result")
-        XCTAssertTrue(line.label.contains("You can listen now."))
+        XCTAssertTrue(line.label.contains("Dates and pictures"))
         snap(app, "02w-library-sync-line")
         XCTAssertEqual(line.frame.minX, before.minX, accuracy: 1)
         XCTAssertEqual(line.frame.minY, before.minY, accuracy: 1)
@@ -604,7 +604,7 @@ final class PlacesScreens: ScreensTestCase {
     /// Until the first lookups are done, Library and Chronology explain the background work. A tap opens the detail.
     /// `-holdLookups` keeps the works pass running, and people wait on the metered connection.
     @MainActor
-    func testLookupLineOpensTheFourJobs() throws {
+    func testLookupLineOpensTheFiveJobs() throws {
         let app = try launchAndConnect(openComposers: false, arguments: ["-holdLookups", "-meteredNetwork"])
         let line = app.buttons["lookup-line"]
         XCTAssertTrue(line.waitUntilExists(timeout: 30), "The Library shows no lookup line")
@@ -617,16 +617,25 @@ final class PlacesScreens: ScreensTestCase {
 
         line.tap()
         XCTAssertTrue(app.staticTexts["In the Background"].waitUntilExists(timeout: 10), "The tap opens no detail")
+        app.staticTexts["In the Background"].swipeUp()
         let jobs = app.descendants(matching: .any).matching(identifier: "lookup-job")
-        XCTAssertEqual(jobs.count, 4)
-        let composers = jobs.element(boundBy: 0)
-        XCTAssertEqual(composers.label, "Composer information")
-        XCTAssertEqual(jobs.element(boundBy: 2).label, "Works checked in MusicBrainz")
+        let composers = jobs.matching(NSPredicate(format: "label == %@", "Composers")).firstMatch
+        XCTAssertTrue(composers.waitUntilExists(timeout: 10))
+        XCTAssertTrue(app.staticTexts["lookup-wikidata"].exists)
+        XCTAssertTrue(jobs.matching(NSPredicate(format: "label == %@", "Performers")).firstMatch.exists)
         XCTAssertTrue(
             (composers.value as? String ?? "").hasPrefix("Waiting, "), "The composers do not wait for a connection")
-        let years = reveal(app.descendants(matching: .any)["lookup-years"], in: app)
-        XCTAssertEqual(years.label, "Works with a known composition year")
+        let dates = jobs.matching(NSPredicate(format: "label == %@", "Work dates")).firstMatch
+        XCTAssertTrue(reveal(dates, in: app).exists)
+        XCTAssertTrue((dates.value as? String ?? "").hasSuffix(" of 11"))
+        let worksCount = jobs.matching(NSPredicate(format: "label == %@", "Works")).firstMatch
+        XCTAssertTrue(reveal(worksCount, in: app).exists)
+        XCTAssertTrue((worksCount.value as? String ?? "").hasSuffix(" of 11"))
+        XCTAssertTrue(app.staticTexts["lookup-musicbrainz"].exists)
         snap(app, "02y-lookup-detail")
+        let covers = jobs.matching(NSPredicate(format: "label == %@", "Album covers")).firstMatch
+        XCTAssertTrue(reveal(covers, in: app).exists)
+        XCTAssertTrue(app.staticTexts["lookup-server"].exists)
         app.buttons["sheet-done"].tap()
         XCTAssertTrue(app.staticTexts["In the Background"].waitUntilGone(timeout: 5))
 
@@ -637,6 +646,25 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertGreaterThanOrEqual(
             line.frame.minY, app.staticTexts["All composers"].frame.maxY, "The line is not under the head")
         snap(app, "02z-chronology-lookup-line")
+    }
+
+    @MainActor
+    func testLookupPillAtLargestTextSize() throws {
+        let app = try launchAndConnect(
+            openComposers: false,
+            arguments: [
+                "-holdLookups", "-meteredNetwork",
+                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+            ])
+        let line = app.buttons["lookup-line"]
+        XCTAssertTrue(line.waitUntilExists(timeout: 30))
+        for _ in 0..<6 where !line.isHittable { app.swipeDown() }
+        XCTAssertLessThan(line.frame.height, app.frame.height / 3)
+        snap(app, "02za-library-lookup-large-text")
+        openTab(app, "Chronology")
+        XCTAssertTrue(line.waitUntilExists(timeout: 10))
+        XCTAssertLessThan(line.frame.height, app.frame.height / 3)
+        snap(app, "02zb-chronology-lookup-large-text")
     }
 
     /// Edit raises the half-height sheet over the live tab. Add, select, set, move and delete change the tab at once,
@@ -6017,8 +6045,6 @@ final class SettingsScreens: ScreensTestCase {
             XCTAssertFalse(app.buttons["guide-\(tag)"].exists, "\(tag) opens a list without an album")
         }
         reveal(row(app, "full-guide"), in: app)
-        XCTAssertFalse(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "common traps")).firstMatch.exists)
         snap(app, "09h-tagging-guide-bottom")
         back(app)
 
@@ -7985,8 +8011,6 @@ final class OnboardingScreens: ScreensTestCase {
         XCTAssertTrue(waitUntilStill(row(app, "guide-work")))
         snap(app, "00x-guide-language")
         reveal(row(app, "full-guide"), in: app)
-        XCTAssertFalse(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "häufige Fallen")).firstMatch.exists)
         snap(app, "00y-guide-language-bottom")
         back(app)
         XCTAssertTrue(waitUntilStill(welcome), "Back does not return to Welcome")

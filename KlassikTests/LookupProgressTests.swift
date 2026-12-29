@@ -14,7 +14,7 @@ struct LookupProgressTests {
         LookupJob(kind: kind, count: LookupCount(done: done, total: total), state: state)
     }
 
-    /// The four jobs, all done but the given ones.
+    /// The jobs, all done but the given ones.
     private func reading(_ open: LookupJob...) -> LookupReading {
         LookupReading(
             jobs: LookupJob.Kind.allCases.map { kind in
@@ -33,12 +33,10 @@ struct LookupProgressTests {
     @Test func theFirstRunningJobHasTheLine() {
         let all = reading(
             job(.composers, 34, 112), job(.performers, 0, 428), job(.works, 210, 1384), job(.covers, 96, 391))
-        #expect(all.current?.line == "Still looking up composers: 34 of 112.")
-        #expect(
-            reading(job(.performers, 57, 428), job(.covers, 1, 2)).current?.line
-                == "Still looking up performers: 57 of 428.")
-        #expect(reading(job(.works, 1130, 1384)).current?.line == "Still looking up works: 1,130 of 1,384.")
-        #expect(reading(job(.covers, 380, 391)).current?.line == "Still loading covers: 380 of 391.")
+        #expect(all.current?.kind == .composers)
+        #expect(reading(job(.performers, 57, 428), job(.covers, 1, 2)).current?.kind == .performers)
+        #expect(reading(job(.works, 1_130, 1_384)).current?.kind == .works)
+        #expect(reading(job(.covers, 380, 391)).current?.kind == .covers)
     }
 
     @Test func worksGoOnWhilePeopleWaitForAConnection() {
@@ -53,19 +51,20 @@ struct LookupProgressTests {
     @Test(
         arguments: [
             (.composers, .metered), (.performers, .metered), (.composers, .wikidata), (.performers, .wikidata),
-            (.works, .musicBrainz), (.covers, .lowData), (.covers, .server),
+            (.works, .musicBrainz), (.workDates, .workDates), (.covers, .lowData), (.covers, .server),
         ] as [(LookupJob.Kind, LookupJob.Wait)])
     func aWaitingJobNamesItsReason(kind: LookupJob.Kind, wait: LookupJob.Wait) throws {
-        let line = try #require(reading(job(kind, 34, 112, .waiting(wait))).current?.line)
-        #expect(line.contains("wait"))
-        #expect(line.hasSuffix(": 34 of 112."))
+        let current = try #require(reading(job(kind, 34, 112, .waiting(wait))).current)
+        let content = StatusLineContent.lookup(current)
+        #expect(content.mark == .pause)
+        #expect(content.detailMessage == wait.reason)
         #expect(!wait.reason.isEmpty)
     }
 
     @Test func onlyPeopleLeftOnAMeteredConnection() {
         let waiting = reading(
             job(.composers, 34, 112, .waiting(.metered)), job(.performers, 0, 428, .waiting(.metered)))
-        #expect(waiting.current?.line == "Composers wait for a connection that is not metered: 34 of 112.")
+        #expect(waiting.current?.state == .waiting(.metered))
     }
 
     @Test func aJobThatHasNotCountedOrStartedGivesNoLineAndIsNotDone() {
@@ -151,6 +150,8 @@ struct LookupProgressTests {
         passes.reading = reading(job(.composers, 5, 6))
         try await Task.sleep(for: .milliseconds(50))
         #expect(progress.job == nil)
+        #expect(
+            StatusLineContent.of(sync: .idle, step: nil, received: 0, lookup: progress.job, offline: .online) == nil)
         passes.reading = reading()
         try await settle { !progress.isUnfinished }
         #expect(progress.job == nil)
@@ -208,14 +209,10 @@ struct LookupProgressTests {
             StatusLineContent.of(sync: phase, step: .reading, received: 500, lookup: job, offline: offline)
         }
         #expect(line(.idle, nil) == nil)
-        #expect(
-            StatusLineContent.of(
-                sync: .idle, step: nil, received: 0, lookup: nil, offline: .online, firstPass: true)
-                == .background)
         #expect(line(.idle, lookup) == .lookup(lookup))
         #expect(line(.syncing, lookup) == .sync(["Syncing… 500 tracks"], isRunning: true, isSpoken: false))
-        #expect(line(.done(background: true), lookup) == .syncedWithBackground)
-        #expect(line(.done(background: true), nil) == .syncedWithBackground)
+        #expect(line(.done(background: true), lookup) == .syncedWithBackground(lookup))
+        #expect(line(.done(background: true), nil) == .syncedWithBackground(nil))
         #expect(line(.done(background: false), nil) == .sync(["Synced just now."], isRunning: false, isSpoken: true))
         guard case .sync(_, isRunning: false, isSpoken: true)? = line(.failed("No answer."), lookup) else {
             Issue.record("A failed sync must keep the line, without a spinner")
@@ -225,10 +222,34 @@ struct LookupProgressTests {
         #expect(line(.syncing, lookup, offline: .offline(.noNetwork)) == .offline(.offline(.noNetwork)))
     }
 
+    @Test func theMarkAndWordsFollowTheJob() {
+        let running = job(.works, 1, 2)
+        let waiting = job(.workDates, 1, 2, .waiting(.workDates))
+        #expect(StatusLineContent.lookup(running).mark == .spinner)
+        #expect(StatusLineContent.lookup(job(.workDates, 1, 2, .idle)).mark == nil)
+        #expect(
+            StatusLineContent.lookup(running).detailMessage
+                == "You can listen now. Dates and pictures arrive bit by bit.")
+        #expect(StatusLineContent.syncedWithBackground(nil).mark == nil)
+        #expect(StatusLineContent.syncedWithBackground(waiting).mark == .pause)
+        #expect(StatusLineContent.lookup(waiting).detailMessage == "Work dates wait for Wikidata.")
+    }
+
+    @Test func theReserveIncludesTheSyncStatesEvenAfterTheFirstPass() {
+        let reserve = StatusLineContent.reserve
+        let longestCount = PullSync.lines(.syncing, step: .reading, received: Int.max)
+        #expect(reserve.contains(longestCount[0]))
+        #expect(reserve.contains("Synced just now. Dates and pictures arrive bit by bit. Details"))
+        #expect(reserve.contains("Saving the library on this iPhone…"))
+        #expect(reserve.contains("Work dates wait for Wikidata. Details"))
+        #expect(reserve.contains("Offline, as you chose. Go Online"))
+    }
+
     @Test func theProgressRowsNameWhatWasChecked() {
-        #expect(job(.composers, 1, 2).title == "Composer information")
-        #expect(job(.performers, 1, 2).title == "Performer information")
-        #expect(job(.works, 1, 2).title == "Works checked in MusicBrainz")
+        #expect(job(.composers, 1, 2).title == "Composers")
+        #expect(job(.performers, 1, 2).title == "Performers")
+        #expect(job(.works, 1, 2).title == "Works")
+        #expect(job(.workDates, 1, 2).title == "Work dates")
         #expect(job(.covers, 1, 2).title == "Album covers")
     }
 
@@ -361,9 +382,14 @@ struct LookupProgressTests {
         let pass = Task { await enrichment.enrich(EnrichmentTests.index) }
         try await settle { asked.isOpen }
         #expect(enrichment.count == LookupCount(done: 5, total: 5))
+        #expect(enrichment.wikidataCount == LookupCount(done: 4, total: 5))
+        #expect(enrichment.progress?.source == .wikidata)
+        #expect(enrichment.progress?.done == 4)
+        #expect(enrichment.progress?.total == 5)
         #expect(!enrichment.hasAllDates)
         gate.open()
         await pass.value
+        #expect(enrichment.wikidataCount == LookupCount(done: 5, total: 5))
         #expect(enrichment.hasAllDates)
         enrichment.stop()
         #expect(!enrichment.hasAllDates)
@@ -376,6 +402,20 @@ struct LookupProgressTests {
         await works.enrich(EnrichmentTests.index)
         #expect(works.count == LookupCount(done: 5, total: 5))
         #expect(!works.hasAllDates)
+    }
+
+    @Test func untaggedAlbumsDoNotBecomeWorksInEitherCount() async {
+        let stub = MusicBrainzStub()
+        let enrichment = Enrichment(
+            musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL())
+        let index = WorkIndex(songs: [
+            EnrichmentTests.song("1", composer: "Vivaldi", work: "Summer", workID: MusicBrainzStub.summer),
+            Song(id: "2", title: "Track", album: "Album", albumId: "album", displayComposer: "Vivaldi"),
+        ])
+        await enrichment.enrich(index)
+        #expect(enrichment.count == LookupCount(done: 1, total: 1))
+        #expect(enrichment.wikidataCount == LookupCount(done: 1, total: 1))
+        #expect(stub.requests == ["work/\(MusicBrainzStub.summer)"])
     }
 
     @Test func aLibraryWithoutComposersHasNoWorkToLookUp() async {

@@ -21,9 +21,11 @@ struct Wikidata: Sendable {
         let url = Self.endpoint.appending(queryItems: [
             URLQueryItem(name: "query", value: query), URLQueryItem(name: "format", value: "json"),
         ])
-        await pacer.wait()
+        try await pacer.wait()
         try Task.checkCancellation()
         let answer = try await fetch(Web.request(url, accept: "application/sparql-results+json"))
+        if answer.status == 429 || answer.retryAfter != nil { await pacer.take(answer) }
+        try Task.checkCancellation()
         return try Self.earliestYears(answer.body())
     }
 

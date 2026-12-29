@@ -241,6 +241,7 @@ final class AppModel {
     /// replaces the one they show.
     private func followPlayingCover() {
         withObservationTracking {
+            enrichment.preferPlayingWork(playingWork?.id)
             if let song = playback.coverSong {
                 _ = albumCovers.candidates(for: song)
                 _ = albumCovers.arrival(for: song)
@@ -676,9 +677,8 @@ final class AppModel {
     /// The line under the title of Library and Chronology.
     var statusLine: StatusLineContent? {
         StatusLineContent.of(
-            sync: pullSync.phase, step: library.syncStep, received: library.received, lookup: lookups.job,
-            offline: offline,
-            firstPass: lookups.isUnfinished && library.syncedAt != nil && !library.classical.isEmpty)
+            sync: pullSync.phase, step: library.syncStep, received: library.received,
+            lookup: pullSync.phase == .done(background: true) ? lookupReading?.current : lookups.job, offline: offline)
     }
 
     /// How far the passes are. Nil without a library.
@@ -693,8 +693,13 @@ final class AppModel {
             LookupJob(kind: .performers, count: sweep.counts[.performer], state: people(.performer)),
             LookupJob(
                 kind: .works, count: enrichment.count,
-                state: .works(isRunning: enrichment.isBusy, hasFailed: enrichment.lastError != nil),
-                owesMore: !enrichment.hasAllDates),
+                state: .works(
+                    isRunning: enrichment.progress?.source == .musicBrainz,
+                    hasFailed: enrichment.musicBrainzFailed)),
+            LookupJob(
+                kind: .workDates, count: enrichment.wikidataCount,
+                state: enrichment.progress?.source == .wikidata ? .running
+                    : enrichment.wikidataFailed ? .waiting(.workDates) : .idle),
             LookupJob(
                 kind: .covers, count: albumCovers.count,
                 state: .covers(

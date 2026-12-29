@@ -217,24 +217,16 @@ struct MusicBrainz: Sendable {
         return try JSONDecoder().decode(Work.self, from: data)
     }
 
-    /// Returns nil for an ID or search that MusicBrainz does not know. A busy server gets two more tries.
+    /// Returns nil for an ID or search that MusicBrainz does not know. MusicBrainz answers 503 to a client that is too
+    /// fast, and to everybody when it is busy.
     private func get(_ path: String, _ query: [URLQueryItem]) async throws -> Data? {
         let url = Self.base.appending(path: path).appending(
             queryItems: query + [URLQueryItem(name: "fmt", value: "json")])
-        let request = Web.request(url, accept: "application/json", timeout: 15)
-        for attempt in 0..<3 {
-            try await pacer.wait(extra: Double(attempt) * 2)
-            try Task.checkCancellation()
-            let answer = try await fetch(request)
-            await pacer.take(answer)
-            try Task.checkCancellation()
-            switch answer.status {
-            case 400, 404: return nil
-            case 503 where attempt < 2 && answer.retryAfter == nil: continue
-            default: return try answer.body()
-            }
-        }
-        return nil
+        let answer = try await pacer.send(
+            Web.request(url, accept: "application/json", timeout: 15),
+            isThrottle: { $0.status == 429 || $0.status == 503 }, fetch: fetch)
+        if answer.status == 400 || answer.status == 404 { return nil }
+        return try answer.body()
     }
 
     /// Lucene treats these characters as syntax.
@@ -321,40 +313,5 @@ extension [WorkCandidate] {
     var preferringWholeWorks: [WorkCandidate] {
         let whole = filter { !$0.title.contains(":") }
         return whole.isEmpty ? self : whole
-    }
-}
-
-/// Spaces requests to one service, so that all lookups together stay inside its rate limit.
-actor Pacer {
-    static let musicBrainz = Pacer(interval: 1.1)
-    static let wikidata = Pacer(interval: 1.1)
-
-    private let interval: Double
-    private var next = ContinuousClock.now
-    private var heldUntil = ContinuousClock.now
-
-    init(interval: Double) {
-        self.interval = interval
-    }
-
-    func wait(extra: Double = 0) async throws {
-        if extra > 0 { try await Task.sleep(for: .seconds(extra)) }
-        while true {
-            try Task.checkCancellation()
-            // An answer can extend the hold while another caller waits for its turn.
-            if heldUntil > .now { throw Web.Failure.http(429) }
-            if next <= .now {
-                next = .now + .seconds(interval)
-                return
-            }
-            try await Task.sleep(until: next)
-        }
-    }
-
-    func take(_ answer: Web.Response) {
-        guard answer.status == 429 || answer.status == 503 else { return }
-        // MusicBrainz gives a 503 for excess traffic. With no header, its retry waits two seconds.
-        let delay = answer.status == 503 && answer.retryAfter == nil ? 2 : max(5, answer.retryAfter ?? 5)
-        heldUntil = max(heldUntil, .now + .seconds(delay))
     }
 }

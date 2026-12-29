@@ -191,6 +191,7 @@ final class AppModel {
         playback.lockScreen.coverImage = { song in await covers.playbackImage(for: song) }
         playback.lockScreen.coverKey = { song in covers.candidates(for: song).first }
         followPlayingCover()
+        followPlayingWork()
         connection.onAnswer = { [weak self] in self?.resumeDownloads() }
         connection.onChoice = { [weak self] in self?.offlineChoiceChanged() }
         connection.onPath = { [weak self] in self?.networkPathChanged() }
@@ -241,7 +242,6 @@ final class AppModel {
     /// replaces the one they show.
     private func followPlayingCover() {
         withObservationTracking {
-            enrichment.preferPlayingWork(playingWork?.id)
             if let song = playback.coverSong {
                 _ = albumCovers.candidates(for: song)
                 _ = albumCovers.arrival(for: song)
@@ -252,6 +252,15 @@ final class AppModel {
                 self.playback.lockScreen.coverChanged()
                 self.followPlayingCover()
             }
+        }
+    }
+
+    /// Apart from the cover: a new library changes the work, and the players need no new cover for that.
+    private func followPlayingWork() {
+        withObservationTracking {
+            enrichment.preferPlayingWork(playingWork?.id)
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.followPlayingWork() }
         }
     }
 
@@ -698,8 +707,9 @@ final class AppModel {
                     hasFailed: enrichment.musicBrainzFailed)),
             LookupJob(
                 kind: .workDates, count: enrichment.wikidataCount,
-                state: enrichment.progress?.source == .wikidata ? .running
-                    : enrichment.wikidataFailed ? .waiting(.workDates) : .idle),
+                state: .works(
+                    isRunning: enrichment.progress?.source == .wikidata, hasFailed: enrichment.wikidataFailed,
+                    waitsFor: .workDates)),
             LookupJob(
                 kind: .covers, count: albumCovers.count,
                 state: .covers(

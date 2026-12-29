@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Klassik
@@ -30,6 +31,11 @@ struct EnrichmentRetryTests {
             isConnectionGood: { connection.isGood }, sleep: { await held.sleep($0) })
     }
 
+    /// A pass asks for a failed work once more after the others.
+    private func failPasses(_ passes: Int, at key: String) {
+        for _ in 0..<(2 * passes) { stub.fail(key, status: 500) }
+    }
+
     /// The seconds that the retry of the last pass waits. Without a retry no sleep comes, so the test ends here.
     private func nextWait(of enrichment: Enrichment) async throws -> Int? {
         try #require(enrichment.retry != nil)
@@ -37,7 +43,7 @@ struct EnrichmentRetryTests {
     }
 
     @Test func theWorksGoOnByThemselvesAfterAGrowingWait() async throws {
-        for _ in 0..<3 { stub.fail(Self.summer, status: 500) }
+        failPasses(3, at: Self.summer)
         let enrichment = makeEnrichment()
         await enrichment.enrich(EnrichmentTests.index)
         for wait in [60, 120, 240] {
@@ -64,7 +70,7 @@ struct EnrichmentRetryTests {
     }
 
     @Test func aSettledWorkShortensTheNextWait() async throws {
-        for _ in 0..<2 { stub.fail(Self.summer, status: 500) }
+        failPasses(2, at: Self.summer)
         // The third pass settles Summer, but the Wikidata query stays open.
         for _ in 0..<3 { stub.fail("sparql?\(MusicBrainzStub.nocturne)", status: 503) }
         let enrichment = makeEnrichment()
@@ -82,7 +88,7 @@ struct EnrichmentRetryTests {
     }
 
     @Test func nothingIsSentWithoutAConnectionAndTheWaitDoesNotGrow() async throws {
-        for _ in 0..<2 { stub.fail(Self.summer, status: 500) }
+        failPasses(2, at: Self.summer)
         let enrichment = makeEnrichment()
         await enrichment.enrich(EnrichmentTests.index)
         let sent = stub.requests.count
@@ -106,7 +112,7 @@ struct EnrichmentRetryTests {
     }
 
     @Test func aPullDuringTheWaitRunsAtOnceAndReplacesIt() async throws {
-        stub.fail(Self.summer, status: 500)
+        failPasses(1, at: Self.summer)
         let enrichment = makeEnrichment()
         await enrichment.enrich(EnrichmentTests.index)
         #expect(try await nextWait(of: enrichment) == 60)
@@ -120,7 +126,7 @@ struct EnrichmentRetryTests {
     }
 
     @Test func signingOutEndsTheWait() async throws {
-        stub.fail(Self.summer, status: 500)
+        failPasses(1, at: Self.summer)
         let enrichment = makeEnrichment()
         await enrichment.enrich(EnrichmentTests.index)
         #expect(try await nextWait(of: enrichment) == 60)
@@ -212,7 +218,7 @@ struct EnrichmentRetryTests {
     }
 
     @Test func theRetryFollowsTheLibraryOfNow() async throws {
-        stub.fail(Self.summer, status: 500)
+        failPasses(1, at: Self.summer)
         let shown = Shown()
         let held = held
         let enrichment = Enrichment(
@@ -234,7 +240,7 @@ struct EnrichmentRetryTests {
     }
 
     @Test func aFailedWorkLetsTheOthersGoFirst() async throws {
-        for _ in 0..<3 { stub.fail("work?\"op. 10 no. 1\" AND artist:\"Chopin\"", status: 500) }
+        failPasses(3, at: "work?\"op. 10 no. 1\" AND artist:\"Chopin\"")
         let enrichment = makeEnrichment()
         await enrichment.enrich(EnrichmentTests.index)
         for wait in [60, 120, 240] {
@@ -250,6 +256,69 @@ struct EnrichmentRetryTests {
         #expect(enrichment.composed(EnrichmentTests.work("Étude in C major, Op. 10 No. 1"))?.span == YearSpan(1829))
         #expect(enrichment.hasAllDates)
         #expect(enrichment.retry == nil)
+    }
+
+    @Test func aShortFailureNeedsNoSecondPass() async {
+        stub.fail(Self.summer, status: 500)
+        let enrichment = makeEnrichment()
+        await enrichment.enrich(EnrichmentTests.index)
+        #expect(enrichment.hasAllDates)
+        #expect(enrichment.lastError == nil)
+        #expect(!enrichment.musicBrainzFailed)
+        #expect(enrichment.retry == nil)
+    }
+
+    /// An outage costs a few requests, and the work that the listener opened is the first one after it.
+    @Test func anOutageEndsThePassEarlyAndKeepsTheOrder() async throws {
+        let isDown = Mutex(true)
+        let fetch = stub.fetch
+        let held = held
+        let answer: Web.Fetch = { request in
+            if isDown.withLock({ $0 }) { return .init(data: Data(), status: 500) }
+            return try await fetch(request)
+        }
+        let enrichment = Enrichment(
+            musicBrainz: MusicBrainz(fetch: answer, pacer: Pacer(interval: 0)), wikidata: stub.wikidata,
+            cacheURL: EnrichmentTests.cacheURL(), sleep: { await held.sleep($0) })
+        enrichment.prefer(work: EnrichmentTests.work("Nocturne in E-flat major, Op. 9 No. 2").id)
+        await enrichment.enrich(EnrichmentTests.index)
+        #expect(enrichment.musicBrainzRequests == 2)
+        #expect(enrichment.count == LookupCount(done: 0, total: 5))
+        #expect(enrichment.summary(of: EnrichmentTests.index).unmatched.isEmpty)
+        #expect(try await nextWait(of: enrichment) == 60)
+        isDown.withLock { $0 = false }
+        let retry = enrichment.retry
+        held.end()
+        await retry?.value
+        #expect(stub.requests.first == "work?\"op. 9 no. 2\" AND artist:\"Chopin\"")
+        #expect(enrichment.hasAllDates)
+    }
+
+    @Test func aThrottleDoesNotEndThePass() async {
+        for _ in 0..<2 { stub.fail(Self.summer, status: 503) }
+        let clock = SteppingClock()
+        let enrichment = Enrichment(
+            musicBrainz: MusicBrainz(fetch: stub.fetch, pacer: clock.pacer), wikidata: stub.wikidata,
+            cacheURL: EnrichmentTests.cacheURL())
+        await enrichment.enrich(EnrichmentTests.index)
+        #expect(stub.requests.count(where: { $0 == Self.summer }) == 3)
+        #expect(clock.sleeps == [.seconds(2), .seconds(4)])
+        #expect(enrichment.hasAllDates)
+        #expect(enrichment.retry == nil)
+    }
+
+    @Test func aLongHoldEndsThePassAndTheRetryWaitsForItsEnd() async throws {
+        let clock = SteppingClock()
+        let held = held
+        let enrichment = Enrichment(
+            musicBrainz: MusicBrainz(
+                fetch: { _ in .init(data: Data(), status: 503, retryAfter: 600) }, pacer: clock.pacer),
+            wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL(), sleep: { await held.sleep($0) })
+        await enrichment.enrich(EnrichmentTests.index)
+        #expect(enrichment.musicBrainzRequests == 1)
+        #expect(clock.sleeps.isEmpty)
+        #expect(try await nextWait(of: enrichment) == 600)
+        enrichment.stop()
     }
 
     @Test func anOpenedWorkMovesAheadOfTheFirstRowsDuringThePass() async {

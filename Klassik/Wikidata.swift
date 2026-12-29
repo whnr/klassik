@@ -21,11 +21,10 @@ struct Wikidata: Sendable {
         let url = Self.endpoint.appending(queryItems: [
             URLQueryItem(name: "query", value: query), URLQueryItem(name: "format", value: "json"),
         ])
-        try await pacer.wait()
-        try Task.checkCancellation()
-        let answer = try await fetch(Web.request(url, accept: "application/sparql-results+json"))
-        if answer.status == 429 || answer.retryAfter != nil { await pacer.take(answer) }
-        try Task.checkCancellation()
+        // A 503 without Retry-After is a failure of the service (ADR 0042).
+        let answer = try await pacer.send(
+            Web.request(url, accept: "application/sparql-results+json"),
+            isThrottle: { $0.status == 429 || ($0.status == 503 && $0.retryAfter != nil) }, fetch: fetch)
         return try Self.earliestYears(answer.body())
     }
 

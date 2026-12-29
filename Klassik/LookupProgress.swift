@@ -101,8 +101,8 @@ extension LookupJob.State {
     }
 
     /// A failed request ends the pass, and the next one goes on from there.
-    static func works(isRunning: Bool, hasFailed: Bool) -> Self {
-        isRunning ? .running : hasFailed ? .waiting(.musicBrainz) : .idle
+    static func works(isRunning: Bool, hasFailed: Bool, waitsFor wait: LookupJob.Wait = .musicBrainz) -> Self {
+        isRunning ? .running : hasFailed ? .waiting(wait) : .idle
     }
 
     /// In Low Data Mode each request of a page starts and ends the worker at once, so the mode decides first.

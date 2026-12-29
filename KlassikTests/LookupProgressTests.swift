@@ -102,6 +102,8 @@ struct LookupProgressTests {
         #expect(LookupJob.State.works(isRunning: false, hasFailed: true) == .waiting(.musicBrainz))
         #expect(LookupJob.State.works(isRunning: false, hasFailed: false) == .idle)
         #expect(
+            LookupJob.State.works(isRunning: false, hasFailed: true, waitsFor: .workDates) == .waiting(.workDates))
+        #expect(
             LookupJob.State.covers(isRunning: true, isConstrained: true, isUnanswered: false) == .waiting(.lowData))
         #expect(
             LookupJob.State.covers(isRunning: false, isConstrained: false, isUnanswered: true) == .waiting(.server))
@@ -246,7 +248,7 @@ struct LookupProgressTests {
 
     @Test func worksThatWaitForMusicBrainzStayOpen() async {
         let stub = MusicBrainzStub()
-        stub.fail("work/\(MusicBrainzStub.summerFirstMovement)", status: 500)
+        for _ in 0..<2 { stub.fail("work/\(MusicBrainzStub.summerFirstMovement)", status: 500) }
         let enrichment = Enrichment(
             musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL())
         await enrichment.enrich(EnrichmentTests.index)

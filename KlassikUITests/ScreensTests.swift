@@ -2978,6 +2978,20 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "02c-musicbrainz")
     }
 
+    @MainActor
+    func testMusicBrainzFailureUsesPlainText() throws {
+        let answers = try JSONDecoder().decode([String: String].self, from: Data(Self.musicBrainz.utf8))
+        let failed = String(decoding: try JSONEncoder().encode(answers.mapValues { _ in "{" }), as: UTF8.self)
+        let app = try launchAndConnect(works: failed)
+        openSettings(app)
+        let enrichment = reveal(app.buttons["data-enrichment"], in: app)
+        XCTAssertTrue(enrichment.exists)
+        enrichment.tap()
+        let message = app.staticTexts["The lookup service is unavailable. Klassik tries again by itself."]
+        XCTAssertTrue(message.waitUntilExists(timeout: 10), "The lookup failure has no plain sentence")
+        snap(app, "02f-lookup-failure")
+    }
+
     /// The Wikidata pass looks up the people of the fixture library and ends up to date (ADR 0042).
     @MainActor
     func testPeopleFromWikidata() throws {
@@ -6540,7 +6554,7 @@ class ScreensTestCase: XCTestCase {
     /// Launches the app as a fresh install, which opens Welcome.
     @MainActor
     func launchFresh(
-        arguments: [String] = [], people: String? = nil, tips: Bool = false
+        arguments: [String] = [], people: String? = nil, tips: Bool = false, works: String? = nil
     ) throws -> XCUIApplication {
         let env = ProcessInfo.processInfo.environment
         guard let server = env["KLASSIK_SERVER_URL"] else { throw XCTSkip("No fixture server configured") }
@@ -6556,7 +6570,7 @@ class ScreensTestCase: XCTestCase {
             "KLASSIK_SERVER_URL": server,
             "KLASSIK_USERNAME": env["KLASSIK_USERNAME"] ?? "",
             "KLASSIK_PASSWORD": env["KLASSIK_PASSWORD"] ?? "",
-            "KLASSIK_MUSICBRAINZ_STUB": Self.musicBrainz,
+            "KLASSIK_MUSICBRAINZ_STUB": works ?? Self.musicBrainz,
             "KLASSIK_PERSON_STUB": people ?? Self.people,
         ]
         app.launch()
@@ -6593,9 +6607,9 @@ class ScreensTestCase: XCTestCase {
     /// Starts from a reset app with the fixture login and the default filter.
     @MainActor
     func launchAndConnect(
-        openComposers: Bool = true, arguments: [String] = [], people: String? = nil
+        openComposers: Bool = true, arguments: [String] = [], people: String? = nil, works: String? = nil
     ) throws -> XCUIApplication {
-        let app = try launchFresh(arguments: ["-walkSignIn"] + arguments, people: people)
+        let app = try launchFresh(arguments: ["-walkSignIn"] + arguments, people: people, works: works)
         waitForLibrary(app, openComposers: openComposers, timeout: 90)
         return app
     }

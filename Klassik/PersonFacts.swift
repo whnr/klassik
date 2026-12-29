@@ -156,78 +156,8 @@ struct PersonFacts: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// Paces the person requests to Wikimedia sites by Wikimedia's rules (ADR 0042). It spaces requests to 200 a
-/// minute, the limit for a client with a compliant User-Agent. After a throttle it holds every request back.
-actor WikimediaPacer {
-    static let shared = WikimediaPacer()
-    /// 60 seconds over 200 requests.
-    static let interval = Duration.milliseconds(300)
-    /// Wikimedia asks for at least 5 seconds after a lag error, and after a throttle without Retry-After.
-    static let minimumWait = 5.0
-    /// A request that would wait longer fails at once, and the caller backs off on its own scale. The hold
-    /// stays: no request goes before it ends.
-    static let longestWait = 60.0
-    /// The longest hold a Retry-After can set. The header comes from the network, and `Duration.seconds`
-    /// traps on a value that is not finite or too large.
-    static let longestHold = 3600.0
-
-    private let interval: Duration
-    private let sleep: @Sendable (Duration) async -> Void
-    private let now: @Sendable () -> ContinuousClock.Instant
-    private var next: ContinuousClock.Instant
-    private var throttles = 0
-
-    init(
-        interval: Duration = WikimediaPacer.interval,
-        sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
-        now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }
-    ) {
-        self.interval = interval
-        self.sleep = sleep
-        self.now = now
-        self.next = now()
-    }
-
-    /// Waits for the request's turn. Returns false, and takes no turn, when a throttle holds requests back
-    /// for longer than `longestWait`.
-    func wait() async -> Bool {
-        let start = max(next, now())
-        let delay = start - now()
-        guard delay <= .seconds(Self.longestWait) else { return false }
-        next = start + interval
-        if delay > .zero { await sleep(delay) }
-        return true
-    }
-
-    /// The seconds until a throttle lets the next request go, or 0.
-    var hold: Double {
-        let (seconds, attoseconds) = (next - now()).components
-        return max(0, Double(seconds) + Double(attoseconds) / 1e18)
-    }
-
-    /// Records a throttle and holds every request back for its wait. Returns the wait in seconds, or nil when
-    /// the wait is longer than `longestWait` and the request must fail.
-    /// The wait is Retry-After, at least 5 seconds, and doubles for each throttle in a row.
-    /// A Retry-After that is not a number or is negative counts as absent. One above `longestHold` is cut to it.
-    func throttled(retryAfter: Double?) -> Double? {
-        throttles += 1
-        let header = retryAfter.flatMap { $0.isNaN ? nil : min(max($0, 0), Self.longestHold) } ?? 0
-        let wait = max(header, Self.minimumWait * Double(1 << min(throttles - 1, 10)))
-        next = max(next, now() + .seconds(wait))
-        guard wait <= Self.longestWait else {
-            throttles = 0
-            return nil
-        }
-        return wait
-    }
-
-    func succeeded() {
-        throttles = 0
-    }
-}
-
-/// Reads person facts from Wikidata, Wikipedia and Wikimedia Commons, one person at a time. A test stubs the
-/// fetch closure. A missing part gives nil. A failed request throws.
+/// Reads person facts from Wikidata, Wikipedia and Wikimedia Commons. One request asks about one person. A test
+/// stubs the fetch closure. A missing part gives nil. A failed request throws.
 struct PersonFactsService: Sendable {
     static let wikidata = URL(string: "https://www.wikidata.org/w/api.php")!
     static let commons = URL(string: "https://commons.wikimedia.org/w/api.php")!
@@ -270,6 +200,16 @@ struct PersonFactsService: Sendable {
     func composers(named name: String) async throws -> [PersonMatch] {
         guard let phrase = Self.phrase(name) else { return [] }
         return try await matches(search: "\"\(phrase)\" haswbstatement:P106=\(Self.composerOccupation)")
+    }
+
+    /// One full-name hit needs no label request: the full item request also has its label.
+    func composerResolution(named name: String) async throws -> PersonResolution {
+        guard let phrase = Self.phrase(name) else { return .unknown }
+        let titles = try await searchTitles("\"\(phrase)\" haswbstatement:P106=\(Self.composerOccupation)")
+        if titles.count == 1, let qid = titles.first, !PersonFactsStore.isSurnameOnly(name) {
+            return .person(qid)
+        }
+        return PersonFactsStore.settle(name, found: try await matches(titles: titles))
     }
 
     /// Manual choices must include namesakes outside the automatically selected occupation.
@@ -351,6 +291,7 @@ struct PersonFactsService: Sendable {
                 facts.pictureFile = file
             }
         }
+        try Task.checkCancellation()
         return facts
     }
 
@@ -387,10 +328,17 @@ struct PersonFactsService: Sendable {
     // MARK: Search
 
     private func matches(search: String) async throws -> [PersonMatch] {
-        let texts = textLanguages()
+        try await matches(titles: searchTitles(search))
+    }
+
+    private func searchTitles(_ search: String) async throws -> [String] {
         let found = try await get(
             Self.wikidata, ["action": "query", "list": "search", "srsearch": search, "srlimit": "10"])
-        let titles = (found?.titles ?? []).filter(Self.isQID)
+        return (found?.titles ?? []).filter(Self.isQID)
+    }
+
+    private func matches(titles: [String]) async throws -> [PersonMatch] {
+        let texts = textLanguages()
         guard !titles.isEmpty else { return [] }
         let labels = try await items(titles, props: "labels|descriptions", texts)
         return titles.compactMap { qid in
@@ -447,17 +395,7 @@ struct PersonFactsService: Sendable {
     /// sends it again after the pacer's wait. A long hold fails the request with 429 and sends nothing.
     /// A 503 without Retry-After comes from the cache layer, and Wikimedia asks clients not to repeat it at once.
     private func send(_ url: URL) async throws -> Web.Response {
-        while true {
-            guard await pacer.wait() else { throw Web.Failure.http(429) }
-            let response = try await fetch(Web.request(url, timeout: Self.timeout))
-            guard Self.isThrottle(response) else {
-                await pacer.succeeded()
-                return response
-            }
-            guard await pacer.throttled(retryAfter: response.retryAfter) != nil else {
-                throw Web.Failure.http(response.status == 200 ? 503 : response.status)
-            }
-        }
+        try await pacer.send(Web.request(url, timeout: Self.timeout), fetch: fetch)
     }
 
     static func isThrottle(_ response: Web.Response) -> Bool {

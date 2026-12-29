@@ -173,6 +173,27 @@ struct InstalledStateTests {
         #expect(cache.composerIDs == ["Composer": "artist"])
     }
 
+    /// Up to 0.32.0 a failed list could leave a work without a match that nobody looked up.
+    @Test func anUpdateAsksOnceMoreForTheWorksWithoutAMatch() throws {
+        defer { clean() }
+        let url = root.appending(path: "enrichment.json")
+        let file = #"{"links":{"work":"id"},"unmatched":["missed","refused"],"rejected":["refused"]}"#
+        try write(file, to: "enrichment.json")
+        var cache = Enrichment(cacheURL: url).cache
+        #expect(cache.unmatched == ["refused"])
+        #expect(cache.links == ["work": "id"])
+        cache.unmatched.insert("unknown")
+        try JSONFile.write(cache, to: url)
+        #expect(Enrichment(cacheURL: url).cache.unmatched == ["refused", "unknown"])
+    }
+
+    /// Without the decisions of the listener, nothing tells which works the app may ask for again.
+    @Test func aFileWithoutDecisionsKeepsItsWorksWithoutAMatch() throws {
+        defer { clean() }
+        try write(#"{"unmatched":["other"]}"#, to: "enrichment.json")
+        #expect(Enrichment(cacheURL: root.appending(path: "enrichment.json")).cache.unmatched == ["other"])
+    }
+
     @Test func anUpdateKeepsTheChoicesOfThePeople() throws {
         defer { clean() }
         let file = #"""

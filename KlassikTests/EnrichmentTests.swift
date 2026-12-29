@@ -225,6 +225,40 @@ struct EnrichmentTests {
             stub.requests == ["work?\"op. 10 no. 1\" AND artist:\"Chopin\"", "work/\(MusicBrainzStub.etude)"])
     }
 
+    @Test func countsActualRequestsIncludingParentsAndRetries() async {
+        let stub = MusicBrainzStub()
+        stub.fail("work/\(MusicBrainzStub.summerFirstMovement)", status: 503)
+        let enrichment = Enrichment(musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: Self.cacheURL())
+        await enrichment.enrich(Self.index)
+        #expect(enrichment.requests == stub.requests.count)
+        #expect(enrichment.wikidataRequests == 1)
+        #expect(enrichment.musicBrainzRequests == stub.requests.count - 1)
+        #expect(enrichment.count == LookupCount(done: 5, total: 5))
+        #expect(enrichment.wikidataCount == LookupCount(done: 5, total: 5))
+    }
+
+    @Test func repeatedParentsUseOneRequest() async {
+        let other = "00000000-0000-4000-8000-000000000001"
+        var bodies = MusicBrainzStub.recorded
+        bodies["work/\(other)"] = bodies["work/\(MusicBrainzStub.summerFirstMovement)"]?
+            .replacingOccurrences(of: MusicBrainzStub.summerFirstMovement, with: other)
+        bodies["work/\(MusicBrainzStub.summer)"] = bodies["work/\(MusicBrainzStub.summer)"]?
+            .replacingOccurrences(of: "\"begin\":\"1723\",\"end\":\"1723\",", with: "")
+        bodies["sparql?\(MusicBrainzStub.summer)"] = "{\"results\":{\"bindings\":[]}}"
+        let stub = MusicBrainzStub(bodies)
+        let index = WorkIndex(songs: [
+            Self.song("1", composer: "Antonio Vivaldi", work: "Summer", workID: MusicBrainzStub.summerFirstMovement),
+            Self.song("2", composer: "Antonio Vivaldi", work: "Summer II", workID: other),
+        ])
+        let enrichment = Enrichment(musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: Self.cacheURL())
+        for work in index.composers.flatMap(\.works) { enrichment.prefer(work: work.id) }
+        await enrichment.enrich(index)
+        #expect(stub.requests.filter { $0 == "work/\(MusicBrainzStub.summer)" }.count == 1)
+        #expect(stub.requests.filter { $0 == "sparql?\(MusicBrainzStub.summer)" }.count == 1)
+        #expect(enrichment.count == LookupCount(done: 2, total: 2))
+        #expect(enrichment.wikidataCount == LookupCount(done: 2, total: 2))
+    }
+
     @Test func secondPassFetchesNothing() async {
         let stub = MusicBrainzStub()
         let enrichment = Enrichment(musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: Self.cacheURL())
@@ -272,7 +306,7 @@ struct EnrichmentTests {
 
     @Test func networkFailureEndsThePassAndTheNextGoesOn() async {
         let stub = MusicBrainzStub()
-        stub.fail("work/\(MusicBrainzStub.summerFirstMovement)", status: 500)
+        for _ in 0..<2 { stub.fail("work/\(MusicBrainzStub.summerFirstMovement)", status: 500) }
         let enrichment = Enrichment(musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: Self.cacheURL())
         await enrichment.enrich(Self.index)
         #expect(enrichment.lastError != nil)
@@ -353,7 +387,122 @@ struct ComposerListTests {
         #expect((summary.works, summary.linked, summary.toConfirm.count, summary.dated) == (5, 4, 1, 4))
     }
 
-    /// Without a list, each work is searched as before.
+    @Test func aLargeCatalogueDoesNotSendCostlyPages() async {
+        var bodies = MusicBrainzStub.recorded
+        bodies["work?artist=\(Self.chopin)&offset=0"] = Self.page.replacingOccurrences(
+            of: "\"work-count\":9", with: "\"work-count\":1000")
+        let stub = MusicBrainzStub(bodies)
+        let enrichment = Enrichment(
+            musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL())
+        await enrichment.enrich(Self.index)
+        #expect(stub.requests.filter { $0.hasPrefix("work?artist=") }.count == 1)
+        #expect(enrichment.count == LookupCount(done: 5, total: 5))
+        #expect(enrichment.wikidataCount == LookupCount(done: 5, total: 5))
+    }
+
+    static let list = "work?artist=\(chopin)&offset=0"
+    static let cantabile = "Cantabile in B-flat major"
+
+    /// Works of Chopin by title and tagged ID. The cantabile has neither an ID nor a number.
+    private static func library(_ works: [(title: String, id: String?)]) -> WorkIndex {
+        WorkIndex(
+            songs: works.enumerated().map {
+                EnrichmentTests.song(
+                    String($0.offset), composer: "Frédéric Chopin", work: $0.element.title, workID: $0.element.id)
+            })
+    }
+
+    private static func work(_ title: String, in index: WorkIndex) -> WorkIndex.Work {
+        index.composers.flatMap(\.works).first { $0.title == title }!
+    }
+
+    private func makeStub(listFailures: Int = 0) -> MusicBrainzStub {
+        var bodies = MusicBrainzStub.recorded
+        bodies[Self.list] = Self.page
+        let stub = MusicBrainzStub(bodies)
+        for _ in 0..<listFailures { stub.fail(Self.list, status: 500) }
+        return stub
+    }
+
+    private func makeEnrichment(_ stub: MusicBrainzStub) -> Enrichment {
+        Enrichment(musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL())
+    }
+
+    /// The étude settles without the list. The next pass must still read the list for the one work that is left.
+    @Test(arguments: [nil, MusicBrainzStub.etude])
+    func aFailedListLeavesAWorkWithoutANumberOpen(etude: String?) async {
+        let index = Self.library([("Étude in C major, Op. 10 No. 1", etude), (Self.cantabile, nil)])
+        let cantabile = Self.work(Self.cantabile, in: index)
+        let stub = makeStub(listFailures: 2)
+        let enrichment = makeEnrichment(stub)
+        await enrichment.enrich(index)
+        enrichment.stop()
+        #expect(enrichment.composed(Self.work("Étude in C major, Op. 10 No. 1", in: index))?.span == YearSpan(1829))
+        #expect(enrichment.link(of: cantabile) == .pending)
+        await enrichment.enrich(index)
+        #expect(enrichment.composed(cantabile)?.span == YearSpan(1834))
+        #expect(enrichment.hasAllDates)
+    }
+
+    @Test func aTaggedWorkNamesTheComposerForTheList() async {
+        let index = Self.library([(Self.cantabile, nil), ("Étude", MusicBrainzStub.etude)])
+        let stub = makeStub()
+        let enrichment = makeEnrichment(stub)
+        await enrichment.enrich(index)
+        #expect(stub.requests == ["work/\(MusicBrainzStub.etude)", Self.list])
+        #expect(enrichment.composed(Self.work(Self.cantabile, in: index))?.span == YearSpan(1834))
+    }
+
+    /// An ambiguous name must not decide while the tagged work can still name the composer.
+    @Test func aFailedTaggedWorkLeavesTheOthersOpen() async {
+        let index = Self.library([(Self.cantabile, nil), ("Étude", MusicBrainzStub.etude)])
+        let stub = makeStub()
+        for _ in 0..<2 { stub.fail("work/\(MusicBrainzStub.etude)", status: 500) }
+        let enrichment = makeEnrichment(stub)
+        await enrichment.enrich(index)
+        enrichment.stop()
+        #expect(enrichment.link(of: Self.work(Self.cantabile, in: index)) == .pending)
+        #expect(!stub.requests.contains { $0.hasPrefix("artist?") })
+    }
+
+    @Test func aFailedWorkKeepsTheListForTheOthers() async {
+        let broken = "00000000-0000-4000-8000-000000000099"
+        let index = Self.library([
+            ("Étude", MusicBrainzStub.etude), ("Broken", broken), (Self.cantabile, nil), ("Song in B-flat major", nil),
+        ])
+        let stub = makeStub()
+        stub.fail("work/\(broken)", status: 500)
+        let enrichment = makeEnrichment(stub)
+        await enrichment.enrich(index)
+        enrichment.stop()
+        #expect(enrichment.composed(Self.work(Self.cantabile, in: index))?.span == YearSpan(1834))
+        #expect(enrichment.link(of: Self.work("Song in B-flat major", in: index)) != .unmatched)
+        #expect(enrichment.facts(of: Self.work("Broken", in: index)) == nil)
+        #expect(stub.requests.count(where: { $0 == Self.list }) == 1)
+    }
+
+    /// The composer relation of a work can name another person first.
+    @Test func aLaterWorkDoesNotChangeTheComposer() async {
+        let index = Self.library([("Étude", MusicBrainzStub.etude), ("Summer", MusicBrainzStub.summer)])
+        let enrichment = makeEnrichment(makeStub())
+        enrichment.prefer(work: Self.work("Étude", in: index).id)
+        await enrichment.enrich(index)
+        #expect(enrichment.facts(of: Self.work("Summer", in: index))?.composerID == MusicBrainzStub.vivaldi)
+        #expect(enrichment.cache.composerIDs["Frédéric Chopin"] == Self.chopin)
+    }
+
+    /// "Look Up Again" for a work without a number needs the list too.
+    @Test func lookingUpAgainReadsTheList() async {
+        let index = Self.library([("Étude", MusicBrainzStub.etude), (Self.cantabile, nil)])
+        let cantabile = Self.work(Self.cantabile, in: index)
+        let enrichment = makeEnrichment(makeStub())
+        await enrichment.enrich(index)
+        enrichment.reject(cantabile)
+        #expect(enrichment.link(of: cantabile) == .unmatched)
+        await enrichment.lookUpAgain(cantabile)
+        #expect(enrichment.composed(cantabile)?.span == YearSpan(1834))
+    }
+
     @Test func failedListFallsBackToSearch() async {
         let stub = MusicBrainzStub()
         let enrichment = Enrichment(
@@ -366,13 +515,13 @@ struct ComposerListTests {
 
 @MainActor
 struct LookupStatusTextTests {
-    @Test func namesTheComposerInProse() {
-        let text = LookupStatus.text(.init(done: 3, total: 9, composer: "Beethoven"))
-        #expect(text == "Looking up 3 of 9 works, now Beethoven.")
+    @Test func namesMusicBrainzEvenWithoutAComposer() {
+        let text = LookupStatus.text(.init(done: 3, total: 9))
+        #expect(text == "Looking up 3 of 9 works in MusicBrainz.")
     }
 
     @Test func namesWikidataInProse() {
-        let text = LookupStatus.text(.init(done: 3, total: 9, composer: nil))
+        let text = LookupStatus.text(.init(done: 3, total: 9, source: .wikidata))
         #expect(text == "Looking up 3 of 9 works in Wikidata.")
         #expect(!text.contains("·"))
     }

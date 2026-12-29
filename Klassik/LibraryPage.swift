@@ -125,6 +125,22 @@ struct LibraryPage {
         }
     }
 
+    /// Works behind the first two content rows, in the same order as their cards.
+    func firstRowWorks(in index: WorkIndex) -> [String] {
+        let pages = sections.filter { !$0.cards.isEmpty || $0.pick != nil }.prefix(2).flatMap { section in
+            section.cards.map(\.page) + (section.pick.map { [$0.page] } ?? [])
+        }
+        return pages.flatMap { page -> [String] in
+            switch page {
+            case .composer(let name): return index.composer(named: name)?.works.map(\.id) ?? []
+            case .performer(let name): return index.performer(named: name)?.entries.map(\.work.id) ?? []
+            case .work(let id), .recording(let id, _): return [id]
+            case .album(let id): return index.albums.first { $0.id == id }?.parts.map(\.workID) ?? []
+            default: return []
+            }
+        }
+    }
+
     // MARK: First composer
 
     /// How many composers the first row holds.

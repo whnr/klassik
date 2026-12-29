@@ -598,13 +598,13 @@ final class PlacesScreens: ScreensTestCase {
     }
 
     /// Until the first lookups are done, Library and Chronology name the running job in one line. A tap opens the
-    /// four jobs. `-holdLookups` keeps the works pass running, and people wait on the metered connection.
+    /// five jobs. `-holdLookups` keeps the works pass running, and people wait on the metered connection.
     @MainActor
-    func testLookupLineOpensTheFourJobs() throws {
+    func testLookupLineOpensTheFiveJobs() throws {
         let app = try launchAndConnect(openComposers: false, arguments: ["-holdLookups", "-meteredNetwork"])
         let line = app.buttons["lookup-line"]
         XCTAssertTrue(line.waitUntilExists(timeout: 30), "The Library shows no lookup line")
-        let works = NSPredicate(format: "label BEGINSWITH 'Still looking up works: '")
+        let works = NSPredicate(format: "label BEGINSWITH 'Still looking up works in MusicBrainz: '")
         let named = expectation(for: works, evaluatedWith: line)
         XCTAssertEqual(XCTWaiter.wait(for: [named], timeout: 30), .completed, "The line reads \(line.label)")
         XCTAssertGreaterThanOrEqual(
@@ -614,11 +614,17 @@ final class PlacesScreens: ScreensTestCase {
         line.tap()
         XCTAssertTrue(app.staticTexts["In the Background"].waitUntilExists(timeout: 10), "The tap opens no detail")
         let jobs = app.descendants(matching: .any).matching(identifier: "lookup-job")
-        XCTAssertEqual(jobs.count, 4)
+        XCTAssertEqual(jobs.count, 5)
         let composers = jobs.element(boundBy: 0)
         XCTAssertEqual(composers.label, "Composers")
         XCTAssertTrue(
             (composers.value as? String ?? "").hasPrefix("Waiting, "), "The composers do not wait for a connection")
+        let musicBrainz = jobs.element(boundBy: 2)
+        let wikidata = jobs.element(boundBy: 3)
+        XCTAssertEqual(musicBrainz.label, "Works in MusicBrainz")
+        XCTAssertEqual(wikidata.label, "Works in Wikidata")
+        XCTAssertTrue((musicBrainz.value as? String ?? "").hasSuffix(" of 11"))
+        XCTAssertTrue((wikidata.value as? String ?? "").hasSuffix(" of 11"))
         snap(app, "02y-lookup-detail")
         app.buttons["sheet-done"].tap()
         XCTAssertTrue(app.staticTexts["In the Background"].waitUntilGone(timeout: 5))

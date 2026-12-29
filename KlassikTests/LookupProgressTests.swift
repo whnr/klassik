@@ -37,7 +37,8 @@ struct LookupProgressTests {
         #expect(
             reading(job(.performers, 57, 428), job(.covers, 1, 2)).current?.line
                 == "Still looking up performers: 57 of 428.")
-        #expect(reading(job(.works, 1130, 1384)).current?.line == "Still looking up works: 1,130 of 1,384.")
+        #expect(
+            reading(job(.works, 1130, 1384)).current?.line == "Still looking up works in MusicBrainz: 1,130 of 1,384.")
         #expect(reading(job(.covers, 380, 391)).current?.line == "Still loading covers: 380 of 391.")
     }
 
@@ -100,6 +101,8 @@ struct LookupProgressTests {
         #expect(LookupJob.State.works(isRunning: true, hasFailed: true) == .running)
         #expect(LookupJob.State.works(isRunning: false, hasFailed: true) == .waiting(.musicBrainz))
         #expect(LookupJob.State.works(isRunning: false, hasFailed: false) == .idle)
+        #expect(
+            LookupJob.State.works(isRunning: false, hasFailed: true, waitsFor: .workDates) == .waiting(.workDates))
         #expect(
             LookupJob.State.covers(isRunning: true, isConstrained: true, isUnanswered: false) == .waiting(.lowData))
         #expect(
@@ -245,7 +248,7 @@ struct LookupProgressTests {
 
     @Test func worksThatWaitForMusicBrainzStayOpen() async {
         let stub = MusicBrainzStub()
-        stub.fail("work/\(MusicBrainzStub.summerFirstMovement)", status: 500)
+        for _ in 0..<2 { stub.fail("work/\(MusicBrainzStub.summerFirstMovement)", status: 500) }
         let enrichment = Enrichment(
             musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL())
         await enrichment.enrich(EnrichmentTests.index)
@@ -354,9 +357,14 @@ struct LookupProgressTests {
         let pass = Task { await enrichment.enrich(EnrichmentTests.index) }
         try await settle { asked.isOpen }
         #expect(enrichment.count == LookupCount(done: 5, total: 5))
+        #expect(enrichment.wikidataCount == LookupCount(done: 4, total: 5))
+        #expect(enrichment.progress?.source == .wikidata)
+        #expect(enrichment.progress?.done == 4)
+        #expect(enrichment.progress?.total == 5)
         #expect(!enrichment.hasAllDates)
         gate.open()
         await pass.value
+        #expect(enrichment.wikidataCount == LookupCount(done: 5, total: 5))
         #expect(enrichment.hasAllDates)
         enrichment.stop()
         #expect(!enrichment.hasAllDates)
@@ -369,6 +377,20 @@ struct LookupProgressTests {
         await works.enrich(EnrichmentTests.index)
         #expect(works.count == LookupCount(done: 5, total: 5))
         #expect(!works.hasAllDates)
+    }
+
+    @Test func untaggedAlbumsDoNotBecomeWorksInEitherCount() async {
+        let stub = MusicBrainzStub()
+        let enrichment = Enrichment(
+            musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL())
+        let index = WorkIndex(songs: [
+            EnrichmentTests.song("1", composer: "Vivaldi", work: "Summer", workID: MusicBrainzStub.summer),
+            Song(id: "2", title: "Track", album: "Album", albumId: "album", displayComposer: "Vivaldi"),
+        ])
+        await enrichment.enrich(index)
+        #expect(enrichment.count == LookupCount(done: 1, total: 1))
+        #expect(enrichment.wikidataCount == LookupCount(done: 1, total: 1))
+        #expect(stub.requests == ["work/\(MusicBrainzStub.summer)"])
     }
 
     @Test func aLibraryWithoutComposersHasNoWorkToLookUp() async {

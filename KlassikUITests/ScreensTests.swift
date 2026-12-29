@@ -5728,11 +5728,16 @@ final class TimelineScreens: ScreensTestCase {
             let slide = try heldBackSwipe(app, leaving: chronology, picture: "15l-back-\(look)")
             print("Back between tabs, \(look): \(slide.measure(over: composers))")
             XCTAssertEqual(slide.offset, app.frame.width * 0.45, accuracy: 30, "The page is not at the finger, \(look)")
+            let systemDimming = system.fullDimming(over: library)
+            let slideDimming = slide.fullDimming(over: composers)
+            let tolerance = 0.025
+            XCTAssertGreaterThan(systemDimming, tolerance, "The system page below is not dimmed, \(look)")
+            XCTAssertEqual(slideDimming, systemDimming, accuracy: tolerance, "Back dimming differs from iOS, \(look)")
             // Above the clock and below the home indicator.
             for y in [2, app.frame.height - 3] {
                 let below = CGRect(x: app.frame.width * 0.1, y: y, width: app.frame.width * 0.2, height: 1)
                 let drop = composers.ground(in: below) - slide.pixels.ground(in: below)
-                XCTAssertGreaterThanOrEqual(drop, 4, "The page below is not dimmed at \(y), \(look)")
+                XCTAssertGreaterThan(drop, 0, "The page below is not dimmed at \(y), \(look)")
                 // The corner of the display moves the edge in by its radius at the most.
                 let edge = slide.edge(at: y, tolerance: drop / 2)
                 XCTAssertGreaterThanOrEqual(edge, slide.offset - 1, "The page passes the finger at \(y), \(look)")
@@ -5792,6 +5797,15 @@ final class TimelineScreens: ScreensTestCase {
         func brightness(before edge: CGFloat, over below: ScreenPixels) -> Double {
             // The page below has made its part of the 0.3 of the width that it stands to the left at the start.
             pixels.brightness(at: offset - edge, of: below, movedBy: -0.3 * (width - offset), rows: 120...520)
+        }
+
+        /// The bright ink or ground gives a measurable shade in either look, clear of the timeline and edge shadow.
+        func fullDimming(over below: ScreenPixels) -> Double {
+            let rect = CGRect(x: 20, y: 120, width: offset - 65, height: 400)
+            let rest = rect.offsetBy(dx: 0.3 * (width - offset), dy: 0)
+            let atRest = Double(max(1, below.brightInkOrGround(in: rest)))
+            let brightness = Double(pixels.brightInkOrGround(in: rect)) / atRest
+            return (1 - brightness) / Double(1 - offset / width)
         }
 
         func measure(over below: ScreenPixels) -> String {
@@ -7427,6 +7441,14 @@ class ScreensTestCase: XCTestCase {
             }
             guard count > 0 else { return nil }
             return (sum[0] / count, sum[1] / count, sum[2] / count)
+        }
+
+        /// The brightest half percent of a rect reaches the solid ink in dark and the ground in light.
+        func brightInkOrGround(in rect: CGRect) -> Int {
+            let xs = pixels(rect.minX...rect.maxX).clamped(to: 0..<width)
+            let ys = pixels(rect.minY...rect.maxY).clamped(to: 0..<height)
+            let sums = ys.flatMap { y in xs.map { x in sum(x, y) } }.sorted()
+            return sums.isEmpty ? 0 : sums[(sums.count - 1) * 995 / 1000]
         }
 
         /// The brightness of the ground in a rect: the median of red, green and blue together. Text and pictures that

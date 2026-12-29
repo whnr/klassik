@@ -27,5 +27,4 @@ Klassik/TipViews.swift | private static let width: CGFloat = 350 | The width of 
 Klassik/TipViews.swift | private static let widthBesideTimeline: CGFloat = 320 | The width of the bubble beside the timeline in tips.js, which has no CSS rule for it.
 Klassik/BackSlideView.swift | static let belowShare: CGFloat = 0.3 | The way of the page below, measured in a system push. The specimen draws no moving pages.
 Klassik/BackSlideView.swift | static let dimming: CGFloat = 0.1 | The dimming of the page below, measured in a system push. The specimen draws no moving pages.
-Klassik/BackSlideView.swift | static let dimmingDark: CGFloat = 0.24 | An estimate until the walk measures a system pop in the dark look. The specimen draws no moving pages.
 Klassik/BackSlideView.swift | private static let shadowRadius: CGFloat = 10 | The soft edge shadow of the page in a Back, measured in a system push. The specimen draws no moving pages.

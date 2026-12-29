@@ -8,10 +8,8 @@ import UIKit
 struct BackSlideLook: Equatable {
     /// The way that the page below makes, as a share of the width. iOS moves it less than the page on top.
     static let belowShare: CGFloat = 0.3
+    /// Run 52436608301 measures full system pop dimming of 0.09965 in light and 0.09344 in dark.
     static let dimming: CGFloat = 0.1
-    /// An estimate: no picture shows a system pop in the dark look. The simulator dims the page below a sheet 2.4 times
-    /// as much there as in the light look. The walk picture `15m-system-pop-half-way-left-dark` gives the measure.
-    static let dimmingDark: CGFloat = 0.24
 
     /// The offset of the page that leaves.
     let page: CGFloat
@@ -65,10 +63,7 @@ final class BackSlideView: UIView {
         isUserInteractionEnabled = false
         if let picture { addSubview(picture) }
         dimming.frame = bounds
-        dimming.backgroundColor = UIColor { @Sendable traits in
-            .black.withAlphaComponent(
-                traits.userInterfaceStyle == .dark ? BackSlideLook.dimmingDark : BackSlideLook.dimming)
-        }
+        dimming.backgroundColor = .black.withAlphaComponent(BackSlideLook.dimming)
         addSubview(dimming)
         page.frame = bounds
         shadow.frame = bounds

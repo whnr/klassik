@@ -1,4 +1,4 @@
-"""Stop xcodebuild when a walk's simulator loses its dyld cache."""
+"""Stop xcodebuild when a walk reaches its deadline or loses its dyld cache."""
 
 import datetime
 import json
@@ -143,7 +143,8 @@ def interrupted_results(log, broken, bundle, crashed=False):
     return {"testNodes": [{"nodeType": "UI test bundle", "name": "KlassikUITests", "children": nodes}]}
 
 
-def run(result, interrupted, udid, command):
+def run(result, interrupted, udid, seconds, command):
+    group_deadline = time.monotonic() + seconds
     process = subprocess.Popen(
         command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True
     )
@@ -160,7 +161,10 @@ def run(result, interrupted, udid, command):
     begin = 0
     crashed = False
     deadline = None
+    timed_out = False
+    active_since = None
     next_check = 0
+    output_closed = False
     try:
         while True:
             try:
@@ -168,12 +172,15 @@ def run(result, interrupted, udid, command):
             except queue.Empty:
                 line = ""
             if line is None:
+                output_closed = True
+            if output_closed and process.poll() is not None:
                 break
             if line:
                 print(line, end="", flush=True)
                 log.append(line)
                 if match := START.match(line):
                     active, started = match[1], None
+                    active_since = time.monotonic()
                     begin = len(log) - 1
                 if active and "Start Test at " in line:
                     try:
@@ -184,8 +191,20 @@ def run(result, interrupted, udid, command):
                         pass
                 if END.match(line):
                     active, started = None, None
+                    active_since = None
             now = time.monotonic()
-            if active and started and not broken and now >= next_check:
+            if not timed_out and now >= group_deadline:
+                timed_out = True
+                detail = (
+                    f"{active} running for {now - active_since:.1f} s" if active_since is not None else "no active test"
+                )
+                print(f"::error::Walk group deadline exceeded: {detail}", flush=True)
+                try:
+                    os.killpg(process.pid, signal.SIGINT)
+                except ProcessLookupError:
+                    pass
+                deadline = min(deadline, now + 10) if deadline is not None else now + 10
+            if active and started and not broken and not timed_out and now >= next_check:
                 next_check = now + 0.5
                 if proof := live_proof(result, "".join(log[begin:]), started, udid):
                     broken = active
@@ -203,11 +222,13 @@ def run(result, interrupted, udid, command):
                 except ProcessLookupError:
                     pass
                 deadline = None
+                if timed_out:
+                    break
             # A process that xcodebuild left behind can hold the output open.
             if broken and not line and process.poll() is not None:
                 break
         try:
-            status = process.wait(timeout=10 if broken else None)
+            status = process.wait(timeout=10 if broken or timed_out else None)
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGKILL)
             status = process.wait()
@@ -215,6 +236,8 @@ def run(result, interrupted, udid, command):
         if process.poll() is None:
             os.killpg(process.pid, signal.SIGKILL)
             process.wait()
+    if timed_out:
+        return 124
     if broken:
         try:
             bundle = json.loads(
@@ -251,4 +274,6 @@ if __name__ == "__main__":
     if sys.argv[1] == "fresh":
         print(fresh_simulator(sys.argv[2]))
     else:
-        sys.exit(run(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3], sys.argv[4:]))
+        sys.exit(
+            run(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3], float(sys.argv[4]), sys.argv[5:])
+        )

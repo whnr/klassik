@@ -130,7 +130,7 @@ xcodebuild_tests() {
   # The bash 3.2 of macOS calls an empty array unbound, so the call below expands it only when it holds words.
   local runner=()
   if [ "$bundle" = screens ]; then
-    runner=(python3 scripts/walk_runner.py "$result" "$result-interrupted.json" "$udid")
+    runner=(python3 scripts/walk_runner.py "$result" "$result-interrupted.json" "$udid" "$((walk_deadline - SECONDS))")
   fi
   TEST_RUNNER_KLASSIK_SERVER_URL=http://127.0.0.1:4533 \
   TEST_RUNNER_KLASSIK_USERNAME=fixture \
@@ -253,8 +253,10 @@ run_tests() {
   local bundle=$1
   local status=0
   shift
+  # Leave time in the 45-minute job for setup and artifact export. A retry shares the same budget.
+  local walk_deadline=$((SECONDS + ${KLASSIK_WALK_SECONDS:-2100}))
   xcodebuild_tests "$bundle" "$out/$bundle.xcresult" "" "$@" -parallel-testing-enabled NO || status=$?
-  if [ "$status" -ne 0 ]; then
+  if [ "$status" -ne 0 ] && { [ "$bundle" != screens ] || [ "$status" -ne 124 ]; }; then
     retry_status=$status
     retry_tests "$bundle" "$@"
     status=$retry_status

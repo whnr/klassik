@@ -166,20 +166,22 @@ struct TabBackTransitionTests {
         transition.surface = surface
         let picture = UIView()
         var swipe = Swipe()
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            transition.onCompletion = { done.resume() }
-            transition.beginDrag(
-                pageWidth: window.bounds.width, bottom: 0,
-                showPrevious: {
-                    surface.addSubview(picture)
-                    return picture
-                },
-                goBack: { swipe.backs += 1 })
-            swipe.showedPicture = picture.superview === surface
-            swipe.backsWhileDown = swipe.backs
-            transition.endDrag(
-                distance: window.bounds.width * distance, velocity: 0, cancelled: cancelled, reduceMotion: false)
-        }
+        var isDone = false
+        transition.onCompletion = { isDone = true }
+        transition.beginDrag(
+            pageWidth: window.bounds.width, bottom: 0,
+            showPrevious: {
+                surface.addSubview(picture)
+                return picture
+            },
+            goBack: { swipe.backs += 1 })
+        swipe.showedPicture = picture.superview === surface
+        swipe.backsWhileDown = swipe.backs
+        transition.endDrag(
+            distance: window.bounds.width * distance, velocity: 0, cancelled: cancelled, reduceMotion: false)
+        // An end that never comes fails the test and does not hold the run.
+        for _ in 0..<1000 where !isDone { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(isDone, "The slide did not end")
         swipe.keepsPicture = picture.superview != nil
         #expect(!transition.isRunning)
         return swipe

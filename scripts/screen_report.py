@@ -388,7 +388,7 @@ INFRASTRUCTURE = re.compile(
     r"|Application '[^']+' does not have a process ID"
     r"|CoreSimulator|simulator (?:device )?(?:failed|crashed|disconnected)|Mach error"
     r"|(?:testmanagerd|XCTRunner) .*crashed"
-    r"|Simulator audio service deadlock",
+    r"|Simulator audio service deadlock|Simulator missing dyld cache",
     re.IGNORECASE,
 )
 
@@ -396,12 +396,21 @@ INFRASTRUCTURE = re.compile(
 # gives no answer to an RPC: the frame that calls abort is AudioToolbox's report of the RPC timeout, below the audio
 # call of the app. The app holds no part of the deadlock, so only the crash report can tell it from a fault of the app.
 AUDIO_DEADLOCK = "Simulator audio service deadlock"
+DYLD_CACHE = "Simulator missing dyld cache"
+APP_CRASH = "Crash: app crash without runner-error proof"
+# These are consequences of a failed launch, and only the independent dyld proof can explain them.
+LOST_APP = re.compile(
+    r"^(?:<unknown>:0: error: (?:-\[[^]]+\] : )?)?"
+    r"(?:Failed to (?:resolve query: Application|application) de\.whnr\.klassik is not running"
+    r"|Application de\.whnr\.klassik is not running|Application 'de\.whnr\.klassik' does not have a process ID)$"
+)
 
 
 # Failures that count as a runner error, not a failed test: the simulator or runner broke, and no check inside the app
 # failed. Each has a reason for the report. Every pattern here must also match INFRASTRUCTURE,
 # so the failed test is retried. A failed check in the app never belongs here.
 RUNNER_ERRORS = (
+    (re.compile(re.escape(DYLD_CACHE)), "dyld could not load a system library because the simulator cache was missing"),
     (re.compile(r"Failed to terminate \S+", re.IGNORECASE), "the simulator could not terminate the app"),
     (
         re.compile(r"Application '[^']+' does not have a process ID", re.IGNORECASE),
@@ -420,25 +429,64 @@ LAUNCH_FAILURE = re.compile(r"Simulator device failed to launch \S+\.xctrunner\b
 
 
 def crash_causes(raw):
-    """Class/method to a runner-error message for each test whose crash report shows a known runner error. `raw` is
-    the folder of `xcresulttool export attachments`. A missing or unreadable report proves nothing."""
+    """Class/method to a cause for each test with a named runner error or app crash in its .ips reports."""
     causes = {}
     try:
         manifest = json.loads((pathlib.Path(raw) / "manifest.json").read_text())
     except (OSError, ValueError):
         return causes
     for test in manifest:
+        reports = []
         for attachment in test.get("attachments", []):
             name = attachment.get("exportedFileName", "")
             if not name.endswith(".ips"):
                 continue
             try:
-                cause = audio_deadlock(pathlib.Path(raw, name).read_text())
+                report = pathlib.Path(raw, name).read_text()
+                cause = dyld_crash(report) or audio_deadlock(report)
+                if not cause and app_frame(json.loads(report.split("\n", 1)[1])):
+                    cause = APP_CRASH
             except (OSError, ValueError, LookupError, TypeError, AttributeError):
-                continue
-            if cause:
-                causes[test_key(test.get("testIdentifier", ""))] = cause
+                cause = None
+            reports.append(cause)
+        # A second crash without the named proof is a fault of the app.
+        key = test_key(test.get("testIdentifier", ""))
+        if APP_CRASH in reports or (DYLD_CACHE in reports and not all(reports)):
+            causes[key] = APP_CRASH
+        elif reports and all(reports):
+            causes[key] = reports[0]
     return causes
+
+
+def missing_dyld_cache(output):
+    """Require the missing system library and the cache diagnostic for that same path."""
+    for match in re.finditer(r"Library not loaded: (/System/Library/[^\s]+|/usr/lib/[^\s]+)", output):
+        path = match[1]
+        if re.search(rf"{re.escape(path)}['\"]? \(no such file, no dyld cache\)", output[match.end() :]):
+            return True
+    return False
+
+
+def dyld_crash(report):
+    body = json.loads(report.split("\n", 1)[1])
+    return DYLD_CACHE if dyld_report_proof(body) else None
+
+
+def dyld_report_proof(body):
+    termination = body.get("termination", {})
+    proof = "\n".join(termination.get("details", []) + termination.get("reasons", []))
+    if termination.get("namespace") == "DYLD" and missing_dyld_cache(proof) and not app_frame(body):
+        return proof
+    return None
+
+
+def app_frame(body):
+    images = body["usedImages"]
+    return any(
+        images[frame["imageIndex"]].get("name", "").startswith("Klassik")
+        for thread in body["threads"]
+        for frame in thread["frames"]
+    )
 
 
 def audio_deadlock(report):
@@ -503,8 +551,19 @@ def failed_cases(tests, causes=None):
                 collect(node)
                 cause = causes.get(test_key(name))
                 # A check failure next to the crash is a failed test, so the cause replaces only a lone crash.
-                if cause and messages and all(message.startswith("Crash: ") for message in messages):
-                    messages = [cause if message.startswith("Crash: ") else message for message in messages]
+                if cause == APP_CRASH:
+                    messages.append(cause)
+                elif cause and messages and all(message.startswith("Crash: ") for message in messages):
+                    messages = [cause]
+                elif (
+                    cause == DYLD_CACHE
+                    and messages
+                    and all(
+                        message == DYLD_CACHE or message.startswith("Crash: ") or LOST_APP.search(message)
+                        for message in messages
+                    )
+                ):
+                    messages = [cause]
                 found.append((f"{bundle}/{name}" if bundle else name, messages))
             return
         for child in node.get("children", []):
@@ -524,7 +583,12 @@ def has_cases(tests):
 
 def infrastructure_failure(messages):
     """Only a message that names the simulator or runner earns a retry. A failure without a message does not."""
-    return any(INFRASTRUCTURE.search(message) for message in messages)
+    # A crash or failed check alongside dyld proof remains a failed test.
+    if any(message.startswith("Crash: ") for message in messages):
+        return False
+    if any(DYLD_CACHE in message for message in messages):
+        return runner_error_reason(messages) is not None
+    return bool(messages) and all(INFRASTRUCTURE.search(message) for message in messages)
 
 
 def retry_plan(tests, causes=None):
@@ -543,6 +607,14 @@ def runner_errors(tests, causes):
     failure message accompanies it. The log report names every other runner error."""
     found = [(name, runner_error_reason(messages)) for name, messages in failed_cases(tests, causes)]
     return [f"- `{name}`: {reason}" for name, reason in found if reason and test_key(name) in causes]
+
+
+def dyld_failures(tests, causes):
+    return {
+        test_key(name)
+        for name, messages in failed_cases(tests, causes)
+        if DYLD_CACHE in messages and runner_error_reason(messages)
+    }
 
 
 def launch_failure(expected, tests):
@@ -611,7 +683,7 @@ def unfinished_tests(expected, bundles):
     return [key for key in expected if results.get(key) not in FINISHED]
 
 
-def retry_report(log, run_attempt=1):
+def retry_report(log, run_attempt=1, dyld_cases=None):
     """Read completion records before xcbeautify hides failed attempts. A manual job rerun (run_attempt above 1)
     counts as a retry, so the report says so. scripts/ci_summary.py reads the attempt number and decides if the job
     ran a step before."""
@@ -654,7 +726,13 @@ def retry_report(log, run_attempt=1):
     recovered = {name: runs for name, runs in failed.items() if runs[-1][0] == "passed"}
     reasons = {}
     for name, runs in recovered.items():
-        reason = runner_error_reason(next(run for run in runs if run[0] == "failed")[2])
+        messages = next(run for run in runs if run[0] == "failed")[2]
+        reason = runner_error_reason(messages)
+        match = re.fullmatch(r"-\[([^ ]+) (\w+)\]", name)
+        if match and dyld_cases:
+            key = f"{match[1].rsplit('.', 1)[-1]}/{match[2]}"
+            if key in dyld_cases and all(LOST_APP.search(message) or DYLD_CACHE in message for message in messages):
+                reason = runner_error_reason([DYLD_CACHE])
         if reason:
             reasons[name] = reason
     flaky = [name for name in recovered if name not in reasons]
@@ -763,12 +841,19 @@ def main(args):
     command = args[0]
     if command == "retries":
         attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "1")
-        print(retry_report(pathlib.Path(args[1]).read_text(), int(attempt) if attempt.isdigit() else 1))
+        dyld_cases = set()
+        if len(args) > 2 and pathlib.Path(args[2]).is_file():
+            try:
+                dyld_cases = dyld_failures(json.loads(pathlib.Path(args[2]).read_text()), crash_causes(args[3]))
+            except (OSError, ValueError):
+                pass
+        print(retry_report(pathlib.Path(args[1]).read_text(), int(attempt) if attempt.isdigit() else 1, dyld_cases))
         return
     if command in (
         "retry-plan",
         "assertion-failures",
         "runner-errors",
+        "dyld-failures",
         "launch-failure",
         "expected-tests",
         "unrun",
@@ -792,6 +877,8 @@ def main(args):
                 found = assertion_failures(read(args[1]), causes())
             elif command == "runner-errors":
                 found = runner_errors(read(args[1]), causes())
+            elif command == "dyld-failures":
+                found = dyld_failures(read(args[1]), causes())
             elif command == "launch-failure":
                 found = ["yes"] if launch_failure(lines(args[1]), read(args[2])) else []
             elif command == "expected-tests":

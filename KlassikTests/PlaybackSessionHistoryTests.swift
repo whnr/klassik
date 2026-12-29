@@ -128,6 +128,34 @@ struct PlaybackSessionHistoryTests {
         #expect(!library.isFavourite(library.current(work: work, recording: copy).recording))
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func pendingQueueRestoresWhilePendingPlaysWait() async throws {
+        let server = InMemoryServer()
+        let defaults = try defaults()
+        let history = PlaybackHistory(server: server, defaults: defaults)
+        let first = item("first")
+        await server.setFailure(true)
+        for _ in 0..<100 {
+            history.hear(item: first, movement: 0, position: 5, duration: 10, enabled: true)
+            history.endListening()
+        }
+        history.save(items: [first], movement: 1, position: 3)
+        await history.flush()
+        await server.setFailure(false)
+        await server.suspendScrobble()
+        let (session, _) = makeSession(server, defaults: defaults)
+        while !(await server.isScrobbling) { await Task.yield() }
+        await session.restoreQueue()
+        #expect(session.item?.id == first.id)
+        #expect(session.position == 3)
+        #expect(session.isPaused)
+        #expect(await server.scrobbles.isEmpty)
+        await server.releaseScrobble()
+        await session.synchronizeListeningData()
+        #expect(await server.scrobbles.count == 100)
+        #expect(await server.queue?.current == "first-1")
+    }
+
     @Test func anUntouchedLaunchDoesNotClearTheServerQueue() async throws {
         let server = InMemoryServer()
         let (session, _) = makeSession(server, defaults: try defaults())

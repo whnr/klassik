@@ -52,6 +52,7 @@ struct PlaybackHistoryFixtureTests {
         #expect(queue.entry?.map(\.id) == songs.map(\.id))
         #expect(queue.current == first.id)
         #expect(queue.position == 1234)
+        #expect(queue.changedAt != nil)
         try await client.scrobble(id: first.id, time: .now)
         let afterSong = try #require(try await client.get("getSong", [URLQueryItem(name: "id", value: first.id)]).song)
         #expect(afterSong.playCount == before + 1)

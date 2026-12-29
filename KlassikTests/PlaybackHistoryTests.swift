@@ -58,6 +58,7 @@ struct PlaybackHistoryTests {
         #expect(restored.items.map(\.id) == [first.id])
         #expect(restored.movement == 1)
         #expect(restored.position == 3)
+        await nextLaunch.flush()
         #expect(await server.queue?.current == "first-1")
         #expect(await server.queue?.position == 3000)
 
@@ -80,7 +81,154 @@ struct PlaybackHistoryTests {
 
         let nextLaunch = PlaybackHistory(server: server, defaults: defaults)
         #expect(try await nextLaunch.restore() == nil)
+        await nextLaunch.flush()
         #expect(await server.queue?.entry?.isEmpty == true)
+    }
+
+    @Test(arguments: [false, true])
+    func newerServerQueueWinsOverPendingSave(lostAnswer: Bool) async throws {
+        let server = InMemoryServer()
+        let defaults = try defaults()
+        let first = item("first")
+        let history = PlaybackHistory(server: server, defaults: defaults, now: { Date(timeIntervalSince1970: 1000) })
+        await server.setSaveError(URLError(.cancelled))
+        history.save(items: [first], movement: 0, position: 1)
+        await history.flush()
+        if lostAnswer {
+            await server.setQueue(
+                ServerPlayQueue(current: "first-0", position: 1000, entry: first.recording.songs))
+        }
+        let other = item("other")
+        await server.setQueue(
+            ServerPlayQueue(
+                current: "other-1", position: 2000, entry: other.recording.songs, changed: "1970-01-01T00:20:00.123Z"))
+        await server.setSaveError(nil)
+        let nextLaunch = PlaybackHistory(server: server, defaults: defaults)
+        let restored = try #require(try await nextLaunch.restore())
+        #expect(restored.items.flatMap(\.recording.songs).map(\.id) == ["other-0", "other-1"])
+        #expect(restored.movement == 1)
+        #expect(restored.position == 2)
+        await nextLaunch.flush()
+        #expect(await server.savedQueues.isEmpty)
+        await server.setQueue(nil)
+        #expect(try await nextLaunch.restore() == nil)
+    }
+
+    @Test func foregroundRetryKeepsNewerServerQueue() async throws {
+        let server = InMemoryServer()
+        let history = PlaybackHistory(
+            server: server, defaults: try defaults(), now: { Date(timeIntervalSince1970: 1000) })
+        await server.setSaveError(URLError(.notConnectedToInternet))
+        history.save(items: [item("first")], movement: 0, position: 1)
+        await history.flush()
+        let other = item("other")
+        await server.setQueue(
+            ServerPlayQueue(
+                current: "other-0", position: 0, entry: other.recording.songs, changed: "1970-01-01T00:20:00Z"))
+        await server.setSaveError(nil)
+        await history.retryQueue()
+        await history.flush()
+        #expect(await server.savedQueues.isEmpty)
+        #expect(history.trouble == nil)
+        await server.setQueue(nil)
+        #expect(try await history.restore() == nil)
+    }
+
+    @Test func equalQueueAcknowledgesLostAnswer() async throws {
+        let server = InMemoryServer()
+        let defaults = try defaults()
+        let first = item("first")
+        let history = PlaybackHistory(server: server, defaults: defaults)
+        await server.setSaveError(URLError(.cancelled))
+        history.save(items: [first], movement: 1, position: 3)
+        await history.flush()
+        await server.setQueue(
+            ServerPlayQueue(current: "first-1", position: 3000, entry: first.recording.songs))
+        await server.setSaveError(nil)
+        let nextLaunch = PlaybackHistory(server: server, defaults: defaults)
+        let restored = try #require(try await nextLaunch.restore())
+        #expect(restored.items.map(\.id) == [first.id])
+        #expect(restored.position == 3)
+        await nextLaunch.flush()
+        #expect(await server.savedQueues.isEmpty)
+        await server.setQueue(nil)
+        #expect(try await nextLaunch.restore() == nil)
+    }
+
+    @Test func unansweredReadRestoresPendingQueue() async throws {
+        let server = InMemoryServer()
+        let defaults = try defaults()
+        let first = item("first")
+        let history = PlaybackHistory(server: server, defaults: defaults)
+        await server.setFailure(true)
+        history.save(items: [first], movement: 1, position: 3)
+        await history.flush()
+        let nextLaunch = PlaybackHistory(server: server, defaults: defaults)
+        let restored = try #require(try await nextLaunch.restore())
+        #expect(restored.items.map(\.id) == [first.id])
+        #expect(restored.position == 3)
+        await nextLaunch.flush()
+        #expect(await server.savedQueues.isEmpty)
+        await server.setFailure(false)
+        await nextLaunch.retryQueue()
+        await nextLaunch.flush()
+        #expect(await server.queue?.current == "first-1")
+    }
+
+    @Test func pendingQueueStaysWithItsAccount() async throws {
+        let defaults = try defaults()
+        let server = InMemoryServer()
+        let history = PlaybackHistory(server: server, defaults: defaults)
+        await server.setFailure(true)
+        history.save(items: [item("private")], movement: 0, position: 1)
+        await history.flush()
+        let other = InMemoryServer()
+        let otherHistory = PlaybackHistory(server: other, defaults: defaults)
+        #expect(try await otherHistory.restore() == nil)
+        await otherHistory.retryQueue()
+        await otherHistory.flush()
+        #expect(await other.savedQueues.isEmpty)
+        await server.setFailure(false)
+        let nextLaunch = PlaybackHistory(server: server, defaults: defaults)
+        #expect(try await nextLaunch.restore()?.position == 1)
+        await nextLaunch.flush()
+        #expect(await server.queue?.current == "private-0")
+    }
+
+    @Test func overlappingSavesKeepTheNewerPendingCopy() async throws {
+        let server = InMemoryServer()
+        let defaults = try defaults()
+        let history = PlaybackHistory(server: server, defaults: defaults)
+        await server.suspendSave()
+        history.save(items: [item("first")], movement: 0, position: 1)
+        while !(await server.isSaving) { await Task.yield() }
+        let second = item("second")
+        history.save(items: [second], movement: 1, position: 3)
+        await server.setSaveError(URLError(.cancelled))
+        await server.releaseSave()
+        await history.flush()
+        await server.setSaveError(nil)
+        let nextLaunch = PlaybackHistory(server: server, defaults: defaults)
+        let restored = try #require(try await nextLaunch.restore())
+        #expect(restored.items.map(\.id) == [second.id])
+        #expect(restored.position == 3)
+        await nextLaunch.flush()
+        #expect(await server.queue?.current == "second-1")
+    }
+
+    @Test func resetLaunchRemovesPendingQueues() async throws {
+        let server = InMemoryServer(listeningDataKey: "player.queue.fixture|listener")
+        let defaults = try defaults()
+        let history = PlaybackHistory(server: server, defaults: defaults)
+        await server.setFailure(true)
+        history.save(items: [item("first")], movement: 0, position: 1)
+        await history.flush()
+        PlaybackHistory.resetPendingQueues(in: defaults)
+        await server.setFailure(false)
+        let nextLaunch = PlaybackHistory(server: server, defaults: defaults)
+        #expect(try await nextLaunch.restore() == nil)
+        await nextLaunch.flush()
+        #expect(await server.savedQueues.isEmpty)
     }
 
     @Test func serverQueueWinsAndKeepsItsOrder() async throws {

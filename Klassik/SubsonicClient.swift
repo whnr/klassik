@@ -311,12 +311,14 @@ struct SubsonicClient: Sendable {
         return knownParts[0] == currentParts[0]
     }
 
+    static let listeningDataKeyPrefix = "player.queue."
+
     var listeningDataKey: String {
-        "player.queue.\(credentials.url.absoluteString)|\(credentials.username)"
+        "\(Self.listeningDataKeyPrefix)\(credentials.url.absoluteString)|\(credentials.username)"
     }
 
     func getPlayQueue() async throws -> ServerPlayQueue? {
-        try await get("getPlayQueue").playQueue
+        try await get("getPlayQueue", timeout: Self.quickReadTimeout).playQueue
     }
 
     func savePlayQueue(ids: [String], current: String?, position: Int64) async throws {

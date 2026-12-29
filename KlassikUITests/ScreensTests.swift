@@ -8267,10 +8267,10 @@ final class OnboardingScreens: ScreensTestCase {
     /// and the queue of the server comes back.
     @MainActor
     func testSignInAfterASignOutTakesEveryStep() throws {
-        let app = try launchAndConnect(openComposers: false)
-        // A reset launch restores no queue. Start with an empty server queue so Sign Out has no write to finish.
-        app.terminate()
+        // Clear both copies before the ordinary launch so Sign Out has no write to finish.
         try clearFixtureQueue()
+        let app = try launchAndConnect(openComposers: false)
+        app.terminate()
         app.launchArguments = ["-hideTips"]
         app.launch()
         waitForLibrary(app, openComposers: false)

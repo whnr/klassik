@@ -1,7 +1,7 @@
 {
-  "sha": "95c002212412f145b09a3ff8090816a1e8079c43",
+  "sha": "b56cfb814c84115f75ce23cc44022a90e1e3c58f",
   "branch": "codex-sz-0dzs-walk",
   "path": "codex-sz-0dzs-walk",
-  "subject": "[sz-0dzs] Keep interrupted queue saves",
-  "ts": 1798548511
+  "subject": "[sz-0dzs] Reconcile pending queues on restore",
+  "ts": 1798550484
 }

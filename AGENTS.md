@@ -4,7 +4,7 @@ Rules for coding agents in this repository.
 
 ## Work tracking
 
-- Work lives in beads, in the Schaltzentrale ledger, under label `repo:klassik`. Use seat `code`. Follow [ledger access](docs/agents/issue-tracker.md) for identity and actor rules.
+- Work lives in beads under label `repo:klassik`. Use seat `code`. Follow [beads access](docs/agents/issue-tracker.md) for identity and actor rules.
 - Every request, idea or aside from the owner becomes a bead with label `repo:klassik`. Nothing lives only in chat.
 - Write a decision into its bead when the owner makes it.
 - Build in tracer bullets. Each slice reaches the tester's phone through TestFlight. The tester checks it before the next slice lands.
@@ -131,7 +131,7 @@ The files in [`docs/adr/`](docs/adr/) are the architecture decision records. The
 
 ### Issue tracker
 
-Beads in the Schaltzentrale ledger, reached through `sz`. See `docs/agents/issue-tracker.md`.
+Beads on Schaltzentrale, reached through `sz`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

@@ -13,6 +13,7 @@ struct OnboardingTests {
         let suite = "OnboardingTests.\(UUID().uuidString)"
         let defaults: UserDefaults
         let store: CredentialStore
+        let nowPlaying = RecordingNowPlaying()
         /// The cover IDs that the app asked the server for.
         private(set) var covers: [String] = []
         /// The hosts of the lookups: MusicBrainz and Wikidata.
@@ -61,7 +62,7 @@ struct OnboardingTests {
                 people: PersonFactsStore(
                     service: PersonFactsService(fetch: lookUpPerson, pacer: WikimediaPacer(interval: .zero)),
                     cacheURL: root.appending(path: "people.json")),
-                sampleServer: sample)
+                sampleServer: sample, nowPlaying: nowPlaying)
         }
 
         private func tracks() -> TrackStore {
@@ -169,10 +170,6 @@ struct OnboardingTests {
         #expect(model.onboarding == nil)
         #expect(model.firstPage == nil)
         #expect(phone.launch().onboarding == nil)
-
-        model.signOut()
-        #expect(await model.signIn(login) == nil)
-        #expect(model.onboarding == nil)
     }
 
     /// The page of the last listener must not open for the next one.
@@ -360,6 +357,33 @@ struct OnboardingTests {
         #expect(model.playback.item?.recording.songs.map(\.id) == ["sonata"])
     }
 
+    /// A listener who chose a composer plays a first recording next. Until then nothing plays, so that no timeline
+    /// takes the turn of the tips on those pages. The queue stays on the server for the next launch.
+    @Test func theQueueWaitsWhileTheFirstRecordingIsAhead() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        MusicServer.set(host(of: login)) { $0.queue = ["sonata"] }
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        model.openLibrary(at: .composer("Ludwig van Beethoven"))
+        await model.start()
+        model.sweep.stop()
+        #expect(model.playback.item == nil)
+        #expect(!model.showsTimeline)
+        #expect(phone.nowPlaying.nowPlayingInfo == nil)
+        // The app saves the queue when it goes to the background.
+        await model.playback.saveQueue()
+        #expect(!MusicServer.calls(host(of: login)).contains("savePlayQueue"))
+
+        let next = phone.launch()
+        await next.start()
+        next.sweep.stop()
+        #expect(next.playback.item?.recording.songs.map(\.id) == ["sonata"])
+        #expect(next.playback.isPaused)
+    }
+
     /// Every way that starts a lookup in the app or in the background waits for Continue (ADR 0059).
     @Test func coversAndLookupsWaitForContinue() async throws {
         let phone = try Phone()
@@ -530,20 +554,91 @@ struct OnboardingTests {
         #expect(phone.launch().onboarding == nil)
     }
 
-    @Test func signOutLeadsToWelcomeAndTheFilterStaysSet() async throws {
+    /// Sign-out removes the library, so the same account takes the steps of a new installation again. The filter of the
+    /// listener stays.
+    @Test(arguments: [true, false])
+    func aSignInAfterASignOutTakesEveryStep(deletesListeningData: Bool) async throws {
         let phone = try Phone()
         defer { phone.clear() }
         let model = phone.launch()
         let login = try makeLogin()
         #expect(await model.signIn(login) == nil)
+        let filter = ClassicalFilter([[.genre("Classical")]])
+        model.library.filter = filter
         await model.setFilter()
         model.openLibrary()
+        if deletesListeningData { try model.deleteListeningData() }
         model.signOut()
         #expect(model.onboarding == .welcome)
         #expect(phone.launch().onboarding == .welcome)
 
         #expect(await model.signIn(login) == nil)
+        #expect(model.onboarding == .filter)
+        #expect(model.library.songs.count == 2)
+        #expect(model.library.filter == filter)
+        // A listener who quits here comes back to this step.
+        #expect(phone.launch().onboarding == .filter)
+        await model.setFilter()
+        #expect(model.onboarding == .composer)
+        model.openLibrary()
+        #expect(phone.launch().onboarding == nil)
+    }
+
+    /// The same account with a new password, while its library is on the device.
+    @Test func aSignInWithALibraryOpensTheLibrary() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        var login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        await model.setFilter()
+        model.openLibrary()
+
+        login.password = "new"
+        #expect(await model.signIn(login) == nil)
+        #expect(model.credentials == login)
+        #expect(model.library.songs.count == 2)
         #expect(model.onboarding == nil)
+    }
+
+    // MARK: A Library without a track
+
+    /// The system can remove the library file of a listener who is signed in. The Library then names the read, and a
+    /// failure leaves its reason.
+    @Test func anEmptyLibraryNamesTheReadAndItsFailure() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let login = try makeLogin()
+        MusicServer.set(host(of: login)) {
+            $0.delay = 0.3
+            $0.refusesLibrary = true
+        }
+        try phone.store.save(login)
+        phone.defaults.set(true, forKey: Setting.classicalFilterSet.key(of: login))
+        let model = phone.launch()
+        #expect(model.onboarding == nil)
+        // Nothing shows before the app has looked for the file, so that a kept library opens without a flash.
+        #expect(model.libraryState == .unknown)
+        #expect(model.statusLine == nil)
+
+        let start = Task { await model.start() }
+        for _ in 0..<500 where model.libraryState == .unknown { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.libraryState == .reading)
+        #expect(model.statusLine == .sync([L("Syncing… \(0) tracks")], isRunning: true, isSpoken: false))
+        await start.value
+        // The first network path of the launch can run a sync of its own.
+        for _ in 0..<500 where model.libraryState != .missing { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.libraryState == .missing)
+        #expect(model.statusLine == nil)
+        #expect(model.library.syncError != nil)
+
+        MusicServer.set(host(of: login)) {
+            $0.delay = 0
+            $0.refusesLibrary = false
+        }
+        await model.readLibrary()
+        model.sweep.stop()
+        #expect(model.libraryState == .ready)
     }
 
     @Test func eachServerAndUserHasItsOwnFilterStep() async throws {
@@ -683,33 +778,148 @@ struct OnboardingTests {
         #expect(model.library.totals.albums == 1)
     }
 
-    /// The server keeps the queue. Onboarding neither replaces it nor shows it, and Continue brings it back.
-    @Test func anUpdateKeepsTheQueue() async throws {
+    @Test(arguments: [true, false])
+    func reauthenticationBeforeTheCacheReadKeepsTheLibrary(completed: Bool) async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        var login = try makeLogin()
+        try phone.store.save(login)
+        if completed { phone.defaults.set(true, forKey: Setting.classicalFilterSet.key(of: login)) }
+        try LibraryCache(server: login.url, username: login.username, syncedAt: .now, songs: Self.songs)
+            .write(to: phone.root.appending(path: "library.json"))
+        let model = phone.launch()
+        #expect(model.onboarding == nil)
+        login.password = "new"
+        #expect(await model.signIn(login) == nil)
+        #expect(model.onboarding == nil)
+        await model.start()
+        model.sweep.stop()
+        #expect(model.isFilterSet)
+        #expect(model.library.songs.count == 2)
+    }
+
+    @Test func aLoginWithoutACompletionKeyOrCacheNeedsOnboarding() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let login = try makeLogin()
+        try phone.store.save(login)
+        let model = phone.launch()
+        #expect(model.needsOnboardingDecision)
+        await model.readKeptLibrary()
+        #expect(!model.needsOnboardingDecision)
+        #expect(model.onboarding == .filter)
+        #expect(phone.launch().onboarding == .filter)
+    }
+
+    @Test func aCacheReadFromBeforeClearChangesNothing() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let login = try makeLogin()
+        let library = phone.launch().library
+        let clear = Task { library.clear() }
+        await library.load(for: login)
+        await clear.value
+        #expect(!library.hasLookedForCache)
+        await library.sync(with: SubsonicClient(credentials: login))
+        #expect(library.hasLookedForCache)
+        library.clear()
+        #expect(!library.hasLookedForCache)
+    }
+
+    @Test func anEmptyLibraryOffersRetryAfterAPull() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let login = try makeLogin()
+        try phone.store.save(login)
+        phone.defaults.set(true, forKey: Setting.classicalFilterSet.key(of: login))
+        MusicServer.set(host(of: login)) { $0.refusesLibrary = true }
+        let model = phone.launch()
+        await model.start()
+        await model.pullSync.pull(library: model.library, sync: { await model.fullSync() }, background: { false })
+        #expect(model.showsLibraryReadStatus)
+        #expect(model.library.syncError != nil)
+
+        MusicServer.set(host(of: login)) {
+            $0.refusesLibrary = false
+            $0.songs = []
+        }
+        await model.pullSync.pull(library: model.library, sync: { await model.fullSync() }, background: { false })
+        #expect(model.showsLibraryReadStatus)
+        #expect(model.library.hasNoMusic)
+
+        model.staysOffline = true
+        #expect(!model.canRetryLibraryRead)
+        // The pill has Go Online, and the page still says why it is empty.
+        #expect(model.statusLine == .offline(.offline(.chosen)))
+        #expect(model.showsLibraryReadStatus)
+        await model.readLibrary()
+        #expect(model.staysOffline)
+    }
+
+    @Test func skippingTheComposerOfflineRestoresTheQueueOnReconnect() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let login = try makeLogin()
+        MusicServer.set(host(of: login)) { $0.queue = ["sonata"] }
+        let first = phone.launch()
+        #expect(await first.signIn(login) == nil)
+        await first.setFilter()
+        // A play that reached its threshold before the connection failed still has to reach the server.
+        MusicServer.set(host(of: login)) { $0.isDown = true }
+        let client = try #require(first.client)
+        defer { UserDefaults.standard.removeObject(forKey: client.listeningDataKey + ".scrobbles") }
+        let history = PlaybackHistory(server: client, defaults: .standard)
+        let work = try #require(first.library.index.composers.first?.works.first)
+        let recording = try #require(work.recordings.first)
+        history.hear(
+            item: QueueItem(work: work, recording: recording), movement: 0, position: 5, duration: 10,
+            enabled: true)
+        await history.flush()
+        let model = phone.launch()
+        await model.start()
+        #expect(model.onboarding == .composer)
+        model.openLibrary()
+        await model.start()
+        #expect(model.playback.item == nil)
+        #expect(phone.nowPlaying.nowPlayingInfo == nil)
+        let attempts = MusicServer.calls(host(of: login)).count(where: { $0 == "scrobble" })
+        #expect(attempts > 0)
+        MusicServer.set(host(of: login)) { $0.isDown = false }
+        model.connection.networkChanged(to: .init())
+        for _ in 0..<500 where model.playback.item == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.playback.item?.recording.songs.map(\.id) == ["sonata"])
+        #expect(model.playback.isPaused)
+        #expect(MusicServer.calls(host(of: login)).count(where: { $0 == "scrobble" }) > attempts)
+        await model.playback.synchronizeListeningData()
+        let savedAttempts = MusicServer.calls(host(of: login)).count(where: { $0 == "scrobble" })
+        await model.playback.synchronizeListeningData()
+        #expect(MusicServer.calls(host(of: login)).count(where: { $0 == "scrobble" }) == savedAttempts)
+        model.sweep.stop()
+    }
+
+    /// An older installation opens the Library and restores its queue without showing Onboarding.
+    @Test(arguments: [true, false]) func anUpdateKeepsTheQueue(completed: Bool) async throws {
         let phone = try Phone()
         defer { phone.clear() }
         let login = try makeLogin()
         MusicServer.set(host(of: login)) { $0.queue = ["sonata"] }
         try phone.store.save(login)
+        if completed { phone.defaults.set(true, forKey: Setting.classicalFilterSet.key(of: login)) }
         try LibraryCache(server: login.url, username: login.username, syncedAt: .now, songs: Self.songs)
             .write(to: phone.root.appending(path: "library.json"))
 
         let model = phone.launch()
+        #expect(model.onboarding == nil)
+        #expect(model.libraryState == .unknown)
         await model.start()
-        // The app saves the queue when it goes to the background.
-        await model.playback.saveQueue()
-        #expect(model.onboarding == .filter)
-        #expect(model.playback.item == nil)
-        #expect(!MusicServer.calls(host(of: login)).contains("savePlayQueue"))
-
-        await model.setFilter()
-        await model.start()
+        #expect(model.onboarding == nil)
+        #expect(model.isFilterSet)
         model.sweep.stop()
         #expect(model.playback.item?.recording.songs.map(\.id) == ["sonata"])
         #expect(model.playback.isPaused)
     }
 
-    /// A signed-in listener of an older version sees the Classical Filter once, and no first composer. The login, the
-    /// library, the downloads and the listener data stay, also when the server does not answer.
+    /// A signed-in listener keeps the library, downloads and listener data when the server does not answer.
     @Test func anUpdateKeepsTheLoginTheLibraryAndTheDownloads() async throws {
         let phone = try Phone()
         defer { phone.clear() }
@@ -735,12 +945,12 @@ struct OnboardingTests {
         try listener.save(data)
 
         let model = phone.launch()
-        #expect(model.onboarding == .filter)
+        #expect(model.onboarding == nil)
         #expect(model.credentials == login)
         await model.start()
         #expect(model.library.totals.albums == 1)
-        await model.setFilter()
         #expect(model.onboarding == nil)
+        #expect(model.isFilterSet)
         #expect(model.credentials == login)
         #expect(model.library.songs.count == 2)
         #expect(model.tracks.isDownloaded(recording))

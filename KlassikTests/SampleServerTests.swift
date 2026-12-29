@@ -319,7 +319,7 @@ struct SampleServerTests {
         // The own server keeps its own stars, and the way back to the sample server finds the favourites.
         model.signOut()
         #expect(await model.trySampleServer() == nil)
-        #expect(model.onboarding == nil)
+        #expect(model.onboarding == .composer)
         #expect(model.recordingOrder.isFavourite(album: "album-trio"))
     }
 
@@ -533,12 +533,8 @@ struct SampleServerTests {
         model.signOut()
 
         #expect(await enter() == nil)
-        // The app starts by itself here: the filter of this account is set.
-        #expect(model.onboarding == nil)
+        #expect(model.onboarding == (isSample ? .composer : .filter))
         #expect(!model.staysOffline)
-        await model.start()
-        for _ in 0..<500 where model.library.songs.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        model.sweep.stop()
         #expect(model.library.songs.count == 2)
     }
 }

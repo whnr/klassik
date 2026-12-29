@@ -108,7 +108,7 @@ struct AccountSignOutTests {
         #expect(!model.staysOffline)
         model.staysOffline = true
         #expect(model.credentials == second)
-        #expect(model.onboarding == nil)
+        #expect(model.onboarding == .filter)
         #expect(listener.file.data == secondData)
         #expect(model.notes.notes(at: NotePlace(recording: "recording", movement: 0)) == secondData.notes["recording"])
         #expect(model.recordingOrder.pendingChanges == secondData.pendingFavourites)
@@ -121,7 +121,7 @@ struct AccountSignOutTests {
         #expect(!model.staysOffline)
         model.staysOffline = true
         #expect(model.credentials == first)
-        #expect(model.onboarding == nil)
+        #expect(model.onboarding == .filter)
         #expect(listener.file.data == firstData)
         #expect(model.notes.notes(at: NotePlace(recording: "recording", movement: 0)) == firstData.notes["recording"])
         #expect(model.recordingOrder.pendingChanges == firstData.pendingFavourites)
@@ -146,7 +146,7 @@ struct AccountSignOutTests {
     }
 }
 
-/// Only sign-in needs a server answer. The listener files must open without a library sync.
+/// Only the ping gets an answer. The listener files must open without a library sync.
 private final class SignOutServer: URLProtocol {
     static let host = "signout-\(UUID().uuidString.lowercased()).test"
 

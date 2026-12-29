@@ -4,7 +4,7 @@ import Testing
 
 @testable import Klassik
 
-/// The rules of the services for each request (ADRs 0011 and 0042), seen at the fetch of each source.
+/// The rules of the services for each request, seen at the fetch of each source.
 struct WebTests {
     private final class Sent: Sendable {
         private let requests = Mutex<[URLRequest]>([])

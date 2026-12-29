@@ -21,7 +21,7 @@ private struct SystemScheduler: TaskRegistry {
     }
 }
 
-/// Lets the system run the Wikidata pass (ADR 0042) while Klassik is in the background. The system picks the
+/// Lets the system run the Wikidata pass while Klassik is in the background. The system picks the
 /// time, usually when the phone sleeps. The identifier is in `BGTaskSchedulerPermittedIdentifiers`.
 enum PersonSweepBackground {
     static let identifier = "de.whnr.klassik.people"

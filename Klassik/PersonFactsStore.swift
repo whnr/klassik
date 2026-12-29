@@ -44,9 +44,9 @@ final class PersonFactsStore {
         var performers: [String: PersonResolution] = [:]
         /// Manual performer choices, including no match, must survive the background pass.
         var chosenPerformers: Set<String> = []
-        /// When the background pass last settled each person: "composer:<tag>" or "performer:<tag>" (ADR 0042).
+        /// When the background pass last settled each person: "composer:<tag>" or "performer:<tag>".
         var checked: [String: Date] = [:]
-        /// When each check of the background pass falls due, with its random spread (ADR 0042).
+        /// When each check of the background pass falls due, with its random spread.
         var due: [String: Date] = [:]
         var picturePending: [String: PictureWork] = [:]
         /// When the background pass asks Commons again for an unread picture, by person key.

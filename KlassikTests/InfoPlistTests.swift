@@ -36,7 +36,7 @@ struct InfoPlistTests {
         #expect(info["ITSAppUsesNonExemptEncryption"] as? Bool == false)
     }
 
-    /// The Wikidata pass runs as a background processing task (ADR 0042).
+    /// The Wikidata pass runs as a background processing task.
     @Test func allowsTheWikidataPassInTheBackground() {
         #expect((info["UIBackgroundModes"] as? [String])?.contains("processing") == true)
         let identifiers = info["BGTaskSchedulerPermittedIdentifiers"] as? [String]

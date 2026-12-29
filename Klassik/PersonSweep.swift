@@ -29,7 +29,7 @@ final class PersonSweep {
     /// Keeps a found picture on the device, given the picture that the person had before the lookup.
     typealias KeepPicture = @MainActor @Sendable (PersonPortrait, PersonPortrait?) async -> PictureKeep
 
-    /// How long facts stay fresh, in days (ADR 0042). A living person can change; a dead one rarely does.
+    /// How long facts stay fresh, in days. A living person can change; a dead one rarely does.
     static let livingDays = 30
     static let deadDays = 365
     /// A person that Wikidata does not know may get an item later.
@@ -471,7 +471,7 @@ final class PersonSweep {
         return false
     }
 
-    /// The wait after so many failures in a row: 1, 2, 4 minutes and so on, at most one hour (ADR 0042).
+    /// The wait after so many failures in a row: 1, 2, 4 minutes and so on, at most one hour.
     nonisolated static func backOffSeconds(afterFailures failures: Int) -> Int {
         failures < 1 ? 0 : min(3600, 60 * (1 << min(failures - 1, 6)))
     }

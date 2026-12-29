@@ -4503,6 +4503,9 @@ final class PlaybackScreens: ScreensTestCase {
 
         // Two moments at the end of the span stack in lanes above it. The bar keeps room for them below the names.
         for text in ["Horns", "Oboe"] {
+            // Save starts a quiet spell. The return scroll can move Add a note here between lookup and tap.
+            XCTAssertTrue(app.keyboards.firstMatch.waitUntilGone(timeout: 10), "The keyboard stayed open")
+            guard awaitQuietSpellReturn(app, bar: position) else { return }
             reveal(app.buttons["add-note"], in: app).tap()
             XCTAssertTrue(field.waitUntilExists(timeout: 10), "Add a note here opened no field")
             field.tap()

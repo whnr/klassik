@@ -88,7 +88,7 @@ final class PlaybackSession {
         }
     }
 
-    /// The quality line of the playing movement, or nil when the setting is off or nothing plays (sz-u8f4).
+    /// The quality line of the playing movement, or nil when the setting is off or nothing plays.
     private(set) var qualityLine: String?
 
     /// Cuts the silence at joins of MP3 files without gapless data. Off by default: off plays every frame.

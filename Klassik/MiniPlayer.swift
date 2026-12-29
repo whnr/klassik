@@ -5,6 +5,8 @@ import SwiftUI
 struct MiniPlayer: View {
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
+    @Environment(PlayerOverlayLayout.self) private var layout
+    @AccessibilityFocusState private var isCoverFocused: Bool
     let side: TimelineSide
     let height: CGFloat
     let edgeInset: CGFloat
@@ -18,12 +20,13 @@ struct MiniPlayer: View {
         if let item = player.item {
             let edge: Edge.Set = side == .right ? .trailing : .leading
             let content: Edge.Set = side == .right ? .leading : .trailing
+            let action = PlayAction(isCurrent: true, isPaused: player.isPaused)
             HStack(spacing: Layout.pillGap) {
                 if side == .left { cover(of: item, edge: edge) }
                 Button {
                     player.togglePause()
                 } label: {
-                    Image(systemName: player.isPaused ? "play.fill" : "pause.fill")
+                    Image(systemName: action.systemImage)
                         .typeStyle(.title3)
                         .foregroundStyle(Palette.textPrimary)
                         .frame(width: itemSize, height: itemSize)
@@ -32,7 +35,7 @@ struct MiniPlayer: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel(player.isPaused ? "Resume" : "Pause")
+                .accessibilityLabel(LocalizedStringKey(action.word()))
                 .accessibilityIdentifier("mini-player-pause")
                 if side == .right { cover(of: item, edge: edge) }
             }
@@ -100,5 +103,7 @@ struct MiniPlayer: View {
         .accessibilityLabel(item.work.title)
         .accessibilityHint("Opens the player overlay.")
         .accessibilityIdentifier("mini-player-cover")
+        .accessibilityFocused($isCoverFocused)
+        .onChange(of: layout.focusReturns) { isCoverFocused = true }
     }
 }

@@ -276,7 +276,7 @@ struct WorkIndexTests {
         #expect(work.context == "Symphonie Nr.5 c-moll")
     }
 
-    /// A row in a list of works shows the title and one detail line, never the track titles (sz-rs30.1.105.75).
+    /// A row in a list of works shows the title and one detail line, never the track titles.
     @Test func workRowDetailLeavesOutTheTrackTitles() throws {
         var first = Self.song("s1", album: "Symphonie Nr.3", track: 1, work: "Op. 55")
         first.title = "Symphonie Nr.3 Es-Dur \"Eroica\": I. Allegro con brio"

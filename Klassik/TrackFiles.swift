@@ -81,12 +81,6 @@ struct TrackFiles {
         }
     }
 
-    func writeList<T: Encodable>(_ list: T, to url: URL) throws {
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(list).write(to: url, options: .atomic)
-    }
-
     func publishManifest<T: Encodable>(_ list: T) throws {
         try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
         // The server can supply the music again; a failure to exclude it only affects backup size.
@@ -94,7 +88,7 @@ struct TrackFiles {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? folder.setResourceValues(values)
-        try writeList(list, to: manifest)
+        try JSONFile.write(list, to: manifest)
     }
 
     /// Every file of a folder, also the partial ones.

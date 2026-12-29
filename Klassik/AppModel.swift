@@ -19,8 +19,9 @@ final class AppModel {
     private(set) var isChecking = false
     #if DEBUG
         var didStartWalkSignIn = false
-        private(set) var walkSignInFailure: Error?
     #endif
+    private(set) var signInFailure: Error?
+    var signInTimedOut: Bool { (signInFailure as? URLError)?.code == .timedOut }
     /// True until a start has read the library of the device and asked the server for changes.
     private(set) var isStarting = true
     /// Whether the listener set the classical filter of this server and user with Continue.
@@ -58,11 +59,14 @@ final class AppModel {
     private(set) var onThisIPhone = OnThisIPhone.nothing
     /// The timeline and the mini player show while an item is in playback; the page insets follow them.
     var showsTimeline: Bool { playback.item != nil }
-    /// The state of everything that a picture of this place can show, with `page` on top of its stack.
-    func placeContent(of place: Place, page: Page?) -> PlacePictures.Content {
-        PlacePictures.Content(
-            of: place, page: page, indexVersion: library.indexVersion, starredSongs: library.starredSongs,
-            listener: listener.file.data)
+    /// The state of everything that a picture of this tab can show, with `page` on top of its stack.
+    func tabContent(of tab: AppTab, page: Page?) -> TabPictures.Content {
+        TabPictures.Content(
+            of: tab, page: page, indexVersion: library.indexVersion, starredSongs: library.starredSongs,
+            listener: listener.file.data,
+            now: TabPictures.Now(
+                item: playback.item?.id, movement: playback.movement, playingWork: playingWork?.id,
+                chronology: chronology.left, status: statusLine, offline: offline, onThisIPhone: onThisIPhone))
     }
     /// The work of the audible track, also inside an album of several composers.
     var playingWork: WorkIndex.Work? { library.index.work(playing: playback.item, song: playback.coverSong) }
@@ -76,7 +80,7 @@ final class AppModel {
     let sweep: PersonSweep
     let swipes = SwipeSettings()
     let tips: TipDesk
-    /// The pictures of the places can show listening data, so they go with it.
+    /// The pictures of the tabs can show listening data, so they go with it.
     @ObservationIgnored var listeningDataDeleted: (@MainActor () -> Void)?
     /// The Library rows share the device file too.
     private(set) var libraryRows: LibraryRows
@@ -95,7 +99,7 @@ final class AppModel {
 
     private static func makeTrackStore() -> TrackStore {
         #if DEBUG
-            if SlowMusic.isOn {
+            if LaunchArgument.slowMusic.isSet() {
                 return TrackStore(
                     transport: SlowMusic.transport, background: backgroundLoad,
                     backgroundProgress: { BackgroundDownloads.shared.bytes(of: $0, from: $1) })
@@ -123,8 +127,8 @@ final class AppModel {
         tips = TipDesk.forLaunch(defaults: defaults)
         self.listener = listener
         self.library = library
-        let resetsServer = ProcessInfo.processInfo.arguments.contains("-resetServer")
-        if resetsServer { defaults.removeObject(forKey: ServerConnection.staysOfflineKey) }
+        let resetsServer = LaunchArgument.resetServer.isSet()
+        if resetsServer { defaults.removeObject(forKey: Setting.staysOffline.rawValue) }
         let connection = ServerConnection(defaults: defaults)
         self.connection = connection
         recordingOrder = RecordingOrder(library: library)
@@ -152,7 +156,7 @@ final class AppModel {
                 return PortraitLoader.isKept(portrait)
             })
         // UI tests start from the Welcome page.
-        if ProcessInfo.processInfo.arguments.contains("-resetServer") {
+        if resetsServer {
             store.clear()
             store.forgetAccounts()
             SavedServerAnswer(defaults: defaults).clear()
@@ -164,7 +168,7 @@ final class AppModel {
             pictures.clear()
             enrichment.clear()
             people.clear()
-            defaults.removeObject(forKey: LibraryRows.legacyKey)
+            defaults.removeObject(forKey: Setting.legacyLibraryRows.rawValue)
             chronology.clear()
         }
         credentials = store.load().map { recognized($0) }
@@ -194,9 +198,9 @@ final class AppModel {
         connection.onChoice = { [weak self] in self?.offlineChoiceChanged() }
         connection.onPath = { [weak self] in self?.networkPathChanged() }
         #if DEBUG
-            if PersonLaunchStub.hasNoNetwork {
+            if LaunchArgument.noNetwork.isSet() {
                 connection.networkChanged(to: ServerConnection.Network(satisfied: false))
-            } else if PersonLaunchStub.isMetered {
+            } else if LaunchArgument.meteredNetwork.isSet() {
                 connection.networkChanged(to: ServerConnection.Network(expensive: true))
             } else {
                 connection.follow()
@@ -367,7 +371,7 @@ final class AppModel {
         if let error = await connect(candidate) { return error }
         if onboarding == .filter {
             if isNew {
-                defaults.set(true, forKey: Library.firstComposerKey(of: candidate))
+                defaults.set(true, forKey: Setting.firstComposer.key(of: candidate))
                 picksFirstComposer = true
             }
             await readLibrary()
@@ -390,8 +394,8 @@ final class AppModel {
         guard let sample = sampleServer.map({ recognized($0) }) else { return nil }
         if let error = await connect(sample) { return error }
         if !isFilterSet {
-            defaults.set(true, forKey: Library.firstComposerKey(of: sample))
-            defaults.set(true, forKey: Library.filterSetKey(of: sample))
+            defaults.set(true, forKey: Setting.firstComposer.key(of: sample))
+            defaults.set(true, forKey: Setting.classicalFilterSet.key(of: sample))
             picksFirstComposer = true
             isFilterSet = true
         }
@@ -437,7 +441,7 @@ final class AppModel {
         // The first composers come from the index, which follows an edit later than the page.
         if picksFirstComposer { await library.filterSettled() }
         guard await library.hasClassicalAlbum(), listener == credentials else { return }
-        defaults.set(true, forKey: Library.filterSetKey(of: listener))
+        defaults.set(true, forKey: Setting.classicalFilterSet.key(of: listener))
         isFilterSet = true
         skipFirstComposerWithoutOne()
     }
@@ -446,7 +450,7 @@ final class AppModel {
     /// the lookups wait for the next Continue, and a restart comes back to that page.
     func reopenFilter() {
         guard let credentials, onboarding == .composer else { return }
-        defaults.removeObject(forKey: Library.filterSetKey(of: credentials))
+        defaults.removeObject(forKey: Setting.classicalFilterSet.key(of: credentials))
         isFilterSet = false
         startsLookups = false
         albumCovers.networkAllowed = false
@@ -457,7 +461,7 @@ final class AppModel {
     /// The end of Onboarding: the Library opens, with the chosen page on its stack.
     func openLibrary(at page: Page? = nil) {
         guard let credentials else { return }
-        defaults.removeObject(forKey: Library.firstComposerKey(of: credentials))
+        defaults.removeObject(forKey: Setting.firstComposer.key(of: credentials))
         firstPage = page
         picksFirstComposer = false
     }
@@ -474,9 +478,7 @@ final class AppModel {
 
     /// Returns the error text if the server rejects the login; nothing changes then.
     func connect(_ login: ServerCredentials) async -> String? {
-        #if DEBUG
-            walkSignInFailure = nil
-        #endif
+        signInFailure = nil
         let candidate = recognized(login)
         do {
             let info = try await SubsonicClient(credentials: candidate).ping()
@@ -491,9 +493,7 @@ final class AppModel {
             if isNew { staysOffline = false }
             return nil
         } catch {
-            #if DEBUG
-                walkSignInFailure = error
-            #endif
+            signInFailure = error
             record(error)
             if case SubsonicError.server(code: SubsonicError.wrongLogin, message: _) = error {
                 return L("Sign-in failed: the server refused the username or password.")
@@ -525,7 +525,7 @@ final class AppModel {
         sweepPeople()
         // A queue that the device keeps needs no server. The UI walk requires a fresh player on each reset launch.
         if onboarding == nil, connection.allowsRequests || !client.keepsQueue,
-            !ProcessInfo.processInfo.arguments.contains("-resetServer")
+            !LaunchArgument.resetServer.isSet()
         {
             await playback.restoreQueue { library.album($0) }
         }
@@ -823,7 +823,7 @@ final class AppModel {
         swipes.reload()
         playback.reloadSettings()
         library.reloadFilter()
-        let fallback = TextFallback(stored: defaults.string(forKey: Localization.fallbackKey))
+        let fallback = TextFallback(stored: defaults.string(forKey: Setting.textFallback.rawValue))
         if fallback != Localization.shared.fallbackSetting { Localization.shared.select(fallback: fallback) }
     }
 
@@ -831,6 +831,7 @@ final class AppModel {
     private func moveNotes() {
         var changed = listener.file.data
         changed.moveNotes(in: library.index)
+        // A refused write leaves the notes under their old keys, and the next index tries again.
         try? listener.file.save(changed)
     }
 
@@ -844,6 +845,7 @@ final class AppModel {
         guard !listener.file.data.unplaced.isEmpty, !library.index.albums.isEmpty else { return }
         var changed = listener.file.data
         Backup.placeUnplaced(in: &changed, recordings: library.index.backupCandidates)
+        // A refused write leaves the notes in the list, and the next sync tries again.
         try? listener.file.save(changed)
     }
 
@@ -852,8 +854,8 @@ final class AppModel {
     private func updateServer() {
         covers.clear()
         followLookups()
-        isFilterSet = credentials.map { defaults.bool(forKey: Library.filterSetKey(of: $0)) } ?? false
-        picksFirstComposer = credentials.map { defaults.bool(forKey: Library.firstComposerKey(of: $0)) } ?? false
+        isFilterSet = credentials.map { defaults.bool(forKey: Setting.classicalFilterSet.key(of: $0)) } ?? false
+        picksFirstComposer = credentials.map { defaults.bool(forKey: Setting.firstComposer.key(of: $0)) } ?? false
         firstPage = nil
         startsLookups = false
         albumCovers.networkAllowed = false
@@ -861,7 +863,7 @@ final class AppModel {
         playback.server = client
         let file = listener.attach(credentials)
         // Each UI walk must start with the same local favourites.
-        if ProcessInfo.processInfo.arguments.contains("-resetServer") { try? file.delete() }
+        if LaunchArgument.resetServer.isSet() { try? file.delete() }
         openListenerFile()
     }
 
@@ -881,7 +883,7 @@ final class AppModel {
         var favourites: (any FavouriteServer)? = client
         #if DEBUG
             // The UI walk reads the fixture library but cannot reach the server for a star.
-            if ProcessInfo.processInfo.arguments.contains("-offlineFavourites"), let client {
+            if LaunchArgument.offlineFavourites.isSet(), let client {
                 favourites = OfflineFavourites(client: client)
             }
         #endif

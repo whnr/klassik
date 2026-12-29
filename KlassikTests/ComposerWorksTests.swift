@@ -429,7 +429,7 @@ struct PictureScrimTests {
     }
 }
 
-/// Blur and scrim sit low and end beside the text (sz-rs30.1.105.72).
+/// Blur and scrim sit low and end beside the text.
 struct ScrimGeometryTests {
     let geometry = ScrimGeometry(
         frame: CGSize(width: 400, height: 460), textHeight: 100, textRight: 200, margin: Space.m.points)

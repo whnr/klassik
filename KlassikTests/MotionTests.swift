@@ -73,6 +73,19 @@ struct MotionTests {
         #expect(!PullLift(pull: 300, speed: -500).leaves(fling: 240))
     }
 
+    @Test func aLiftSendsASheetToOneOfItsEnds() {
+        #expect(PullLift(pull: 60).end(travel: 60, heading: .up, fling: 240) == .up)
+        #expect(PullLift(pull: 200).end(travel: 200, heading: .up, fling: 240) == .down)
+        #expect(PullLift(pull: 20, speed: 1500).end(travel: 6, heading: .up, fling: 240) == .down)
+        #expect(PullLift(pull: 500, speed: -800).end(travel: -90, heading: .down, fling: 240) == .up)
+    }
+
+    /// A touch can catch a sheet far from both ends and lift at once.
+    @Test(arguments: [SheetEnd.up, .down]) func aFingerThatStoodStillLetsTheSheetGoOn(heading: SheetEnd) {
+        #expect(PullLift(pull: 500).end(travel: 2, heading: heading, fling: 240) == heading)
+        #expect(PullLift(pull: 30).end(travel: 0, heading: heading, fling: 240) == heading)
+    }
+
     @Test func aFingerAboveItsStartPullsNothing() {
         #expect(PullLift(pull: -40, speed: 2000) == PullLift(pull: 0, speed: 2000))
         #expect(!PullLift(pull: -40, speed: 2000).leaves(fling: 240))

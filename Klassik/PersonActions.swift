@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The actions of a row that stands for a composer or performer: Favourite only. The owner chose one fixed
-/// action, so the Swipe Actions setting does not change it. A person without a server ID has no action.
+/// The actions of a row that stands for a composer or performer: Favourite only. The action is
+/// fixed: the Swipe Actions setting orders the actions of recordings, and a person has no other. A person without a
+/// server ID has no action.
 @MainActor struct PersonActions {
     let name: String
     let order: RecordingOrder

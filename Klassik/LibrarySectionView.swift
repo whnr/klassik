@@ -91,37 +91,31 @@ struct LibrarySectionView: View {
 
     @ViewBuilder
     private func head(_ title: String) -> some View {
-        let label = HStack {
-            Text(verbatim: title)
-                .typeStyle(Layout.sectionHeading)
-                .foregroundStyle(Palette.textPrimary)
-                .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-            if section.titlePage != nil {
-                Image(systemName: "chevron.right")
-                    .typeStyle(.footnote)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Palette.textTertiary)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.top, Layout.libraryHeadTop)
-        .padding(.bottom, Layout.libraryHeadBottom)
-        .padding(.leading, edges.leading)
-        .padding(.trailing, edges.trailing)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(.rect)
+        let text = Text(verbatim: title)
+            .typeStyle(Layout.sectionHeading)
+            .foregroundStyle(Palette.textPrimary)
+            .multilineTextAlignment(.leading)
         if let page = section.titlePage {
             Button {
                 navigator.open(page, in: navigator.selection)
             } label: {
-                label
+                headLine(DisclosureRow { text })
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("library-\(section.kindName)")
         } else {
-            label.accessibilityAddTraits(.isHeader)
+            headLine(text).accessibilityAddTraits(.isHeader)
         }
+    }
+
+    private func headLine(_ content: some View) -> some View {
+        content
+            .padding(.top, Layout.libraryHeadTop)
+            .padding(.bottom, Layout.libraryHeadBottom)
+            .padding(.leading, edges.leading)
+            .padding(.trailing, edges.trailing)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
     }
 
     private var links: some View {

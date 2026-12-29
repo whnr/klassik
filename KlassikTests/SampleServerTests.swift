@@ -10,7 +10,7 @@ struct SampleServerTests {
 
     /// Every call that may reach the sample server.
     private static let reads: Set = [
-        "ping", "getOpenSubsonicExtensions", "getIndexes", "getScanStatus", "search3", "getAlbum",
+        "ping", "getOpenSubsonicExtensions", "getIndexes", "getScanStatus", "search3",
     ]
 
     /// A login on a server of its own, with a user of its own in the Keychain. Other listeners left a star, plays and a
@@ -18,14 +18,16 @@ struct SampleServerTests {
     private func makeLogin(_ name: String, isSample: Bool) throws -> ServerCredentials {
         URLProtocol.registerClass(MusicServer.self)
         let host = "\(name)-\(UUID().uuidString.lowercased()).test"
+        // MusicBrainz is asked only for a work with a catalogue number.
         var song = LibraryTests.song(
-            "sonata", album: "album-sonata", genre: "Classical", work: "Sonata No. 1", composer: "Ludwig van Beethoven")
+            "sonata", album: "album-sonata", genre: "Classical", work: "Sonata No. 1, Op. 2 No. 1",
+            composer: "Ludwig van Beethoven")
         song.duration = 600
         song.starred = "2026-01-01T00:00:00Z"
         song.playCount = 7
         song.played = "2026-01-01T00:00:00Z"
         var second = LibraryTests.song(
-            "trio", album: "album-trio", genre: "Classical", work: "Trio No. 1", composer: "Louise Farrenc")
+            "trio", album: "album-trio", genre: "Classical", work: "Trio No. 1, Op. 33", composer: "Louise Farrenc")
         second.duration = 600
         MusicServer.set(host) {
             $0.songs = [song, second]

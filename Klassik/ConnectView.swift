@@ -11,10 +11,9 @@ struct LoginEntry {
     init(login: ServerCredentials?) {
         let login = login?.isSample == true ? nil : login
         // The screens workflow fills in the fixture server through the environment.
-        let environment = ProcessInfo.processInfo.environment
-        address = login?.url.absoluteString ?? environment["KLASSIK_SERVER_URL"] ?? ""
-        username = login?.username ?? environment["KLASSIK_USERNAME"] ?? ""
-        password = login?.password ?? environment["KLASSIK_PASSWORD"] ?? ""
+        address = login?.url.absoluteString ?? LaunchVariable.serverURL.value ?? ""
+        username = login?.username ?? LaunchVariable.username.value ?? ""
+        password = login?.password ?? LaunchVariable.password.value ?? ""
     }
 
     var credentials: ServerCredentials? {
@@ -114,7 +113,7 @@ struct ConnectView: View {
         } else if let error {
             Text(verbatim: error)
                 .foregroundStyle(.red)
-                .accessibilityIdentifier("connect-error")
+                .accessibilityIdentifier(model.signInTimedOut ? "connect-timeout" : "connect-error")
         }
     }
 

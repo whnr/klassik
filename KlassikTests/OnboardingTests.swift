@@ -102,9 +102,10 @@ struct OnboardingTests {
         return song
     }
 
-    /// One classical album and one that the default filter keeps out.
+    /// One classical album and one that the default filter keeps out. MusicBrainz is asked only for a work with a
+    /// catalogue number.
     private static let songs = [
-        song("sonata", genre: "Classical", work: "Sonata No. 1", composer: "Ludwig van Beethoven"),
+        song("sonata", genre: "Classical", work: "Sonata No. 1, Op. 2 No. 1", composer: "Ludwig van Beethoven"),
         song("hit", genre: "Pop", work: "Hit", composer: "Joe"),
     ]
 
@@ -121,11 +122,11 @@ struct OnboardingTests {
     @Test func tipsUseThePhonesSettings() throws {
         let phone = try Phone()
         defer { phone.clear() }
-        phone.defaults.set(["rows"], forKey: TipDesk.shownKey)
+        phone.defaults.set(["rows"], forKey: Setting.shownTips.rawValue)
         let model = phone.launch()
         #expect(model.tips.tip(at: .libraryEdit) == nil)
         model.tips.showAgain()
-        #expect(phone.defaults.stringArray(forKey: TipDesk.shownKey) == nil)
+        #expect(phone.defaults.stringArray(forKey: Setting.shownTips.rawValue) == nil)
         #expect(model.tips.tip(at: .libraryEdit) != nil)
     }
 
@@ -314,7 +315,7 @@ struct OnboardingTests {
         let hold = HeldSleep()
         let model = phone.launch(worksHold: hold)
         let login = try makeLogin()
-        let clara = Self.song("trio", genre: "Classical", work: "Piano Trio", composer: "Clara Schumann")
+        let clara = Self.song("trio", genre: "Classical", work: "Piano Trio, Op. 17", composer: "Clara Schumann")
         MusicServer.set(host(of: login)) { $0.songs.append(clara) }
         #expect(await model.signIn(login) == nil)
         await model.setFilter()
@@ -574,6 +575,31 @@ struct OnboardingTests {
         #expect(phone.store.load() == nil)
     }
 
+    @Test func signInDistinguishesTimeoutFromOtherFailures() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let model = phone.launch()
+        let login = try makeLogin()
+        let hostname = host(of: login)
+
+        MusicServer.set(hostname) { $0.transportError = .timedOut }
+        #expect(await model.signIn(login) != nil)
+        #expect(model.signInTimedOut)
+        #expect(model.onboarding == .welcome)
+
+        MusicServer.set(hostname) {
+            $0.transportError = nil
+            $0.refusesLogin = true
+        }
+        #expect(await model.signIn(login) != nil)
+        #expect(!model.signInTimedOut)
+
+        MusicServer.set(hostname) { $0.refusesLogin = false }
+        #expect(await model.signIn(login) == nil)
+        #expect(!model.signInTimedOut)
+        #expect(model.onboarding == .filter)
+    }
+
     @Test func aFailedLoginToAnotherAccountKeepsTheFirst() async throws {
         let phone = try Phone()
         defer { phone.clear() }
@@ -735,6 +761,7 @@ final class MusicServer: URLProtocol {
         var refusesLogin = false
         var refusesLibrary = false
         var isDown = false
+        var transportError: URLError.Code?
         /// The IDs of the songs in the saved queue.
         var queue: [String] = []
         /// Seconds before an answer.
@@ -774,6 +801,10 @@ final class MusicServer: URLProtocol {
     }
 
     private func answer(_ script: Script) {
+        if let code = script.transportError {
+            client?.urlProtocol(self, didFailWithError: URLError(code))
+            return
+        }
         guard !script.isDown, let url = request.url,
             let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
         else {

@@ -73,7 +73,7 @@ struct LibraryRowsTests {
         rows.move(fromOffsets: [2], toOffset: 1)
         #expect(
             file.data.library?.rows.map(\.kind) == [.pick, .favourites, .composers, .links, .added, .heard, .iphone])
-        #expect(suite.object(forKey: LibraryRows.legacyKey) == nil)
+        #expect(suite.object(forKey: Setting.legacyLibraryRows.rawValue) == nil)
     }
 
     @Test func resetGoesBackToTheDefaultRows() throws {
@@ -89,15 +89,15 @@ struct LibraryRowsTests {
     @Test func existingOrderMovesOnceFromUserDefaults() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let suite = try defaults()
-        suite.set(["favourites", "composers"], forKey: LibraryRows.legacyKey)
+        suite.set(["favourites", "composers"], forKey: Setting.legacyLibraryRows.rawValue)
         let (rows, file) = open(suite)
         #expect(kinds(rows) == [.favourites, .composers, .pick, .links, .added, .heard, .iphone])
         #expect(file.data.library != nil)
-        #expect(suite.object(forKey: LibraryRows.legacyKey) == nil)
+        #expect(suite.object(forKey: Setting.legacyLibraryRows.rawValue) == nil)
 
         // The old order is gone and cannot come back over a later change.
         rows.move(fromOffsets: [1], toOffset: 0)
-        suite.set(["favourites", "composers"], forKey: LibraryRows.legacyKey)
+        suite.set(["favourites", "composers"], forKey: Setting.legacyLibraryRows.rawValue)
         #expect(kinds(open(suite).rows) == [.composers, .favourites, .pick, .links, .added, .heard, .iphone])
     }
 
@@ -116,12 +116,12 @@ struct LibraryRowsTests {
     @Test func oldOrderStaysInUserDefaultsWhenTheFileDoesNotLoad() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let suite = try defaults()
-        suite.set(["favourites", "composers"], forKey: LibraryRows.legacyKey)
+        suite.set(["favourites", "composers"], forKey: Setting.legacyLibraryRows.rawValue)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try Data("damaged".utf8).write(to: store().url)
         let (rows, file) = open(suite)
         #expect(file.loadError != nil)
-        #expect(suite.stringArray(forKey: LibraryRows.legacyKey) == ["favourites", "composers"])
+        #expect(suite.stringArray(forKey: Setting.legacyLibraryRows.rawValue) == ["favourites", "composers"])
         rows.move(fromOffsets: [1], toOffset: 0)
         #expect(file.loadError != nil)
         #expect(try Data(contentsOf: store().url) == Data("damaged".utf8))

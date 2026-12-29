@@ -86,13 +86,13 @@ struct PersonPageLink<Label: View>: View {
     private func open() {
         guard !opening else { return }
         opening = true
-        let place = navigator.selection
-        let stack = navigator.pages(in: place)
+        let tab = navigator.selection
+        let stack = navigator.pages(in: tab)
         Task {
             await model.preparePortrait(for: page)
             opening = false
-            guard navigator.selection == place, navigator.pages(in: place) == stack else { return }
-            navigator.open(page, in: place)
+            guard navigator.selection == tab, navigator.pages(in: tab) == stack else { return }
+            navigator.open(page, in: tab)
         }
     }
 }

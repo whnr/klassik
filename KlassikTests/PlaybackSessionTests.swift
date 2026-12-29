@@ -1015,7 +1015,7 @@ struct PlaybackSessionTests {
         #expect(title() == "III. Adagio")
         session.movementNumbering = .arabic
         #expect(title() == "3. Adagio")
-        defaults.set(MovementNumbering.off.rawValue, forKey: PlaybackSettings.movementNumberingKey)
+        defaults.set(MovementNumbering.off.rawValue, forKey: Setting.movementNumbers.rawValue)
         session.reloadSettings()
         #expect(title() == "Adagio")
     }
@@ -1298,7 +1298,7 @@ struct PlaybackSessionTests {
         #expect(session.position == 5)
     }
 
-    // MARK: sz-b170: Bluetooth output disconnects
+    // MARK: Bluetooth output disconnects
 
     /// The output that went away leaves a dead graph in the engine. Play must build a new engine at the same place,
     /// and must not wake the old one.

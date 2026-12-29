@@ -58,10 +58,7 @@ struct LinkStyleTests {
         #expect(SectionSentence.key(of: try #require(ListPageSummary.reset)) == nil)
     }
 
-    @Test func aPageOfOneSectionNamesAndLinksNone() {
-        let one = [SectionCount(label: "3 Works", key: "Works")]
-        #expect(SectionSentence.list(one).isEmpty)
-        let summary = SectionSentence.linked("3 results.", counts: one, style: .init(tint: .red, contrast: .standard))
-        #expect(summary.runs.allSatisfy { $0.link == nil })
+    @Test func aPageOfOneSectionNamesNone() {
+        #expect(SectionSentence.list([SectionCount(label: "3 Works", key: "Works")]).isEmpty)
     }
 }

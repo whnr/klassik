@@ -258,33 +258,19 @@ final class Library {
     var otherTrackCount: Int { max(0, songs.count - classical.count) }
 
     private var owner: (server: URL, username: String)?
-    private let cacheURL: URL
+    private let cacheFile: JSONFileWriter
     private let defaults: UserDefaults
-    @ObservationIgnored private(set) var cacheWrite: Task<Void, Never>?
+    /// The last write or removal of the cache file. It ends after every one before it.
+    var cacheWrite: Task<Void, Never>? { cacheFile.last }
     @ObservationIgnored private var pendingStars: [String: Bool] = [:]
-    /// The setting that holds the classical filter in a backup. The device holds one filter for each server and user.
-    nonisolated static let filterKey = "library.classicalFilter"
-    nonisolated static func deviceFilterKey(of listener: ServerCredentials?) -> String {
-        listener.map { "\(filterKey).\($0.url.absoluteString)|\($0.username)" } ?? filterKey
-    }
-    /// Whether the listener set the filter of a server and user with Continue. The key starts with `filterKey`, so
-    /// `removeFilters` removes it too.
-    nonisolated static func filterSetKey(of listener: ServerCredentials) -> String {
-        "\(filterKey)Set.\(listener.url.absoluteString)|\(listener.username)"
-    }
-    /// Whether a listener who signed in through Onboarding still picks a first composer. An update of the app sets
-    /// nothing, so a listener who knows the app never sees the step. `removeFilters` removes this key too.
-    nonisolated static func firstComposerKey(of listener: ServerCredentials) -> String {
-        "\(filterKey)FirstComposer.\(listener.url.absoluteString)|\(listener.username)"
-    }
     /// Where the filter of the current listener is kept.
-    @ObservationIgnored private var storedFilterKey = Library.filterKey
+    @ObservationIgnored private var storedFilterKey = Setting.classicalFilter.rawValue
     static let pageSize = 500
 
     init(
         cacheURL: URL = .applicationSupportDirectory.appending(path: "library.json"), defaults: UserDefaults = .standard
     ) {
-        self.cacheURL = cacheURL
+        cacheFile = JSONFileWriter(cacheURL)
         self.defaults = defaults
         chosenFilter = storedFilter()
     }
@@ -301,15 +287,15 @@ final class Library {
 
     /// Reads the classical filter of a server and user. The songs of that listener are shown after it.
     private func openFilter(of listener: ServerCredentials) {
-        let key = Self.deviceFilterKey(of: listener)
+        let key = Setting.classicalFilter.key(of: listener)
         guard key != storedFilterKey else { return }
         storedFilterKey = key
         chosenFilter = storedFilter()
     }
 
-    /// Forgets the filter of every server and user.
+    /// Forgets the filter of every server and user, and how far each came in Onboarding: those keys start the same.
     nonisolated static func removeFilters(from defaults: UserDefaults) {
-        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(filterKey) {
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Setting.classicalFilter.rawValue) {
             defaults.removeObject(forKey: key)
         }
     }
@@ -318,9 +304,10 @@ final class Library {
     func load(for credentials: ServerCredentials) async {
         openFilter(of: credentials)
         guard songs.isEmpty else { return }
-        let url = cacheURL
+        let url = cacheFile.url
         let generation = generation
-        let cache = await Task.detached { try? LibraryCache.read(from: url) }.value
+        // Without a readable cache, the sync reads the library again.
+        let cache = await Task.detached { try? JSONFile.read(LibraryCache.self, from: url) }.value
         guard generation == self.generation, let cache, cache.server == credentials.url,
             cache.username == credentials.username, songs.isEmpty
         else { return }
@@ -426,7 +413,8 @@ final class Library {
                 songs: self.songs, marker: marker)
             syncError = nil
             syncStep = .saving
-            await enqueueCache(cache).value
+            save(cache)
+            await cacheWrite?.value
         } catch {
             guard generation == self.generation else { return }
             syncFailure = error.localizedDescription
@@ -472,29 +460,11 @@ final class Library {
         starredSongs = Self.starred(songs)
         let cache = LibraryCache(
             server: owner.server, username: owner.username, syncedAt: syncedAt, songs: self.songs, marker: marker)
-        enqueueCache(cache)
+        save(cache)
     }
 
-    /// Cache writes and deletion follow the listener's actions without blocking the main actor.
-    @discardableResult private func enqueueCache(_ cache: LibraryCache?) -> Task<Void, Never> {
-        let previous = cacheWrite
-        let url = cacheURL
-        let task = Task {
-            await previous?.value
-            let failure = await Task.detached {
-                do {
-                    if let cache {
-                        try cache.write(to: url)
-                    } else if FileManager.default.fileExists(atPath: url.path) {
-                        try FileManager.default.removeItem(at: url)
-                    }
-                    return nil as String?
-                } catch { return error.localizedDescription }
-            }.value
-            if let failure { syncError = failure }
-        }
-        cacheWrite = task
-        return task
+    private func save(_ cache: LibraryCache) {
+        cacheFile.write(cache) { self.syncError = $0.localizedDescription }
     }
 
     func clear() {
@@ -503,7 +473,7 @@ final class Library {
         isChecking = false
         finishRefreshWaiters()
         syncStep = nil
-        enqueueCache(nil)
+        cacheFile.remove { self.syncError = $0.localizedDescription }
         filterBuild?.cancel()
         songs = []
         starredSongs = []
@@ -512,7 +482,7 @@ final class Library {
         totals = ClassicalFilter.Totals()
         filterSteps = ClassicalFilter.Steps()
         tagCounts = nil
-        storedFilterKey = Self.filterKey
+        storedFilterKey = Setting.classicalFilter.rawValue
         chosenFilter = nil
         defaultFilter = .standard(for: [])
         syncedAt = nil
@@ -570,15 +540,6 @@ struct LibraryCache: Codable, Sendable {
     var format: Int? = Self.currentFormat
 
     var isCurrent: Bool { format == Self.currentFormat }
-
-    static func read(from url: URL) throws -> LibraryCache {
-        try JSONDecoder().decode(LibraryCache.self, from: Data(contentsOf: url))
-    }
-
-    func write(to url: URL) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(self).write(to: url, options: .atomic)
-    }
 }
 
 extension Library {

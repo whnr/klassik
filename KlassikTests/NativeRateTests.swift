@@ -4,7 +4,7 @@ import Testing
 
 @testable import KlassikEngine
 
-/// Native-rate playback (sz-u8f4): each track plays at its own sample rate and channel count, and the engine
+/// Native-rate playback: each track plays at its own sample rate and channel count, and the engine
 /// never converts. The tracks are local WAV files and the engine renders offline, so the output does not depend on
 /// a server or on runner load.
 @Suite(.serialized)

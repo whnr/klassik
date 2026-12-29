@@ -5,7 +5,6 @@ import UIKit
 @MainActor
 final class TapIndicator {
     static let shared = TapIndicator()
-    static let storageKey = "showTaps"
 
     private var overlay: UIWindow?
     private var observer: NSObjectProtocol?

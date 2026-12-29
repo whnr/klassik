@@ -20,11 +20,6 @@ enum SectionSentence {
         url.scheme == scheme ? url.absoluteString.dropFirst(scheme.count + 1).removingPercentEncoding : nil
     }
 
-    /// `sentence` with each count of a page of two sections or more as a link, in order.
-    static func linked(_ sentence: String, counts: [SectionCount], style: LinkStyle) -> AttributedString {
-        link(sentence, counts: counts.count > 1 ? counts : [], style: style)
-    }
-
     /// `sentence` with each of `counts` as a link, in order. A list page names the counts it links: Favourites links
     /// a section count also when it is the only one.
     static func link(_ sentence: String, counts: [SectionCount], style: LinkStyle) -> AttributedString {

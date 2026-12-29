@@ -6,7 +6,6 @@ enum TimelineSide: String, CaseIterable, Identifiable, Sendable {
     case left
 
     static let standard = TimelineSide.right
-    static let storageKey = "timeline.side"
 
     var id: Self { self }
 

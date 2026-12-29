@@ -3,7 +3,7 @@ import SwiftUI
 /// What a bug report needs: which server, which API, what the app holds, what went wrong last.
 struct DiagnosticsView: View {
     @Environment(AppModel.self) private var model
-    @AppStorage(TapIndicator.storageKey) private var showTaps = false
+    @AppStorage(Setting.showsTaps.rawValue) private var showTaps = false
 
     var body: some View {
         PageForm {

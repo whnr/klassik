@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The Chronology place: the overview of all composers, or one composer among the contemporaries.
+/// The Chronology tab: the overview of all composers, or one composer among the contemporaries.
 /// It sorts the whole library, so it is a view of its own: a move to another composer must not build it again.
 struct ChronologyView: View {
     @Environment(AppModel.self) private var model
@@ -23,7 +23,7 @@ private struct ChronologyPage: View {
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(TimelineSide.storageKey) private var side = TimelineSide.standard
+    @AppStorage(Setting.timelineSide.rawValue) private var side = TimelineSide.standard
     @State private var position = Chronology.Position(level: .overview, composer: nil)
     @State private var listed: ListedWorks?
     @State private var tipLine = ChronologyTipLine()
@@ -104,8 +104,13 @@ private struct ChronologyPage: View {
                 navigator.open(.work(work.id), in: .chronology)
             }
         }
-        .onChange(of: navigator.selection, initial: true) { _, place in
-            guard place == .chronology else { return }
+        .onChange(of: navigator.selection, initial: true) { _, tab in
+            guard tab == .chronology else { return }
+            position = model.chronology.open(chronology, playing: model.playingWork)
+        }
+        .onAppear {
+            // A Back swipe can show the page before the tab changes. It must not change when the finger lifts.
+            guard navigator.selection != .chronology else { return }
             position = model.chronology.open(chronology, playing: model.playingWork)
         }
         .onChange(of: navigator.chronologyReturns) {
@@ -220,7 +225,7 @@ private struct ListedWorksSheet: View {
                     Button {
                         open(work)
                     } label: {
-                        HStack {
+                        DisclosureRow {
                             VStack(alignment: .leading, spacing: Layout.rowLineGap) {
                                 MarkedTitle(title: work.title, isFavourite: model.recordingOrder.isFavourite(work))
                                     .ink()
@@ -228,11 +233,6 @@ private struct ListedWorksSheet: View {
                                     .typeStyle(.footnote)
                                     .foregroundStyle(Palette.textSecondary)
                             }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .typeStyle(.footnote)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(Palette.textTertiary)
                         }
                     }
                     .buttonStyle(.plain)

@@ -91,7 +91,6 @@ struct TextLanguages: Equatable, Sendable {
 @Observable
 final class Localization: @unchecked Sendable {
     static let shared = Localization()
-    static let fallbackKey = "settings.textFallback"
     /// The language that the main bundle resolved. A `Localization` made with another language (a test) reads its
     /// folder instead.
     static let bundleLanguage = AppLanguage.matching(Bundle.main.preferredLocalizations)
@@ -108,7 +107,7 @@ final class Localization: @unchecked Sendable {
     ) {
         self.defaults = defaults
         language = AppLanguage.matching(preferred())
-        fallback = Mutex(TextFallback(stored: defaults.string(forKey: Self.fallbackKey)))
+        fallback = Mutex(TextFallback(stored: defaults.string(forKey: Setting.textFallback.rawValue)))
     }
 
     // MARK: Reading
@@ -149,7 +148,7 @@ final class Localization: @unchecked Sendable {
 
     func select(fallback setting: TextFallback) {
         fallback.withLock { $0 = setting }
-        defaults.set(setting.stored, forKey: Self.fallbackKey)
+        defaults.set(setting.stored, forKey: Setting.textFallback.rawValue)
         revision += 1
     }
 }
@@ -167,12 +166,6 @@ extension BinaryInteger {
     /// The number in the formats of the app language.
     func localized() -> String {
         formatted(IntegerFormatStyle<Self>(locale: Localization.shared.locale))
-    }
-}
-
-extension BinaryFloatingPoint {
-    func localized() -> String {
-        formatted(FloatingPointFormatStyle<Self>(locale: Localization.shared.locale))
     }
 }
 

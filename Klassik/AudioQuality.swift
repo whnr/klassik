@@ -3,7 +3,7 @@ import KlassikEngine
 
 /// The quality line of the player: what the file is, what the output runs at, and whether anything changes the
 /// samples on the way. It states only what the app and iOS report. It never says "bit-perfect" as a fact, because
-/// no check of the samples at the output exists (sz-u8f4).
+/// no check of the samples at the output exists.
 enum AudioQuality {
     private static let lossless: Set<String> = ["flac", "wav", "aiff", "aif"]
     private static let lossy: Set<String> = ["mp3", "aac", "opus", "ogg", "oga"]

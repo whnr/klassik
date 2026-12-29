@@ -205,6 +205,15 @@ struct ItemConditionTests {
         #expect(ListPageKind.roles.traits.filterSwitches == [.onThisIPhone])
     }
 
+    @Test func theFilterSettingNamesItsOnlyTermAndCountsMore() {
+        #expect([Condition]().settingValue == "None")
+        #expect([Condition(terms: [.neverHeard])].settingValue == "Never heard")
+        let bach = Term(scope: .composers, name: Self.bach)
+        #expect([Condition(terms: [bach])].settingValue == Self.bach)
+        #expect([Condition(terms: [bach, .neverHeard])].settingValue == "2 terms")
+        #expect([Condition(terms: [bach]), Condition(terms: [.neverHeard])].settingValue == "2 terms")
+    }
+
     @Test func aRowTitleHandsItsSwitchTermsToThePage() throws {
         let row = Self.row(.composers, [.init(terms: [.neverHeard])])
         let section = try #require(LibraryPageTests.page(rows: [row], index: Self.index).sections.first)

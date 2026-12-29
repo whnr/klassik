@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import Observation
 
-/// The Chronology place: every composer with life dates as a line in birth order, and one
+/// The Chronology tab: every composer with life dates as a line in birth order, and one
 /// composer among their contemporaries. Inputs are the work index and the person facts. Views draw its output.
 struct Chronology: Sendable {
     /// A period of music history, drawn as a band in the overview.
@@ -268,16 +268,14 @@ struct Chronology: Sendable {
 /// Where the listener left the Chronology, kept on the device, and the playing work it last opened on.
 @MainActor @Observable
 final class ChronologyPlace {
-    static let storageKey = "chronology.position"
-
     private(set) var left: Chronology.Position?
-    /// The playing work that the place last opened on. A new work opens it again on its composer.
+    /// The playing work that the tab last opened on. A new work opens it again on its composer.
     private var openedOn: String?
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        left = defaults.data(forKey: Self.storageKey).flatMap {
+        left = defaults.data(forKey: Setting.chronologyPlace.rawValue).flatMap {
             try? JSONDecoder().decode(Chronology.Position.self, from: $0)
         }
     }
@@ -285,7 +283,10 @@ final class ChronologyPlace {
     /// The composer that the listener last opened, for its mark in the overview.
     var lastOpened: String? { left?.composer }
 
-    /// The place opens: on the composer of a newly playing work, else where the listener left it.
+    /// True when the tab will open on the composer of a newly playing work, and not where the listener left it.
+    func opensAnew(playing: WorkIndex.Work?) -> Bool { playing != nil && playing?.id != openedOn }
+
+    /// The tab opens: on the composer of a newly playing work, else where the listener left it.
     func open(_ chronology: Chronology, playing: WorkIndex.Work?) -> Chronology.Position {
         let fresh = playing.map(\.id) != openedOn ? playing : nil
         // Missing person facts must not consume the request to open the playing composer.
@@ -310,7 +311,10 @@ final class ChronologyPlace {
     /// The listener moves to a composer or to the overview.
     func keep(_ position: Chronology.Position) {
         left = position
-        if let data = try? JSONEncoder().encode(position) { defaults.set(data, forKey: Self.storageKey) }
+        // Plain values always encode.
+        if let data = try? JSONEncoder().encode(position) {
+            defaults.set(data, forKey: Setting.chronologyPlace.rawValue)
+        }
     }
 
     /// The Chronology button of a composer page opens on that composer.
@@ -322,7 +326,7 @@ final class ChronologyPlace {
     func clear() {
         left = nil
         openedOn = nil
-        defaults.removeObject(forKey: Self.storageKey)
+        defaults.removeObject(forKey: Setting.chronologyPlace.rawValue)
     }
 }
 

@@ -225,7 +225,6 @@ import "time"
 		...
 	}
 	player?: {
-		tintStrength?:      number
 		scrobbles?:         bool
 		volumeLeveling?:    string
 		showsAudioQuality?: bool
@@ -247,7 +246,6 @@ import "time"
 	"composerWorks.separatePartial"?: bool
 	"swipe.leading"?: [...string]
 	"swipe.trailing"?: [...string]
-	"player.tintStrength"?:      number
 	"player.scrobbles"?:         bool
 	"player.volumeLeveling"?:    string
 	"player.showsAudioQuality"?: bool

@@ -6,14 +6,11 @@ import Security
 struct CredentialStore {
     var defaults: UserDefaults = .standard
 
-    private static let urlKey = "server.url"
-    private static let usernameKey = "server.username"
-    private static let accountsKey = "server.accounts"
     private static let service = "de.whnr.klassik.server"
 
     func load() -> ServerCredentials? {
-        guard let url = defaults.url(forKey: Self.urlKey),
-            let username = defaults.string(forKey: Self.usernameKey),
+        guard let url = defaults.url(forKey: Setting.serverURL.rawValue),
+            let username = defaults.string(forKey: Setting.serverUsername.rawValue),
             let password = Self.readPassword(account: username)
         else { return nil }
         return ServerCredentials(url: url, username: username, password: password)
@@ -22,16 +19,16 @@ struct CredentialStore {
     func save(_ credentials: ServerCredentials) throws {
         remember(credentials)
         try Self.writePassword(credentials.password, account: credentials.username)
-        defaults.set(credentials.url, forKey: Self.urlKey)
-        defaults.set(credentials.username, forKey: Self.usernameKey)
+        defaults.set(credentials.url, forKey: Setting.serverURL.rawValue)
+        defaults.set(credentials.username, forKey: Setting.serverUsername.rawValue)
     }
 
     func clear() {
-        if let username = defaults.string(forKey: Self.usernameKey) {
+        if let username = defaults.string(forKey: Setting.serverUsername.rawValue) {
             SecItemDelete(Self.query(account: username) as CFDictionary)
         }
-        defaults.removeObject(forKey: Self.urlKey)
-        defaults.removeObject(forKey: Self.usernameKey)
+        defaults.removeObject(forKey: Setting.serverURL.rawValue)
+        defaults.removeObject(forKey: Setting.serverUsername.rawValue)
     }
 
     // MARK: Known accounts
@@ -50,17 +47,18 @@ struct CredentialStore {
 
     private var accounts: [Account] {
         // Only `remember` writes this list, so it always decodes. Without a list no account is known yet.
-        defaults.data(forKey: Self.accountsKey).flatMap { try? JSONDecoder().decode([Account].self, from: $0) } ?? []
+        defaults.data(forKey: Setting.accounts.rawValue)
+            .flatMap { try? JSONDecoder().decode([Account].self, from: $0) } ?? []
     }
 
     func remember(_ login: ServerCredentials) {
         var accounts = accounts.filter { !$0.login.isSameAccount(as: login) }
         accounts.append(Account(url: login.url, username: login.username, isSample: login.isSample))
         // Plain values always encode.
-        if let data = try? JSONEncoder().encode(accounts) { defaults.set(data, forKey: Self.accountsKey) }
+        if let data = try? JSONEncoder().encode(accounts) { defaults.set(data, forKey: Setting.accounts.rawValue) }
     }
 
-    func forgetAccounts() { defaults.removeObject(forKey: Self.accountsKey) }
+    func forgetAccounts() { defaults.removeObject(forKey: Setting.accounts.rawValue) }
 
     /// The login as this iPhone knows its account. A known account keeps the address of its first sign-in, because the
     /// address is a part of the key of its data. `sample` is the login that the build holds.

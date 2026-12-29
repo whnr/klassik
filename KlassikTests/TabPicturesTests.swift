@@ -4,17 +4,17 @@ import UIKit
 
 @testable import Klassik
 
-/// Holds the pictures as the controller of the places does, so that the app can drop them.
+/// Holds the pictures as the controller of the tabs does, so that the app can drop them.
 @MainActor private final class Holder {
-    var pictures = PlacePictures()
+    var pictures = TabPictures()
 }
 
 @MainActor
-struct PlacePicturesTests {
+struct TabPicturesTests {
     private func look(
         _ style: UIUserInterfaceStyle = .light, showsTimeline: Bool = false, boldText: Bool = false
-    ) -> PlacePictures.Look {
-        PlacePictures.Look(
+    ) -> TabPictures.Look {
+        TabPictures.Look(
             style: style, contrast: .normal, textSize: .large, side: .right, accent: .claret,
             showsTimeline: showsTimeline, boldText: boldText)
     }
@@ -24,13 +24,14 @@ struct PlacePicturesTests {
         return try #require(scene.windows.first?.rootViewController?.view)
     }
 
-    @Test func aPlaceKeepsItsPictureUntilTheLookChanges() throws {
+    @Test func aTabKeepsItsPictureUntilTheLookChanges() throws {
         let page = try page()
-        let content = PlacePictures.Content(
-            of: .library, page: nil, indexVersion: 1, starredSongs: [], listener: DeviceStore.Data())
-        var pictures = PlacePictures()
+        let content = TabPictures.Content(
+            of: .library, page: nil, indexVersion: 1, starredSongs: [], listener: DeviceStore.Data(),
+            now: TabPictures.Now())
+        var pictures = TabPictures()
         #expect(pictures.picture(of: .library, look: look(), content: content) == nil)
-        pictures.take(of: page, place: .library, look: look(), content: content)
+        pictures.take(of: page, tab: .library, look: look(), content: content)
         let picture = try #require(pictures.picture(of: .library, look: look(), content: content))
         #expect(picture.bounds.size == page.bounds.size)
         #expect(pictures.picture(of: .search, look: look(), content: content) == nil)
@@ -49,11 +50,11 @@ struct PlacePicturesTests {
         try await withModel { model, _ in
             let kept = try keepsPicture(of: .library, in: model) { model.recentSearches.commit(text: "Dvořák") }
             #expect(kept, "Back from Search to Library shows an empty page")
-            for place in Place.allCases {
-                let kept = try keepsPicture(of: place, page: .composer("Antonín Dvořák"), in: model) {
-                    model.recentSearches.commit(text: "Rusalka \(place)")
+            for tab in AppTab.allCases {
+                let kept = try keepsPicture(of: tab, page: .composer("Antonín Dvořák"), in: model) {
+                    model.recentSearches.commit(text: "Rusalka \(tab)")
                 }
-                #expect(kept, "Back to a composer page in \(place) shows an empty page")
+                #expect(kept, "Back to a composer page in \(tab) shows an empty page")
             }
             #expect(model.recentSearches.entries.first?.text == "Rusalka search", "The searches were not saved")
         }
@@ -72,15 +73,15 @@ struct PlacePicturesTests {
             let holder = Holder()
             model.listeningDataDeleted = { holder.pictures.removeAll() }
             // The content stays as it was at the picture, so only the removal can drop the pictures.
-            let content = model.placeContent(of: .library, page: nil)
-            for place in Place.allCases {
-                holder.pictures.take(of: page, place: place, look: look(), content: content)
+            let content = model.tabContent(of: .library, page: nil)
+            for tab in AppTab.allCases {
+                holder.pictures.take(of: page, tab: tab, look: look(), content: content)
             }
             try model.deleteListeningData()
-            for place in Place.allCases {
+            for tab in AppTab.allCases {
                 #expect(
-                    holder.pictures.picture(of: place, look: look(), content: content) == nil,
-                    "\(place) keeps a picture of deleted data")
+                    holder.pictures.picture(of: tab, look: look(), content: content) == nil,
+                    "\(tab) keeps a picture of deleted data")
             }
         }
     }
@@ -117,6 +118,35 @@ struct PlacePicturesTests {
         }
     }
 
+    /// The picture of a tab is of one page and one moment of the music.
+    @Test func anotherPageOrAnotherPlayingWorkRefusesThePicture() {
+        func content(_ tab: AppTab, _ page: Page?, _ now: TabPictures.Now) -> TabPictures.Content {
+            TabPictures.Content(
+                of: tab, page: page, indexVersion: 1, starredSongs: [], listener: DeviceStore.Data(), now: now)
+        }
+        let before = TabPictures.Now(item: UUID(), movement: 0, playingWork: "sonata")
+        let recording = Page.recording(work: "sonata", recording: "a")
+        #expect(content(.library, .work("sonata"), before) != content(.library, .work("trio"), before))
+        #expect(content(.library, .work("sonata"), before) != content(.library, nil, before))
+
+        var work = before
+        work.playingWork = "trio"
+        #expect(content(.chronology, nil, before) != content(.chronology, nil, work))
+        #expect(content(.library, .composers(), before) == content(.library, .composers(), work))
+
+        var movement = before
+        movement.movement = 1
+        #expect(content(.library, recording, before) != content(.library, recording, movement))
+
+        var composer = before
+        composer.chronology = Chronology.Position(level: .composer, composer: "Antonín Dvořák")
+        #expect(content(.chronology, nil, before) != content(.chronology, nil, composer))
+
+        var offline = before
+        offline.offline = .offline(.noNetwork)
+        #expect(content(.library, .composers(), before) != content(.library, .composers(), offline))
+    }
+
     @Test func aWaitingChangeRefusesThePictureOfAPageThatShowsIt() async throws {
         let star = try #require(DeviceStore.FavouriteChange(target: .songs(["a"]), isSet: true))
         try await withModel { model, listener in
@@ -135,12 +165,12 @@ struct PlacePicturesTests {
 
     /// Takes a picture, makes the change and tells if the picture still shows.
     private func keepsPicture(
-        of place: Place, page top: Page? = nil, in model: AppModel, after change: () throws -> Void
+        of tab: AppTab, page top: Page? = nil, in model: AppModel, after change: () throws -> Void
     ) throws -> Bool {
-        var pictures = PlacePictures()
-        pictures.take(of: try page(), place: place, look: look(), content: model.placeContent(of: place, page: top))
+        var pictures = TabPictures()
+        pictures.take(of: try page(), tab: tab, look: look(), content: model.tabContent(of: tab, page: top))
         try change()
-        return pictures.picture(of: place, look: look(), content: model.placeContent(of: place, page: top)) != nil
+        return pictures.picture(of: tab, look: look(), content: model.tabContent(of: tab, page: top)) != nil
     }
 
     private func change(_ listener: ListenerData, _ edit: (inout DeviceStore.Data) -> Void) throws {

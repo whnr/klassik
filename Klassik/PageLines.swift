@@ -117,18 +117,29 @@ struct PageLines<Row: ViewModifier>: View {
         }
     }
 
-    @ViewBuilder private func label(_ line: PageLine, compact: Bool) -> some View {
-        HStack(spacing: Layout.rowGap) {
-            if !compact && line.picture != .none { picture(line, width: Layout.listFace) }
-            if compact {
-                LabeledContent {
-                    count(line)
-                } label: {
-                    name(line)
-                }
-                .labeledContentStyle(
-                    TrailingValue(alignment: line.destination.person == nil ? .firstTextBaseline : .center))
+    private func label(_ line: PageLine, compact: Bool) -> some View {
+        Group {
+            if line.destination == .closedAlbum {
+                content(line, compact: compact)
             } else {
+                DisclosureRow { content(line, compact: compact) }
+            }
+        }
+        .contentShape(.rect)
+    }
+
+    @ViewBuilder private func content(_ line: PageLine, compact: Bool) -> some View {
+        if compact {
+            LabeledContent {
+                count(line)
+            } label: {
+                name(line)
+            }
+            .labeledContentStyle(
+                TrailingValue(alignment: line.destination.person == nil ? .firstTextBaseline : .center))
+        } else {
+            HStack(spacing: Layout.rowGap) {
+                if line.picture != .none { picture(line, width: Layout.listFace) }
                 VStack(alignment: .leading, spacing: Layout.rowLineGap) {
                     name(line)
                     facts(line)
@@ -140,14 +151,7 @@ struct PageLines<Row: ViewModifier>: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if form != .grid, line.destination != .closedAlbum {
-                Image(systemName: "chevron.right")
-                    .typeStyle(.footnote)
-                    .foregroundStyle(Palette.textTertiary)
-                    .accessibilityHidden(true)
-            }
         }
-        .contentShape(.rect)
     }
 
     private func name(_ line: PageLine) -> some View {

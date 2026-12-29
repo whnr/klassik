@@ -268,19 +268,19 @@ struct SearchTests {
         let lines = Search.Lines(composers: [line], works: [line, line], performers: [line])
         #expect(lines.sentence == "4 results: 1 Composer, 2 Works, 1 Performer")
         #expect(lines.sectionCounts.map(\.key) == ["Composers", "Works", "Performers"])
+        #expect(lines.linkedCounts == lines.sectionCounts)
+        #expect(Search.Lines(works: [line, line]).linkedCounts.isEmpty)
     }
 
-    /// A tap on a count passes the open sections above the heading. A folded one has no rows.
-    @Test func aCountPassesTheOpenRowsAboveItsHeading() {
+    @Test func eachSectionCountsItsRows() {
         let line = PageLine(id: "x", picture: .none, name: "X", destination: .genre("X"))
         let lines = Search.Lines(
             composers: [line], works: Array(repeating: line, count: 3000), albums: [line, line], performers: [line])
-        var folds = SectionFolds()
-        #expect(lines.rows(above: "Composers", folds: folds) == 0)
-        #expect(lines.rows(above: "Works", folds: folds) == 1)
-        #expect(lines.rows(above: "Performers", folds: folds) == 3003)
-        folds.toggle("Works")
-        #expect(lines.rows(above: "Performers", folds: folds) == 3)
+        #expect(
+            lines.sectionRows == [
+                .init(key: "Composers", count: 1), .init(key: "Works", count: 3000), .init(key: "Albums", count: 2),
+                .init(key: "Performers", count: 1),
+            ])
     }
 
     /// A work line reads its composer and recordings, or with conditions the recordings that match, and then the

@@ -465,8 +465,8 @@ struct CoverArtTests {
         #expect(await CoverArt.normalized(Data("no image".utf8)) == nil)
     }
 
-    /// A portrait or landscape cover shows its largest centred square, with the short side decoded at the slot size
-    /// (sz-rs30.1.105.82).
+    /// A portrait or landscape cover shows its largest centred square, with the short side decoded at the slot
+    /// size.
     @Test func artShowsItsCentredSquare() async throws {
         for (width, height) in [(40, 80), (80, 40)] {
             let banded = try #require(Self.banded(width: width, height: height).pngData())

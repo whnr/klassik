@@ -79,7 +79,7 @@ struct Backup: Codable, Equatable, Sendable {
     var favouriteWorks: [String]?
     var recentSearches: [RecentSearch]?
     var library: LibrarySetup?
-    /// By stored key, such as `player.tintStrength`. The file nests one map for each dot.
+    /// By stored key, such as `player.movementNumbers`. The file nests one map for each dot.
     var settings: [String: JSONValue]?
     var decisions: Decisions?
 }
@@ -268,9 +268,9 @@ enum BackupShape {
     /// the key of the text fallback would sit under a second `settings:`, and the classical filter under a second
     /// `library:`.
     static func path(_ key: String) -> [String] {
-        switch key {
-        case Localization.fallbackKey: ["textFallback"]
-        case Library.filterKey: ["classicalFilter"]
+        switch Setting(rawValue: key) {
+        case .textFallback: ["textFallback"]
+        case .classicalFilter: ["classicalFilter"]
         default: key.split(separator: ".").map(String.init)
         }
     }
@@ -303,10 +303,10 @@ enum BackupShape {
     }
 
     /// Each setting that Klassik backs up, by its stored key. It reads from its path, from its stored key split
-    /// into maps, or from its key with dots. Other keys are settings of a newer build and stay out.
+    /// into maps, or from its key with dots. Other keys are settings of another build and stay out.
     private static func flat(_ settings: [String: Any]) -> [String: Any] {
         var flat: [String: Any] = [:]
-        for key in BackupSettings.keys.keys {
+        for key in BackupSettings.all.map({ $0.setting.rawValue }) {
             let split = key.split(separator: ".").map(String.init)
             if let value = value(at: path(key), in: settings) ?? value(at: split, in: settings) ?? settings[key] {
                 flat[key] = value
@@ -637,77 +637,85 @@ extension Backup.Listener {
 
 // MARK: Settings
 
-/// The settings that a full backup carries, by their `UserDefaults` key. A key outside this list never enters a
-/// file and never leaves one: no server answer, no cache, no device limit, no playback position.
-enum BackupSettings {
-    enum Kind: Sendable {
-        case string, bool, double, strings
-        /// A value that the app stores as JSON bytes. The file holds it as a JSON object, so that a person can read it.
-        case json
-
-        /// The type rule of `#Settings` in the schema.
-        func accepts(_ value: JSONValue) -> Bool {
-            switch (self, value) {
-            case (.string, .string), (.bool, .bool), (.double, .int), (.double, .double), (.json, .object): return true
-            case (.strings, .array(let items)):
-                return items.allSatisfy { item in
-                    if case .string = item { return true }
-                    return false
-                }
-            default: return false
+/// Each switch names every type, so that a new one cannot stay out of a file without a sign.
+extension Setting.BackupKind {
+    /// The type rule of `#Settings` in the schema. The file holds the bytes of a JSON value as an object, so that a
+    /// person can read it.
+    func accepts(_ value: JSONValue) -> Bool {
+        switch (self, value) {
+        case (.string, .string), (.bool, .bool), (.json, .object): return true
+        case (.strings, .array(let items)):
+            return items.allSatisfy { item in
+                if case .string = item { return true }
+                return false
             }
+        case (.string, _), (.bool, _), (.strings, _), (.json, _): return false
         }
     }
 
-    nonisolated static let keys: [String: Kind] = [
-        AccentFamily.storageKey: .string,
-        TimelineSide.storageKey: .string,
-        ComposerWorks.separatesPartialKey: .bool,
-        SwipeSettings.leadingKey: .strings,
-        SwipeSettings.trailingKey: .strings,
-        CoverWash.strengthKey: .double,
-        PlaybackSettings.scrobblesKey: .bool,
-        PlaybackSettings.levelingKey: .string,
-        PlaybackSettings.showsAudioQualityKey: .bool,
-        PlaybackSettings.closesMP3GapsKey: .bool,
-        PlaybackSettings.movementNumberingKey: .string,
-        Localization.fallbackKey: .string,
-        Library.filterKey: .json,
-    ]
+    /// Nil when the device holds a value of another type.
+    func read(from defaults: UserDefaults, key: String) -> JSONValue? {
+        switch self {
+        case .string: defaults.string(forKey: key).map(JSONValue.string)
+        case .bool: .bool(defaults.bool(forKey: key))
+        case .strings: defaults.stringArray(forKey: key).map { .array($0.map(JSONValue.string)) }
+        case .json: defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
+        }
+    }
+
+    /// Writes nothing when the value has another type.
+    func write(_ value: JSONValue, to defaults: UserDefaults, key: String) {
+        guard accepts(value) else { return }
+        switch (self, value) {
+        case (.string, .string(let text)): defaults.set(text, forKey: key)
+        case (.bool, .bool(let flag)): defaults.set(flag, forKey: key)
+        case (.strings, .array(let items)):
+            let texts = items.compactMap { item -> String? in
+                if case .string(let text) = item { return text }
+                return nil
+            }
+            defaults.set(texts, forKey: key)
+        case (.json, _): defaults.set(try? JSONEncoder().encode(value), forKey: key)
+        // `accepts` has refused these.
+        case (.string, _), (.bool, _), (.strings, _): break
+        }
+    }
+}
+
+/// Reads and writes the settings that a full backup carries.
+enum BackupSettings {
+    static let all = Setting.allCases.compactMap { setting -> (setting: Setting, kind: Setting.BackupKind)? in
+        guard case .backup(let kind) = setting.entry else { return nil }
+        return (setting, kind)
+    }
 
     /// The device keeps the classical filter for each server and user. Every other setting has one place.
-    private static func storedKey(_ key: String, of listener: ServerCredentials?) -> String {
-        key == Library.filterKey ? Library.deviceFilterKey(of: listener) : key
+    private static func storedKey(_ setting: Setting, of listener: ServerCredentials?) -> String {
+        guard setting == .classicalFilter, let listener else { return setting.rawValue }
+        return setting.key(of: listener)
     }
 
     /// The settings that the listener changed. A setting at its default is not stored and stays out.
     static func read(_ defaults: UserDefaults, of listener: ServerCredentials? = nil) -> [String: JSONValue] {
         var settings: [String: JSONValue] = [:]
-        for (key, kind) in keys {
-            let stored = storedKey(key, of: listener)
+        for (setting, kind) in all {
+            let key = setting.rawValue
+            let stored = storedKey(setting, of: listener)
             guard defaults.object(forKey: stored) != nil else { continue }
-            switch kind {
-            case .string: settings[key] = defaults.string(forKey: stored).map(JSONValue.string)
-            case .bool: settings[key] = .bool(defaults.bool(forKey: stored))
-            case .double: settings[key] = .double(defaults.double(forKey: stored))
-            case .strings:
-                settings[key] = defaults.stringArray(forKey: stored).map { .array($0.map(JSONValue.string)) }
-            case .json:
-                let bytes = defaults.data(forKey: stored)
-                settings[key] = bytes.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
-            }
+            settings[key] = kind.read(from: defaults, key: stored)
         }
         return settings
     }
 
-    /// A known key whose value has the wrong type breaks the schema. An unknown key is a setting of a newer build.
+    /// A known key whose value has the wrong type breaks the schema. An unknown key is a setting of another build.
     static func validate(_ settings: [String: JSONValue]) throws {
-        for key in keys.keys.sorted() {
-            guard let value = settings[key], let kind = keys[key] else { continue }
+        for (setting, kind) in all.sorted(by: { $0.setting.rawValue < $1.setting.rawValue }) {
+            let key = setting.rawValue
+            guard let value = settings[key] else { continue }
             guard kind.accepts(value) else {
                 throw BackupError.invalid((["settings"] + BackupShape.path(key)).joined(separator: "."), .form)
             }
-            if key == Library.filterKey, !isClassicalFilter(value) {
+            if setting == .classicalFilter, !isClassicalFilter(value) {
                 throw BackupError.invalid((["settings"] + BackupShape.path(key)).joined(separator: "."), .form)
             }
         }
@@ -724,24 +732,11 @@ enum BackupSettings {
     static func replace(
         in defaults: UserDefaults, of listener: ServerCredentials? = nil, with settings: [String: JSONValue]
     ) {
-        for (key, kind) in keys {
-            let stored = storedKey(key, of: listener)
+        for (setting, kind) in all {
+            let stored = storedKey(setting, of: listener)
             defaults.removeObject(forKey: stored)
-            guard let value = settings[key], kind.accepts(value) else { continue }
-            switch (kind, value) {
-            case (.string, .string(let text)): defaults.set(text, forKey: stored)
-            case (.bool, .bool(let flag)): defaults.set(flag, forKey: stored)
-            case (.double, .double(let number)): defaults.set(number, forKey: stored)
-            case (.double, .int(let number)): defaults.set(Double(number), forKey: stored)
-            case (.strings, .array(let items)):
-                let texts = items.compactMap { item -> String? in
-                    if case .string(let text) = item { return text }
-                    return nil
-                }
-                defaults.set(texts, forKey: stored)
-            case (.json, _): defaults.set(try? JSONEncoder().encode(value), forKey: stored)
-            default: continue
-            }
+            guard let value = settings[setting.rawValue] else { continue }
+            kind.write(value, to: defaults, key: stored)
         }
     }
 }

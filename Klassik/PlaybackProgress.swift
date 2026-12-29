@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// How far the playing movement has played.
 struct PlaybackProgress: View {
@@ -77,7 +78,8 @@ private struct PositionBar: View {
     let jump: (ListeningNote) -> Void
     @State private var scrub = PositionScrub()
     @State private var width = 0.0
-    @GestureState private var isTouching = false
+    /// Where the finger touched the bar.
+    @State private var touched = CGPoint.zero
     @ScaledMetric(space: .xs) private var lineGap: CGFloat
 
     var body: some View {
@@ -95,10 +97,7 @@ private struct PositionBar: View {
             }
         }
         .onChange(of: elapsed) { _, now in scrub.observe(elapsed: now) }
-        // A cancelled drag never calls onEnded, and a new movement replaces this bar while a finger holds it.
-        .onChange(of: isTouching) { _, touching in
-            if !touching { stopScrubbing() }
-        }
+        // A new movement replaces this bar while a finger holds it.
         .onDisappear { stopScrubbing() }
     }
 
@@ -129,23 +128,27 @@ private struct PositionBar: View {
         .modifier(NoteRoom(notes: drawn.notes, duration: duration))
         .contentShape(.rect)
         .gesture(
-            DragGesture(minimumDistance: 0)
-                .updating($isTouching) { _, state, _ in state = true }
-                .onChanged { value in
+            OwnedTouch { state, point in
+                let place = PositionScrub.seconds(at: point.x, width: width, duration: duration)
+                switch state {
+                case .began, .changed:
+                    if state == .began { touched = point }
                     if !model.isScrubbing { model.isScrubbing = true }
-                    scrub.drag(to: PositionScrub.seconds(at: value.location.x, width: width, duration: duration))
-                }
-                .onEnded { value in
+                    scrub.drag(to: place)
+                case .ended:
                     model.isScrubbing = false
                     let top = room - Layout.positionBarInset
-                    if let note = tapped(value, above: top, in: drawn), note.id != drawn.draft {
+                    if let note = tapped(from: touched, to: point, above: top, in: drawn), note.id != drawn.draft {
                         scrub.cancel()
                         jump(note)
                         return
                     }
-                    scrub.drag(to: PositionScrub.seconds(at: value.location.x, width: width, duration: duration))
+                    scrub.drag(to: place)
                     if let target = scrub.release() { player.seek(to: target) }
+                default:
+                    stopScrubbing()
                 }
+            }
         )
         .padding(.vertical, Layout.positionBarInset)
         .accessibilityRepresentation {
@@ -200,13 +203,29 @@ extension PositionBar {
     /// The note of a tap above the bar, where the marks are. A tap or a drag on the bar itself scrubs.
     /// `top` is the distance from the top of the touch area to the top of the bar.
     private func tapped(
-        _ value: DragGesture.Value, above top: CGFloat, in drawn: (notes: [ListeningNote], draft: UUID?)
+        from start: CGPoint, to end: CGPoint, above top: CGFloat, in drawn: (notes: [ListeningNote], draft: UUID?)
     ) -> ListeningNote? {
-        let still = max(abs(value.translation.width), abs(value.translation.height)) <= Layout.noteDot
-        guard still, value.startLocation.y < top else { return nil }
+        let still = max(abs(end.x - start.x), abs(end.y - start.y)) <= Layout.noteDot
+        guard still, start.y < top else { return nil }
         return ListeningNotes.note(
-            atX: value.startLocation.x, rise: top - value.startLocation.y, in: drawn.notes, width: width,
+            atX: start.x, rise: top - start.y, in: drawn.notes, width: width,
             duration: duration)
+    }
+}
+
+/// Takes a touch at once and keeps it until the finger lifts, wherever it moves. The scroll of the page and the pull
+/// of the player wait for a movement, and UIKit lets neither begin after this one.
+private struct OwnedTouch: UIGestureRecognizerRepresentable {
+    let changed: (UIGestureRecognizer.State, CGPoint) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let press = UILongPressGestureRecognizer()
+        press.minimumPressDuration = 0
+        return press
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        changed(recognizer.state, context.converter.localLocation)
     }
 }
 

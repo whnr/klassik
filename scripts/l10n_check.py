@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Checks the localization of the app (sz-odf9).
+"""Checks the localization of the app.
 
 The catalogs are Klassik/Localizable.xcstrings and Klassik/InfoPlist.xcstrings. The languages of the app are the
 languages that the catalogs hold, and the source language is the catalog's `sourceLanguage`. The check fails when:

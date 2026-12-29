@@ -323,7 +323,7 @@ final class GaplessScopeTests: XCTestCase {
             XCTAssertLessThanOrEqual(silence, 1199)
             let options = XCTExpectedFailure.Options()
             options.isStrict = true
-            XCTExpectFailure("Known measured gap; engine fixes require a separate bead", options: options) {
+            XCTExpectFailure("Known measured gap: the file carries no gapless data", options: options) {
                 checkJoin()
             }
         } else {

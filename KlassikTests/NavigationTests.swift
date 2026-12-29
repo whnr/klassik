@@ -77,7 +77,7 @@ struct NavigatorTests {
         #expect(navigator.selection == .library)
     }
 
-    @Test func composerLinkOpensTheChartFromAnotherPlace() {
+    @Test func composerLinkOpensTheChartFromAnotherTab() {
         let navigator = Navigator<String>()
         navigator.open("old composer", in: .chronology)
         navigator.open("composer", in: .library)
@@ -92,10 +92,10 @@ struct NavigatorTests {
     @Test func startsInLibraryWithoutPages() {
         let navigator = Navigator<String>()
         #expect(navigator.selection == .library)
-        for place in Place.allCases { #expect(navigator.pages(in: place).isEmpty) }
+        for tab in AppTab.allCases { #expect(navigator.pages(in: tab).isEmpty) }
     }
 
-    @Test func eachPlaceKeepsItsOwnStack() {
+    @Test func eachTabKeepsItsOwnStack() {
         let navigator = Navigator<String>()
         navigator.open("composer", in: .library)
         navigator.open("page", in: .chronology)
@@ -104,7 +104,7 @@ struct NavigatorTests {
         #expect(navigator.pages(in: .search).isEmpty)
     }
 
-    @Test func aPlaceKeepsItsStackWhileAnotherShows() {
+    @Test func aTabKeepsItsStackWhileAnotherShows() {
         let navigator = Navigator<String>()
         navigator.open("composer", in: .library)
         navigator.select(.chronology)
@@ -117,40 +117,40 @@ struct NavigatorTests {
         #expect(navigator.backTarget(for: .library) == nil)
     }
 
-    @Test func libraryReachedFromAnotherPlaceGoesBackToIt() {
+    @Test func libraryReachedFromAnotherTabGoesBackToIt() {
         let navigator = Navigator<String>()
         navigator.select(.chronology)
         navigator.open("page", in: .chronology)
         navigator.select(.library)
-        #expect(navigator.backTarget(for: .library) == Origin(place: .chronology, page: "page"))
+        #expect(navigator.backTarget(for: .library) == Origin(tab: .chronology, page: "page"))
         navigator.goBack(from: .library)
         #expect(navigator.selection == .chronology)
         #expect(navigator.backTarget(for: .library) == nil)
     }
 
-    @Test func aPlaceOpenedFromAPageGoesBackToThatPage() {
+    @Test func aTabOpenedFromAPageGoesBackToThatPage() {
         let navigator = Navigator<String>()
         navigator.open("composer", in: .library)
         navigator.open("work", in: .library)
         navigator.select(.chronology)
-        #expect(navigator.backTarget(for: .chronology) == Origin(place: .library, page: "work"))
+        #expect(navigator.backTarget(for: .chronology) == Origin(tab: .library, page: "work"))
         navigator.goBack(from: .chronology)
         #expect(navigator.selection == .library)
         #expect(navigator.pages(in: .library) == ["composer", "work"])
     }
 
-    @Test func aPlaceOpenedFromARootGoesBackToThatRoot() {
+    @Test func aTabOpenedFromARootGoesBackToThatRoot() {
         let navigator = Navigator<String>()
         navigator.select(.chronology)
         navigator.select(.search)
-        #expect(navigator.backTarget(for: .search) == Origin(place: .chronology, page: nil))
+        #expect(navigator.backTarget(for: .search) == Origin(tab: .chronology, page: nil))
         navigator.goBack(from: .search)
         #expect(navigator.selection == .chronology)
     }
 
-    @Test func aPlaceOpenedFromNowhereGoesBackToLibrary() {
+    @Test func aTabOpenedFromNowhereGoesBackToLibrary() {
         let navigator = Navigator<String>()
-        #expect(navigator.backTarget(for: .chronology) == Origin(place: .library, page: nil))
+        #expect(navigator.backTarget(for: .chronology) == Origin(tab: .library, page: nil))
         navigator.goBack(from: .chronology)
         #expect(navigator.selection == .library)
     }
@@ -162,7 +162,7 @@ struct NavigatorTests {
         navigator.select(.library)
         navigator.open("work", in: .library)
         navigator.select(.chronology)
-        #expect(navigator.backTarget(for: .chronology) == Origin(place: .library, page: "work"))
+        #expect(navigator.backTarget(for: .chronology) == Origin(tab: .library, page: "work"))
     }
 
     @Test func aSecondTabTapReturnsToTheRoot() {
@@ -175,24 +175,24 @@ struct NavigatorTests {
         navigator.selectTab(.library)
         #expect(navigator.pages(in: .library).isEmpty)
         #expect(navigator.pages(in: .chronology) == ["work"])
-        #expect(navigator.backTarget(for: .library) == Origin(place: .chronology, page: "work"))
+        #expect(navigator.backTarget(for: .library) == Origin(tab: .chronology, page: "work"))
     }
 
-    @Test func aSecondTapOnThePlaceKeepsTheBackTarget() {
+    @Test func aSecondTapOnTheTabKeepsTheBackTarget() {
         let navigator = Navigator<String>()
         navigator.open("composer", in: .library)
         navigator.select(.chronology)
         navigator.select(.chronology)
-        #expect(navigator.backTarget(for: .chronology) == Origin(place: .library, page: "composer"))
+        #expect(navigator.backTarget(for: .chronology) == Origin(tab: .library, page: "composer"))
     }
 
-    @Test func backFromAPlaceThatShowsLibraryDoesNothing() {
+    @Test func backFromATabThatShowsLibraryDoesNothing() {
         let navigator = Navigator<String>()
         navigator.goBack(from: .library)
         #expect(navigator.selection == .library)
     }
 
-    @Test func backLeavesThePageOnTopOfTheShownPlace() {
+    @Test func backLeavesThePageOnTopOfTheShownTab() {
         let navigator = Navigator<String>()
         navigator.open("composer", in: .library)
         navigator.open("work", in: .library)
@@ -201,7 +201,7 @@ struct NavigatorTests {
         #expect(navigator.pages(in: .library) == ["composer"])
     }
 
-    @Test func backOnARootReturnsToThePlaceItWasReachedFrom() {
+    @Test func backOnARootReturnsToTheTabItWasReachedFrom() {
         let navigator = Navigator<String>()
         navigator.open("composer", in: .library)
         navigator.select(.chronology)
@@ -239,7 +239,7 @@ struct NavigatorTests {
         #expect(navigator.pages(in: .library).isEmpty)
     }
 
-    @Test func aTabTapKeepsTheStackOfThePlaceItLeaves() {
+    @Test func aTabTapKeepsTheStackOfTheTabItLeaves() {
         let navigator = Navigator<String>()
         navigator.setPages(["composer", "work", "composer"], in: .library)
         navigator.select(.chronology)
@@ -248,16 +248,16 @@ struct NavigatorTests {
         #expect(navigator.pages(in: .library) == ["composer", "work", "composer"])
     }
 
-    @Test func aTripAcrossPlacesBacksOutOneArrowAtATime() {
+    @Test func aTripAcrossTabsBacksOutOneArrowAtATime() {
         let navigator = Navigator<String>()
         navigator.open("composer", in: .library)
         navigator.select(.chronology)
         navigator.open("work", in: .chronology)
         navigator.select(.search)
-        #expect(navigator.backTarget(for: .search) == Origin(place: .chronology, page: "work"))
+        #expect(navigator.backTarget(for: .search) == Origin(tab: .chronology, page: "work"))
         navigator.goBack(from: .search)
         #expect(navigator.selection == .chronology)
-        #expect(navigator.backTarget(for: .chronology) == Origin(place: .library, page: "composer"))
+        #expect(navigator.backTarget(for: .chronology) == Origin(tab: .library, page: "composer"))
         navigator.goBack(from: .chronology)
         #expect(navigator.selection == .library)
         #expect(navigator.pages(in: .chronology) == ["work"])
@@ -376,6 +376,27 @@ struct NavigatorTests {
         #expect(navigator.pages(in: .library) == ["composer", "work", "recording"])
     }
 
+    /// A finger can hold a player that is already closed for the navigator. Each command must reach it.
+    @Test func everyNavigationCommandCallsThePlayer() {
+        let navigator = Navigator<String>()
+        var calls = navigator.playerCalls
+        func expectCall(_ name: String, _ command: () -> Void) {
+            command()
+            #expect(navigator.playerCalls > calls, "\(name) does not call the player")
+            #expect(!navigator.isPlayerOpen)
+            calls = navigator.playerCalls
+        }
+        expectCall("Another tab") { navigator.selectTab(.search) }
+        expectCall("The same tab") { navigator.selectTab(.search) }
+        expectCall("Back to a tab") { navigator.goBack(from: .search) }
+        expectCall("A page") { navigator.open("work", in: .library) }
+        expectCall("The chart") { navigator.showChronology() }
+        expectCall("Close") { navigator.closePlayer() }
+        navigator.playerMoved(isOpen: true)
+        #expect(navigator.isPlayerOpen)
+        #expect(navigator.playerCalls == calls, "The finger that moved the player calls it too")
+    }
+
     @Test func theEndOfPlaybackClosesThePlayerAndKeepsThePage() {
         let navigator = Navigator<String>()
         navigator.setPages(["composer", "work"], in: .library)
@@ -387,19 +408,19 @@ struct NavigatorTests {
         #expect(navigator.pages(in: .library) == ["composer", "work"])
     }
 
-    @Test(arguments: Place.allCases, Place.allCases)
-    func everyTabLeavesThePlayerOnItsLastPage(underlying: Place, tapped: Place) {
+    @Test(arguments: AppTab.allCases, AppTab.allCases)
+    func everyTabLeavesThePlayerOnItsLastPage(underlying: AppTab, tapped: AppTab) {
         let navigator = Navigator<String>()
-        for place in Place.allCases {
-            navigator.setPages(["root-child", place.rawValue], in: place)
+        for tab in AppTab.allCases {
+            navigator.setPages(["root-child", tab.rawValue], in: tab)
         }
         navigator.select(underlying)
         navigator.openPlayer()
         navigator.selectTab(tapped)
         #expect(!navigator.isPlayerOpen)
         #expect(navigator.selection == tapped)
-        for place in Place.allCases {
-            #expect(navigator.pages(in: place) == ["root-child", place.rawValue])
+        for tab in AppTab.allCases {
+            #expect(navigator.pages(in: tab) == ["root-child", tab.rawValue])
         }
         navigator.selectTab(tapped)
         #expect(navigator.pages(in: tapped).isEmpty)

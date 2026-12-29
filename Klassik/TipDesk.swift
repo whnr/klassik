@@ -133,9 +133,6 @@ enum TipPosition: Equatable {
 /// has not shown on this device, once the page rests, and never two at a time.
 @MainActor @Observable
 final class TipDesk {
-    static let shownKey = "tips.shown"
-    private static let legacyBackKey = "backTipShown"
-
     struct Open: Equatable {
         let tip: ControlTip
         let anchor: UUID
@@ -197,24 +194,25 @@ final class TipDesk {
         self.tips = tips
         self.defaults = defaults
         self.rest = rest
-        shown = Set(defaults.stringArray(forKey: Self.shownKey) ?? [])
-        if defaults.bool(forKey: Self.legacyBackKey) { shown.insert("back") }
+        shown = Set(defaults.stringArray(forKey: Setting.shownTips.rawValue) ?? [])
+        if defaults.bool(forKey: Setting.backTipShown.rawValue) { shown.insert("back") }
     }
 
     /// `-hideTips` switches the tips off, so that a tip never stops a UI walk. `-resetServer` forgets the shown tips.
     static func forLaunch(
         arguments: [String] = ProcessInfo.processInfo.arguments, defaults: UserDefaults = .standard
     ) -> TipDesk {
-        let resets = arguments.contains("-resetServer")
+        let resets = LaunchArgument.resetServer.isSet(in: arguments)
         if resets {
-            defaults.removeObject(forKey: shownKey)
-            defaults.removeObject(forKey: legacyBackKey)
+            defaults.removeObject(forKey: Setting.shownTips.rawValue)
+            defaults.removeObject(forKey: Setting.backTipShown.rawValue)
         }
-        let hidesTips = arguments.contains("-hideTips")
-        let showsBack = arguments.contains("-showTips") || arguments.contains("-tipRules")
+        let hidesTips = LaunchArgument.hideTips.isSet(in: arguments)
+        let showsTips = LaunchArgument.showTips.isSet(in: arguments)
+        let showsBack = showsTips || LaunchArgument.tipRules.isSet(in: arguments)
         let tips = ControlTip.bundled.filter { !hidesTips || (showsBack && $0.control == .back) }
         let desk = TipDesk(tips: tips, defaults: defaults)
-        desk.repeatsBack = resets && arguments.contains("-showTips")
+        desk.repeatsBack = resets && showsTips
         return desk
     }
 
@@ -287,8 +285,8 @@ final class TipDesk {
     func showAgain() {
         shown = []
         backOffer?.waits = false
-        defaults.removeObject(forKey: Self.shownKey)
-        defaults.removeObject(forKey: Self.legacyBackKey)
+        defaults.removeObject(forKey: Setting.shownTips.rawValue)
+        defaults.removeObject(forKey: Setting.backTipShown.rawValue)
         for anchor in offers.keys { offers[anchor]?.waits = false }
         look()
     }
@@ -304,7 +302,7 @@ final class TipDesk {
             offers[anchor]?.waits = true
         }
         shown.insert(next.tip.id)
-        defaults.set(shown.sorted(), forKey: Self.shownKey)
+        defaults.set(shown.sorted(), forKey: Setting.shownTips.rawValue)
         self.open = next
         return false
     }

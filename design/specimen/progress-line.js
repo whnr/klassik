@@ -1,41 +1,55 @@
-// The lookup line of Library and Chronology, in the style of the sync line, until the first background pass is done. K.progressLine() returns it, or
-// null when nothing runs. It reads the state of the passes and starts nothing.
-// - The spinner stands on the left of the words, as on the sync line. While a sync runs, the sync line takes the place;
-//   the lookup line comes back when it goes.
-// - The line names the first job that runs, in the order of the detail: composers, performers, works, covers.
-// - On a metered connection people wait. When only they are left, nothing runs: the line says what they wait for, and a
-//   pause mark stands in for the spinner.
-// - A tap anywhere on the line opens the detail. After the first pass the line goes and does not come back: a later
-//   pass, such as the one after a sync, runs without it.
-// - Offline, the offline line takes its place, because the passes wait then. A page never shows both.
-// - VoiceOver reads the line as one button. It does not read each count as it changes.
-// ?progress=composers, performers, works, covers, paused or waiting opens a state; links carry it on. paused is a metered
-// connection: people wait, works and covers go on. waiting is the same connection when only people are left.
+// What the status pill of Library and Chronology says about the first lookups, and the detail behind it. K.lookups reads
+// the state of the jobs and starts nothing.
+// - The words tell a new listener that the music plays now and that dates and pictures take time. They name no job and no
+//   count: those stand in the detail.
+// - The pill comes only for lookups that last longer than ten seconds, so a short pass moves no page.
+// - When every job that is left waits, the pill says what for, with a pause mark in the place of the spinner.
+// - A tap anywhere on the pill opens the detail. It lists each job under the source that it asks, because the two counts
+//   of the works differ: MusicBrainz knows the work, and Wikidata adds a missing date. It stays open until Done.
+// ?progress=composers, performers, works, dates, covers, paused or waiting opens a state; links carry it on. paused is a
+// metered connection: people wait, the other jobs go on. waiting is the same connection when only people are left.
 (() => {
   const { el, params } = K;
-  // Specimen only: made-up counts, [done, total], for each state.
-  const COUNTS = {
-    composers: [34, 0, 210, 96],
-    performers: [112, 57, 602, 214],
-    works: [112, 428, 1130, 371],
-    covers: [112, 428, 1384, 380],
-    paused: [34, 0, 210, 96],
-    waiting: [34, 0, 1384, 391],
+  const WORDS = {
+    first: "You can listen now. Dates and pictures arrive bit by bit.",
+    arrive: "Dates and pictures arrive bit by bit.",
   };
-  const PAUSE =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 8.5v7M14.5 8.5v7"/></svg>';
+  const REASONS = {
+    metered: "Composer and performer info waits for unmetered data.",
+    wikidata: "Wikidata asked for a pause.",
+    musicBrainz: "Works wait for MusicBrainz.",
+    dates: "Work dates wait for Wikidata.",
+    lowData: "Covers wait in Low Data Mode.",
+    server: "Covers wait for the server.",
+  };
   const JOBS = [
-    { label: "Composers", total: 112, line: "Still looking up composers" },
-    { label: "Performers", total: 428, line: "Still looking up performers" },
-    { label: "Works", total: 1384, line: "Still looking up works" },
-    { label: "Covers", total: 391, line: "Still loading covers" },
+    { label: "Composers", source: "Wikidata", total: 112 },
+    { label: "Performers", source: "Wikidata", total: 428 },
+    { label: "Work dates", source: "Wikidata", total: 1384 },
+    { label: "Works", source: "MusicBrainz", total: 1384 },
+    { label: "Album covers", source: "Your Server", total: 391 },
   ];
+  // Specimen only: made-up counts of the jobs above for each state.
+  const COUNTS = {
+    composers: [34, 0, 64, 210, 96],
+    performers: [112, 57, 240, 602, 214],
+    works: [112, 428, 806, 1130, 371],
+    dates: [112, 428, 1102, 1384, 380],
+    covers: [112, 428, 1384, 1384, 380],
+    paused: [34, 0, 64, 210, 96],
+    waiting: [34, 0, 1384, 1384, 391],
+  };
   const state = () => (COUNTS[params.get("progress")] ? params.get("progress") : null);
   const metered = () => ["paused", "waiting"].includes(state());
-  const jobs = () => JOBS.map((job, i) => ({ ...job, done: COUNTS[state()][i], paused: metered() && i < 2 }));
-  const of = ({ done, total }) => `${done.toLocaleString("en")} of ${total.toLocaleString("en")}`;
+  /** Null when the first lookups are done, else what the pill waits for while nothing runs. */
+  const now = () => state() && { why: state() === "waiting" ? REASONS.metered : null };
+  const number = (n) => n.toLocaleString("en");
+  const of = ({ done, total }) => `${number(done)} of ${number(total)}`;
 
-  function detail() {
+  function open() {
+    // After the first lookups only the jobs of the last sync are left.
+    const counts = COUNTS[state() ?? "covers"];
+    const jobs = JOBS.map((job, i) => ({ ...job, done: counts[i], waits: metered() && i < 2 }));
     const row = (job) =>
       el(
         "div",
@@ -49,50 +63,52 @@
         el(
           "span",
           { class: "trail t-subheadline nums" },
-          job.done === job.total ? "Done" : job.paused ? `Waiting, ${of(job)}` : of(job),
+          job.done === job.total ? "Done" : job.waits ? `Waiting, ${of(job)}` : of(job),
         ),
       );
+    const works = jobs.find((job) => job.label === "Works");
+    // Specimen only: three of four works that MusicBrainz knows have a year.
+    const dated = Math.round(works.done * 0.75);
+    const FOOT = {
+      Wikidata: metered() ? REASONS.metered : null,
+      MusicBrainz:
+        `${number(dated)} of ${number(works.total)} works have a composition year so far. ` +
+        "Composition years come from MusicBrainz, missing ones from Wikidata.",
+    };
     K.sheet(
       "In the Background",
-      K.form.group(
-        null,
-        jobs().map(row),
-        "Klassik looks up dates, biographies and pictures, and loads your covers. Pages fill in as they arrive." +
-          (metered() ? " Composers and performers wait for a connection that is not metered." : ""),
+      el(
+        "div",
+        {},
+        ...[...new Set(JOBS.map((job) => job.source))].map((source) =>
+          K.form.group(source, jobs.filter((job) => job.source === source).map(row), FOOT[source]),
+        ),
       ),
     );
   }
 
   const STATES = [
     {
-      label: "Background lookups",
+      label: "First lookups",
       param: "progress",
       options: {
         "": "Done",
         composers: "Composers",
         performers: "Performers",
         works: "Works",
-        covers: "Covers",
+        dates: "Work dates",
+        covers: "Album covers",
         paused: "People wait",
         waiting: "Only people wait",
       },
     },
   ];
 
-  K.progressLine = () => {
-    K.states(STATES);
-    if (!state() || K.offline()) return null;
-    const left = jobs().filter((job) => job.done < job.total);
-    const job = left.find((j) => !j.paused);
-    const [first] = left;
-    const words = job
-      ? `${job.line}: ${of(job)}. `
-      : `${first.label} wait for a connection that is not metered: ${of(first)}. `;
-    return el(
-      "button",
-      { class: "progress-line t-footnote secondary status-line", type: "button", onclick: detail },
-      job ? LibrarySync.mark() : el("span", { class: "status-mark", "aria-hidden": "true", html: PAUSE }),
-      el("span", { class: "status-words" }, words, el("span", { class: "tint" }, "Details")),
-    );
+  K.lookups = {
+    WORDS,
+    REASONS,
+    STATES,
+    now,
+    details: () => el("button", { class: "status-details tint", type: "button", onclick: open }, "Details"),
   };
 })();

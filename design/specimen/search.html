@@ -36,7 +36,7 @@
     stays when the conditions change. It starts with the term as its condition, shows no Recent and saves nothing.
     It has the list page head: title, find field with Filters, and one sentence with count, sections and conditions.
     Back returns to the page that opened it. ?term=genre:Piano opens it; ?conds= adds the conditions of that page.
-  - Offline (ADR 0061), one quiet line under the find row names the cause and holds Stay Offline. Every result stays;
+  - Offline (ADR 0061), the status pill of Library stands under the find row, names the cause and holds Stay Offline. Every result stays;
     a line with nothing on this iPhone dims and VoiceOver adds "Not on this iPhone".
   - The Filters sheet ends its scope strip with On this iPhone, after Roles and a hairline. It is a switch, not a
     scope: a tap adds the term as a chip, joined with "or" to a marked condition, else with "and". The button shows
@@ -472,10 +472,10 @@
           );
         clear.setAttribute("aria-label", text("Clear"));
         // On Search the sentence opens the results, under the pinned find row.
-        // ADR 0061: offline, one quiet line opens Search, above the sentence.
+        // ADR 0061: offline, the status pill opens Search, above the sentence.
         // The tip stands at the Filters button of the empty page. Text or a condition closes it.
         if (!resultsPage) K.tip("filters", { anchor: () => (searching() ? null : filtersBtn) });
-        if (!resultsPage) scroll.append(K.offlineLine(text) || "", summary);
+        if (!resultsPage) scroll.append(K.offlinePill(text) || "", summary);
         scroll.append(resultsBox);
 
         // The sentence names a section of one result in the singular: "1 Composer".

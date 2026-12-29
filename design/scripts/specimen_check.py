@@ -36,16 +36,17 @@ reached from a sorted cover page.
 It checks that the Library row that opens a list page sets its form, through the Page line of its settings.
 It checks the Library strips and tiles in English and German: card widths up to xxxLarge, cards across and the peek
 from AX1, and names that stay in their card.
-It checks the Library pull to refresh in English and German: each sync step in order, at the left under the large title,
-the control closed after the sync, the background passes one after the other, the line closed after the last pass, a
-failed line that stays, and the line at AX5.
+It checks the Library pull to refresh: each sync step in order in the status pill under the large title, the control
+closed after the sync, the pill gone after the result, and a failed result that stays.
 It checks Onboarding: each step opens the next up to a composer page, a failed sign-in keeps its reason and entries,
 and the Classical Filter counts live, keeps Continue off at zero albums, offers contains first and names a lost
 work tag.
 It checks the tips in both looks: each opens by its link in every theme, at AX5 and with the timeline on the left,
 stands at its control without covering it, stands out from the page, and shows once. The route of Onboarding shows
 them in turn.
-It checks the lookup line, which shares place and style with the sync line, and its detail.
+It checks the status pill of Library, Chronology and Search: one pill with one place and one height for a sync, the
+first lookups and an offline state, at each text size, and the detail with the jobs under their sources.
+It checks the works of a set: they slide out under a title that stays, with a speed limit, and turn round on the way.
 It checks the tagging guide with and without counts.
 It checks Chronology: playing tint during scrubbing, picked dots at focus size, layers, and rows without swipe actions.
 It checks Chronology favourites: the default favourite works, the accent and the top place in their year, on focus
@@ -95,8 +96,8 @@ PAGES = (
     "library.html?edit=empty",
     "library.html?sync=pull",
     "library.html?sync=tracks",
-    "library.html?sync=covers&lang=de",
-    "library.html?sync=works&size=AX5",
+    "library.html?sync=done&progress=composers",
+    "library.html?sync=done&size=AX5",
     "library.html?sync=failed",
     "work.html",
     "work.html?tab=about",
@@ -1218,87 +1219,50 @@ def check_library(context, base, failures):
     page.close()
 
 
-SYNC_STEPS = {
-    "en": (
-        "Syncing…",
-        "Applying the classical filter…",
-        "Saving the library",
-        "Synced just now.Other info syncs in the background…",
-    ),
-    "de": (
-        "Synchronisiere …",
-        "Wende die Klassik-Regeln an …",
-        "Speichere die Bibliothek",
-        "Gerade synchronisiert.Weitere Informationen werden im Hintergrund synchronisiert …",
-    ),
-}
-
-# Where the line stands, measured against the large title and the first row.
-SYNC_PLACE = """() => {
-    const r = (s) => document.querySelector(s).getBoundingClientRect();
-    const line = r('.lib-sync'), title = r('.page-head h1'), page = r('.lib-refresh'), row = r('.lib-pick, .lib-row');
-    return {
-        between: line.top >= title.bottom - 1 && line.bottom <= row.top + 1,
-        left: Math.abs(line.left - title.left) < 0.5,
-        spinner: r('.lib-sync .status-mark').right <= r('.lib-sync .status-words').left,
-        inside: line.left >= page.left - 0.5 && line.right <= page.right + 0.5,
-    };
-}"""
+SYNC_STEPS = (
+    "Syncing…",
+    "Applying the classical filter…",
+    "Saving the library",
+    "Synced just now. Dates and pictures arrive bit by bit. Details",
+)
 
 
 def check_library_sync(context, base, failures):
-    """A pull names each sync step in order, at the left under the large title, and the refresh control closes when the
-    library is saved. The background notice closes after five seconds. A failed pull keeps its line."""
+    """A pull names each sync step in order, and the refresh control closes when the library is saved. The result stays
+    for five seconds, a failed one until the next sync."""
     page = context.new_page()
-    for lang, steps in SYNC_STEPS.items():
-        where = f"library sync {lang}"
-        page.goto(f"{base}library.html?lang={lang}", wait_until="load")
-        page.wait_for_selector(".lib-card")
-        seen = page.evaluate("""() => new Promise((done) => {
-            const texts = [];
-            const line = document.querySelector('.lib-sync .status-words');
-            const note = () => { if (texts.at(-1) !== line.textContent) texts.push(line.textContent); };
-            new MutationObserver(note).observe(line, { childList: true, subtree: true });
-            LibrarySync.live.run();
-            const wait = () => LibrarySync.live.step() === 'covers' ? done(texts) : setTimeout(wait, 50);
-            wait();
-        })""")
-        order = [next((i for i, text in enumerate(seen) if text.startswith(step)), -1) for step in steps]
-        if -1 in order or order != sorted(order):
-            failures.append(f"{where}: steps out of order or missing: {seen[:2]} … {seen[-3:]}")
-        place = page.evaluate(SYNC_PLACE)
-        if not all(place.values()):
-            failures.append(f"{where}: the line does not stand at the left under the large title: {place}")
-        rest(page)
-        if page.evaluate("() => LibrarySync.live.height()") != 0:
-            failures.append(f"{where}: the refresh control stays open during the background passes")
-        page.wait_for_timeout(3500)
-        if not page.locator(".lib-sync").is_visible():
-            failures.append(f"{where}: the background notice closes before five seconds")
-        page.wait_for_function("() => LibrarySync.live.step() === 'idle'", timeout=3000)
-        if page.locator(".lib-sync").is_visible():
-            failures.append(f"{where}: the background notice stays beyond five seconds")
-        page.evaluate("() => LibrarySync.live.run({ fails: true })")
-        page.wait_for_function("() => LibrarySync.live.step() === 'failed'", timeout=10000)
-        page.wait_for_timeout(5500)
-        if not page.locator(".lib-sync").is_visible():
-            failures.append(f"{where}: the failed line closes on its own")
-    for size in ("AX1", "AX5"):
-        for state in ("tracks", "covers", "failed"):
-            page.goto(f"{base}library.html?sync={state}&lang=de&size={size}", wait_until="load")
-            page.wait_for_selector(".lib-card")
-            place = page.evaluate(SYNC_PLACE)
-            where = f"library sync {state} de {size}"
-            # A failed line has no spinner, so its words start at the left edge.
-            if not all(value for key, value in place.items() if key != "spinner" or state != "failed"):
-                failures.append(f"{where}: the line leaves the page or the title: {place}")
-            if page.evaluate(
-                """() => {
-                    const words = document.querySelector('.lib-sync .status-words');
-                    return words.scrollWidth > words.clientWidth + 1;
-                }"""
-            ):
-                failures.append(f"{where}: the line does not wrap")
+    where = "library sync"
+    page.goto(f"{base}library.html", wait_until="load")
+    page.wait_for_selector(".lib-card")
+    pill = page.locator(".status-line")
+    if pill.is_visible():
+        failures.append(f"{where}: the pill shows with nothing to say")
+    seen = page.evaluate("""() => new Promise((done) => {
+        const texts = [];
+        const line = document.querySelector('.status-words');
+        const note = () => { if (texts.at(-1) !== line.textContent) texts.push(line.textContent); };
+        new MutationObserver(note).observe(line, { childList: true, subtree: true });
+        LibrarySync.live.run();
+        const wait = () => LibrarySync.live.step() === 'done' ? done(texts) : setTimeout(wait, 50);
+        wait();
+    })""")
+    order = [next((i for i, text in enumerate(seen) if text.startswith(step)), -1) for step in SYNC_STEPS]
+    if -1 in order or order != sorted(order):
+        failures.append(f"{where}: steps out of order or missing: {seen[:2]} … {seen[-3:]}")
+    rest(page)
+    if page.evaluate("() => LibrarySync.live.height()") != 0:
+        failures.append(f"{where}: the refresh control stays open after the sync")
+    page.wait_for_timeout(3500)
+    if not pill.is_visible():
+        failures.append(f"{where}: the result goes before five seconds")
+    page.wait_for_function("() => LibrarySync.live.step() === 'idle'", timeout=3000)
+    if pill.is_visible():
+        failures.append(f"{where}: the result stays beyond five seconds")
+    page.evaluate("() => LibrarySync.live.run({ fails: true })")
+    page.wait_for_function("() => LibrarySync.live.step() === 'failed'", timeout=10000)
+    page.wait_for_timeout(5500)
+    if not pill.is_visible():
+        failures.append(f"{where}: the failed result goes on its own")
     check_library_swipe(context, base, failures)
     page.close()
 
@@ -2370,6 +2334,7 @@ def check_chronology_motion(context, base, failures):
         open_chart("level=overview")
         for way in ("from All", "to All"):
             where = f"chronology motion, {name}, {way}"
+            before = page.evaluate(CHART)
             if way == "from All":
                 tap_line(name)
             else:
@@ -2377,6 +2342,14 @@ def check_chronology_motion(context, base, failures):
             looks = until_rest()
             works_fade(where, looks)
             comes_to_rest(where, looks)
+            # The slide and the zoom have made the same part of their way in each frame.
+            ways = [
+                [(look[part] - before[part]) / (looks[-1][part] - before[part]) for part in ("lane", "pitch", "decade")]
+                for look in looks
+            ]
+            apart = max(max(way) - min(way) for way in ways)
+            if apart > 0.01:
+                failures.append(f"{where}: the slide and the zoom are {apart:.0%} of the way apart")
             if max(look["off"] for look in looks) > 0.6:
                 failures.append(f"{where}: the marks are apart")
             if looks[-1]["name"] != (name if way == "from All" else "All composers"):
@@ -2492,7 +2465,9 @@ def check_chronology_motion(context, base, failures):
         else:
             page.evaluate(AGAIN)
         frames(5)
-        looks, up = drag([0.5, *(0.46 - 0.03 * step for step in range(12))])
+        # A chart on its way from All has its first lines in the middle, so only a drag to the right finds more.
+        way = 1 if name == "All" else -1
+        looks, up = drag([0.5, *(0.5 + way * (0.04 + 0.03 * step) for step in range(12))])
         stands_still(where, looks)
         held = page.evaluate(CHART)
         up()
@@ -3102,57 +3077,141 @@ def check_tip_places(context, base, failures):
     page.close()
 
 
-def check_progress_line(context, base, failures):
-    """The lookup line names the first job that runs, in the place and style of the sync line. A tap opens the four
-    jobs. Done and offline show no line, and a sync takes the place."""
+PILL = """() => {
+    const pills = [...document.querySelectorAll('.status-line')].filter(n => n.offsetHeight);
+    if (pills.length !== 1) return { count: pills.length };
+    const box = s => (s.nodeType ? s : document.querySelector(s)).getBoundingClientRect(), [pill] = pills;
+    const head = box('.page-head h1, .chrono-head h1, .fieldrow, .scroll'), r = box(pill);
+    const words = pill.querySelector('.status-words'), mark = pill.querySelector('.status-mark');
+    return {
+        count: 1, text: words.textContent, place: [r.left, r.top, r.width, r.height].map(n => +n.toFixed(1)),
+        mark: mark.classList.contains('turning') ? 'spinner' : mark.children.length ? 'still' : null,
+        fits: words.scrollWidth <= words.clientWidth + 1 && box(words).bottom <= r.bottom &&
+            box(mark).right <= box(words).left,
+        inside: r.left >= 0 && r.right <= innerWidth && r.bottom < innerHeight, below: r.top >= head.top,
+    };
+}"""
+FIRST = "You can listen now. Dates and pictures arrive bit by bit. Details"
+UNMETERED = "Composer and performer info waits for unmetered data. Details"
+PILL_STATES = (
+    ("progress=composers", FIRST, "spinner"),
+    ("progress=paused", FIRST, "spinner"),
+    ("progress=waiting", UNMETERED, "still"),
+    ("sync=tracks&progress=composers", "Syncing… 6,500 tracks", "spinner"),
+    ("sync=done&progress=composers", "Synced just now. Dates and pictures arrive bit by bit. Details", "spinner"),
+    ("sync=done&progress=waiting", f"Synced just now. {UNMETERED}", "still"),
+    ("sync=failed", "Sync failed. Library unchanged.", None),
+    ("progress=composers&offline=network", "This iPhone has no network. Stay Offline", "still"),
+    ("sync=failed&progress=composers&offline=server", "The server does not answer. Stay Offline", "still"),
+)
+
+
+def check_status_pill(context, base, failures):
+    """One pill says what Klassik does or waits for. Only its words and its mark change, never its place or its height.
+    A tap anywhere on it opens the jobs under their sources."""
     page = context.new_page()
+
+    def look(url):
+        page.goto(f"{base}{url}", wait_until="load")
+        page.wait_for_selector(".chart .line, .lib-card, .scroll")
+        page.wait_for_timeout(200)
+        return page.evaluate(PILL)
+
     for name in ("library.html", "chronology.html"):
-        styles = {}
-        for state, text in (
-            ("composers", "Still looking up composers: 34 of 112."),
-            ("covers", "Still loading covers: 380 of 391."),
-            ("paused", "Still looking up works: 210 of 1,384."),
-            ("waiting", "Composers wait for a connection that is not metered: 34 of 112."),
-        ):
-            page.goto(f"{base}{name}?progress={state}", wait_until="load")
-            line = page.locator(".progress-line")
-            line.wait_for()
-            if not line.inner_text().startswith(text):
-                failures.append(f"progress {name} {state}: the line reads {line.inner_text()!r}")
-            if page.locator(".progress-line .turning").count() != (state != "waiting"):
-                failures.append(f"progress {name} {state}: the spinner turns only while a job runs")
-        line.tap()
-        rows = page.locator(".sheet .row .t-body").all_inner_texts()
-        if rows != ["Composers", "Performers", "Works", "Covers"]:
-            failures.append(f"progress {name}: the detail lists {rows}")
-        for query in ("", "progress=composers&offline=network"):
-            page.goto(f"{base}{name}?{query}", wait_until="load")
-            page.wait_for_selector(".chart .line, .lib-card")
-            if page.locator(".progress-line").count():
-                failures.append(f"progress {name}: a line shows with {query!r}")
-        # Both lines share place and style, with and without the ground, and never show together.
-        for query in ("sync=tracks&progress=composers", "progress=composers"):
-            for ground in ("", "&lineground=on"):
-                page.goto(f"{base}{name}?{query}{ground}", wait_until="load")
-                page.wait_for_selector(".status-line:visible")
-                lines = page.locator(".status-line:visible")
-                if lines.count() != 1:
-                    failures.append(f"progress {name}?{query}: {lines.count()} lines show, not one")
+        for size in ("large", "AX1", "AX5"):
+            places = []
+            for query, text, mark in PILL_STATES:
+                where = f"status pill {name}?{query}&size={size}"
+                pill = look(f"{name}?{query}&size={size}")
+                if pill["count"] != 1:
+                    failures.append(f"{where}: {pill['count']} pills show, not one")
                     continue
-                styles.setdefault(ground, []).append(
-                    lines.first.evaluate("""n => {
-                        const box = (s, from = document) => from.querySelector(s).getBoundingClientRect();
-                        const s = getComputedStyle(n), r = n.getBoundingClientRect();
-                        const w = box('.status-words', n), m = box('.status-mark', n);
-                        const h = box('.page-head h1, .chrono-head h1');
-                        return [s.font, s.color, s.backgroundColor, r.left, Math.round(r.top), w.left,
-                            m.right <= w.left, r.left - h.left, r.top >= h.bottom];
-                    }""")
-                )
-        for ground, (first, second) in styles.items():
-            if first != second or not first[6] or abs(first[7]) > 0.5 or not first[8]:
-                failures.append(f"progress {name}{ground}: the two lines differ: {first} {second}")
+                if (pill["text"], pill["mark"]) != (text, mark):
+                    failures.append(f"{where}: the pill says {pill['text']!r} with the mark {pill['mark']}")
+                if not (pill["fits"] and pill["inside"] and pill["below"]):
+                    failures.append(f"{where}: the words leave the pill or the pill leaves the page: {pill}")
+                places.append(pill["place"])
+            if any(place != places[0] for place in places):
+                failures.append(f"status pill {name} {size}: the pill moves or changes its height: {places}")
+        if look(f"{name}?")["count"]:
+            failures.append(f"status pill {name}: a pill shows with nothing to say")
+        look(f"{name}?progress=paused")
+        x, y, _, height = page.evaluate(PILL)["place"]
+        page.touchscreen.tap(x + 6, y + height - 6)
+        page.locator(".sheet.on").wait_for()
+        groups = page.evaluate("""() => [...document.querySelectorAll('.sheet .section')].map(s =>
+            [...s.querySelectorAll('.section-head, .row .t-body')].map(n => n.textContent))""")
+        if groups != [
+            ["Wikidata", "Composers", "Performers", "Work dates"],
+            ["MusicBrainz", "Works"],
+            ["Your Server", "Album covers"],
+        ]:
+            failures.append(f"status pill {name}: the detail lists {groups}")
+    # Offline, Search has the pill of Library. Chronology needs it only while the first lookups wait.
+    offline = look("library.html?offline=network")
+    search = look("search.html?offline=network")
+    if search["count"] != 1 or search["text"] != offline["text"] or search["place"][0] != offline["place"][0]:
+        failures.append(f"status pill search.html: not the pill of Library: {search} {offline}")
+    if look("chronology.html?offline=network")["count"]:
+        failures.append("status pill chronology.html: a pill shows offline after the first lookups")
     page.close()
+
+
+# The set title, the edge of its works (the top of the row after them) and how much of the works shows.
+SET = """() => {
+    const title = window.set, top = n => n.getBoundingClientRect().top;
+    return { title: top(title), edge: top(window.after) - title.getBoundingClientRect().bottom };
+}"""
+
+
+def check_sets(context, base, failures):
+    """The works of a set push the rows below at a limited speed. The title stays, and a tap turns them round."""
+    stopped = context.browser.new_context(**PHONE)
+    fixture_images(stopped)
+    page = stopped.new_page()
+    page.clock.install()
+    page.goto(f"{base}person.html?name={quote('Frédéric Chopin')}", wait_until="load")
+    for _ in range(50):
+        page.clock.run_for(100)
+        if page.locator(".chevron-box").count():
+            break
+    page.clock.pause_at(page.evaluate("() => Date.now() / 1000") + 5)
+    page.evaluate("""() => {
+        window.set = [...document.querySelectorAll('button.row')].find(n =>
+            n.querySelector('.chevron-box') && n.nextElementSibling);
+        window.after = window.set.nextElementSibling;
+        window.set.scrollIntoView({ block: 'center' });
+    }""")
+    before = page.evaluate(SET)
+
+    def frames(count):
+        looks = []
+        for _ in range(count):
+            page.clock.run_for(FRAME)
+            looks.append(page.evaluate(SET))
+        return looks
+
+    tap = "() => window.set.click()"
+    page.evaluate(tap)
+    opening = [before, *frames(120)]
+    page.evaluate(tap)
+    turning = [opening[-1], *frames(10)]
+    page.evaluate(tap)
+    turning += frames(120)
+    page.evaluate(tap)
+    closing = [turning[-1], *frames(120)]
+    for where, looks in (("opens", opening), ("turns round", turning), ("closes", closing)):
+        if any(abs(look["title"] - before["title"]) > 0.5 for look in looks):
+            failures.append(f"set {where}: the title moves")
+        steps = [abs(b["edge"] - a["edge"]) for a, b in itertools.pairwise(looks)]
+        # About 590 points in a second, on two rows with one line of title.
+        if max(steps) > 14:
+            failures.append(f"set {where}: the works move {max(steps):.0f} pt in a frame")
+    room = opening[-1]["edge"]
+    if room < 100 or abs(turning[-1]["edge"] - room) > 0.5 or abs(closing[-1]["edge"]) > 0.5:
+        ends = [round(looks[-1]["edge"]) for looks in (opening, turning, closing)]
+        failures.append(f"set: the works must open whole and close to nothing: {ends}")
+    stopped.close()
 
 
 def check_guide(context, base, failures):
@@ -3343,6 +3402,9 @@ def main(argv):
         if "work.html" in names:
             print("work capsules", flush=True)
             check_work_capsules(context, base, failures)
+        if "person.html" in names:
+            print("sets", flush=True)
+            check_sets(context, base, failures)
         if "list.html" in names:
             print("compact alignment", flush=True)
             check_compact_alignment(context, base, failures)
@@ -3376,8 +3438,8 @@ def main(argv):
             check_tips(context, base, failures)
             check_tip_places(context, base, failures)
         if names & {"library.html", "chronology.html"}:
-            print("progress line", flush=True)
-            check_progress_line(context, base, failures)
+            print("status pill", flush=True)
+            check_status_pill(context, base, failures)
         if "guide.html" in tips_names:
             print("guide", flush=True)
             check_guide(context, base, failures)

@@ -6105,36 +6105,46 @@ final class SettingsScreens: ScreensTestCase {
         let app = try launchAndConnect()
         _ = pausedPlayerInLibrary(app)
         openSettings(app)
-        reveal(app.buttons["delete-all-data"], in: app).tap()
+        let source = reveal(app.buttons["delete-all-data"], in: app)
+        XCTAssertTrue(source.isHittable, "Delete All Data is not available")
+        let sourceFrame = source.frame
         let confirm = app.buttons.matching(
             NSPredicate(format: "label == %@ AND identifier != %@", "Delete All Data", "delete-all-data")
         ).firstMatch
+        XCTAssertFalse(confirm.exists, "The dialog opened without a tap")
+        source.tap()
         XCTAssertTrue(confirm.waitUntilExists(timeout: 5), "No confirmation")
-        // The popover points at the button that opened it, so the whole dialog is on one side of the button.
-        let source = app.buttons["delete-all-data"]
         let title = app.staticTexts["Delete All Data?"].firstMatch
-        XCTAssertTrue(title.exists, "The dialog has no title")
-        let below = title.frame.minY >= source.frame.maxY - 1 && confirm.frame.minY >= source.frame.maxY - 1
-        let above = title.frame.maxY <= source.frame.minY + 1 && confirm.frame.maxY <= source.frame.minY + 1
-        XCTAssertTrue(
-            below || above,
-            "The dialog is not on the button: button \(source.frame), title \(title.frame), confirm \(confirm.frame)")
-        let counts = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "note", "unsent play")
+        let message = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "This deletes all Klassik data for every account on this iPhone")
         ).firstMatch
-        XCTAssertTrue(counts.exists, "The dialog does not show the losses")
         snap(app, "08k-delete-all-data")
+        // iOS fits the popover beside its source when there is too little space above or below it.
+        for element in [title, message, confirm] {
+            XCTAssertTrue(element.exists && !element.frame.isEmpty && app.frame.contains(element.frame))
+        }
+        let text = message.label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(
+            text.range(
+                of:
+                    #"^This deletes all Klassik data for every account on this iPhone, including: [0-9]+ notes? [0-9]+ unsent plays? Your server and exported files stay unchanged\. Your library and the favourites on your server come back when you sign in again\.$"#,
+                options: .regularExpression
+            ) != nil, "The dialog does not show the complete loss message: \(text)")
+        XCTAssertTrue(confirm.isHittable && confirm.isEnabled, "The confirmation cannot be tapped")
+        // The left margin beside the source is clear of the popover and the source button.
         let outside = app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: app.frame.width * 0.02, dy: source.frame.midY - app.frame.minY))
+            .withOffset(CGVector(dx: (sourceFrame.minX - app.frame.minX) / 2, dy: sourceFrame.midY - app.frame.minY))
         outside.tap()
         XCTAssertTrue(confirm.waitUntilGone(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["mini-player"].firstMatch.exists)
         XCTAssertTrue(app.navigationBars["Settings"].exists)
-        reveal(app.buttons["delete-all-data"], in: app).tap()
+        XCTAssertTrue(reveal(source, in: app).isHittable, "Cancellation did not return to the source row")
+        source.tap()
         XCTAssertTrue(confirm.waitUntilExists(timeout: 5))
+        XCTAssertTrue(confirm.isHittable && confirm.isEnabled)
         confirm.tap()
-        XCTAssertTrue(confirm.waitUntilGone(timeout: 5))
         XCTAssertTrue(app.buttons["welcome-connect"].waitUntilExists(timeout: 30), "Deletion did not show Welcome")
+        XCTAssertFalse(confirm.exists, "The confirmation stayed after deletion")
         XCTAssertFalse(app.descendants(matching: .any)["mini-player"].firstMatch.exists)
     }
 

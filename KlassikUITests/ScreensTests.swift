@@ -6609,6 +6609,11 @@ class ScreensTestCase: XCTestCase {
     }()
 
     func fixtureRequest(_ method: String, _ query: [URLQueryItem]) throws -> Data {
+        try XCTUnwrap(fixtureAnswer(method, query, timeout: 30), "\(method) gave no answer")
+    }
+
+    /// Nil when no answer comes. It records no failure, so a caller can ask again.
+    private func fixtureAnswer(_ method: String, _ query: [URLQueryItem], timeout: TimeInterval) throws -> Data? {
         let env = ProcessInfo.processInfo.environment
         guard let server = env["KLASSIK_SERVER_URL"] else { throw XCTSkip("No fixture server configured") }
         let password = Data((env["KLASSIK_PASSWORD"] ?? "").utf8).map { String(format: "%02x", $0) }.joined()
@@ -6620,14 +6625,14 @@ class ScreensTestCase: XCTestCase {
                 .init(name: "f", value: "json"),
             ] + query
         let request = try XCTUnwrap(url.url)
-        let done = expectation(description: method)
+        let done = XCTestExpectation(description: method)
         nonisolated(unsafe) var body: Data?
         URLSession.shared.dataTask(with: request) { data, _, _ in
             body = data
             done.fulfill()
         }.resume()
-        wait(for: [done], timeout: 30)
-        return try XCTUnwrap(body, "\(method) gave no answer")
+        // A late answer can still write the body, so only a completed wait may read it.
+        return XCTWaiter.wait(for: [done], timeout: timeout) == .completed ? body : nil
     }
 
     /// The next test resets the app, so the server must confirm the star before this test leaves it.
@@ -6648,7 +6653,7 @@ class ScreensTestCase: XCTestCase {
         }
         return eventually(timeout: 90) {
             // A failed read cannot confirm either state. Try again until the deadline.
-            guard let data = try? fixtureRequest("getStarred2", []),
+            guard let data = try? fixtureAnswer("getStarred2", [], timeout: 10),
                 let answer = try? JSONDecoder().decode(Answer.self, from: data)
             else { return false }
             return (answer.response.starred2.artist ?? []).contains(where: { $0.name == name }) == isSet

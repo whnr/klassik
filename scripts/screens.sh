@@ -130,7 +130,7 @@ xcodebuild_tests() {
   # The bash 3.2 of macOS calls an empty array unbound, so the call below expands it only when it holds words.
   local runner=()
   if [ "$bundle" = screens ]; then
-    runner=(python3 scripts/walk_runner.py "$result" "$result-interrupted.json" "$udid")
+    runner=(python3 scripts/walk_runner.py "$result" "$result-interrupted.json" "$udid" "$((walk_deadline - SECONDS))")
   fi
   TEST_RUNNER_KLASSIK_SERVER_URL=http://127.0.0.1:4533 \
   TEST_RUNNER_KLASSIK_USERNAME=fixture \
@@ -147,7 +147,7 @@ xcodebuild_tests() {
   return "$status"
 }
 
-# Lists the tests that the selection requests, one Class/method per line. A failure here stops the retry.
+# Lists the tests that the selection requests, one enumeration identifier per line. A failure here stops the retry.
 expected_tests() {
   local file=$1
   shift
@@ -202,12 +202,22 @@ retry_tests() {
     boot || { echo "$unplanned the new simulator did not boot."; return 0; }
   fi
   expected_tests "$expected" "$@" || { echo "$unplanned the requested tests are unknown."; return 0; }
+  local launch=""
   if [ -f "$out/$bundle-tests.json" ]; then
-    # Tests after an early runner exit have no result at all; the retry runs them too.
+    launch=$(python3 scripts/screen_report.py launch-failure "$expected" "$out/$bundle-tests.json") || return 0
+  fi
+  if [ -n "$launch" ]; then
+    # No test ran. The original selection also preserves Swift Testing's zero-argument method syntax.
+    echo ALL > "$plan"
+  elif [ -f "$out/$bundle-tests.json" ] && ! grep -qx ALL "$plan"; then
+    # The enumeration has the syntax that xcodebuild needs for each test selector.
     target=$(printf '%s\n' "$@" | sed -n 's/^-only-testing:\([^/]*\).*/\1/p' | sort -u)
     case "$target" in "" | *$'\n'*) echo "$unplanned the selection has no single test target."; return 0 ;; esac
-    python3 scripts/screen_report.py unrun "$expected" "$target" "$out/$bundle-tests.json" >> "$plan" ||
-      { echo "$unplanned the unrun tests are unknown."; return 0; }
+    local selected
+    selected=$(python3 scripts/screen_report.py retry-selection "$expected" "$target" "$out/$bundle-tests.json" "$plan") ||
+      { echo "$unplanned the retry selection is unknown."; return 0; }
+    : > "$plan"
+    [ -z "$selected" ] || printf '%s\n' "$selected" > "$plan"
   fi
   [ -s "$plan" ] || return 0
   local selection=()
@@ -222,6 +232,7 @@ retry_tests() {
   echo "::warning::Simulator or runner failure in $bundle. Running these tests once more:"
   cat "$plan"
   retry_status=0
+  if [ "$bundle" = screens ]; then echo "Walk attempt 2" >> "$out/$bundle.log"; fi
   xcodebuild_tests "$bundle" "$out/$bundle-retry.xcresult" -a "${selection[@]}" -parallel-testing-enabled NO || retry_status=$?
   [ "$retry_status" -eq 0 ] || return 0
   retry_status=1
@@ -243,8 +254,6 @@ retry_tests() {
   [ -z "$named" ] || printf '\n**Runner error, retried** (not a failed test; the retry passed). %s\n%s\n' \
     "A reviewer does not block on these:" "$named" > "$out/$bundle-runner-errors.md"
   # A launch failure names no test, so the retry report stays empty. scripts/ci_summary.py reads this notice instead.
-  local launch
-  launch=$(python3 scripts/screen_report.py launch-failure "$expected" "${reports[0]}") || launch=""
   [ -z "$launch" ] || echo "::notice::Runner launch failure in $bundle, retried:" \
     "no test ran before it, and the retry passed every requested test."
 }
@@ -253,8 +262,10 @@ run_tests() {
   local bundle=$1
   local status=0
   shift
+  # Leave time in the 55-minute job for setup and artifact export. A retry shares the same budget.
+  local walk_deadline=$((SECONDS + ${KLASSIK_WALK_SECONDS:-2580}))
   xcodebuild_tests "$bundle" "$out/$bundle.xcresult" "" "$@" -parallel-testing-enabled NO || status=$?
-  if [ "$status" -ne 0 ]; then
+  if [ "$status" -ne 0 ] && { [ "$bundle" != screens ] || [ "$status" -ne 124 ]; }; then
     retry_status=$status
     retry_tests "$bundle" "$@"
     status=$retry_status

@@ -237,20 +237,22 @@ final class PlaybackSession {
 
     // MARK: Server history
 
+    var hasPendingQueue: Bool { history?.hasPendingQueue == true }
+
     /// A slow launch response must not replace a queue that the listener has already started.
     func restoreQueue(album: @MainActor (String) -> WorkIndex.Album? = { _ in nil }) async {
         guard !restored, item == nil, let history else { return }
         let revision = queueRevision
         do {
             let saved = try await history.restore(album: album)
-            guard self.history === history, queueRevision == revision, item == nil else { return }
+            guard self.history === history, queueRevision == revision, !restored, item == nil else { return }
             restored = true
             listeningTrouble = history.trouble
             guard let saved, let first = saved.items.first else { return }
             upNext = Array(saved.items.dropFirst())
             start(first, from: saved.movement, offset: saved.position, paused: true, save: false)
         } catch {
-            if self.history === history, queueRevision == revision {
+            if self.history === history, queueRevision == revision, !restored {
                 listeningTrouble = ServerTrouble(error) ?? listeningTrouble
             }
         }
@@ -258,6 +260,7 @@ final class PlaybackSession {
 
     func synchronizeListeningData() async {
         history?.retryScrobbles()
+        if canSaveQueue || restored { await history?.retryQueue() }
         await history?.flush()
     }
 

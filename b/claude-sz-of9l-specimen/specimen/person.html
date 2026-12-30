@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Person</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95" />
-    <link rel="stylesheet" href="specimen.css?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95" />
-    <link rel="stylesheet" href="sheet.css?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95" />
-    <link rel="stylesheet" href="sheet-settings.css?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95" />
-    <link rel="stylesheet" href="page-menu.css?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95" />
-    <script src="specimen.js?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95"></script>
-    <script src="sheet.js?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95"></script>
-    <script src="page-menu.js?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95"></script>
+    <link rel="stylesheet" href="../tokens.css?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1" />
+    <link rel="stylesheet" href="specimen.css?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1" />
+    <link rel="stylesheet" href="sheet.css?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1" />
+    <link rel="stylesheet" href="sheet-settings.css?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1" />
+    <link rel="stylesheet" href="page-menu.css?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1" />
+    <script src="specimen.js?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1"></script>
+    <script src="sheet.js?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1"></script>
+    <script src="page-menu.js?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1"></script>
   </head>
   <body>
     <!--
@@ -20,8 +20,8 @@
   - A tap on the picture opens it whole, with its credit, in the picture viewer that also shows a cover full screen:
     one overlay, one animation and one ground for every picture. ?picture=open opens it on load.
   - Each fact shows once. About holds every credit.
-  - A tap on a set title slides its works out from under the title, and a second tap slides them back. The title stays
-    still. The speed has a limit and slows down in the same way for every set, so a long set opens calmly.
+  - MOCK: a set is the system disclosure of a list (DisclosureGroup). iOS draws its arrow, the inset of its works and its
+    motion. A tap on the title opens it, a second tap closes it. ?set=open opens the first set on load.
   - Offline (ADR 0061), a work, a set or an album with nothing on this iPhone dims and stays tappable.
   - When the tags do not decide which person a name is, the page asks the listener. Klassik never splits a tag.
   - The page menu holds Choose Another Person, on composer and performer pages alike.
@@ -151,9 +151,15 @@
           {
             label: "Person",
             param: "name",
-            options: { "": "Ludwig van Beethoven", "Karl Böhm": "Karl Böhm", "Kurt Bauer": "Kurt Bauer: wrong match" },
-            also: () => ({ match: null, picture: null }),
+            options: {
+              "": "Ludwig van Beethoven",
+              "Frédéric Chopin": "Frédéric Chopin: sets",
+              "Karl Böhm": "Karl Böhm",
+              "Kurt Bauer": "Kurt Bauer: wrong match",
+            },
+            also: () => ({ match: null, picture: null, set: null }),
           },
+          { label: "First set open", param: "set", on: "open" },
           { label: "Choose Person open", param: "match", on: "open" },
           { label: "Picture full screen", param: "picture", on: "open" },
         ]);
@@ -384,8 +390,7 @@
               seen.add(w.grouping);
               const members = list.filter((x) => x.grouping === w.grouping);
               const open = openSets.has(w.grouping);
-              const draw = () => members.map((m) => workRow(m, true));
-              const shown = open ? draw() : [];
+              let shown = open ? members.map((m) => workRow(m, true)) : [];
               const chevron = el("span", {
                 class: "chevron-box",
                 html: K.ICON.chevron,
@@ -397,9 +402,19 @@
                   {
                     class: "row",
                     onclick: () => {
-                      const opens = toggle();
-                      opens ? openSets.add(w.grouping) : openSets.delete(w.grouping);
-                      chevron.style.transform = `rotate(${opens ? 90 : 0}deg)`;
+                      const opening = !openSets.has(w.grouping);
+                      opening ? openSets.add(w.grouping) : openSets.delete(w.grouping);
+                      chevron.style.transform = `rotate(${opening ? 90 : 0}deg)`;
+                      if (opening) {
+                        shown = members.map((m) => workRow(m, true));
+                        head.after(...shown);
+                        K.unfold(shown);
+                      } else {
+                        const leaving = shown;
+                        K.fold(leaving).then(() => {
+                          for (const row of leaving) row.remove();
+                        });
+                      }
                     },
                   },
                   el(
@@ -412,7 +427,6 @@
                 ),
                 members.flatMap((m) => m.recordings),
               );
-              const toggle = K.setRows(head, draw, shown);
               rows.push(head, ...shown);
             }
             return rows;
@@ -594,6 +608,11 @@
           render();
         }
         draw();
+        if (K.params.get("set") === "open") {
+          const set = scroll.querySelector(".chevron-box")?.closest("button");
+          set?.click();
+          set?.scrollIntoView({ block: "center" });
+        }
         // ?match=open opens Choose Person on load, for review.
         if (K.params.get("match") === "open") chooser();
       });

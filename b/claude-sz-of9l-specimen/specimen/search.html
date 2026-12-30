@@ -5,18 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Search</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95" />
-    <link rel="stylesheet" href="specimen.css?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95" />
-    <link rel="stylesheet" href="sheet.css?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95" />
-    <link rel="stylesheet" href="filters.css?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95" />
-    <link rel="stylesheet" href="list.css?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95" />
-    <script src="specimen.js?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95"></script>
-    <link rel="stylesheet" href="find-row.css?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95" />
-    <script src="find-row.js?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95"></script>
-    <script src="sheet.js?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95"></script>
-    <script src="filters.js?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95"></script>
-    <script src="library.js?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95"></script>
-    <script src="page-lines.js?v=fd5854df4359acad4cfa1ea6b91157aca09d3c95"></script>
+    <link rel="stylesheet" href="../tokens.css?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1" />
+    <link rel="stylesheet" href="specimen.css?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1" />
+    <link rel="stylesheet" href="sheet.css?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1" />
+    <link rel="stylesheet" href="filters.css?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1" />
+    <link rel="stylesheet" href="list.css?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1" />
+    <script src="specimen.js?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1"></script>
+    <link rel="stylesheet" href="find-row.css?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1" />
+    <script src="find-row.js?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1"></script>
+    <script src="sheet.js?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1"></script>
+    <script src="filters.js?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1"></script>
+    <script src="library.js?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1"></script>
+    <script src="page-lines.js?v=7729bbb6bfa642a03ac1b1c2e93d90c605267aa1"></script>
   </head>
   <body>
     <!--
@@ -475,7 +475,12 @@
         // ADR 0061: offline, the status pill opens Search, above the sentence.
         // The tip stands at the Filters button of the empty page. Text or a condition closes it.
         if (!resultsPage) K.tip("filters", { anchor: () => (searching() ? null : filtersBtn) });
-        if (!resultsPage) scroll.append(K.offlinePill(text) || "", summary);
+        // Under review: ?offlinelook=line draws the same words as a quiet line without a ground.
+        const offlineLook = () =>
+          K.params.get("offlinelook") === "line" && K.offline()
+            ? K.offlineHint(...K.offlineWords(K.offline(), text))
+            : K.offlinePill(text);
+        if (!resultsPage) scroll.append(offlineLook() || "", summary);
         scroll.append(resultsBox);
 
         // The sentence names a section of one result in the singular: "1 Composer".

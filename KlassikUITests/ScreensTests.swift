@@ -2601,6 +2601,7 @@ final class BrowseScreens: ScreensTestCase {
         if menuFavourite(app).label == "Unfavourite" {
             menuFavourite(app).tap()
             XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists })
+            XCTAssertTrue(waitForFixtureArtist(name, isSet: false), "The server clears the initial star")
             face.press(forDuration: 1.2)
         }
         XCTAssertEqual(menuFavourite(app).label, "Favourite")
@@ -2612,6 +2613,7 @@ final class BrowseScreens: ScreensTestCase {
             eventually(timeout: 5) { (face.value as? String)?.hasPrefix("Favourite") == true },
             "The menu of \(name) favourites \(name)")
         XCTAssertEqual(first.value as? String, "Not a favourite", "The menu of \(name) favourites the first face")
+        XCTAssertTrue(waitForFixtureArtist(name, isSet: true), "The server stars \(name)")
         XCTAssertTrue(app.textFields["list-find"].waitUntilExists(timeout: 5))
         app.buttons["search-filters"].tap()
         app.buttons["list-setting-form"].tap()
@@ -2638,6 +2640,7 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "02zc-favourite-composer-swipe")
         action.tap()
         XCTAssertTrue(row.waitUntilGone(timeout: 5), "Unfavourite leaves the composer row")
+        XCTAssertTrue(waitForFixtureArtist(name, isSet: false), "The server unstars \(name)")
     }
 
     @MainActor
@@ -6605,6 +6608,31 @@ class ScreensTestCase: XCTestCase {
         }.resume()
         wait(for: [done], timeout: 30)
         return try XCTUnwrap(body, "\(method) gave no answer")
+    }
+
+    /// The next test resets the app, so the server must confirm the star before this test leaves it.
+    @MainActor
+    func waitForFixtureArtist(_ name: String, isSet: Bool) -> Bool {
+        struct Answer: Decodable {
+            struct Response: Decodable {
+                struct Stars: Decodable {
+                    struct Artist: Decodable {
+                        var name: String
+                    }
+                    var artist: [Artist]?
+                }
+                var starred2: Stars
+            }
+            var response: Response
+            enum CodingKeys: String, CodingKey { case response = "subsonic-response" }
+        }
+        return eventually(timeout: 90) {
+            // A failed read cannot confirm either state. Try again until the deadline.
+            guard let data = try? fixtureRequest("getStarred2", []),
+                let answer = try? JSONDecoder().decode(Answer.self, from: data)
+            else { return false }
+            return (answer.response.starred2.artist ?? []).contains(where: { $0.name == name }) == isSet
+        }
     }
 
     /// The server ID of the fixture track `title`.

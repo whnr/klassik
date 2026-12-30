@@ -373,7 +373,7 @@ jobs:
     needs: [plan, build, fixtures]
     runs-on: xcode-27
     # A failed test is never retried, except after a simulator or runner failure, and then only that test.
-    timeout-minutes: 45
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}

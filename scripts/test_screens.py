@@ -6,10 +6,13 @@ import io
 import json
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
@@ -256,6 +259,10 @@ class RetryReportTests(unittest.TestCase):
             '[ "$1" != build-for-testing ] || { echo "SwiftDriver Klassik"; exit 0; }\n'
             'while [ $# -gt 0 ]; do if [ "$1" = -resultBundlePath ]; then result=$2; mkdir -p "$2"; fi; shift; done\n'
             'n=$(grep -c "^test-without-building" "$TEST_COMMANDS")\n'
+            'if [ "$HANG_WALK" = "$n" ]; then\n'
+            '  if [ "$HANG_IGNORE_INT" = 1 ]; then trap "" INT; fi\n'
+            "  echo \"Test Case '-[KlassikUITests.PlayTests testPlay]' started.\"\n"
+            "  while :; do sleep 1; done; fi\n"
             'if [ "$n" = 1 ] && [ -n "$DYLD_FIXTURE" ]; then\n'
             '  if [ "$DYLD_PRIOR_FAILURE" = 1 ]; then\n'
             "    echo \"Test Case '-[KlassikUITests.PlayTests testPlay]' started.\"\n"
@@ -306,7 +313,7 @@ class RetryReportTests(unittest.TestCase):
             env=env,
             capture_output=True,
             text=True,
-            timeout=20,
+            timeout=80 if (extra_env or {}).get("HANG_IGNORE_INT") else 20,
         )
         commands = (temporary / "commands").read_text().splitlines()
         return run, out, commands
@@ -342,6 +349,110 @@ class RetryReportTests(unittest.TestCase):
         self.assertEqual(run.returncode, 65, run.stdout + run.stderr)
         self.assertEqual(sum(c.startswith("test-without-building") for c in commands), 1)
         self.assertIsNone(screen_report.retry_plan(tests))
+
+    def test_walk_deadline_fails_and_keeps_results_without_retry(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        raw = pathlib.Path(temporary.name)
+        (raw / "01-connect.png").write_bytes(b"fixture screenshot")
+        (raw / "manifest.json").write_text(json.dumps([{"attachments": [{"exportedFileName": "01-connect.png"}]}]))
+        run, out, commands = self.run_screens(
+            case_tree("Failed", [LAUNCH_FAILURE]),
+            phase="ui",
+            extra_env={
+                "KLASSIK_UI": "play",
+                "UI_TESTS_REQUIRED": "true",
+                "KLASSIK_WALK_SECONDS": "1",
+                "HANG_WALK": "1",
+                "HANG_IGNORE_INT": "1",
+                "TEST_ATTACHMENTS": str(raw),
+            },
+        )
+        self.assertEqual(run.returncode, 124, run.stdout + run.stderr)
+        self.assertEqual(sum(c.startswith("test-without-building") for c in commands), 1)
+        self.assertIn("ui=failed", (out / "results.txt").read_text())
+        self.assertIn("export", (out / "timings.txt").read_text())
+        self.assertTrue((out / "screens.xcresult").is_dir())
+        self.assertEqual((out / "01-connect.png").read_bytes(), b"fixture screenshot")
+        self.assertIn("| Walk group deadline exceeded | 1 | failed |", (out / "screens-retries.txt").read_text())
+        failures = ci_summary.retry_details((out / "screens-retries.txt").read_text(), True)
+        self.assertEqual([(f["test"], f["kind"]) for f in failures], [("Walk group deadline exceeded", "failed")])
+        for file in ("screens.log", "screens-retries.txt"):
+            report = (out / file).read_text()
+            self.assertIn("Walk group deadline exceeded", report)
+            self.assertRegex(report, r"testPlay.*running for [0-9.]+ s")
+
+    def test_walk_deadline_allows_bundle_finalization(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = pathlib.Path(directory) / "finished"
+            command = [
+                sys.executable,
+                "-c",
+                "import pathlib, signal, sys, time\n"
+                "def finish(*args):\n"
+                "    time.sleep(11)\n"
+                "    pathlib.Path(sys.argv[1]).touch()\n"
+                "    sys.exit(0)\n"
+                "signal.signal(signal.SIGINT, finish)\n"
+                "time.sleep(120)\n",
+                str(result),
+            ]
+            self.assertEqual(walk_runner.run(result, result, "fixture", 1, command), 124)
+            self.assertTrue(result.exists())
+
+    def test_walk_deadline_tolerates_permission_error_when_group_ends(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = pathlib.Path(directory) / "result"
+            killpg = os.killpg
+
+            def signal_group(pid, sig):
+                if sig == signal.SIGKILL:
+                    raise PermissionError
+                killpg(pid, sig)
+
+            with patch.object(walk_runner.os, "killpg", side_effect=signal_group) as signals:
+                self.assertEqual(
+                    walk_runner.run(
+                        result, result, "fixture", 1, [sys.executable, "-c", "import time; time.sleep(120)"]
+                    ),
+                    124,
+                )
+            self.assertIn(signal.SIGKILL, [call.args[1] for call in signals.call_args_list])
+
+    def test_walk_deadline_ends_child_after_leader_exits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = pathlib.Path(directory) / "child-finished"
+            command = [
+                sys.executable,
+                "-c",
+                "import subprocess, sys, time\n"
+                "subprocess.Popen([sys.executable, '-c', "
+                "'import pathlib, signal, sys, time; signal.signal(signal.SIGINT, signal.SIG_IGN); "
+                "time.sleep(3); pathlib.Path(sys.argv[1]).touch()', sys.argv[1]], "
+                "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+                "time.sleep(120)\n",
+                str(result),
+            ]
+            self.assertEqual(walk_runner.run(result, result, "fixture", 1, command), 124)
+            # The child has no output pipe. It must still stop when the leader exits.
+            time.sleep(3)
+            self.assertFalse(result.exists())
+
+    def test_walk_deadline_on_retry_still_fails(self):
+        run, out, commands = self.run_screens(
+            case_tree("Failed", ["Application 'de.whnr.klassik' does not have a process ID"]),
+            phase="ui",
+            extra_env={
+                "KLASSIK_UI": "play",
+                "UI_TESTS_REQUIRED": "true",
+                "KLASSIK_WALK_SECONDS": "3",
+                "HANG_WALK": "2",
+            },
+        )
+        self.assertEqual(run.returncode, 124, run.stdout + run.stderr)
+        self.assertEqual(sum(c.startswith("test-without-building") for c in commands), 2)
+        self.assertIn("ui=failed", (out / "results.txt").read_text())
+        self.assertIn("| Walk group deadline exceeded | 2 | failed |", (out / "screens-retries.txt").read_text())
 
     def test_interrupted_walk_retries_only_the_broken_and_unrun_tests_on_a_fresh_simulator(self):
         tests = case_tree("Passed", [])

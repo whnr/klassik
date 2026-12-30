@@ -711,12 +711,23 @@ def retry_report(log, run_attempt=1, dyld_cases=None):
             "unless no earlier attempt of the job ran a step.",
             "",
         ]
+    deadline_failure = next(
+        (
+            line.removeprefix("::error::")
+            for line in log.splitlines()
+            if line.startswith("::error::Walk group deadline exceeded:")
+        ),
+        None,
+    )
     failed = {name: runs for name, runs in attempts.items() if any(run[0] == "failed" for run in runs)}
-    if not attempts:
+    if not attempts and not deadline_failure:
         return "\n".join(lines + ["No completed test attempts recorded. Inspect the raw log and result bundle.", ""])
-    if not failed:
+    if not failed and not deadline_failure:
         return "\n".join(lines + ["No failed test attempts recorded.", ""])
     lines += ["| Test | Attempts | Outcome | First failure |", "|---|---|---|---|"]
+    if deadline_failure:
+        walk_attempts = 2 if "Walk attempt 2" in log.splitlines() else 1
+        lines.append(f"| Walk group deadline exceeded | {walk_attempts} | failed | {deadline_failure} |")
     for name, runs in failed.items():
         first = next(run for run in runs if run[0] == "failed")
         detail = "; ".join(first[2]) or first[3]

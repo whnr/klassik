@@ -63,15 +63,14 @@ struct NativeRateTests {
         (0..<count).map { Float(sin(Double($0) * 0.37 + 1 + Double(channel)) * 0.5) }
     }
 
-    func wav(_ name: String, rate: Double, channels: Int, count: Int, leadingSilence: Int = 0) throws -> URL {
+    func wav(_ name: String, rate: Double, channels: Int, count: Int) throws -> URL {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let format = try #require(
             AVAudioFormat(standardFormatWithSampleRate: rate, channels: AVAudioChannelCount(channels)))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(leadingSilence + count)))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(count)))
         buffer.frameLength = buffer.frameCapacity
         for channel in 0..<channels {
-            let samples = Array(repeating: Float.zero, count: leadingSilence) + Self.signal(count, channel: channel)
-            for (frame, sample) in samples.enumerated() {
+            for (frame, sample) in Self.signal(count, channel: channel).enumerated() {
                 buffer.floatChannelData![channel][frame] = sample
             }
         }
@@ -177,76 +176,66 @@ struct NativeRateTests {
         expectExact(played.tap, channel: 0, signal + signal, rate: 96_000)
     }
 
-    /// The offline node gives no sign when it receives scheduled audio. Check the PCM at submission and use a
-    /// player clock that advances exactly to the end of the stream before the next file is scheduled.
-    @MainActor @Test func aFileThatFollowsADrainedStreamKeepsItsFirstFrames() async throws {
+    /// A stream runs dry, and the next track is a file. The device renders on while the engine hands the file over, also
+    /// between the clock read and the schedule call. `silentPasses` have already passed when the engine reads the clock.
+    /// Silence at the join is a permitted wait. The signal holds no zero, so without the silence the output must be
+    /// both tracks, sample for sample. A slow runner can only add silence.
+    @MainActor @Test(arguments: [0, 4])
+    func aFileThatFollowsADrainedStreamKeepsEveryFrame(silentPasses: Int) async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let rate = 44_100.0
-        let (silence, first, second) = (4_410, 4_410, 22_050)
-        let stream = try Data(
-            contentsOf: try wav("late.wav", rate: rate, channels: 2, count: first, leadingSilence: silence))
+        let pass = Int(GaplessEngine.offlineRenderFrames)
+        let (first, second) = (4_410, 22_050)
+        let stream = try Data(contentsOf: try wav("stream.wav", rate: rate, channels: 2, count: first))
         let file = try wav("next.wav", rate: rate, channels: 2, count: second)
         let transfer = TrackTransfer(
-            songID: "0", partial: root.appending(path: "stream.partial"),
-            target: root.appending(path: "stream.wav"), url: nil)
+            songID: "0", partial: root.appending(path: "0.partial"), target: root.appending(path: "0.wav"), url: nil)
         transfer.begin(length: Int64(stream.count), validator: nil)
         transfer.append(stream)
         transfer.finish(nil)
-
+        let tap = Tap()
+        let events = Events()
         let engine = GaplessEngine(
-            manualRendering: true, gainNode: false, fadeSeconds: 0, watchesStarvation: false, renderOnDemand: true)
+            rendered: { tap.record($0) }, manualRendering: true, gainNode: false, fadeSeconds: 0,
+            watchesStarvation: false, renderOnDemand: true)
         defer { engine.discard() }
-        var position: Int64 = 0
-        var samples: [[Float]] = [[], []]
-        var events: [String] = []
-        engine.manualSampleTime = { position }
-        engine.didScheduleBuffer = { buffer, time in
-            #expect(time.isSampleTimeValid)
-            #expect(time.sampleRate == rate)
-            #expect(time.sampleTime == Int64(samples[0].count))
-            #expect(buffer.format.sampleRate == rate)
-            guard let channels = buffer.floatChannelData, buffer.format.channelCount == 2,
-                !buffer.format.isInterleaved
-            else {
-                Issue.record("Expected two channels of PCM")
-                return
-            }
-            for channel in samples.indices {
-                samples[channel].append(
-                    contentsOf: UnsafeBufferPointer(start: channels[channel], count: Int(buffer.frameLength)))
-            }
-        }
-        engine.onEvent = { event in
+        engine.onEvent = { [weak engine] event in
             switch event {
-            case .scheduled(0):
-                #expect(samples[0].count == silence + first)
-                position = Int64(silence + first)
-            case .scheduled(1): events.append("scheduled 1")
-            case .failed(let failure), .problem(let failure): events.append("failed \(failure)")
+            case .scheduled(0): engine?.render(frames: first + silentPasses * pass)
+            case .scheduled(1): events.log.append("scheduled")
+            case .failed(let text), .problem(let text): events.log.append("failed \(text)")
             default: break
             }
         }
+        var handovers = 0
+        engine.willSchedule = { [weak engine] track in
+            guard track == 1 else { return }
+            handovers += 1
+            // Only the first buffer meets a dry node.
+            if handovers == 1 { engine?.render(frames: 4 * pass) }
+        }
         let tracks = ["0", "1"].map { PlaybackTrack(id: $0, duration: 1, suffix: "wav") }
         engine.load(tracks, from: 0, offset: 0) { $0.id == "0" ? .stream(transfer) : .file(file) }
-        try await waitUntil("the second track is scheduled") { !events.isEmpty }
-        try #require(events == ["scheduled 1"])
-        for channel in samples.indices {
-            let expected =
-                Array(repeating: Float.zero, count: silence) + Self.signal(first, channel: channel)
-                + Self.signal(second, channel: channel)
-            // A segment would submit no PCM for the second track, so the count also tests the decoded path.
-            try #require(samples[channel].count == expected.count)
-            let wrong = expected.indices.filter { samples[channel][$0] != expected[$0] }
-            let exact = wrong.isEmpty
-            #expect(exact, "Channel \(channel): \(wrong.count) wrong frames, first at \(wrong.first ?? -1)")
-        }
-    }
+        for _ in 0..<1_000 where events.log.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(events.log == ["scheduled"])
+        try #require(handovers > 0, "The file must play from decoded buffers")
 
-    /// Waits for a state. After about five seconds the test fails with the name of the state.
-    @MainActor private func waitUntil(_ state: String, _ reached: () -> Bool) async throws {
-        for _ in 0..<1_000 where !reached() { try await Task.sleep(for: .milliseconds(5)) }
-        let isReached = reached()
-        try #require(isReached, "Timed out: \(state)")
+        let expected = [0, 1].map { Self.signal(first, channel: $0) + Self.signal(second, channel: $0) }
+        // Lost frames never arrive, so the limit ends the loop and the comparison names the loss.
+        for _ in 0..<1_000 where tap.channel(1).count(where: { $0 != 0 }) < expected[1].count {
+            engine.render(frames: pass)
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        for channel in expected.indices {
+            let heard = tap.channel(channel).filter { $0 != 0 }
+            let same = zip(heard, expected[channel]).prefix { $0 == $1 }.count
+            // A plain flag keeps thousands of samples out of the log.
+            let exact = heard == expected[channel]
+            #expect(
+                exact,
+                "Channel \(channel): \(heard.count) of \(expected[channel].count) frames, wrong from \(same), join at \(first)"
+            )
+        }
     }
 
     /// The engine stops scheduling at the boundary, plays the track before it out, and asks the host to reload. The

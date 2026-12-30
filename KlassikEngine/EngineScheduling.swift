@@ -161,9 +161,9 @@ extension GaplessEngine {
         let placed = loadState.timeline.append(
             position, audio: skipped..<(skipped + Int64(range.count)), rendered: rendered)
         loadState.scheduledEnd = placed.upperBound
+        // No time, for the reason in `enqueue`.
         node.scheduleSegment(
-            file, startingFrame: range.lowerBound, frameCount: AVAudioFrameCount(range.count),
-            at: AVAudioTime(sampleTime: placed.lowerBound, atRate: loadState.sampleRate),
+            file, startingFrame: range.lowerBound, frameCount: AVAudioFrameCount(range.count), at: nil,
             completionCallbackType: completionType, completionHandler: ended(position, generation: generation))
         if loadState.pump != nil { loadState.settle.scheduled(from: placed.lowerBound, at: pumpClock()) }
         try sound()
@@ -302,6 +302,9 @@ extension GaplessEngine {
         return true
     }
 
+    /// Hands a buffer to the node without a start time. The node then plays it whole, directly after the audio before
+    /// it, or as soon as it can when it ran dry. With a time, a node that already rendered past it drops that part of
+    /// the buffer. The render thread runs on between the clock read and the schedule call, so no time read here is safe.
     func enqueue(
         _ buffer: AVAudioPCMBuffer, position: Int, audioStart: Int64, last: Bool, generation: Int
     ) {
@@ -310,11 +313,10 @@ extension GaplessEngine {
         let placed = loadState.timeline.append(
             position, audio: audioStart..<(audioStart + Int64(buffer.frameLength)), rendered: rendered)
         loadState.scheduledEnd = placed.upperBound
-        let time = AVAudioTime(sampleTime: placed.lowerBound, atRate: loadState.sampleRate)
+        willSchedule?(position)
         node.scheduleBuffer(
-            buffer, at: time, options: [], completionCallbackType: completionType,
+            buffer, at: nil, options: [], completionCallbackType: completionType,
             completionHandler: last ? ended(position, generation: generation) : nil)
-        didScheduleBuffer?(buffer, time)
         if loadState.pump != nil { loadState.settle.scheduled(from: placed.lowerBound, at: pumpClock()) }
         if loadState.starved, loadState.playing, loadState.pausedAt == nil { endStall() }
     }

@@ -632,17 +632,29 @@ final class PlacesScreens: ScreensTestCase {
 
     @MainActor
     func testLookupPillAtLargestTextSize() throws {
-        let app = try launchAndConnect(
-            openComposers: false,
+        let app = try launchFresh(
             arguments: [
-                "-holdLookups", "-meteredNetwork",
+                "-walkSignIn", "-holdLookups", "-meteredNetwork",
                 "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
             ])
+        // Wait at the top of the Library while its first layout settles. Revealing Composers can unload
+        // the status row before the lookup line appears.
+        let composers = app.buttons["library-composers"]
+        let pick = app.descendants(matching: .any)["library-pick-text"].firstMatch
+        let error = app.staticTexts["walk-sign-in-error"]
+        XCTAssertTrue(
+            eventually(timeout: 90) { error.exists || composers.exists || pick.exists },
+            "No Library after sign-in")
+        if error.exists {
+            XCTFail(error.label)
+            return
+        }
         let line = app.buttons["lookup-line"]
-        XCTAssertTrue(line.waitUntilExists(timeout: 30))
+        XCTAssertTrue(line.waitUntilExists(timeout: 30), "The Library shows no lookup line")
         for _ in 0..<6 where !line.isHittable { app.swipeDown() }
         XCTAssertLessThan(line.frame.height, app.frame.height / 3)
         snap(app, "02za-library-lookup-large-text")
+        waitForLibrary(app, openComposers: false)
         openTab(app, "Chronology")
         XCTAssertTrue(line.waitUntilExists(timeout: 10))
         XCTAssertLessThan(line.frame.height, app.frame.height / 3)

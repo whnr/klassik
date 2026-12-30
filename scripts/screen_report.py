@@ -423,9 +423,12 @@ RUNNER_ERRORS = (
 )
 
 
-# The simulator refused to open the UI test runner. The name must be the runner's: an app that does not launch can be
-# a fault of the app.
-LAUNCH_FAILURE = re.compile(r"Simulator device failed to launch \S+\.xctrunner\b")
+# FrontBoard must identify the missing host app. A generic app launch failure can be a fault of the app.
+LAUNCH_FAILURE = re.compile(
+    r"Simulator device failed to launch \S+\.xctrunner\b"
+    r"|Simulator device failed to launch de\.whnr\.klassik\. .*?"
+    r'NotFound \("Application "de\.whnr\.klassik" is unknown to FrontBoard"\)'
+)
 
 
 def crash_causes(raw):
@@ -618,10 +621,12 @@ def dyld_failures(tests, causes):
 
 
 def launch_failure(expected, tests):
-    """True when the simulator could not launch the UI test runner, so no expected test has a result. Xcode records
-    the runner itself as the only failed case."""
+    """True when the simulator could not launch the test runner or host, and no expected test has a result."""
     failures = [messages for _, messages in failed_cases(tests)]
-    launches = [any(LAUNCH_FAILURE.search(message) for message in messages) for messages in failures]
+    launches = [
+        infrastructure_failure(messages) and any(LAUNCH_FAILURE.search(message) for message in messages)
+        for messages in failures
+    ]
     return bool(launches) and all(launches) and not recorded_results(tests).keys() & set(expected)
 
 

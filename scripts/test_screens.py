@@ -666,6 +666,33 @@ class RetryReportTests(unittest.TestCase):
                 self.assertNotIn("::notice::Runner launch failure", run.stdout)
                 self.assertTrue(warnings)
 
+    def test_unit_host_unknown_to_frontboard_retries_the_original_selection(self):
+        message = LAUNCH_FAILURE.replace("de.whnr.KlassikUITests.xctrunner", "de.whnr.klassik")
+        tests = launch_failure_tree(message)
+        bundle = tests["testNodes"][0]["children"][0]
+        bundle.update(nodeType="Unit test bundle", name="KlassikTests")
+        case = bundle["children"][0]["children"][0]
+        case.update(name="Klassik encountered an error", nodeIdentifier="Klassik encountered an error")
+        retry_json = case_tree("Passed", [])
+        passed = retry_json["testNodes"][0]["children"][0]["children"][0]["children"][0]
+        passed.update(name="aPickTellsItsObservers()", nodeIdentifier="PlayTests/aPickTellsItsObservers()")
+        expected = ("PlayTests/aPickTellsItsObservers",)
+        run, _, commands = self.run_screens(
+            tests, extra_env={"LAUNCH_FAILS": "1"}, retry_json=retry_json, expected=expected
+        )
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        first, retry = [command for command in commands if command.startswith("test-without-building")]
+        self.assertIn("-only-testing:KlassikTests ", retry)
+        self.assertNotIn("-only-testing:KlassikTests/PlayTests/aPickTellsItsObservers", retry)
+        self.assertNotIn("encountered an error", retry)
+        self.assertIn("-skip-testing:KlassikTests/EarlyPlaybackMeasurementTests", first)
+        self.assertIn("-skip-testing:KlassikTests/EarlyPlaybackMeasurementTests", retry)
+        self.assertIn("::notice::Runner launch failure in unit, retried", run.stdout)
+        run, _, _ = self.run_screens(tests, extra_env={"LAUNCH_FAILS": "1"}, expected=expected)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("No passed result after the retry in unit", run.stdout)
+        self.assertNotIn("::notice::Runner launch failure", run.stdout)
+
     def test_launch_failure_needs_a_run_without_any_test(self):
         expected = ["PlayTests/testPlay"]
         self.assertTrue(screen_report.launch_failure(expected, launch_failure_tree()))

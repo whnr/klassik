@@ -5,6 +5,9 @@ struct ServerPlayQueue: Decodable, Sendable {
     var current: String?
     var position: Int64?
     var entry: [Song]?
+    var changed: String?
+
+    var changedAt: Date? { changed.flatMap(BackupCoding.date) }
 }
 
 /// Keeps server writes in order and preserves the item boundaries that the standard queue cannot store.
@@ -37,11 +40,23 @@ final class PlaybackHistory {
         var position: Int64
     }
 
+    private struct QueueWrite: Codable {
+        var token = UUID()
+        var items: [QueueItem]
+        var place: QueuePlace
+        // A copy from a build without a save date can still restore an empty server queue.
+        var savedAt: Date?
+
+        var ids: [String] { items.flatMap(\.recording.songs).map(\.id) }
+    }
+
     /// Keep the newest 1,000 plays; discard the oldest events when offline storage fills.
     static let scrobbleLimit = 1000
 
     private var pending: [Scrobble]
     private var placeKey: String { server.listeningDataKey + ".place" }
+    private static let pendingSuffix = ".pending"
+    private var queueWriteKey: String { server.listeningDataKey + Self.pendingSuffix }
     private var scrobblesKey: String { server.listeningDataKey + ".scrobbles" }
     var server: any ServerPort
     private let defaults: UserDefaults
@@ -49,6 +64,7 @@ final class PlaybackHistory {
     private var queueTrouble: ServerTrouble?
     private var scrobbleTrouble: ServerTrouble?
     private var writes: Task<Void, Never>?
+    private var queuedTokens: Set<UUID> = []
     private var listen: Listen?
     var onTrouble: ((ServerTrouble?) -> Void)?
     /// Why listening data waits on the device. Nil when the last write of each kind reached the server.
@@ -67,21 +83,98 @@ final class PlaybackHistory {
     }
 
     func save(items: [QueueItem], movement: Int, position: Double) {
-        let songs = items.flatMap(\.recording.songs)
         let current =
             items.first?.recording.songs.indices.contains(movement) == true
             ? items.first?.recording.songs[movement].id : nil
         let milliseconds = Int64(max(0, position) * 1000)
-        if let data = try? JSONEncoder().encode(items) { defaults.set(data, forKey: server.listeningDataKey) }
-        guard server.keepsQueue else {
-            let place = QueuePlace(current: current, position: milliseconds)
+        let place = QueuePlace(current: current, position: milliseconds)
+        if server.keepsQueue {
+            let write = QueueWrite(items: items, place: place, savedAt: now())
+            do {
+                // The write must survive termination during a server request.
+                defaults.set(try JSONEncoder().encode(write), forKey: queueWriteKey)
+            } catch {
+                // A failed encoding must not leave an older queue to send on the next launch.
+                defaults.removeObject(forKey: queueWriteKey)
+            }
+            sendQueue(write)
+        } else {
             // Two plain values always encode.
             if let data = try? JSONEncoder().encode(place) { defaults.set(data, forKey: placeKey) }
-            return
         }
-        enqueue(.queue) { [server] in
-            try await server.savePlayQueue(ids: songs.map(\.id), current: current, position: milliseconds)
+        // The server or the pending copy can restore the queue if this copy fails to encode.
+        if let data = try? JSONEncoder().encode(items) { defaults.set(data, forKey: server.listeningDataKey) }
+    }
+
+    private func sendQueue(_ write: QueueWrite) {
+        guard queuedTokens.insert(write.token).inserted else { return }
+        let key = queueWriteKey
+        enqueue(.queue) { [self, server] in
+            defer { queuedTokens.remove(write.token) }
+            try await server.savePlayQueue(
+                ids: write.ids, current: write.place.current, position: write.place.position)
+            if pendingQueue(at: key)?.token == write.token {
+                defaults.removeObject(forKey: key)
+            }
         }
+    }
+
+    private func pendingQueue(at key: String) -> QueueWrite? {
+        // An unreadable copy cannot be sent; the server still holds its own queue.
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(QueueWrite.self, from: $0) }
+    }
+
+    private var pendingQueue: QueueWrite? { pendingQueue(at: queueWriteKey) }
+
+    var hasPendingQueue: Bool { pendingQueue != nil }
+
+    static func resetPendingQueues(in defaults: UserDefaults) {
+        for key in defaults.dictionaryRepresentation().keys
+        where key.hasPrefix(SubsonicClient.listeningDataKeyPrefix) && key.hasSuffix(pendingSuffix) {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    func retryQueue() async {
+        guard server.keepsQueue, let pending = pendingQueue, !queuedTokens.contains(pending.token) else { return }
+        // A read failure leaves the pending copy available to retry.
+        _ = try? await readQueue()
+    }
+
+    /// The empty queue has no reliable change date on Navidrome.
+    private func readQueue() async throws -> ServerPlayQueue? {
+        let before = pendingQueue
+        let saved: ServerPlayQueue?
+        do {
+            saved = try await server.getPlayQueue()
+        } catch {
+            guard let before, pendingQueue?.token == before.token else { throw error }
+            if let failure = ServerTrouble(error) {
+                queueTrouble = failure
+                trouble = ServerTrouble.worst([scrobbleTrouble, queueTrouble])
+            }
+            sendQueue(before)
+            return deviceQueue(before)
+        }
+        guard let before, pendingQueue?.token == before.token else { return saved }
+        let ids = saved?.entry?.map(\.id) ?? []
+        let samePlace = saved?.current == before.place.current && (saved?.position ?? 0) == before.place.position
+        let equal = ids == before.ids && (ids.isEmpty || samePlace)
+        let newer = !ids.isEmpty && (saved?.changedAt ?? .distantPast) > (before.savedAt ?? .distantPast)
+        if equal || newer {
+            defaults.removeObject(forKey: queueWriteKey)
+            queueTrouble = nil
+            trouble = ServerTrouble.worst([scrobbleTrouble, queueTrouble])
+            return saved
+        }
+        sendQueue(before)
+        return deviceQueue(before)
+    }
+
+    private func deviceQueue(_ pending: QueueWrite) -> ServerPlayQueue {
+        ServerPlayQueue(
+            current: pending.place.current, position: pending.place.position,
+            entry: pending.items.flatMap(\.recording.songs))
     }
 
     /// The queue that the device keeps in place of the server.
@@ -96,9 +189,12 @@ final class PlaybackHistory {
 
     /// `album` finds a whole album of the library. Without it, a queue item cannot prove that it holds the album.
     func restore(album: @MainActor (String) -> WorkIndex.Album? = { _ in nil }) async throws -> Restored? {
-        let local = defaults.data(forKey: server.listeningDataKey)
+        // The server can restore a queue without the local item boundaries.
+        let local =
+            (server.keepsQueue ? pendingQueue?.items : nil)
+            ?? defaults.data(forKey: server.listeningDataKey)
             .flatMap { try? JSONDecoder().decode([QueueItem].self, from: $0) }
-        let kept = try await server.keepsQueue ? server.getPlayQueue() : deviceQueue(local)
+        let kept = try await server.keepsQueue ? readQueue() : deviceQueue(local)
         guard let saved = kept, let songs = saved.entry, !songs.isEmpty,
             let current = saved.current, let index = songs.firstIndex(where: { $0.id == current })
         else { return nil }

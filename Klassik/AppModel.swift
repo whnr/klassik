@@ -162,6 +162,7 @@ final class AppModel {
             })
         // UI tests start from the Welcome page.
         if resetsServer {
+            PlaybackHistory.resetPendingQueues(in: defaults)
             store.clear()
             store.forgetAccounts()
             SavedServerAnswer(defaults: defaults).clear()
@@ -298,9 +299,10 @@ final class AppModel {
             await Self.synchronizeAfterReconnect(
                 order: order,
                 listening: { [weak self] in
-                    await playback.synchronizeListeningData()
                     guard let self, !Task.isCancelled, self.credentials == account else { return }
                     await self.restoreQueueIfReady()
+                    guard !Task.isCancelled, self.credentials == account else { return }
+                    await playback.synchronizeListeningData()
                 },
                 isUnreachable: {
                     ServerTrouble.worst([order.serverTrouble, playback.listeningTrouble]) == .unreachable
@@ -590,7 +592,8 @@ final class AppModel {
     /// The server queue waits until the library is known and the guided first recording is no longer ahead.
     private func restoreQueueIfReady() async {
         guard let client, !needsOnboardingDecision, library.hasLookedForCache, onboarding == nil,
-            firstPage == nil, connection.allowsRequests || !client.keepsQueue, !LaunchArgument.resetServer.isSet()
+            firstPage == nil, connection.allowsRequests || !client.keepsQueue || playback.hasPendingQueue,
+            !LaunchArgument.resetServer.isSet()
         else { return }
         await playback.restoreQueue { library.album($0) }
     }

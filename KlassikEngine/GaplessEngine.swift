@@ -204,6 +204,10 @@ public final class GaplessEngine: PlaybackEngine {
     let renderOnDemand: Bool
     /// Tests only. The time that the pump reads to leave scheduled audio on the node (`PumpSettle`).
     let pumpClock: @MainActor () -> ContinuousClock.Instant
+    /// Tests only. Advances the offline player position without asking the system node to render.
+    var manualSampleTime: (@MainActor () -> Int64)?
+    /// Tests only. Observes the PCM and time passed to the player node.
+    var didScheduleBuffer: (@MainActor (AVAudioPCMBuffer, AVAudioTime) -> Void)?
     let outputTaps = OutputTaps()
     /// Offline graphs share a timeline, also across a discard.
     private var graphEpoch = 0.0
@@ -424,7 +428,7 @@ public final class GaplessEngine: PlaybackEngine {
 
     func playedSamples() -> Int64? {
         if let pausedAt = loadState.pausedAt { return pausedAt }
-        if manualRendering { return loadState.engine == nil ? nil : loadState.pumped }
+        if manualRendering { return loadState.engine == nil ? nil : (manualSampleTime?() ?? loadState.pumped) }
         guard loadState.engine?.isRunning == true else { return nil }
         return loadState.node?.playedSampleTime
     }

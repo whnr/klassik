@@ -310,10 +310,11 @@ extension GaplessEngine {
         let placed = loadState.timeline.append(
             position, audio: audioStart..<(audioStart + Int64(buffer.frameLength)), rendered: rendered)
         loadState.scheduledEnd = placed.upperBound
+        let time = AVAudioTime(sampleTime: placed.lowerBound, atRate: loadState.sampleRate)
         node.scheduleBuffer(
-            buffer, at: AVAudioTime(sampleTime: placed.lowerBound, atRate: loadState.sampleRate), options: [],
-            completionCallbackType: completionType,
+            buffer, at: time, options: [], completionCallbackType: completionType,
             completionHandler: last ? ended(position, generation: generation) : nil)
+        didScheduleBuffer?(buffer, time)
         if loadState.pump != nil { loadState.settle.scheduled(from: placed.lowerBound, at: pumpClock()) }
         if loadState.starved, loadState.playing, loadState.pausedAt == nil { endStall() }
     }

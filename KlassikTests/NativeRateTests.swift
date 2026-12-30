@@ -177,108 +177,69 @@ struct NativeRateTests {
         expectExact(played.tap, channel: 0, signal + signal, rate: 96_000)
     }
 
-    /// The end of a stream can arrive so late that the next track, a complete file, has to sound at once. The render
-    /// here follows the scheduling in the same turn of the main actor, so nothing gives the node time to read the file.
-    /// A loss can depend on chance, so the test repeats the load.
+    /// The offline node gives no sign when it receives scheduled audio. Check the PCM at submission and use a
+    /// player clock that advances exactly to the end of the stream before the next file is scheduled.
     @MainActor @Test func aFileThatFollowsADrainedStreamKeepsItsFirstFrames() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let rate = 44_100.0
-        let (first, second) = (4_410, 22_050)
-        // Offline startup can drop render passes before the node sounds. Let it start inside silence.
-        // The entire signal and the drained join must still arrive at their exact sample positions.
-        let silence = 4_410
+        let (silence, first, second) = (4_410, 4_410, 22_050)
         let stream = try Data(
             contentsOf: try wav("late.wav", rate: rate, channels: 2, count: first, leadingSilence: silence))
         let file = try wav("next.wav", rate: rate, channels: 2, count: second)
-        let expected = Array(repeating: Float.zero, count: silence) + Self.signal(first) + Self.signal(second)
-        let loads = 100
-        var damaged: [String] = []
-        for load in 0..<loads {
-            let output = try await playDrained(
-                stream, id: "load\(load)", then: file, first: silence + first, second: second, expected: expected)
-            let wrong = expected.indices.filter { output[$0] != expected[$0] }
-            if wrong.isEmpty { continue }
-            let place = "\(wrong.first ?? -1)...\(wrong.last ?? -1)"
-            damaged.append("load \(load): \(wrong.count) wrong frames, \(place)")
-        }
-        #expect(
-            damaged.isEmpty,
-            "\(damaged.count) of \(loads) loads damaged, join at \(silence + first): \(damaged.prefix(5))")
-    }
-
-    @Test func aMissingJoinStillFailsTheExactComparison() {
-        let expected: [Float] = [0, 0, 1, 2, 3, 4, 5, 6]
-        let burst = 4..<6
-        let silent: [Float] = [0, 0, 1, 2, 0, 0, 5, 6]
-        #expect(Self.canRetrySilentBurst(silent, expected: expected, burst: burst))
-        let damagedStream: [Float] = [0, 0, 0, 2, 0, 0, 5, 6]
-        #expect(!Self.canRetrySilentBurst(damagedStream, expected: expected, burst: burst))
-        let displacedFile: [Float] = [0, 0, 1, 2, 0, 0, 3, 4]
-        #expect(!Self.canRetrySilentBurst(displacedFile, expected: expected, burst: burst))
-        #expect(silent != expected, "A second silent join must fail the exact comparison")
-    }
-
-    /// Plays a stream whose bytes are all here and then a file. Returns channel 0 from the start of the engine, as
-    /// many frames as the two tracks hold.
-    ///
-    /// The node takes scheduled audio on its own thread. In rare loads an offline render in the same turn comes first,
-    /// and all of it is silent. A second load tells that chance from an engine that places the file too late, which
-    /// loses the join again. Any other damage goes back to the test at once.
-    @MainActor private func playDrained(
-        _ data: Data, id: String, then file: URL, first: Int, second: Int, expected: [Float]
-    ) async throws -> [Float] {
-        // Enough to fill the first block of the tap, and less than the first buffer of the file. The node got the
-        // last buffer in this turn of the main actor, and a render that reaches it now can find it missing.
-        let atOnce = second * 2 / 5
-        let output = try await renderDrained(data, id: id, then: file, first: first, second: second, atOnce: atOnce)
-        guard Self.canRetrySilentBurst(output, expected: expected, burst: first..<(first + atOnce)) else {
-            return output
-        }
-        print("drained stream: \(id) lost the join, one more load")
-        return try await renderDrained(
-            data, id: "\(id)-again", then: file, first: first, second: second, atOnce: atOnce)
-    }
-
-    /// Only a whole silent render burst with every other frame intact qualifies for one more load.
-    private static func canRetrySilentBurst(_ output: [Float], expected: [Float], burst: Range<Int>) -> Bool {
-        guard output.count == expected.count, output[burst].allSatisfy({ $0 == 0 }) else { return false }
-        return expected.indices.allSatisfy { burst.contains($0) || output[$0] == expected[$0] }
-    }
-
-    /// Renders `atOnce` frames of the file in the turn that schedules it, and the rest when the tap holds the join.
-    @MainActor private func renderDrained(
-        _ data: Data, id: String, then file: URL, first: Int, second: Int, atOnce: Int
-    ) async throws -> [Float] {
         let transfer = TrackTransfer(
-            songID: id, partial: root.appending(path: "\(id).partial"), target: root.appending(path: "\(id).wav"),
-            url: nil)
-        transfer.begin(length: Int64(data.count), validator: nil)
-        transfer.append(data)
+            songID: "0", partial: root.appending(path: "stream.partial"),
+            target: root.appending(path: "stream.wav"), url: nil)
+        transfer.begin(length: Int64(stream.count), validator: nil)
+        transfer.append(stream)
         transfer.finish(nil)
-        let tap = Tap()
-        let events = Events()
+
         let engine = GaplessEngine(
-            rendered: { tap.record($0) }, manualRendering: true, gainNode: false, fadeSeconds: 0,
-            watchesStarvation: false, renderOnDemand: true)
+            manualRendering: true, gainNode: false, fadeSeconds: 0, watchesStarvation: false, renderOnDemand: true)
         defer { engine.discard() }
-        engine.onEvent = { [weak engine] event in
+        var position: Int64 = 0
+        var samples: [[Float]] = [[], []]
+        var events: [String] = []
+        engine.manualSampleTime = { position }
+        engine.didScheduleBuffer = { buffer, time in
+            #expect(time.isSampleTimeValid)
+            #expect(time.sampleRate == rate)
+            #expect(time.sampleTime == Int64(samples[0].count))
+            #expect(buffer.format.sampleRate == rate)
+            guard let channels = buffer.floatChannelData, buffer.format.channelCount == 2,
+                !buffer.format.isInterleaved
+            else {
+                Issue.record("Expected two channels of PCM")
+                return
+            }
+            for channel in samples.indices {
+                samples[channel].append(
+                    contentsOf: UnsafeBufferPointer(start: channels[channel], count: Int(buffer.frameLength)))
+            }
+        }
+        engine.onEvent = { event in
             switch event {
-            case .scheduled(0): engine?.render(frames: first)
-            case .scheduled(1): engine?.render(frames: atOnce)
-            case .failed(let text), .problem(let text): events.log.append("failed \(text)")
+            case .scheduled(0):
+                #expect(samples[0].count == silence + first)
+                position = Int64(silence + first)
+            case .scheduled(1): events.append("scheduled 1")
+            case .failed(let failure), .problem(let failure): events.append("failed \(failure)")
             default: break
             }
         }
         let tracks = ["0", "1"].map { PlaybackTrack(id: $0, duration: 1, suffix: "wav") }
         engine.load(tracks, from: 0, offset: 0) { $0.id == "0" ? .stream(transfer) : .file(file) }
-        try await waitUntil("the tap holds the join") { tap.channel(0).count > first || !events.log.isEmpty }
-        // The tap delivers whole blocks, so silence after the audio pushes its last block out.
-        engine.render(frames: second - atOnce + 44_100)
-        try await waitUntil("the tap holds both tracks") {
-            tap.channel(0).count >= first + second || !events.log.isEmpty
+        try await waitUntil("the second track is scheduled") { !events.isEmpty }
+        try #require(events == ["scheduled 1"])
+        for channel in samples.indices {
+            let expected =
+                Array(repeating: Float.zero, count: silence) + Self.signal(first, channel: channel)
+                + Self.signal(second, channel: channel)
+            // A segment would submit no PCM for the second track, so the count also tests the decoded path.
+            try #require(samples[channel].count == expected.count)
+            let wrong = expected.indices.filter { samples[channel][$0] != expected[$0] }
+            let exact = wrong.isEmpty
+            #expect(exact, "Channel \(channel): \(wrong.count) wrong frames, first at \(wrong.first ?? -1)")
         }
-        try #require(events.log == [])
-        return Array(tap.channel(0).prefix(first + second))
     }
 
     /// Waits for a state. After about five seconds the test fails with the name of the state.

@@ -1,14 +1,14 @@
-# Issue tracker: beads (Schaltzentrale ledger)
+# Issue tracker: beads
 
-Issues live as beads in the Schaltzentrale ledger. Use `sz bd` on the Schaltzentrale box. There are no local files and no GitHub Issues.
+Issues live as beads on Schaltzentrale. Use `sz bd` on the Schaltzentrale box. There are no local files and no GitHub Issues.
 
-The ledger is private. Only the owner and authorized agents can read it. This works while the owner is the only contributor. Before the repository takes outside contributors, the project needs a tracker they can reach.
+Beads are private. Only the owner and authorized agents can read them. This works while the owner is the only contributor. Before the repository takes outside contributors, the project needs a tracker they can reach.
 
 ## Codex sessions
 
 - Read Schaltzentrale's `AGENTS.md` “Codex sessions” section first.
 - Start with `sz help` and `sz whoami`. Stop unless identity is `codex` via `unix:sz-codex`.
-- Use `sz bd` for ledger calls and `--actor codex` on every write.
+- Use `sz bd` for beads calls and `--actor codex` on every write.
 - Use the launcher's `SZ_SESSION` for the session reference.
 - Add `Codex-Session: <SZ_SESSION>` and `Co-Authored-By: Codex <noreply@openai.com>` trailers to every commit.
 - Post questions, blockers, PR URLs, checks, and `READY TO SHIP` with the head SHA on the bead.
@@ -17,7 +17,7 @@ The ledger is private. Only the owner and authorized agents can read it. This wo
 ## Conventions
 
 - Scope: label `repo:klassik`. Every new bead carries it. Documentation never names a bead ID.
-- Seat `code`. Codex workers use ledger actor `codex`; other coding agents use `code`.
+- Seat `code`. Codex workers use beads actor `codex`; other coding agents use `code`.
 - Pass `--actor` on every write. Set `SZ_SESSION`; `sz` supplies the session reference.
 - Issue type: `--type` (epic, task, feature, bug). Never `type:*` labels.
 - Hierarchy: `parent-child` links. Ordering: `blocks` links.

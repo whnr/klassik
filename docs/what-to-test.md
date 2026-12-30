@@ -13,3 +13,4 @@ Klassik 0.33.0
 - The tagging guide has a shorter description.
 - Player tint has one strength.
 - Playback better protects the current track on slow connections.
+- The play queue comes back after you close and reopen the app during a queue save.

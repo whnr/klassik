@@ -16,6 +16,7 @@ struct DeviceDataReset {
     var domain: String = Bundle.main.bundleIdentifier ?? "de.whnr.klassik"
     var deletePasswords: @Sendable () throws -> Void = { try CredentialStore.deleteAllPasswords() }
     var cookies: HTTPCookieStorage = .shared
+    var urlCache: URLCache = .shared
     var remove: @Sendable (URL) throws -> Void = { try JSONFile.remove($0) }
 
     private var marker: URL { support.appending(path: "delete-all-data.json") }
@@ -62,8 +63,9 @@ struct DeviceDataReset {
         let support = support
         let caches = caches
         for cookie in cookies.cookies ?? [] { cookies.deleteCookie(cookie) }
+        let urlCache = urlCache
         let removalError = await Task.detached(priority: .utility) { () -> (any Error)? in
-            URLCache.shared.removeAllCachedResponses()
+            urlCache.removeAllCachedResponses()
             var firstError: (any Error)?
             for folder in folders {
                 do {

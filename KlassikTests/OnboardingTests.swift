@@ -865,8 +865,7 @@ struct OnboardingTests {
         // A play that reached its threshold before the connection failed still has to reach the server.
         MusicServer.set(host(of: login)) { $0.isDown = true }
         let client = try #require(first.client)
-        defer { UserDefaults.standard.removeObject(forKey: client.listeningDataKey + ".scrobbles") }
-        let history = PlaybackHistory(server: client, defaults: .standard)
+        let history = PlaybackHistory(server: client, defaults: phone.defaults)
         let work = try #require(first.library.index.composers.first?.works.first)
         let recording = try #require(work.recordings.first)
         history.hear(

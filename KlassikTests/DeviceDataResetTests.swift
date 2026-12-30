@@ -13,10 +13,13 @@ struct DeviceDataResetTests {
         let service = "DeviceDataResetTests.\(UUID().uuidString)"
         let defaults: UserDefaults
         let cookies: HTTPCookieStorage
+        let urlCache: URLCache
 
         init() throws {
             defaults = try #require(UserDefaults(suiteName: domain))
             cookies = try #require(URLSessionConfiguration.ephemeral.httpCookieStorage)
+            urlCache = URLCache(
+                memoryCapacity: 64 * 1024, diskCapacity: 0, directory: root.appending(path: "url-cache"))
         }
 
         var reset: DeviceDataReset {
@@ -25,7 +28,7 @@ struct DeviceDataResetTests {
                 temporary: root.appending(path: "temporary"), documents: root.appending(path: "documents"),
                 defaults: defaults, domain: domain,
                 deletePasswords: { [service] in try CredentialStore.deleteAllPasswords(service: service) },
-                cookies: cookies)
+                cookies: cookies, urlCache: urlCache)
         }
 
         func clean() {
@@ -81,6 +84,13 @@ struct DeviceDataResetTests {
             ]))
         phone.cookies.setCookie(cookie)
         #expect(phone.cookies.cookies?.contains(where: { $0.name == cookie.name && $0.value == cookie.value }) == true)
+        let url = try #require(URL(string: "https://music.example.org/cache"))
+        let request = URLRequest(url: url)
+        let response = try #require(
+            HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: nil, headerFields: ["Cache-Control": "max-age=3600"]))
+        phone.urlCache.storeCachedResponse(CachedURLResponse(response: response, data: Data([1])), for: request)
+        #expect(phone.urlCache.cachedResponse(for: request) != nil)
         let store = CredentialStore(defaults: phone.defaults, service: phone.service)
         var histories: [PlaybackHistory] = []
         var favourites: [(RecordingOrder, FavouriteFixture)] = []
@@ -156,6 +166,7 @@ struct DeviceDataResetTests {
             #expect(await server.writes.isEmpty)
         }
         try phone.expectEmpty()
+        #expect(phone.urlCache.cachedResponse(for: request) == nil)
         #expect(try !reset.isPending())
         #expect(FileManager.default.fileExists(atPath: phone.root.appending(path: "exported.yml").path()))
     }
@@ -187,7 +198,8 @@ struct DeviceDataResetTests {
             people: PersonFactsStore(
                 service: PersonFactsService(fetch: noFacts, pacer: WikimediaPacer(interval: .zero)),
                 cacheURL: reset.support.appending(path: "people.json")),
-            pictures: pictures, albumArt: art, sampleServer: nil, nowPlaying: RecordingNowPlaying())
+            pictures: pictures, albumArt: art, sampleServer: nil, nowPlaying: RecordingNowPlaying(), remoteCommands: nil
+        )
         #expect(model.credentials == login)
         let place = NotePlace(recording: "recording", movement: 0)
         var draft = NoteDraft(row: 0, at: 5)

@@ -51,10 +51,10 @@ struct SampleServerTests {
     }
 
     /// Listens to the trio past the half, as the playback session records it: one queue and one play.
-    private func listen(_ model: AppModel, _ client: SubsonicClient) async throws -> QueueItem {
+    private func listen(_ model: AppModel, _ client: SubsonicClient, defaults: UserDefaults) async throws -> QueueItem {
         let trio = try #require(model.library.index.composer(named: "Louise Farrenc")?.works.first)
         let item = QueueItem(work: trio, recording: try #require(trio.recordings.first))
-        let history = PlaybackHistory(server: client, defaults: .standard)
+        let history = PlaybackHistory(server: client, defaults: defaults)
         history.save(items: [item], movement: 0, position: 12.5)
         history.begin(item: item, movement: 0, position: 0)
         history.hear(item: item, movement: 0, position: 400, duration: 600, enabled: true)
@@ -70,13 +70,6 @@ struct SampleServerTests {
         entry.username = login.username
         entry.password = login.password
         return try #require(entry.credentials)
-    }
-
-    /// The playback session keeps the queue in the standard defaults.
-    private func forget(_ client: SubsonicClient) {
-        for suffix in ["", ".place", ".scrobbles"] {
-            UserDefaults.standard.removeObject(forKey: client.listeningDataKey + suffix)
-        }
     }
 
     // MARK: The way in
@@ -215,7 +208,6 @@ struct SampleServerTests {
         defer { phone.clear() }
         let sample = try makeLogin("sample", isSample: true)
         let client = SubsonicClient(credentials: sample)
-        defer { forget(client) }
         let first = phone.launch(sample: sample)
         #expect(await first.trySampleServer() == nil)
         first.openLibrary()
@@ -230,7 +222,7 @@ struct SampleServerTests {
         for target in [FavouriteTarget.songs(["trio"]), .album("album-trio"), .artist(artist)] {
             await first.recordingOrder.toggle(target)
         }
-        let item = try await listen(first, client)
+        let item = try await listen(first, client, defaults: phone.defaults)
 
         // The next launch has the queue and the favourites from the device.
         let model = phone.launch(sample: sample)
@@ -409,10 +401,9 @@ struct SampleServerTests {
         defer { phone.clear() }
         let sample = try makeLogin("sample", isSample: true)
         let client = SubsonicClient(credentials: sample)
-        defer { forget(client) }
         let first = phone.launch(sample: sample)
         #expect(await first.trySampleServer() == nil)
-        _ = try await listen(first, client)
+        _ = try await listen(first, client, defaults: phone.defaults)
 
         let update = phone.launch()
         let login = try typed(sample.url.absoluteString, sample)
@@ -500,11 +491,10 @@ struct SampleServerTests {
         defer { phone.clear() }
         let sample = try makeLogin("sample", isSample: true)
         let client = SubsonicClient(credentials: sample)
-        defer { forget(client) }
         let first = phone.launch(sample: sample)
         #expect(await first.trySampleServer() == nil)
         first.openLibrary()
-        let item = try await listen(first, client)
+        let item = try await listen(first, client, defaults: phone.defaults)
         first.staysOffline = true
 
         let model = phone.launch(sample: sample)

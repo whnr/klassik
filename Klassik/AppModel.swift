@@ -81,7 +81,7 @@ final class AppModel {
     private var sweepRestart: Task<Void, Never>?
     let people: PersonFactsStore
     let sweep: PersonSweep
-    let swipes = SwipeSettings()
+    let swipes: SwipeSettings
     let tips: TipDesk
     @ObservationIgnored var requestDataReset: @MainActor () throws -> Void = { throw CancellationError() }
     /// The pictures of the tabs can show listening data, so they go with it.
@@ -130,7 +130,8 @@ final class AppModel {
         people: PersonFactsStore? = nil,
         pictures: ImageStore = .pictures, albumArt: ImageStore = .albumArt,
         sampleServer: ServerCredentials? = SampleServer.login(in: Bundle.main.infoDictionary),
-        nowPlaying: any NowPlayingCenter = MPNowPlayingInfoCenter.default()
+        nowPlaying: any NowPlayingCenter = MPNowPlayingInfoCenter.default(),
+        remoteCommands: MPRemoteCommandCenter? = .shared()
     ) {
         self.store = store
         self.sampleServer = sampleServer
@@ -138,6 +139,7 @@ final class AppModel {
         self.pictures = pictures
         self.albumArt = albumArt
         chronology = ChronologyPlace(defaults: defaults)
+        swipes = SwipeSettings(defaults: defaults)
         tips = TipDesk.forLaunch(defaults: defaults)
         self.listener = listener
         self.library = library
@@ -154,7 +156,7 @@ final class AppModel {
         self.albumCovers = albumCovers
         playback = PlaybackSession(
             engine: GaplessEngine.forApp(tracks: tracks), store: tracks, defaults: defaults, connection: connection,
-            nowPlaying: nowPlaying)
+            nowPlaying: nowPlaying, remoteCommands: remoteCommands)
         lookups = LookupProgress(defaults: defaults)
         let enrichment = enrichment ?? .forLaunch(library: library) { connection.dataMode != .offline }
         self.enrichment = enrichment

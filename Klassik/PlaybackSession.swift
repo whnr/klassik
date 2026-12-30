@@ -194,7 +194,8 @@ final class PlaybackSession {
     init(
         engine: any PlaybackEngine, store: TrackStore, defaults: UserDefaults = .standard,
         connection: ServerConnection? = nil, gainStage: (any GainStage)? = nil,
-        nowPlaying: any NowPlayingCenter = MPNowPlayingInfoCenter.default()
+        nowPlaying: any NowPlayingCenter = MPNowPlayingInfoCenter.default(),
+        remoteCommands: MPRemoteCommandCenter? = .shared()
     ) {
         self.engine = engine
         self.connection = connection ?? ServerConnection(defaults: defaults)
@@ -202,7 +203,7 @@ final class PlaybackSession {
         self.defaults = defaults
         self.gainStage = gainStage
         settings = PlaybackSettings(defaults)
-        lockScreen = LockScreen(center: nowPlaying)
+        lockScreen = LockScreen(center: nowPlaying, remoteCommands: remoteCommands)
         readAhead = ReadAhead(engine: engine, store: store)
         engine.useGainStage(wantsGainStage)
         engine.onEvent = { [weak self] event in self?.engineEvent(event) }

@@ -10,7 +10,7 @@ extension View {
             Button("Sign Out of \(address)", role: .destructive) { signOut() }
         } message: {
             Text(
-                "Downloads and the music cache leave this iPhone. Favourite works, listening notes and the changes that wait stay for this server and user."
+                "Downloads and cached music will be removed. Your favourite works, other favourites, notes and waiting changes will stay on this iPhone."
             )
         }
     }

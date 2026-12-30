@@ -5973,7 +5973,7 @@ final class SettingsScreens: ScreensTestCase {
         let order = [
             "timeline-side", "replaygain", "audio-quality-setting", "scrobbles", "close-mp3-gaps", "classical-filter",
             "tagging-guide", "movement-numbers", "partial-works", "swipe-actions",
-            "local-storage", "export-backup", "restore-backup", "delete-listening-data", "accent",
+            "local-storage", "export-backup", "restore-backup", "delete-all-data", "accent",
             "data-enrichment", "server-connection", "diagnostics", "licences", "source-code", "show-tips-again",
         ]
         reveal(row(app, order[0]), in: app)
@@ -6099,30 +6099,39 @@ final class SettingsScreens: ScreensTestCase {
         return ScreenPixels(app)?.accentInk(in: value)
     }
 
-    /// Delete Listening Data asks first, then removes the device data of this server and user.
+    /// Delete All Data asks first, then returns to Welcome.
     @MainActor
-    func testDeleteListeningData() throws {
+    func testDeleteAllData() throws {
         let app = try launchAndConnect()
+        _ = pausedPlayerInLibrary(app)
         openSettings(app)
-        reveal(app.buttons["delete-listening-data"], in: app).tap()
+        reveal(app.buttons["delete-all-data"], in: app).tap()
         let confirm = app.buttons.matching(
-            NSPredicate(format: "label == %@ AND identifier != %@", "Delete Listening Data", "delete-listening-data")
+            NSPredicate(format: "label == %@ AND identifier != %@", "Delete All Data", "delete-all-data")
         ).firstMatch
         XCTAssertTrue(confirm.waitUntilExists(timeout: 5), "No confirmation")
         // The popover points at the button that opened it, so the whole dialog is on one side of the button.
-        let source = app.buttons["delete-listening-data"]
-        let title = app.staticTexts["Delete Listening Data?"].firstMatch
+        let source = app.buttons["delete-all-data"]
+        let title = app.staticTexts["Delete All Data?"].firstMatch
         XCTAssertTrue(title.exists, "The dialog has no title")
         let below = title.frame.minY >= source.frame.maxY - 1 && confirm.frame.minY >= source.frame.maxY - 1
         let above = title.frame.maxY <= source.frame.minY + 1 && confirm.frame.maxY <= source.frame.minY + 1
         XCTAssertTrue(
             below || above,
             "The dialog is not on the button: button \(source.frame), title \(title.frame), confirm \(confirm.frame)")
-        snap(app, "08k-delete-listening-data")
+        let counts = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "note", "unsent play")
+        ).firstMatch
+        XCTAssertTrue(counts.exists, "The dialog does not show the losses")
+        snap(app, "08k-delete-all-data")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].exists)
+        reveal(app.buttons["delete-all-data"], in: app).tap()
+        XCTAssertTrue(confirm.waitUntilExists(timeout: 5))
         confirm.tap()
         XCTAssertTrue(confirm.waitUntilGone(timeout: 5))
-        XCTAssertFalse(app.alerts.firstMatch.exists, "The device file refused the delete")
-        XCTAssertTrue(app.navigationBars["Settings"].exists)
+        XCTAssertTrue(app.buttons["welcome-connect"].waitUntilExists(timeout: 30), "Deletion did not show Welcome")
+        XCTAssertFalse(app.descendants(matching: .any)["mini-player"].firstMatch.exists)
     }
 
     /// Export Backup opens the share sheet with the backup file. Restore Backup opens the system dialog that picks a

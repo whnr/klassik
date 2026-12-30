@@ -247,9 +247,12 @@ final class PersonSweep {
         return remaining.map { $0[kind, default: 0] > 0 } ?? true
     }
 
+    private var retired = false
+
     /// Counts the persons and starts a pass over them. A pass that runs already keeps going and takes in the persons
     /// that it does not know.
     func start(_ people: [Person]) {
+        guard !retired else { return }
         measure(people)
         guard task == nil else {
             arriving += people.filter { given.insert($0).inserted }
@@ -274,6 +277,12 @@ final class PersonSweep {
         await stopping?.value
         await task?.value
         for worker in pictureWork.values { await worker.value }
+    }
+
+    func retire() async {
+        retired = true
+        stop()
+        await finish()
     }
 
     /// Stops the pass. The persons that it settled stay settled.

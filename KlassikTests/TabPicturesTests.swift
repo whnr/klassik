@@ -4,11 +4,6 @@ import UIKit
 
 @testable import Klassik
 
-/// Holds the pictures as the controller of the tabs does, so that the app can drop them.
-@MainActor private final class Holder {
-    var pictures = TabPictures()
-}
-
 @MainActor
 struct TabPicturesTests {
     private func look(
@@ -64,25 +59,6 @@ struct TabPicturesTests {
         try await withModel { model, _ in
             let kept = try keepsPicture(of: .search, in: model) { model.recentSearches.commit(text: "Dvořák") }
             #expect(!kept, "Old recent searches show")
-        }
-    }
-
-    @Test func deleteListeningDataDropsAllPictures() async throws {
-        try await withModel { model, _ in
-            let page = try page()
-            let holder = Holder()
-            model.listeningDataDeleted = { holder.pictures.removeAll() }
-            // The content stays as it was at the picture, so only the removal can drop the pictures.
-            let content = model.tabContent(of: .library, page: nil)
-            for tab in AppTab.allCases {
-                holder.pictures.take(of: page, tab: tab, look: look(), content: content)
-            }
-            try model.deleteListeningData()
-            for tab in AppTab.allCases {
-                #expect(
-                    holder.pictures.picture(of: tab, look: look(), content: content) == nil,
-                    "\(tab) keeps a picture of deleted data")
-            }
         }
     }
 

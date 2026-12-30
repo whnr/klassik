@@ -556,8 +556,7 @@ struct OnboardingTests {
 
     /// Sign-out removes the library, so the same account takes the steps of a new installation again. The filter of the
     /// listener stays.
-    @Test(arguments: [true, false])
-    func aSignInAfterASignOutTakesEveryStep(deletesListeningData: Bool) async throws {
+    @Test func aSignInAfterASignOutTakesEveryStep() async throws {
         let phone = try Phone()
         defer { phone.clear() }
         let model = phone.launch()
@@ -567,7 +566,6 @@ struct OnboardingTests {
         model.library.filter = filter
         await model.setFilter()
         model.openLibrary()
-        if deletesListeningData { try model.deleteListeningData() }
         model.signOut()
         #expect(model.onboarding == .welcome)
         #expect(phone.launch().onboarding == .welcome)

@@ -133,6 +133,7 @@ struct AccountSignOutTests {
 
     private func data(_ text: String, starred: Bool) throws -> DeviceStore.Data {
         var data = DeviceStore.Data(
+            favouriteWorks: starred ? ["work"] : [],
             favouriteAlbums: starred ? ["disc"] : [],
             notes: ["recording": [ListeningNote(movement: 0, at: 5, text: text)]])
         data.queue(try #require(DeviceStore.FavouriteChange(target: .album("disc"), isSet: starred)))

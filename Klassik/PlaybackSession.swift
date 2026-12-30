@@ -239,6 +239,18 @@ final class PlaybackSession {
 
     var hasPendingQueue: Bool { history?.hasPendingQueue == true }
 
+    /// Stop without publishing an empty queue or a final play.
+    func retire() {
+        for history in histories.values { history.retire() }
+        server = nil
+        engine.onEvent = nil
+        lockScreen.retire()
+    }
+
+    func finishRetirement() async {
+        for history in histories.values { await history.flush() }
+    }
+
     /// A slow launch response must not replace a queue that the listener has already started.
     func restoreQueue(album: @MainActor (String) -> WorkIndex.Album? = { _ in nil }) async {
         guard !restored, item == nil, let history else { return }

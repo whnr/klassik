@@ -179,6 +179,7 @@ final class ListenerFile {
     /// A file that does not load refuses every write, so a damaged file is never replaced.
     private(set) var loadError: String?
     private let store: DeviceStore?
+    private var retired = false
     /// A file without a store lives in memory only: nobody is signed in.
     var isOnDevice: Bool { store != nil }
 
@@ -193,14 +194,16 @@ final class ListenerFile {
     /// Writes the file, then keeps the change in memory. It writes where the caller runs, because each caller builds
     /// on the last stored data, and the same account can open its file again at once.
     func save(_ changed: DeviceStore.Data) throws {
+        guard !retired else { throw CancellationError() }
         if let loadError { throw Unreadable(message: loadError) }
         guard changed != data else { return }
         try store?.save(changed)
         data = changed
     }
 
-    /// Delete Listening Data: removes the file and starts empty. It also clears a load failure, because the damaged
-    /// file is gone.
+    func retire() { retired = true }
+
+    /// Removes the file and clears a load failure, because the damaged file is gone.
     func delete() throws {
         try store?.delete()
         data = DeviceStore.Data()
@@ -213,13 +216,13 @@ final class ListenerFile {
     }
 }
 
-/// The device file of the listener who is signed in. Sign-out keeps the file; only Delete Listening Data removes it
-/// (ADR 0013).
+/// The device file of the listener who is signed in. Sign-out keeps the file (ADR 0013).
 @MainActor
 final class ListenerData {
     private let folder: URL
     private(set) var store: DeviceStore?
     private(set) var file = ListenerFile(store: nil)
+    private let formerFiles = NSHashTable<ListenerFile>.weakObjects()
 
     init(folder: URL = DeviceStore.folder) {
         self.folder = folder
@@ -228,9 +231,14 @@ final class ListenerData {
     /// Opens the file of this server and user, or no file when nobody is signed in.
     @discardableResult
     func attach(_ credentials: ServerCredentials?) -> ListenerFile {
+        formerFiles.add(file)
         store = credentials.map { DeviceStore(server: $0.url, username: $0.username, folder: folder) }
         file = ListenerFile(store: store)
         return file
+    }
+
+    func retire() {
+        for file in formerFiles.allObjects + [file] { file.retire() }
     }
 
     /// Removes the file of this server and user. The files of other servers and users stay.

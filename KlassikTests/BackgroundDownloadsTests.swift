@@ -36,6 +36,19 @@ struct BackgroundDownloadsTests {
         while downloads.waiterCount(task) < count { await Task.yield() }
     }
 
+    @Test func recoveryRefusesACompletedBackgroundTransfer() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let staging = root.appending(path: "incoming")
+        let downloads = BackgroundDownloads(
+            identifier: "test.\(UUID().uuidString)", staging: staging, acceptsFiles: false)
+        let server = InMemoryServer()
+        let task = makeTask(BackgroundDownloads.key("a", of: server))
+        downloads.received(try makeFile("bytes"), for: task, response: try answer(200))
+        downloads.finish(task, error: nil)
+        #expect(!FileManager.default.fileExists(atPath: staging.path()))
+        await #expect(throws: CancellationError.self) { try await downloads.load("a", from: server) }
+    }
+
     @Test func everyWaiterOfASharedTrackFinishes() async throws {
         let downloads = makeDownloads()
         let task = makeTask("a")

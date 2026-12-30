@@ -22,20 +22,21 @@ final class KlassikAppDelegate: NSObject, UIApplicationDelegate {
 @main
 struct KlassikApp: App {
     @UIApplicationDelegateAdaptor(KlassikAppDelegate.self) private var delegate
-    @State private var model: AppModel
+    @State private var session: DeviceResetSession
 
     init() {
-        Self.resetSettingsForTheWalk()
-        let model = AppModel()
-        _model = State(initialValue: model)
-        PersonSweepBackground.register(model)
+        if (try? DeviceDataReset().isPending()) == false { Self.resetSettingsForTheWalk() }
+        let session = DeviceResetSession()
+        _session = State(initialValue: session)
+        PersonSweepBackground.register(session)
         BundledFonts.register()
         // UIKit draws the large title of a navigation bar, and SwiftUI has no modifier for its font.
         let title = TypeStyle.pageTitle
+        let family = session.model == nil ? AccentFamily.standard : .current
         if let face = title.face, let font = UIFont(name: face, size: title.size) {
             UINavigationBar.appearance().largeTitleTextAttributes = [
                 .font: UIFontMetrics(forTextStyle: .title1).scaledFont(for: font),
-                .foregroundColor: Palette.textPrimary.uiColor,
+                .foregroundColor: UIColor(named: Palette.textPrimary.assetName(in: family)) ?? UIColor.label,
             ]
         }
     }
@@ -60,9 +61,34 @@ struct KlassikApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(model)
-                .preferredColorScheme(Self.launchScheme)
+            Group {
+                if let model = session.model {
+                    RootView()
+                        .environment(model)
+                        .id(ObjectIdentifier(model))
+                } else {
+                    ResetRecoveryView(session: session)
+                }
+            }
+            .preferredColorScheme(Self.launchScheme)
+        }
+    }
+}
+
+private struct ResetRecoveryView: View {
+    let session: DeviceResetSession
+
+    var body: some View {
+        if let failure = session.failure {
+            ContentUnavailableView {
+                Label("Could Not Delete All Data", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(failure)
+            } actions: {
+                Button("Try Again") { Task { await session.recover() } }
+            }
+        } else {
+            ProgressView("Deleting all data…")
         }
     }
 }
@@ -105,7 +131,7 @@ struct RootView: View {
             }
             if phase == .background {
                 Task { await model.playback.saveQueue() }
-                PersonSweepBackground.schedule()
+                if model.credentials != nil { PersonSweepBackground.schedule() }
             }
         }
         .alert(

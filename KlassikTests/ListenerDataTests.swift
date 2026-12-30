@@ -3,7 +3,7 @@ import Testing
 
 @testable import Klassik
 
-/// The device file of the listener: sign-out keeps it, Delete Listening Data removes it (ADR 0013).
+/// The device file of the listener: sign-out keeps it (ADR 0013).
 @MainActor
 struct ListenerDataTests {
     private let listener = ServerCredentials(

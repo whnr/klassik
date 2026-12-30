@@ -4,9 +4,11 @@ import Foundation
 /// running while Klassik is suspended, and starts Klassik again to hand over the result. A foreground session
 /// stops with the app.
 final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    static let shared = BackgroundDownloads()
+    static let shared = BackgroundDownloads(
+        acceptsFiles: (try? DeviceDataReset().isPending()) == false)
 
     let progress = DownloadProgress()
+    // The delegate and cancellation handlers share the tasks and the staging directory.
     private let lock = NSLock()
     /// Every download that waits for a task. Recordings that share a track join the same task.
     private var waiters: [Int: [(id: UUID, continuation: CheckedContinuation<URL, any Error>)]] = [:]
@@ -18,13 +20,24 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
     /// Copies the staged file for a later waiter; a test replaces it.
     var copyFile: @Sendable (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
     private var session: URLSession!
+    private let identifier: String
+    private var acceptsFiles: Bool
+    private var invalidated = false
+    private var invalidation: CheckedContinuation<Void, Never>?
 
     init(
         identifier: String = "de.whnr.klassik.downloads",
-        staging: URL = .applicationSupportDirectory.appending(path: "downloads-incoming")
+        staging: URL = .applicationSupportDirectory.appending(path: "downloads-incoming"),
+        acceptsFiles: Bool = true
     ) {
         self.staging = staging
+        self.identifier = identifier
+        self.acceptsFiles = acceptsFiles
         super.init()
+        openSession()
+    }
+
+    private func openSession() {
         let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
         configuration.allowsConstrainedNetworkAccess = true
         configuration.waitsForConnectivity = true
@@ -51,10 +64,18 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
     /// download that starts again after a relaunch takes that file, or joins the transfer that still runs.
     func load(_ songID: String, from server: any ServerPort) async throws -> URL {
         let key = Self.key(songID, of: server)
-        removeStagedFiles(outside: Self.folder(of: server))
-        if let staged = stagedFile(key) { return staged }
-        let running = Self.running(key, among: await session.allTasks)
-        let task = running ?? session.downloadTask(with: server.streamURL(songID: songID))
+        let (current, staged) = lock.withLock { () -> (URLSession?, URL?) in
+            guard acceptsFiles else { return (nil, nil) }
+            removeStagedFiles(outside: Self.folder(of: server))
+            return (session, stagedFile(key))
+        }
+        guard let current else { throw CancellationError() }
+        if let staged { return staged }
+        let running = Self.running(key, among: await current.allTasks)
+        guard lock.withLock({ acceptsFiles && session === current }), !Task.isCancelled else {
+            throw CancellationError()
+        }
+        let task = running ?? current.downloadTask(with: server.streamURL(songID: songID))
         task.taskDescription = key
         return try await join(task, resume: running == nil)
     }
@@ -77,6 +98,12 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
             return try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { continuation in
                     lock.lock()
+                    guard acceptsFiles else {
+                        lock.unlock()
+                        continuation.resume(throwing: CancellationError())
+                        task.cancel()
+                        return
+                    }
                     waiters[task.taskIdentifier, default: []].append((id, continuation))
                     lock.unlock()
                     if resume { task.resume() }
@@ -115,6 +142,12 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
     /// `urlSessionDidFinishEvents` calls the handler.
     func attach(completion: @escaping () -> Void) {
         lock.lock()
+        guard !invalidated else {
+            lock.unlock()
+            nonisolated(unsafe) let call = completion
+            DispatchQueue.main.async { call() }
+            return
+        }
         let earlier = self.completion
         self.completion = {
             earlier?()
@@ -132,15 +165,20 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
         lock.lock()
         let joined = waiters.removeValue(forKey: task.taskIdentifier) ?? []
         let refusal = refused.removeValue(forKey: task.taskIdentifier)
-        lock.unlock()
+        let accepted = acceptsFiles
         if let key = task.taskDescription { progress.remove(key) }
-        guard !joined.isEmpty else { return }
+        guard !joined.isEmpty else {
+            lock.unlock()
+            return
+        }
         let staged = task.taskDescription.flatMap(stagedFile)
         // Each download moves its file away, so every waiter after the first gets its own copy. All copies exist
         // before any waiter resumes: the first consumer can move the staged file at once.
         var results: [Result<URL, any Error>] = []
         for index in joined.indices {
-            if let refusal {
+            if !accepted {
+                results.append(.failure(CancellationError()))
+            } else if let refusal {
                 results.append(.failure(refusal))
             } else if let error {
                 results.append(.failure(error))
@@ -159,9 +197,47 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
                 results.append(.failure(URLError(.cannotParseResponse)))
             }
         }
+        lock.unlock()
         for (entry, result) in zip(joined, results) {
             entry.continuation.resume(with: result)
         }
+    }
+
+    /// The invalidation callback follows every task callback, even for a transfer from an earlier launch.
+    func discard() async {
+        await withCheckedContinuation { continuation in
+            lock.lock()
+            acceptsFiles = false
+            if invalidated {
+                lock.unlock()
+                continuation.resume()
+                return
+            }
+            invalidation = continuation
+            let current = session
+            lock.unlock()
+            current?.invalidateAndCancel()
+        }
+    }
+
+    func reopen() {
+        lock.withLock {
+            guard invalidated else { return }
+            openSession()
+            invalidated = false
+            acceptsFiles = true
+        }
+    }
+
+    func urlSession(_ session: URLSession, didBecomeInvalidWithError error: (any Error)?) {
+        lock.lock()
+        invalidated = true
+        let waiting = invalidation
+        invalidation = nil
+        progress.clear()
+        lock.unlock()
+        urlSessionDidFinishEvents(forBackgroundURLSession: session)
+        waiting?.resume()
     }
 
     // MARK: URLSessionDownloadDelegate
@@ -181,10 +257,11 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
     /// Takes the file of a finished transfer. The system deletes `location` when the delegate call returns, so the
     /// file moves now, also when no download waits.
     func received(_ location: URL, for task: URLSessionTask, response: URLResponse?) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard acceptsFiles else { return }
         if let refusal = SubsonicError.refusal(of: response) {
-            lock.lock()
             refused[task.taskIdentifier] = refusal
-            lock.unlock()
             return
         }
         guard let key = task.taskDescription else { return }

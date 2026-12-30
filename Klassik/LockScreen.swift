@@ -88,6 +88,12 @@ final class LockScreen {
         center.playbackState = .stopped
     }
 
+    func retire() {
+        targets.removeAll()
+        track = { nil }
+        clear()
+    }
+
     /// The kept cover of the playing song changed, for example after it arrived from the server. The shown
     /// cover stays until the new one is loaded.
     func coverChanged() {

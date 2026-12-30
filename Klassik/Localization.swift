@@ -146,6 +146,12 @@ final class Localization: @unchecked Sendable {
 
     // MARK: Writing
 
+    func reload() {
+        let setting = TextFallback(stored: defaults.string(forKey: Setting.textFallback.rawValue))
+        fallback.withLock { $0 = setting }
+        revision += 1
+    }
+
     func select(fallback setting: TextFallback) {
         fallback.withLock { $0 = setting }
         defaults.set(setting.stored, forKey: Setting.textFallback.rawValue)

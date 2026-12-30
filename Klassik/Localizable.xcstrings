@@ -977,6 +977,46 @@
         }
       }
     },
+    "%lld notes": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Hörnotiz"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Hörnotizen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld note"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld notes added.": {
       "localizations": {
         "de": {
@@ -1610,6 +1650,46 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld tracks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld unsent plays": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nicht übermittelte Wiedergabe"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nicht übermittelte Wiedergaben"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld unsent play"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld unsent plays"
                 }
               }
             }
@@ -2687,6 +2767,16 @@
         }
       }
     },
+    "Could Not Delete All Data": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht alle Daten konnten gelöscht werden"
+          }
+        }
+      }
+    },
     "Could not save the password in the Keychain (status %d).": {
       "localizations": {
         "de": {
@@ -2843,22 +2933,32 @@
         }
       }
     },
-    "Delete Listening Data": {
+    "Delete All Data": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hördaten löschen"
+            "value": "Alle Daten löschen"
           }
         }
       }
     },
-    "Delete Listening Data?": {
+    "Delete All Data?": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hördaten löschen?"
+            "value": "Alle Daten löschen?"
+          }
+        }
+      }
+    },
+    "Deleting all data…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lösche alle Daten …"
           }
         }
       }
@@ -2949,12 +3049,12 @@
         }
       }
     },
-    "Downloads and the music cache leave this iPhone. Favourite works, listening notes and the changes that wait stay for this server and user.": {
+    "Downloads and cached music will be removed. Your favourite works, other favourites, notes and waiting changes will stay on this iPhone.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Downloads und der Musik-Zwischenspeicher verlassen dieses iPhone. Favoriten, Hörnotizen und wartende Änderungen bleiben für diesen Server und Benutzer."
+            "value": "Downloads und Musik im Zwischenspeicher werden gelöscht. Favorisierte Werke, andere Favoriten, Hörnotizen und wartende Änderungen bleiben auf diesem iPhone."
           }
         }
       }
@@ -4025,16 +4125,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mit MusicBrainz verknüpft"
-          }
-        }
-      }
-    },
-    "Listening Data": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hördaten"
           }
         }
       }
@@ -6059,6 +6149,16 @@
         }
       }
     },
+    "Some notes or plays could not be counted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Hörnotizen oder Wiedergaben konnten nicht gezählt werden."
+          }
+        }
+      }
+    },
     "Sort": {
       "localizations": {
         "de": {
@@ -6647,6 +6747,16 @@
         }
       }
     },
+    "This deletes all Klassik data for every account on this iPhone, including:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dies löscht alle Klassik-Daten aller Konten auf diesem iPhone, darunter:"
+          }
+        }
+      }
+    },
     "This file has format version %lld. This Klassik reads version %lld.": {
       "localizations": {
         "de": {
@@ -6753,16 +6863,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dies ist keine Notiz- oder Sicherungsdatei von Klassik."
-          }
-        }
-      }
-    },
-    "This removes the favourite works, the listening notes, the recent searches and the changes that wait of this server and user from this iPhone. You cannot undo this.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das entfernt die Favoriten, die Hörnotizen, die letzten Suchen und die wartenden Änderungen dieses Servers und Benutzers von diesem iPhone. Du kannst das nicht rückgängig machen."
           }
         }
       }
@@ -7435,6 +7535,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Dateien brauchen drei Tags"
+          }
+        }
+      }
+    },
+    "Your server and exported files stay unchanged.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Server und exportierte Dateien bleiben unverändert."
           }
         }
       }

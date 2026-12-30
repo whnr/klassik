@@ -56,7 +56,7 @@ final class AppModel {
     /// Stay Offline: Klassik does not try the server until the listener turns it off, also after a restart.
     var staysOffline: Bool {
         get { connection.staysOffline }
-        set { connection.staysOffline = newValue }
+        set { if !retired { connection.staysOffline = newValue } }
     }
     /// What of the library plays without the server. It follows the index and the complete tracks on the device.
     private(set) var onThisIPhone = OnThisIPhone.nothing
@@ -83,6 +83,7 @@ final class AppModel {
     let sweep: PersonSweep
     let swipes = SwipeSettings()
     let tips: TipDesk
+    @ObservationIgnored var requestDataReset: @MainActor () throws -> Void = { throw CancellationError() }
     /// The pictures of the tabs can show listening data, so they go with it.
     @ObservationIgnored var listeningDataDeleted: (@MainActor () -> Void)?
     /// The Library rows share the device file too.
@@ -94,6 +95,8 @@ final class AppModel {
     private let store: CredentialStore
     private let defaults: UserDefaults
     private let listener: ListenerData
+    private var retired = false
+    @ObservationIgnored private let formerOrders = NSHashTable<RecordingOrder>.weakObjects()
 
     /// Downloads load through the system's background session, so they continue while Klassik is suspended.
     static let backgroundLoad: TrackStore.BackgroundLoad = { song, client in
@@ -113,7 +116,10 @@ final class AppModel {
             backgroundProgress: { BackgroundDownloads.shared.bytes(of: $0, from: $1) })
     }
 
-    var client: SubsonicClient? { credentials.map { SubsonicClient(credentials: $0, connection: connection) } }
+    var client: SubsonicClient? {
+        guard !retired else { return nil }
+        return credentials.map { SubsonicClient(credentials: $0, connection: connection) }
+    }
     /// The client for work that starts only while the listener lets Klassik reach the server.
     private var allowedClient: SubsonicClient? { connection.allowsRequests ? client : nil }
 
@@ -150,15 +156,16 @@ final class AppModel {
         self.enrichment = enrichment
         let people = people ?? .forLaunch()
         self.people = people
+        let pictureStore = ImageStore.pictures
         sweep = PersonSweep(
             store: people, isConnectionGood: { connection.suitsLongRuns },
             pictures: { portrait, old in
                 await PortraitLoader.keep(
-                    portrait, replacing: old, screen: PortraitLoader.deviceScreen, store: .pictures)
+                    portrait, replacing: old, screen: PortraitLoader.deviceScreen, store: pictureStore)
             },
             hasPicture: { portrait in
-                await ImageStore.pictures.loaded()
-                return PortraitLoader.isKept(portrait)
+                await pictureStore.loaded()
+                return PortraitLoader.isKept(portrait, store: pictureStore)
             })
         // UI tests start from the Welcome page.
         if resetsServer {
@@ -227,6 +234,7 @@ final class AppModel {
     }
 
     private func offlineChoiceChanged() {
+        guard !retired else { return }
         pullSync.reset()
         albumCovers.networkAllowed = allowsLookups
         guard connection.allowsRequests else {
@@ -409,8 +417,9 @@ final class AppModel {
     /// counts as set, and the first composer comes next. A failure signs out again and returns its text, because
     /// Welcome is the page to try again.
     func trySampleServer() async -> String? {
-        guard let sample = sampleServer.map({ recognized($0) }) else { return nil }
+        guard !retired, let sample = sampleServer.map({ recognized($0) }) else { return nil }
         if let error = await connect(sample) { return error }
+        guard !retired else { return nil }
         if !isFilterSet {
             defaults.set(true, forKey: Setting.firstComposer.key(of: sample))
             defaults.set(true, forKey: Setting.classicalFilterSet.key(of: sample))
@@ -502,15 +511,18 @@ final class AppModel {
 
     /// Returns the error text if the server rejects the login; nothing changes then.
     func connect(_ login: ServerCredentials) async -> String? {
+        guard !retired else { return nil }
         signInFailure = nil
         let candidate = recognized(login)
         do {
             let info = try await SubsonicClient(credentials: candidate).ping()
+            guard !retired else { return nil }
             if isAnotherAccount(candidate) { signOut() }
             let isNew = credentials == nil
             if isNew { restartOnboarding(of: candidate) }
             credentials = candidate
             if needsOnboardingDecision { await readKeptLibrary() }
+            guard !retired else { return nil }
             serverInfo = info
             serverReached = true
             lastCheck = .now
@@ -543,7 +555,7 @@ final class AppModel {
     /// listener who chose a first composer still has the first recording before them, so the queue waits for the next
     /// launch. Its timeline would also take the turn of the tips on those pages.
     func start() async {
-        guard let credentials, let client else { return }
+        guard !retired, let credentials, let client else { return }
         isStarting = true
         defer { isStarting = false }
         tracks.resumeDownloads(client: client)
@@ -576,7 +588,7 @@ final class AppModel {
 
     /// The cache of an older installation is proof that the listener already has a library.
     func readKeptLibrary() async {
-        guard let credentials else { return }
+        guard !retired, let credentials else { return }
         await library.load(for: credentials)
         guard credentials == self.credentials, needsOnboardingDecision, library.hasLookedForCache else { return }
         if library.syncedAt != nil {
@@ -599,15 +611,15 @@ final class AppModel {
     }
 
     /// Whether covers, people and works may load: the filter is set, and Stay Offline is off.
-    private var allowsLookups: Bool { startsLookups && connection.allowsRequests }
+    private var allowsLookups: Bool { !retired && startsLookups && connection.allowsRequests }
 
     /// Lets the covers and the lookups start when the filter is set. An edit just before Continue can still build the
     /// index, and nothing may load for an album that the filter keeps out.
     private func openLookups() async {
-        guard isFilterSet, !startsLookups else { return }
+        guard !retired, isFilterSet, !startsLookups else { return }
         let listener = credentials
         await library.filterSettled()
-        guard isFilterSet, listener == credentials else { return }
+        guard !retired, isFilterSet, listener == credentials else { return }
         startsLookups = true
         albumCovers.networkAllowed = allowsLookups
     }
@@ -797,6 +809,7 @@ final class AppModel {
     }
 
     func signOut() {
+        guard !retired else { return }
         reconnectSync?.cancel()
         playback.server = nil
         albumCovers.signOut()
@@ -818,6 +831,7 @@ final class AppModel {
     }
 
     private func saveServerInfo() {
+        guard !retired else { return }
         SavedServerAnswer(defaults: defaults).save(serverInfo, for: credentials?.url)
     }
 
@@ -825,14 +839,38 @@ final class AppModel {
         SavedServerAnswer(defaults: defaults).load(for: credentials?.url)
     }
 
-    /// Delete Listening Data in Settings (ADR 0013). The favourite works, the
-    /// listening notes, the recent searches and the changes that wait of this server and user go. Server stars
-    /// stay, and a read shows them.
-    func deleteListeningData() throws {
-        try listener.delete()
+    /// Retire the model before removing its stores. It can never attach to an account again.
+    func retire() async {
+        guard !retired else { return }
+        retired = true
+        reconnectSync?.cancel()
+        sweepRestart?.cancel()
+        connection.retire()
+        tips.isOnboarding = true
+        chronology.retire()
+        covers.clear()
         listeningDataDeleted?()
-        openListenerFile()
-        Task { await recordingOrder.refresh() }
+        let orders = formerOrders.allObjects + [recordingOrder]
+        for order in orders { order.retire() }
+        playback.retire()
+        listener.retire()
+        lookups.attach(nil) { nil }
+        credentials = nil
+        library.classicalChanged = nil
+        tracks.loaded = nil
+        sweep.stop()
+        enrichment.stop()
+        albumCovers.networkAllowed = false
+        await tracks.retire()
+        await albumCovers.retire()
+        await sweep.retire()
+        await enrichment.retire()
+        await people.retire()
+        await library.retire()
+        await pictures.retire()
+        await albumArt.retire()
+        for order in orders { await order.finish() }
+        await playback.finishRetirement()
     }
 
     // MARK: Data files
@@ -925,6 +963,7 @@ final class AppModel {
     /// The playback session reaches the server through the saved login. Sign-out opens no file and keeps the
     /// file of the listener on the device.
     private func updateServer() {
+        guard !retired else { return }
         covers.clear()
         followLookups()
         isFilterSet = credentials.map { defaults.bool(forKey: Setting.classicalFilterSet.key(of: $0)) } ?? false
@@ -954,6 +993,7 @@ final class AppModel {
 
     /// The modules that keep listener data share the one copy of the device file.
     private func openListenerFile() {
+        formerOrders.add(recordingOrder)
         var favourites: (any FavouriteServer)? = client
         #if DEBUG
             // The UI walk reads the fixture library but cannot reach the server for a star.

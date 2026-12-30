@@ -350,6 +350,7 @@ final class AlbumCovers {
     @ObservationIgnored private var inspected: Set<String> = []
     @ObservationIgnored private var inspection: Task<Void, Never>?
     private var worker: Task<Void, Never>?
+    @ObservationIgnored private var stopping: Task<Void, Never>?
     @ObservationIgnored private var workerID = UUID()
     @ObservationIgnored private var save: Task<Void, Never>?
     @ObservationIgnored private var saveQueued = false
@@ -393,6 +394,16 @@ final class AlbumCovers {
         saveFailed = false
     }
 
+    func retire() async {
+        let inspecting = inspection
+        attach(nil)
+        networkAllowed = false
+        inspecting?.cancel()
+        await stopping?.value
+        await inspecting?.value
+        await save?.value
+    }
+
     /// Signing out removes the links of the account. The caller clears the files.
     func signOut() {
         let file = file
@@ -419,7 +430,14 @@ final class AlbumCovers {
     }
 
     private func stop() {
-        worker?.cancel()
+        if let worker {
+            worker.cancel()
+            let previous = stopping
+            stopping = Task {
+                await previous?.value
+                await worker.value
+            }
+        }
         worker = nil
         workerID = UUID()
         queue = CoverQueue()

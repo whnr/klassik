@@ -4,6 +4,7 @@ import Foundation
 /// running while Klassik is suspended, and starts Klassik again to hand over the result. A foreground session
 /// stops with the app.
 final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    // Recovery reports marker read errors. Until then, a late transfer must not write a file.
     static let shared = BackgroundDownloads(
         acceptsFiles: (try? DeviceDataReset().isPending()) == false)
 
@@ -222,10 +223,10 @@ final class BackgroundDownloads: NSObject, URLSessionDownloadDelegate, @unchecke
 
     func reopen() {
         lock.withLock {
+            acceptsFiles = true
             guard invalidated else { return }
             openSession()
             invalidated = false
-            acceptsFiles = true
         }
     }
 

@@ -12,9 +12,11 @@ struct DeviceDataResetTests {
         let domain = "DeviceDataResetTests.\(UUID().uuidString)"
         let service = "DeviceDataResetTests.\(UUID().uuidString)"
         let defaults: UserDefaults
+        let cookies: HTTPCookieStorage
 
         init() throws {
             defaults = try #require(UserDefaults(suiteName: domain))
+            cookies = try #require(URLSessionConfiguration.ephemeral.httpCookieStorage)
         }
 
         var reset: DeviceDataReset {
@@ -22,7 +24,8 @@ struct DeviceDataResetTests {
                 support: root.appending(path: "support"), caches: root.appending(path: "cache"),
                 temporary: root.appending(path: "temporary"), documents: root.appending(path: "documents"),
                 defaults: defaults, domain: domain,
-                deletePasswords: { [service] in try CredentialStore.deleteAllPasswords(service: service) })
+                deletePasswords: { [service] in try CredentialStore.deleteAllPasswords(service: service) },
+                cookies: cookies)
         }
 
         func clean() {
@@ -40,6 +43,11 @@ struct DeviceDataResetTests {
                 #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path()).isEmpty)
             }
             #expect(defaults.persistentDomain(forName: domain)?.isEmpty != false)
+            #expect(cookies.cookies?.isEmpty != false)
+            expectNoPasswords()
+        }
+
+        func expectNoPasswords() {
             let query: [String: Any] = [
                 kSecClass as String: kSecClassGenericPassword,
                 kSecAttrService as String: service,
@@ -67,6 +75,12 @@ struct DeviceDataResetTests {
         let reset = phone.reset
         for setting in Setting.allCases { phone.defaults.set(true, forKey: setting.rawValue) }
         phone.defaults.set("new setting", forKey: "future.setting")
+        let cookie = try #require(
+            HTTPCookie(properties: [
+                .name: "player", .value: "fixture", .domain: "music.example.org", .path: "/",
+            ]))
+        phone.cookies.setCookie(cookie)
+        #expect(phone.cookies.cookies?.contains(where: { $0.name == cookie.name && $0.value == cookie.value }) == true)
         let store = CredentialStore(defaults: phone.defaults, service: phone.service)
         var histories: [PlaybackHistory] = []
         var favourites: [(RecordingOrder, FavouriteFixture)] = []
@@ -84,7 +98,8 @@ struct DeviceDataResetTests {
             data.queue(change)
             data.unplaced = [
                 Backup.Recording(
-                    key: "missing", movements: [
+                    key: "missing",
+                    movements: [
                         Backup.Movement(position: 1, title: "Movement", notes: [Backup.Note(at: 3, text: "Flute")])
                     ])
             ]
@@ -118,6 +133,7 @@ struct DeviceDataResetTests {
         }
         try phone.write("backup/export.yml", in: reset.temporary)
         try phone.write("future-documents/data", in: reset.documents)
+        try phone.write("delete-all-data.json", in: reset.documents)
         try phone.write("exported.yml", in: phone.root)
         #expect(reset.loss() == DeviceDataReset.Loss(notes: 4, plays: 2))
 
@@ -144,12 +160,65 @@ struct DeviceDataResetTests {
         #expect(FileManager.default.fileExists(atPath: phone.root.appending(path: "exported.yml").path()))
     }
 
+    @Test func retiredModelCannotWriteDeviceData() async throws {
+        let phone = try Phone()
+        defer { phone.clean() }
+        let reset = phone.reset
+        let store = CredentialStore(defaults: phone.defaults, service: phone.service)
+        let login = try login("first")
+        try store.save(login)
+        phone.defaults.set(true, forKey: Setting.staysOffline.rawValue)
+        let listeners = reset.support.appending(path: DeviceStore.folder.lastPathComponent)
+        let pictures = ImageStore(folder: reset.caches.appending(path: "pictures"))
+        let art = ImageStore(folder: reset.caches.appending(path: "album-art"))
+        let noFacts: Web.Fetch = { _ in .init(data: Data(), status: 404) }
+        let model = AppModel(
+            store: store,
+            library: Library(cacheURL: reset.support.appending(path: "library.json"), defaults: phone.defaults),
+            listener: ListenerData(folder: listeners), defaults: phone.defaults,
+            trackStore: TrackStore(
+                cacheFolder: reset.caches.appending(path: "tracks"),
+                downloadFolder: reset.support.appending(path: "downloads"), defaults: phone.defaults),
+            albumCovers: AlbumCovers(store: art, folder: reset.support.appending(path: "covers")),
+            enrichment: Enrichment(
+                musicBrainz: MusicBrainz(fetch: noFacts, pacer: Pacer(interval: 0)),
+                wikidata: Wikidata(fetch: noFacts, pacer: Pacer(interval: 0)),
+                cacheURL: reset.support.appending(path: "enrichment.json")),
+            people: PersonFactsStore(
+                service: PersonFactsService(fetch: noFacts, pacer: WikimediaPacer(interval: .zero)),
+                cacheURL: reset.support.appending(path: "people.json")),
+            pictures: pictures, albumArt: art, sampleServer: nil, nowPlaying: RecordingNowPlaying())
+        #expect(model.credentials == login)
+        let place = NotePlace(recording: "recording", movement: 0)
+        var draft = NoteDraft(row: 0, at: 5)
+        draft.text = "Before reset"
+        #expect(model.notes.save(draft, at: place))
+        model.chronology.keep(.init(level: .overview))
+        #expect(await pictures.store(Data([1]), for: "portrait"))
+        try reset.begin()
+        await model.retire()
+        try await reset.finish()
+
+        draft.text = "Late edit"
+        #expect(!model.notes.save(draft, at: place))
+        model.staysOffline = false
+        model.chronology.keep(.init(level: .composer, composer: "Bach"))
+        #expect(!(await pictures.store(Data([2]), for: "portrait")))
+        #expect(!(await art.store(Data([2]), for: "cover")))
+        try phone.expectEmpty()
+    }
+
     @Test func aFailedRemovalKeepsTheMarkerAndTheNextLaunchCompletesIt() async throws {
         let phone = try Phone()
         defer { phone.clean() }
         var reset = phone.reset
         try phone.write("library.json", in: reset.support)
         try phone.write("pictures/one", in: reset.caches)
+        try phone.write("another-cache", in: reset.caches)
+        try phone.write("temporary-file", in: reset.temporary)
+        try phone.write("document", in: reset.documents)
+        try phone.write("com.apple.nsurlsessiond/transfer", in: reset.caches)
+        try CredentialStore(defaults: phone.defaults, service: phone.service).save(login("first"))
         phone.defaults.set(true, forKey: Setting.showsTaps.rawValue)
         let file = reset.caches.appending(path: "pictures")
         reset.remove = { target in
@@ -162,11 +231,21 @@ struct DeviceDataResetTests {
         await #expect(throws: CocoaError.self) { try await reset.finish() }
         #expect(try reset.isPending())
         #expect(FileManager.default.fileExists(atPath: file.path()))
+        #expect(!FileManager.default.fileExists(atPath: reset.support.appending(path: "library.json").path()))
+        #expect(!FileManager.default.fileExists(atPath: reset.caches.appending(path: "another-cache").path()))
+        #expect(!FileManager.default.fileExists(atPath: reset.temporary.appending(path: "temporary-file").path()))
+        #expect(!FileManager.default.fileExists(atPath: reset.documents.appending(path: "document").path()))
+        #expect(phone.defaults.persistentDomain(forName: phone.domain)?.isEmpty != false)
+        phone.expectNoPasswords()
+        let systemFile = reset.caches.appending(path: "com.apple.nsurlsessiond/transfer")
+        #expect(FileManager.default.fileExists(atPath: systemFile.path()))
 
         // A new instance has no in-memory state from the interrupted reset.
         let relaunched = phone.reset
         #expect(try relaunched.isPending())
         try await relaunched.finish()
+        #expect(FileManager.default.fileExists(atPath: systemFile.path()))
+        try JSONFile.remove(systemFile.deletingLastPathComponent())
         try phone.expectEmpty()
         #expect(try !relaunched.isPending())
     }

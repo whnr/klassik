@@ -6119,12 +6119,16 @@ final class SettingsScreens: ScreensTestCase {
         XCTAssertTrue(
             below || above,
             "The dialog is not on the button: button \(source.frame), title \(title.frame), confirm \(confirm.frame)")
-        let counts = app.staticTexts.containing(
+        let counts = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "note", "unsent play")
         ).firstMatch
         XCTAssertTrue(counts.exists, "The dialog does not show the losses")
         snap(app, "08k-delete-all-data")
-        app.buttons["Cancel"].tap()
+        let outside = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.width * 0.02, dy: source.frame.midY - app.frame.minY))
+        outside.tap()
+        XCTAssertTrue(confirm.waitUntilGone(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["mini-player"].firstMatch.exists)
         XCTAssertTrue(app.navigationBars["Settings"].exists)
         reveal(app.buttons["delete-all-data"], in: app).tap()
         XCTAssertTrue(confirm.waitUntilExists(timeout: 5))

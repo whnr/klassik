@@ -4,9 +4,27 @@ import Observation
 /// Owns the model for one device lifetime. During recovery there is no model to read the old stores.
 @MainActor @Observable
 final class DeviceResetSession {
+    enum Failure {
+        case read(String)
+        case delete(String)
+
+        var title: String {
+            switch self {
+            case .read: L("Could Not Read Device Data")
+            case .delete: L("Could Not Delete All Data")
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .read(let message), .delete(let message): message
+            }
+        }
+    }
+
     private let data = DeviceDataReset()
     private(set) var model: AppModel?
-    private(set) var failure: String?
+    private(set) var failure: Failure?
     private var running = false
 
     init() {
@@ -18,7 +36,7 @@ final class DeviceResetSession {
                 install(AppModel())
             }
         } catch {
-            failure = error.localizedDescription
+            failure = .read(error.localizedDescription)
         }
     }
 
@@ -46,12 +64,13 @@ final class DeviceResetSession {
         guard model == nil, !running else { return }
         do {
             guard try data.isPending() else {
+                BackgroundDownloads.shared.reopen()
                 install(AppModel())
                 failure = nil
                 return
             }
         } catch {
-            failure = error.localizedDescription
+            failure = .read(error.localizedDescription)
             return
         }
         running = true
@@ -80,7 +99,7 @@ final class DeviceResetSession {
             #endif
             install(fresh)
         } catch {
-            failure = error.localizedDescription
+            failure = .delete(error.localizedDescription)
         }
         running = false
     }

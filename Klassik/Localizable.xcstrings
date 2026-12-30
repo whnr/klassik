@@ -2777,6 +2777,16 @@
         }
       }
     },
+    "Could Not Read Device Data": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerätedaten konnten nicht gelesen werden"
+          }
+        }
+      }
+    },
     "Could not save the password in the Keychain (status %d).": {
       "localizations": {
         "de": {
@@ -7535,6 +7545,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Dateien brauchen drei Tags"
+          }
+        }
+      }
+    },
+    "Your library and the favourites on your server come back when you sign in again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Bibliothek und die Favoriten auf deinem Server sind nach dem nächsten Anmelden wieder da."
           }
         }
       }

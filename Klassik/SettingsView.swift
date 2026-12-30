@@ -242,6 +242,7 @@ private struct DeleteAllDataButton: View {
                     + "\n" + L("\(loss.plays) unsent plays")
                     + (loss.incomplete ? "\n" + L("Some notes or plays could not be counted.") : "")
                     + "\n\n" + L("Your server and exported files stay unchanged.")
+                    + " " + L("Your library and the favourites on your server come back when you sign in again.")
             )
         }
     }

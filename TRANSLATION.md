@@ -82,4 +82,5 @@ The catalog keys have no comments. Before a third language or an outside transla
 | timeline | Zeitleiste | |
 | tip | Tipp | |
 | track | Titel | |
+| unsent play | nicht übermittelte Wiedergabe | |
 | work | Werk | Never "Stück" |

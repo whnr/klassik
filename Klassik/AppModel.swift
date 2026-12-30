@@ -47,8 +47,8 @@ final class AppModel {
     private(set) var recentSearches: RecentSearches
     let tracks: TrackStore
     let covers = CoverArt.Cache()
-    let pictures = ImageStore.pictures
-    let albumArt = ImageStore.albumArt
+    let pictures: ImageStore
+    let albumArt: ImageStore
     let albumCovers: AlbumCovers
     let playback: PlaybackSession
     /// Every rule about online, offline and server trouble reads it.
@@ -88,7 +88,7 @@ final class AppModel {
     @ObservationIgnored var listeningDataDeleted: (@MainActor () -> Void)?
     /// The Library rows share the device file too.
     private(set) var libraryRows: LibraryRows
-    let chronology = ChronologyPlace()
+    let chronology: ChronologyPlace
     @ObservationIgnored private var reconnectSync: Task<Void, Never>?
     /// The login of the sample server. Nil when the build holds none.
     let sampleServer: ServerCredentials?
@@ -128,12 +128,16 @@ final class AppModel {
         listener: ListenerData = ListenerData(), defaults: UserDefaults = .standard,
         trackStore: TrackStore? = nil, albumCovers: AlbumCovers? = nil, enrichment: Enrichment? = nil,
         people: PersonFactsStore? = nil,
+        pictures: ImageStore = .pictures, albumArt: ImageStore = .albumArt,
         sampleServer: ServerCredentials? = SampleServer.login(in: Bundle.main.infoDictionary),
         nowPlaying: any NowPlayingCenter = MPNowPlayingInfoCenter.default()
     ) {
         self.store = store
         self.sampleServer = sampleServer
         self.defaults = defaults
+        self.pictures = pictures
+        self.albumArt = albumArt
+        chronology = ChronologyPlace(defaults: defaults)
         tips = TipDesk.forLaunch(defaults: defaults)
         self.listener = listener
         self.library = library
@@ -146,17 +150,17 @@ final class AppModel {
         recentSearches = RecentSearches(store: nil)
         libraryRows = LibraryRows(file: ListenerFile(store: nil), defaults: defaults)
         tracks = trackStore ?? Self.makeTrackStore()
-        let albumCovers = albumCovers ?? AlbumCovers(store: ImageStore.albumArt)
+        let albumCovers = albumCovers ?? AlbumCovers(store: albumArt)
         self.albumCovers = albumCovers
         playback = PlaybackSession(
-            engine: GaplessEngine.forApp(tracks: tracks), store: tracks, connection: connection,
+            engine: GaplessEngine.forApp(tracks: tracks), store: tracks, defaults: defaults, connection: connection,
             nowPlaying: nowPlaying)
         lookups = LookupProgress(defaults: defaults)
         let enrichment = enrichment ?? .forLaunch(library: library) { connection.dataMode != .offline }
         self.enrichment = enrichment
         let people = people ?? .forLaunch()
         self.people = people
-        let pictureStore = ImageStore.pictures
+        let pictureStore = pictures
         sweep = PersonSweep(
             store: people, isConnectionGood: { connection.suitsLongRuns },
             pictures: { portrait, old in

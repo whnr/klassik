@@ -25,6 +25,7 @@ struct KlassikApp: App {
     @State private var session: DeviceResetSession
 
     init() {
+        // Recovery reports a marker read error. The walk must leave the settings alone until then.
         if (try? DeviceDataReset().isPending()) == false { Self.resetSettingsForTheWalk() }
         let session = DeviceResetSession()
         _session = State(initialValue: session)
@@ -81,9 +82,9 @@ private struct ResetRecoveryView: View {
     var body: some View {
         if let failure = session.failure {
             ContentUnavailableView {
-                Label("Could Not Delete All Data", systemImage: "exclamationmark.triangle")
+                Label(failure.title, systemImage: "exclamationmark.triangle")
             } description: {
-                Text(failure)
+                Text(failure.message)
             } actions: {
                 Button("Try Again") { Task { await session.recover() } }
             }

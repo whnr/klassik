@@ -136,7 +136,7 @@ final class ImageStore {
 
     func retire() async {
         retired = true
-        for worker in Array(writing.values) { await worker.value }
+        for worker in Array(writing.values) { _ = await worker.value }
         await loaded()
     }
 

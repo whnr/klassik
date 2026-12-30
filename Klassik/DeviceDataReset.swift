@@ -15,6 +15,7 @@ struct DeviceDataReset {
     var defaults: UserDefaults = .standard
     var domain: String = Bundle.main.bundleIdentifier ?? "de.whnr.klassik"
     var deletePasswords: @Sendable () throws -> Void = { try CredentialStore.deleteAllPasswords() }
+    var cookies: HTTPCookieStorage = .shared
     var remove: @Sendable (URL) throws -> Void = { try JSONFile.remove($0) }
 
     private var marker: URL { support.appending(path: "delete-all-data.json") }
@@ -58,19 +59,42 @@ struct DeviceDataReset {
         let marker = marker
         let remove = remove
         let deletePasswords = deletePasswords
-        try await Task.detached(priority: .utility) {
+        let support = support
+        let caches = caches
+        for cookie in cookies.cookies ?? [] { cookies.deleteCookie(cookie) }
+        let removalError = await Task.detached(priority: .utility) { () -> (any Error)? in
             URLCache.shared.removeAllCachedResponses()
+            var firstError: (any Error)?
             for folder in folders {
-                for file in try Self.contents(of: folder) where file.standardizedFileURL != marker.standardizedFileURL {
-                    try remove(file)
+                do {
+                    for file in try Self.contents(of: folder) {
+                        if folder == support, file.lastPathComponent == marker.lastPathComponent { continue }
+                        // The background session daemon owns this directory.
+                        if folder == caches, file.lastPathComponent == "com.apple.nsurlsessiond" { continue }
+                        do {
+                            try remove(file)
+                        } catch {
+                            firstError = firstError ?? error
+                        }
+                    }
+                } catch {
+                    firstError = firstError ?? error
                 }
             }
-            try deletePasswords()
+            do {
+                try deletePasswords()
+            } catch {
+                firstError = firstError ?? error
+            }
+            return firstError
         }.value
         // The entire app domain covers account-specific keys and future settings as well.
         defaults.removePersistentDomain(forName: domain)
-        guard defaults.synchronize(), defaults.persistentDomain(forName: domain)?.isEmpty != false
-        else { throw CocoaError(.fileWriteUnknown) }
+        let preferencesRemoved =
+            defaults.synchronize()
+            && defaults.persistentDomain(forName: domain)?.isEmpty != false
+        if let removalError { throw removalError }
+        guard preferencesRemoved else { throw CocoaError(.fileWriteUnknown) }
         try remove(marker)
     }
 

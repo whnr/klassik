@@ -12,7 +12,7 @@ struct ComposerPage: View {
     let composer: WorkIndex.Composer
     @State private var tab = Tab.works
     @State private var chips: Set<String> = []
-    @State private var sets = ComposerSets()
+    @State private var openSets = OpenSets()
     @AppStorage(Setting.separatesPartialWorks.rawValue) private var separatesPartial = true
 
     var body: some View {
@@ -65,12 +65,12 @@ struct ComposerPage: View {
         ResolutionNotice(tag: composer.name)
             .listRowSeparator(.hidden)
         switch tab {
-        case .works: worksTab(catalogue, page: proxy)
+        case .works: worksTab(catalogue)
         case .about: aboutTab(facts)
         }
     }
 
-    @ViewBuilder private func worksTab(_ catalogue: ComposerWorks, page: GeometryProxy) -> some View {
+    @ViewBuilder private func worksTab(_ catalogue: ComposerWorks) -> some View {
         let genres = catalogue.genres
         let parts = catalogue.parts(
             filter: chips, favourites: Set(model.recordingOrder.favouriteWorks.map(\.id)),
@@ -81,7 +81,7 @@ struct ComposerPage: View {
                 .listRowSeparator(.hidden)
         }
         ForEach(parts) { part in
-            worksSection(part, page: page)
+            worksSection(part)
         }
         let rows = parts.flatMap(\.rows)
         if rows.isEmpty {
@@ -97,7 +97,7 @@ struct ComposerPage: View {
         }
     }
 
-    @ViewBuilder private func worksSection(_ part: ComposerWorks.Part, page: GeometryProxy) -> some View {
+    @ViewBuilder private func worksSection(_ part: ComposerWorks.Part) -> some View {
         let rows = part.rows
         Section {
             CountedHeading(part.title, count: rows.reduce(0) { $0 + $1.works.count })
@@ -108,8 +108,8 @@ struct ComposerPage: View {
                         WorkRow(work: work)
                     case .set(let name, let works):
                         ComposerSet(
-                            name: name, works: works, isLast: row.id == rows.last?.id,
-                            rows: sets[part.setID(named: name)], page: page)
+                            id: part.setID(named: name), works: works, isLast: row.id == rows.last?.id,
+                            openSets: openSets)
                     }
                 }
                 .itemSeparator(first: row.id == rows.first?.id, last: row.id == rows.last?.id)

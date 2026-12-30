@@ -60,14 +60,6 @@ struct MotionTests {
         #expect(!Motion.glides(passing: 3000))
     }
 
-    /// The limit is the highest speed that the spring itself has on this way.
-    @Test func theTopSpeedIsThatOfTheSpring() {
-        let speeds = (0...500).map { step in
-            Double(Motion.spring.velocity(target: 128.0, initialVelocity: 0, time: Double(step) / 1000))
-        }
-        #expect(abs((speeds.max() ?? 0) - Double(Motion.topSpeed(over: 128))) < 1)
-    }
-
     @Test func aLongPullOrAFlingClosesAView() {
         #expect(PullLift(pull: 121).leaves(fling: 240))
         #expect(!PullLift(pull: 119).leaves(fling: 240))

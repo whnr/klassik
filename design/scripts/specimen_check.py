@@ -46,7 +46,6 @@ stands at its control without covering it, stands out from the page, and shows o
 them in turn.
 It checks the status pill of Library, Chronology and Search: one pill with one place and one height for a sync, the
 first lookups and an offline state, at each text size, and the detail with the jobs under their sources.
-It checks the works of a set: they slide out under a title that stays, with a speed limit, and turn round on the way.
 It checks the tagging guide with and without counts.
 It checks Chronology: playing tint during scrubbing, picked dots at focus size, layers, and rows without swipe actions.
 It checks Chronology favourites: the default favourite works, the accent and the top place in their year, on focus
@@ -99,6 +98,9 @@ PAGES = (
     "library.html?sync=done&progress=composers",
     "library.html?sync=done&size=AX5",
     "library.html?sync=failed",
+    "library.html?progress=paused&detail=open",
+    "library.html?offline=network",
+    "library.html?progress=composers&size=AX5",
     "work.html",
     "work.html?tab=about",
     "work.html?tab=about&about=pending",
@@ -123,6 +125,7 @@ PAGES = (
     "notes.html?state=toast&lang=de",
     "chronology.html",
     "chronology.html?level=overview",
+    "chronology.html?progress=composers",
     "search.html",
     "list.html?state=default",
     "list.html?state=filtered",
@@ -160,10 +163,13 @@ PAGES = (
     "list.html?kind=recordings&form=grid&sort=az&lang=de",
     "list.html?kind=recordings&state=empty&lang=de",
     "list.html?kind=recordings&sheet=sort",
+    "search.html?offline=network",
+    "search.html?offline=network&offlinelook=line",
     "search.html?filters=example",
     "search.html?filters=example&size=AX5",
     "person.html?name=Ludwig%20van%20Beethoven",
     "person.html?name=Karl%20B%C3%B6hm",
+    "person.html?name=Fr%C3%A9d%C3%A9ric%20Chopin&set=open",
     "person.html?name=Kurt%20Bauer&match=open&offline=network",
     "values.html?kind=genres",
     "values.html?kind=genres&lang=de&state=filtered",
@@ -3157,63 +3163,6 @@ def check_status_pill(context, base, failures):
     page.close()
 
 
-# The set title, the edge of its works (the top of the row after them) and how much of the works shows.
-SET = """() => {
-    const title = window.set, top = n => n.getBoundingClientRect().top;
-    return { title: top(title), edge: top(window.after) - title.getBoundingClientRect().bottom };
-}"""
-
-
-def check_sets(context, base, failures):
-    """The works of a set push the rows below at a limited speed. The title stays, and a tap turns them round."""
-    stopped = context.browser.new_context(**PHONE)
-    fixture_images(stopped)
-    page = stopped.new_page()
-    page.clock.install()
-    page.goto(f"{base}person.html?name={quote('Frédéric Chopin')}", wait_until="load")
-    for _ in range(50):
-        page.clock.run_for(100)
-        if page.locator(".chevron-box").count():
-            break
-    page.clock.pause_at(page.evaluate("() => Date.now() / 1000") + 5)
-    page.evaluate("""() => {
-        window.set = [...document.querySelectorAll('button.row')].find(n =>
-            n.querySelector('.chevron-box') && n.nextElementSibling);
-        window.after = window.set.nextElementSibling;
-        window.set.scrollIntoView({ block: 'center' });
-    }""")
-    before = page.evaluate(SET)
-
-    def frames(count):
-        looks = []
-        for _ in range(count):
-            page.clock.run_for(FRAME)
-            looks.append(page.evaluate(SET))
-        return looks
-
-    tap = "() => window.set.click()"
-    page.evaluate(tap)
-    opening = [before, *frames(120)]
-    page.evaluate(tap)
-    turning = [opening[-1], *frames(10)]
-    page.evaluate(tap)
-    turning += frames(120)
-    page.evaluate(tap)
-    closing = [turning[-1], *frames(120)]
-    for where, looks in (("opens", opening), ("turns round", turning), ("closes", closing)):
-        if any(abs(look["title"] - before["title"]) > 0.5 for look in looks):
-            failures.append(f"set {where}: the title moves")
-        steps = [abs(b["edge"] - a["edge"]) for a, b in itertools.pairwise(looks)]
-        # About 590 points in a second, on two rows with one line of title.
-        if max(steps) > 14:
-            failures.append(f"set {where}: the works move {max(steps):.0f} pt in a frame")
-    room = opening[-1]["edge"]
-    if room < 100 or abs(turning[-1]["edge"] - room) > 0.5 or abs(closing[-1]["edge"]) > 0.5:
-        ends = [round(looks[-1]["edge"]) for looks in (opening, turning, closing)]
-        failures.append(f"set: the works must open whole and close to nothing: {ends}")
-    stopped.close()
-
-
 def check_guide(context, base, failures):
     """The guide names the tags, before sign-in without counts. A count opens the albums that lack the tag."""
     page = context.new_page()
@@ -3402,9 +3351,6 @@ def main(argv):
         if "work.html" in names:
             print("work capsules", flush=True)
             check_work_capsules(context, base, failures)
-        if "person.html" in names:
-            print("sets", flush=True)
-            check_sets(context, base, failures)
         if "list.html" in names:
             print("compact alignment", flush=True)
             check_compact_alignment(context, base, failures)

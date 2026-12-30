@@ -1284,7 +1284,8 @@ h1[class] {
 .status-gone {
   pointer-events: none;
 }
-.status-line button {
+.status-line button,
+.offline-line button {
   font: inherit;
 }
 /* A tap anywhere on the pill opens the detail, and VoiceOver reads the pill as one button. */

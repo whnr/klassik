@@ -1162,85 +1162,6 @@ const K = (() => {
   /** Folds rows away. The caller removes or hides them when the promise resolves. */
   const fold = (nodes) => foldRows(nodes, true);
 
-  // The rows of a set. They slide out from under the title, the last one first, and back under it. The title stays, and
-  // the rows below move with the edge.
-  // - The edge has a speed limit: the top speed of the spring on a way of two rows with a title of one line. Each longer
-  //   way runs at the limit and then slows down in the same way, so a long set opens as calmly as a short one.
-  // - Only the rows that fill the screen below the title move. The others join out of sight at the end.
-  // - A tap on the way turns the edge round from its present place and speed.
-  // - Reduce Motion fades the rows in their place.
-  const SET_ROWS = 2;
-  /** Opens or closes the rows of a set under its title row. `make` draws the rows, `shown` holds those that show. */
-  function setRows(head, make, shown = []) {
-    let opens = shown.length > 0;
-    let run = null;
-    const height = (node) => node.getBoundingClientRect().height;
-    const away = () => {
-      for (const row of shown) row.remove();
-      shown = [];
-    };
-    /** The title row, without the lines that a long title adds. */
-    function oneLine() {
-      const title = head.querySelector(".t-body");
-      return height(head) - height(title) + parseFloat(getComputedStyle(title).lineHeight);
-    }
-    function begin() {
-      const room = innerHeight - head.getBoundingClientRect().bottom;
-      const moving = [];
-      let way = 0;
-      for (const row of shown) {
-        if (moving.length && way >= room) {
-          row.style.display = "none";
-          continue;
-        }
-        moving.push({ row, top: way });
-        way += height(row);
-      }
-      const limit = (SET_ROWS * oneLine() * pace()) / Math.E;
-      run = { moving, way, limit, place: opens ? 0 : way, speed: 0, last: null };
-      draw();
-      requestAnimationFrame(step);
-    }
-    function draw() {
-      const under = run.way - run.place;
-      run.moving[0].row.style.marginTop = `${-under}px`;
-      for (const { row, top } of run.moving) row.style.clipPath = `inset(${Math.max(0, under - top)}px 0 0)`;
-    }
-    function step(now) {
-      const target = opens ? run.way : 0;
-      let left = Math.min(1000 / 30, now - (run.last ?? now));
-      run.last = now;
-      // Small steps meet the limit at the same place at each frame rate.
-      for (; left > 0; left -= 4) {
-        const ms = Math.min(4, left);
-        const { at, speedAt } = spring(run.place, target, run.speed);
-        const reach = (run.limit * ms) / 1000;
-        run.place += Math.max(-reach, Math.min(reach, at(ms) - run.place));
-        run.speed = Math.max(-run.limit, Math.min(run.limit, speedAt(ms)));
-      }
-      if (Math.abs(target - run.place) >= 0.5 || Math.abs(run.speed) >= run.limit / 10) {
-        draw();
-        requestAnimationFrame(step);
-        return;
-      }
-      for (const row of shown) row.style.marginTop = row.style.clipPath = row.style.display = "";
-      run = null;
-      if (!opens) away();
-    }
-    return () => {
-      opens = !opens;
-      if (run) return opens;
-      if (opens && !shown.length) {
-        shown = make();
-        head.after(...shown);
-      }
-      if (!reducesMotion()) begin();
-      else if (opens) unfold(shown);
-      else fold(shown).then(away);
-      return opens;
-    };
-  }
-
   /** Glides a page to a scroll position. A touch or a wheel stops it. Reduce Motion goes there at once. */
   function glideTo(scroll, top) {
     if (reducesMotion()) {
@@ -2141,7 +2062,6 @@ const K = (() => {
     pullDown,
     unfold,
     fold,
-    setRows,
     glideTo,
     leaveInPlace,
     start,

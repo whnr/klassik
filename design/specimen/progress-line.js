@@ -8,6 +8,7 @@
 //   of the works differ: MusicBrainz knows the work, and Wikidata adds a missing date. It stays open until Done.
 // ?progress=composers, performers, works, dates, covers, paused or waiting opens a state; links carry it on. paused is a
 // metered connection: people wait, the other jobs go on. waiting is the same connection when only people are left.
+// ?detail=open opens the detail on load.
 (() => {
   const { el, params } = K;
   const WORDS = {
@@ -102,6 +103,7 @@
         waiting: "Only people wait",
       },
     },
+    { label: "Details open", param: "detail", on: "open" },
   ];
 
   K.lookups = {
@@ -109,6 +111,7 @@
     REASONS,
     STATES,
     now,
+    open,
     details: () => el("button", { class: "status-details tint", type: "button", onclick: open }, "Details"),
   };
 })();

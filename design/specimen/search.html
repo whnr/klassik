@@ -475,7 +475,12 @@
         // ADR 0061: offline, the status pill opens Search, above the sentence.
         // The tip stands at the Filters button of the empty page. Text or a condition closes it.
         if (!resultsPage) K.tip("filters", { anchor: () => (searching() ? null : filtersBtn) });
-        if (!resultsPage) scroll.append(K.offlinePill(text) || "", summary);
+        // Under review: ?offlinelook=line draws the same words as a quiet line without a ground.
+        const offlineLook = () =>
+          K.params.get("offlinelook") === "line" && K.offline()
+            ? K.offlineHint(...K.offlineWords(K.offline(), text))
+            : K.offlinePill(text);
+        if (!resultsPage) scroll.append(offlineLook() || "", summary);
         scroll.append(resultsBox);
 
         // The sentence names a section of one result in the singular: "1 Composer".

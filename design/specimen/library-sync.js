@@ -198,11 +198,19 @@
 
     // Specimen only: the review state of the link, and its states in the specimen menu.
     const state = K.params.get("sync");
-    const states = ["pull", "tracks", "rules", "saving", "done", "failed"];
+    const states = {
+      pull: "Pulling",
+      tracks: "Reading tracks",
+      rules: "Classical filter",
+      saving: "Saving",
+      done: "Done",
+      failed: "Failed",
+    };
     if (state === "tracks") show("tracks", 6500);
     else if (state === "run") run();
-    else show(states.includes(state) ? state : "idle");
+    else show(state in states ? state : "idle");
     if (state === "pull") pull(THRESHOLD * 0.6);
+    if (K.params.get("detail") === "open") K.lookups.open();
 
     const pullRows = [
       {
@@ -226,7 +234,7 @@
       {
         label: "Sync",
         param: "sync",
-        options: { "": "Idle", run: "A whole sync", ...Object.fromEntries(states.map((v) => [v, v])) },
+        options: { "": "Idle", run: "A whole sync", ...states },
       },
     ]);
 

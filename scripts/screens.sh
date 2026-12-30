@@ -147,7 +147,7 @@ xcodebuild_tests() {
   return "$status"
 }
 
-# Lists the tests that the selection requests, one Class/method per line. A failure here stops the retry.
+# Lists the tests that the selection requests, one enumeration identifier per line. A failure here stops the retry.
 expected_tests() {
   local file=$1
   shift
@@ -209,12 +209,15 @@ retry_tests() {
   if [ -n "$launch" ]; then
     # No test ran. The original selection also preserves Swift Testing's zero-argument method syntax.
     echo ALL > "$plan"
-  elif [ -f "$out/$bundle-tests.json" ]; then
-    # Tests after an early runner exit have no result at all; the retry runs them too.
+  elif [ -f "$out/$bundle-tests.json" ] && ! grep -qx ALL "$plan"; then
+    # The enumeration has the syntax that xcodebuild needs for each test selector.
     target=$(printf '%s\n' "$@" | sed -n 's/^-only-testing:\([^/]*\).*/\1/p' | sort -u)
     case "$target" in "" | *$'\n'*) echo "$unplanned the selection has no single test target."; return 0 ;; esac
-    python3 scripts/screen_report.py unrun "$expected" "$target" "$out/$bundle-tests.json" >> "$plan" ||
-      { echo "$unplanned the unrun tests are unknown."; return 0; }
+    local selected
+    selected=$(python3 scripts/screen_report.py retry-selection "$expected" "$target" "$out/$bundle-tests.json" "$plan") ||
+      { echo "$unplanned the retry selection is unknown."; return 0; }
+    : > "$plan"
+    [ -z "$selected" ] || printf '%s\n' "$selected" > "$plan"
   fi
   [ -s "$plan" ] || return 0
   local selection=()

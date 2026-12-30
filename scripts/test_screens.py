@@ -244,7 +244,7 @@ class RetryReportTests(unittest.TestCase):
             path.chmod(0o755)
         (temporary / "tests.json").write_text(tests_json if isinstance(tests_json, str) else json.dumps(tests_json))
         (temporary / "retry.json").write_text(json.dumps(retry_json or case_tree("Passed", [])))
-        enumeration = {"values": [{"enabledTests": [{"identifier": f"{name}()"} for name in expected or []]}]}
+        enumeration = {"values": [{"enabledTests": [{"identifier": name} for name in expected or []]}]}
         (temporary / "enumeration.json").write_text(json.dumps(enumeration))
         xcodebuild = temporary / "xcodebuild"
         xcodebuild.write_text(
@@ -676,7 +676,7 @@ class RetryReportTests(unittest.TestCase):
         retry_json = case_tree("Passed", [])
         passed = retry_json["testNodes"][0]["children"][0]["children"][0]["children"][0]
         passed.update(name="aPickTellsItsObservers()", nodeIdentifier="PlayTests/aPickTellsItsObservers()")
-        expected = ("PlayTests/aPickTellsItsObservers",)
+        expected = ("PlayTests/aPickTellsItsObservers()",)
         run, _, commands = self.run_screens(
             tests, extra_env={"LAUNCH_FAILS": "1"}, retry_json=retry_json, expected=expected
         )
@@ -742,6 +742,50 @@ class RetryReportTests(unittest.TestCase):
         self.assertIn("-only-testing:KlassikTests/PlayTests/testPlay", retry)
         self.assertIn("-only-testing:KlassikTests/PlayTests/testOther", retry)
 
+    def test_partial_unit_retry_uses_the_enumerated_identifiers(self):
+        message = "Early unexpected exit, operation never finished bootstrapping"
+        tests = case_tree("Passed", [], extra=("testOther", [message]))
+        cases = tests["testNodes"][0]["children"][0]["children"][0]["children"]
+        cases.append(
+            {
+                "nodeType": "Test Case",
+                "nodeIdentifier": "Klassik encountered an error",
+                "result": "Failed",
+                "children": [{"nodeType": "Failure Message", "name": message}],
+            }
+        )
+        expected = (
+            "KlassikTests/PlayTests/testPlay",
+            "KlassikTests/PlayTests/zero()",
+            "KlassikTests/PlayTests/arg(x:)",
+            "KlassikTests/PlayTests/testOther",
+            "KlassikTests/PlayTests/testUnrun",
+            "KlassikTests/Outer/PlayTests/zero()",
+        )
+        retry_json = case_tree("Passed", [])
+        retry_cases = retry_json["testNodes"][0]["children"][0]["children"][0]["children"]
+        retry_cases[:] = [
+            {"nodeType": "Test Case", "nodeIdentifier": name.removeprefix("KlassikTests/"), "result": "Passed"}
+            for name in expected[1:]
+        ]
+        run, _, commands = self.run_screens(tests, retry_json=retry_json, expected=expected)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        retry = [c for c in commands if c.startswith("test-without-building")][1]
+        selectors = {arg for arg in retry.split() if arg.startswith("-only-testing:")}
+        self.assertEqual(selectors, {f"-only-testing:{name}" for name in expected[1:]})
+        self.assertNotIn("encountered an error", retry)
+
+        retry_cases.pop()
+        run, _, _ = self.run_screens(tests, retry_json=retry_json, expected=expected)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("Outer/PlayTests/zero()", run.stdout)
+
+        # A synthetic failure alone cannot select a test that already passed.
+        cases.pop(1)
+        run, _, commands = self.run_screens(tests, expected=expected[:1])
+        self.assertNotEqual(run.returncode, 0)
+        self.assertEqual(sum(c.startswith("test-without-building") for c in commands), 1)
+
     def test_a_retry_that_leaves_a_test_without_a_result_fails(self):
         tests = case_tree("Failed", ["Early unexpected exit, operation never finished bootstrapping"])
         expected = ("PlayTests/testPlay", "PlayTests/testOther")
@@ -781,7 +825,7 @@ class RetryReportTests(unittest.TestCase):
             screen_report.unfinished_tests(["PlayTests/testPlay"], [passed, failed]), ["PlayTests/testPlay"]
         )
         self.assertEqual(
-            screen_report.unrun_tests(expected, "KlassikTests", passed), ["KlassikTests/PlayTests/testOther"]
+            screen_report.retry_selection(expected, "KlassikTests", passed, []), ["KlassikTests/PlayTests/testOther"]
         )
         enumeration = {
             "values": [
@@ -791,7 +835,7 @@ class RetryReportTests(unittest.TestCase):
                 }
             ]
         }
-        self.assertEqual(screen_report.enumerated_tests(enumeration), ["PlayTests/testPlay"])
+        self.assertEqual(screen_report.enumerated_tests(enumeration), ["KlassikTests/PlayTests/testPlay()"])
 
     def test_the_pr_unit_run_skips_the_measurement_suite_and_the_measure_phase_runs_it(self):
         tests = case_tree("Failed", ["XCTAssertEqual failed"])

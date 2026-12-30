@@ -33,7 +33,6 @@ The goal is instant pages with local images. Missing images must never change th
 - Keep each stored image visible until its replacement is valid and stored. Never clear all images before a full sync.
 - Replace files and database links safely. A failed refresh keeps the valid image and leaves the refresh pending.
 - Opening a page immediately requests its missing covers. A person page moves all its covers to the queue's front.
-- After Album Art Clear, the next library sync schedules missing covers. Opening a page also fetches them.
 
 ### Logical keys and shared files
 
@@ -44,7 +43,7 @@ The goal is instant pages with local images. Missing images must never change th
 - Each album-disc database entry links to a content hash. Each track entry can hold its own cover hash.
 - ImageStore stores one file per SHA-256 hash of the stored image bytes, independent of logical keys.
 - Twenty discs sharing identical stored bytes consume one file. Visually similar images with different bytes need not share files.
-- Commit database links only after the file write succeeds. Eviction and Clear invalidate affected links.
+- Commit database links only after the file write succeeds. Removal invalidates affected links.
 - Replacing one link must preserve files that other links still need.
 
 ### Embedded track covers
@@ -60,13 +59,10 @@ The goal is instant pages with local images. Missing images must never change th
 ### Local Storage and Low Data Mode
 
 - Count unique cover files once in Album Art, including extracted track covers. Count person pictures separately in Pictures.
-- Keep both existing limits, with No Limit as their default. Do not convert finite limits into advisory targets.
-- Keep 0051's eviction rules and the existing stop-at-limit guard. This decision does not authorize storage above a selected limit.
-- Covers are small; Flo leaves removal of the limit to a later decision.
 - Low Data Mode preserves stored images and defers missing covers and pictures. Show fixed placeholders for missing images.
 - When playback starts and streams, always fetch its cover, even in Low Data Mode.
 - Physical storage failures stop writes. Keep valid files and links, and retry pending work when storage permits.
-- Album Art Clear removes its files and invalidates links. Pictures Clear does the same for Pictures.
+- Local Storage shows only the size of Album Art and Pictures.
 - Signing out removes account cover links and files. Person pictures remain account-independent, as in 0051.
 
 ### First presentation and placeholders
@@ -82,16 +78,15 @@ The goal is instant pages with local images. Missing images must never change th
 
 - Each people lookup downloads every found picture into ImageStore immediately, before any page visit.
 - Each later lookup refreshes that person's pictures. Replace stored pictures when they change; keep valid pictures during refresh.
-- A person page requests missing pictures immediately, subject to Low Data Mode and the Pictures limit.
+- A person page requests missing pictures immediately, subject to Low Data Mode.
 - The same fixed-slot and immediate-replacement rules apply to pictures. Playback's Low Data Mode exception applies to covers only.
-- Pictures Clear permits refilling during the next people lookup or page visit, under the same limits.
 - Keep the rule to show every picture. This record governs fetching and storage.
 
 ## Consequences
 
 - Complete image passes let pages show images immediately, including offline. Incomplete passes permit immediate requests without layout shifts.
 - Filter-first fetching avoids work for excluded albums and people.
-- Finite limits, Low Data Mode and storage failures can leave placeholders. They do not block browsing.
+- Low Data Mode and storage failures can leave placeholders. They do not block browsing.
 - ImageStore needs immutable shared cover files and persistent database references for deduplication.
 - Show server trouble through the single quiet status, without a notice per failed image.
 - This record changes no app code, version, layout value or colour rule.

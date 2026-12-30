@@ -30,6 +30,7 @@ const K = (() => {
     "iphone",
     "tips",
     "progress",
+    "welcomeData",
   ];
   const SIZES = [
     "xSmall",

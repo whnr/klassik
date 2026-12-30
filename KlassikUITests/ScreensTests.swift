@@ -197,9 +197,9 @@ final class PlacesScreens: ScreensTestCase {
     @MainActor
     func testAlbumListPage() throws {
         let app = try launchAndConnect(openComposers: false)
-        let tile = app.buttons["library-link-albums"]
-        XCTAssertTrue(tile.waitUntilExists(timeout: 10))
-        reveal(tile, in: app).tap()
+        let tile = reveal(app.buttons["library-link-albums"], in: app)
+        XCTAssertTrue(tile.exists && tile.isHittable, "No albums tile")
+        tile.tap()
         let summary = app.staticTexts["list-summary"]
         XCTAssertTrue(summary.waitUntilExists(timeout: 10))
         XCTAssertTrue(summary.label.contains("Albums; sorted by date added"), summary.label)
@@ -239,9 +239,10 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(summary.waitUntilExists(timeout: 10))
         XCTAssertTrue(summary.label.contains("sorted by year"), "Back lost the visit: \(summary.label)")
         back(app)
-        let added = app.buttons["library-added"]
-        XCTAssertTrue(added.waitUntilExists(timeout: 10))
-        reveal(added, in: app).tap()
+        XCTAssertTrue(summary.waitUntilGone(timeout: 10))
+        let added = reveal(app.buttons["library-added"], in: app)
+        XCTAssertTrue(added.exists && added.isHittable, "No Recently added row")
+        added.tap()
         let newest = expectation(
             for: NSPredicate(format: "label CONTAINS 'sorted by date added'"), evaluatedWith: summary)
         XCTAssertEqual(XCTWaiter.wait(for: [newest], timeout: 10), .completed, summary.label)
@@ -262,9 +263,10 @@ final class PlacesScreens: ScreensTestCase {
             ("roles", "Roles; sorted by name", { self.findText(app, "Piano") }),
         ]
         for page in pages {
-            let tile = app.buttons["library-link-\(page.tile)"]
-            XCTAssertTrue(tile.waitUntilExists(timeout: 10), "No \(page.tile) tile")
-            reveal(tile, in: app).tap()
+            // The link row is below the strips. The list can leave its tiles out of the accessibility hierarchy.
+            let tile = reveal(app.buttons["library-link-\(page.tile)"], in: app)
+            XCTAssertTrue(tile.exists && tile.isHittable, "No \(page.tile) tile")
+            tile.tap()
             XCTAssertTrue(summary.waitUntilExists(timeout: 10))
             let standard = summary.label
             XCTAssertTrue(standard.contains(page.start), standard)
@@ -274,7 +276,9 @@ final class PlacesScreens: ScreensTestCase {
             XCTAssertTrue(eventually(timeout: 10) { summary.label != standard }, "Nothing changed: \(standard)")
             back(app)
             XCTAssertTrue(summary.waitUntilGone(timeout: 10))
-            reveal(tile, in: app).tap()
+            reveal(tile, in: app)
+            XCTAssertTrue(tile.exists && tile.isHittable, "No \(page.tile) tile after Back")
+            tile.tap()
             XCTAssertTrue(summary.waitUntilExists(timeout: 10))
             XCTAssertEqual(summary.label, standard, "\(page.tile) kept the change of the last visit")
             back(app)
@@ -303,9 +307,9 @@ final class PlacesScreens: ScreensTestCase {
     @MainActor
     func testRoleListPage() throws {
         let app = try launchAndConnect(openComposers: false)
-        let tile = app.buttons["library-link-roles"]
-        XCTAssertTrue(tile.waitUntilExists(timeout: 10))
-        reveal(tile, in: app).tap()
+        let tile = reveal(app.buttons["library-link-roles"], in: app)
+        XCTAssertTrue(tile.exists && tile.isHittable, "No roles tile")
+        tile.tap()
         let summary = app.staticTexts["list-summary"]
         XCTAssertTrue(summary.waitUntilExists(timeout: 10))
         XCTAssertTrue(summary.label.contains("Roles; sorted by name"), summary.label)
@@ -350,9 +354,9 @@ final class PlacesScreens: ScreensTestCase {
     @MainActor
     func testGenresOpenUnsavedResults() throws {
         let app = try launchAndConnect(openComposers: false)
-        let tile = app.buttons["library-link-genres"]
-        XCTAssertTrue(tile.waitUntilExists(timeout: 10))
-        reveal(tile, in: app).tap()
+        let tile = reveal(app.buttons["library-link-genres"], in: app)
+        XCTAssertTrue(tile.exists && tile.isHittable, "No genres tile")
+        tile.tap()
         let summary = app.staticTexts["list-summary"]
         XCTAssertTrue(summary.waitUntilExists(timeout: 10))
         XCTAssertTrue(summary.label.contains("Genres; sorted by name"), summary.label)
@@ -503,9 +507,9 @@ final class PlacesScreens: ScreensTestCase {
             XCTAssertFalse(
                 sentence.contains("l\u{00AD}ssohn"),
                 "\(size): \(sentence.unicodeScalars.map { $0.isASCII ? String($0) : "<\($0.value)>" }.joined())")
-            let first = app.descendants(matching: .any).matching(identifier: "library-card").firstMatch
-            XCTAssertTrue(first.waitUntilExists(timeout: 10))
-            let top = reveal(first, in: app).frame.minY
+            let first = reveal(app.descendants(matching: .any).matching(identifier: "library-card").firstMatch, in: app)
+            XCTAssertTrue(first.exists && first.isHittable)
+            let top = first.frame.minY
             // The first strip: every card at the height of its first card, in reading order. A card that the query
             // finds twice counts once.
             let frames = app.descendants(matching: .any).matching(identifier: "library-card").allElementsBoundByIndex
@@ -533,9 +537,6 @@ final class PlacesScreens: ScreensTestCase {
     @MainActor
     func testLibrary() throws {
         let app = try launchThroughOnboarding(snapConnect: true)
-        for tile in ["performers", "albums", "genres", "roles"] {
-            XCTAssertTrue(app.buttons["library-link-\(tile)"].exists, "No \(tile) tile")
-        }
         // The default rows start with the Daily pick: a sentence and a cover that opens the item.
         XCTAssertTrue(app.buttons["library-pick-cover"].exists, "The tab shows no Daily pick")
         XCTAssertTrue(app.buttons["library-composers"].exists)
@@ -554,6 +555,12 @@ final class PlacesScreens: ScreensTestCase {
         let rows = app.buttons.matching(identifier: "composer")
         XCTAssertGreaterThan(rows.count, 1, "The list has no two composers")
         expectHairline(between: rows.element(boundBy: 0), and: rows.element(boundBy: 1), in: app, "Composer hairline")
+        back(app)
+        XCTAssertTrue(waitUntilStill(app.buttons["library-composers"]))
+        for tile in ["performers", "albums", "genres", "roles"] {
+            let button = reveal(app.buttons["library-link-\(tile)"], in: app)
+            XCTAssertTrue(button.exists && button.isHittable, "No \(tile) tile")
+        }
     }
 
     /// A pull during the first lookup pass returns to the same pill under the large title.
@@ -593,13 +600,15 @@ final class PlacesScreens: ScreensTestCase {
         let works = NSPredicate(format: "label CONTAINS 'You can listen now.'")
         let named = expectation(for: works, evaluatedWith: line)
         XCTAssertEqual(XCTWaiter.wait(for: [named], timeout: 30), .completed, "The line reads \(line.label)")
+        XCTAssertTrue(waitUntilStill(line))
         XCTAssertGreaterThanOrEqual(
             line.frame.minY, app.staticTexts["page-heading"].frame.maxY, "The line is not under the title")
         snap(app, "02x-library-lookup-line")
 
         line.tap()
-        XCTAssertTrue(app.staticTexts["In the Background"].waitUntilExists(timeout: 10), "The tap opens no detail")
-        app.staticTexts["In the Background"].swipeUp()
+        let detail = app.staticTexts["In the Background"]
+        XCTAssertTrue(waitUntilStill(detail), "The tap opens no stable detail")
+        detail.swipeUp()
         let jobs = app.descendants(matching: .any).matching(identifier: "lookup-job")
         let composers = jobs.matching(NSPredicate(format: "label == %@", "Composers")).firstMatch
         XCTAssertTrue(composers.waitUntilExists(timeout: 10))
@@ -624,7 +633,7 @@ final class PlacesScreens: ScreensTestCase {
         // No composer has life dates yet, and the pill explains why.
         openTab(app, "Chronology")
         XCTAssertTrue(app.staticTexts["No Composers"].waitUntilExists(timeout: 10))
-        XCTAssertTrue(line.waitUntilExists(timeout: 5), "The Chronology shows no lookup line")
+        XCTAssertTrue(waitUntilStill(line), "The Chronology shows no stable lookup line")
         XCTAssertGreaterThanOrEqual(
             line.frame.minY, app.staticTexts["All composers"].frame.maxY, "The line is not under the head")
         snap(app, "02z-chronology-lookup-line")

@@ -25,9 +25,9 @@ Usage:
     python3 scripts/screen_report.py launch-failure <expected.txt> <tests.json>
         Prints "yes" when the simulator could not launch the UI test runner, so no expected test ran. Else nothing.
     python3 scripts/screen_report.py expected-tests <enumeration.json>
-        Prints the tests of `xcodebuild -enumerate-tests` output, one Class/method per line.
-    python3 scripts/screen_report.py unrun <expected.txt> <target> <tests.json>
-        Prints the expected tests that the bundle holds no result for, one Target/Class/method per line.
+        Prints the test identifiers of `xcodebuild -enumerate-tests` output.
+    python3 scripts/screen_report.py retry-selection <expected.txt> <target> <tests.json> <plan.txt>
+        Prints the enumerated identifiers of the failed tests eligible for retry and the tests without a result.
     python3 scripts/screen_report.py unfinished <expected.txt> <tests.json>...
         Prints the expected tests with no passed result. A later bundle replaces an earlier one. Exits 2 on any error.
     python3 scripts/screen_report.py console <console-file>...
@@ -423,9 +423,12 @@ RUNNER_ERRORS = (
 )
 
 
-# The simulator refused to open the UI test runner. The name must be the runner's: an app that does not launch can be
-# a fault of the app.
-LAUNCH_FAILURE = re.compile(r"Simulator device failed to launch \S+\.xctrunner\b")
+# FrontBoard must identify the missing host app. A generic app launch failure can be a fault of the app.
+LAUNCH_FAILURE = re.compile(
+    r"Simulator device failed to launch \S+\.xctrunner\b"
+    r"|Simulator device failed to launch de\.whnr\.klassik\. .*?"
+    r'NotFound \("Application "de\.whnr\.klassik" is unknown to FrontBoard"\)'
+)
 
 
 def crash_causes(raw):
@@ -618,17 +621,23 @@ def dyld_failures(tests, causes):
 
 
 def launch_failure(expected, tests):
-    """True when the simulator could not launch the UI test runner, so no expected test has a result. Xcode records
-    the runner itself as the only failed case."""
+    """True when the simulator could not launch the test runner or host, and no expected test has a result."""
     failures = [messages for _, messages in failed_cases(tests)]
-    launches = [any(LAUNCH_FAILURE.search(message) for message in messages) for messages in failures]
-    return bool(launches) and all(launches) and not recorded_results(tests).keys() & set(expected)
+    launches = [
+        infrastructure_failure(messages) and any(LAUNCH_FAILURE.search(message) for message in messages)
+        for messages in failures
+    ]
+    return (
+        bool(launches) and all(launches) and not recorded_results(tests).keys() & {test_key(name) for name in expected}
+    )
 
 
 def test_key(identifier):
-    """Class/method of an identifier such as Target/Class/method(), so enumeration and bundle forms compare."""
-    parts = identifier.removesuffix("()").split("/")
-    return "/".join(parts[-2:])
+    """Compare enumeration and bundle identifiers without the test target or empty parentheses."""
+    target, _, name = identifier.partition("/")
+    if target in ("KlassikTests", "KlassikUITests"):
+        identifier = name
+    return identifier.removesuffix("()")
 
 
 def enumerated_tests(enumeration):
@@ -639,7 +648,7 @@ def enumerated_tests(enumeration):
         if isinstance(node, dict):
             children = node.get("children") or []
             if enabled and isinstance(node.get("identifier"), str) and not children:
-                found.append(test_key(node["identifier"]))
+                found.append(node["identifier"])
             for key, child in node.items():
                 walk(child, enabled or key == "enabledTests")
         elif isinstance(node, list):
@@ -665,10 +674,15 @@ def recorded_results(tests):
     return found
 
 
-def unrun_tests(expected, target, tests):
-    """Expected tests that a bundle holds no result for: the runner ended before it reached them."""
+def retry_selection(expected, target, tests, failed):
+    """Use enumeration identifiers for failed and unrun tests, excluding synthetic failure records."""
     recorded = recorded_results(tests)
-    return [f"{target}/{key}" for key in expected if key not in recorded]
+    retry = {test_key(name) for name in failed}
+    return [
+        name if name.startswith(f"{target}/") else f"{target}/{name}"
+        for name in expected
+        if test_key(name) in retry or test_key(name) not in recorded
+    ]
 
 
 # Results that need no further run. Failed and anything unknown do not count.
@@ -680,7 +694,7 @@ def unfinished_tests(expected, bundles):
     results = {}
     for tests in bundles:
         results.update(recorded_results(tests))
-    return [key for key in expected if results.get(key) not in FINISHED]
+    return [name for name in expected if results.get(test_key(name)) not in FINISHED]
 
 
 def retry_report(log, run_attempt=1, dyld_cases=None):
@@ -867,7 +881,7 @@ def main(args):
         "dyld-failures",
         "launch-failure",
         "expected-tests",
-        "unrun",
+        "retry-selection",
         "unfinished",
     ):
         # Exit 0 whatever the answer, and 2 on any error: a traceback exits 1, which a caller could read as "none".
@@ -877,7 +891,7 @@ def main(args):
                 return json.loads(pathlib.Path(path).read_text() or "{}")
 
             def lines(path):
-                return pathlib.Path(path).read_text().split()
+                return pathlib.Path(path).read_text().splitlines()
 
             def causes():
                 return crash_causes(args[2]) if len(args) > 2 else {}
@@ -896,8 +910,8 @@ def main(args):
                 found = enumerated_tests(read(args[1]))
                 if not found:
                     raise ValueError("the enumeration holds no test")
-            elif command == "unrun":
-                found = unrun_tests(lines(args[1]), args[2], read(args[3]))
+            elif command == "retry-selection":
+                found = retry_selection(lines(args[1]), args[2], read(args[3]), lines(args[4]))
             else:
                 found = unfinished_tests(lines(args[1]), [read(path) for path in args[2:]])
         except Exception as error:

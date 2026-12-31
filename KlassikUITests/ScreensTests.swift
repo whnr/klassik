@@ -5271,7 +5271,7 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(app.buttons["play-work"].exists, "The queue action left the work page")
         XCTAssertTrue(eventually(timeout: 5) { row.isHittable }, "The recording row is not ready for a press")
         tapVisible(row, in: app)
-        XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10), "The recording page did not open")
+        XCTAssertTrue(app.buttons["show-player"].waitUntilExists(timeout: 10), "The playing page did not open")
     }
 
     /// Selecting a toolbar menu item exercises the app action even when the simulator's glass transition stalls.

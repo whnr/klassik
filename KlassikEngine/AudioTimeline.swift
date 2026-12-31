@@ -18,7 +18,8 @@ struct AudioTimeline {
 
     func length(_ movement: Int) -> Int64? { lengths[movement] }
 
-    /// Returns the exact node range assigned to these frames. A dry node can have advanced past its last buffer.
+    /// Returns the node range of these frames. It is exact while the node has audio. A dry node can have advanced past
+    /// its last buffer, and it can start the next one a few render passes after `rendered`.
     mutating func append(_ movement: Int, audio: Range<Int64>, rendered: Int64) -> Range<Int64> {
         let start = max(end, rendered)
         let range = start..<(start + Int64(audio.count))

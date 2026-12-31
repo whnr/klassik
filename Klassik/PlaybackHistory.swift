@@ -53,6 +53,7 @@ final class PlaybackHistory {
     /// Keep the newest 1,000 plays; discard the oldest events when offline storage fills.
     static let scrobbleLimit = 1000
 
+    private var retired = false
     private var pending: [Scrobble]
     private var placeKey: String { server.listeningDataKey + ".place" }
     private static let pendingSuffix = ".pending"
@@ -64,6 +65,7 @@ final class PlaybackHistory {
     private var queueTrouble: ServerTrouble?
     private var scrobbleTrouble: ServerTrouble?
     private var writes: Task<Void, Never>?
+    private var sending: [UUID: Task<Void, Never>] = [:]
     private var queuedTokens: Set<UUID> = []
     private var listen: Listen?
     var onTrouble: ((ServerTrouble?) -> Void)?
@@ -83,6 +85,7 @@ final class PlaybackHistory {
     }
 
     func save(items: [QueueItem], movement: Int, position: Double) {
+        guard !retired else { return }
         let current =
             items.first?.recording.songs.indices.contains(movement) == true
             ? items.first?.recording.songs[movement].id : nil
@@ -107,13 +110,13 @@ final class PlaybackHistory {
     }
 
     private func sendQueue(_ write: QueueWrite) {
-        guard queuedTokens.insert(write.token).inserted else { return }
+        guard !retired, queuedTokens.insert(write.token).inserted else { return }
         let key = queueWriteKey
         enqueue(.queue) { [self, server] in
             defer { queuedTokens.remove(write.token) }
             try await server.savePlayQueue(
                 ids: write.ids, current: write.place.current, position: write.place.position)
-            if pendingQueue(at: key)?.token == write.token {
+            if !retired, pendingQueue(at: key)?.token == write.token {
                 defaults.removeObject(forKey: key)
             }
         }
@@ -135,20 +138,45 @@ final class PlaybackHistory {
         }
     }
 
+    static func unsentPlayCount(in defaults: UserDefaults) -> (count: Int, incomplete: Bool) {
+        var count = 0
+        var incomplete = false
+        for key in defaults.dictionaryRepresentation().keys
+        where key.hasPrefix(SubsonicClient.listeningDataKeyPrefix) && key.hasSuffix(".scrobbles") {
+            if let data = defaults.data(forKey: key),
+                let plays = try? JSONDecoder().decode([Scrobble].self, from: data)
+            {
+                count += plays.count
+            } else {
+                // The dialog reports that the unreadable file or setting cannot be counted.
+                incomplete = true
+            }
+        }
+        return (count, incomplete)
+    }
+
+    func retire() {
+        retired = true
+        for task in sending.values { task.cancel() }
+        listen = nil
+    }
+
     func retryQueue() async {
-        guard server.keepsQueue, let pending = pendingQueue, !queuedTokens.contains(pending.token) else { return }
+        guard !retired, server.keepsQueue, let pending = pendingQueue, !queuedTokens.contains(pending.token)
+        else { return }
         // A read failure leaves the pending copy available to retry.
         _ = try? await readQueue()
     }
 
     /// The empty queue has no reliable change date on Navidrome.
     private func readQueue() async throws -> ServerPlayQueue? {
+        guard !retired else { throw CancellationError() }
         let before = pendingQueue
         let saved: ServerPlayQueue?
         do {
             saved = try await server.getPlayQueue()
         } catch {
-            guard let before, pendingQueue?.token == before.token else { throw error }
+            guard !retired, let before, pendingQueue?.token == before.token else { throw error }
             if let failure = ServerTrouble(error) {
                 queueTrouble = failure
                 trouble = ServerTrouble.worst([scrobbleTrouble, queueTrouble])
@@ -156,6 +184,7 @@ final class PlaybackHistory {
             sendQueue(before)
             return deviceQueue(before)
         }
+        guard !retired else { throw CancellationError() }
         guard let before, pendingQueue?.token == before.token else { return saved }
         let ids = saved?.entry?.map(\.id) ?? []
         let samePlace = saved?.current == before.place.current && (saved?.position ?? 0) == before.place.position
@@ -279,7 +308,7 @@ final class PlaybackHistory {
     }
 
     func hear(item: QueueItem, movement: Int, position: Double, duration: Double, enabled: Bool) {
-        guard item.recording.songs.indices.contains(movement) else { return }
+        guard !retired, item.recording.songs.indices.contains(movement) else { return }
         if listen?.item != item.id || listen?.movement != movement {
             begin(item: item, movement: movement, position: 0)
         }
@@ -309,6 +338,7 @@ final class PlaybackHistory {
     private enum Write { case queue, scrobble }
 
     private func persistScrobbles() {
+        guard !retired else { return }
         if pending.count > Self.scrobbleLimit { pending.removeFirst(pending.count - Self.scrobbleLimit) }
         if let data = try? JSONEncoder().encode(pending) { defaults.set(data, forKey: scrobblesKey) }
     }
@@ -318,6 +348,7 @@ final class PlaybackHistory {
         enqueue(.scrobble) { [self] in
             var failure: (any Error)?
             for event in pending {
+                guard !retired, !Task.isCancelled else { return }
                 do {
                     try await server.scrobble(id: event.song, time: event.started)
                     pending.removeAll { $0.token == event.token }
@@ -332,9 +363,13 @@ final class PlaybackHistory {
 
     /// OpenSubsonic has no submission receipt. A lost response can cause a duplicate on retry.
     private func enqueue(_ kind: Write, _ operation: @escaping @MainActor () async throws -> Void) {
+        guard !retired else { return }
         let previous = writes
-        writes = Task { [weak self] in
+        let id = UUID()
+        let task = Task { [weak self] in
+            defer { self?.sending[id] = nil }
             await previous?.value
+            guard let self, !self.retired, !Task.isCancelled else { return }
             var failure: ServerTrouble?
             do {
                 try await operation()
@@ -343,12 +378,14 @@ final class PlaybackHistory {
                 guard let trouble = ServerTrouble(error) else { return }
                 failure = trouble
             }
-            guard let self else { return }
+            guard !self.retired else { return }
             switch kind {
             case .queue: queueTrouble = failure
             case .scrobble: scrobbleTrouble = failure
             }
             trouble = ServerTrouble.worst([scrobbleTrouble, queueTrouble])
         }
+        sending[id] = task
+        writes = task
     }
 }

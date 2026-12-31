@@ -80,6 +80,15 @@ final class ServerConnection {
         }
     }
 
+    func retire() {
+        onDataMode = nil
+        onPath = nil
+        onChoice = nil
+        onAnswer = nil
+        monitor = nil
+        choice.withLock { $0 = true }
+    }
+
     // MARK: What the app may do
 
     /// Only the choice stops a request. Without a network a request fails by itself and leaves its trouble.

@@ -31,6 +31,10 @@ final class DownloadProgress: NSObject, URLSessionDownloadDelegate, @unchecked S
         lock.unlock()
     }
 
+    func clear() {
+        lock.withLock { counts.removeAll() }
+    }
+
     func urlSession(
         _ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
         totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64

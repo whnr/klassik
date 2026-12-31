@@ -133,6 +133,7 @@ final class Enrichment {
 
     /// Counts each request where it goes out. The listener can choose Stay Offline while a request waits for its turn.
     private func willSend(to source: Source) throws {
+        guard !retired else { throw CancellationError() }
         guard isConnectionGood() else { throw URLError(.notConnectedToInternet) }
         switch source {
         case .musicBrainz: musicBrainzRequests += 1
@@ -266,6 +267,7 @@ final class Enrichment {
 
     /// Looks up every tagged work that is open. Failed works remain open for the next pass.
     func enrich(_ index: WorkIndex) async {
+        guard !retired else { return }
         guard !isPassRunning else {
             countedIndex = index
             queued = index
@@ -279,6 +281,7 @@ final class Enrichment {
     }
 
     private func pass(_ index: WorkIndex) async {
+        guard !retired else { return }
         let generation = generation
         isPassRunning = true
         countedIndex = index
@@ -413,7 +416,7 @@ final class Enrichment {
     }
 
     private func retryIfNeeded() {
-        guard !isPassRunning, retry == nil, !hasAllDates,
+        guard !retired, !isPassRunning, retry == nil, !hasAllDates,
             let index = currentIndex?() ?? countedIndex, !index.albums.isEmpty
         else { return }
         failuresInARow = max(1, failuresInARow)
@@ -565,6 +568,7 @@ final class Enrichment {
     }
 
     private func run(_ body: @MainActor () async throws -> Void) async {
+        guard !retired else { return }
         running += 1
         defer {
             running -= 1
@@ -583,6 +587,16 @@ final class Enrichment {
     private func save() {
         savedAt = .now
         file.write(cache)
+    }
+
+    private var retired = false
+
+    func retire() async {
+        retired = true
+        let running = passLookups
+        stop()
+        await file.retire()
+        await running?.value
     }
 
     func clear() {

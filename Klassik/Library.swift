@@ -68,7 +68,7 @@ final class Library {
     var filter: ClassicalFilter {
         get { chosenFilter ?? defaultFilter }
         set {
-            guard newValue != filter else { return }
+            guard !retired, newValue != filter else { return }
             chosenFilter = newValue
             if let data = try? JSONEncoder().encode(newValue) { defaults.set(data, forKey: storedFilterKey) }
             applyFilter()
@@ -90,6 +90,7 @@ final class Library {
 
     /// Brings the default back, which follows the genres of the library again.
     func restoreDefaultFilter() {
+        guard !retired else { return }
         defaults.removeObject(forKey: storedFilterKey)
         choose(nil)
     }
@@ -259,6 +260,7 @@ final class Library {
     /// The tracks that the classical filter keeps out.
     var otherTrackCount: Int { max(0, songs.count - classical.count) }
 
+    private var retired = false
     private var owner: (server: URL, username: String)?
     private let cacheFile: JSONFileWriter
     private let defaults: UserDefaults
@@ -304,6 +306,7 @@ final class Library {
 
     /// Loads the cache if it belongs to this server and user.
     func load(for credentials: ServerCredentials) async {
+        guard !retired else { return }
         openFilter(of: credentials)
         guard !hasLookedForCache, songs.isEmpty else { return }
         let url = cacheFile.url
@@ -326,7 +329,7 @@ final class Library {
     /// A check that cannot reach the server ends without a sync and without an error: the server status shows it.
     /// A running sync or check makes this call do nothing.
     func syncIfChanged(with client: SubsonicClient) async {
-        guard !isSyncing, !isChecking else { return }
+        guard !retired, !isSyncing, !isChecking else { return }
         guard !songs.isEmpty, let known = marker else { return await sync(with: client) }
         isChecking = true
         let generation = generation
@@ -380,7 +383,7 @@ final class Library {
     }
 
     func sync(with client: SubsonicClient) async {
-        guard !isSyncing else { return }
+        guard !retired, !isSyncing else { return }
         isSyncing = true
         syncStarted?()
         received = 0
@@ -471,6 +474,12 @@ final class Library {
 
     private func save(_ cache: LibraryCache) {
         cacheFile.write(cache) { self.syncError = $0.localizedDescription }
+    }
+
+    func retire() async {
+        retired = true
+        clear()
+        await cacheFile.retire()
     }
 
     func clear() {

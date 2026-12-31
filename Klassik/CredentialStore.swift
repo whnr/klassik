@@ -6,29 +6,41 @@ import Security
 struct CredentialStore {
     var defaults: UserDefaults = .standard
 
-    private static let service = "de.whnr.klassik.server"
+    static let serverService = "de.whnr.klassik.server"
+    var service = CredentialStore.serverService
 
     func load() -> ServerCredentials? {
         guard let url = defaults.url(forKey: Setting.serverURL.rawValue),
             let username = defaults.string(forKey: Setting.serverUsername.rawValue),
-            let password = Self.readPassword(account: username)
+            let password = Self.readPassword(account: username, service: service)
         else { return nil }
         return ServerCredentials(url: url, username: username, password: password)
     }
 
     func save(_ credentials: ServerCredentials) throws {
         remember(credentials)
-        try Self.writePassword(credentials.password, account: credentials.username)
+        try Self.writePassword(credentials.password, account: credentials.username, service: service)
         defaults.set(credentials.url, forKey: Setting.serverURL.rawValue)
         defaults.set(credentials.username, forKey: Setting.serverUsername.rawValue)
     }
 
     func clear() {
         if let username = defaults.string(forKey: Setting.serverUsername.rawValue) {
-            SecItemDelete(Self.query(account: username) as CFDictionary)
+            SecItemDelete(Self.query(account: username, service: service) as CFDictionary)
         }
         defaults.removeObject(forKey: Setting.serverURL.rawValue)
         defaults.removeObject(forKey: Setting.serverUsername.rawValue)
+    }
+
+    static func deleteAllPasswords(service: String = serverService) throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
     }
 
     // MARK: Known accounts
@@ -76,7 +88,7 @@ struct CredentialStore {
         var errorDescription: String? { L("Could not save the password in the Keychain (status \(status)).") }
     }
 
-    private static func query(account: String) -> [String: Any] {
+    private static func query(account: String, service: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -84,8 +96,8 @@ struct CredentialStore {
         ]
     }
 
-    private static func readPassword(account: String) -> String? {
-        var query = query(account: account)
+    private static func readPassword(account: String, service: String) -> String? {
+        var query = query(account: account, service: service)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
@@ -95,9 +107,9 @@ struct CredentialStore {
         return String(decoding: data, as: UTF8.self)
     }
 
-    private static func writePassword(_ password: String, account: String) throws {
-        SecItemDelete(query(account: account) as CFDictionary)
-        var item = query(account: account)
+    private static func writePassword(_ password: String, account: String, service: String) throws {
+        SecItemDelete(query(account: account, service: service) as CFDictionary)
+        var item = query(account: account, service: service)
         item[kSecValueData as String] = Data(password.utf8)
         // Playback continues while the phone is locked, so later requests must reach the password.
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock

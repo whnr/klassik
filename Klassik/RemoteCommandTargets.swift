@@ -11,7 +11,10 @@ final class RemoteCommandTargets {
         registered.append((command, command.addTarget(handler: handler)))
     }
 
-    deinit {
+    func removeAll() {
         for (command, token) in registered { command.removeTarget(token) }
+        registered = []
     }
+
+    deinit { removeAll() }
 }

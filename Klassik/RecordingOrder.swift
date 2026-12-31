@@ -121,7 +121,9 @@ final class RecordingOrder {
     private(set) var refreshError: String?
     /// Why changes wait, after the last call to the server. It is nil when the server took every change.
     private(set) var serverTrouble: ServerTrouble?
+    private var retired = false
     @ObservationIgnored private var syncTask: Task<Void, Never>?
+    @ObservationIgnored private var sending: [UUID: Task<Void, Never>] = [:]
 
     convenience init(library: Library, store: DeviceStore? = nil, server: (any FavouriteServer)? = nil) {
         self.init(library: library, file: ListenerFile(store: store), server: server)
@@ -262,26 +264,40 @@ final class RecordingOrder {
         await serially { await self.sendQueue() }
     }
 
+    func retire() {
+        retired = true
+        for task in sending.values { task.cancel() }
+    }
+
+    func finish() async { await syncTask?.value }
+
     /// One run at a time, so that a star read cannot overtake a newer change of the listener.
     private func serially(_ run: @escaping @MainActor () async -> Void) async {
+        guard !retired else { return }
         let previous = syncTask
+        let id = UUID()
         let task = Task { @MainActor in
+            defer { self.sending[id] = nil }
             await previous?.value
+            guard !self.retired, !Task.isCancelled else { return }
             await run()
         }
+        sending[id] = task
         syncTask = task
         await task.value
     }
 
     /// A refused change waits while other targets proceed. A connection failure also applies to all unreached changes.
     private func sendQueue() async {
-        guard loadError == nil, let server else { return }
+        guard !retired, loadError == nil, let server else { return }
         var trouble: ServerTrouble?
         for change in data.pendingFavourites {
             // A later tap on the same target replaces a change while an earlier one is on its way.
+            guard !retired, !Task.isCancelled else { return }
             guard data.pendingFavourites.contains(where: { $0.id == change.id }) else { continue }
             do {
                 try await server.setStar(change.target, isSet: change.isSet)
+                guard !retired else { return }
                 var changed = data
                 changed.pendingFavourites.removeAll { $0.id == change.id }
                 save(changed, quietly: true)
@@ -296,9 +312,10 @@ final class RecordingOrder {
     }
 
     private func readStars() async {
-        guard let server else { return }
+        guard !retired, let server else { return }
         do {
             let stars = try await server.getStarred()
+            guard !retired else { return }
             refreshError = nil
             // The library keeps the songs of changes that wait (`project`).
             library.replaceStars(Set((stars.song ?? []).map(\.id)))
@@ -317,6 +334,7 @@ final class RecordingOrder {
     /// Writes the device file. A failure tells the listener only when a tap caused the write.
     @discardableResult
     private func save(_ changed: DeviceStore.Data, quietly: Bool = false) -> Bool {
+        guard !retired else { return false }
         guard loadError == nil else {
             if !quietly { error = loadError }
             return false

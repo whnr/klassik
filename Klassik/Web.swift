@@ -1,7 +1,7 @@
 import Foundation
 
 /// A web request for facts or pictures: the request, its answer and its failure. MusicBrainz, Wikidata, Wikipedia
-/// and Commons all use it. Each source keeps its own pace, because their rules differ (ADRs 0011 and 0042).
+/// and Commons all use it. Each source keeps its own pace, because their rules differ.
 enum Web {
     typealias Fetch = @Sendable (URLRequest) async throws -> Response
 

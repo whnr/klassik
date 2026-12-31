@@ -13,7 +13,7 @@ struct LookupJob: Equatable, Identifiable, Sendable {
 
     /// What a job waits for.
     enum Wait: Equatable, Sendable {
-        /// The people lookup uses no metered connection (ADR 0042).
+        /// The people lookup uses no metered connection.
         case metered
         case wikidata
         case musicBrainz

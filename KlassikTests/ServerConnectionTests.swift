@@ -52,7 +52,7 @@ struct ServerConnectionTests {
         #expect(connection.readAheadMode == .normal)
     }
 
-    /// Low Data Mode limits music, but not the small requests for people (ADR 0042).
+    /// Low Data Mode limits music, but not the small requests for people.
     @Test func onlyAMeteredOrMissingNetworkStopsLongRuns() throws {
         let connection = ServerConnection(defaults: try makeDefaults())
         #expect(connection.suitsLongRuns)

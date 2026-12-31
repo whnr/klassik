@@ -184,7 +184,7 @@ def validate(notes, version, previous=None):
     if len(notes) > 4000:
         raise ValueError(f"docs/what-to-test.md has {len(notes)} characters; TestFlight allows 4000.")
     if BEAD_ID.search(notes):
-        raise ValueError("docs/what-to-test.md names a bead ID. Testers cannot read the ledger.")
+        raise ValueError("docs/what-to-test.md names a bead ID. Testers cannot read beads.")
     match = DEVELOPMENT_TERMS.search(notes)
     if match:
         raise ValueError(f"Development term in docs/what-to-test.md: {match.group()}. Use words a tester sees.")

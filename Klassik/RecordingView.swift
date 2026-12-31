@@ -360,36 +360,17 @@ struct RecordingView: View {
         }
     }
 
-    /// A player link belongs to the tab below the overlay. The player never owns a page stack.
-    @ViewBuilder private func pageLink<Label: View>(to page: Page, @ViewBuilder label: () -> Label) -> some View {
-        if isOverlay {
-            Button {
-                navigator.open(page, in: navigator.selection)
-                navigator.closePlayer()
-            } label: {
-                // A plain button takes touches on drawn content only; the whole row must take them.
-                label().contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-        } else {
-            NavigationLink(value: page) { label() }
-        }
-    }
-
     /// The work of a block opens its recording page, so the listener reaches the work from the disc.
     @ViewBuilder private func heading(of block: WorkIndex.Album.Block) -> some View {
         if let part = block.part {
             if let page = Page(albumPart: part, in: model.library) {
-                pageLink(to: page) {
-                    HStack {
-                        SectionHeading(part.title)
-                        Spacer()
-                        if isOverlay {
-                            DisclosureArrow()
-                                .accessibilityIdentifier("album-work-disclosure")
-                        }
-                    }
+                Button {
+                    navigator.open(page, in: navigator.selection)
+                } label: {
+                    SectionHeading(linkTitle: part.title).label
+                        .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("album-work")
             } else {
                 SectionHeading(part.title)

@@ -21,7 +21,7 @@ struct Wikidata: Sendable {
         let url = Self.endpoint.appending(queryItems: [
             URLQueryItem(name: "query", value: query), URLQueryItem(name: "format", value: "json"),
         ])
-        // A 503 without Retry-After is a failure of the service (ADR 0042).
+        // A 503 without Retry-After is a failure of the service.
         let answer = try await pacer.send(
             Web.request(url, accept: "application/sparql-results+json"),
             isThrottle: { $0.status == 429 || ($0.status == 503 && $0.retryAfter != nil) }, fetch: fetch)

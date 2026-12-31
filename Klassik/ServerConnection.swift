@@ -101,7 +101,7 @@ final class ServerConnection {
     var readAheadMode: DataMode { offline.isOffline ? .offline : dataMode }
 
     /// Whether the network suits a long run of small requests: it works and is not metered. Low Data Mode alone
-    /// does not stop people pictures; mobile data keeps the limit of ADR 0042.
+    /// does not stop people pictures; mobile data stops them.
     var suitsLongRuns: Bool { network.satisfied && !network.expensive }
 
     /// Offline or not, and why (ADR 0061).

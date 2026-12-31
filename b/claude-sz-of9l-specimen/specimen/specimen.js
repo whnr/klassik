@@ -1134,7 +1134,8 @@ const K = (() => {
     grip.addEventListener("pointercancel", end);
   }
 
-  // Runs rows between nothing and their full height. Reduce Motion only fades them. A run that turns round starts from
+  // MOCK: rows that open in place. iOS draws the real motion of a list, so this one is no design rule.
+  // It runs rows between nothing and their full height. Reduce Motion only fades them. A run that turns round starts from
   // where the rows are, and the promise of the run that it replaces never resolves.
   function foldRows(nodes, folds) {
     const pose = (node) => {

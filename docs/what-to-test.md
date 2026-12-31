@@ -1,3 +1,6 @@
-Klassik 0.33.1
+Klassik 0.34.0
 
-- Sets on composer pages open and close with the standard iOS motion.
+- Delete All Data in Settings clears Klassik data for every account on this iPhone after confirmation.
+- Sign Out explains that notes and favourites stay on the phone and downloads are removed.
+- Hear the complete first notes of a track even when the previous streamed track runs out before the next arrives.
+- Arrows sit immediately after linked headings in Library and on album work pages, even when titles wrap.

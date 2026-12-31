@@ -271,6 +271,7 @@ final class ChronologyPlace {
     private(set) var left: Chronology.Position?
     /// The playing work that the tab last opened on. A new work opens it again on its composer.
     private var openedOn: String?
+    private var retired = false
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -310,6 +311,7 @@ final class ChronologyPlace {
 
     /// The listener moves to a composer or to the overview.
     func keep(_ position: Chronology.Position) {
+        guard !retired else { return }
         left = position
         // Plain values always encode.
         if let data = try? JSONEncoder().encode(position) {
@@ -322,6 +324,8 @@ final class ChronologyPlace {
         openedOn = playing?.id
         keep(Chronology.Position(level: .composer, composer: name))
     }
+
+    func retire() { retired = true }
 
     func clear() {
         left = nil

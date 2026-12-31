@@ -31,10 +31,11 @@ final class LockScreen {
     var coverKey: (@MainActor (Song) -> String?)?
     /// The lock screen shows Next as unavailable where the app has none.
     var hasNext = false {
-        didSet { MPRemoteCommandCenter.shared().nextTrackCommand.isEnabled = hasNext }
+        didSet { remoteCommands?.nextTrackCommand.isEnabled = hasNext }
     }
 
     private let center: any NowPlayingCenter
+    private let remoteCommands: MPRemoteCommandCenter?
     private let targets = RemoteCommandTargets()
     /// The audible track at this moment, or nil when nothing plays.
     private var track: @MainActor () -> Track? = { nil }
@@ -43,14 +44,15 @@ final class LockScreen {
     /// The cover key that loads now.
     private var artworkLoading: String?
 
-    init(center: any NowPlayingCenter) {
+    init(center: any NowPlayingCenter, remoteCommands: MPRemoteCommandCenter? = .shared()) {
         self.center = center
+        self.remoteCommands = remoteCommands
     }
 
     /// Shows the track of one player and sends it the commands of the system.
     func connect(track: @escaping @MainActor () -> Track?, perform: @escaping @MainActor @Sendable (Command) -> Void) {
         self.track = track
-        let center = MPRemoteCommandCenter.shared()
+        guard let center = remoteCommands else { return }
         let handlers = Self.handlers(perform: perform)
         targets.add(center.playCommand, handlers.play)
         targets.add(center.pauseCommand, handlers.pause)
@@ -86,6 +88,12 @@ final class LockScreen {
         artwork = nil
         center.nowPlayingInfo = nil
         center.playbackState = .stopped
+    }
+
+    func retire() {
+        targets.removeAll()
+        track = { nil }
+        clear()
     }
 
     /// The kept cover of the playing song changed, for example after it arrived from the server. The shown

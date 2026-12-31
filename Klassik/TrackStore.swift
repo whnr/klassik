@@ -97,6 +97,7 @@ final class TrackStore {
     @ObservationIgnored var willClearMusic: (@MainActor () -> Void)?
     /// Whole-file loads in flight, by song ID, so that playback and read-ahead share one.
     @ObservationIgnored private var fetches: [String: Task<URL, any Error>] = [:]
+    @ObservationIgnored private var stopping: Task<Void, Never>?
     /// A track file is on the device: for playback when the flag is true, else for a download. Its embedded art
     /// is read then, never by a fetch of its own (ADR 0059).
     @ObservationIgnored var loaded: (@MainActor (Song, URL, Bool) -> Void)?
@@ -138,7 +139,7 @@ final class TrackStore {
 
     /// Starts pending downloads after a relaunch, on a new network path, or when the server answers again.
     func resumeDownloads(client: any ServerPort) {
-        guard networkAllowed else { return }
+        guard !retired, networkAllowed else { return }
         for item in pending {
             if isDownloaded(item.recording) {
                 do { try forget(item.recording.id) } catch { report(error, for: item.recording.id) }
@@ -157,7 +158,10 @@ final class TrackStore {
     // Both lists are written where the caller runs. A list and the release of its track files are one step: a cancel,
     // a removal or a sign-out between them would leave files without an owner.
 
+    private var retired = false
+
     private func remember(_ item: Pending) throws {
+        guard !retired else { throw CancellationError() }
         let changed = pending.filter { $0.recording.id != item.recording.id } + [item]
         try JSONFile.write(changed, to: files.pending)
         pending = changed
@@ -192,7 +196,7 @@ final class TrackStore {
     /// What playback reads for a track: a file on the device, or the transfer of a format that starts early.
     func source(for song: Song, client: any ServerPort) async throws -> PlaybackSource {
         if let local = localFile(song) { return .file(local) }
-        guard networkAllowed else { throw Failure.offline }
+        guard !retired, networkAllowed else { throw Failure.offline }
         if transport != nil, song.playbackTrack.canStartEarly { return .stream(transfer(for: song, client: client)) }
         return try await .file(file(for: song, client: client))
     }
@@ -200,13 +204,14 @@ final class TrackStore {
     /// The local file of a track. A track that is not on the device downloads into the cache first.
     func file(for song: Song, client: any ServerPort) async throws -> URL {
         if let local = localFile(song) { return local }
-        guard networkAllowed else { throw Failure.offline }
+        guard !retired, networkAllowed else { throw Failure.offline }
         // A download that loads this track already brings its bytes; a transfer would load them a second time.
         if transfers[song.id] == nil, let load = downloadLoad(of: song.id) {
             _ = await load.result
             try Task.checkCancellation()
             if let local = localFile(song) { return local }
         }
+        guard !retired else { throw CancellationError() }
         if transport != nil { return try await transfer(for: song, client: client).finished() }
         if let running = fetches[song.id] { return try await running.value }
         let cached = files.cached(song)
@@ -226,7 +231,7 @@ final class TrackStore {
     /// The transfer that playback of a track uses, started at once. Nil when the track is on the device, the
     /// network is off, or a test fetch loads whole files.
     func playbackTransfer(for song: Song, client: any ServerPort) -> TrackTransfer? {
-        guard transport != nil, networkAllowed, !isOffline(song) else { return nil }
+        guard !retired, transport != nil, networkAllowed, !isOffline(song) else { return nil }
         return transfer(for: song, client: client)
     }
 
@@ -344,7 +349,7 @@ final class TrackStore {
 
     /// Downloads every track of a recording. It runs in the background; `progress` shows how far it is.
     func download(_ recording: WorkIndex.Recording, title: String, client: any ServerPort) {
-        guard !isDownloaded(recording) else { return }
+        guard !retired, !isDownloaded(recording) else { return }
         let running = jobs[recording.id]
         if let running, !running.canRestart { return }
         failures[recording.id] = nil
@@ -536,18 +541,37 @@ final class TrackStore {
         rescan()
     }
 
-    /// Signing out removes everything the account stored.
-    func clearAll() {
-        for job in jobs.values { job.cancel() }
+    func retire() async {
+        retired = true
+        networkAllowed = false
+        stopLoads()
+        await stopping?.value
+    }
+
+    private func stopLoads() {
+        let active = Array(jobs.values)
+        let fetching = Array(fetches.values)
+        for job in active { job.cancel() }
         jobs = [:]
         cancelTransfers()
+        for task in fetching { task.cancel() }
+        fetches = [:]
+        let previous = stopping
+        stopping = Task {
+            await previous?.value
+            for job in active { await job.finishCancellation() }
+            for task in fetching { _ = await task.result }
+        }
+    }
+
+    /// Signing out removes everything the account stored.
+    func clearAll() {
+        stopLoads()
         progress = [:]
         failures = [:]
         pending = []
         // A list that stays names files that are gone. The log of `JSONFile` holds the failure.
         try? JSONFile.remove(files.pending)
-        for task in fetches.values { task.cancel() }
-        fetches = [:]
         downloads = []
         try? FileManager.default.removeItem(at: files.downloads)
         try? JSONFile.remove(files.manifest)

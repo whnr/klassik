@@ -1,5 +1,5 @@
 /// Holds the test pump back from audio that has just been scheduled. An offline node takes scheduled audio on its own
-/// thread and gives no sign when it has it. A render before that puts silence in place of the audio. A short fixed time
+/// thread and gives no sign when it has it. A render before that puts silence in front of the audio. A short fixed time
 /// makes this loss less likely, but it cannot rule it out.
 struct PumpSettle {
     /// Far above the 0.2 milliseconds that a node was seen to need on a busy CI Mac.

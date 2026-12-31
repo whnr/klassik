@@ -33,11 +33,12 @@ enum PersonSweepBackground {
 
     /// Call once at launch, before the app finishes starting.
     @MainActor
-    static func register(_ model: AppModel) {
+    static func register(_ session: DeviceResetSession) {
         register(
             on: SystemScheduler(),
-            run: { await model.sweepPeopleInBackground() },
-            stop: { model.sweep.stop() }
+            run: { if let model = session.model { await model.sweepPeopleInBackground() } },
+            stop: { session.model?.sweep.stop() },
+            shouldSchedule: { session.model?.credentials != nil }
         )
     }
 
@@ -46,20 +47,25 @@ enum PersonSweepBackground {
     static func register<Registry: TaskRegistry>(
         on registry: Registry,
         run: @escaping @MainActor @Sendable () async -> Void,
-        stop: @escaping @MainActor @Sendable () -> Void
+        stop: @escaping @MainActor @Sendable () -> Void,
+        shouldSchedule: @escaping @MainActor @Sendable () -> Bool = { true }
     ) where Registry.Launched: LaunchedTask {
         registry.register(forTaskWithIdentifier: identifier, using: nil) { task in
             let box = Box(value: task)
             let work = Task { @MainActor in
                 await run()
                 box.value.setTaskCompleted(success: true)
-                schedule()
+                if shouldSchedule() { schedule() }
             }
             task.expirationHandler = {
                 work.cancel()
                 Task { @MainActor in stop() }
             }
         }
+    }
+
+    static func cancel() {
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
     }
 
     /// Asks for a later run. Without network the system does not start it.

@@ -29,6 +29,8 @@ final class ImageStore {
     /// file written after it.
     @ObservationIgnored private var removal: Task<Void, Never>?
     private let folder: URL
+    private var retired = false
+    private var writing: [UUID: Task<Bool, Never>] = [:]
 
     init(folder: URL) {
         self.folder = folder
@@ -36,10 +38,10 @@ final class ImageStore {
     }
 
     /// Composer and performer pictures from Wikimedia Commons. They belong to no account, so signing out keeps them.
-    static let pictures = ImageStore(folder: .cachesDirectory.appending(path: "pictures"))
+    private(set) static var pictures = ImageStore(folder: .cachesDirectory.appending(path: "pictures"))
 
     /// The art of the albums of the signed-in server.
-    static let albumArt = ImageStore(folder: .cachesDirectory.appending(path: "album-art"))
+    private(set) static var albumArt = ImageStore(folder: .cachesDirectory.appending(path: "album-art"))
 
     /// Waits for the first read of the folder, so that `contains` knows every file.
     func loaded() async {
@@ -56,6 +58,7 @@ final class ImageStore {
 
     /// The file of a name, as `name(_:)` or `contentName(_:)` gives it, or nil.
     func data(named name: String) async -> Data? {
+        guard !retired else { return nil }
         let file = folder.appending(path: name)
         let removal = removal
         let data = await Task.detached(priority: .userInitiated) { () -> Data? in
@@ -73,6 +76,7 @@ final class ImageStore {
     /// Keeps the bytes under their content name and returns it, or nil when the write fails. Identical bytes share
     /// one file, so a file never changes after the write (ADR 0059).
     func store(content data: Data) async -> String? {
+        guard !retired else { return nil }
         let name = Self.contentName(data)
         if entries[name] != nil { return name }
         return await write(data, named: name) ? name : nil
@@ -80,6 +84,7 @@ final class ImageStore {
 
     /// Removes one file. Links to it are then invalid.
     func remove(named name: String) {
+        guard !retired else { return }
         guard entries.removeValue(forKey: name) != nil else { return }
         total()
         let file = folder.appending(path: name)
@@ -87,9 +92,11 @@ final class ImageStore {
     }
 
     private func write(_ data: Data, named name: String) async -> Bool {
+        guard !retired else { return false }
         let folder = folder
         let removal = removal
-        let written = await Task.detached(priority: .utility) { () -> Bool in
+        let id = UUID()
+        let worker = Task.detached(priority: .utility) { () -> Bool in
             await removal?.value
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -98,8 +105,11 @@ final class ImageStore {
             } catch {
                 return false
             }
-        }.value
-        guard written else { return false }
+        }
+        writing[id] = worker
+        let written = await worker.value
+        writing[id] = nil
+        guard written, !retired else { return false }
         entries[name] = Entry(size: Int64(data.count))
         writes[name, default: 0] += 1
         total()
@@ -107,6 +117,7 @@ final class ImageStore {
     }
 
     func clear() {
+        guard !retired else { return }
         entries = [:]
         clears += 1
         total()
@@ -121,6 +132,17 @@ final class ImageStore {
             await previous?.value
             work()
         }
+    }
+
+    func retire() async {
+        retired = true
+        for worker in Array(writing.values) { _ = await worker.value }
+        await loaded()
+    }
+
+    static func reopen() {
+        pictures = ImageStore(folder: pictures.folder)
+        albumArt = ImageStore(folder: albumArt.folder)
     }
 
     /// Reads the folder again. The entries follow the files, not the other way round.
@@ -139,6 +161,7 @@ final class ImageStore {
             }
             return found
         }.value
+        guard !retired else { return }
         entries = found
         isLoaded = true
         total()

@@ -77,6 +77,7 @@ final class JSONFileWriter {
     let url: URL
     /// The last step. It ends after every step before it.
     private(set) var last: Task<Void, Never>?
+    private var retired = false
 
     init(_ url: URL) {
         self.url = url
@@ -93,7 +94,14 @@ final class JSONFileWriter {
         enqueue(failed) { try JSONFile.remove(url) }
     }
 
+    /// A late lookup can finish after the reset, but it can no longer publish.
+    func retire() async {
+        retired = true
+        await last?.value
+    }
+
     private func enqueue(_ failed: @escaping Failed, _ step: @escaping @Sendable () throws -> Void) {
+        guard !retired else { return }
         last = Task.detached { [previous = last] in
             await previous?.value
             do { try step() } catch { await failed(error) }

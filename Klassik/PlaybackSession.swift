@@ -194,7 +194,8 @@ final class PlaybackSession {
     init(
         engine: any PlaybackEngine, store: TrackStore, defaults: UserDefaults = .standard,
         connection: ServerConnection? = nil, gainStage: (any GainStage)? = nil,
-        nowPlaying: any NowPlayingCenter = MPNowPlayingInfoCenter.default()
+        nowPlaying: any NowPlayingCenter = MPNowPlayingInfoCenter.default(),
+        remoteCommands: MPRemoteCommandCenter? = .shared()
     ) {
         self.engine = engine
         self.connection = connection ?? ServerConnection(defaults: defaults)
@@ -202,7 +203,7 @@ final class PlaybackSession {
         self.defaults = defaults
         self.gainStage = gainStage
         settings = PlaybackSettings(defaults)
-        lockScreen = LockScreen(center: nowPlaying)
+        lockScreen = LockScreen(center: nowPlaying, remoteCommands: remoteCommands)
         readAhead = ReadAhead(engine: engine, store: store)
         engine.useGainStage(wantsGainStage)
         engine.onEvent = { [weak self] event in self?.engineEvent(event) }
@@ -238,6 +239,18 @@ final class PlaybackSession {
     // MARK: Server history
 
     var hasPendingQueue: Bool { history?.hasPendingQueue == true }
+
+    /// Stop without publishing an empty queue or a final play.
+    func retire() {
+        for history in histories.values { history.retire() }
+        server = nil
+        engine.onEvent = nil
+        lockScreen.retire()
+    }
+
+    func finishRetirement() async {
+        for history in histories.values { await history.flush() }
+    }
 
     /// A slow launch response must not replace a queue that the listener has already started.
     func restoreQueue(album: @MainActor (String) -> WorkIndex.Album? = { _ in nil }) async {

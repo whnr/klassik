@@ -122,6 +122,11 @@ enum PortraitLoader {
         return cache
     }()
 
+    @MainActor static func clearPrepared() {
+        prepared.removeAllObjects()
+        preparedSmall.removeAllObjects()
+    }
+
     /// Changes when the small copy on disk changes, so that a visible small view loads it again.
     @MainActor static func smallRevision(_ portrait: PersonPortrait, store: ImageStore = .pictures) -> Int {
         store.revision(of: [smallKey(portrait)])
@@ -223,9 +228,13 @@ enum PortraitLoader {
     ) -> Web.Fetch {
         { request in
             let key = request.url?.absoluteString ?? ""
-            if let data = await store().data(for: key) { return .init(data: data, status: 200) }
+            try Task.checkCancellation()
+            let destination = await store()
+            if let data = await destination.data(for: key) { return .init(data: data, status: 200) }
             let answer = try await fetch(request)
-            if answer.isSuccess, !answer.data.isEmpty { await store().store(answer.data, for: key) }
+            if answer.isSuccess, !answer.data.isEmpty, !Task.isCancelled {
+                await destination.store(answer.data, for: key)
+            }
             return answer
         }
     }

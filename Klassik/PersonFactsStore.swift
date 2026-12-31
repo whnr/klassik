@@ -120,7 +120,8 @@ final class PersonFactsStore {
     /// The tags that a lookup runs for.
     private(set) var loading: Set<String> = []
 
-    private let service: PersonFactsService
+    private var service: PersonFactsService
+    private var retired = false
     private let file: JSONFileWriter
 
     init(
@@ -131,6 +132,11 @@ final class PersonFactsStore {
         file = JSONFileWriter(cacheURL)
         // A file that does not read starts empty, and the lookups fill it again.
         cache = (try? JSONFile.read(Cache.self, from: cacheURL)) ?? Cache()
+        let fetch = service.fetch
+        self.service.fetch = { [weak self] request in
+            guard let self, await self.retired == false else { throw CancellationError() }
+            return try await fetch(request)
+        }
     }
 
     // MARK: Reading
@@ -571,6 +577,11 @@ final class PersonFactsStore {
     nonisolated static func fold(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func retire() async {
+        retired = true
+        await file.retire()
     }
 
     func clear() {

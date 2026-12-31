@@ -204,6 +204,9 @@ public final class GaplessEngine: PlaybackEngine {
     let renderOnDemand: Bool
     /// Tests only. The time that the pump reads to leave scheduled audio on the node (`PumpSettle`).
     let pumpClock: @MainActor () -> ContinuousClock.Instant
+    /// Tests only. Runs between the clock read and the schedule call of a buffer, with its track. A device can render
+    /// at that moment.
+    var willSchedule: (@MainActor (Int) -> Void)?
     let outputTaps = OutputTaps()
     /// Offline graphs share a timeline, also across a discard.
     private var graphEpoch = 0.0

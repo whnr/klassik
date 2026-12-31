@@ -69,6 +69,14 @@ import KlassikEngine
         task?.cancel()
     }
 
+    func finishCancellation() async {
+        let running = task
+        let loading = Array(loads.values)
+        cancel()
+        await running?.value
+        for load in loading { _ = await load.result }
+    }
+
     /// Ends when Downloads holds every track. `arrived` hears of each one in the order of the recording.
     private func loadTracks(kept: @MainActor () -> Void, arrived: @MainActor (Song) -> Void) async throws {
         defer { cancelLoads() }

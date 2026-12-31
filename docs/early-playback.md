@@ -137,7 +137,9 @@ For MP3, parse the initial Xing/Info and LAME fields before sound starts.
 Emit exactly the valid sample count and withhold trailing padding. Missing bytes never determine a track's end.
 For FLAC, validate the sample count. For AAC and ALAC, test packet-table and container timing before claiming exact joins.
 
-Schedule consecutive buffers on the same node timeline. Schedule the next opening before the previous valid sample finishes.
+Schedule consecutive buffers on the same node, without start times. The node then joins them exactly.
+A node that ran dry plays a late buffer whole. With a start time, it drops the part that its clock has passed.
+Schedule the next opening before the previous valid sample finishes.
 Keep the engine alive across recording boundaries. Advance session metadata from rendered sample positions, without rebuilding the graph.
 Never convert a sample rate or channel layout. A track that needs another format plays after a short gap, on a new engine.
 Keep ReplayGain behavior.

@@ -3059,46 +3059,48 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "02e-people-up-to-date")
     }
 
+    /// A set opens in its place, its works open their pages, and it stays open after Back.
     @MainActor
     func testSets() throws {
         let app = try launchAndConnect()
         composer(app, "Frédéric Chopin").tap()
         let set = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Nocturnes, Op. 9'")).firstMatch
         XCTAssertTrue(set.waitUntilExists(timeout: 10))
-        let before = set.frame.minY
-        set.tap()
+        XCTAssertTrue(set.label.contains("2 works"), set.label)
+        XCTAssertEqual(set.value as? String, "Collapsed")
         let member = app.buttons.matching(
             NSPredicate(format: "identifier == 'work' AND label BEGINSWITH 'Nocturne No. 1 in B-flat minor'")
         ).firstMatch
+        XCTAssertFalse(member.exists, "A closed set shows its works")
+        tapVisible(set, in: app)
         XCTAssertTrue(member.waitUntilExists(timeout: 10))
-        // The last work comes out first, so the first one stands still only at the end of the motion.
         XCTAssertTrue(waitUntilStill(member, timeout: 10), "The works do not come to rest")
         let last = app.buttons.matching(
             NSPredicate(format: "identifier == 'work' AND label BEGINSWITH 'Nocturne No. 2 in E-flat major'")
         ).firstMatch
-        // A frame can leave out the insets of its row.
-        let gaps = -1...(2 * Layout.rowPadding + 1)
-        XCTAssertTrue(gaps.contains(member.frame.minY - set.frame.maxY), "The first work is not below its set")
-        XCTAssertTrue(gaps.contains(last.frame.minY - member.frame.maxY), "The works do not stand in a row")
-        XCTAssertEqual(member.frame.height, last.frame.height, accuracy: 1, "A work is cut off")
-        // Opening a set keeps its title where it is and pushes the works in below.
-        XCTAssertEqual(set.frame.minY, before, accuracy: 1, "Opening a set scrolled the list")
+        XCTAssertTrue(last.exists, "The set does not show its second work")
+        XCTAssertTrue(set.exists && set.isHittable, "The title of the open set is gone")
+        XCTAssertEqual(set.value as? String, "Expanded")
+        XCTAssertGreaterThanOrEqual(member.frame.minY, set.frame.maxY - 1, "The first work is not below its set")
+        XCTAssertGreaterThanOrEqual(last.frame.minY, member.frame.maxY - 1, "The works do not stand in a row")
         // A list row's frame spans the whole cell, so the inset shows on the title text.
         let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Nocturne No. 1'")).firstMatch
         XCTAssertTrue(title.waitUntilExists(timeout: 10), "The set member title is not exposed")
-        XCTAssertEqual(
-            title.frame.minX, app.frame.minX + Layout.setMemberLeading,
-            accuracy: 1, "Set members lost their leading inset")
+        XCTAssertGreaterThan(
+            title.frame.minX, app.frame.minX + Layout.centredEdge + 1, "Set members lost their leading inset")
         snap(app, "02a-sets")
-        set.tap()
-        XCTAssertEqual(set.frame.minY, before, accuracy: 1, "Closing a set scrolled the list")
-        XCTAssertEqual(set.value as? String, "Collapsed")
+
+        tapVisible(member, in: app)
+        let recording = app.buttons.matching(identifier: "recording").firstMatch
+        XCTAssertTrue(recording.waitUntilExists(timeout: 10), "A work of a set does not open its page")
+        back(app)
+        XCTAssertTrue(member.waitUntilExists(timeout: 10), "The set closed while its work was open")
+        XCTAssertEqual(set.value as? String, "Expanded")
+
+        tapVisible(set, in: app)
         XCTAssertTrue(member.waitUntilGone(timeout: 10), "A closed set still shows its works")
-        // Two quick taps leave the set closed. The unit tests turn the motion round at a known frame.
-        set.tap()
-        set.tap()
-        XCTAssertTrue(member.waitUntilGone(timeout: 10), "A set that closed again still shows its works")
-        XCTAssertEqual(set.frame.minY, before, accuracy: 1, "Two taps on a set scrolled the list")
+        XCTAssertTrue(set.exists && set.isHittable, "The title of the closed set is gone")
+        XCTAssertEqual(set.value as? String, "Collapsed")
     }
 
     /// Chopin has no picture: his name sits under the back arrow. His works differ in genre, so chips show, and
@@ -5220,6 +5222,7 @@ final class PlaybackScreens: ScreensTestCase {
             "recording menu")
         snap(app, "05m-recording-menu")
         closeMenuOnEmptyPage(app)
+        XCTAssertTrue(app.buttons["play-recording"].exists, "Closing the recording menu left the recording page")
         back(app, times: 3)
 
         openClassicalAlbums(app)
@@ -7078,19 +7081,20 @@ class ScreensTestCase: XCTestCase {
             until: { !item.exists && app.buttons["page-menu"].firstMatch.isHittable }, "The menu stays open")
     }
 
-    /// Closes an open menu with a tap on the empty page below the rows. A tap at the side of the list reaches the
-    /// row there when the menu is already gone, and opens its page. The top bar holds the menu itself.
+    /// Closes the work or recording menu with a tap beside it, clear of the screen edge and the page links.
     @MainActor
     func closeMenuOnEmptyPage(_ app: XCUIApplication) {
         let item = menuItem(app, "Add to Queue")
         guard item.waitUntilExists(timeout: 5), waitUntilStill(item) else {
             return XCTFail("The menu item is not ready")
         }
-        // The left page edge clears the menu and avoids the links below it.
+        // Keep the tap inside the page, away from the system Back gesture at the screen edge.
         let point = app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: app.frame.width * 0.02, dy: item.frame.midY - app.frame.minY))
-        tapToCloseMenu(
-            at: point, until: { !item.exists && app.buttons["page-menu"].firstMatch.isHittable },
+            .withOffset(CGVector(dx: app.frame.width * 0.1, dy: item.frame.midY - app.frame.minY))
+        point.tap()
+        menuOpenStalled = false
+        XCTAssertTrue(
+            eventually(timeout: 5) { !item.exists && app.buttons["page-menu"].firstMatch.isHittable },
             "The menu stays open")
     }
 

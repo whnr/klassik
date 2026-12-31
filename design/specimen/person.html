@@ -21,7 +21,9 @@
     one overlay, one animation and one ground for every picture. ?picture=open opens it on load.
   - Each fact shows once. About holds every credit.
   - MOCK: a set is the system disclosure of a list (DisclosureGroup). iOS draws its arrow, the inset of its works and its
-    motion. A tap on the title opens it, a second tap closes it. ?set=open opens the first set on load.
+    motion. The page copies the arrow and the inset; its motion is no design rule. A tap on the title opens the set, a
+    second tap closes it. ?set=open opens the first set on load.
+  - The system arrow keeps its colour beside a set that dims.
   - Offline (ADR 0061), a work, a set or an album with nothing on this iPhone dims and stays tappable.
   - When the tags do not decide which person a name is, the page asks the listener. Klassik never splits a tag.
   - The page menu holds Choose Another Person, on composer and performer pages alike.
@@ -34,6 +36,24 @@
     It goes, and the names come, when the network returns. A silent server and Stay Offline do not stop the search.
 -->
     <style>
+      /* MOCK: iOS indents the works of an open set by 24 pt, so they start 40 pt from the edge of the screen. */
+      :root:not([data-page="tokens"]) .section .row.set-work {
+        padding-left: 24px;
+      }
+      :root:not([data-page="tokens"]) .set-work + .set-work::before {
+        left: 24px;
+      }
+      /* MOCK: the arrow has the label colour of iOS, not a colour of the palette. */
+      .set-arrow {
+        transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+      }
+      .set-arrow .chevron {
+        display: block;
+        color: light-dark(#000, #fff);
+      }
+      [aria-expanded="true"] > .set-arrow {
+        transform: rotate(90deg);
+      }
       /* The fade starts above the name, so the name always reads on the fading bottom of the picture. */
       .hero {
         position: relative;
@@ -346,14 +366,13 @@
           const picked = new Set();
           const openSets = new Set();
           // ADR 0061: offline, a work with no recording on this iPhone dims.
-          const workRow = (w, inset) => K.swipe(K.dim(workRowNode(w, inset), w.recordings), K.SWIPE_EDGES.work);
-          function workRowNode(w, inset) {
+          const workRow = (w, inSet) => K.swipe(K.dim(workRowNode(w, inSet), w.recordings), K.SWIPE_EDGES.work);
+          function workRowNode(w, inSet) {
             return el(
               "a",
               {
-                class: "row",
+                class: inSet ? "row set-work" : "row",
                 href: href("work.html", { work: w.id, back: name }),
-                style: inset ? "padding-left: calc(var(--space-l) * 2)" : null,
               },
               el(
                 "div",
@@ -391,20 +410,16 @@
               const members = list.filter((x) => x.grouping === w.grouping);
               const open = openSets.has(w.grouping);
               let shown = open ? members.map((m) => workRow(m, true)) : [];
-              const chevron = el("span", {
-                class: "chevron-box",
-                html: K.ICON.chevron,
-                style: `transform: rotate(${open ? 90 : 0}deg); transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing)`,
-              });
               const head = K.dim(
                 el(
                   "button",
                   {
                     class: "row",
+                    "aria-expanded": String(open),
                     onclick: () => {
                       const opening = !openSets.has(w.grouping);
                       opening ? openSets.add(w.grouping) : openSets.delete(w.grouping);
-                      chevron.style.transform = `rotate(${opening ? 90 : 0}deg)`;
+                      head.setAttribute("aria-expanded", String(opening));
                       if (opening) {
                         shown = members.map((m) => workRow(m, true));
                         head.after(...shown);
@@ -423,7 +438,7 @@
                     el("div", { class: "t-body" }, w.grouping),
                     el("div", { class: "t-footnote secondary" }, `${members.length} works`),
                   ),
-                  chevron,
+                  el("span", { class: "set-arrow", html: K.ICON.chevron }),
                 ),
                 members.flatMap((m) => m.recordings),
               );
@@ -609,7 +624,7 @@
         }
         draw();
         if (K.params.get("set") === "open") {
-          const set = scroll.querySelector(".chevron-box")?.closest("button");
+          const set = scroll.querySelector(".set-arrow")?.closest("button");
           set?.click();
           set?.scrollIntoView({ block: "center" });
         }

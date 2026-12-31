@@ -4101,14 +4101,18 @@ final class PlaybackScreens: ScreensTestCase {
             withVelocity: .slow, thenHoldForDuration: 0.2)
         // The spell starts when the rows stand still after the touch.
         guard waitUntilStill(position) else {
-            XCTFail("The position bar did not settle after the touch: \(position.frame)", file: file, line: line)
+            let frame = position.frame
+            print("Player tree after touch:\n\(app.debugDescription)")
+            XCTFail("The position bar did not settle after the touch: \(frame)", file: file, line: line)
             return false
         }
         let returnOver = Date().addingTimeInterval(10.5)
         _ = eventually(timeout: 12) { Date() >= returnOver }
         guard waitUntilStill(position) else {
+            let frame = position.frame
+            print("Player tree after quiet-spell return:\n\(app.debugDescription)")
             XCTFail(
-                "The position bar did not settle after its quiet-spell return: \(position.frame)", file: file,
+                "The position bar did not settle after its quiet-spell return: \(frame)", file: file,
                 line: line)
             return false
         }
@@ -8200,8 +8204,13 @@ class ScreensTestCase: XCTestCase {
     func waitUntilStill(_ element: XCUIElement, timeout: TimeInterval = 10) -> Bool {
         var last: CGRect?
         var same = 0
-        return eventually(timeout: timeout) {
+        let start = Date()
+        // Keep the samples in memory so that log output does not delay a frame read.
+        var samples: [String] = []
+        let settled = eventually(timeout: timeout) {
+            let began = Date().timeIntervalSince(start)
             guard element.exists else {
+                samples.append("\(began)–\(Date().timeIntervalSince(start))s: missing")
                 last = nil
                 same = 0
                 return false
@@ -8209,8 +8218,14 @@ class ScreensTestCase: XCTestCase {
             let now = element.frame
             same = now == last ? same + 1 : 0
             last = now
+            let ended = Date().timeIntervalSince(start)
+            samples.append("\(began)–\(ended)s: \(now), equal transitions: \(same)")
             return same >= 3
         }
+        if !settled {
+            print("waitUntilStill timed out (\(timeout)s):\n\(samples.joined(separator: "\n"))")
+        }
+        return settled
     }
 
     @MainActor

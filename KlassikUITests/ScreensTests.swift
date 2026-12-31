@@ -4102,7 +4102,7 @@ final class PlaybackScreens: ScreensTestCase {
         // The spell starts when the rows stand still after the touch.
         guard waitUntilStill(position) else {
             let frame = position.frame
-            print("Player tree after touch:\n\(app.debugDescription)")
+            logPlayerState(app, phase: "after touch")
             XCTFail("The position bar did not settle after the touch: \(frame)", file: file, line: line)
             return false
         }
@@ -4110,13 +4110,29 @@ final class PlaybackScreens: ScreensTestCase {
         _ = eventually(timeout: 12) { Date() >= returnOver }
         guard waitUntilStill(position) else {
             let frame = position.frame
-            print("Player tree after quiet-spell return:\n\(app.debugDescription)")
+            logPlayerState(app, phase: "after quiet-spell return")
             XCTFail(
                 "The position bar did not settle after its quiet-spell return: \(frame)", file: file,
                 line: line)
             return false
         }
         return true
+    }
+
+    /// Compare the visible page with the accessibility frames, even if the application tree has no children.
+    @MainActor
+    private func logPlayerState(_ app: XCUIApplication, phase: String) {
+        let start = Date()
+        snap(app, "Player failure \(phase) before queries")
+        print("Player tree \(phase) at \(Date().timeIntervalSince(start))s:\n\(app.debugDescription)")
+        for id in ["player-overlay", "movement", "position", "timeline", "mini-player", "tab-row"] {
+            let began = Date().timeIntervalSince(start)
+            let element = app.descendants(matching: .any)[id].firstMatch
+            let state = element.exists ? element.debugDescription : "missing"
+            print("Player \(id) at \(began)–\(Date().timeIntervalSince(start))s:\n\(state)")
+        }
+        print("Player screenshot \(phase) at \(Date().timeIntervalSince(start))s")
+        snap(app, "Player failure \(phase) after queries")
     }
 
     /// Taps the row of the next queue item, which ends the page. The player scrolls back to the playing row after a
@@ -8206,11 +8222,11 @@ class ScreensTestCase: XCTestCase {
         var same = 0
         let start = Date()
         // Keep the samples in memory so that log output does not delay a frame read.
-        var samples: [String] = []
+        var samples: [(began: TimeInterval, ended: TimeInterval, frame: CGRect?, same: Int)] = []
         let settled = eventually(timeout: timeout) {
             let began = Date().timeIntervalSince(start)
             guard element.exists else {
-                samples.append("\(began)–\(Date().timeIntervalSince(start))s: missing")
+                samples.append((began, Date().timeIntervalSince(start), nil, 0))
                 last = nil
                 same = 0
                 return false
@@ -8219,11 +8235,15 @@ class ScreensTestCase: XCTestCase {
             same = now == last ? same + 1 : 0
             last = now
             let ended = Date().timeIntervalSince(start)
-            samples.append("\(began)–\(ended)s: \(now), equal transitions: \(same)")
+            samples.append((began, ended, now, same))
             return same >= 3
         }
         if !settled {
-            print("waitUntilStill timed out (\(timeout)s):\n\(samples.joined(separator: "\n"))")
+            let lines = samples.map { sample in
+                let frame = sample.frame.map { String(describing: $0) } ?? "missing"
+                return "\(sample.began)–\(sample.ended)s: \(frame), equal transitions: \(sample.same)"
+            }
+            print("waitUntilStill timed out (\(timeout)s):\n\(lines.joined(separator: "\n"))")
         }
         return settled
     }

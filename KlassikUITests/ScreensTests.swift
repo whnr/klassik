@@ -4101,18 +4101,38 @@ final class PlaybackScreens: ScreensTestCase {
             withVelocity: .slow, thenHoldForDuration: 0.2)
         // The spell starts when the rows stand still after the touch.
         guard waitUntilStill(position) else {
-            XCTFail("The position bar did not settle after the touch: \(position.frame)", file: file, line: line)
+            let frame = position.frame
+            logPlayerState(app, phase: "after touch")
+            XCTFail("The position bar did not settle after the touch: \(frame)", file: file, line: line)
             return false
         }
         let returnOver = Date().addingTimeInterval(10.5)
         _ = eventually(timeout: 12) { Date() >= returnOver }
         guard waitUntilStill(position) else {
+            let frame = position.frame
+            logPlayerState(app, phase: "after quiet-spell return")
             XCTFail(
-                "The position bar did not settle after its quiet-spell return: \(position.frame)", file: file,
+                "The position bar did not settle after its quiet-spell return: \(frame)", file: file,
                 line: line)
             return false
         }
         return true
+    }
+
+    /// Compare the visible page with the accessibility frames, even if the application tree has no children.
+    @MainActor
+    private func logPlayerState(_ app: XCUIApplication, phase: String) {
+        let start = Date()
+        snap(app, "Player failure \(phase) before queries")
+        print("Player tree \(phase) at \(Date().timeIntervalSince(start))s:\n\(app.debugDescription)")
+        for id in ["player-overlay", "movement", "position", "timeline", "mini-player", "tab-row"] {
+            let began = Date().timeIntervalSince(start)
+            let element = app.descendants(matching: .any)[id].firstMatch
+            let state = element.exists ? element.debugDescription : "missing"
+            print("Player \(id) at \(began)–\(Date().timeIntervalSince(start))s:\n\(state)")
+        }
+        print("Player screenshot \(phase) at \(Date().timeIntervalSince(start))s")
+        snap(app, "Player failure \(phase) after queries")
     }
 
     /// Taps the row of the next queue item, which ends the page. The player scrolls back to the playing row after a
@@ -5188,21 +5208,6 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(work.waitUntilExists(timeout: 10))
         tapVisible(work, in: app)
         XCTAssertTrue(app.buttons["play-work"].waitUntilExists(timeout: 10))
-        let queue = pageMenuItem(app, "Add to Queue")
-        XCTAssertTrue(queue.exists, "The work menu has no Add to Queue")
-        XCTAssertTrue(menuItem(app, "Play Next").exists, "The work menu has no Play Next")
-        XCTAssertFalse(menuItem(app, "Download").exists, "The work menu offers a download")
-        XCTAssertFalse(menuItem(app, "Tags and Grouping").exists, "The work menu offers the tags")
-        XCTAssertEqual(menuItem(app, "Play Next").label, "Play Next", "The work menu names the top recording")
-        XCTAssertFalse(menuItem(app, "Export Notes").exists, "The work menu offers a notes file")
-        XCTAssertFalse(menuItem(app, "Import Notes").exists, "The work menu imports a notes file")
-        snap(app, "05k-work-menu")
-        closeMenuOnEmptyPage(app)
-        // A press while the work menu still fades out opens nothing, so the row waits for the menu to be gone.
-        XCTAssertTrue(eventually(timeout: 5) { !queue.exists }, "The work menu stays open")
-        // The menu also counts as gone when the close tap reached a row and opened its page.
-        XCTAssertTrue(app.buttons["play-work"].exists, "Closing the work menu left the work page")
-
         let row = app.buttons.matching(identifier: "recording").firstMatch
         XCTAssertTrue(row.waitUntilExists(timeout: 10))
         XCTAssertTrue(eventually(timeout: 5) { row.isHittable }, "The recording row is not ready for a press")
@@ -5210,6 +5215,8 @@ final class PlaybackScreens: ScreensTestCase {
         let rowTags = menuItem(app, "Tags and Grouping")
         XCTAssertTrue(rowTags.waitUntilExists(timeout: 5), "The row menu has no Tags and Grouping")
         expectOrder(app, ["Play", "Play Next", "Add to Queue", "Download", "Tags and Grouping"], "row menu")
+        XCTAssertFalse(menuItem(app, "Export Notes").exists, "The row menu offers a notes file")
+        XCTAssertFalse(menuItem(app, "Import Notes").exists, "The row menu imports a notes file")
         snap(app, "05l-recording-row-menu")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         XCTAssertTrue(eventually(timeout: 5) { !rowTags.exists }, "The row menu stays open")
@@ -5221,8 +5228,7 @@ final class PlaybackScreens: ScreensTestCase {
             app, ["Play Next", "Add to Queue", "Download", "Tags and Grouping", "Export Notes", "Import Notes"],
             "recording menu")
         snap(app, "05m-recording-menu")
-        closeMenuOnEmptyPage(app)
-        XCTAssertTrue(app.buttons["play-recording"].exists, "Closing the recording menu left the recording page")
+        checkMenuTags(app)
         back(app, times: 3)
 
         openClassicalAlbums(app)
@@ -5233,8 +5239,53 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(pageMenuItem(app, "Tags and Grouping").exists, "The album menu has no Tags and Grouping")
         expectOrder(app, ["Play Next", "Add to Queue", "Download", "Tags and Grouping"], "album menu")
         XCTAssertFalse(menuItem(app, "Export Notes").exists, "The album menu offers a notes file")
+        XCTAssertFalse(menuItem(app, "Import Notes").exists, "The album menu imports a notes file")
         snap(app, "05n-album-menu")
-        closeMenu(app)
+        checkMenuTags(app)
+
+        // Choose the work's queue action last so playback does not change the menu pictures.
+        openLibrary(app)
+        waitForLibrary(app, openComposers: true)
+        composer(app, "Felix Mendelssohn").tap()
+        XCTAssertTrue(work.waitUntilExists(timeout: 10))
+        tapVisible(work, in: app)
+        XCTAssertTrue(app.buttons["play-work"].waitUntilExists(timeout: 10))
+        let cover = app.buttons["mini-player-cover"]
+        XCTAssertFalse(cover.exists, "Playback started before the queue action")
+        let queue = pageMenuItem(app, "Add to Queue")
+        XCTAssertTrue(queue.exists, "The work menu has no Add to Queue")
+        XCTAssertTrue(menuItem(app, "Play Next").exists, "The work menu has no Play Next")
+        XCTAssertFalse(menuItem(app, "Download").exists, "The work menu offers a download")
+        XCTAssertFalse(menuItem(app, "Tags and Grouping").exists, "The work menu offers the tags")
+        XCTAssertEqual(menuItem(app, "Play Next").label, "Play Next", "The work menu names the top recording")
+        XCTAssertFalse(menuItem(app, "Export Notes").exists, "The work menu offers a notes file")
+        XCTAssertFalse(menuItem(app, "Import Notes").exists, "The work menu imports a notes file")
+        expectOrder(app, ["Play Next", "Add to Queue"], "work menu")
+        snap(app, "05k-work-menu")
+        queue.tap()
+        XCTAssertTrue(
+            eventually(timeout: 5) { !queue.exists && app.buttons["page-menu"].firstMatch.isHittable },
+            "The work menu stays open")
+        XCTAssertTrue(cover.waitUntilExists(timeout: 10), "Adding the work to an empty queue did not start playback")
+        XCTAssertEqual(cover.label, "Violin Concerto in E minor, Op. 64")
+        XCTAssertTrue(app.buttons["play-work"].exists, "The queue action left the work page")
+        XCTAssertTrue(eventually(timeout: 5) { row.isHittable }, "The recording row is not ready for a press")
+        tapVisible(row, in: app)
+        XCTAssertTrue(app.buttons["show-player"].waitUntilExists(timeout: 10), "The playing page did not open")
+    }
+
+    /// Selecting a toolbar menu item exercises the app action even when the simulator's glass transition stalls.
+    @MainActor
+    private func checkMenuTags(_ app: XCUIApplication) {
+        let tags = menuItem(app, "Tags and Grouping")
+        XCTAssertTrue(tags.exists, "The page menu has no Tags and Grouping")
+        tags.tap()
+        XCTAssertTrue(app.navigationBars["Tags"].waitUntilExists(timeout: 10), "The menu did not open the tags")
+        back(app)
+        XCTAssertTrue(
+            eventually(timeout: 5) { !tags.exists && app.buttons["page-menu"].firstMatch.isHittable },
+            "The menu stays open")
+        XCTAssertTrue(app.buttons["play-recording"].exists, "Back from the tags did not reach the page")
     }
 
     /// Export Notes of the recording page opens the share sheet with the notes file. Import Notes opens the system
@@ -7104,23 +7155,6 @@ class ScreensTestCase: XCTestCase {
             until: { !item.exists && app.buttons["page-menu"].firstMatch.isHittable }, "The menu stays open")
     }
 
-    /// Closes the work or recording menu with a tap beside it, clear of the screen edge and the page links.
-    @MainActor
-    func closeMenuOnEmptyPage(_ app: XCUIApplication) {
-        let item = menuItem(app, "Add to Queue")
-        guard item.waitUntilExists(timeout: 5), waitUntilStill(item) else {
-            return XCTFail("The menu item is not ready")
-        }
-        // Keep the tap inside the page, away from the system Back gesture at the screen edge.
-        let point = app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: app.frame.width * 0.1, dy: item.frame.midY - app.frame.minY))
-        point.tap()
-        menuOpenStalled = false
-        XCTAssertTrue(
-            eventually(timeout: 5) { !item.exists && app.buttons["page-menu"].firstMatch.isHittable },
-            "The menu stays open")
-    }
-
     /// Opens the player from the cover of the mini player.
     @MainActor
     func openPlayer(_ app: XCUIApplication) {
@@ -8200,8 +8234,13 @@ class ScreensTestCase: XCTestCase {
     func waitUntilStill(_ element: XCUIElement, timeout: TimeInterval = 10) -> Bool {
         var last: CGRect?
         var same = 0
-        return eventually(timeout: timeout) {
+        let start = Date()
+        // Keep the samples in memory so that log output does not delay a frame read.
+        var samples: [(began: TimeInterval, ended: TimeInterval, frame: CGRect?, same: Int)] = []
+        let settled = eventually(timeout: timeout) {
+            let began = Date().timeIntervalSince(start)
             guard element.exists else {
+                samples.append((began, Date().timeIntervalSince(start), nil, 0))
                 last = nil
                 same = 0
                 return false
@@ -8209,8 +8248,18 @@ class ScreensTestCase: XCTestCase {
             let now = element.frame
             same = now == last ? same + 1 : 0
             last = now
+            let ended = Date().timeIntervalSince(start)
+            samples.append((began, ended, now, same))
             return same >= 3
         }
+        if !settled {
+            let lines = samples.map { sample in
+                let frame = sample.frame.map { String(describing: $0) } ?? "missing"
+                return "\(sample.began)–\(sample.ended)s: \(frame), equal transitions: \(sample.same)"
+            }
+            print("waitUntilStill timed out (\(timeout)s):\n\(lines.joined(separator: "\n"))")
+        }
+        return settled
     }
 
     @MainActor

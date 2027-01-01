@@ -1,7 +1,7 @@
 {
-  "sha": "ed0bf528ef4af42cb472964a8c939fc8bd0e1adb",
+  "sha": "0c212ee77cd29fce7d40818739bc314636d3fc60",
   "branch": "codex-sz-o7zli",
   "path": "codex-sz-o7zli",
-  "subject": "[sz-mdr97] Merge the shared filter of Search and Library",
-  "ts": 1798779889
+  "subject": "[sz-o7zli] Keep an opened work in the lookup",
+  "ts": 1798787457
 }

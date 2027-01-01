@@ -248,8 +248,7 @@ struct SectionHeading: View {
     }
 
     init(linkTitle: String) {
-        let trailingSpaces = linkTitle.reversed().prefix(while: \.isWhitespace).count
-        title = Text(verbatim: String(linkTitle.dropLast(trailingSpaces)))
+        title = Text(verbatim: linkTitle.withoutTrailingSpaces)
         kind = .link
     }
 
@@ -259,7 +258,7 @@ struct SectionHeading: View {
             .pageSectionHeader(isPageList)
     }
 
-    /// The Library supplies its own insets. Both pages use the same text and inline disclosure.
+    /// The drawn text without page edges. `SectionHeadingLink` draws it in its button.
     var label: some View {
         Label(title: title, kind: kind)
     }
@@ -278,7 +277,6 @@ struct SectionHeading: View {
                 .multilineTextAlignment(.leading)
                 .keepsEveryLine()
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel(title)
         }
 
         private var text: Text {
@@ -302,6 +300,44 @@ struct SectionHeading: View {
             let gap = Text(verbatim: space).tracking(headingSize * Layout.sectionHeadingArrowGap - advance)
             return Text("\(title)\(gap)\(arrow)")
         }
+    }
+}
+
+/// A heading that opens a page, as the Library rows and the works of an album show it.
+/// The button alone speaks: label and traits sit on it, and the drawn text and arrow are always hidden. When the text
+/// inside the button had its own label, iOS gave some headings no activation point after Edit Library closed.
+struct SectionHeadingLink: View {
+    let title: String
+    let identifier: String
+    var insets = EdgeInsets()
+    /// Nil while the heading opens nothing. It then has no button, looks the same, and its parent speaks for it.
+    let action: (() -> Void)?
+
+    var body: some View {
+        // The looks are equal, so a crossfade between them would only dim the heading.
+        if let action {
+            Button(action: action) { drawing }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title.withoutTrailingSpaces)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier(identifier)
+                .transition(.identity)
+        } else {
+            drawing.transition(.identity)
+        }
+    }
+
+    private var drawing: some View {
+        SectionHeading(linkTitle: title).label
+            .padding(insets)
+            .contentShape(.rect)
+            .accessibilityHidden(true)
+    }
+}
+
+extension String {
+    fileprivate var withoutTrailingSpaces: String {
+        String(dropLast(reversed().prefix(while: \.isWhitespace).count))
     }
 }
 

@@ -142,9 +142,7 @@ final class PlacesScreens: ScreensTestCase {
         app.buttons["edit-kind-performers"].tap()
         XCTAssertTrue(app.buttons["edit-back"].waitUntilExists(timeout: 5))
         app.buttons["edit-back"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
-        app.buttons["edit-done"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-performers")
 
         let performers = reveal(app.buttons["library-performers"], in: app, toward: .top)
         XCTAssertTrue(performers.exists && performers.isHittable, "No Performers row")
@@ -469,9 +467,7 @@ final class PlacesScreens: ScreensTestCase {
         app.buttons["edit-kind-recordings"].tap()
         XCTAssertTrue(app.buttons["edit-back"].waitUntilExists(timeout: 5))
         app.buttons["edit-back"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
-        app.buttons["edit-done"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-recordings")
         // A new row starts at the top, which the sheet dismissal can leave above the screen.
         let recordings = reveal(app.buttons["library-recordings"], in: app, toward: .top)
         XCTAssertTrue(recordings.exists && recordings.isHittable, "No Recordings row")
@@ -547,7 +543,9 @@ final class PlacesScreens: ScreensTestCase {
         let composers = app.buttons["library-composers"]
         XCTAssertTrue(composers.exists)
         XCTAssertEqual(composers.label, "Composers")
-        XCTAssertTrue(composers.images.allElementsBoundByIndex.isEmpty)
+        XCTAssertEqual(
+            composers.descendants(matching: .any).count, 0,
+            "The heading holds an accessibility element beside its button")
         snap(app, "02-library")
         XCTAssertTrue(reveal(composers, in: app).isHittable)
         try expectInlineDisclosure(composers, in: app)
@@ -802,8 +800,7 @@ final class PlacesScreens: ScreensTestCase {
             predicate: NSPredicate(format: "label BEGINSWITH %@", "\(count - 1)"), object: rowCount)
         XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 5), .completed, "Delete left the line in the sheet")
 
-        done.tap()
-        XCTAssertTrue(done.waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-albums")
         XCTAssertTrue(app.navigationBars["Library"].exists)
         XCTAssertFalse(edit.isSelected, "Edit stays selected after Done")
 
@@ -812,6 +809,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(waitUntilStill(done, timeout: 10))
         edit.tap()
         XCTAssertTrue(done.waitUntilGone(timeout: 5), "A tap on the selected Edit leaves the sheet up")
+        expectHitPoint(ofHeading: "library-albums", in: app)
     }
 
     /// The settings of the link list check, uncheck and reorder its links, and the tab follows.
@@ -1026,9 +1024,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(bach.waitUntilExists(timeout: 5))
         bach.tap()
         app.buttons["filter-back"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
-        app.buttons["edit-done"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-composers")
 
         reveal(app.buttons["library-composers"], in: app, toward: .top).tap()
         let summary = app.staticTexts["list-summary"]
@@ -1070,9 +1066,7 @@ final class PlacesScreens: ScreensTestCase {
             app.buttons["library-row-composers"].label)
         snap(app, "02x-library-row-role-filter")
         app.buttons["filter-back"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
-        app.buttons["edit-done"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-composers")
 
         reveal(app.buttons["library-composers"], in: app, toward: .top).tap()
         let summary = app.staticTexts["list-summary"]
@@ -1124,9 +1118,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(eventually(timeout: 5) { row.label == "Composers, never heard" }, row.label)
         snap(app, "02x-library-row-never-heard-filter")
         app.buttons["filter-back"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
-        app.buttons["edit-done"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-composers")
 
         reveal(app.buttons["library-composers"], in: app, toward: .top).tap()
         let summary = app.staticTexts["list-summary"]
@@ -1161,8 +1153,22 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(page.waitUntilExists(timeout: 5))
         XCTAssertTrue(page.label.contains("Grid"), page.label)
         snap(app, "02zm-library-row-page")
-        app.buttons["edit-done"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-composers")
+        // The heading loses its hit point in only some closings, so this walk closes the sheet four more times. The
+        // last round ends on the grid again.
+        for form in ["rich", "grid", "rich", "grid"] {
+            edit.tap()
+            XCTAssertTrue(waitUntilStill(app.buttons["edit-done"], timeout: 10))
+            app.buttons["library-row-composers"].tap()
+            XCTAssertTrue(page.waitUntilExists(timeout: 5), "The row settings show no Page line")
+            if !page.isHittable { app.otherElements["edit-sheet"].swipeUp() }
+            page.tap()
+            let choice = app.buttons["edit-choice-\(form)"]
+            XCTAssertTrue(choice.waitUntilExists(timeout: 5))
+            choice.tap()
+            XCTAssertTrue(page.waitUntilExists(timeout: 5))
+            closeLibraryEdit(app, edited: "library-composers")
+        }
 
         let faces = app.buttons.matching(identifier: "composer")
         reveal(app.buttons["library-composers"], in: app, toward: .top).tap()
@@ -2399,8 +2405,7 @@ final class BrowseScreens: ScreensTestCase {
         app.buttons["edit-add"].tap()
         XCTAssertTrue(app.buttons["edit-back"].waitUntilExists(timeout: 5), "Add row does not open")
         snap(app, "02u-library-edit-add-dark")
-        done.tap()
-        XCTAssertTrue(done.waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-composers")
 
         openTab(app, "Search")
         let field = app.textFields["search-field"]
@@ -5089,7 +5094,8 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
         let work = app.buttons.matching(identifier: "album-work").firstMatch
         XCTAssertTrue(reveal(work, in: app).isHittable)
-        XCTAssertTrue(work.images.allElementsBoundByIndex.isEmpty, "The arrow is a separate accessibility element")
+        XCTAssertEqual(
+            work.descendants(matching: .any).count, 0, "The heading holds an accessibility element beside its button")
         try expectInlineDisclosure(work, in: app)
         // The heading is text, so it draws no accent colour; a control tint on the link would.
         XCTAssertNil(try accentInk(of: work, in: app), "The album work heading is not in text colour")
@@ -5102,7 +5108,7 @@ final class PlaybackScreens: ScreensTestCase {
         let overlayWork = app.descendants(matching: .any)["player-overlay"]
             .buttons.matching(identifier: "album-work").firstMatch
         XCTAssertTrue(reveal(overlayWork, in: app).isHittable)
-        XCTAssertTrue(overlayWork.images.allElementsBoundByIndex.isEmpty)
+        XCTAssertEqual(overlayWork.descendants(matching: .any).count, 0)
         XCTAssertEqual(overlayWork.label, title)
         try expectInlineDisclosure(overlayWork, in: app)
         XCTAssertNil(try accentInk(of: overlayWork, in: app), "The album work heading is not in text colour")
@@ -8153,15 +8159,66 @@ class ScreensTestCase: XCTestCase {
         return element
     }
 
-    /// After Edit Library closes, iOS can give a Library heading no hit point although a tap opens its page. The log
-    /// tells whether the page moved, what lies at the point, and whether only the heading has no hit point.
+    /// Taps Done in Edit Library and checks the heading of the row that was edited or added.
+    @MainActor
+    func closeLibraryEdit(
+        _ app: XCUIApplication, edited heading: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let done = app.buttons["edit-done"]
+        XCTAssertTrue(done.waitUntilExists(timeout: 5), "Edit Library has no Done", file: file, line: line)
+        done.tap()
+        XCTAssertTrue(done.waitUntilGone(timeout: 5), "Done leaves the sheet up", file: file, line: line)
+        expectHitPoint(ofHeading: heading, in: app, file: file, line: line)
+    }
+
+    /// A Library heading in clear view must have a hit point. Without one a tap still works, but VoiceOver may not
+    /// reach the heading. Only the frame moves the page here, and the hit point is read once: a drag or a second read
+    /// could hide the fault.
+    @MainActor
+    func expectHitPoint(
+        ofHeading identifier: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let heading = app.buttons[identifier].firstMatch
+        let top = app.navigationBars.firstMatch.frame.maxY
+        let floor = app.descendants(matching: .any)["tab-row"].firstMatch.frame.minY
+        func isClear(_ frame: CGRect) -> Bool {
+            !frame.isEmpty && frame.minY >= top - 1 && frame.maxY <= floor
+        }
+        for _ in 0..<8 {
+            // The closing sheet can leave a new row so far above the screen that the list has not made it yet.
+            var isAbove = true
+            if heading.waitUntilExists(timeout: 2) {
+                guard waitUntilStill(heading, timeout: 3) else { continue }
+                let frame = heading.frame
+                if isClear(frame) { break }
+                isAbove = frame.minY < top
+            }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: isAbove ? 0.35 : 0.6))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: isAbove ? 0.6 : 0.35))
+            from.press(forDuration: 0.05, thenDragTo: to)
+        }
+        guard heading.exists else { return XCTFail("No heading \(identifier)", file: file, line: line) }
+        let frame = heading.frame
+        guard isClear(frame) else {
+            return XCTFail(
+                "\(identifier) at \(frame) is not in clear view from \(top) to \(floor)", file: file, line: line)
+        }
+        // XCTest offers no public read of the point: an element in clear view that is not hittable has {-1, -1}.
+        let isHittable = heading.isHittable
+        print("Hit point after Edit Library: \(identifier) at \(frame): \(isHittable ? "valid" : "{-1, -1}")")
+        guard !isHittable else { return }
+        reportHitTest(of: heading, in: app, frames: [frame])
+        XCTFail("\(identifier) at \(frame) has the hit point {-1, -1}", file: file, line: line)
+    }
+
+    /// The log tells whether the page moved, what lies at the point, and whether only this element has no hit point.
     @MainActor
     private func reportHitTest(of element: XCUIElement, in app: XCUIApplication, frames: [CGRect]) {
         guard element.exists, let root = try? app.snapshot() else { return }
         let frame = element.frame
         let point = CGPoint(x: frame.midX, y: frame.midY)
         guard !frame.isEmpty, root.frame.contains(frame) else { return }
-        var lines = ["reveal ended with no hit at \(point): \(element.debugDescription)"]
+        var lines = ["No hit at \(point): \(element.debugDescription)"]
         lines.append("Frame before each drag: \(frames.map { String(describing: $0) }.joined(separator: ", "))")
         for id in ["library-edit", "library-card", "tab-library"] {
             let other = app.descendants(matching: .any)[id].firstMatch

@@ -534,6 +534,16 @@ struct ComposerListTests {
 
 @MainActor
 struct LookupStatusTextTests {
+    @Test func retryTextNamesTheServiceAndItsCondition() {
+        let until = Date(timeIntervalSince1970: 1000)
+        let busy = LookupStatus.retryText(source: .musicBrainz, failed: false, until: until)
+        let down = LookupStatus.retryText(source: .wikidata, failed: true, until: until)
+        #expect(busy.hasPrefix("MusicBrainz is busy. Klassik tries again at "))
+        #expect(down.hasPrefix("Wikidata is unavailable. Klassik tries again at "))
+        #expect(busy.contains(until.localized(date: .omitted, time: .standard)))
+        #expect(down.contains(until.localized(date: .omitted, time: .standard)))
+    }
+
     @Test func namesMusicBrainzEvenWithoutAComposer() {
         let text = LookupStatus.text(.init(done: 3, total: 9))
         #expect(text == "Checked 3 of 9 works in MusicBrainz.")

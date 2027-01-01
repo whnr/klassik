@@ -157,7 +157,8 @@ final class Enrichment {
         let previous = source == .musicBrainz ? musicBrainzRetryAt : wikidataRetryAt
         if duration > .zero, previous == nil { recount() }
         let seconds = duration.components
-        let date = duration > .zero
+        let date =
+            duration > .zero
             ? Date.now.addingTimeInterval(Double(seconds.seconds) + Double(seconds.attoseconds) / 1e18) : nil
         switch source {
         case .musicBrainz: musicBrainzRetryAt = date

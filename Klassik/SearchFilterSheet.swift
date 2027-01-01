@@ -19,8 +19,7 @@ struct FilterSheet: View {
     var editsLibrary = false
     /// What the count names; a list page counts its own items.
     var noun = WorkIndex.Recording.Noun.result
-    /// Search mixes kinds of items, so it keeps On this iPhone only.
-    var switches: [Search.Term] = [.onThisIPhone]
+    var switches: [Search.Term] = .switches()
     @State private var scope: Search.Scope = .composers
     @State private var narrowing = ""
 

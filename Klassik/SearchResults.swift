@@ -33,7 +33,7 @@ struct SearchResults: View {
             + results.performers.map { person($0.name, facts: model.people.facts(of: .performer($0.name))) }
         return ListPage.Listener(
             people: Dictionary(people, uniquingKeysWith: { first, _ in first }),
-            albums: Set(results.albums.map(\.id).filter { order.isFavourite(album: $0) }))
+            albums: Set(results.albums.filter { order.isFavourite($0) }.map(\.id)))
     }
 
     var body: some View {

@@ -35,10 +35,11 @@ struct SearchView: View {
     private func page(_ proxy: ScrollViewProxy) -> some View {
         let typed = !text.trimmingCharacters(in: .whitespaces).isEmpty
         let found = typed ? live.results : nil
+        let favourites = model.recordingOrder.favouriteMarks
         let filtered =
             conditions.isEmpty
             ? Search.Filtered(results: found ?? Search.Results())
-            : model.library.searchFilters.narrow(found, by: conditions)
+            : model.library.searchFilters.narrow(found, by: conditions, favourites: favourites)
         // While a search runs, the page keeps the last results; an empty result is no match only when it is current.
         let settled = !typed || live.isShowing(text)
         PageList {
@@ -100,7 +101,9 @@ struct SearchView: View {
         .scrollDismissesKeyboard(.immediately)
         .sheet(isPresented: $showsFilters) {
             FilterSheet(
-                conditions: $conditions, joining: $joining, pool: pool(of: found),
+                conditions: $conditions, joining: $joining,
+                // The result rows that the text found. The sheet counts only these.
+                pool: model.library.searchFilters.pool(of: found, conditions: conditions, favourites: favourites),
                 results: typed || !conditions.isEmpty ? filtered.results.rowCount : nil, done: commit)
         }
         .onAppear(perform: start)
@@ -127,11 +130,6 @@ struct SearchView: View {
     private struct Query: Equatable {
         var text: String
         var version: Int
-    }
-
-    /// The result rows that the text found. The sheet counts only these.
-    private func pool(of found: Search.Results?) -> Search.Pool {
-        model.library.searchFilters.pool(of: found)
     }
 
     /// A tab or a link opens Search empty, with the keyboard up, as the system Search tab does. The root appears

@@ -7,10 +7,10 @@ extension LibraryRowSetup {
 
     /// A switch that every item of the row meets, or none, filters nothing, so the row does not offer it.
     var filterSwitches: [Search.Term] {
-        var switches = [Search.Term.onThisIPhone]
-        if kind != .favourites { switches.append(.favourites) }
-        if kind != .heard && sort != .heard { switches.append(.neverHeard) }
-        return switches
+        var idle: Set<Search.Term> = []
+        if kind == .favourites { idle.insert(.favourites) }
+        if kind == .heard || sort == .heard { idle.insert(.neverHeard) }
+        return .switches(without: idle)
     }
 
     /// Tag names stay as tagged. The language supplies the alternatives' joining word.

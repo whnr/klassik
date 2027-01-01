@@ -110,7 +110,7 @@ struct SheetFrame<Content: View>: View {
                         .frame(width: hitTarget, height: hitTarget)
                         .contentShape(Rectangle())
                 }
-                .padding(.leading, Layout.frameBackMargin)
+                .padding(.leading, -Layout.frameBackMargin)
                 .accessibilityLabel("Back")
                 .accessibilityIdentifier("\(identifier)-back")
             }

@@ -558,7 +558,7 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02-library")
         XCTAssertTrue(reveal(composers, in: app).isHittable)
         try expectInlineDisclosure(composers, in: app)
-        composers.tap()
+        openComposerList(app)
         XCTAssertTrue(waitUntilStill(composer(app, "Felix Mendelssohn"), timeout: 30))
         snap(app, "02d-composers")
         // The title must clear the system top blur, with the specimen gap below the bar.
@@ -574,6 +574,7 @@ final class PlacesScreens: ScreensTestCase {
         expectHairline(between: rows.element(boundBy: 0), and: rows.element(boundBy: 1), in: app, "Composer hairline")
         back(app)
         XCTAssertTrue(waitUntilStill(app.buttons["library-composers"]))
+        XCTAssertFalse(app.buttons["lookup-line"].exists, "`settledLookups` does not name the account of the app")
         for tile in ["performers", "albums", "genres", "roles"] {
             let button = reveal(app.buttons["library-link-\(tile)"], in: app)
             XCTAssertTrue(button.exists && button.isHittable, "No \(tile) tile")

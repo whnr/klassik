@@ -2065,8 +2065,6 @@ final class BrowseScreens: ScreensTestCase {
         let local = app.buttons["filter-iphone"]
         for _ in 0..<4 where !local.isHittable { strip.swipeLeft() }
         XCTAssertTrue(local.isHittable)
-        XCTAssertFalse(app.buttons["filter-favourites"].exists, "Search offers a switch of the list pages")
-        XCTAssertFalse(app.buttons["filter-unheard"].exists, "Search offers a switch of the list pages")
         local.tap()
         XCTAssertTrue(local.isSelected)
         XCTAssertTrue(app.buttons.matching(identifier: "filter-or").firstMatch.exists)
@@ -2268,6 +2266,72 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(recent.firstMatch.waitUntilExists(timeout: 5), "The empty page does not show")
         XCTAssertNotEqual(filters.value as? String, "2\u{00A0}conditions")
         XCTAssertFalse(app.buttons["search-reset"].isEnabled, "The x pill is on with nothing to clear")
+    }
+
+    /// Search offers the switches of a Library row. Each tests the result itself, and the count under the title is the
+    /// number of results. The test takes the star away again, because the fixture server keeps it for later tests.
+    @MainActor
+    func testSearchFiltersByFavouritesAndNeverHeard() throws {
+        let app = try launchAndConnect()
+        let starred = "Felix Mendelssohn"
+        let person = composer(app, starred)
+        XCTAssertTrue(waitUntilStill(person, timeout: 30))
+        pressForMenu(person, in: app, until: app.buttons["favourite-action"], "No menu on the composer")
+        if menuFavourite(app).label == "Favourite" {
+            menuFavourite(app).tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        }
+        XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists }, "The menu stays open")
+
+        openTab(app, "Search")
+        app.buttons["search-filters"].tap()
+        let done = app.buttons["filter-done"]
+        XCTAssertTrue(waitUntilStill(done, timeout: 10))
+        let strip = app.descendants(matching: .any)["filter-scopes"].firstMatch
+        let favourites = app.buttons["filter-favourites"]
+        XCTAssertTrue(favourites.waitUntilExists(timeout: 5), "Search has no Favourites switch")
+        for _ in 0..<4 where !favourites.isHittable { strip.swipeLeft() }
+        favourites.tap()
+        XCTAssertTrue(favourites.isSelected)
+        let count = app.staticTexts["filter-count"]
+        XCTAssertTrue(count.waitUntilExists(timeout: 10), "The sheet shows no count")
+        let counted = count.label
+        snap(app, "19y-search-favourites-filter")
+        done.tap()
+        XCTAssertTrue(done.waitUntilGone(timeout: 5))
+        let people = app.buttons.matching(identifier: "search-person")
+        XCTAssertTrue(
+            people.matching(NSPredicate(format: "label CONTAINS %@", starred)).firstMatch.waitUntilExists(timeout: 10),
+            "Search does not show the favourite composer")
+        let summary = app.staticTexts["search-summary"]
+        let shown = summary.label.replacingOccurrences(of: "\u{00A0}", with: " ")
+        let promised = counted.replacingOccurrences(of: "\u{00A0}", with: " ")
+        XCTAssertTrue(shown.hasPrefix(promised), "\(promised) in the sheet, \(shown) on the page")
+        snap(app, "19y-search-favourites")
+
+        app.buttons["search-filters"].tap()
+        XCTAssertTrue(waitUntilStill(done, timeout: 10))
+        for _ in 0..<4 where !favourites.isHittable { strip.swipeLeft() }
+        favourites.tap()
+        XCTAssertFalse(favourites.isSelected)
+        let unheard = app.buttons["filter-unheard"]
+        for _ in 0..<4 where !unheard.isHittable { strip.swipeLeft() }
+        unheard.tap()
+        XCTAssertTrue(unheard.isSelected)
+        XCTAssertTrue(app.buttons["filter-chip"].firstMatch.exists)
+        snap(app, "19z-search-never-heard-filter")
+        done.tap()
+        XCTAssertTrue(done.waitUntilGone(timeout: 5))
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+
+        openTab(app, "Library")
+        let marked = composer(app, starred)
+        XCTAssertTrue(waitUntilStill(marked, timeout: 10))
+        pressForMenu(marked, in: app, until: app.buttons["favourite-action"], "No menu on the composer")
+        XCTAssertEqual(menuFavourite(app).label, "Unfavourite")
+        menuFavourite(app).tap()
+        XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists }, "The menu stays open")
     }
 
     /// The Roles scope of the filter sheet comes after Performers and lists the tagged subRoles only. A role keeps the

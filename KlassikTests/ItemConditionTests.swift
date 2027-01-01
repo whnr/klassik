@@ -3,7 +3,8 @@ import Testing
 
 @testable import Klassik
 
-/// Favourites and Never heard test the item of a list page or a Library row itself, not one of its recordings.
+/// Favourites and Never heard test the result of Search, the line of a list page or the card of a Library row itself,
+/// not one of its recordings.
 @MainActor
 struct ItemConditionTests {
     private typealias Term = Search.Term
@@ -128,6 +129,109 @@ struct ItemConditionTests {
                 }
             }
         }
+    }
+
+    // MARK: Search
+
+    private static let filters = SearchFilters(index: index)
+
+    private static func marks() throws -> Search.Favourites {
+        let album = try #require(index.albums.first { $0.title == "Symphonies" })
+        let work = try #require(index.composers.flatMap(\.works).first { $0.title == "nocturne" })
+        let starred = try #require(album.tracks.first?.albumId)
+        return .init(works: [work.id], people: [chopin, "Pierre"], albums: [starred])
+    }
+
+    @Test func searchKeepsTheFavouriteResultsOfEveryKind() throws {
+        let marks = try Self.marks()
+        let filtered = Self.filters.narrow(nil, by: [.init(terms: [.favourites])], favourites: marks)
+        #expect(filtered.results.composers.map(\.name) == [Self.chopin])
+        #expect(filtered.results.works.map(\.title) == ["nocturne"])
+        #expect(filtered.results.albums.map(\.title) == ["Symphonies"])
+        #expect(filtered.results.performers.map(\.name) == ["Pierre"])
+        // The result passes as a whole, so its line counts its recordings and not those that match.
+        #expect(filtered.matching.isEmpty)
+        #expect(Self.filters.narrow(nil, by: [.init(terms: [.favourites])]).results.isEmpty)
+    }
+
+    /// Search and the list page of a kind keep the same items for the same conditions.
+    @Test func searchKeepsWhatTheListPagesKeep() throws {
+        let marks = try Self.marks()
+        let people = Dictionary(
+            uniqueKeysWithValues: marks.people.map { ($0, ListPage.Listener.Person(isFavourite: true)) })
+        let albums = Set(Self.index.albums.filter { $0.isFavourite(starred: marks.albums) }.map(\.id))
+        let listener = ListPage.Listener(people: people, albums: albums)
+        let cases: [[Condition]] = [
+            [.init(terms: [.favourites])], [.init(terms: [.neverHeard])], [.init(terms: [.favourites, .neverHeard])],
+            [.init(terms: [.favourites]), .init(terms: [.neverHeard])],
+            [.init(terms: [.neverHeard]), .init(terms: [Self.composer(Self.chopin)])],
+            [.init(terms: [.favourites, Self.composer(Self.bach)])],
+        ]
+        for conditions in cases {
+            let results = Self.filters.narrow(nil, by: conditions, favourites: marks).results
+            #expect(Set(results.composers.map(\.name)) == names(page(.composers, conditions, listener: listener)))
+            #expect(Set(results.performers.map(\.name)) == names(page(.performers, conditions, listener: listener)))
+            #expect(Set(results.albums.map(\.title)) == names(page(.albums, conditions, listener: listener)))
+        }
+    }
+
+    /// A text narrows the results first, and a work that does not pass by its own state counts the recordings that do.
+    @Test func searchJoinsItemTermsWithTextAndOtherTerms() throws {
+        let marks = try Self.marks()
+        let found = Search(index: Self.index).results(for: "chopin")
+        let unheard = Self.filters.narrow(found, by: [.init(terms: [.neverHeard])], favourites: marks)
+        #expect(Set(unheard.results.works.map(\.title)) == ["nocturne", "waltz"])
+        #expect(unheard.results.composers.isEmpty)
+        let either = Self.filters.narrow(
+            nil, by: [.init(terms: [.favourites, Self.composer(Self.bach)])], favourites: marks)
+        #expect(Set(either.results.works.map(\.title)) == ["nocturne", "suite"])
+        #expect(Array(either.matching.values) == [1])
+    }
+
+    /// Recordings that a composer only performs on do not make the composer heard, as on Composers.
+    @Test func aComposerWhoPerformsIsHeardThroughTheirWorks() {
+        let index = WorkIndex(songs: [
+            Self.song("suite", composer: Self.bach, album: "Suites", conductor: Self.brahms, heard: true),
+            Self.song("symphony", composer: Self.brahms, album: "Symphonies", conductor: "Claudio"),
+        ])
+        let unheard = SearchFilters(index: index).narrow(nil, by: [.init(terms: [.neverHeard])])
+        #expect(unheard.results.composers.map(\.name) == [Self.brahms])
+    }
+
+    /// The count of each term is the number of results after a tap on it.
+    @Test func theSheetOfSearchCountsItsResults() throws {
+        let marks = try Self.marks()
+        let starts: [[Condition]] = [
+            [.init(terms: [.favourites])], [.init(terms: [.neverHeard])],
+            [.init(terms: [.favourites, Self.composer(Self.bach)]), .init(terms: [.neverHeard])],
+        ]
+        for found in [nil, Search(index: Self.index).results(for: "chopin")] {
+            for conditions in starts {
+                let pool = Self.filters.pool(of: found, conditions: conditions, favourites: marks)
+                #expect(
+                    Self.filters.count(conditions, in: pool)
+                        == Self.filters.narrow(found, by: conditions, favourites: marks).results.rowCount)
+                for joining in [nil] + Array(conditions.indices) {
+                    let choices = Self.filters.choices(
+                        in: .composers, conditions: conditions, joining: joining, pool: pool)
+                    for choice in choices {
+                        var after = conditions
+                        switch choice.effect {
+                        case .start, .and: after.append(.init(terms: [choice.term]))
+                        case .or: after[joining!].terms.append(choice.term)
+                        case .check: break
+                        }
+                        let left = Self.filters.narrow(found, by: after, favourites: marks).results.rowCount
+                        #expect(choice.count == left, "\(choice.term.name) after \(conditions)")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func theSwitchesAreTheSameEverywhereUnlessOneFiltersNothing() {
+        #expect([Term].switches() == [.onThisIPhone, .favourites, .neverHeard])
+        #expect([Term].switches(without: [.favourites]) == [.onThisIPhone, .neverHeard])
     }
 
     @Test func aRowOffersNoSwitchThatEveryItemMeetsOrNone() {

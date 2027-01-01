@@ -49,7 +49,7 @@ final class RecordingOrder {
     }
 
     var favouriteAlbums: [WorkIndex.Album] {
-        library.index.albums.filter { $0.tracks.first?.albumId.map(albums.contains) == true }
+        library.index.albums.filter { isFavourite($0) }
     }
 
     /// Favourite recordings without a composer, by album. A favourite album already stands for its own.
@@ -90,6 +90,11 @@ final class RecordingOrder {
             works: favouriteWorks, recordings: favouriteRecordings, uncredited: favouriteUncreditedParts)
         builtFavourites = (key, value)
         return value
+    }
+
+    /// The favourite marks as Search reads them, without a walk over the index.
+    var favouriteMarks: Search.Favourites {
+        .init(works: data.favouriteWorks, people: Set(artists.map(\.name)), albums: albums)
     }
 
     var favouriteCount: Int {
@@ -150,6 +155,8 @@ final class RecordingOrder {
     func isFavourite(_ work: WorkIndex.Work) -> Bool { isFavourite(.work(work.id)) }
 
     func isFavourite(album id: String) -> Bool { albums.contains(id) }
+
+    func isFavourite(_ album: WorkIndex.Album) -> Bool { album.isFavourite(starred: albums) }
 
     /// A composer or performer is a favourite when the server stars the artist of that name (ADR 0013).
     func isFavourite(person name: String) -> Bool { artists.contains { $0.name == name } }

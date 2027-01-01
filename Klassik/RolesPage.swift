@@ -24,7 +24,7 @@ enum RolesPage {
             var roles = Set<String>()
             var kept = false
             for recording in performer.recordings
-            where filters?.passes(conditions, person: performer.name, recordings: [recording.id]) ?? true {
+            where filters?.passes(conditions, person: performer.name, recording: recording.id) ?? true {
                 kept = true
                 roles.formUnion(index.roleTags.roles(of: performer.name, on: recording.id))
             }

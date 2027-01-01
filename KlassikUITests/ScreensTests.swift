@@ -20,7 +20,7 @@ final class PlacesScreens: ScreensTestCase {
             app.descendants(matching: .any)
                 .matching(NSPredicate(format: "label CONTAINS %@", "Offline, as you chose.")).firstMatch.exists)
         snap(app, "01v-library-stay-offline")
-        app.swipeDown()
+        pullLibrary(app)
         let failure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Sync failed")).firstMatch
         XCTAssertTrue(failure.waitUntilExists(timeout: 15))
         XCTAssertTrue(app.links["Go Online"].exists)
@@ -603,13 +603,10 @@ final class PlacesScreens: ScreensTestCase {
     func testLibraryPullShowsTheSyncLine() throws {
         let app = try launchAndConnect(openComposers: false, arguments: ["-holdLookups"])
         let line = app.buttons["lookup-line"]
-        let heading = app.staticTexts["page-heading"]
-        XCTAssertTrue(heading.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["page-heading"].waitForExistence(timeout: 30))
         XCTAssertTrue(waitUntilStill(line, timeout: 30))
         let before = line.frame
-        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
-        heading.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0.2)
+        pullLibrary(app)
         XCTAssertTrue(
             eventually(timeout: 10) { line.exists && line.label.contains("Synced just now.") },
             "The pill does not show the sync result")
@@ -7193,6 +7190,15 @@ class ScreensTestCase: XCTestCase {
             openComposerList(app)
             XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 30))
         }
+    }
+
+    /// Pulls the Library to refresh. `swipeDown` moves the finger 200 points, which is too short for the refresh
+    /// control.
+    @MainActor
+    func pullLibrary(_ app: XCUIApplication) {
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        app.staticTexts["page-heading"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0.2)
     }
 
     /// Opens the list of composers from the Library. The line of the lookup comes and goes above the heading and moves

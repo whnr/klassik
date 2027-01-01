@@ -38,6 +38,7 @@ struct ServerConnectionTests {
         ServerConnection(defaults: defaults).staysOffline = true
         let restarted = ServerConnection(defaults: defaults)
         #expect(restarted.staysOffline)
+        #expect(restarted.displayedOffline == .offline(.chosen))
         #expect(!restarted.allowsRequests)
     }
 

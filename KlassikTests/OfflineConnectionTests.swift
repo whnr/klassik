@@ -151,7 +151,7 @@ struct OfflineConnectionTests {
         OutageProtocol.answers = false
         let client = try #require(model.client)
         await #expect(throws: URLError.self) { try await client.probe() }
-        #expect(model.offline == .offline(.serverDoesNotAnswer))
+        #expect(model.connection.offline == .offline(.serverDoesNotAnswer))
         let work = WorkIndex.Recording(
             id: "r1", album: "Album", songs: [Song(id: "a", title: "Track a", suffix: "mp3")])
         tracks.download(work, title: "Work", client: client)

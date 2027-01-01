@@ -34,6 +34,30 @@ final class PlacesScreens: ScreensTestCase {
     }
 
     @MainActor
+    func testSlowFirstAnswerDoesNotDrawOffline() throws {
+        let app = try launchAndConnect(openComposers: false)
+        app.terminate()
+        app.launchArguments = ["-hideTips", "-slowFirstAnswer"]
+        app.launch()
+        let offline = app.links["Stay Offline"]
+        let cards = app.descendants(matching: .any).matching(identifier: "library-card")
+        let dimmed = cards.matching(NSPredicate(format: "label CONTAINS %@", "Not on this iPhone")).firstMatch
+        let composers = app.buttons["library-composers"]
+        let pick = app.descendants(matching: .any)["library-pick-text"].firstMatch
+        var sawOffline = false
+        XCTAssertTrue(
+            eventually(timeout: 10) {
+                sawOffline = sawOffline || offline.exists || dimmed.exists
+                return composers.exists || pick.exists
+            })
+        XCTAssertFalse(sawOffline, "The library opened offline")
+        XCTAssertFalse(
+            eventually(timeout: 4) { offline.exists || dimmed.exists },
+            "A slow first answer drew the offline line or dimmed the library")
+        snap(app, "01x-library-slow-first-answer")
+    }
+
+    @MainActor
     func testComposerListPage() throws {
         let app = try launchAndConnect()
         let find = app.textFields["list-find"]

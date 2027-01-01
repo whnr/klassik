@@ -399,6 +399,9 @@ struct SubsonicClient: Sendable {
         var request = URLRequest(url: url(endpoint, query))
         if let timeout { request.timeoutInterval = timeout }
         do {
+            #if DEBUG
+                if LaunchArgument.slowFirstAnswer.isSet() { try await Task.sleep(for: .seconds(4)) }
+            #endif
             let (data, response) = try await session.data(for: request)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 throw SubsonicError.http(status: http.statusCode)

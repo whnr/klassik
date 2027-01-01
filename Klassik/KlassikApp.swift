@@ -124,13 +124,19 @@ struct RootView: View {
                 }
             }
         #endif
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase, initial: true) { previous, phase in
             if phase == .active {
+                model.connection.enterForeground()
+                model.lookups.enterForeground()
+                guard previous != phase else { return }
                 Task { await model.playback.synchronizeListeningData() }
                 Task { await model.recordingOrder.refresh() }
                 Task { await model.checkForChanges() }
             }
             if phase == .background {
+                model.connection.enterBackground()
+                model.lookups.enterBackground()
+                guard previous != phase else { return }
                 Task { await model.playback.saveQueue() }
                 if model.credentials != nil { PersonSweepBackground.schedule() }
             }

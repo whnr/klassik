@@ -44,6 +44,7 @@ final class ServerConnection {
             defaults.set(stays, forKey: Setting.staysOffline.rawValue)
             choice.withLock { $0 = stays }
             dataModeChanged(from: oldValue ? .offline : network.dataMode)
+            updatePresentation()
             onChoice?()
         }
     }
@@ -64,13 +65,24 @@ final class ServerConnection {
     /// Requests read the choice outside the main actor.
     private nonisolated let choice = Mutex(false)
     private let defaults: UserDefaults
+    private let sleep: @MainActor (Duration) async throws -> Void
+    /// The common state for the offline line, row dimming and controls.
+    private(set) var displayedOffline = OfflineState.online
+    @ObservationIgnored private var pendingOffline: (state: OfflineState, task: Task<Void, Never>)?
+    @ObservationIgnored private var isInBackground = false
+    @ObservationIgnored private var troubleWithoutPath = false
     @ObservationIgnored private var monitor: NetworkMonitor?
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
         self.defaults = defaults
+        self.sleep = sleep
         let stays = defaults.bool(forKey: Setting.staysOffline.rawValue)
         staysOffline = stays
         choice.withLock { $0 = stays }
+        if stays { displayedOffline = .offline(.chosen) }
     }
 
     /// Follows the network of the device. Without it, the network stays as `networkChanged` last set it.
@@ -86,6 +98,7 @@ final class ServerConnection {
         onChoice = nil
         onAnswer = nil
         monitor = nil
+        cancelPendingOffline()
         choice.withLock { $0 = true }
     }
 
@@ -104,19 +117,68 @@ final class ServerConnection {
     /// does not stop people pictures; mobile data stops them.
     var suitsLongRuns: Bool { network.satisfied && !network.expensive }
 
-    /// Offline or not, and why (ADR 0061).
+    /// The immediate connection state for playback and other work that cannot wait.
     var offline: OfflineState {
         OfflineState(
             dataMode: network.dataMode, trouble: ServerTrouble.worst([trouble, playbackTrouble]),
             staysOffline: staysOffline)
     }
 
+    /// Time spent suspended cannot prove that a new outage continued without a break.
+    func enterBackground() {
+        isInBackground = true
+        cancelPendingOffline()
+    }
+
+    func enterForeground() {
+        guard isInBackground else { return }
+        isInBackground = false
+        updatePresentation()
+    }
+
+    private func cancelPendingOffline() {
+        pendingOffline?.task.cancel()
+        pendingOffline = nil
+    }
+
+    private func updatePresentation() {
+        let state = offline
+        if state == .online || state == .offline(.chosen) {
+            cancelPendingOffline()
+            if displayedOffline != state { displayedOffline = state }
+            return
+        }
+        // Ending a choice must not keep showing that choice while the network is checked.
+        if displayedOffline == .offline(.chosen) { displayedOffline = .online }
+        guard !isInBackground, state != displayedOffline else {
+            cancelPendingOffline()
+            return
+        }
+        guard pendingOffline?.state != state else { return }
+        cancelPendingOffline()
+        let sleep = sleep
+        let task = Task { [weak self] in
+            do { try await sleep(.seconds(5)) } catch { return }
+            guard !Task.isCancelled, let self, self.offline == state else { return }
+            pendingOffline = nil
+            displayedOffline = state
+        }
+        pendingOffline = (state, task)
+    }
+
     // MARK: Reports
 
     func networkChanged(to network: Network, pathChanged: Bool = true) {
         let old = dataMode
+        let hadNetwork = self.network.satisfied
         self.network = network
+        // A request without a path cannot tell us whether the server will answer on the new path.
+        if !hadNetwork, network.satisfied, troubleWithoutPath {
+            trouble = nil
+            troubleWithoutPath = false
+        }
         dataModeChanged(from: old)
+        updatePresentation()
         if pathChanged { onPath?() }
     }
 
@@ -135,14 +197,22 @@ final class ServerConnection {
         }
         let wasUnreachable = ServerTrouble.worst([trouble, playbackTrouble]) == .unreachable
         trouble = result
-        guard result != .unreachable else { return }
+        troubleWithoutPath = result == .unreachable && !network.satisfied
+        guard result != .unreachable else {
+            updatePresentation()
+            return
+        }
         // A server answer ends the unreachable playback cause, even before another track starts.
         if playbackTrouble == .unreachable { playbackTrouble = nil }
+        updatePresentation()
         if wasUnreachable { onAnswer?() }
     }
 
     /// Playback failed for want of the server, or sounds again.
-    func reportPlayback(_ trouble: ServerTrouble?) { playbackTrouble = trouble }
+    func reportPlayback(_ trouble: ServerTrouble?) {
+        playbackTrouble = trouble
+        updatePresentation()
+    }
 }
 
 /// Follows the network path and Low Power Mode. It sees constrained Wi-Fi and an expensive path, such as a personal

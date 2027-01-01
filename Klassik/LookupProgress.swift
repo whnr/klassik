@@ -156,7 +156,7 @@ extension LookupJob.Wait {
 @MainActor @Observable
 final class LookupProgress {
     /// Another job, a pause or the end of the work must last this long before the line changes, so that nothing blinks.
-    nonisolated static let settleTime = Duration.seconds(1)
+    nonisolated static let settleTime = Duration.seconds(10)
     /// Work must last this long before a line comes. The line moves the page, so a short pass would move it down and up
     /// again under the finger of the listener.
     nonisolated static let appearTime = Duration.seconds(10)
@@ -170,6 +170,8 @@ final class LookupProgress {
 
     @ObservationIgnored private(set) var account: String?
     private let defaults: UserDefaults
+    private let sleep: @MainActor (Duration) async throws -> Void
+    @ObservationIgnored private var isInBackground = false
     @ObservationIgnored private var read: (@MainActor () -> LookupReading?)?
     /// Changes with the account, so that an older observation ends.
     @ObservationIgnored private var generation = 0
@@ -187,8 +189,24 @@ final class LookupProgress {
         }
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
         self.defaults = defaults
+        self.sleep = sleep
+    }
+
+    func enterBackground() {
+        isInBackground = true
+        pending?.task.cancel()
+        pending = nil
+    }
+
+    func enterForeground() {
+        guard isInBackground else { return }
+        isInBackground = false
+        take(read?()?.current)
     }
 
     /// Follows the passes of an account. `read` gives nil while there is no library. Signing out forgets that
@@ -232,6 +250,7 @@ final class LookupProgress {
     }
 
     private func take(_ next: LookupJob?) {
+        guard !isInBackground else { return }
         let look = Look(next)
         if look == Look(job) {
             pending?.task.cancel()
@@ -239,16 +258,21 @@ final class LookupProgress {
             if job != next { job = next }
             return
         }
-        // Before the first line, a change of the job is still the same wait: the line shows the job of its end.
-        if let pending, pending.look == look || job == nil { return }
+        if let pending, pending.look == look { return }
         pending?.task.cancel()
         let wait = job == nil ? appear : settle
+        let sleep = sleep
         let task = Task { [weak self] in
-            do { try await Task.sleep(for: wait) } catch { return }
+            do { try await sleep(wait) } catch { return }
             guard !Task.isCancelled, let self else { return }
             pending = nil
-            // The counts can have moved on during the wait.
-            job = read?()?.current
+            // Observation can arrive after this task wakes. A new look needs its own full wait.
+            let latest = read?()?.current
+            if Look(latest) == look {
+                job = latest
+            } else {
+                take(latest)
+            }
         }
         pending = (look, task)
     }

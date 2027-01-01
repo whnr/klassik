@@ -220,6 +220,9 @@ final class AppModel {
         connection.onChoice = { [weak self] in self?.offlineChoiceChanged() }
         connection.onPath = { [weak self] in self?.networkPathChanged() }
         #if DEBUG
+            if LaunchArgument.slowFirstAnswer.isSet() {
+                connection.report(URLError(.networkConnectionLost))
+            }
             if LaunchArgument.noNetwork.isSet() {
                 connection.networkChanged(to: ServerConnection.Network(satisfied: false))
             } else if LaunchArgument.meteredNetwork.isSet() {
@@ -579,7 +582,7 @@ final class AppModel {
     }
 
     /// Offline or not, and why (ADR 0061).
-    var offline: OfflineState { connection.offline }
+    var offline: OfflineState { connection.displayedOffline }
 
     /// Shows the cached library at once, then checks the server and syncs again.
     /// Then looks up the works on MusicBrainz and the persons on Wikidata, side by side.
@@ -759,7 +762,7 @@ final class AppModel {
         }
         await pullSync.pull(
             library: library, sync: { await self.fullSync() }, background: { await self.backgroundSync() },
-            offline: { self.offline.isOffline })
+            offline: { self.connection.offline.isOffline })
     }
 
     private func backgroundSync() async -> Bool {
@@ -798,7 +801,7 @@ final class AppModel {
         let isFirstRead = pullSync.phase == .idle && libraryState == .reading
         return StatusLineContent.of(
             sync: isFirstRead ? .syncing : pullSync.phase, step: library.syncStep, received: library.received,
-            lookup: pullSync.phase == .done(background: true) ? lookupReading?.current : lookups.job, offline: offline)
+            lookup: lookups.job, offline: offline)
     }
 
     /// How far the passes are. Nil without a library.

@@ -60,8 +60,13 @@ final class Enrichment {
         }
     }
     private var activeSource: Source?
+    private(set) var datesRunning = false
+    private(set) var musicBrainzRetryAt: Date?
+    private(set) var wikidataRetryAt: Date?
     var progress: Progress? {
-        guard let source = activeSource, let value = source == .musicBrainz ? count : wikidataCount else { return nil }
+        guard let source = activeSource ?? (datesRunning ? .wikidata : nil),
+            let value = source == .musicBrainz ? count : wikidataCount
+        else { return nil }
         return Progress(done: value.done, total: value.total, source: source)
     }
     /// The library of the counts.
@@ -82,6 +87,16 @@ final class Enrichment {
     private(set) var musicBrainzRequests = 0
     private(set) var wikidataRequests = 0
     var requests: Int { musicBrainzRequests + wikidataRequests }
+
+    func serviceWait(for source: Source) -> String? {
+        let until = source == .musicBrainz ? musicBrainzRetryAt : wikidataRetryAt
+        let failed = source == .musicBrainz ? musicBrainzFailed : wikidataFailed
+        return until.map { LookupStatus.retryText(source: source, failed: failed, until: $0) }
+    }
+
+    var serviceWaits: [String] {
+        [serviceWait(for: .musicBrainz), serviceWait(for: .wikidata)].compactMap { $0 }
+    }
 
     private var musicBrainz: MusicBrainz
     private var wikidata: Wikidata
@@ -125,15 +140,35 @@ final class Enrichment {
             return try await musicFetch(request)
         }
         let dateFetch = wikidata.fetch
+        self.musicBrainz.onHold = { [weak self] duration in
+            await self?.held(.musicBrainz, for: duration)
+        }
+        self.wikidata.onHold = { [weak self] duration in
+            await self?.held(.wikidata, for: duration)
+        }
         self.wikidata.fetch = { [weak self] request in
             try await self?.willSend(to: .wikidata)
             return try await dateFetch(request)
         }
     }
 
+    private func held(_ source: Source, for duration: Duration) {
+        guard !Task.isCancelled, !retired else { return }
+        let previous = source == .musicBrainz ? musicBrainzRetryAt : wikidataRetryAt
+        if duration > .zero, previous == nil { recount() }
+        let seconds = duration.components
+        let date = duration > .zero
+            ? Date.now.addingTimeInterval(Double(seconds.seconds) + Double(seconds.attoseconds) / 1e18) : nil
+        switch source {
+        case .musicBrainz: musicBrainzRetryAt = date
+        case .wikidata: wikidataRetryAt = date
+        }
+    }
+
     /// Counts each request where it goes out. The listener can choose Stay Offline while a request waits for its turn.
     private func willSend(to source: Source) throws {
         guard !retired else { throw CancellationError() }
+        try Task.checkCancellation()
         guard isConnectionGood() else { throw URLError(.notConnectedToInternet) }
         switch source {
         case .musicBrainz: musicBrainzRequests += 1
@@ -268,6 +303,11 @@ final class Enrichment {
     /// Looks up every tagged work that is open. Failed works remain open for the next pass.
     func enrich(_ index: WorkIndex) async {
         guard !retired else { return }
+        guard isConnectionGood() else {
+            countedIndex = index
+            recount()
+            return
+        }
         guard !isPassRunning else {
             countedIndex = index
             queued = index
@@ -291,10 +331,25 @@ final class Enrichment {
         }
         musicBrainzFailed = false
         wikidataFailed = false
+        musicBrainzRetryAt = nil
+        wikidataRetryAt = nil
         let before = (count?.done ?? 0) + (wikidataCount?.done ?? 0)
         let lookups = Task {
             await run {
-                try await self.enrichWorks(index)
+                let (signals, updates) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+                async let dates = self.enrichDates(signals)
+                updates.yield(())
+                var failure: (any Error)?
+                do {
+                    try await self.enrichWorks(index, updates: updates)
+                } catch {
+                    failure = error
+                }
+                updates.finish()
+                let datesOK = await dates
+                try Task.checkCancellation()
+                if let failure { throw failure }
+                if !datesOK { throw Web.Failure.http(503) }
             }
         }
         passLookups = lookups
@@ -328,11 +383,10 @@ final class Enrichment {
         case later
     }
 
-    private func enrichWorks(_ index: WorkIndex) async throws {
+    private func enrichWorks(_ index: WorkIndex, updates: AsyncStream<Void>.Continuation) async throws {
         queue.start(index, failedPasses: failuresInARow) { cache.needsLookUp($0) }
         let raw = MusicBrainz.WorkCache()
         var failure: (any Error)?
-        var hasDatedFirstRows = false
         while let next = queue.next(where: { cache.needsLookUp($0) }) {
             // Works that a list settles send nothing. The screen gets its turn between them.
             await Task.yield()
@@ -342,20 +396,21 @@ final class Enrichment {
                 failure = URLError(.notConnectedToInternet)
                 break
             }
-            if !hasDatedFirstRows, !queue.isFirst(next) {
-                hasDatedFirstRows = true
-                try await askWikidata()
-            }
             if activeSource != .musicBrainz { activeSource = .musicBrainz }
             let turn = self.turn(for: next, in: index)
             let sent = musicBrainzRequests
             do {
                 switch turn {
                 case .list: try await readList(of: next.composer, raw: raw)
-                case .work(let work): try await lookUp(work, raw: raw)
+                case .work(let work):
+                    try await lookUp(work, raw: raw)
+                    if let facts = facts(of: work), cache.isUndated(facts) { updates.yield(()) }
                 case .later: queue.putOff(next)
                 }
-                if musicBrainzRequests > sent { queue.answered() }
+                if musicBrainzRequests > sent {
+                    queue.answered()
+                    musicBrainzFailed = false
+                }
             } catch {
                 try Task.checkCancellation()
                 musicBrainzFailed = true
@@ -369,12 +424,28 @@ final class Enrichment {
         if let count, count.done == count.total {
             musicBrainzFailed = false
             failure = nil
+        } else if failure != nil {
+            musicBrainzFailed = true
         }
-        if isConnectionGood(), try await askWikidata() == false {
-            wikidataFailed = true
-            failure = failure ?? Web.Failure.http(503)
+        activeSource = nil
+        updates.yield(())
+        if let failure { throw failure }
+    }
+
+    /// The dates already known to MusicBrainz can be checked while its next request waits.
+    private func enrichDates(_ signals: AsyncStream<Void>) async -> Bool {
+        for await _ in signals {
+            guard !Task.isCancelled, isConnectionGood() else { return false }
+            do {
+                guard try await askWikidata() else {
+                    wikidataFailed = true
+                    return false
+                }
+            } catch {
+                return false
+            }
         }
-        if let failure, !hasAllDates { throw failure }
+        return true
     }
 
     private func turn(for work: WorkIndex.Work, in index: WorkIndex) -> Turn {
@@ -384,7 +455,12 @@ final class Enrichment {
         // A tagged work names its composer. A work that the listener wants does not wait for a list.
         let goesAlone =
             queue.isLastRound || queue.isUrgent(work) || (composerID == nil && cache.musicBrainzID(of: work) != nil)
-        if needsList || !goesAlone, queue.wantsList(of: composer, needsIt: { cache.onlyListMatches($0) }) {
+        let cache = cache
+        if needsList || !goesAlone,
+            queue.wantsList(
+                of: composer, needsIt: { cache.onlyListMatches($0) },
+                searchCost: { cache.musicBrainzID(of: $0) == nil && !cache.onlyListMatches($0) ? 2 : 1 })
+        {
             if composerID != nil { return .list }
             // A name can be ambiguous, so the tagged works go before the name search (ADR 0011).
             let isTagged = { (other: WorkIndex.Work) in
@@ -411,8 +487,6 @@ final class Enrichment {
 
     private func lookUp(_ work: WorkIndex.Work, raw: MusicBrainz.WorkCache) async throws {
         try await ask(for: work, in: queue.list(of: work.composer), raw: raw)
-        // The listener looks at this work, so its date does not wait for a full query.
-        if queue.isUrgent(work), let facts = facts(of: work) { try await askWikidata(ids: [facts.id]) }
     }
 
     private func retryIfNeeded() {
@@ -430,6 +504,10 @@ final class Enrichment {
         retry = Task { [weak self, sleep = self.sleep] in
             var longest = wait
             for pacer in pacers { longest = max(longest, await pacer.hold) }
+            if let self {
+                if self.musicBrainzFailed { self.held(.musicBrainz, for: longest) }
+                if self.wikidataFailed { self.held(.wikidata, for: longest) }
+            }
             await sleep(longest)
             // Without a connection no request goes out, and the wait does not grow.
             while !Task.isCancelled, self?.isConnectionGood() == false {
@@ -439,6 +517,18 @@ final class Enrichment {
             // An edit of the classical filter during the wait can keep works out.
             await self.pass(self.currentIndex?() ?? index)
         }
+    }
+
+    /// Cancel waits that belonged to a connection that is no longer available.
+    func connectionLost() {
+        passLookups?.cancel()
+        queued = nil
+        generation += 1
+        failuresInARow = 0
+        retry?.cancel()
+        retry = nil
+        musicBrainzRetryAt = nil
+        wikidataRetryAt = nil
     }
 
     /// Ends the pass, the one that waits behind it and the wait for the next one, and forgets the counts. No further
@@ -451,6 +541,8 @@ final class Enrichment {
         activeSource = nil
         musicBrainzFailed = false
         wikidataFailed = false
+        musicBrainzRetryAt = nil
+        wikidataRetryAt = nil
         queue.clear()
         recount()
         generation += 1
@@ -544,8 +636,11 @@ final class Enrichment {
         guard !open.isEmpty else { return true }
         let undated = open.sorted()
         try Task.checkCancellation()
-        if isPassRunning { activeSource = .wikidata }
-        defer { recount() }
+        datesRunning = true
+        defer {
+            datesRunning = false
+            recount()
+        }
         for start in stride(from: 0, to: undated.count, by: Wikidata.batchSize) {
             let batch = Array(undated[start..<min(start + Wikidata.batchSize, undated.count)])
             let years: [String: Int]

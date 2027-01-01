@@ -90,6 +90,7 @@ final class AppModel {
     private(set) var libraryRows: LibraryRows
     let chronology: ChronologyPlace
     @ObservationIgnored private var reconnectSync: Task<Void, Never>?
+    @ObservationIgnored private var lookupConnectionWasOffline = false
     /// The login of the sample server. Nil when the build holds none.
     let sampleServer: ServerCredentials?
     private let store: CredentialStore
@@ -164,7 +165,7 @@ final class AppModel {
         self.people = people
         let pictureStore = pictures
         sweep = PersonSweep(
-            store: people, isConnectionGood: { connection.suitsLongRuns },
+            store: people, isConnectionGood: { connection.dataMode != .offline && connection.suitsLongRuns },
             pictures: { portrait, old in
                 await PortraitLoader.keep(
                     portrait, replacing: old, screen: PortraitLoader.deviceScreen, store: pictureStore)
@@ -214,6 +215,7 @@ final class AppModel {
         playback.lockScreen.coverKey = { song in covers.candidates(for: song).first }
         followPlayingCover()
         followPlayingWork()
+        lookupConnectionWasOffline = connection.dataMode == .offline
         connection.onAnswer = { [weak self] in self?.resumeDownloads() }
         connection.onChoice = { [weak self] in self?.offlineChoiceChanged() }
         connection.onPath = { [weak self] in self?.networkPathChanged() }
@@ -245,14 +247,17 @@ final class AppModel {
         albumCovers.networkAllowed = allowsLookups
         guard connection.allowsRequests else {
             reconnectSync?.cancel()
+            lookupConnectionChanged()
             return
         }
+        lookupConnectionChanged()
         synchronizeAfterReconnect()
         Task { await start() }
     }
 
     private func networkPathChanged() {
         tracks.networkPathChanged()
+        lookupConnectionChanged()
         guard connection.dataMode != .offline else { return }
         resumeDownloads()
         keepAlbumArt()
@@ -276,6 +281,22 @@ final class AppModel {
                 self.followPlayingCover()
             }
         }
+    }
+
+    private func lookupConnectionChanged() {
+        let offline = connection.dataMode == .offline
+        guard offline != lookupConnectionWasOffline else { return }
+        lookupConnectionWasOffline = offline
+        if offline {
+            enrichment.connectionLost()
+            sweep.stop()
+            return
+        }
+        guard allowsLookups else { return }
+        sweepPeople()
+        let index = library.index
+        let enrichment = enrichment
+        Task { await enrichment.enrich(index) }
     }
 
     /// Apart from the cover: a new library changes the work, and the players need no new cover for that.
@@ -785,7 +806,7 @@ final class AppModel {
             LookupJob(
                 kind: .workDates, count: enrichment.wikidataCount,
                 state: .works(
-                    isRunning: enrichment.progress?.source == .wikidata, hasFailed: enrichment.wikidataFailed,
+                    isRunning: enrichment.datesRunning, hasFailed: enrichment.wikidataFailed,
                     waitsFor: .workDates)),
             LookupJob(
                 kind: .covers, count: albumCovers.count,

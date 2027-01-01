@@ -12,8 +12,14 @@ final class SteppingClock: Sendable {
     var sleeps: [Duration] { log.withLock { $0 } }
     var now: ContinuousClock.Instant { start + sleeps.reduce(.zero, +) }
     /// Without a gap between requests, so that each sleep is a hold.
-    var pacer: Pacer {
-        Pacer(interval: 0, sleep: { duration in self.log.withLock { $0.append(duration) } }, now: { self.now })
+    var pacer: Pacer { paced(every: 0) }
+
+    func paced(every interval: Double) -> Pacer {
+        Pacer(interval: interval, sleep: { self.advance($0) }, now: { self.now })
+    }
+
+    func advance(_ duration: Duration) {
+        log.withLock { $0.append(duration) }
     }
 }
 

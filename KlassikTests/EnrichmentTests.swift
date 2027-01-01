@@ -387,6 +387,25 @@ struct ComposerListTests {
         #expect((summary.works, summary.linked, summary.toConfirm.count, summary.dated) == (5, 4, 1, 4))
     }
 
+    @Test func moreListPagesCanReplaceIndividualSearchesAndFacts() async {
+        var bodies = MusicBrainzStub.recorded
+        for offset in stride(from: 0, to: 600, by: 100) {
+            bodies["work?artist=\(Self.chopin)&offset=\(offset)"] = """
+                {"work-count":700,"works":[]}
+                """
+        }
+        bodies["work?artist=\(Self.chopin)&offset=600"] = Self.page.replacingOccurrences(
+            of: "\"work-count\":9", with: "\"work-count\":700")
+        let stub = MusicBrainzStub(bodies)
+        let enrichment = Enrichment(
+            musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL())
+        await enrichment.enrich(Self.index)
+        #expect(enrichment.count == LookupCount(done: 5, total: 5))
+        #expect(enrichment.musicBrainzRequests == 8)
+        #expect(!stub.requests.contains { $0.hasPrefix("work/") })
+        #expect(!stub.requests.contains { $0.hasPrefix("work?\"") })
+    }
+
     @Test func aLargeCatalogueDoesNotSendCostlyPages() async {
         var bodies = MusicBrainzStub.recorded
         bodies["work?artist=\(Self.chopin)&offset=0"] = Self.page.replacingOccurrences(

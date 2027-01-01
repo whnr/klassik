@@ -34,17 +34,20 @@ actor Pacer {
 
     /// `isThrottle` tells a refusal of the pace from a failure, because the services use the status 503 differently.
     func send(
-        _ request: URLRequest, isThrottle: @Sendable (Web.Response) -> Bool, fetch: Web.Fetch
+        _ request: URLRequest, isThrottle: @Sendable (Web.Response) -> Bool, fetch: Web.Fetch,
+        onHold: @Sendable (Duration) async -> Void = { _ in }
     ) async throws -> Web.Response {
         while true {
-            let sentIn = try await turn()
+            let sentIn = try await turn(onHold: onHold)
             let answer = try await fetch(request)
             guard isThrottle(answer) else {
                 if sentIn == generation { throttlesInARow = 0 }
                 try Task.checkCancellation()
+                await onHold(hold)
                 return answer
             }
             holdBack(after: answer, sentIn: sentIn)
+            await onHold(hold)
             guard hold <= Self.longestWait else {
                 throttlesInARow = 0
                 throw Web.Failure.http(answer.status)
@@ -53,10 +56,13 @@ actor Pacer {
     }
 
     /// Waits for the turn of one request and returns its generation.
-    private func turn() async throws -> Int {
+    private func turn(onHold: @Sendable (Duration) async -> Void) async throws -> Int {
         while true {
             try Task.checkCancellation()
-            guard hold <= Self.longestWait else { throw Web.Failure.http(429) }
+            if hold > Self.longestWait {
+                await onHold(hold)
+                throw Web.Failure.http(429)
+            }
             // Another request can take the turn or start a hold during the sleep.
             let time = now()
             let start = max(next, heldUntil)
@@ -68,14 +74,21 @@ actor Pacer {
         }
     }
 
-    /// The hold is Retry-After, or 2 seconds after a 503 and 5 after a 429, doubled for each throttle in a row.
+    /// A hold respects Retry-After. A client throttle grows faster than a refusal due to global load.
     private func holdBack(after answer: Web.Response, sentIn: Int) {
         if sentIn == generation {
             throttlesInARow += 1
             generation += 1
         }
         let shortest = answer.status == 503 ? 2.0 : 5.0
-        let backOff = shortest * Double(1 << min(max(throttlesInARow - 1, 0), 10))
+        let backOff: Double
+        if answer.status == 503, answer.rateLimitZone == "global" {
+            // A global refusal says the service is busy, even at the permitted request rate.
+            // A long spell without any answer still needs an outage hold.
+            backOff = throttlesInARow >= 60 ? 120 : max(interval, min(3, 1 + Double(throttlesInARow - 1) * 0.25))
+        } else {
+            backOff = shortest * Double(1 << min(max(throttlesInARow - 1, 0), 10))
+        }
         // The header comes from the network, and `Duration.seconds` traps on a number that is not finite.
         let header = answer.retryAfter.flatMap { $0.isNaN ? nil : min($0, WikimediaPacer.longestHold) } ?? 0
         heldUntil = max(heldUntil, now() + .seconds(max(header, backOff)))

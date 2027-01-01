@@ -3039,7 +3039,9 @@ final class BrowseScreens: ScreensTestCase {
         let enrichment = reveal(app.buttons["data-enrichment"], in: app)
         XCTAssertTrue(enrichment.exists)
         enrichment.tap()
-        let message = app.staticTexts["The lookup service is unavailable. Klassik tries again by itself."]
+        let message = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "MusicBrainz is unavailable. Klassik tries again at ")
+        ).firstMatch
         XCTAssertTrue(message.waitUntilExists(timeout: 10), "The lookup failure has no plain sentence")
         snap(app, "02f-lookup-failure")
     }

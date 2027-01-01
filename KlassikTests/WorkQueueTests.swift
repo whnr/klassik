@@ -31,7 +31,9 @@ struct WorkQueueTests {
             return work.title + (queue.fail(work) ? "" : "!")
         }
 
-        func wantsList(needsIt: Bool = false) -> Bool { queue.wantsList(of: WorkQueueTests.composer) { _ in needsIt } }
+        func wantsList(needsIt: Bool = false) -> Bool {
+            queue.wantsList(of: WorkQueueTests.composer, needsIt: { _ in needsIt })
+        }
 
         func addPage(of total: Int) {
             queue.add((works: [MusicBrainz.Work(id: "work", title: "Work")], total: total), to: WorkQueueTests.composer)
@@ -125,6 +127,13 @@ struct WorkQueueTests {
         #expect(!long.wantsList())
         #expect(!long.list.isWhole)
         #expect(long.list.known.count == 1)
+    }
+
+    @Test func aListCanReplaceBothSearchAndFactsRequests() {
+        let pass = Pass()
+        #expect(pass.queue.wantsList(of: Self.composer, needsIt: { _ in false }, searchCost: { _ in 2 }))
+        pass.addPage(of: 600)
+        #expect(pass.wantsList())
     }
 
     /// The last open work of a composer can be left over from a pass whose list failed.

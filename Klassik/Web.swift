@@ -12,6 +12,7 @@ enum Web {
         var status: Int
         /// The seconds of a Retry-After header.
         var retryAfter: Double?
+        var rateLimitZone: String?
 
         var isSuccess: Bool { (200..<300).contains(status) }
 
@@ -26,7 +27,9 @@ enum Web {
         let (data, response) = try await URLSession.shared.data(for: request)
         let http = response as? HTTPURLResponse
         let retryAfter = Web.retryAfter(http?.value(forHTTPHeaderField: "Retry-After"))
-        return Response(data: data, status: http?.statusCode ?? 0, retryAfter: retryAfter)
+        return Response(
+            data: data, status: http?.statusCode ?? 0, retryAfter: retryAfter,
+            rateLimitZone: http?.value(forHTTPHeaderField: "x-ratelimit-zone"))
     }
 
     /// Retry-After can be a number of seconds or an HTTP date.

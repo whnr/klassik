@@ -21,6 +21,26 @@
         }
       }
     },
+    "%@ is busy. Klassik tries again at %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist ausgelastet. Klassik versucht es um %@ erneut."
+          }
+        }
+      }
+    },
+    "%@ is unavailable. Klassik tries again at %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist nicht erreichbar. Klassik versucht es um %@ erneut."
+          }
+        }
+      }
+    },
     "%@ kHz": {
       "localizations": {
         "de": {

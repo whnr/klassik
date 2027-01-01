@@ -125,6 +125,66 @@ struct EnrichmentRetryTests {
         #expect(stub.requests.count == sent)
     }
 
+    @Test func aReconnectionCancelsAnOldRetry() async throws {
+        failPasses(1, at: Self.summer)
+        let enrichment = makeEnrichment()
+        await enrichment.enrich(EnrichmentTests.index)
+        #expect(try await nextWait(of: enrichment) == 60)
+        let waiting = enrichment.retry
+        connection.isGood = false
+        enrichment.connectionLost()
+        connection.isGood = true
+        await enrichment.enrich(EnrichmentTests.index)
+        await waiting?.value
+        #expect(enrichment.hasAllDates)
+        #expect(enrichment.retry == nil)
+        #expect(enrichment.musicBrainzRetryAt == nil)
+    }
+
+    @Test func datesGoOnWhileMusicBrainzWaits() async {
+        let hold = HeldSleep()
+        let dateHold = HeldSleep()
+        let fetch = stub.fetch
+        let summer = Self.summer
+        let musicBrainz = MusicBrainz(
+            fetch: { request in
+                if Enrichment.stubKey(request.url!) == summer {
+                    await hold.sleep(.seconds(1))
+                }
+                return try await fetch(request)
+            }, pacer: Pacer(interval: 0))
+        let wikidata = Wikidata(
+            fetch: { request in
+                await dateHold.sleep(.seconds(1))
+                return try await fetch(request)
+            }, pacer: Pacer(interval: 0))
+        let index = WorkIndex(songs: [
+            EnrichmentTests.song(
+                "1", composer: "Frédéric Chopin", work: "Nocturne", workID: MusicBrainzStub.nocturne),
+            EnrichmentTests.song(
+                "2", composer: "Antonio Vivaldi", work: "Summer", workID: MusicBrainzStub.summerFirstMovement),
+        ])
+        let enrichment = Enrichment(
+            musicBrainz: musicBrainz, wikidata: wikidata, cacheURL: EnrichmentTests.cacheURL())
+        let nocturne = index.composers.flatMap(\.works).first { $0.title == "Nocturne" }!
+        enrichment.prefer(work: nocturne.id)
+        let pass = Task { await enrichment.enrich(index) }
+        #expect(await hold.next() == 1)
+        #expect(await dateHold.next() == 1)
+        #expect(enrichment.datesRunning)
+        dateHold.end()
+        let deadline = ContinuousClock.now + .seconds(2)
+        while enrichment.composed(nocturne) == nil, ContinuousClock.now < deadline {
+            await Task.yield()
+        }
+        #expect(enrichment.composed(nocturne)?.span == YearSpan(1832))
+        #expect(enrichment.count == LookupCount(done: 1, total: 2))
+        #expect(enrichment.wikidataCount == LookupCount(done: 1, total: 2))
+        hold.end()
+        await pass.value
+        #expect(enrichment.hasAllDates)
+    }
+
     @Test func signingOutEndsTheWait() async throws {
         failPasses(1, at: Self.summer)
         let enrichment = makeEnrichment()

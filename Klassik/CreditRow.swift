@@ -1,5 +1,20 @@
 import SwiftUI
 
+/// The Credits section of the About tab of a person or a work.
+struct CreditsSection: View {
+    let credits: [PersonCredit]
+
+    var body: some View {
+        Section {
+            SectionHeading("Credits")
+            ForEach(credits, id: \.self) { credit in
+                CreditRow(credit: credit)
+                    .itemSeparator(first: credit == credits.first, last: credit == credits.last)
+            }
+        }
+    }
+}
+
 /// One credit line as in the specimen: the source, then its link in the one link style.
 struct CreditRow: View {
     @Environment(\.colorSchemeContrast) private var contrast

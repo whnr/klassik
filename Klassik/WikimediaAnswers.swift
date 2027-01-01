@@ -31,19 +31,24 @@ struct ActionAnswer: Decodable {
             @Lenient var title: String?
             /// The lead of a Wikipedia article as plain text.
             @Lenient var extract: String?
-        }
-        /// Wikipedia answers under the real title of a page, and names the change.
-        struct Rename: Decodable {
-            var from: String
-            var to: String
+            /// The Wikidata item of the page, and a mark on a disambiguation page.
+            @Lenient var pageprops: [String: Lenient<String>]?
         }
         @Lenient var search: [Lenient<Hit>]?
         @Lenient var pages: [String: Lenient<Page>]?
-        @Lenient var normalized: [Rename]?
-        @Lenient var redirects: [Rename]?
     }
     @Lenient var query: Query?
     @Lenient var entities: [String: Lenient<WikidataItem>]?
+    /// Where the next part of a long answer starts.
+    @Lenient private var rest: [String: Lenient<String>]?
+
+    enum CodingKeys: String, CodingKey {
+        case query, entities
+        case rest = "continue"
+    }
+
+    /// False when the answer names a next part.
+    var isWhole: Bool { rest == nil }
 
     /// Nil for data of another shape: it holds nothing, as an answer without hits.
     init?(_ data: Data) {
@@ -82,6 +87,7 @@ struct WikidataItem: Decodable {
         @Lenient var activeFrom: [Lenient<Statement<Time>>]?
         @Lenient var picture: [Lenient<Statement<String>>]?
         @Lenient var musicBrainzWorks: [Lenient<Statement<String>>]?
+        @Lenient var kinds: [Lenient<Statement<Entity>>]?
 
         enum CodingKeys: String, CodingKey {
             case born = "P569"
@@ -89,8 +95,10 @@ struct WikidataItem: Decodable {
             case activeFrom = "P2031"
             case picture = "P18"
             case musicBrainzWorks = "P435"
+            case kinds = "P31"
         }
     }
+    struct Entity: Decodable { var id: String }
     struct Statement<Value: Decodable>: Decodable {
         struct Snak: Decodable { @Lenient var datavalue: Wrapped<Value>? }
         @Lenient var rank: String?
@@ -129,8 +137,47 @@ struct WikidataItem: Decodable {
 
     /// The MusicBrainz work IDs that the item stands for. A work with several versions in MusicBrainz has several.
     var musicBrainzWorkIDs: [String] {
-        (claims?.musicBrainzWorks ?? []).compactMap(\.wrappedValue).filter { $0.rank != "deprecated" }
-            .compactMap { $0.mainsnak?.datavalue?.value.lowercased() }
+        Self.values(claims?.musicBrainzWorks).map { $0.lowercased() }
+    }
+
+    /// Whether the item is a musical work, as its kinds say. Items of films, albums, games, poems and novels hold a
+    /// MusicBrainz work ID too, and their articles are not about the music.
+    var isMusicalWork: Bool {
+        let kinds = Set(Self.values(claims?.kinds).map(\.id))
+        return !kinds.isDisjoint(with: Self.musicalKinds) && kinds.isDisjoint(with: Self.otherKinds)
+    }
+
+    /// The kinds of classical works on the 60,000 Wikidata items with a MusicBrainz work ID. A work of a rarer kind
+    /// shows no article, which is better than a wrong one. A single, a recording and a movement are no work.
+    private static let musicalKinds: Set<String> = [
+        // Composition, composed work, musical work, instrumental composition, orchestral work, choir work.
+        "Q105543609", "Q207628", "Q2188189", "Q24887304", "Q20496023", "Q23687321",
+        // Group of works, such as the Brandenburg Concertos, series, song cycle, opera cycle.
+        "Q115473170", "Q24992028", "Q893466", "Q17851193",
+        // Dramatico-musical work, opera, Italian opera, ballad opera, masque (two items), ballet, choreographic work.
+        "Q58483083", "Q1344", "Q785522", "Q119272", "Q2207959", "Q1907293", "Q15079786", "Q58483088",
+        // Lyrico-musical work, song, lullaby, national anthem, anthem.
+        "Q114586269", "Q7366", "Q193605", "Q23691", "Q541947",
+        // Mass, missa brevis, organ mass, passion (two items), motet, antiphon, chorale.
+        "Q217295", "Q1352567", "Q3307010", "Q781815", "Q2066623", "Q188285", "Q582093", "Q724473",
+        // Hymn, Christian hymn, Christmas hymn, Lutheran hymn, hymn tune, Christmas carol.
+        "Q484692", "Q856713", "Q21848887", "Q42525933", "Q5956785", "Q503354",
+        // Clarinet, trombone and harp concerto, sinfonia concertante, string quartet, oboe quartet.
+        "Q2302678", "Q2390570", "Q1897295", "Q1136846", "Q11487510", "Q7075242",
+        // Nocturne, bagatelle, impromptu, character piece, scherzo, march, canon, variations, programme music.
+        "Q194172", "Q788460", "Q852027", "Q1063010", "Q209534", "Q211025", "Q53831", "Q214981", "Q209741",
+    ]
+
+    /// An item can mix a work with something else, and its article is then about either: film, television film,
+    /// animated film, television series, video game, album, disambiguation page.
+    private static let otherKinds: Set<String> = [
+        "Q11424", "Q506240", "Q202866", "Q5398426", "Q7889", "Q482994", "Q4167410",
+    ]
+
+    /// The value of each statement that is not deprecated.
+    private static func values<Value>(_ statements: [Lenient<Statement<Value>>]?) -> [Value] {
+        (statements ?? []).compactMap(\.wrappedValue).filter { $0.rank != "deprecated" }
+            .compactMap { $0.mainsnak?.datavalue?.value }
     }
 
     /// The value of the preferred statement, else of the first that is not deprecated.

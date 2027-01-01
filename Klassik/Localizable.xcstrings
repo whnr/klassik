@@ -3939,6 +3939,16 @@
         }
       }
     },
+    "Klassik found no Wikipedia article for this work.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik hat keinen Wikipedia-Artikel zu diesem Werk gefunden."
+          }
+        }
+      }
+    },
     "Klassik has not looked this work up yet.": {
       "localizations": {
         "de": {
@@ -7379,16 +7389,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wikidata-Ergebnisse für „%@“. Deine Auswahl bleibt für dieses Tag bestehen. Die Hintergrundabfrage ändert sie nie."
-          }
-        }
-      }
-    },
-    "Wikipedia has no article for this MusicBrainz work.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wikipedia hat keinen Artikel zu diesem MusicBrainz-Werk."
           }
         }
       }

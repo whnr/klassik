@@ -3480,7 +3480,7 @@ final class BrowseScreens: ScreensTestCase {
     func testWorkAboutWithoutAnArticle() throws {
         let app = try launchAndConnect()
         openWorkAbout(app, composer: "Ludwig van Beethoven", work: "Op. 67")
-        expectAboutLine(app, "Wikipedia has no article for this MusicBrainz work.")
+        expectAboutLine(app, "Klassik found no Wikipedia article for this work.")
         snap(app, "04k-work-about-no-article")
         back(app, times: 2)
         openWorkAbout(app, composer: "Wolfgang", work: "K. 467")
@@ -6781,10 +6781,15 @@ class ScreensTestCase: XCTestCase {
             ["P435=\(fifth)", search],
             [
                 "ids=Q188709&props=claims|sitelinks",
-                #"{"entities":{"Q188709":{"claims":{"P435":[{"mainsnak":{"datavalue":{"value":"\#(fifth)"}}}]},"#
+                #"{"entities":{"Q188709":{"claims":{"P435":[{"mainsnak":{"datavalue":{"value":"\#(fifth)"}}}],"#
+                    + #""P31":[{"mainsnak":{"datavalue":{"value":{"id":"Q105543609"}}}}]},"#
                     + #""sitelinks":{"enwiki":{"title":"Symphony No. 5"}}}}}"#,
             ],
-            ["prop=extracts", #"{"query":{"pages":{"1":{"title":"Symphony No. 5","extract":"\#(lead)"}}}}"#],
+            [
+                "prop=extracts",
+                #"{"query":{"pages":{"1":{"title":"Symphony No. 5","extract":"\#(lead)","#
+                    + #""pageprops":{"wikibase_item":"Q188709"}}}}}"#,
+            ],
         ]
         let base = try! JSONDecoder().decode([[String]].self, from: Data(people.utf8))
         return String(decoding: try! JSONEncoder().encode(answers + base), as: UTF8.self)

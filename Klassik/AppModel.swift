@@ -175,12 +175,8 @@ final class AppModel {
                 return PortraitLoader.isKept(portrait, store: pictureStore)
             })
         articles = WorkArticles(
-            service: people.service, cacheURL: people.folder.appending(path: "work-articles.json"),
-            ids: { enrichment.certainMusicBrainzIDs(of: $0) },
-            reach: {
-                if connection.dataMode == .offline { return .nothing }
-                return connection.suitsLongRuns ? .library : .openedWorks
-            })
+            service: people.service, cacheURL: people.folder.appending(path: "work-articles/articles.json"),
+            identity: { enrichment.cache.identity(of: $0) }, reach: { WorkArticles.Reach(connection) })
         // UI tests start from the Welcome page.
         if resetsServer {
             PlaybackHistory.resetPendingQueues(in: defaults)
@@ -224,6 +220,7 @@ final class AppModel {
         playback.lockScreen.coverKey = { song in covers.candidates(for: song).first }
         followPlayingCover()
         followPlayingWork()
+        followWorkIdentities()
         connection.onAnswer = { [weak self] in self?.resumeDownloads() }
         connection.onChoice = { [weak self] in self?.offlineChoiceChanged() }
         connection.onPath = { [weak self] in self?.networkPathChanged() }
@@ -294,6 +291,19 @@ final class AppModel {
             enrichment.preferPlayingWork(playingWork?.id)
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.followPlayingWork() }
+        }
+    }
+
+    /// A MusicBrainz answer or a choice of the listener can name the work of an article.
+    private func followWorkIdentities() {
+        withObservationTracking {
+            _ = enrichment.cache
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, !self.retired else { return }
+                self.articles.identitiesChanged()
+                self.followWorkIdentities()
+            }
         }
     }
 

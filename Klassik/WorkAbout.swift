@@ -6,9 +6,10 @@ struct WorkAbout: View {
 
     var body: some View {
         switch about {
+        case .loading: EmptyView()
         case .withoutID: line(L("The tags give this work no MusicBrainz ID, so Klassik finds no article."))
         case .pending: line(L("Klassik has not looked this work up yet."))
-        case .withoutArticle: line(L("Wikipedia has no article for this MusicBrainz work."))
+        case .withoutArticle: line(L("Klassik found no Wikipedia article for this work."))
         case .article(let article, let id): text(article, musicBrainzID: id)
         }
     }
@@ -23,10 +24,6 @@ struct WorkAbout: View {
     }
 
     @ViewBuilder private func text(_ article: WikipediaArticle, musicBrainzID: String) -> some View {
-        let credits = [
-            PersonCredit.wikipedia(article.url),
-            PersonCredit(kind: .match, text: "MusicBrainz, CC0", url: MusicBrainz.workURL(id: musicBrainzID)),
-        ]
         Section {
             Text(verbatim: article.text)
                 .ink()
@@ -35,12 +32,9 @@ struct WorkAbout: View {
                 .pageEdges(top: Layout.sectionTop, bottom: Layout.rowPadding)
                 .accessibilityIdentifier("work-about")
         }
-        Section {
-            SectionHeading("Credits")
-            ForEach(credits, id: \.self) { credit in
-                CreditRow(credit: credit)
-                    .itemSeparator(first: credit == credits.first, last: credit == credits.last)
-            }
-        }
+        CreditsSection(credits: [
+            .wikipedia(article.url),
+            PersonCredit(kind: .match, text: "MusicBrainz, CC0", url: MusicBrainz.workURL(id: musicBrainzID)),
+        ])
     }
 }

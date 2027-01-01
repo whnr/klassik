@@ -374,7 +374,7 @@ jobs:
     needs: [plan, build, fixtures]
     runs-on: xcode-27
     # A failed test is never retried, except after a simulator or runner failure, and then only that test.
-    timeout-minutes: 55
+    timeout-minutes: ${{ inputs.ui == 'bar-probe' && 110 || 55 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -413,9 +413,11 @@ jobs:
       - name: Run the tests
         env:
           KLASSIK_PHASE: ui
+          KLASSIK_BAR_VIDEO: ${{ inputs.ui == 'bar-probe' }}
+          KLASSIK_WALK_SECONDS: ${{ inputs.ui == 'bar-probe' && '5400' || '2580' }}
           KLASSIK_UI_TESTS: ${{ matrix.tests }}
           KLASSIK_UI: ${{ steps.ui.outputs.ui }}
-          UI_TESTS_REQUIRED: ${{ matrix.required }}
+          UI_TESTS_REQUIRED: ${{ inputs.ui == 'bar-probe' && 'true' || matrix.required }}
         run: scripts/screens.sh "$RUNNER_TEMP/screens"
       - name: Results and time of each phase
         id: report
@@ -432,7 +434,9 @@ jobs:
         if: always()
         with:
           name: walk-${{ matrix.group }}
+          compression-level: ${{ inputs.ui == 'bar-probe' && '0' || '6' }}
           path: |
+            ${{ runner.temp }}/screens/*.mp4
             ${{ runner.temp }}/screens/*.png
             ${{ runner.temp }}/screens/*.txt
             ${{ runner.temp }}/screens/*.log

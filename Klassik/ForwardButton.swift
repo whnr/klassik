@@ -28,7 +28,7 @@ struct ForwardButton: View {
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
     let tab: AppTab
-    let page: Page
+    let page: Page?
 
     var body: some View {
         Button(action: open) {
@@ -37,11 +37,13 @@ struct ForwardButton: View {
         }
         // It looks as the system back button beside it does, which takes no tint of the app.
         .tint(.primary)
-        .accessibilityLabel(L("Forward, \(page.backTitle(in: model.library))"))
+        .disabled(page == nil)
+        .accessibilityLabel(L("Forward, \(page?.backTitle(in: model.library) ?? "")"))
         .accessibilityIdentifier("page-forward")
     }
 
     private func open() {
+        guard let page else { return }
         let pages = navigator.pages(in: tab)
         Task {
             // A person page waits for its local picture, as every person link does.

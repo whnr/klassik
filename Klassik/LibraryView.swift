@@ -75,21 +75,23 @@ struct LibraryView: View {
         .toolbarTip(.libraryEdit, when: editor == nil && model.libraryState == .ready)
         .pageTitle(L("Library"))
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                // While the sheet is up, Edit keeps its place and shows as selected. A tap on it ends editing.
-                if editor == nil {
-                    editButton
-                } else {
-                    // A selected control takes the accent fill and its text colour, not the plain tint.
-                    editButton
-                        .buttonStyle(.borderedProminent)
-                        .tint(Palette.accentFill)
-                        .foregroundStyle(Palette.onAccent)
+            if BarProbe.current != .trailing {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    // While the sheet is up, Edit keeps its place and shows as selected. A tap on it ends editing.
+                    if editor == nil {
+                        editButton
+                    } else {
+                        // A selected control takes the accent fill and its text colour, not the plain tint.
+                        editButton
+                            .buttonStyle(.borderedProminent)
+                            .tint(Palette.accentFill)
+                            .foregroundStyle(Palette.onAccent)
+                    }
+                    NavigationLink(value: Page.settings) {
+                        Label("Settings", systemImage: "gearshape")
+                    }
+                    .accessibilityIdentifier("library-settings")
                 }
-                NavigationLink(value: Page.settings) {
-                    Label("Settings", systemImage: "gearshape")
-                }
-                .accessibilityIdentifier("library-settings")
             }
         }
         .sheet(

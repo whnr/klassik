@@ -13,14 +13,16 @@ private struct PersonMatchMenu: ViewModifier {
     func body(content: Content) -> some View {
         content
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("Choose Another Person", systemImage: "person.crop.circle") { choosing = true }
-                    } label: {
-                        Image(systemName: "ellipsis")
+                if BarProbe.current != .trailing {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button("Choose Another Person", systemImage: "person.crop.circle") { choosing = true }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                        }
+                        .accessibilityLabel("More")
+                        .accessibilityIdentifier("page-menu")
                     }
-                    .accessibilityLabel("More")
-                    .accessibilityIdentifier("page-menu")
                 }
             }
             .sheet(isPresented: $choosing) {

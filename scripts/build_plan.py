@@ -21,6 +21,7 @@ BUILD_FILES = (
     ".github/workflows/test.yml",
     ".github/workflows/ci-summary.yml",
     "scripts/build_plan.py",
+    "scripts/bar_probe_record.py",
     "scripts/ci_summary.py",
     "scripts/fixture-server.sh",
     "scripts/fixtures.py",

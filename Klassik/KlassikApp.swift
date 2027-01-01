@@ -63,7 +63,9 @@ struct KlassikApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if let model = session.model {
+                if BarProbe.current == .control {
+                    BarProbeControl()
+                } else if let model = session.model {
                     RootView()
                         .environment(model)
                         .id(ObjectIdentifier(model))

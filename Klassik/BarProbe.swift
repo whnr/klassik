@@ -1,73 +1,61 @@
 import SwiftUI
 import UIKit
 
-/// A probe that never ships: the ways to tell iOS that Back and Forward of two pages are the same buttons.
-/// `-barProbe <name>` picks one.
+/// Experimental toolbar arrangements for the video walk.
 enum BarProbe: String {
-    /// The items of the app as they are. Only the tools of the probe run.
-    case today
-    /// The system Back. Forward is a toolbar item with one ID on every page.
-    case ids
-    /// The items of today. Forward gets one `UIBarButtonItem.identifier` on every page.
-    case tags
-    /// An own Back with one ID on every page in the place of the system Back, and Forward with its ID.
-    case pair
+    case today, ids, always, trailing, rootMatch, control
 
     static let current = LaunchArgument.barProbe.value().flatMap(BarProbe.init(rawValue:))
-
-    /// True when `BarProbeItems` draws the leading items in the place of the app.
-    static var drawsItems: Bool { current == .ids || current == .pair }
+    static var drawsItems: Bool {
+        guard let current else { return false }
+        return current != .today && current != .control
+    }
+    static var keepsForward: Bool { current == .always || current == .rootMatch }
 }
 
-/// The leading items of a candidate, and the spy that reads what UIKit got.
 struct BarProbeItems: ViewModifier {
     @Environment(AppNavigator.self) private var navigator
     let tab: AppTab
     let isRoot: Bool
 
     func body(content: Content) -> some View {
-        if BarProbe.current == nil {
-            content
-        } else if BarProbe.drawsItems {
+        if BarProbe.drawsItems {
             let next = navigator.nextPage(in: tab)
-            let ownsBack = BarProbe.current == .pair && !isRoot
-            let showsBack = ownsBack || (isRoot && (navigator.backTarget(for: tab) != nil || next != nil))
+            let showsForward = BarProbe.keepsForward || next != nil
+            let showsBack = isRoot && (navigator.backTarget(for: tab) != nil || showsForward)
+            let placement: ToolbarItemPlacement = BarProbe.current == .trailing ? .topBarTrailing : .topBarLeading
             content
-                .navigationBarBackButtonHidden(ownsBack)
                 .toolbar(id: "way") {
                     if showsBack {
-                        ToolbarItem(id: "back", placement: .topBarLeading) { BarProbeBack(tab: tab, isRoot: isRoot) }
+                        ToolbarItem(id: "back", placement: .topBarLeading) { BarProbeBack(tab: tab) }
                     }
-                    if showsBack, next != nil {
+                    if showsBack, showsForward, BarProbe.current != .trailing {
                         ToolbarSpacer(.fixed, placement: .topBarLeading)
                     }
-                    if let next {
-                        ToolbarItem(id: "forward", placement: .topBarLeading) { ForwardButton(tab: tab, page: next) }
+                    if showsForward {
+                        ToolbarItem(id: "forward", placement: placement) {
+                            ForwardButton(tab: tab, page: next)
+                        }
                     }
                 }
-                .background { BarProbeSpy(hasForward: next != nil, isRoot: isRoot) }
+                .background { BarProbeSpy() }
         } else {
             content
-                .background { BarProbeSpy(hasForward: navigator.nextPage(in: tab) != nil, isRoot: isRoot) }
         }
     }
 }
 
-/// Back of the app: to the page before, or from the first page to the tab before.
 private struct BarProbeBack: View {
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
     @Environment(\.tabBackTransition) private var backTransition
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let tab: AppTab
-    let isRoot: Bool
 
     var body: some View {
         let target = navigator.backTarget(for: tab)
         Button {
-            if !isRoot {
-                navigator.back()
-            } else if let backTransition {
+            if let backTransition {
                 backTransition.perform(reduceMotion: reduceMotion) { navigator.goBack(from: tab) }
             } else {
                 navigator.goBack(from: tab)
@@ -77,31 +65,21 @@ private struct BarProbeBack: View {
                 .fontWeight(.semibold)
         }
         .tint(.primary)
-        .disabled(isRoot && target == nil)
+        .disabled(target == nil)
         .accessibilityLabel(target?.page?.backTitle(in: model.library) ?? target?.tab.title ?? L("Back"))
-        .accessibilityIdentifier(isRoot ? "place-back" : "probe-back")
+        .accessibilityIdentifier("place-back")
     }
 }
 
 private struct BarProbeSpy: UIViewControllerRepresentable {
-    let hasForward: Bool
-    let isRoot: Bool
-
     func makeUIViewController(context: Context) -> BarProbeController { BarProbeController() }
 
     func updateUIViewController(_ controller: BarProbeController, context: Context) {
-        controller.hasForward = hasForward
-        controller.isRoot = isRoot
         controller.read("update")
     }
 }
 
-/// Reads the bar items that SwiftUI gives to UIKit, sets the identifiers of the candidate `tags`, and slows the window.
 private final class BarProbeController: UIViewController {
-    /// A page change takes a few tenths of a second, in which XCTest takes few pictures.
-    private static let speed: Float = 0.25
-
-    /// The walk reads the last lines here, because the console of the app does not reach its log.
     private static var lines: [String] = []
     private static let element: UIView = {
         let view = UIView(frame: CGRect(origin: .zero, size: CGSize(width: 1, height: 1)))
@@ -110,9 +88,6 @@ private final class BarProbeController: UIViewController {
         view.accessibilityIdentifier = "bar-probe"
         return view
     }()
-
-    var hasForward = false
-    var isRoot = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -125,55 +100,63 @@ private final class BarProbeController: UIViewController {
         read("willAppear")
     }
 
-    override func viewIsAppearing(_ animated: Bool) {
-        super.viewIsAppearing(animated)
-        slow()
-        read("isAppearing")
-    }
-
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         read("didAppear")
     }
 
-    override func viewWillLayoutSubviews() {
-        super.viewWillLayoutSubviews()
-        if BarProbe.current == .tags { tag() }
-    }
-
-    /// The controller of the page on the navigation stack, whose navigation item the bar shows.
-    private var page: UIViewController? {
-        var controller: UIViewController? = self
-        while let here = controller, !(here.parent is UINavigationController) { controller = here.parent }
-        return controller
-    }
-
-    private var items: [UIBarButtonItem] {
-        page?.navigationItem.leadingItemGroups.flatMap(\.barButtonItems) ?? []
-    }
-
-    /// Forward is the last leading item, and the arrow of a first page is the first one.
-    private func tag() {
-        let items = items
-        if isRoot, items.count > (hasForward ? 1 : 0) { items.first?.identifier = "back" }
-        if hasForward { items.last?.identifier = "forward" }
+    /// The preceding navigation item supplies the system Back on the next page.
+    private func matchBack(_ item: UINavigationItem) {
+        let back = item.backBarButtonItem ?? UIBarButtonItem(title: nil, style: .plain, target: nil, action: nil)
+        if back.identifier != "back" {
+            back.identifier = "back"
+            item.backButtonDisplayMode = .minimal
+            item.backBarButtonItem = back
+        }
     }
 
     func read(_ event: String) {
-        if BarProbe.current == .tags { tag() }
-        let found = items.map { ($0.identifier ?? "none") + ($0.customView == nil ? "" : "+view") }
-        let name = page?.navigationItem.title ?? "no title"
-        Self.lines = Array(Self.lines.suffix(7)) + ["\(event) \(name): [\(found.joined(separator: ", "))]"]
+        var controller: UIViewController? = self
+        while let here = controller, !(here.parent is UINavigationController) { controller = here.parent }
+        guard let page = controller else { return }
+        let item = page.navigationItem
+        if BarProbe.current == .rootMatch {
+            matchBack(item)
+            if let previous = page.navigationController?.navigationBar.backItem {
+                matchBack(previous)
+            }
+        }
+        let leading = item.leadingItemGroups.flatMap(\.barButtonItems).map { $0.identifier ?? "none" }
+        let trailing = item.trailingItemGroups.flatMap(\.barButtonItems).map { $0.identifier ?? "none" }
+        let back = page.navigationController?.navigationBar.backItem?.backBarButtonItem?.identifier ?? "none"
+        Self.lines = Array(Self.lines.suffix(7)) + [
+            "\(event) \(item.title ?? "no title"): leading \(leading), trailing \(trailing), system back \(back)"
+        ]
         Self.element.accessibilityValue = Self.lines.joined(separator: "\n")
         if let window = view.window, Self.element.superview !== window { window.addSubview(Self.element) }
     }
+}
 
-    /// Slows every animation of the window. The layer keeps its present time, so a running animation does not jump.
-    private func slow() {
-        guard let layer = view.window?.layer, layer.speed != Self.speed else { return }
-        let now = CACurrentMediaTime()
-        layer.timeOffset = layer.convertTime(now, from: nil)
-        layer.beginTime = now
-        layer.speed = Self.speed
+/// A plain navigation stack, with the same system Back as any SwiftUI app.
+struct BarProbeControl: View {
+    var body: some View {
+        NavigationStack {
+            List {
+                NavigationLink(value: 1) { Text(verbatim: "First") }
+                    .accessibilityIdentifier("control-first")
+            }
+            .navigationTitle(Text(verbatim: "Root"))
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: Int.self) { depth in
+                List {
+                    if depth == 1 {
+                        NavigationLink(value: 2) { Text(verbatim: "Second") }
+                            .accessibilityIdentifier("control-second")
+                    }
+                }
+                .navigationTitle(Text(verbatim: depth == 1 ? "First" : "Second"))
+                .navigationBarTitleDisplayMode(.inline)
+            }
+        }
     }
 }

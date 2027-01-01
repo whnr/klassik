@@ -91,7 +91,7 @@ struct WorkView: View {
         .environment(\.pageHeading, "")
         .toolbar {
             // The menu queues the recording that Play plays: the top of the list.
-            if let recording = reference {
+            if let recording = reference, BarProbe.current != .trailing {
                 ToolbarItem(placement: .topBarTrailing) {
                     PageMenuButton(
                         target: PageMenuTarget(kind: .work, item: QueueItem(work: work, recording: recording)))

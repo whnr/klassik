@@ -265,7 +265,7 @@ run_tests() {
   # Leave time in the 55-minute job for setup and artifact export. A retry shares the same budget.
   local walk_deadline=$((SECONDS + ${KLASSIK_WALK_SECONDS:-2580}))
   xcodebuild_tests "$bundle" "$out/$bundle.xcresult" "" "$@" -parallel-testing-enabled NO || status=$?
-  if [ "$status" -ne 0 ] && { [ "$bundle" != screens ] || [ "$status" -ne 124 ]; }; then
+  if [ "${KLASSIK_BAR_VIDEO:-}" != true ] && [ "$status" -ne 0 ] && { [ "$bundle" != screens ] || [ "$status" -ne 124 ]; }; then
     retry_status=$status
     retry_tests "$bundle" "$@"
     status=$retry_status
@@ -350,7 +350,15 @@ fi
 if [ "$mode" != unit ] && [ "$mode" != measure ] && [ ${#suites[@]} -gt 0 ]; then
   # The bundle keeps the name that the workflow uploads after a failure.
   # Each runner owns one simulator, so UI automation does not compete for its resources.
+  if [ "${KLASSIK_BAR_VIDEO:-}" = true ]; then
+    python3 scripts/bar_probe_record.py "$udid" "$out" > "$out/video.log" 2>&1 &
+    video_pid=$!
+  fi
   run_tests screens "${suites[@]}" || ui=$?
+  if [ "${KLASSIK_BAR_VIDEO:-}" = true ]; then
+    kill -TERM "$video_pid" || true
+    wait "$video_pid" || true
+  fi
   record ui "$([ $ui -eq 0 ] && echo passed || echo failed)"
   phase ui
 fi

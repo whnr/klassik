@@ -45,7 +45,8 @@ It checks the tips in both looks: each opens by its link in every theme, at AX5 
 stands at its control without covering it, stands out from the page, and shows once. The route of Onboarding shows
 them in turn.
 It checks the status pill of Library, Chronology and Search: one pill with one place and one height for a sync, the
-first lookups and an offline state, at each text size, and the detail with the jobs under their sources.
+first lookups and an offline state, at each text size, and the detail with the jobs under their sources. Each text is
+one line on a narrow and a normal phone, and no state shows before it has lasted while the app opens.
 It checks the tagging guide with and without counts.
 It checks Chronology: playing tint during scrubbing, picked dots at focus size, layers, and rows without swipe actions.
 It checks Chronology favourites: the default favourite works, the accent and the top place in their year, on focus
@@ -1227,9 +1228,9 @@ def check_library(context, base, failures):
 
 SYNC_STEPS = (
     "Syncing…",
-    "Applying the classical filter…",
-    "Saving the library",
-    "Synced just now. Dates and pictures arrive bit by bit. Details",
+    "Finding classical music…",
+    "Saving library…",
+    "Synced just now. Details",
 )
 
 
@@ -3097,19 +3098,36 @@ PILL = """() => {
         inside: r.left >= 0 && r.right <= innerWidth && r.bottom < innerHeight, below: r.top >= head.top,
     };
 }"""
-FIRST = "You can listen now. Dates and pictures arrive bit by bit. Details"
-UNMETERED = "Composer and performer info waits for unmetered data. Details"
+FIRST = "Adding dates and pictures… Details"
 PILL_STATES = (
     ("progress=composers", FIRST, "spinner"),
     ("progress=paused", FIRST, "spinner"),
-    ("progress=waiting", UNMETERED, "still"),
+    ("progress=waiting", "Waiting for Wi-Fi. Details", "still"),
+    ("progress=wikidata", "Waiting for Wikidata. Details", "still"),
+    ("progress=musicBrainz", "Waiting for MusicBrainz. Details", "still"),
+    ("progress=lowData", "Paused in Low Data Mode. Details", "still"),
+    ("progress=server", "Waiting for your server. Details", "still"),
     ("sync=tracks&progress=composers", "Syncing… 6,500 tracks", "spinner"),
-    ("sync=done&progress=composers", "Synced just now. Dates and pictures arrive bit by bit. Details", "spinner"),
-    ("sync=done&progress=waiting", f"Synced just now. {UNMETERED}", "still"),
-    ("sync=failed", "Sync failed. Library unchanged.", None),
-    ("progress=composers&offline=network", "This iPhone has no network. Stay Offline", "still"),
-    ("sync=failed&progress=composers&offline=server", "The server does not answer. Stay Offline", "still"),
+    ("sync=rules", "Finding classical music…", "spinner"),
+    ("sync=saving", "Saving library…", "spinner"),
+    ("sync=done&progress=composers", "Synced just now. Details", None),
+    ("sync=failed", "Sync failed. Details", None),
+    ("progress=composers&offline=network", "No network. Stay Offline", "still"),
+    ("sync=failed&progress=composers&offline=server", "Server not answering. Stay Offline", "still"),
 )
+# The lines of the pill, and the share of its width that the longest text takes on one line.
+ONE_LINE = """() => {
+    const pill = document.querySelector('.status-line'), words = pill.querySelector('.status-words');
+    const line = parseFloat(getComputedStyle(words).lineHeight), text = pill.querySelector('.status-text');
+    const probe = text.appendChild(document.createElement('span'));
+    probe.style.cssText = 'position:absolute;white-space:nowrap';
+    const share = [...pill.querySelectorAll('.status-room, .status-words')].map(n => {
+        probe.textContent = n.textContent;
+        return probe.getBoundingClientRect().width / text.clientWidth;
+    });
+    probe.remove();
+    return { lines: Math.round(text.getBoundingClientRect().height / line), share: Math.max(...share) };
+}"""
 
 
 def check_status_pill(context, base, failures):
@@ -3153,6 +3171,31 @@ def check_status_pill(context, base, failures):
             ["Your Server", "Album covers"],
         ]:
             failures.append(f"status pill {name}: the detail lists {groups}")
+    # One line on a narrow and a normal phone, with room for a translation that is a third longer.
+    for width in (375, 402):
+        page.set_viewport_size({"width": width, "height": 852})
+        for url in (
+            *(f"{name}?{query}" for name in ("library.html", "chronology.html") for query, _, _ in PILL_STATES),
+            *(f"search.html?offline={cause}{lang}" for cause in ("network", "server") for lang in ("", "&lang=de")),
+        ):
+            look(url)
+            line = page.evaluate(ONE_LINE)
+            if line["lines"] != 1 or ("lang=de" not in url and line["share"] * 4 / 3 > 1):
+                failures.append(f"status pill {url} at {width} pt: not one line with room for a translation: {line}")
+    page.set_viewport_size(PHONE["viewport"])
+    # While the app opens, no pill shows and no card dims until the state has lasted. Then one state shows.
+    dimmed = "() => document.querySelectorAll('.lib-row .off').length"
+    for opening, text, before, after in (
+        ("offline", "No network. Stay Offline", 3500, 2000),
+        ("drop", FIRST, 8500, 2000),
+    ):
+        look(f"library.html?opening={opening}")
+        page.wait_for_timeout(before)
+        early, dim = page.evaluate(PILL), page.evaluate(dimmed)
+        page.wait_for_timeout(after)
+        pill = page.evaluate(PILL)
+        if early["count"] or dim or pill.get("text") != text or bool(page.evaluate(dimmed)) != (opening == "offline"):
+            failures.append(f"status pill opening={opening}: {early} with {dim} dimmed cards, then {pill}")
     # Offline, Search has the pill of Library. Chronology needs it only while the first lookups wait.
     offline = look("library.html?offline=network")
     search = look("search.html?offline=network")

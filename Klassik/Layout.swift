@@ -103,11 +103,11 @@ enum Layout {
     /// css: specimen.css .section-head | padding-bottom
     static let sectionHeadBottom = Space.inGroup.points
     /// The gap above a section footnote.
-    /// Two values: `space-xs` on every page; work.html adds a margin of `space-s` above its footnote.
     /// css: specimen.css .section-foot | padding-top
     static let footTop = Space.xs.points
-    /// The extra gap above the footnote under the recordings of a work page.
-    /// css: work.html "margin: var(--space-s) var(--pad-right) 0 var(--pad-left)" | margin-top
+    /// The extra gap above the footnote under the recordings of a work page. The specimen draws no such footnote, so
+    /// the gap is that of the quiet line under Play, and it goes with the footnote.
+    /// css: specimen.css .offline-why | margin-top
     static let workFootTop = Space.s.points
 
     // MARK: Rows
@@ -903,7 +903,7 @@ enum Layout {
     /// css: work.html "meta t-subheadline" | class
     static let metaLine = TypeStyle.subheadline
     /// A section footnote.
-    /// css: work.html "section-foot t-footnote" | class
+    /// css: specimen.js "section-foot t-footnote" | class
     static let footnote = TypeStyle.footnote
     /// The label of a capsule button.
     /// css: work.html "capsule filled t-headline" | class

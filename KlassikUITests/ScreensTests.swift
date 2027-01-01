@@ -543,9 +543,7 @@ final class PlacesScreens: ScreensTestCase {
         let composers = app.buttons["library-composers"]
         XCTAssertTrue(composers.exists)
         XCTAssertEqual(composers.label, "Composers")
-        XCTAssertEqual(
-            composers.descendants(matching: .any).count, 0,
-            "The heading holds an accessibility element beside its button")
+        expectOneElement(composers)
         snap(app, "02-library")
         XCTAssertTrue(reveal(composers, in: app).isHittable)
         try expectInlineDisclosure(composers, in: app)
@@ -5094,8 +5092,7 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
         let work = app.buttons.matching(identifier: "album-work").firstMatch
         XCTAssertTrue(reveal(work, in: app).isHittable)
-        XCTAssertEqual(
-            work.descendants(matching: .any).count, 0, "The heading holds an accessibility element beside its button")
+        expectOneElement(work)
         try expectInlineDisclosure(work, in: app)
         // The heading is text, so it draws no accent colour; a control tint on the link would.
         XCTAssertNil(try accentInk(of: work, in: app), "The album work heading is not in text colour")
@@ -5108,7 +5105,7 @@ final class PlaybackScreens: ScreensTestCase {
         let overlayWork = app.descendants(matching: .any)["player-overlay"]
             .buttons.matching(identifier: "album-work").firstMatch
         XCTAssertTrue(reveal(overlayWork, in: app).isHittable)
-        XCTAssertEqual(overlayWork.descendants(matching: .any).count, 0)
+        expectOneElement(overlayWork)
         XCTAssertEqual(overlayWork.label, title)
         try expectInlineDisclosure(overlayWork, in: app)
         XCTAssertNil(try accentInk(of: overlayWork, in: app), "The album work heading is not in text colour")
@@ -7383,6 +7380,22 @@ class ScreensTestCase: XCTestCase {
     func drawn(_ element: XCUIElement, in app: XCUIApplication, side: PillEdge = .right) -> CGRect {
         let frame = element.frame
         return ink(in: frame, of: app, side: side) ?? frame
+    }
+
+    /// A linked heading is its button and nothing else. XCTest lists the drawn text of a SwiftUI button below the
+    /// button, also when that text is hidden from accessibility. So that one text may stand there, with the words of
+    /// the button. An arrow, a second text or other words would be an element of their own.
+    @MainActor
+    func expectOneElement(_ heading: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let inner = heading.descendants(matching: .any).allElementsBoundByIndex
+        XCTAssertLessThanOrEqual(inner.count, 1, "The heading holds more than its text", file: file, line: line)
+        for element in inner {
+            XCTAssertEqual(element.elementType, .staticText, "Only text may stand here", file: file, line: line)
+            // The nonbreaking space before the arrow belongs to the drawn text only.
+            XCTAssertEqual(
+                element.label.trimmingCharacters(in: .whitespaces), heading.label,
+                "The heading draws other words than its button says", file: file, line: line)
+        }
     }
 
     /// The arrow is part of the text, so its placement must be read from the drawn ink.

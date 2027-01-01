@@ -1,0 +1,65 @@
+/* Native ProgressView with a label, redacted text, or a quiet text line in the place of the answer. */
+.page-lookup {
+  overflow-wrap: anywhere;
+}
+.page-lookup-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xs);
+}
+.page-lookup-line .status-mark {
+  height: calc(var(--type-subheadline-line-height) * 1em);
+}
+.page-lookup-redacted {
+  display: grid;
+  gap: var(--space-xs);
+  margin-top: var(--space-s);
+}
+.page-lookup-redacted span,
+.page-lookup-fact {
+  display: block;
+  border-radius: var(--radius-s);
+  height: 0.8em;
+  background: var(--color-fill-quiet);
+}
+.page-lookup-redacted span:last-child {
+  width: 65%;
+}
+.page-lookup-fact {
+  display: inline-block;
+  width: 5em;
+  margin-left: var(--space-xs);
+}
+.lookup-article .bio {
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-lookup .status-mark.turning svg {
+    animation: none;
+  }
+}
+/* Reserve the facts line against the known answer. The person title stays anchored to the picture. */
+.lookup-facts {
+  display: grid;
+}
+.lookup-facts > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.lookup-facts-room {
+  visibility: hidden;
+}
+.pending-portrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(to top, transparent, var(--color-fill-quiet));
+}
+/* The picture line stands in the free part of the frame, above the scrim of the name. */
+.pending-portrait-line {
+  position: absolute;
+  inset: calc(var(--chrome-top) + var(--size-hitTarget)) var(--pad-right) var(--fade) var(--pad-left);
+  display: grid;
+  place-items: center;
+}

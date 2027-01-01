@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Work page</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887" />
-    <link rel="stylesheet" href="specimen.css?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887" />
-    <link rel="stylesheet" href="page-lookup.css?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887" />
-    <link rel="stylesheet" href="page-menu.css?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887" />
-    <script src="specimen.js?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887"></script>
-    <script src="page-lookup.js?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887"></script>
-    <script src="page-menu.js?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887"></script>
+    <link rel="stylesheet" href="../tokens.css?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1" />
+    <link rel="stylesheet" href="specimen.css?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1" />
+    <link rel="stylesheet" href="page-lookup.css?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1" />
+    <link rel="stylesheet" href="page-menu.css?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1" />
+    <script src="specimen.js?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1"></script>
+    <script src="page-lookup.js?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1"></script>
+    <script src="page-menu.js?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1"></script>
   </head>
   <body>
     <!--
@@ -22,7 +22,8 @@
   - About is the Wikipedia lead of the work. The match is strict: the work's MusicBrainz ID
     names one Wikidata item, and that item links the article. Klassik never searches by title, so no wrong article shows.
   - The background pass fetches the text with the other outside data. The page does not wait for it:
-    opening About requests the next permitted turn. The status occupies the place of the lead.
+    opening About requests the next permitted turn. The status occupies the place of the lead,
+    and Credits come below it with the answer, so nothing on the page moves.
   - Without an article, About says so in one line. The text shows whole: a long lead makes the page longer.
   - ?work=Igor Stravinsky|The Rite of Spring shows a long lead; ?work=Ralph Vaughan Williams|Fantasia on Greensleeves
     has no MusicBrainz ID; the Vivaldi concertos have one that links no article.
@@ -237,8 +238,6 @@
                 ? "none"
                 : "uncertain"
               : requested || (about ? "article" : mbid ? "none" : "uncertain");
-          const article = about;
-          const knownID = mbid;
           const waiting = K.pageLookup.notes[state];
           const message =
             waiting ||
@@ -247,32 +246,22 @@
               : state === "none"
                 ? "No Wikipedia article found for this work."
                 : "Klassik could not match this work with certainty.");
+          const matched = el(
+            "div",
+            { class: "list" },
+            state === "article" ? credit("Text: Wikipedia, CC BY-SA 4.0. ", about.wikipedia, "Article") : null,
+            credit("Match: MusicBrainz, CC0. ", `https://musicbrainz.org/work/${mbid}`, "Work ID"),
+          );
           return [
-            knownID
-              ? el(
-                  "section",
-                  { class: "section" },
-                  el(
-                    "div",
-                    { class: "list" },
-                    credit("Work ID: MusicBrainz, CC0. ", `https://musicbrainz.org/work/${knownID}`, "View ID"),
-                  ),
-                )
-              : null,
             el(
               "section",
               { class: "section lookup-article" },
               state === "article"
-                ? el("p", { class: "bio t-body" }, article.text)
+                ? el("p", { class: "bio t-body" }, about.text)
                 : K.pageLookup.line(message, state === "pending"),
             ),
-            state === "article"
-              ? el(
-                  "section",
-                  { class: "section" },
-                  el("div", { class: "section-head t-footnote" }, "Credits"),
-                  el("div", { class: "list" }, credit("Text: Wikipedia, CC BY-SA 4.0. ", article.wikipedia, "Article")),
-                )
+            mbid && (state === "article" || state === "none")
+              ? el("section", { class: "section" }, el("div", { class: "section-head t-footnote" }, "Credits"), matched)
               : null,
           ];
         }

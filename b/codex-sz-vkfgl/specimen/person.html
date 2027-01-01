@@ -5,16 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Person</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887" />
-    <link rel="stylesheet" href="specimen.css?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887" />
-    <link rel="stylesheet" href="page-lookup.css?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887" />
-    <link rel="stylesheet" href="sheet.css?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887" />
-    <link rel="stylesheet" href="sheet-settings.css?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887" />
-    <link rel="stylesheet" href="page-menu.css?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887" />
-    <script src="specimen.js?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887"></script>
-    <script src="page-lookup.js?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887"></script>
-    <script src="sheet.js?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887"></script>
-    <script src="page-menu.js?v=9c6d2b837be76f6b0993b78adec9748d9d9d0887"></script>
+    <link rel="stylesheet" href="../tokens.css?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1" />
+    <link rel="stylesheet" href="specimen.css?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1" />
+    <link rel="stylesheet" href="page-lookup.css?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1" />
+    <link rel="stylesheet" href="sheet.css?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1" />
+    <link rel="stylesheet" href="sheet-settings.css?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1" />
+    <link rel="stylesheet" href="page-menu.css?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1" />
+    <script src="specimen.js?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1"></script>
+    <script src="page-lookup.js?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1"></script>
+    <script src="sheet.js?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1"></script>
+    <script src="page-menu.js?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1"></script>
   </head>
   <body>
     <!--
@@ -24,6 +24,7 @@
   - Each fact shows once. About holds every credit.
   - The lookup line replaces missing facts at their place. Keep known pictures and tags.
   - When a picture URL is known, reserve its frame until the pixels arrive. The picture never pushes the title down.
+    Its lookup line stands in that frame, and the known dates stay.
   - MOCK: a set is the system disclosure of a list (DisclosureGroup). iOS draws its arrow, the inset of its works and its
     motion. The page copies the arrow and the inset; its motion is no design rule. A tap on the title opens the set, a
     second tap closes it. ?set=open opens the first set on load.
@@ -270,9 +271,7 @@
           app.classList.remove("has-pic", "no-pic");
           const facts = factsOf(chosen());
           const lookup = K.params.get("personLookup");
-          const looking = lookup === "pending" || lookup === "portrait";
-          const lookupText =
-            K.pageLookup.notes[lookup] || (lookup === "portrait" ? "Loading picture…" : "Looking up dates…");
+          const lookupText = K.pageLookup.notes[lookup] || (lookup === "pending" ? "Looking up dates…" : null);
 
           // Every P18 picture shows, cropped to fill the frame.
           const pic = facts.picture;
@@ -300,8 +299,13 @@
                 : el("img", { src: pic.url, alt: "", crossorigin: "anonymous" }),
               el("div", { class: "blur" }),
             );
-            if (lookup === "portrait") box.disabled = true;
             hero.append(box);
+            if (lookup === "portrait") {
+              box.disabled = true;
+              hero.append(
+                el("div", { class: "pending-portrait-line" }, K.pageLookup.line("Loading picture…", true, 0)),
+              );
+            }
             app.classList.add("has-pic");
             // The review state opens once; a hero drawn again for another match opens nothing.
             if (K.params.get("picture") === "open") {
@@ -351,7 +355,7 @@
                     "div",
                     {},
                     el("div", {}, desc || (composer ? "Composer" : [...roles].join(", "))),
-                    K.pageLookup.factSlot(years || "", lookup && lookup !== "ready" ? lookupText : null, looking),
+                    K.pageLookup.factSlot(years || "", lookupText, lookup === "pending"),
                   )
                 : line,
             ),

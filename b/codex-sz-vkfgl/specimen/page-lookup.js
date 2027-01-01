@@ -8,15 +8,27 @@
     offline: "Waiting for an internet connection.",
     stay: "Lookup paused while Stay Offline is on.",
   };
-  function line(text, active = false) {
+  // `lines` is the size of the missing answer: 2 for an article, 1 for a fact, 0 for a picture with its own frame.
+  function line(text, active = false, lines = 2) {
     const kind = proposal();
+    const redacted = active && kind === "b";
     const mark =
       active && kind === "a" ? el("span", { class: "status-mark turning", "aria-hidden": "true" }, K.spinner()) : null;
     return el(
       "div",
       { class: "page-lookup t-subheadline secondary", role: "status" },
-      el("div", { class: "page-lookup-line" }, mark, el("span", {}, text)),
-      active && kind === "b"
+      el(
+        "div",
+        { class: "page-lookup-line" },
+        mark,
+        el(
+          "span",
+          {},
+          text,
+          redacted && lines === 1 ? el("span", { class: "page-lookup-fact", "aria-hidden": "true" }) : null,
+        ),
+      ),
+      redacted && lines === 2
         ? el("div", { class: "page-lookup-redacted", "aria-hidden": "true" }, el("span"), el("span"))
         : null,
     );
@@ -24,13 +36,12 @@
   function factSlot(answer, message, active) {
     // Keep room for the same proposal and all wait messages at each text size, including after the answer arrives.
     const room = (node) => el("div", { class: "lookup-facts-room", "aria-hidden": "true" }, node);
-    const display = message ? line(message, active) : el("span", {}, answer);
+    const display = message ? line(message, active, 1) : el("span", {}, answer);
     return el(
       "div",
       { class: "lookup-facts" },
       room(el("span", {}, answer)),
-      room(line("Looking up dates…", true)),
-      room(line("Loading picture…", true)),
+      room(line("Looking up dates…", true, 1)),
       ...Object.values(notes).map((text) => room(line(text))),
       display,
     );

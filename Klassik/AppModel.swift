@@ -707,7 +707,8 @@ final class AppModel {
         let account = credentials
         let generation = enrichment.generation
         await Self.checkForChanges(library: library, client: client)
-        guard library.syncedAt != before, account == credentials, generation == enrichment.generation, allowsLookups else {
+        guard library.syncedAt != before, account == credentials, generation == enrichment.generation, allowsLookups
+        else {
             return
         }
         keepAlbumArt()

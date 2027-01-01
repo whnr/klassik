@@ -10,9 +10,10 @@ final class SteppingClock: Sendable {
     private let log = Mutex<[Duration]>([])
 
     var date: Date {
-        Date(timeIntervalSince1970: 0) + sleeps.reduce(0) { sum, duration in
+        let seconds = sleeps.reduce(0.0) { sum, duration in
             sum + Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
         }
+        return Date(timeIntervalSince1970: 0) + seconds
     }
 
     var sleeps: [Duration] { log.withLock { $0 } }

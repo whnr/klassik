@@ -12,6 +12,9 @@ enum StatusLineContent: Equatable {
     @MainActor static func of(
         sync phase: PullSync.Phase, step: Library.SyncStep?, received: Int, lookup: LookupJob?, offline: OfflineState
     ) -> StatusLineContent? {
+        if case .failed = phase {
+            return .sync(PullSync.lines(phase, step: step, received: received), isRunning: false, isSpoken: true)
+        }
         if offline.isOffline { return .offline(offline) }
         if phase == .done(background: true) {
             return .syncedWithBackground(lookup)
@@ -107,7 +110,7 @@ struct StatusLine: View {
 
     var body: some View {
         let content = model.statusLine
-        let visible = content != nil && (showsOffline || !model.offline.isOffline)
+        let visible = content != nil && (showsOffline || content != .offline(model.displayedOffline))
         ZStack(alignment: .topLeading) {
             if visible, let content {
                 StatusGround(
@@ -118,9 +121,14 @@ struct StatusLine: View {
                     switch content {
                     case .sync(let lines, let running, let isSpoken):
                         let failed = !running && lines.count > 1
-                        Text(verbatim: failed ? L("Sync failed. Library unchanged.") : lines.joined(separator: " "))
-                            .accessibilityLabel(lines.joined(separator: " "))
-                            .accessibilityHidden(!isSpoken)
+                        VStack(alignment: .leading, spacing: Layout.statusGap) {
+                            Text(verbatim: failed ? L("Sync failed. Library unchanged.") : lines.joined(separator: " "))
+                                .accessibilityLabel(lines.joined(separator: " "))
+                                .accessibilityHidden(!isSpoken)
+                            if failed, model.displayedOffline.isOffline {
+                                OfflineChoiceText(offline: model.displayedOffline)
+                            }
+                        }
                     case .lookup, .syncedWithBackground:
                         Text(detailWords(content.detailMessage))
                             .contentTransition(.opacity)
@@ -291,12 +299,13 @@ private struct LookupDetailSheet: View {
     }
 
     private var peopleWait: [String] {
-        guard !model.offline.isOffline, case .paused(.slowDown(let until)) = model.sweep.state else { return [] }
+        guard !model.immediateOffline.isOffline, case .paused(.slowDown(let until)) = model.sweep.state
+        else { return [] }
         return [L("Paused: Wikidata asked for a pause. Klassik tries again \(until.localizedRelative()).")]
     }
 
     private func serviceWait(for source: Enrichment.Source) -> [String] {
-        guard !model.offline.isOffline, let wait = model.enrichment.serviceWait(for: source) else { return [] }
+        guard !model.immediateOffline.isOffline, let wait = model.enrichment.serviceWait(for: source) else { return [] }
         return [wait]
     }
 

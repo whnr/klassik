@@ -81,7 +81,9 @@ private struct ChronologyPage: View {
             .padding(.leading, gaps.left)
             .padding(.trailing, gaps.right)
         }
-        .motion(.glide, value: model.statusLine != nil && (waitsOffline || !model.offline.isOffline))
+        .motion(
+            .glide,
+            value: model.statusLine != nil && (waitsOffline || model.statusLine != .offline(model.displayedOffline)))
         .background(Palette.backgroundPage)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -131,7 +133,7 @@ private struct ChronologyPage: View {
     /// The offline line says why the first lookups wait. Later the Chronology shows only what is on the device, so it
     /// needs no line.
     private var waitsOffline: Bool {
-        model.offline.isOffline && model.lookups.isUnfinished && !model.library.classical.isEmpty
+        model.displayedOffline.isOffline && model.lookups.isUnfinished && !model.library.classical.isEmpty
     }
 
     /// The caller sets the motion, so that all that changes with the position runs in the same one.

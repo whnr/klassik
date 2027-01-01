@@ -15,7 +15,7 @@ struct WorkView: View {
     private var reference: WorkIndex.Recording? {
         model.recordingOrder.reference(
             of: work, separatingPartial: separatesPartial,
-            onThisIPhone: model.offline.isOffline ? model.onThisIPhone : nil)
+            onThisIPhone: model.immediateOffline.isOffline ? model.onThisIPhone : nil)
     }
 
     var body: some View {
@@ -36,6 +36,7 @@ struct WorkView: View {
                 let player = model.playback
                 // While any recording of the work plays, the pill pauses it. Else it plays the top of the list.
                 let playsThisWork = player.item?.work.id == work.id
+                let cannotPlay = model.cannotPlay(recording)
                 let action = PlayAction(isCurrent: playsThisWork, isPaused: player.isPaused)
                 HStack(spacing: Layout.buttonRowGap) {
                     Button {
@@ -56,12 +57,12 @@ struct WorkView: View {
                         playBottom = $0
                     }
                     .onDisappear { playBottom = nil }
-                    .disabled(!playsThisWork && model.rowDimming.dims(.work(work.id)))
-                    .accessibilityHint(model.rowDimming.dims(.work(work.id)) ? RowDimming.spoken : "")
+                    .disabled(!playsThisWork && cannotPlay)
+                    .accessibilityHint(cannotPlay ? RowDimming.spoken : "")
                 }
                 .listRowSeparator(.hidden)
                 .pageEdges(top: Layout.buttonRowTop)
-                if model.rowDimming.dims(.work(work.id)) {
+                if cannotPlay {
                     OfflinePlaybackReason()
                         .listRowSeparator(.hidden)
                         .pageEdges(top: Layout.offlineReasonTop)

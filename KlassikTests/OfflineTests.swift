@@ -42,12 +42,12 @@ struct OfflineStateTests {
             AppModel(store: CredentialStore(), library: Library(), listener: ListenerData(), defaults: defaults)
         }
         let first = model()
-        #expect(first.offline == .online)
+        #expect(first.displayedOffline == .online)
         first.staysOffline = true
-        #expect(first.offline == .offline(.chosen))
-        #expect(model().offline == .offline(.chosen))
+        #expect(first.displayedOffline == .offline(.chosen))
+        #expect(model().displayedOffline == .offline(.chosen))
         first.staysOffline = false
-        #expect(model().offline == .online)
+        #expect(model().displayedOffline == .online)
     }
 }
 

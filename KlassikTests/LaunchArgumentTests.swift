@@ -9,7 +9,7 @@ struct LaunchArgumentTests {
             Set(LaunchArgument.allCases.map(\.rawValue)) == [
                 "-resetServer", "-walkSignIn", "-hideTips", "-showTips", "-tipRules", "-traceBackSlide", "-holdUndo",
                 "-pinScrub", "-darkRoom", "-darkPicture", "-holdLookups", "-noNetwork",
-                "-meteredNetwork", "-slowMusic", "-offlineFavourites",
+                "-meteredNetwork", "-slowMusic", "-offlineFavourites", "-slowFirstAnswer",
             ])
         #expect(
             Set(LaunchVariable.allCases.map(\.rawValue)) == [

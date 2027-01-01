@@ -30,7 +30,7 @@ struct LibraryView: View {
                 // The row stays while the line is gone, so that a line that comes or goes moves no page that is
                 // scrolled away from it.
                 // Without a track, the read status below says why. The pill then has only the offline state.
-                if model.libraryState != .missing || model.offline.isOffline {
+                if model.libraryState != .missing || model.statusLine != nil {
                     StatusLine(bottom: Layout.statusBottom)
                         .pageEdges()
                         .listRowSeparator(.hidden)

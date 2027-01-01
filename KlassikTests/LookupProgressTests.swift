@@ -184,6 +184,29 @@ struct LookupProgressTests {
         #expect(progress.job?.state == .waiting(.musicBrainz))
     }
 
+    @Test func runningJobsShareOneVisibleWaitAndPullShowsTheLiveCandidate() async throws {
+        let clock = StatusClock()
+        let passes = Passes(reading(job(.composers, 1, 3)))
+        let progress = LookupProgress(defaults: try makeDefaults(), sleep: clock.sleep(for:))
+        defer {
+            progress.attach(nil) { nil }
+            clock.finish()
+        }
+        progress.attach("a") { passes.reading }
+        await clock.waitForSleep(1)
+        await clock.advance(by: .seconds(9))
+        passes.reading = reading(job(.works, 1, 3))
+        await clock.advance(by: .seconds(1))
+        #expect(progress.job?.kind == .works)
+
+        passes.reading = reading(job(.covers, 1, 3, .waiting(.server)))
+        await clock.waitForSleep(2)
+        progress.showCurrent()
+        #expect(progress.job?.state == .waiting(.server))
+        await clock.advance(by: .seconds(10))
+        #expect(progress.job?.state == .waiting(.server))
+    }
+
     @Test func aLookupCandidateDoesNotAgeInTheBackground() async throws {
         let clock = StatusClock()
         let passes = Passes(reading(job(.works, 1, 3, .waiting(.musicBrainz))))

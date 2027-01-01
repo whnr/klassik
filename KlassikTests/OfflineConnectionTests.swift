@@ -51,9 +51,9 @@ struct OfflineConnectionTests {
         await #expect(throws: URLError.self) {
             try await client(connection, host: "timeout-\(UUID().uuidString).test").probe()
         }
-        #expect(connection.offline.isOffline)
+        #expect(connection.immediateOffline.isOffline)
         try await client(connection, host: "\(UUID().uuidString).test").probe()
-        #expect(connection.offline == .online)
+        #expect(connection.immediateOffline == .online)
     }
 
     @Test func aLoginPageIsNotAServerAnswer() async throws {
@@ -74,7 +74,7 @@ struct OfflineConnectionTests {
         _ = try await client(connection, host: host).ping()
 
         #expect(OfflineProbeProtocol.count(host) == 2)
-        #expect(connection.offline == .online)
+        #expect(connection.immediateOffline == .online)
         #expect(reconnects == 0)
     }
 
@@ -88,7 +88,7 @@ struct OfflineConnectionTests {
 
         #expect(marker == "1|2026-10-18T01:29:20Z")
         #expect(OfflineProbeProtocol.count(host) == 3)
-        #expect(connection.offline == .online)
+        #expect(connection.immediateOffline == .online)
         #expect(reconnects == 0)
     }
 
@@ -104,7 +104,7 @@ struct OfflineConnectionTests {
         #expect(OfflineProbeProtocol.count(host) == 1)
         #expect(connection.trouble == nil)
         connection.staysOffline = false
-        #expect(connection.offline == .online)
+        #expect(connection.immediateOffline == .online)
     }
 
     @Test(arguments: [("timeout-", 2), ("refused-", 1), ("no-network-", 1)])
@@ -115,7 +115,7 @@ struct OfflineConnectionTests {
         await #expect(throws: URLError.self) { try await client(connection, host: host).ping() }
 
         #expect(OfflineProbeProtocol.count(host) == attempts)
-        #expect(connection.offline == .offline(.serverDoesNotAnswer))
+        #expect(connection.immediateOffline == .offline(.serverDoesNotAnswer))
     }
 
     @Test func aWaitingDownloadFinishesWhenTheServerAnswersAgain() async throws {
@@ -151,7 +151,7 @@ struct OfflineConnectionTests {
         OutageProtocol.answers = false
         let client = try #require(model.client)
         await #expect(throws: URLError.self) { try await client.probe() }
-        #expect(model.connection.offline == .offline(.serverDoesNotAnswer))
+        #expect(model.connection.immediateOffline == .offline(.serverDoesNotAnswer))
         let work = WorkIndex.Recording(
             id: "r1", album: "Album", songs: [Song(id: "a", title: "Track a", suffix: "mp3")])
         tracks.download(work, title: "Work", client: client)

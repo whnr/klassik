@@ -20,6 +20,11 @@ final class PlacesScreens: ScreensTestCase {
             app.descendants(matching: .any)
                 .matching(NSPredicate(format: "label CONTAINS %@", "Offline, as you chose.")).firstMatch.exists)
         snap(app, "01v-library-stay-offline")
+        app.swipeDown()
+        let failure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Sync failed")).firstMatch
+        XCTAssertTrue(failure.waitUntilExists(timeout: 15))
+        XCTAssertTrue(app.links["Go Online"].exists)
+        snap(app, "01y-library-offline-pull-failed")
         openTab(app, "Search")
         XCTAssertTrue(app.links["Go Online"].waitUntilExists(timeout: 10))
         snap(app, "02v-search-stay-offline")
@@ -3614,7 +3619,7 @@ final class PlaybackScreens: ScreensTestCase {
         tapUpNext(app)
         let line = reveal(app.staticTexts["slow-connection"], in: app)
         XCTAssertTrue(line.waitUntilExists(timeout: 10))
-        XCTAssertEqual(line.label, "Offline, as you chose. The rest of the queue is not on this iPhone.")
+        XCTAssertEqual(line.label, "Not on this iPhone")
         snap(app, "08g-offline-queue-stop")
     }
 

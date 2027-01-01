@@ -111,14 +111,14 @@ final class ServerConnection {
     var dataMode: DataMode { staysOffline ? .offline : network.dataMode }
 
     /// What read-ahead may prepare: nothing while Klassik is offline, whatever the cause.
-    var readAheadMode: DataMode { offline.isOffline ? .offline : dataMode }
+    var readAheadMode: DataMode { immediateOffline.isOffline ? .offline : dataMode }
 
     /// Whether the network suits a long run of small requests: it works and is not metered. Low Data Mode alone
     /// does not stop people pictures; mobile data stops them.
     var suitsLongRuns: Bool { network.satisfied && !network.expensive }
 
     /// The immediate connection state for playback and other work that cannot wait.
-    var offline: OfflineState {
+    var immediateOffline: OfflineState {
         OfflineState(
             dataMode: network.dataMode, trouble: ServerTrouble.worst([trouble, playbackTrouble]),
             staysOffline: staysOffline)
@@ -142,7 +142,7 @@ final class ServerConnection {
     }
 
     private func updatePresentation() {
-        let state = offline
+        let state = immediateOffline
         if state == .online || state == .offline(.chosen) {
             cancelPendingOffline()
             if displayedOffline != state { displayedOffline = state }
@@ -159,7 +159,7 @@ final class ServerConnection {
         let sleep = sleep
         let task = Task { [weak self] in
             do { try await sleep(.seconds(5)) } catch { return }
-            guard !Task.isCancelled, let self, self.offline == state else { return }
+            guard !Task.isCancelled, let self, self.immediateOffline == state else { return }
             pendingOffline = nil
             displayedOffline = state
         }

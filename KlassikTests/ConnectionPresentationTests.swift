@@ -32,7 +32,7 @@ struct ConnectionPresentationTests {
             clock.finish()
         }
         connection.networkChanged(to: .none)
-        #expect(connection.offline == .offline(.noNetwork))
+        #expect(connection.immediateOffline == .offline(.noNetwork))
         #expect(connection.displayedOffline == .online)
         await clock.waitForSleep(1)
         await clock.advance(by: .seconds(4))

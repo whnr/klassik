@@ -48,6 +48,8 @@ struct Search: Sendable {
         var workNicknames: [String: MatchNote] = [:]
         /// The fixed lines of the index that gave these results, also while a new index is building.
         var lineTemplates: LineTemplates? = nil
+        /// The rows of these results in the filter index. Nil makes the index look them up.
+        var places: Places? = nil
 
         var composers: [Person] { people.filter(\.composes) }
         var performers: [Person] { people.filter { !$0.composes } }
@@ -56,6 +58,15 @@ struct Search: Sendable {
 
         /// The rows of the page: composers, works, albums and performers. The filter sheet counts these.
         var rowCount: Int { works.count + people.count + albums.count }
+
+        /// The work and the album of a result row.
+        func work(_ id: String) -> WorkIndex.Work? {
+            lineTemplates?.workItems[id] ?? works.first { $0.id == id }
+        }
+
+        func album(_ id: String) -> WorkIndex.Album? {
+            lineTemplates?.albumItems[id] ?? albums.first { $0.id == id }
+        }
     }
 
     private struct Entry<Item: Sendable>: Sendable {
@@ -125,7 +136,7 @@ struct Search: Sendable {
     init(index: WorkIndex) {
         // An untagged work stands for an album. The Albums section holds it.
         let tagged = index.composers.flatMap(\.works).filter(\.isTagged)
-        lineTemplates = LineTemplates(works: tagged, albums: index.albums)
+        lineTemplates = LineTemplates(works: tagged, index: index)
         works = tagged.map { work in
             let composer = work.composer == Song.unknownComposer ? "" : work.composer
             // A track title can name the work where the WORK tag does not, such as "Für Elise" for WoO 59.
@@ -267,15 +278,27 @@ struct Search: Sendable {
 }
 
 extension Search {
-    /// The fixed facts of the work and album lines. A new filter only changes which lines show and their marks.
+    /// The fixed facts of the lines. A new filter only changes which lines show and their marks.
     struct LineTemplates: Sendable {
         let works: [String: PageLine]
         let albums: [String: PageLine]
+        /// By name, without what the listener data adds.
+        let composers: [String: PageLine]
+        let performers: [String: PageLine]
+        /// The works and albums of the lines, for the actions of their rows.
+        fileprivate let workItems: [String: WorkIndex.Work]
+        fileprivate let albumItems: [String: WorkIndex.Album]
 
-        init(works: [WorkIndex.Work], albums: [WorkIndex.Album]) {
+        init(works: [WorkIndex.Work], index: WorkIndex) {
             self.works = Dictionary(works.map { ($0.id, PageLine.work($0)) }, uniquingKeysWith: { first, _ in first })
-            self.albums = Dictionary(
-                albums.map { ($0.id, PageLine.album($0)) }, uniquingKeysWith: { first, _ in first })
+            albums = Dictionary(
+                index.albums.map { ($0.id, PageLine.album($0)) }, uniquingKeysWith: { first, _ in first })
+            composers = Dictionary(
+                index.composers.map { ($0.name, PageLine.composer($0)) }, uniquingKeysWith: { first, _ in first })
+            performers = Dictionary(
+                index.performers.map { ($0.name, PageLine.performer($0)) }, uniquingKeysWith: { first, _ in first })
+            workItems = Dictionary(works.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            albumItems = Dictionary(index.albums.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         }
     }
 
@@ -324,8 +347,11 @@ extension Search.Filtered {
     ) -> Search.Lines {
         let templates = results.lineTemplates
         return Search.Lines(
-            composers: results.composers.compactMap { index.composer(named: $0.name) }.map {
-                PageLine.composer($0, listener: listener)
+            composers: results.composers.compactMap { person in
+                let line =
+                    templates?.composers[person.name]
+                    ?? index.composer(named: person.name).map { PageLine.composer($0) }
+                return line?.adding(listener.people[person.name])
             },
             works: results.works.map { work in
                 var line = templates?.works[work.id] ?? PageLine.work(work)
@@ -340,8 +366,11 @@ extension Search.Filtered {
                 line.note = results.albumTracks[album.id]?.text
                 return line
             },
-            performers: results.performers.compactMap { index.performer(named: $0.name) }.map {
-                PageLine.performer($0, listener: listener)
+            performers: results.performers.compactMap { person in
+                let line =
+                    templates?.performers[person.name]
+                    ?? index.performer(named: person.name).map { PageLine.performer($0) }
+                return line?.adding(listener.people[person.name])
             })
     }
 }

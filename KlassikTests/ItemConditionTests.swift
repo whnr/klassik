@@ -26,7 +26,7 @@ struct ItemConditionTests {
     /// People in two roles. Brahms composes an unheard symphony and conducts a heard suite. Chopin composes an unheard
     /// waltz and arranges a heard partita. Viktor plays the violin on the symphony, which is unheard, and arranges the
     /// suite.
-    private static let mixed = WorkIndex(songs: [
+    static let mixed = WorkIndex(songs: [
         song(
             "suite", composer: bach, album: "Suites", conductor: brahms, heard: true,
             people: [("arranger", nil, "Viktor")]),
@@ -177,7 +177,7 @@ struct ItemConditionTests {
         #expect(Self.filters.narrow(nil, by: [.init(terms: [.favourites])]).results.isEmpty)
     }
 
-    private static let mixedMarks = Search.Favourites(people: [brahms, "Viktor"])
+    static let mixedMarks = Search.Favourites(people: [brahms, "Viktor"])
 
     /// Search, the list page and the Library row of a kind keep the same items for the same conditions.
     @Test func searchKeepsWhatTheListPagesAndTheLibraryRowsKeep() throws {

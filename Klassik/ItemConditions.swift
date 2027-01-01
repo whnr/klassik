@@ -9,6 +9,9 @@ extension Search {
         static let all = [false, true].flatMap { favourite in
             [false, true].map { ItemState(isFavourite: favourite, isHeard: $0) }
         }
+
+        /// The place of the state in `all`.
+        var index: Int { (isFavourite ? 2 : 0) + (isHeard ? 1 : 0) }
     }
 
     /// The items with a favourite mark: works by ID, people by name, albums by the ID of the server.
@@ -42,6 +45,8 @@ extension [Search.Term] {
 
 extension [Search.Condition] {
     var askItem: Bool { contains { $0.terms.contains(where: \.asksItem) } }
+
+    var askFavourite: Bool { contains { $0.terms.contains(.favourites) } }
 
     var askRole: Bool { contains { $0.terms.contains { $0.scope == .roles } } }
 
@@ -115,25 +120,26 @@ struct ItemFilter {
     /// What a recording of an item must still meet. Without conditions the state of the item meets them all.
     private struct Rest {
         var conditions: [Search.Condition]
-        /// The positions of the recordings that meet them.
-        var passing: Set<Int>
+        /// Whether each recording meets them, by position. Empty when none does.
+        var passing: [Bool]
         /// Only a role term asks more of the recording of a performer.
         var asksRole: Bool
     }
 
     private let filters: SearchFilters
     private let asksItem: Bool
-    /// Each state is worked out once, because a page tests thousands of items.
-    private var rests: [Search.ItemState: Rest] = [:]
+    /// Each state is worked out once, because a page tests thousands of items. They stand in the order of
+    /// `ItemState.all`; conditions without an item term have only the first.
+    private var rests: [Rest] = []
 
     init(_ conditions: [Search.Condition], filters: SearchFilters) {
         self.filters = filters
         asksItem = conditions.askItem
         for state in asksItem ? Search.ItemState.all : [Search.ItemState()] {
             let rest = conditions.remaining(for: state).map(\.condition)
-            rests[state] = Rest(
-                conditions: rest, passing: rest.isEmpty ? [] : filters.positions(matching: rest),
-                asksRole: rest.askRole)
+            let passing = rest.isEmpty ? [] : filters.flags(matching: rest)
+            rests.append(
+                Rest(conditions: rest, passing: passing.contains(true) ? passing : [], asksRole: rest.askRole))
         }
     }
 
@@ -164,11 +170,12 @@ struct ItemFilter {
 
     /// Nil when the state meets every condition.
     private func remainder(for state: () -> Search.ItemState) -> Rest? {
-        rests[asksItem ? state() : Search.ItemState()].flatMap { $0.conditions.isEmpty ? nil : $0 }
+        let rest = rests[asksItem ? state().index : 0]
+        return rest.conditions.isEmpty ? nil : rest
     }
 
     private func passes(_ position: Int, _ rest: Rest, performer: String?) -> Bool {
-        guard rest.passing.contains(position) else { return false }
+        guard rest.passing[position] else { return false }
         guard let performer, rest.asksRole else { return true }
         return filters.passes(rest.conditions, person: performer, at: position)
     }

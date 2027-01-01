@@ -134,27 +134,71 @@ struct SearchSpeedTests {
             ("never heard", [Search.Condition(terms: [.neverHeard])], 3854),
             ("both, each or a conductor", [favourite, unheard], 1620),
         ]
-        let found = Search(index: index).results(for: "s")
+        func report(_ name: String, _ parts: [(String, Double)]) {
+            for (part, time) in parts {
+                print("ITEM-FILTER-SPEED \(name): \(part) ms=\(String(format: "%.1f", time))")
+            }
+        }
+        let looked = Search(index: index).results(for: "s")
+        // The app places the results off the main actor, with the search.
+        let found = filters.placing(looked)
+        report("any", [("places, off the main actor", Self.time { _ = filters.placing(looked) })])
         for (name, conditions, expectedRows) in cases {
             var filtered = Search.Filtered()
             let narrow = Self.time { filtered = filters.narrow(found, by: conditions, favourites: marks) }
-            var lines = 0
-            let draw = Self.time { lines = filtered.lines(in: index, listener: .init()).total }
+            var lines = Search.Lines()
+            let draw = Self.time { lines = filtered.lines(in: index, listener: .init()) }
             var pool = Search.Pool()
             let rows = Self.time { pool = filters.pool(of: found, conditions: conditions, favourites: marks) }
             var choices: [Search.Choice] = []
             let sheet = Self.time { choices = filters.choices(in: .composers, conditions: conditions, pool: pool) }
-            let counted = filters.count(conditions, in: pool)
-            #expect(lines == expectedRows, "\(name)")
-            #expect(counted == lines, "\(name)")
-            var uncached = filtered
-            uncached.results.lineTemplates = nil
-            #expect(filtered.lines(in: index, listener: .init()) == uncached.lines(in: index, listener: .init()))
+            #expect(lines.total == expectedRows, "\(name)")
+            #expect(filters.count(conditions, in: pool) == expectedRows, "\(name)")
             #expect(!choices.isEmpty, "\(name)")
-            for (part, time) in [("narrow", narrow), ("lines", draw), ("sheet pool", rows), ("sheet terms", sheet)] {
-                print("ITEM-FILTER-SPEED \(name): \(part) ms=\(String(format: "%.1f", time))")
+            // Lines and places that the index keeps change no result.
+            var plain = filters.narrow(looked, by: conditions, favourites: marks)
+            plain.results.lineTemplates = nil
+            #expect(lines == plain.lines(in: index, listener: .init()), "\(name)")
+            for choice in choices.prefix(5) + choices.suffix(5) {
+                let after = filters.narrow(
+                    found, by: conditions + [Search.Condition(terms: [choice.term])], favourites: marks)
+                #expect(choice.count == after.results.rowCount, "\(choice.term.name) after \(name)")
             }
-            print("ITEM-FILTER-SPEED \(name): found=\(found.rowCount) rows=\(lines) songs=\(songs.count)")
+            report(
+                name,
+                [
+                    ("narrow", narrow), ("lines", draw), ("sheet pool", rows), ("sheet terms", sheet),
+                    ("tap, all four", narrow + draw + rows + sheet),
+                ])
+            for scope in Search.Scope.allCases where scope != .composers {
+                let time = Self.time { _ = filters.choices(in: scope, conditions: conditions, pool: pool) }
+                report(name, [("sheet terms \(scope)", time)])
+            }
+            let typed = Self.time {
+                _ = filters.choices(in: .composers, conditions: conditions, narrowing: "ba", pool: pool)
+            }
+            let either = Self.time {
+                _ = filters.choices(in: .composers, conditions: conditions, joining: 0, pool: pool)
+            }
+            report(name, [("sheet terms with a find text", typed), ("sheet terms or", either)])
+            print("ITEM-FILTER-SPEED \(name): found=\(found.rowCount) rows=\(lines.total) songs=\(songs.count)")
+        }
+        // A list page builds all its lines at each tap, and its sheet builds a table of its own rows.
+        for kind in [ListPageKind.composers, .performers, .albums, .recordings] {
+            let visit = ListPageVisit(kind: kind, conditions: cases[1].conditions, sort: .az)
+            var page = ListPage(index: index, listener: .init(), visit: visit, date: .now, searchFilters: filters)
+            let draw = Self.time {
+                page = ListPage(index: index, listener: .init(), visit: visit, date: .now, searchFilters: filters)
+            }
+            var pool = Search.Pool()
+            let rows = Self.time {
+                pool = filters.pool(rows: page.findRows, people: page.findPeople, states: page.findStates)
+            }
+            let sheet = Self.time {
+                _ = filters.choices(in: .composers, conditions: visit.conditions, pool: pool)
+            }
+            #expect(filters.count(visit.conditions, in: pool) == page.count, "\(kind)")
+            report("list page \(kind), never heard", [("page", draw), ("sheet pool", rows), ("sheet terms", sheet)])
         }
     }
 }

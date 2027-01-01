@@ -98,7 +98,8 @@ final class ProbeScreens: ScreensTestCase {
     @MainActor
     private func backButton(_ app: XCUIApplication) -> XCUIElement? {
         let names = ["BackButton", "probe-back", "place-back"]
-        let button = app.navigationBars.buttons.matching(NSPredicate(format: "identifier IN %@", names)).firstMatch
+        let isBack = NSPredicate(format: "identifier IN %@", argumentArray: [names])
+        let button = app.navigationBars.buttons.matching(isBack).firstMatch
         return button.waitUntilExists(timeout: 10) ? button : nil
     }
 

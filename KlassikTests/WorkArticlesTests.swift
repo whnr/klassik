@@ -433,6 +433,8 @@ struct WorkArticlesTests {
         let held = HeldSleep()
         let articles = makeArticles(stub, identities: identities, sleep: { await held.sleep($0) })
         articles.start(works)
+        // The first read of the library must see the works without their IDs.
+        await articles.finish()
         for work in works {
             identities.known[work.title] = nil
             articles.identitiesChanged()

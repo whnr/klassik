@@ -19,9 +19,9 @@ struct PageTabsStyle {
         boldSelection: true, scrolls: true)
 }
 
-/// The tabs of a person or work page, drawn flat as specimen.css .segmented draws them. The thumb slides to the chosen tab
-/// and the content under it changes at once. The system segmented control draws glass that morphs between the
-/// states, which this page does not want.
+/// The tabs of a person or work page, drawn flat as specimen.css .segmented draws them. The thumb slides to the
+/// chosen tab and the content under it changes at once. The system segmented control draws glass that morphs between
+/// the states, which this page does not want.
 struct PageTabs<Tab: Hashable>: View {
     let tabs: [Tab]
     let title: (Tab) -> String

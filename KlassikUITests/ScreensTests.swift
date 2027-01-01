@@ -1521,6 +1521,143 @@ final class PlacesScreens: ScreensTestCase {
             .press(forDuration: 1.2, thenDragTo: secondRow, withVelocity: .slow, thenHoldForDuration: 1)
     }
 
+    /// Back keeps its size and its sharp arrow while the page changes and Forward stays beside it.
+    ///
+    /// Known fault, not accepted: when Forward comes or goes, iOS animates the changed set of bar items, and Back
+    /// scales and blurs. These steps only record their picture and their "Bar:" line. A check of them needs more
+    /// pictures per second, because the blur can fall between two of these.
+    @MainActor
+    func testBackKeepsItsLookWhileForwardStays() throws {
+        var steady: [(BarMove, Double)] = []
+        for dark in [false, true] {
+            let look = dark ? "dark" : "light"
+            let app = try launchAndConnect(openComposers: false, arguments: dark ? ["-darkRoom"] : [])
+            let forward = app.buttons["page-forward"].firstMatch
+            let composers = app.buttons["library-composers"]
+            // The Library from another tab has an arrow of the app in the place of the system button.
+            openTab(app, "Chronology")
+            openTab(app, "Library")
+            expectBackArrow(app, to: "Chronology")
+            reveal(composers, in: app).tap()
+            let chopin = composer(app, "Frédéric Chopin")
+            XCTAssertTrue(waitUntilStill(chopin))
+            let button = app.navigationBars.buttons["BackButton"].firstMatch
+            XCTAssertTrue(waitUntilStill(button))
+            let centre = CGPoint(x: button.frame.midX, y: button.frame.midY)
+            @discardableResult
+            func record(_ step: String, _ action: () -> Void) throws -> BarMove {
+                try recordBar(app, "02zy-bar-\(step)-\(look)", back: centre, action: action)
+            }
+
+            try record("tap-to-root-forward-comes") { back(app) }
+            expectForward(app, to: "Composers", "Back to the Library shows no Forward")
+            expectBackArrow(app, to: "Chronology")
+
+            // This composer has no picture, so the ground below the bar is plain on every page.
+            reveal(composers, in: app).tap()
+            XCTAssertTrue(waitUntilStill(chopin))
+            chopin.tap()
+            let work = app.buttons.matching(identifier: "work").firstMatch
+            XCTAssertTrue(waitUntilStill(work))
+            work.tap()
+            XCTAssertTrue(app.buttons["work-composer"].waitUntilExists(timeout: 10))
+            XCTAssertTrue(waitUntilStill(button))
+            let title = app.navigationBars.firstMatch.identifier
+
+            try record("tap-forward-comes") { back(app) }
+            expectForward(app, to: title, "Back shows no Forward to the work")
+            let tapStays = try record("tap-forward-stays") { back(app) }
+            expectForward(app, to: "Frédéric Chopin", "Back lost Forward")
+            let openStays = try record("open-forward-stays") { forward.tap() }
+            expectForward(app, to: title, "Forward lost the work")
+            try record("open-forward-goes") { forward.tap() }
+            XCTAssertTrue(forward.waitUntilGone(timeout: 5), "Forward stays without a page ahead")
+            XCTAssertEqual(app.navigationBars.firstMatch.identifier, title)
+            try record("swipe-forward-comes") { swipeBack(app, to: "Frédéric Chopin") }
+            expectForward(app, to: title, "The swipe shows no Forward to the work")
+            let swipeStays = try record("swipe-forward-stays") { swipeBack(app, to: "Composers") }
+            expectForward(app, to: "Frédéric Chopin", "The swipe lost Forward")
+
+            // iOS draws the glass of Back about 3% wider towards a pressed Forward, so that step has more room.
+            steady += [(tapStays, 0.04), (openStays, 0.07), (swipeStays, 0.04)]
+            app.terminate()
+        }
+        // The first failure ends the test, so the checks wait until both looks have their pictures.
+        for (move, sizeLimit) in steady {
+            XCTAssertGreaterThanOrEqual(move.frames, 8, "Too few pictures: \(move)")
+            let width = try XCTUnwrap(move.restWidth, "No glass around Back at rest: \(move)")
+            XCTAssertEqual(width, 44, accuracy: 2, "Back is not at rest: \(move)")
+            XCTAssertGreaterThan(move.restEdge, 400, "The arrow of Back is not at rest: \(move)")
+            XCTAssertGreaterThanOrEqual(move.sharpness, 0.7, "Back blurs: \(move)")
+            XCTAssertLessThanOrEqual(move.sizeChange, sizeLimit, "Back scales: \(move)")
+        }
+    }
+
+    /// The largest departures of Back from its rest during one change of the page.
+    private struct BarMove: CustomStringConvertible {
+        let name: String
+        let frames: Int
+        /// The sharpest edge of the arrow as a share of that edge at rest.
+        let sharpness: Double
+        /// The change of the width of the glass as a share of the width at rest.
+        let sizeChange: Double
+        /// The step of the sharpest edge of the arrow at rest.
+        let restEdge: Int
+        /// The width of the glass at rest. It is nil when the glass has no clear edge.
+        let restWidth: CGFloat?
+
+        var description: String { "\(name) sharpness \(sharpness), size change \(sizeChange), \(frames) frames" }
+    }
+
+    /// The timer reads and writes these frames on the main actor.
+    private final class BarFrames: @unchecked Sendable {
+        var screens: [XCUIScreenshot] = []
+    }
+
+    /// Takes pictures one after the other from just before the action until the bar rests, and compares Back in each
+    /// one with the last one. It keeps the picture with the least sharp arrow.
+    @MainActor
+    private func recordBar(
+        _ app: XCUIApplication, _ name: String, back centre: CGPoint, action: () -> Void
+    ) throws -> BarMove {
+        let width = app.frame.width
+        let sample = BarFrames()
+        let timer = Timer(timeInterval: 0.05, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                if sample.screens.count < 120 { sample.screens.append(XCUIScreen.main.screenshot()) }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        action()
+        RunLoop.main.run(until: Date().addingTimeInterval(2))
+        timer.invalidate()
+        // A late animation must not become the measure, so the last picture waits some more.
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        let rest = try XCTUnwrap(ScreenPixels(XCUIScreen.main.screenshot(), width: width)).barButton(at: centre)
+
+        var worst: (screen: XCUIScreenshot, sharpness: Double)?
+        var sizeChange = 0.0
+        for screen in sample.screens {
+            guard let pixels = ScreenPixels(screen, width: width) else { continue }
+            let button = pixels.barButton(at: centre)
+            let sharpness = Double(button.edge) / Double(max(1, rest.edge))
+            if sharpness < worst?.sharpness ?? .infinity { worst = (screen, sharpness) }
+            if let width = button.width, let restWidth = rest.width {
+                sizeChange = max(sizeChange, Double(abs(width / restWidth - 1)))
+            }
+        }
+        let found = try XCTUnwrap(worst, "No picture of \(name)")
+        let attachment = XCTAttachment(screenshot: found.screen)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let move = BarMove(
+            name: name, frames: sample.screens.count, sharpness: found.sharpness, sizeChange: sizeChange,
+            restEdge: rest.edge, restWidth: rest.width)
+        print("Bar: \(move)")
+        return move
+    }
+
     /// Waits until the forward button stands still and reads the title of the page that it opens.
     @MainActor
     private func expectForward(_ app: XCUIApplication, to name: String, _ message: String) {
@@ -7933,6 +8070,36 @@ class ScreensTestCase: XCTestCase {
                 }
             }.sorted()
             return sums.isEmpty ? 0 : sums[sums.count / 2]
+        }
+
+        /// A button of the navigation bar around its centre at rest, over a plain ground: the step of the sharpest edge
+        /// of its arrow, and the width of its glass. The width is nil when the glass has no clear edge on both sides.
+        func barButton(at centre: CGPoint) -> (edge: Int, width: CGFloat?) {
+            // The arrow is at most 19 points high. The next button starts 34 points from the centre.
+            let xs = pixels((centre.x - 12)...(centre.x + 12)).clamped(to: 0..<(width - 1))
+            let ys = pixels((centre.y - 12)...(centre.y + 12)).clamped(to: 0..<(height - 1))
+            var edge = 0
+            for y in ys {
+                for x in xs {
+                    let here = sum(x, y)
+                    edge = max(edge, abs(sum(x + 1, y) - here), abs(sum(x, y + 1) - here))
+                }
+            }
+            let rows = pixels((centre.y - 2)...(centre.y + 2)).clamped(to: 0..<height)
+            func rim(_ range: ClosedRange<CGFloat>) -> (x: Int, step: Int) {
+                var best = (x: 0, step: 0)
+                for x in pixels(range).clamped(to: 1..<(width - 1)) {
+                    let step = abs(rows.reduce(0) { $0 + sum(x + 1, $1) - sum(x - 1, $1) }) / max(1, rows.count)
+                    if step > best.step { best = (x, step) }
+                }
+                return best
+            }
+            let left = rim((centre.x - 34)...(centre.x - 12))
+            let right = rim((centre.x + 12)...(centre.x + 33))
+            guard min(left.step, right.step) > 60, min(left.step, right.step) * 2 > max(left.step, right.step) else {
+                return (edge, nil)
+            }
+            return (edge, CGFloat(right.x - left.x) / scale)
         }
 
         /// The WCAG 2 contrast of the darkest and the lightest pixel in a rect, in points.

@@ -1387,6 +1387,8 @@ class PlanTests(unittest.TestCase):
             [
                 "LanguageScreens",
                 "OnboardingScreens",
+                "PlacesScreens/testPerformerListPage",
+                "PlacesScreens/testRecordingListPage",
                 "PlacesScreens/testTipsAtTheLargestTextInTheDark",
                 "PlacesScreens/testTipsOfTheMusic",
                 "PlacesScreens/testTipsOfThePages",

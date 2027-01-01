@@ -121,6 +121,8 @@ SHARDS = {
     "playback-overlay": {
         "playback": {
             "testAlbumWorkHasOneDisclosureOnThePageAndOverlay",
+            "testDownload",
+            "testOfflineQueueStopLine",
             "testOverlayLeavesThroughChronology",
             "testOverlayLeavesThroughLibraryAndSearch",
             "testOverlayLinkUsesTheUnderlyingStack",
@@ -165,6 +167,8 @@ SHARDS = {
             "testSwipeDownClosesTheChronologyWorks",
         },
         "places": {
+            "testPerformerListPage",
+            "testRecordingListPage",
             "testTipsAtTheLargestTextInTheDark",
             "testTipsOfTheMusic",
             "testTipsOfThePages",

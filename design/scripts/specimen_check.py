@@ -104,7 +104,14 @@ PAGES = (
     "library.html?progress=composers&size=AX5",
     "work.html",
     "work.html?tab=about",
-    "work.html?tab=about&about=pending",
+    "work.html?tab=about&about=pending&pageLookup=a",
+    "work.html?tab=about&about=pending&pageLookup=b&size=AX5",
+    "work.html?tab=about&about=pending&pageLookup=c&size=AX5",
+    "work.html?tab=about&about=service",
+    "work.html?tab=about&about=offline",
+    "work.html?tab=about&about=stay",
+    "work.html?tab=about&about=none",
+    "work.html?tab=about&about=uncertain",
     "work.html?tab=about&work=Igor%20Stravinsky%7CThe%20Rite%20of%20Spring&size=AX5",
     "work.html?tab=about&work=Ralph%20Vaughan%20Williams%7CFantasia%20on%20Greensleeves",
     "player.html",
@@ -120,6 +127,13 @@ PAGES = (
     "player.html?cover=open",
     "player.html?playing=recording&overlay=open&cover=open",
     "person.html?name=Ludwig%20van%20Beethoven&picture=open",
+    "person.html?personLookup=pending&pageLookup=a",
+    "person.html?personLookup=pending&pageLookup=b&size=AX5",
+    "person.html?personLookup=pending&pageLookup=c&size=AX5",
+    "person.html?personLookup=portrait",
+    "person.html?personLookup=service",
+    "person.html?personLookup=offline",
+    "person.html?personLookup=stay",
     "notes.html",
     "notes.html?lang=de",
     "notes.html?state=toast",
@@ -670,14 +684,13 @@ def check_menu(context, base, failures):
     marked = page.evaluate("document.documentElement.dataset.sample") == "on"
     if not marked or "sample=on" not in page.url or "theme=dark" not in page.url:
         failures.append(f"menu: a prototype must load and keep the other states: {page.url}")
-    # A page state reloads the page in that state, and the links carry the prototype on.
+    # A live page state keeps the prototype on the links.
     open_menu(page)
-    page.locator("#specimen-menu").get_by_label("About not looked up yet", exact=True).tap()
-    apply_states(page)
+    page.locator("#specimen-menu").get_by_label("About state", exact=True).select_option("pending")
     page.wait_for_url("**about=pending**")
     page.wait_for_selector(".segmented")
-    if "Klassik has not looked this work up yet." not in page.locator(".scroll").inner_text():
-        failures.append(f"menu: About not looked up yet must open that state: {page.url}")
+    if "Looking up this work…" not in page.locator(".scroll").inner_text():
+        failures.append(f"menu: About state must open that state: {page.url}")
     link = page.locator(".scroll a[href*='person.html']").first.get_attribute("href")
     if "sample=on" not in link:
         failures.append(f"menu: links must carry the prototype on: {link}")

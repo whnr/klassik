@@ -1,0 +1,19 @@
+{
+  "offlinelook": {
+    "label": "Offline look",
+    "options": {
+      "": "Pill",
+      "line": "Quiet line"
+    },
+    "pages": ["search"]
+  },
+  "pageLookup": {
+    "label": "Page lookup",
+    "options": {
+      "a": "Proposal A",
+      "b": "Proposal B",
+      "c": "Proposal C"
+    },
+    "pages": ["work", "person"]
+  }
+}

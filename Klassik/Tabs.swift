@@ -448,7 +448,7 @@ struct TabStack<Root: View>: View {
                 .modifier(TabInsets())
                 .environment(\.isFrontPage, isFront(nil))
                 .toolbar {
-                    if let target {
+                    if let target, !BarProbe.drawsItems {
                         ToolbarItem(placement: .topBarLeading) {
                             let name = target.page?.backTitle(in: model.library) ?? target.tab.title
                             Button {
@@ -469,7 +469,7 @@ struct TabStack<Root: View>: View {
                             .accessibilityLabel(name)
                             .accessibilityIdentifier("place-back")
                         }
-                    } else if next != nil {
+                    } else if next != nil, !BarProbe.drawsItems {
                         // It keeps Forward at its place on every page, so one tap too many on Back does nothing.
                         ToolbarItem(placement: .topBarLeading) {
                             Button("Back", systemImage: "chevron.backward") {}
@@ -479,12 +479,13 @@ struct TabStack<Root: View>: View {
                                 .accessibilityIdentifier("no-back")
                         }
                     }
-                    if next != nil {
+                    if next != nil, !BarProbe.drawsItems {
                         // Each button has its own glass, as beside the system back button.
                         ToolbarSpacer(.fixed, placement: .topBarLeading)
                     }
                     ForwardItem(tab: tab, next: next)
                 }
+                .modifier(BarProbeItems(tab: tab, isRoot: true))
                 .navigationDestination(for: Page.self) { page in
                     // From the third page on, the back button can jump past the preceding page.
                     // A repeated copy of the first destination gets index 0 and shows no Back tip.
@@ -493,6 +494,7 @@ struct TabStack<Root: View>: View {
                     PageView(page: page)
                         .modifier(TabInsets())
                         .modifier(PageForward(tab: tab))
+                        .modifier(BarProbeItems(tab: tab, isRoot: false))
                         .toolbarTip(.back, beside: page.tipControl, when: front && deep)
                         .environment(\.isFrontPage, front)
                 }

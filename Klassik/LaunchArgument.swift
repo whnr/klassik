@@ -27,6 +27,8 @@ enum LaunchArgument: String, CaseIterable, Sendable {
     case slowMusic = "-slowMusic"
     /// No star reaches the server.
     case offlineFavourites = "-offlineFavourites"
+    /// Draws Back and Forward as the candidate of `BarProbe` that follows.
+    case barProbe = "-barProbe"
 
     func isSet(in arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
         arguments.contains(rawValue)

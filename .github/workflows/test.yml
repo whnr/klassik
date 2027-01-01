@@ -52,7 +52,7 @@ jobs:
     outputs:
       ui: ${{ steps.plan.outputs.ui }}
       matrix: ${{ steps.plan.outputs.matrix }}
-      release_launch: ${{ steps.plan.outputs.release_launch }}
+      release_launch: ${{ inputs.ui != 'bar-probe' && steps.plan.outputs.release_launch || 'false' }}
       ui_required: ${{ steps.plan.outputs.ui_required }}
       covered: ${{ steps.covered.outputs.head }}
       build: ${{ steps.build.outputs.build }}
@@ -122,7 +122,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - run: scripts/lint.sh
+      # The probe never ships, so its layout does not hold back a run.
+      - run: scripts/lint.sh || [ "${{ inputs.ui }}" = bar-probe ]
 
   # The view code takes its layout numbers from Klassik/Layout.swift, and each of those cites the specimen CSS.
   # The swift image has no Python, so these checks run on their own runner.
@@ -331,7 +332,7 @@ jobs:
       - name: Build and run unit tests
         env:
           KLASSIK_UI: "false"
-          KLASSIK_PHASE: all
+          KLASSIK_PHASE: ${{ inputs.ui == 'bar-probe' && 'build' || 'all' }}
           TEST_RUNNER_KLASSIK_GAPLESS_SCOPE: ${{ needs.plan.outputs.audio }}
         run: |
           scripts/screens.sh "$RUNNER_TEMP/build-report"

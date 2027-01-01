@@ -7681,7 +7681,7 @@ class ScreensTestCase: XCTestCase {
             return best.error < 12 ? CGFloat(best.y) / scale : nil
         }
 
-        private func sum(_ x: Int, _ y: Int) -> Int {
+        func sum(_ x: Int, _ y: Int) -> Int {
             let index = (y * width + x) * 4
             return Int(bytes[index]) + Int(bytes[index + 1]) + Int(bytes[index + 2])
         }

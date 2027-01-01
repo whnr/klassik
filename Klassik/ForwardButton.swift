@@ -7,7 +7,7 @@ struct ForwardItem: ToolbarContent {
     let next: Page?
 
     var body: some ToolbarContent {
-        if let next {
+        if let next, !BarProbe.drawsItems {
             ToolbarItem(placement: .topBarLeading) { ForwardButton(tab: tab, page: next) }
         }
     }
@@ -24,7 +24,7 @@ struct PageForward: ViewModifier {
     }
 }
 
-private struct ForwardButton: View {
+struct ForwardButton: View {
     @Environment(AppModel.self) private var model
     @Environment(AppNavigator.self) private var navigator
     let tab: AppTab

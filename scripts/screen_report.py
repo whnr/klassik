@@ -97,6 +97,7 @@ UI_GROUPS = {
     "browse-pages": "places,browse",
     "settings-timeline": "settings,timeline",
     "onboarding-language": "language,onboarding,places,browse",
+    "bar-probe": "probe",
 }
 
 

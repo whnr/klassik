@@ -248,52 +248,50 @@ private struct LookupDetailSheet: View {
     var body: some View {
         let reading = model.lookupReading
         // Not `GroupedPageList`: its ground and rows have the colours of a page, not of a sheet.
-        List {
-            let jobs = reading?.jobs ?? []
-            let wikidata = jobs.filter { [.composers, .performers, .workDates].contains($0.kind) }
-            let musicBrainz = jobs.filter { $0.kind == .works }
-            let covers = jobs.filter { $0.kind == .covers }
-            Section {
-                ForEach(wikidata) { LookupJobRow(job: $0) }
-            } header: {
-                Text("Wikidata")
-                    .accessibilityIdentifier("lookup-wikidata")
-            } footer: {
-                Text(
-                    (waits(for: wikidata) + serviceWait(for: .wikidata) + peopleWait).joined(separator: " ")
-                )
+        SheetNavigation(title: Text("In the Background"), done: { dismiss() }) {
+            List {
+                let jobs = reading?.jobs ?? []
+                let wikidata = jobs.filter { [.composers, .performers, .workDates].contains($0.kind) }
+                let musicBrainz = jobs.filter { $0.kind == .works }
+                let covers = jobs.filter { $0.kind == .covers }
+                Section {
+                    ForEach(wikidata) { LookupJobRow(job: $0) }
+                } header: {
+                    Text("Wikidata")
+                        .accessibilityIdentifier("lookup-wikidata")
+                } footer: {
+                    Text(
+                        (waits(for: wikidata) + serviceWait(for: .wikidata) + peopleWait).joined(separator: " ")
+                    )
+                }
+                .listRowBackground(Rectangle().fill(Palette.backgroundRow))
+                Section {
+                    ForEach(musicBrainz) { LookupJobRow(job: $0) }
+                } header: {
+                    Text("MusicBrainz")
+                        .accessibilityIdentifier("lookup-musicbrainz")
+                } footer: {
+                    let summary = model.enrichment.summary(of: model.library.index)
+                    Text(
+                        ([
+                            L("\(summary.dated) of \(summary.works) works have a composition year so far."),
+                            L("Composition years come from MusicBrainz, missing ones from Wikidata."),
+                        ] + waits(for: musicBrainz) + serviceWait(for: .musicBrainz)).joined(separator: " ")
+                    )
+                }
+                .listRowBackground(Rectangle().fill(Palette.backgroundRow))
+                Section {
+                    ForEach(covers) { LookupJobRow(job: $0) }
+                } header: {
+                    Text("Your Server")
+                        .accessibilityIdentifier("lookup-server")
+                } footer: {
+                    Text(waits(for: covers).joined(separator: " "))
+                }
+                .listRowBackground(Rectangle().fill(Palette.backgroundRow))
             }
-            .listRowBackground(Rectangle().fill(Palette.backgroundRow))
-            Section {
-                ForEach(musicBrainz) { LookupJobRow(job: $0) }
-            } header: {
-                Text("MusicBrainz")
-                    .accessibilityIdentifier("lookup-musicbrainz")
-            } footer: {
-                let summary = model.enrichment.summary(of: model.library.index)
-                Text(
-                    ([
-                        L("\(summary.dated) of \(summary.works) works have a composition year so far."),
-                        L("Composition years come from MusicBrainz, missing ones from Wikidata."),
-                    ] + waits(for: musicBrainz) + serviceWait(for: .musicBrainz)).joined(separator: " ")
-                )
-            }
-            .listRowBackground(Rectangle().fill(Palette.backgroundRow))
-            Section {
-                ForEach(covers) { LookupJobRow(job: $0) }
-            } header: {
-                Text("Your Server")
-                    .accessibilityIdentifier("lookup-server")
-            } footer: {
-                Text(waits(for: covers).joined(separator: " "))
-            }
-            .listRowBackground(Rectangle().fill(Palette.backgroundRow))
-        }
-        .scrollContentBackground(.hidden)
-        .contentMargins(.top, 0, for: .scrollContent)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            SheetHead(title: L("In the Background"), done: { dismiss() })
-                .background(Palette.backgroundElevated)
+            .scrollContentBackground(.hidden)
+            .contentMargins(.top, 0, for: .scrollContent)
         }
         .systemSheet([.medium, .large])
     }

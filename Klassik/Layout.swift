@@ -169,23 +169,6 @@ enum Layout {
     /// css: find-row.css .badge | top
     static let badgeOffset: CGFloat = -3
 
-    // MARK: Sheets
-
-    /// The grabber at the top of every sheet.
-    /// css: specimen.css .sheet .grabber | margin-top
-    static let sheetGrabberTop = Space.xs.points
-    /// css: specimen.css .sheet .grabber | height
-    static let sheetGrabberHeight: CGFloat = 5
-    /// The heading row of a sheet: its title and Done.
-    /// css: specimen.css .sheet .sheet-head | padding-top
-    static let sheetHeadTop = Space.s.points
-    /// css: specimen.css .sheet .sheet-head | padding-bottom
-    static let sheetHeadBottom = Space.s.points
-    /// css: specimen.css .sheet .sheet-head | padding-left
-    static let sheetHeadInset = Space.l.points
-    /// css: specimen.css .sheet .sheet-head | gap
-    static let sheetHeadGap = Space.s.points
-
     // MARK: Sheet frame
 
     /// The frame that the edit sheet and the filter sheet share: half the screen height, one detent.
@@ -194,33 +177,6 @@ enum Layout {
     /// The accessibility text sizes need room for the head and the lines at the same time.
     /// css: sheet.css :root[data-type-size^="AX"] .hsheet:not(.drawn) | height | 85%
     static let frameHeightRatioAccessibility: CGFloat = 0.85
-    /// css: sheet.css .hsheet .hs-grab | width
-    static let frameGrabberWidth: CGFloat = 36
-    /// css: sheet.css .hsheet .hs-grab | height
-    static let frameGrabberHeight: CGFloat = 5
-    /// css: sheet.css .hsheet .hs-grab | margin-top
-    static let frameGrabberTop = Space.s.points
-    /// The one header line: back, title and Done. The outer columns share the width, so the title stays centred.
-    /// css: sheet.css .hsheet .hs-head | min-height
-    static let frameHeadHeight = Measure.hitTarget
-    /// css: sheet.css .hsheet .hs-head | padding-top
-    static let frameHeadTop = Space.xxs.points
-    /// css: sheet.css .hsheet .hs-head | padding-left
-    static let frameHeadInset = Space.l.points
-    /// css: sheet.css .hsheet .hs-head | padding-right
-    static let frameHeadTrailing = Space.l.points
-    /// The back chevron sits one level deeper only.
-    /// css: sheet.css .hsheet .hs-back | width
-    static let frameBackWidth = Measure.hitTarget
-    /// css: sheet.css .hsheet .hs-back | margin-left
-    static let frameBackMargin = -Space.m.points
-    /// css: sheet.css .hsheet .hs-back svg | width
-    static let frameBackIconWidth: CGFloat = 11
-    /// css: sheet.css .hsheet .hs-back svg | height
-    static let frameBackIconHeight: CGFloat = 18
-    /// The count line under the title.
-    /// css: sheet.css .hsheet .hs-count | padding-bottom
-    static let frameCountBottom = Space.xs.points
     /// The one scroll area of the sheet.
     /// css: sheet.css .hsheet .hs-scroll | padding-left
     static let frameScrollInset = Space.l.points
@@ -236,13 +192,6 @@ enum Layout {
 
     // MARK: Filter sheet
 
-    /// The heading of the sheet is the shared frame: title and Done on one line, the result count below.
-    /// css: sheet.css .hsheet .hs-head | padding-top
-    static let filterHeadTop = Space.xxs.points
-    /// css: sheet.css .hsheet .hs-count | padding-bottom
-    static let filterHeadBottom = Space.xs.points
-    /// css: sheet.css .hsheet .hs-head | padding-left
-    static let filterHeadInset = Space.l.points
     /// The kind control of the sheet: Genres, Composers, Conductors and Performers.
     /// The kind control sticks under the header, which gives it its space.
     /// css: filters.css .seg | margin-top

@@ -1,22 +1,18 @@
 import SwiftUI
 
-/// The frame that the Library edit sheet and the Search filter sheet share (the specimen sheet frame): one header
-/// line, a footnote line for a count, and one scroll area. A back chevron shows only one level deeper, and Done
-/// closes. Changes apply at once, so the frame has no Cancel.
-/// A part that must stay under the header goes in a `Section` with a header: the scroll area pins it.
+/// The edit and filter sheets share one scroll area under the system bar.
+/// A section header stays pinned under the bar.
 struct SheetFrame<Content: View>: View {
     let title: LocalizedStringKey
-    /// The line under the title. Empty keeps the line, so the scroll area does not move when a count appears.
+    /// The subtitle of the navigation bar.
     let count: String
     let back: (() -> Void)?
     let done: () -> Void
-    /// The start of the accessibility identifiers of the sheet and its Done, Back and count.
+    /// The start of the accessibility identifiers of the sheet and its Done and Back buttons.
     let identifier: String
     /// False when the content is a `List`, which scrolls by itself and cannot sit in another scroll view.
     let scrolls: Bool
     let content: Content
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .body) private var hitTarget = Layout.frameHeadHeight
 
     init(
         title: LocalizedStringKey, count: String = "", back: (() -> Void)? = nil, done: @escaping () -> Void,
@@ -32,16 +28,7 @@ struct SheetFrame<Content: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Text(verbatim: count.isEmpty ? "\u{200B}" : count)
-                .typeStyle(.footnote)
-                .monospacedDigit()
-                .foregroundStyle(Palette.textSecondary)
-                .padding(.horizontal, Layout.frameHeadInset)
-                .padding(.bottom, Layout.frameCountBottom)
-                .accessibilityIdentifier("\(identifier)-count")
-                .accessibilityHidden(count.isEmpty)
+        SheetNavigation(title: Text(title), count: count, back: back, done: done, identifier: identifier) {
             if scrolls {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -60,70 +47,42 @@ struct SheetFrame<Content: View>: View {
                     .frame(maxHeight: .infinity)
             }
         }
+    }
+}
+
+/// The system owns the bar, including its room for the grabber and its scroll edge.
+struct SheetNavigation<Content: View>: View {
+    let title: Text
+    var count = ""
+    var back: (() -> Void)? = nil
+    let done: () -> Void
+    var identifier = "sheet"
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        NavigationStack {
+            content
+                .navigationTitle(title)
+                .navigationSubtitle(count)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if let back {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button(action: back) {
+                                Image(systemName: "chevron.backward")
+                            }
+                            .accessibilityLabel("Back")
+                            .accessibilityIdentifier("\(identifier)-back")
+                        }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", action: done)
+                            .accessibilityIdentifier("\(identifier)-done")
+                    }
+                }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("\(identifier)-sheet")
-    }
-
-    /// Back, title and Done on one line. The outer columns share what the title leaves, so the title stays centred and
-    /// takes the width that it needs. From the accessibility sizes the title has the first line to itself, and Back and
-    /// Done share the second.
-    @ViewBuilder private var header: some View {
-        if typeSize.isAccessibilitySize {
-            VStack(spacing: 0) {
-                titleText
-                HStack(spacing: 0) {
-                    backColumn
-                    doneButton
-                }
-            }
-            .padding(.top, Layout.frameHeadTop)
-            .padding(.horizontal, Layout.frameHeadInset)
-        } else {
-            HStack(spacing: 0) {
-                backColumn.frame(minWidth: hitTarget, maxWidth: .infinity, alignment: .leading)
-                // The title is measured first, so the columns beside it share only what is left.
-                titleText.layoutPriority(1)
-                doneButton.frame(minWidth: hitTarget, maxWidth: .infinity, alignment: .trailing)
-            }
-            .padding(.top, Layout.frameHeadTop)
-            .padding(.horizontal, Layout.frameHeadInset)
-            .frame(minHeight: hitTarget)
-        }
-    }
-
-    private var titleText: some View {
-        Text(title)
-            .typeStyle(.headline)
-            .foregroundStyle(Palette.textPrimary)
-            .multilineTextAlignment(.center)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("\(identifier)-heading")
-    }
-
-    /// The spacer keeps the column at its width when there is no Back.
-    private var backColumn: some View {
-        HStack(spacing: 0) {
-            if let back {
-                Button(action: back) {
-                    Image(systemName: "chevron.left")
-                        .fontWeight(.semibold)
-                        .frame(width: hitTarget, height: hitTarget)
-                        .contentShape(Rectangle())
-                }
-                .padding(.leading, Layout.frameBackMargin)
-                .accessibilityLabel("Back")
-                .accessibilityIdentifier("\(identifier)-back")
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    private var doneButton: some View {
-        Button("Done", action: done)
-            .typeStyle(.headline)
-            .frame(minHeight: hitTarget)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .accessibilityIdentifier("\(identifier)-done")
     }
 }
 

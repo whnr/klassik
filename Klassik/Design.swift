@@ -177,38 +177,6 @@ struct PageForm<Content: View>: View {
     }
 }
 
-/// The head of a sheet under the system grabber: a leading title and a plain Done in the tint.
-struct SheetHead: View {
-    let title: String
-    let done: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    /// Accessibility text gives the title its own line, as `SheetFrame` does.
-    private var layout: AnyLayout {
-        typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: Layout.sheetHeadGap))
-            : AnyLayout(HStackLayout(spacing: Layout.sheetHeadGap))
-    }
-
-    var body: some View {
-        layout {
-            Text(title)
-                .typeStyle(.headline)
-                .foregroundStyle(Palette.textPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("sheet-title")
-            Button("Done", action: done)
-                .typeStyle(.body)
-                .buttonStyle(.borderless)
-                .accessibilityIdentifier("sheet-done")
-        }
-        .padding(.top, Layout.sheetGrabberTop + Layout.sheetGrabberHeight + Layout.sheetHeadTop)
-        .padding(.bottom, Layout.sheetHeadBottom)
-        .padding(.horizontal, Layout.sheetHeadInset)
-    }
-}
-
 /// A label with its title in ink. The icon keeps the tint, which `ink()` on a whole label replaces.
 struct InkLabel: View {
     let title: String

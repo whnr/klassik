@@ -1377,10 +1377,9 @@ class PlanTests(unittest.TestCase):
         self.assertTrue(all(entry.startswith("PlacesScreens/") for entry in moved))
         self.assertNotIn("PlacesScreens/testLibrary", moved)
         self.assertEqual(screen_report.group_tests("settings-timeline", "settings"), ["SettingsScreens"])
-        self.assertEqual(
-            screen_report.group_tests("settings-timeline"),
-            ["SettingsScreens", "TimelineScreens"],
-        )
+        timeline = screen_report.group_tests("settings-timeline", "timeline")
+        self.assertIn("TimelineScreens/testTimelineOnTheLeft", timeline)
+        self.assertNotIn("TimelineScreens/testTimelineEntry", timeline)
 
     def test_onboarding_language_tips_and_chronology_share_a_walk(self):
         self.assertEqual(
@@ -1393,6 +1392,8 @@ class PlanTests(unittest.TestCase):
                 "PlacesScreens/testTipsOfThePages",
                 "BrowseScreens/testChronology",
                 "BrowseScreens/testSwipeDownClosesTheChronologyWorks",
+                "TimelineScreens/testBackSwipeHalfWay",
+                "TimelineScreens/testTimelineEntry",
             ],
         )
         self.assertEqual(

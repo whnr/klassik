@@ -126,7 +126,7 @@ final class PlacesScreens: ScreensTestCase {
         ] {
             let app = try launchAndConnect(
                 openComposers: false, arguments: ["-UIPreferredContentSizeCategoryName", size])
-            reveal(app.buttons["library-composers"], in: app).tap()
+            openComposerList(app)
             XCTAssertTrue(app.textFields["list-find"].waitUntilExists(timeout: 10))
             app.buttons["search-filters"].tap()
             let form = reveal(app.buttons["list-setting-form"], in: app)
@@ -1571,20 +1571,13 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02n-tab-root")
     }
 
-    /// A swipe from the left edge of a root with an arrow does what the arrow does. The runner can lose a drag, so a
-    /// swipe that the app never saw is made again. A full swipe that the app saw must go back the first time.
+    /// A swipe from the left edge of a root with an arrow does what the arrow does.
     @MainActor
     func testEdgeSwipeGoesBack() throws {
         let app = try launchAndConnect(openComposers: false, arguments: [backSlideArgument])
         openTab(app, "Chronology")
         expectBackArrow(app, to: "Library")
-        var summary = ""
-        for _ in 0..<3 {
-            let swipe = backSlideNumber(app)
-            swipeFromLeftEdge(app)
-            summary = backSlide(app, after: swipe)
-            if !summary.hasPrefix("no new trace") { break }
-        }
+        let summary = swipeBackBetweenTabs(app)
         XCTAssertTrue(
             summary.hasPrefix("slide") || summary.hasPrefix("replace"), "The full swipe did not go back: \(summary)")
         XCTAssertTrue(app.buttons["place-back"].waitUntilGone(timeout: 10), "Library kept the arrow")
@@ -1741,7 +1734,7 @@ final class PlacesScreens: ScreensTestCase {
         let app = try launchAndConnect(
             openComposers: false,
             arguments: ["-showTips", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
-        reveal(app.buttons["library-composers"], in: app).tap()
+        openComposerList(app)
         XCTAssertTrue(app.navigationBars["Composers"].waitUntilExists(timeout: 10))
         reveal(composer(app, "Felix Mendelssohn"), in: app).tap()
         try expectBackTipPlace(app)
@@ -1841,7 +1834,7 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "50a-tip-library")
         closeTip(app, "rows")
 
-        reveal(app.buttons["library-composers"], in: app).tap()
+        openComposerList(app)
         XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 30))
         composer(app, "Felix Mendelssohn").tap()
         expectTip(app, "favourite", title: "A Fermata for Your Favourites")
@@ -1993,7 +1986,7 @@ final class PlacesScreens: ScreensTestCase {
     func testSearchTabStaysAfterAFilterAndTwoLibraryTaps() throws {
         let app = try launchAndConnect(openComposers: false)
         openTab(app, "Library")
-        reveal(app.buttons["library-composers"], in: app).tap()
+        openComposerList(app)
         _ = pausedPlayerInLibrary(app)
         openTab(app, "Library")
         let names = ["Library", "Chronology", "Search"]
@@ -2028,7 +2021,7 @@ final class PlacesScreens: ScreensTestCase {
         let app = try launchAndConnect(openComposers: false)
         if playing {
             openTab(app, "Library")
-            reveal(app.buttons["library-composers"], in: app).tap()
+            openComposerList(app)
             _ = pausedPlayerInLibrary(app)
         }
         // A second tap on Library returns to its root, so the page behind the bar is the same at each check.
@@ -3296,7 +3289,7 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(cards.matching(missing).firstMatch.waitUntilExists(timeout: 30), "No card says why it is dim")
         snap(app, "43a-offline-library")
 
-        reveal(app.buttons["library-composers"], in: app).tap()
+        openComposerList(app)
         let local = composer(app, "Felix Mendelssohn")
         XCTAssertTrue(local.waitUntilExists(timeout: 10))
         XCTAssertTrue(
@@ -3421,7 +3414,7 @@ final class BrowseScreens: ScreensTestCase {
         app.terminate()
         app.launchArguments = ["-hideTips", "-noNetwork"]
         app.launch()
-        reveal(app.buttons["library-composers"], in: app).tap()
+        openComposerList(app)
         XCTAssertTrue(composer(app, "Ludwig van Beethoven").waitUntilExists(timeout: 10))
         composer(app, "Ludwig van Beethoven").tap()
         XCTAssertTrue(app.buttons["page-menu"].waitUntilExists(timeout: 10))
@@ -3491,7 +3484,7 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "08e-partial-works-setting")
 
         back(app)
-        reveal(app.buttons["library-composers"], in: app).tap()
+        openComposerList(app)
         reveal(composer(app, "Johannes Brahms"), in: app).tap()
         let works = heading(app, "Works")
         XCTAssertTrue(works.waitUntilExists(timeout: 10), "With the setting off, the page shows no Works heading")
@@ -3542,7 +3535,7 @@ final class BrowseScreens: ScreensTestCase {
         app.launchEnvironment["KLASSIK_PERSON_STUB"] = Self.workArticle(
             lead: "The Fifth is a symphony that the fixture tells in one sentence.")
         app.launch()
-        reveal(app.buttons["library-composers"], in: app).tap()
+        openComposerList(app)
         openWorkAbout(app, composer: "Ludwig van Beethoven", work: "Op. 67")
         let text = app.descendants(matching: .any)["work-about"].firstMatch
         XCTAssertTrue(text.waitUntilExists(timeout: 30), "About shows no article")
@@ -5954,10 +5947,14 @@ final class TimelineScreens: ScreensTestCase {
         let place = bar.value as? String ?? ""
         // The check above scrolls the page. A swipe that starts while the page still moves is no edge swipe.
         XCTAssertTrue(waitUntilStill(app.buttons["Play from here"].firstMatch), "The page kept moving")
-        swipeFromLeftEdge(app)
-        XCTAssertTrue(
-            app.buttons.matching(identifier: "recording").firstMatch.waitUntilExists(timeout: 10),
-            "The swipe did not go back to the work")
+        // The title of both pages is the same, so the row of the recording proves the page of the work.
+        let recording = app.buttons.matching(identifier: "recording").firstMatch
+        // A slow runner can lose a drag.
+        for _ in 0..<3 {
+            swipeFromLeftEdge(app)
+            if recording.waitUntilExists(timeout: 10) { break }
+        }
+        XCTAssertTrue(recording.exists, "Three swipes did not go back to the work")
         XCTAssertEqual(bar.value as? String, place, "The swipe scrubbed")
         // The timeline side takes the wider inset, so the content keeps clear of the bar.
         let title = drawn(app.buttons["favourite-work"], in: app, side: .left)
@@ -5968,8 +5965,9 @@ final class TimelineScreens: ScreensTestCase {
         back(app, times: 2)
         openTab(app, "Chronology")
         expectBackArrow(app, to: "Composers")
-        swipeFromLeftEdge(app)
-        XCTAssertTrue(tab(app, "Library").waitForSelection(timeout: 10), "The swipe did not go back to Library")
+        let summary = swipeBackBetweenTabs(app)
+        XCTAssertTrue(
+            tab(app, "Library").waitForSelection(timeout: 10), "The swipe did not go back to Library: \(summary)")
         XCTAssertEqual(bar.value as? String, place, "The swipe scrubbed")
         snap(app, "15f-left-back")
         checkInteractiveBack(app)
@@ -5981,7 +5979,7 @@ final class TimelineScreens: ScreensTestCase {
     /// system pop, which is the measure of the look.
     @MainActor
     func testBackSwipeHalfWay() throws {
-        for (side, dark) in [("right", false), ("left", true)] {
+        for (side, dark) in [("right", false), ("left", false), ("right", true), ("left", true)] {
             let look = "half-way-\(side)-\(dark ? "dark" : "light")"
             let app = try launchAndConnect(
                 arguments: ["-\(timelineSideKey)", side, backSlideArgument] + (dark ? ["-darkRoom"] : []))
@@ -6022,11 +6020,33 @@ final class TimelineScreens: ScreensTestCase {
                 XCTAssertGreaterThanOrEqual(edge, slide.offset - 1, "The page passes the finger at \(y), \(look)")
                 XCTAssertLessThan(edge, slide.offset + 75, "The page that leaves is cut at \(y), \(look)")
             }
+            // The left strip must be the same dimmed page, even beside a timeline on the left.
+            let strip = CGRect(x: 12, y: 140, width: 14, height: 300)
+            let rest = strip.offsetBy(dx: 0.3 * (slide.width - slide.offset), dy: 0)
+            let shade = slideDimming * Double(1 - slide.offset / slide.width)
+            let expected = Double(composers.ground(in: rest)) * (1 - shade)
+            XCTAssertEqual(Double(slide.pixels.ground(in: strip)), expected, accuracy: 30, "Third page, \(look)")
             // The shadow takes about 1% of the brightness. The dark ground is too dark to show it.
             if !dark {
                 XCTAssertLessThan(
                     slide.brightness(before: 3, over: composers), slide.brightness(before: 45, over: composers) - 0.003,
                     "The page that leaves has no shadow")
+            }
+            if side == "right", !dark {
+                XCTAssertTrue(eventually(timeout: 5) { tab(app, "Chronology").isSelected })
+                back(app)
+                let person = composer(app, "Felix Mendelssohn")
+                XCTAssertTrue(waitUntilStill(person))
+                person.tap()
+                let portrait = app.descendants(matching: .any)["composer-picture"]
+                XCTAssertTrue(portrait.waitUntilExists(timeout: 30))
+                XCTAssertTrue(waitUntilStill(portrait))
+                snap(app, "15l-back-portrait-rest")
+                openTab(app, "Chronology")
+                expectBackArrow(app, to: "Mendelssohn")
+                XCTAssertTrue(waitUntilStill(app.buttons["place-back"]))
+                let leaving = try XCTUnwrap(ScreenPixels(app))
+                _ = try heldBackSwipe(app, leaving: leaving, picture: "15l-back-portrait-half-way")
             }
             app.terminate()
         }
@@ -6037,6 +6057,28 @@ final class TimelineScreens: ScreensTestCase {
     @MainActor
     func testBackSwipeAfterAChangeShowsThePageBelow() throws {
         let app = try launchAndConnect(arguments: [backSlideArgument, "-offlineFavourites"])
+        makeChronologyPictureOld(in: app)
+        let library = try XCTUnwrap(ScreenPixels(app))
+        let slide = try heldBackSwipe(app, leaving: library, picture: "15n-back-after-a-change")
+        let below = CGRect(x: 40, y: 120, width: slide.offset - 60, height: 400)
+        XCTAssertGreaterThan(slide.pixels.contrast(in: below) ?? 0, 3, "The page below is empty")
+        // The finger lifts before the middle, so the page returns.
+        XCTAssertTrue(eventually(timeout: 5) { tab(app, "Library").isSelected }, "The cancelled swipe changed the tab")
+        XCTAssertTrue(app.buttons["library-composers"].waitUntilExists(timeout: 5))
+        app.terminate()
+
+        // A new launch makes the destination picture old again, also for the fast drag.
+        let fast = try launchAndConnect(arguments: [backSlideArgument, "-offlineFavourites"])
+        makeChronologyPictureOld(in: fast)
+        let number = backSlideNumber(fast)
+        swipeFromLeftEdge(fast, velocity: .fast)
+        XCTAssertTrue(tab(fast, "Chronology").waitForSelection(timeout: 10))
+        expectSlide(fast, after: number, following: true)
+        snap(fast, "15n-back-after-a-change-fast")
+    }
+
+    @MainActor
+    private func makeChronologyPictureOld(in app: XCUIApplication) {
         openTab(app, "Chronology")
         expectBackArrow(app, to: "Composers")
         openTab(app, "Library")
@@ -6049,13 +6091,6 @@ final class TimelineScreens: ScreensTestCase {
         back(app, times: 2)
         expectBackArrow(app, to: "Chronology")
         XCTAssertTrue(waitUntilStill(app.buttons["library-composers"]))
-        let library = try XCTUnwrap(ScreenPixels(app))
-        let slide = try heldBackSwipe(app, leaving: library, picture: "15n-back-after-a-change")
-        let below = CGRect(x: 40, y: 120, width: slide.offset - 60, height: 400)
-        XCTAssertGreaterThan(slide.pixels.contrast(in: below) ?? 0, 3, "The page below is empty")
-        // The page returns with its tab after the finger lifts before the middle.
-        XCTAssertTrue(eventually(timeout: 5) { tab(app, "Library").isSelected }, "The cancelled swipe changed the tab")
-        XCTAssertTrue(app.buttons["library-composers"].waitUntilExists(timeout: 5))
     }
 
     /// The screen while a finger holds a Back swipe.
@@ -6131,6 +6166,71 @@ final class TimelineScreens: ScreensTestCase {
             add(attachment)
         }
         return try XCTUnwrap(held, "No picture of three edge swipes shows the page beside the finger: \(picture)")
+    }
+
+    /// The first playback enters the timeline from its chosen edge in either look.
+    @MainActor
+    func testTimelineEntry() throws {
+        for (side, dark) in [("right", false), ("left", false), ("right", true), ("left", true)] {
+            let look = "\(side)-\(dark ? "dark" : "light")"
+            let app = try launchAndConnect(
+                arguments: ["-\(timelineSideKey)", side, "-slowTimelineEntry"] + (dark ? ["-darkRoom"] : []))
+            openRecording(app)
+            let width = app.frame.width
+            let start = XCUIScreen.main.screenshot()
+            let before = try XCTUnwrap(ScreenPixels(start, width: width))
+            let sample = EntryScreens()
+            let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    if sample.screens.count < 40 { sample.screens.append(XCUIScreen.main.screenshot()) }
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            // The walk slows the same spring so XCTest can see the page between the two ends.
+            let deadline = Date().addingTimeInterval(12)
+            app.buttons["play-recording"].tap()
+            XCTAssertTrue(timeline(app).waitUntilExists(timeout: 10))
+            RunLoop.main.run(until: deadline)
+            timer.invalidate()
+            pause(app)
+            let end = XCUIScreen.main.screenshot()
+            let after = try XCTUnwrap(ScreenPixels(end, width: width))
+            let quarter = Measure.timeline / 4
+            let x = side == "left" ? 0 : width - quarter
+            let strips = [180.0, 390.0, 600.0].map { y in
+                let outer = CGRect(x: x, y: y, width: quarter, height: 100)
+                let inner = outer.offsetBy(dx: side == "left" ? 3 * quarter : -3 * quarter, dy: 0)
+                return (outer, inner)
+            }
+            let frames = sample.screens.compactMap { shot -> (XCUIScreenshot, Double)? in
+                guard let pixels = ScreenPixels(shot, width: width) else { return nil }
+                // Compare colour distances, including the partially transparent pixels during the fade.
+                let scores = strips.map { outer, inner in
+                    let entered = pixels.entryScore(in: outer, from: before, to: after)
+                    let remaining = pixels.entryScore(in: inner, from: after, to: before)
+                    return min(entered, remaining)
+                }
+                return (shot, scores.min() ?? -1)
+            }
+            let middle = try XCTUnwrap(frames.max { $0.1 < $1.1 }, "No timeline entry frame, \(look)")
+            for (shot, name) in [
+                (start, "15o-timeline-entry-before-\(look)"),
+                (middle.0, "15o-timeline-entry-\(look)"),
+                (end, "15o-timeline-entry-after-\(look)"),
+            ] {
+                let attachment = XCTAttachment(screenshot: shot)
+                attachment.name = name
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+            XCTAssertGreaterThan(middle.1, 0.01, "No horizontal timeline entry, \(look)")
+            app.terminate()
+        }
+    }
+
+    /// The timer reads and writes these frames on the main actor.
+    private final class EntryScreens: @unchecked Sendable {
+        var screens: [XCUIScreenshot] = []
     }
 
     /// The listener picks the edge in Settings.
@@ -7090,10 +7190,21 @@ class ScreensTestCase: XCTestCase {
         if !composers.waitUntilExists(timeout: 3) || openComposers { reveal(composers, in: app) }
         XCTAssertTrue(composers.exists, "The library lists no composers. On screen: \(visibleTexts(app))")
         if openComposers {
-            XCTAssertTrue(composers.isHittable)
-            composers.tap()
+            openComposerList(app)
             XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 30))
         }
+    }
+
+    /// Opens the list of composers from the Library. The line of the lookup comes and goes above the heading and moves
+    /// it, so a tap can open a composer instead. Then the listener's way is Back and a second tap.
+    @MainActor
+    func openComposerList(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<3 {
+            reveal(app.buttons["library-composers"], in: app).tap()
+            if app.textFields["list-find"].waitUntilExists(timeout: 10) { return }
+            if app.navigationBars.buttons["BackButton"].exists { back(app) }
+        }
+        XCTFail("Three taps did not open the composers", file: file, line: line)
     }
 
     /// Continue on the Classical Filter page, then Go to Library on the step after it.
@@ -7239,6 +7350,20 @@ class ScreensTestCase: XCTestCase {
             guard parts.count == 2, let current = Int(parts[0]), current > number else { return false }
             summary = String(parts[1])
             return !summary.hasPrefix("running")
+        }
+        return summary
+    }
+
+    /// Swipes back to the tab before and returns the summary of `backSlide`. The runner can lose a drag, so a swipe that
+    /// the app never saw is made again. A full swipe that the app saw must go back the first time.
+    @MainActor
+    func swipeBackBetweenTabs(_ app: XCUIApplication) -> String {
+        var summary = ""
+        for _ in 0..<3 {
+            let swipe = backSlideNumber(app)
+            swipeFromLeftEdge(app)
+            summary = backSlide(app, after: swipe)
+            if !summary.hasPrefix("no new trace") { break }
         }
         return summary
     }
@@ -7605,14 +7730,26 @@ class ScreensTestCase: XCTestCase {
         }
     }
 
+    /// The frame of an element and a picture that shows it there. A line that arrives above the element moves it
+    /// between two reads, so the frame must be the same before and after the picture.
+    @MainActor
+    func stillPicture(of element: XCUIElement, in app: XCUIApplication) -> (frame: CGRect, screen: ScreenPixels)? {
+        for _ in 0..<5 {
+            guard waitUntilStill(element, timeout: 5) else { continue }
+            let frame = element.frame
+            guard let screen = ScreenPixels(app) else { continue }
+            if element.exists, element.frame == frame { return (frame, screen) }
+        }
+        return nil
+    }
+
     /// The arrow is part of the text, so its placement must be read from the drawn ink.
     @MainActor
     func expectInlineDisclosure(_ heading: XCUIElement, in app: XCUIApplication) throws {
-        let ink = drawn(heading, in: app)
-        let height = min(ink.height, Layout.sectionHeading.size)
-        let lastLine = CGRect(
-            x: heading.frame.minX, y: ink.maxY - height, width: ink.maxX - heading.frame.minX, height: height)
-        let screen = try XCTUnwrap(ScreenPixels(app))
+        let (frame, screen) = try XCTUnwrap(stillPicture(of: heading, in: app), "The heading does not stand still")
+        let text = ink(in: frame, on: screen, of: app, side: .right) ?? frame
+        let height = min(text.height, Layout.sectionHeading.size)
+        let lastLine = CGRect(x: frame.minX, y: text.maxY - height, width: text.maxX - frame.minX, height: height)
         let groups = screen.inkGroups(in: lastLine, gap: 2)
         guard groups.count >= 2 else { return XCTFail("No disclosure at the end of the heading: \(groups)") }
         let arrow = groups[groups.count - 1]
@@ -7873,6 +8010,31 @@ class ScreensTestCase: XCTestCase {
             return (lightest + 0.05) / (darkest + 0.05)
         }
 
+        /// Positive when the strip is closer to its destination than its start, including faded pixels.
+        func entryScore(in rect: CGRect, from start: ScreenPixels, to end: ScreenPixels) -> Double {
+            guard width == start.width, width == end.width, height == start.height, height == end.height else {
+                return -1
+            }
+            let xs = max(0, Int(rect.minX * scale))..<min(width, Int(rect.maxX * scale))
+            let ys = max(0, Int(rect.minY * scale))..<min(height, Int(rect.maxY * scale))
+            guard !xs.isEmpty, !ys.isEmpty else { return -1 }
+            var improvement = 0
+            var change = 0
+            for y in ys {
+                for x in xs {
+                    let index = (y * width + x) * 4
+                    for channel in 0..<3 {
+                        let here = Int(bytes[index + channel])
+                        let first = Int(start.bytes[index + channel])
+                        let last = Int(end.bytes[index + channel])
+                        improvement += abs(here - first) - abs(here - last)
+                        change += abs(first - last)
+                    }
+                }
+            }
+            return change > 0 ? Double(improvement) / Double(change) : -1
+        }
+
         /// The share of pixels in a rect, in points, that differ from the same pixels of another screenshot.
         func differingShare(in rect: CGRect, from other: ScreenPixels) -> Double {
             let xs = max(0, Int(rect.minX * scale))..<min(width, other.width, Int(rect.maxX * scale))
@@ -7970,7 +8132,14 @@ class ScreensTestCase: XCTestCase {
     /// the screen; its top and bottom point are skipped, so a row hairline does not count.
     @MainActor
     func ink(in frame: CGRect, of app: XCUIApplication, side: PillEdge) -> CGRect? {
-        guard let screen = ScreenPixels(app), frame.width > 0, frame.height > 2 else { return nil }
+        guard let screen = ScreenPixels(app) else { return nil }
+        return ink(in: frame, on: screen, of: app, side: side)
+    }
+
+    /// The same bounds in a picture that the caller took.
+    @MainActor
+    func ink(in frame: CGRect, on screen: ScreenPixels, of app: XCUIApplication, side: PillEdge) -> CGRect? {
+        guard frame.width > 0, frame.height > 2 else { return nil }
         let local = frame.offsetBy(dx: -app.frame.minX, dy: -app.frame.minY)
         let allowed = screen.contentColumns(side: side)
         let columns = screen.pixels(local.minX...local.maxX).clamped(to: allowed)

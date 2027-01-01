@@ -17,6 +17,8 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
     private var pictures = TabPictures()
     /// The tab of the page that a finger moves, while the controller already shows the tab below it.
     private var leaving: AppTab?
+    private weak var dragResponder: UIView?
+    private var dragTab: AppTab?
 
     init(in controller: UITabBarController) {
         self.controller = controller
@@ -91,10 +93,14 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
         case .began:
             let tab = navigator.selection
             guard let target = navigator.backTarget(for: tab) else { return }
+            let responder = firstResponder(in: backPage)
             transition.beginDrag(
                 pageWidth: view.bounds.width, reduceMotion: UIAccessibility.isReduceMotionEnabled,
                 previous: { pictureOrPage(of: target.tab, below: tab) },
                 goBack: { navigator.goBack(from: tab) })
+            dragResponder = responder
+            dragTab = tab
+            transition.update(distance: pan.translation(in: view).x)
         case .changed:
             transition.update(distance: pan.translation(in: view).x)
         case .ended, .cancelled, .failed:
@@ -125,19 +131,28 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
     }
 
     /// The page below a Back swipe. A picture keeps the finger, the focus and the keyboard. When the page changed
-    /// after its picture, the tab itself shows, and the result is nil.
-    private func pictureOrPage(of tab: AppTab, below top: AppTab) -> UIView? {
+    /// after its picture, the tab itself shows in its resting position.
+    private func pictureOrPage(of tab: AppTab, below top: AppTab) -> BackSlideDestination {
         if let model, let navigator,
             tab != .chronology || !model.chronology.opensAnew(playing: model.playingWork),
             let picture = pictures.picture(
                 of: tab, look: look(of: model),
-                content: model.tabContent(of: tab, page: navigator.pages(in: tab).last))
+                content: model.tabContent(of: tab, page: navigator.pages(in: tab).last)),
+            picture.bounds.size == controller?.view.bounds.size
         {
-            return picture
+            return .picture(picture)
         }
         leaving = top
         show(tab)
-        controller?.view.layoutIfNeeded()
+        return .liveHost(backPage, bar: backBar)
+    }
+
+    private func firstResponder(in view: UIView?) -> UIView? {
+        guard let view else { return nil }
+        if view.isFirstResponder { return view }
+        for child in view.subviews {
+            if let responder = firstResponder(in: child) { return responder }
+        }
         return nil
     }
 
@@ -156,8 +171,8 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
             let page = backPage, page.window != nil
         else { return }
         let tab = AppTab.allCases[index]
-        pictures.take(
-            of: page, tab: tab, look: look(of: model),
+        pictures.keep(
+            pagePicture(), tab: tab, look: look(of: model),
             content: model.tabContent(of: tab, page: navigator.pages(in: tab).last))
     }
 
@@ -169,11 +184,41 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
 
     var backPage: UIView? { controller?.selectedViewController?.viewIfLoaded }
 
+    /// The navigation bar is a sibling of the top controller's view. Its controls stay above the two pictures.
+    func pagePicture() -> UIView? {
+        guard let host = backPage, host.window != nil, let stage = controller?.view,
+            let page = navigationController(in: controller?.selectedViewController)?.topViewController?.view,
+            let picture = page.snapshotView(afterScreenUpdates: false)
+        else { return nil }
+        let whole = UIView(frame: stage.bounds)
+        whole.backgroundColor = Palette.backgroundPage.uiColor
+        whole.clipsToBounds = true
+        picture.frame = page.convert(page.bounds, to: stage)
+        whole.addSubview(picture)
+        return whole
+    }
+
+    var backBar: UIView? {
+        navigationController(in: controller?.selectedViewController)?.navigationBar
+    }
+
+    func barPicture() -> UIView? {
+        guard let stage = controller?.view, let bar = backBar,
+            bar.window != nil, !bar.isHidden,
+            let picture = bar.snapshotView(afterScreenUpdates: false)
+        else { return nil }
+        picture.frame = bar.convert(bar.bounds, to: stage)
+        return picture
+    }
+
     func cover(with slide: UIView) {
-        if let playerSheet {
-            controller?.view.insertSubview(slide, belowSubview: playerSheet)
+        guard let controller, let stage = controller.view else { return }
+        if let playerSheet, playerSheet.superview === stage {
+            stage.insertSubview(slide, belowSubview: playerSheet)
+        } else if let chrome = controller.tabBarContainer {
+            stage.insertSubview(slide, belowSubview: chrome)
         } else {
-            controller?.view.addSubview(slide)
+            stage.addSubview(slide)
         }
     }
 
@@ -182,5 +227,11 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
         leaving = nil
         show(navigator.selection)
         controller?.view.layoutIfNeeded()
+        // A cancelled drag must return focus to the field that had the keyboard.
+        if navigator.selection == dragTab, let dragResponder, dragResponder.window != nil {
+            _ = dragResponder.becomeFirstResponder()
+        }
+        dragResponder = nil
+        dragTab = nil
     }
 }

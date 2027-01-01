@@ -639,6 +639,8 @@ ISLAND = """() => {
 
 def check_menu(context, base, failures):
     """The island and its cog stand on top; the menu holds prototypes, a divider and the states, all in the URL."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
     page = context.new_page()
     page.goto(f"{base}index.html", wait_until="load")
     page.wait_for_selector(".specimen-cog")
@@ -694,6 +696,23 @@ def check_menu(context, base, failures):
     link = page.locator(".scroll a[href*='person.html']").first.get_attribute("href")
     if "sample=on" not in link:
         failures.append(f"menu: links must carry the prototype on: {link}")
+    # A live state draws the picture again. Its scrim is measured again, and the name stays in place.
+    page.goto(f"{base}person.html?personLookup=pending&pageLookup=a&theme=light", wait_until="load")
+    measured = "document.querySelector('.person-head')?.dataset.theme === 'dark' && !!document.querySelector('.hero')"
+    measured += ".style.getPropertyValue('--scrim-a')"
+    page.wait_for_function(measured)
+    top = page.locator("h1").bounding_box()["y"]
+    for state in ("portrait", "ready"):
+        open_menu(page)
+        page.locator("#specimen-menu").get_by_label("Person lookup", exact=True).select_option(state)
+        page.wait_for_url(f"**personLookup={state}**")
+        page.evaluate("document.querySelector('#specimen-menu').hidePopover()")
+        try:
+            page.wait_for_function(measured, timeout=3000)
+        except PlaywrightTimeout:
+            failures.append(f"menu: the person state {state} must set the scrim again")
+        if abs(page.locator("h1").bounding_box()["y"] - top) > 1:
+            failures.append(f"menu: the person state {state} must not move the name")
     page.goto(f"{base}list.html", wait_until="load")
     page.wait_for_selector(".specimen-cog")
     open_menu(page)

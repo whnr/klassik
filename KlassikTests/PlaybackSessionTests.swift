@@ -145,6 +145,27 @@ struct PlaybackSessionTests {
         #expect(!session.isPaused)
     }
 
+    @Test func anUnavailableExplicitStartKeepsThePlayingQueueDuringGrace() throws {
+        try keep(["a-0"])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (session, engine) = try makeSession()
+        defer { session.stop() }
+        let first = item("a")
+        let next = item("b")
+        session.play(queue: [first, next])
+        session.connection.networkChanged(to: .none)
+        #expect(session.connection.displayedOffline == .online)
+        session.play(item("missing"))
+        #expect(session.item?.id == first.id)
+        #expect(session.upNext.map(\.id) == [next.id])
+        #expect(!session.isPaused)
+        #expect(session.slowLine == "Not on this iPhone")
+        session.playQueued(next.id)
+        #expect(session.item?.id == first.id)
+        #expect(session.upNext.map(\.id) == [next.id])
+        #expect(engine.loads.count == 1)
+    }
+
     /// The Next row and Play also judge the whole recording (ADR 0061), so one kept movement does not play.
     @Test func offlineStopsAtARecordingThatIsNotWhole() throws {
         try keep(["a-0", "b-0"])

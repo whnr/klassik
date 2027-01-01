@@ -11,7 +11,7 @@ struct OfflineLine: View {
     init(hint: String? = nil) { self.hint = hint }
 
     var body: some View {
-        let offline = model.offline
+        let offline = model.displayedOffline
         if let hint {
             line(Text(verbatim: hint))
                 .accessibilityIdentifier("offline-hint")

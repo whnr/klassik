@@ -103,4 +103,58 @@ struct SearchSpeedTests {
             print("FILTER-SPEED \(name) ms=\(String(format: "%.1f", time))")
         }
     }
+
+    /// What one key costs on the main actor: a broad text with Favourites, Never heard and a joined tag. A third of
+    /// the albums is heard, every tenth item is a favourite, and most composers also conduct.
+    @Test func timesTheItemTermsOnALargeLibrary() {
+        var songs = Self.songs()
+        for position in songs.indices {
+            let album = position / 8
+            if album % 3 == 0 { songs[position].playCount = 1 }
+            if album % 20 == 0 {
+                let name = "\(Self.name(album / 20, 2)) \(Self.name(album / 20 + 7, 3))"
+                songs[position].contributors?.append(
+                    .init(role: "conductor", artist: Song.Artist(id: name, name: name)))
+            }
+        }
+        let index = WorkIndex(songs: songs)
+        let filters = SearchFilters(index: index)
+        let every = filters.everyResult
+        func tenth(_ names: [String]) -> Set<String> {
+            Set(names.enumerated().filter { $0.offset % 10 == 0 }.map(\.element))
+        }
+        let marks = Search.Favourites(
+            works: tenth(every.works.map(\.id)), people: tenth(every.people.map(\.name)),
+            albums: tenth(every.albums.compactMap { $0.tracks.first?.albumId }))
+        let tags = filters.choices(in: .conductors, conditions: [], pool: filters.pool(of: nil)).prefix(20).map(\.term)
+        let favourite = Search.Condition(terms: [Search.Term.favourites] + tags)
+        let unheard = Search.Condition(terms: [Search.Term.neverHeard] + tags)
+        let cases: [(name: String, conditions: [Search.Condition], expectedRows: Int)] = [
+            ("favourites", [Search.Condition(terms: [.favourites])], 557),
+            ("never heard", [Search.Condition(terms: [.neverHeard])], 3854),
+            ("both, each or a conductor", [favourite, unheard], 1620),
+        ]
+        let found = Search(index: index).results(for: "s")
+        for (name, conditions, expectedRows) in cases {
+            var filtered = Search.Filtered()
+            let narrow = Self.time { filtered = filters.narrow(found, by: conditions, favourites: marks) }
+            var lines = 0
+            let draw = Self.time { lines = filtered.lines(in: index, listener: .init()).total }
+            var pool = Search.Pool()
+            let rows = Self.time { pool = filters.pool(of: found, conditions: conditions, favourites: marks) }
+            var choices: [Search.Choice] = []
+            let sheet = Self.time { choices = filters.choices(in: .composers, conditions: conditions, pool: pool) }
+            let counted = filters.count(conditions, in: pool)
+            #expect(lines == expectedRows, "\(name)")
+            #expect(counted == lines, "\(name)")
+            var uncached = filtered
+            uncached.results.lineTemplates = nil
+            #expect(filtered.lines(in: index, listener: .init()) == uncached.lines(in: index, listener: .init()))
+            #expect(!choices.isEmpty, "\(name)")
+            for (part, time) in [("narrow", narrow), ("lines", draw), ("sheet pool", rows), ("sheet terms", sheet)] {
+                print("ITEM-FILTER-SPEED \(name): \(part) ms=\(String(format: "%.1f", time))")
+            }
+            print("ITEM-FILTER-SPEED \(name): found=\(found.rowCount) rows=\(lines) songs=\(songs.count)")
+        }
+    }
 }

@@ -9,11 +9,24 @@ final class SteppingClock: Sendable {
     private let start = ContinuousClock.now
     private let log = Mutex<[Duration]>([])
 
+    var date: Date {
+        let seconds = sleeps.reduce(0.0) { sum, duration in
+            sum + Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+        }
+        return Date(timeIntervalSince1970: 0) + seconds
+    }
+
     var sleeps: [Duration] { log.withLock { $0 } }
     var now: ContinuousClock.Instant { start + sleeps.reduce(.zero, +) }
     /// Without a gap between requests, so that each sleep is a hold.
-    var pacer: Pacer {
-        Pacer(interval: 0, sleep: { duration in self.log.withLock { $0.append(duration) } }, now: { self.now })
+    var pacer: Pacer { paced(every: 0) }
+
+    func paced(every interval: Double) -> Pacer {
+        Pacer(interval: interval, sleep: { self.advance($0) }, now: { self.now })
+    }
+
+    func advance(_ duration: Duration) {
+        log.withLock { $0.append(duration) }
     }
 }
 
@@ -69,6 +82,7 @@ struct PacerTests {
         await #expect(throws: Web.Failure.http(429)) { try await send(pacer, service.fetch) }
         #expect(service.sent == 1)
         #expect(await pacer.hold == .seconds(120))
+        #expect(await pacer.hold == .seconds(120))
     }
 
     /// The header comes from the network.
@@ -84,6 +98,19 @@ struct PacerTests {
             #expect(try await send(pacer, service.fetch) == 200)
             #expect(clock.sleeps == [.seconds(seconds)])
         }
+    }
+
+    @Test func cancellationDuringTheHoldCallbackDiscardsTheAnswer() async {
+        let hold = HeldSleep()
+        let pacer = SteppingClock().pacer
+        let task = Task {
+            try await pacer.send(
+                Self.request, isThrottle: { _ in false }, fetch: { _ in Self.ok },
+                onHold: { _ in await hold.sleep(.seconds(1)) })
+        }
+        #expect(await hold.next() == 1)
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
     }
 
     /// Two running requests get the same throttle. It counts once.

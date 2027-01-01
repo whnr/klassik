@@ -24,7 +24,11 @@ struct RecordingView: View {
 
     private var isPlayingThis: Bool { model.playback.recording?.id == recording.id }
 
-    private var cannotPlay: Bool { model.offline.isOffline && !model.onThisIPhone.hasAny(recording) }
+    private var cannotPlay: Bool { model.cannotPlay(recording) }
+    private var cannotPlayAlbum: Bool {
+        guard let wholeAlbum else { return false }
+        return model.cannotPlay(wholeAlbum.recording)
+    }
 
     /// The whole album, if it holds more than this recording.
     private var wholeAlbum: QueueItem? {
@@ -200,14 +204,18 @@ struct RecordingView: View {
                 Section {
                     SectionHeading("Next")
                     Button {
-                        player.nextItem()
+                        player.playQueued(next.id)
                     } label: {
                         NextItemRow(item: next)
-                            .rowDimmed(model.offline.isOffline && !model.onThisIPhone.hasAny(next.recording))
+                            .rowDimmed(model.displayedOffline.isOffline && !model.onThisIPhone.hasAny(next.recording))
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("up-next")
+                    .accessibilityHint(
+                        model.cannotPlay(next.recording)
+                            ? RowDimming.spoken : ""
+                    )
                     .pageRow()
                 }
             }
@@ -330,12 +338,12 @@ struct RecordingView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("play-album")
-                    .disabled(
-                        !playsAlbum && model.offline.isOffline && !model.onThisIPhone.hasAny(wholeAlbum.recording))
+                    .disabled(!playsAlbum && cannotPlayAlbum)
+                    .accessibilityHint(cannotPlayAlbum ? RowDimming.spoken : "")
                 }
             }
             .padding(.top, Layout.buttonRowTop)
-            if cannotPlay {
+            if cannotPlay || cannotPlayAlbum {
                 OfflinePlaybackReason(style: Layout.heroOfflineReason)
                     .padding(.top, Layout.offlineReasonTop)
             }
@@ -364,14 +372,9 @@ struct RecordingView: View {
     @ViewBuilder private func heading(of block: WorkIndex.Album.Block) -> some View {
         if let part = block.part {
             if let page = Page(albumPart: part, in: model.library) {
-                Button {
+                SectionHeadingLink(title: part.title, identifier: "album-work") {
                     navigator.open(page, in: navigator.selection)
-                } label: {
-                    SectionHeading(linkTitle: part.title).label
-                        .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("album-work")
             } else {
                 SectionHeading(part.title)
             }
@@ -401,6 +404,8 @@ struct RecordingView: View {
             isCurrent: isCurrent,
             isOpen: opened.contains(index),
             isDimmed: isDimmed,
+            isUnavailable: model.immediateOffline.isOffline
+                && model.onThisIPhone.missingTracks(of: recording).contains(song.id),
             toggle: {
                 spell.touch()
                 withAnimation(Motion.open.animation(reduceMotion: reduceMotion)) {

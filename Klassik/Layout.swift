@@ -105,10 +105,6 @@ enum Layout {
     /// The gap above a section footnote.
     /// css: specimen.css .section-foot | padding-top
     static let footTop = Space.xs.points
-    /// The extra gap above the footnote under the recordings of a work page. The specimen draws no such footnote, so
-    /// the gap is that of the quiet line under Play, and it goes with the footnote.
-    /// css: specimen.css .offline-why | margin-top
-    static let workFootTop = Space.s.points
 
     // MARK: Rows
 

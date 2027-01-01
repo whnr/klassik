@@ -33,7 +33,7 @@ struct PullSyncTests {
         #expect(PullSync.lines(.syncing, step: .saving, received: 9) == ["Saving the library on this iPhone…"])
     }
 
-    @Test func anUnreachablePullLeavesOnlyTheOfflineCause() async throws {
+    @Test func anUnreachablePullReportsFailure() async throws {
         let library = try makeLibrary()
         let pull = PullSync()
         let connection = ServerConnection(defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
@@ -50,11 +50,33 @@ struct PullSyncTests {
             background: {
                 Issue.record("An offline pull must not start background work")
                 return true
-            }, offline: { connection.trouble == .unreachable })
+            })
 
-        #expect(pull.phase == .idle)
-        #expect(connection.offline.line == "The server does not answer.")
-        #expect(announced.isEmpty)
+        guard case .failed = pull.phase else {
+            Issue.record("Expected a failed pull")
+            return
+        }
+        #expect(connection.immediateOffline.line == "The server does not answer.")
+        #expect(announced == [PullSync.lines(pull.phase, step: nil, received: 0).joined(separator: " ")])
+    }
+
+    @Test func aFailedProbeShowsTheResultBeforeTheOfflineLine() async throws {
+        let library = try makeLibrary()
+        let pull = PullSync()
+        var announced: [String] = []
+        pull.announce = { announced.append($0) }
+        await pull.pull(
+            library: library,
+            sync: { throw PullSync.Blocked(reason: "This iPhone has no network.") },
+            background: { false })
+        let failure = PullSync.Phase.failed("This iPhone has no network.")
+        #expect(pull.phase == failure)
+        let lines = PullSync.lines(failure, step: nil, received: 0)
+        #expect(announced == [lines.joined(separator: " ")])
+        for offline in [OfflineState.online, .offline(.noNetwork)] {
+            let content = StatusLineContent.of(sync: failure, step: nil, received: 0, lookup: nil, offline: offline)
+            #expect(content == .sync(lines, isRunning: false, isSpoken: true))
+        }
     }
 
     @Test func theDoneLineDescribesBackgroundWorkWithoutNamingAPass() {

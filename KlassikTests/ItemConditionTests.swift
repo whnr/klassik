@@ -3,7 +3,8 @@ import Testing
 
 @testable import Klassik
 
-/// Favourites and Never heard test the item of a list page or a Library row itself, not one of its recordings.
+/// Favourites and Never heard test the result of Search, the line of a list page or the card of a Library row itself,
+/// not one of its recordings.
 @MainActor
 struct ItemConditionTests {
     private typealias Term = Search.Term
@@ -22,12 +23,34 @@ struct ItemConditionTests {
         song("symphony", composer: brahms, album: "Symphonies", conductor: "Claudio"),
     ])
 
+    /// People in two roles. Brahms composes an unheard symphony and conducts a heard suite. Chopin composes an unheard
+    /// waltz and arranges a heard partita. Viktor plays the violin on the symphony, which is unheard, and arranges the
+    /// suite.
+    private static let mixed = WorkIndex(songs: [
+        song(
+            "suite", composer: bach, album: "Suites", conductor: brahms, heard: true,
+            people: [("arranger", nil, "Viktor")]),
+        song(
+            "partita", composer: bach, album: "Partitas", conductor: "Claudio", heard: true,
+            people: [("arranger", nil, chopin)]),
+        song("waltz", composer: chopin, album: "Chopin", conductor: "Claudio"),
+        song(
+            "symphony", composer: brahms, album: "Symphonies", conductor: "Maria",
+            people: [("performer", "violin", "Viktor")]),
+    ])
+
     private static func song(
-        _ id: String, composer: String, album: String, conductor: String, track: Int = 1, heard: Bool = false
+        _ id: String, composer: String, album: String, conductor: String, track: Int = 1, heard: Bool = false,
+        people: [(role: String, sub: String?, name: String)] = []
     ) -> Song {
-        LibraryPageTests.song(
+        var song = LibraryPageTests.song(
             id, composer: composer, work: id, album: album, conductor: conductor, track: track,
             playCount: heard ? 1 : nil, played: heard ? "2026-10-05T08:00:00Z" : nil)
+        let others = people.map {
+            Song.Contributor(role: $0.role, subRole: $0.sub, artist: Song.Artist(id: $0.name, name: $0.name))
+        }
+        song.contributors = (song.contributors ?? []) + others
+        return song
     }
 
     private static func composer(_ name: String) -> Term { Term(scope: .composers, name: name) }
@@ -130,6 +153,172 @@ struct ItemConditionTests {
         }
     }
 
+    // MARK: Search
+
+    private static let filters = SearchFilters(index: index)
+    private static let mixedFilters = SearchFilters(index: mixed)
+
+    private static func marks() throws -> Search.Favourites {
+        let album = try #require(index.albums.first { $0.title == "Symphonies" })
+        let work = try #require(index.composers.flatMap(\.works).first { $0.title == "nocturne" })
+        let starred = try #require(album.tracks.first?.albumId)
+        return .init(works: [work.id], people: [chopin, "Pierre"], albums: [starred])
+    }
+
+    @Test func searchKeepsTheFavouriteResultsOfEveryKind() throws {
+        let marks = try Self.marks()
+        let filtered = Self.filters.narrow(nil, by: [.init(terms: [.favourites])], favourites: marks)
+        #expect(filtered.results.composers.map(\.name) == [Self.chopin])
+        #expect(filtered.results.works.map(\.title) == ["nocturne"])
+        #expect(filtered.results.albums.map(\.title) == ["Symphonies"])
+        #expect(filtered.results.performers.map(\.name) == ["Pierre"])
+        // The result passes as a whole, so its line counts its recordings and not those that match.
+        #expect(filtered.matching.isEmpty)
+        #expect(Self.filters.narrow(nil, by: [.init(terms: [.favourites])]).results.isEmpty)
+    }
+
+    private static let mixedMarks = Search.Favourites(people: [brahms, "Viktor"])
+
+    /// Search, the list page and the Library row of a kind keep the same items for the same conditions.
+    @Test func searchKeepsWhatTheListPagesAndTheLibraryRowsKeep() throws {
+        let marks = try Self.marks()
+        let bach = Self.composer(Self.bach)
+        let arranger = Term(scope: .roles, name: "arranger")
+        let cases: [[Condition]] = [
+            [.init(terms: [.favourites])], [.init(terms: [.neverHeard])], [.init(terms: [.favourites, .neverHeard])],
+            [.init(terms: [.favourites]), .init(terms: [.neverHeard])],
+            [.init(terms: [.neverHeard]), .init(terms: [Self.composer(Self.chopin)])],
+            [.init(terms: [.favourites, bach])], [.init(terms: [.neverHeard]), .init(terms: [bach])],
+            [.init(terms: [.favourites]), .init(terms: [bach])], [.init(terms: [arranger])],
+            [.init(terms: [.neverHeard, arranger])],
+        ]
+        for conditions in cases {
+            checkParity(conditions, index: Self.index, filters: Self.filters, marks: marks)
+            checkParity(conditions, index: Self.mixed, filters: Self.mixedFilters, marks: Self.mixedMarks)
+        }
+    }
+
+    private func checkParity(
+        _ conditions: [Condition], index: WorkIndex, filters: SearchFilters, marks: Search.Favourites
+    ) {
+        let results = filters.narrow(nil, by: conditions, favourites: marks).results
+        let composers = Set(results.composers.map(\.name))
+        let performers = Set(results.performers.map(\.name))
+        let albums = Set(results.albums.map(\.title))
+
+        let starred = index.albums.filter { $0.isFavourite(starred: marks.albums) }
+        let listener = ListPage.Listener(
+            people: Dictionary(
+                uniqueKeysWithValues: marks.people.map { ($0, ListPage.Listener.Person(isFavourite: true)) }),
+            albums: Set(starred.map(\.id)))
+        let listed = names(page(.performers, conditions, listener: listener, index: index))
+        #expect(composers == names(page(.composers, conditions, listener: listener, index: index)))
+        // A person is one result of Search, and a composer row comes first.
+        #expect(performers == listed.subtracting(composers), "\(conditions)")
+        #expect(albums == names(page(.albums, conditions, listener: listener, index: index)))
+
+        let favourites = LibraryPage.Favourites(
+            composers: index.composers.filter { marks.people.contains($0.name) },
+            performers: index.performers.filter { marks.people.contains($0.name) }, albums: starred)
+        #expect(composers == Self.names(Self.row(.composers, conditions), favourites: favourites, index: index))
+        #expect(listed == Self.names(Self.row(.performers, conditions), favourites: favourites, index: index))
+        #expect(albums == Self.names(Self.row(.albums, conditions), favourites: favourites, index: index))
+    }
+
+    /// Viktor arranged a heard recording and plays on an unheard one. Performers counts both.
+    @Test func aPerformerIsHeardThroughARecordingThatTheyArranged() {
+        let unheard = Self.mixedFilters.narrow(nil, by: [.init(terms: [.neverHeard])]).results
+        #expect(unheard.performers.map(\.name) == ["Maria"])
+    }
+
+    /// The composer state of Brahms must not carry his heard Bach recording into the results.
+    @Test func aComposerWhoConductsPassesAsTheItemThatShows() {
+        let bach = Condition(terms: [Self.composer(Self.bach)])
+        let unheard = Self.mixedFilters.narrow(nil, by: [.init(terms: [.neverHeard]), bach]).results
+        #expect(unheard.people.isEmpty)
+        let all = Self.mixedFilters.narrow(nil, by: [bach]).results
+        #expect(all.composers.map(\.name) == [Self.bach])
+        #expect(Set(all.performers.map(\.name)) == [Self.brahms, Self.chopin, "Claudio", "Viktor"])
+    }
+
+    /// A text narrows the results first, and a work that does not pass by its own state counts the recordings that do.
+    @Test func searchJoinsItemTermsWithTextAndOtherTerms() throws {
+        let marks = try Self.marks()
+        let found = Search(index: Self.index).results(for: "chopin")
+        let unheard = Self.filters.narrow(found, by: [.init(terms: [.neverHeard])], favourites: marks)
+        #expect(Set(unheard.results.works.map(\.title)) == ["nocturne", "waltz"])
+        #expect(unheard.results.composers.isEmpty)
+        let either = Self.filters.narrow(
+            nil, by: [.init(terms: [.favourites, Self.composer(Self.bach)])], favourites: marks)
+        #expect(Set(either.results.works.map(\.title)) == ["nocturne", "suite"])
+        #expect(Array(either.matching.values) == [1])
+    }
+
+    /// Recordings that a composer only performs on do not make the composer heard, as on Composers.
+    @Test func aComposerWhoPerformsIsHeardThroughTheirWorks() {
+        let index = WorkIndex(songs: [
+            Self.song("suite", composer: Self.bach, album: "Suites", conductor: Self.brahms, heard: true),
+            Self.song("symphony", composer: Self.brahms, album: "Symphonies", conductor: "Claudio"),
+        ])
+        let unheard = SearchFilters(index: index).narrow(nil, by: [.init(terms: [.neverHeard])])
+        #expect(unheard.results.composers.map(\.name) == [Self.brahms])
+    }
+
+    /// The count of each term is the number of results after a tap on it.
+    @Test func theSheetOfSearchCountsItsResults() throws {
+        let starts: [[Condition]] = [
+            [.init(terms: [.favourites])], [.init(terms: [.neverHeard])],
+            [.init(terms: [.favourites, Self.composer(Self.bach)]), .init(terms: [.neverHeard])],
+        ]
+        let marks = try Self.marks()
+        checkCounts(starts, index: Self.index, filters: Self.filters, marks: marks, text: "chopin")
+    }
+
+    /// A composer who also performs is one result, whichever of the two passes.
+    @Test func theSheetOfSearchCountsAPersonInTwoRolesOnce() {
+        let bach = Self.composer(Self.bach)
+        let starts: [[Condition]] = [
+            [], [.init(terms: [bach])], [.init(terms: [.favourites])], [.init(terms: [.neverHeard])],
+            [.init(terms: [.favourites, bach])], [.init(terms: [.neverHeard]), .init(terms: [bach])],
+            [.init(terms: [.neverHeard, bach]), .init(terms: [.favourites])],
+        ]
+        checkCounts(starts, index: Self.mixed, filters: Self.mixedFilters, marks: Self.mixedMarks, text: "brahms")
+    }
+
+    private func checkCounts(
+        _ starts: [[Condition]], index: WorkIndex, filters: SearchFilters, marks: Search.Favourites, text: String
+    ) {
+        for found in [nil, Search(index: index).results(for: text)] {
+            for conditions in starts {
+                let pool = filters.pool(of: found, conditions: conditions, favourites: marks)
+                if !conditions.isEmpty {
+                    let shown = filters.narrow(found, by: conditions, favourites: marks).results.rowCount
+                    #expect(filters.count(conditions, in: pool) == shown)
+                }
+                for joining in [nil] + Array(conditions.indices) {
+                    let choices = Search.Scope.allCases.flatMap {
+                        filters.choices(in: $0, conditions: conditions, joining: joining, pool: pool)
+                    }
+                    for choice in choices {
+                        var after = conditions
+                        switch choice.effect {
+                        case .start, .and: after.append(.init(terms: [choice.term]))
+                        case .or: after[joining!].terms.append(choice.term)
+                        case .check: break
+                        }
+                        let left = filters.narrow(found, by: after, favourites: marks).results.rowCount
+                        #expect(choice.count == left, "\(choice.term.name) after \(conditions)")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func theSwitchesAreTheSameEverywhereUnlessOneFiltersNothing() {
+        #expect([Term].switches() == [.onThisIPhone, .favourites, .neverHeard])
+        #expect([Term].switches(without: [.favourites]) == [.onThisIPhone, .neverHeard])
+    }
+
     @Test func aRowOffersNoSwitchThatEveryItemMeetsOrNone() {
         #expect(LibraryRowSetup(kind: .composers).filterSwitches == [.onThisIPhone, .favourites, .neverHeard])
         #expect(LibraryRowSetup(kind: .favourites).filterSwitches == [.onThisIPhone, .neverHeard])
@@ -143,10 +332,11 @@ struct ItemConditionTests {
     // MARK: List pages
 
     private func page(
-        _ kind: ListPageKind, _ conditions: [Condition], listener: ListPage.Listener = .init()
+        _ kind: ListPageKind, _ conditions: [Condition], listener: ListPage.Listener = .init(),
+        index: WorkIndex = ItemConditionTests.index
     ) -> ListPage {
         ListPage(
-            index: Self.index, listener: listener,
+            index: index, listener: listener,
             visit: ListPageVisit(kind: kind, conditions: conditions, sort: .az), date: .now)
     }
 

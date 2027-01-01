@@ -1,15 +1,18 @@
 import Foundation
 
-/// What one source says about one picture, text or fact, for the About tab.
+/// What one source says about one picture, text, fact or match, for the About tab of a person or a work.
 struct PersonCredit: Codable, Equatable, Hashable, Sendable {
     enum Kind: String, Codable, Sendable {
         case picture, text, facts
+        /// The ID that names the work of an article.
+        case match
 
         var title: String {
             switch self {
             case .picture: L("Picture")
             case .text: L("Text")
             case .facts: L("Facts")
+            case .match: L("Match")
             }
         }
     }
@@ -36,7 +39,16 @@ struct PersonCredit: Codable, Equatable, Hashable, Sendable {
         case .picture: "Wikimedia Commons"
         case .text: L("Article")
         case .facts: url.lastPathComponent
+        case .match: L("Work ID")
         }
+    }
+
+    /// The page behind the link. The app builds the link of a match itself. Every other one comes from Wikimedia JSON.
+    var link: URL? { kind == .match ? url : PersonFactsService.trusted(url) }
+
+    /// The credit of a Wikipedia text.
+    static func wikipedia(_ article: URL?) -> PersonCredit {
+        PersonCredit(kind: .text, text: "Wikipedia, CC BY-SA 4.0", url: article)
     }
 }
 
@@ -270,8 +282,7 @@ struct PersonFactsService: Sendable {
                 if let summary = try await bio(title: title, language: language) {
                     facts.bio = summary.text
                     facts.bioLanguage = language.rawValue
-                    facts.credits.append(
-                        PersonCredit(kind: .text, text: "Wikipedia, CC BY-SA 4.0", url: summary.page))
+                    facts.credits.append(.wikipedia(summary.page))
                     break
                 }
             } catch {
@@ -356,10 +367,9 @@ struct PersonFactsService: Sendable {
     }
 
     private func bio(title: String, language: AppLanguage) async throws -> (text: String, page: URL?)? {
-        // A title is one path segment: a slash in it is text.
-        let segment = title.replacingOccurrences(of: " ", with: "_")
-            .addingPercentEncoding(withAllowedCharacters: Self.segmentCharacters)
-        guard let segment, let url = URL(string: Self.wikipedia(language).absoluteString + segment) else { return nil }
+        guard let segment = Self.segment(title),
+            let url = URL(string: Self.wikipedia(language).absoluteString + segment)
+        else { return nil }
         let answer = try await send(url)
         if answer.status == 404 { return nil }
         guard let object = try JSONSerialization.jsonObject(with: answer.body()) as? [String: Any],
@@ -367,8 +377,18 @@ struct PersonFactsService: Sendable {
             !text.isEmpty
         else { return nil }
         let page = ((object["content_urls"] as? [String: Any])?["desktop"] as? [String: Any])?["page"] as? String
-        let article = URL(string: "https://\(language.rawValue).wikipedia.org/wiki/" + segment)
-        return (text, Self.trusted(page.flatMap { URL(string: $0) }) ?? article)
+        return (text, Self.trusted(page.flatMap { URL(string: $0) }) ?? Self.article(title, language))
+    }
+
+    /// The page of a Wikipedia article.
+    static func article(_ title: String, _ language: AppLanguage) -> URL? {
+        segment(title).flatMap { URL(string: "https://\(language.rawValue).wikipedia.org/wiki/" + $0) }
+    }
+
+    /// A title is one path segment: a slash in it is text.
+    private static func segment(_ title: String) -> String? {
+        title.replacingOccurrences(of: " ", with: "_")
+            .addingPercentEncoding(withAllowedCharacters: segmentCharacters)
     }
 
     /// The picture of a Commons file with its credit. Nil when Commons has no usable picture for the file.
@@ -385,7 +405,7 @@ struct PersonFactsService: Sendable {
     private static let segmentCharacters = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
 
     /// An Action API request. It carries maxlag, as Wikimedia asks of clients that run without a person waiting.
-    private func get(_ base: URL, _ query: KeyValuePairs<String, String>) async throws -> ActionAnswer? {
+    func get(_ base: URL, _ query: KeyValuePairs<String, String>) async throws -> ActionAnswer? {
         let items = query.map { URLQueryItem(name: $0.key, value: $0.value) }
         let common = [URLQueryItem(name: "format", value: "json"), URLQueryItem(name: "maxlag", value: Self.maxlag)]
         return try await ActionAnswer(send(base.appending(queryItems: items + common)).body())

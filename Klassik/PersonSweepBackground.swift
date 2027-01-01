@@ -1,6 +1,7 @@
 import BackgroundTasks
 import Foundation
 import TaskRegistry
+import UIKit
 
 /// The parts of a launched `BGTask` that the sweep uses.
 protocol LaunchedTask: AnyObject {
@@ -37,9 +38,20 @@ enum PersonSweepBackground {
         register(
             on: SystemScheduler(),
             run: { if let model = session.model { await model.sweepPeopleInBackground() } },
-            stop: { session.model?.sweep.stop() },
+            stop: {
+                guard let model = session.model else { return }
+                model.sweep.expireBackgroundPass()
+                model.articles.expireBackgroundPass()
+                // The expiry handler can reach the main actor after the app has become active.
+                if UIApplication.shared.applicationState == .active { resume(model) }
+            },
             shouldSchedule: { session.model?.credentials != nil }
         )
+    }
+
+    @MainActor static func resume(_ model: AppModel) {
+        model.sweep.resumeAfterBackgroundExpiry()
+        model.articles.resumeAfterBackgroundExpiry()
     }
 
     /// The system calls the launch handler on a background queue. The handler must not inherit the main actor:

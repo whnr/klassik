@@ -83,11 +83,8 @@ struct TrackFiles {
 
     func publishManifest<T: Encodable>(_ list: T) throws {
         try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
-        // The server can supply the music again; a failure to exclude it only affects backup size.
-        var folder = downloads
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? folder.setResourceValues(values)
+        // The server can supply the music again.
+        downloads.excludeFromBackup()
         try JSONFile.write(list, to: manifest)
     }
 

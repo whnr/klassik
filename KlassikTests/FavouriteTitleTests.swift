@@ -48,7 +48,7 @@ struct FavouriteTitleTests {
         let headings: [(String, AnyView)] = [
             ("favourite title", AnyView(FavouriteTitle(title: title, isSet: true, action: {}))),
             ("section heading", AnyView(SectionHeading(title))),
-            ("linked section heading", AnyView(SectionHeading(linkTitle: title))),
+            ("linked section heading", AnyView(SectionHeadingLink(title: title, identifier: "heading") {})),
         ]
         for (name, heading) in headings {
             let host = UIHostingController(rootView: heading.environment(\.dynamicTypeSize, size))
@@ -68,6 +68,19 @@ struct FavouriteTitleTests {
             let proposal = CGSize(width: width, height: .greatestFiniteMagnitude)
             #expect(clean.sizeThatFits(in: proposal).height == padded.sizeThatFits(in: proposal).height)
         }
+    }
+
+    /// Edit Library draws the heading without its button. The rows must not move when it opens or closes.
+    @Test(arguments: [DynamicTypeSize.large, .accessibility5])
+    func aLinkedHeadingKeepsItsHeightWithoutItsButton(size: DynamicTypeSize) {
+        let title = "Lieblingskomponistinnen und Lieblingskomponisten, Johann Sebastian Bach"
+        let insets = EdgeInsets(top: 20, leading: 16, bottom: 8, trailing: 16)
+        func height(action: (() -> Void)?) -> CGFloat {
+            let heading = SectionHeadingLink(title: title, identifier: "heading", insets: insets, action: action)
+            return UIHostingController(rootView: heading.environment(\.dynamicTypeSize, size))
+                .sizeThatFits(in: CGSize(width: 393, height: CGFloat.greatestFiniteMagnitude)).height
+        }
+        #expect(height(action: {}) == height(action: nil))
     }
 
     @Test func theMarkTakesTapsInAHitTargetAroundItself() {

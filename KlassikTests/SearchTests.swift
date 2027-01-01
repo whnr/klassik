@@ -86,7 +86,7 @@ struct SearchTests {
         let results = Search(index: WorkIndex(songs: Self.elise)).results(for: "elise")
         #expect(results.works.map(\.title) == ["Waltz for Elise", "Bagatelle in A minor, WoO 59"])
         let bagatelle = try #require(results.works.last)
-        #expect(results.workTracks[bagatelle.id] == "Bagatelle No. 25 in A minor, Für Elise")
+        #expect(results.workTracks[bagatelle.id]?.tag == "Bagatelle No. 25 in A minor, Für Elise")
         #expect(results.workTracks[results.works[0].id] == nil, "A title match names a track")
         #expect(results.albums.isEmpty, "A tagged track title finds its album")
     }
@@ -176,7 +176,8 @@ struct SearchTests {
         let found = Search(index: index).results(for: "eroica").works
         #expect(found.map(\.title) == [work])
         #expect(Search(index: index).results(for: "eroica").workTracks.isEmpty)
-        #expect(Search(index: index).results(for: "eroica").workNicknames[try #require(found.first).id] == "Eroica")
+        let workID = try #require(found.first).id
+        #expect(Search(index: index).results(for: "eroica").workNicknames[workID]?.tag == "Eroica")
         #expect(Search(index: index).results(for: "symphonie").workNicknames.isEmpty, "A plain title match")
         #expect(try #require(found.first).nicknames == ["Eroica"])
     }
@@ -187,13 +188,13 @@ struct SearchTests {
         let liebesleid = Self.search.results(for: "liebesleid")
         #expect(liebesleid.albums.map(\.title) == ["Encores for Søren"])
         #expect(liebesleid.works.isEmpty)
-        #expect(liebesleid.albumTracks.values.sorted() == ["Liebesleid"])
+        #expect(liebesleid.albumTracks.values.map(\.tag).sorted() == ["Liebesleid"])
         #expect(Self.search.results(for: "encores").albumTracks.isEmpty)
         // A track with a WORK tag finds its work, not its album.
         let track = Self.search.results(for: "track")
         #expect(track.albums.isEmpty)
         #expect(track.works.count == 5)
-        #expect(Set(track.workTracks.values) == ["Track 1", "Track 2"])
+        #expect(Set(track.workTracks.values.map(\.tag)) == ["Track 1", "Track 2"])
     }
 
     /// An album without WORK tags is an album, not a work.

@@ -159,18 +159,76 @@ struct LookupProgressTests {
         #expect(progress.job == nil)
     }
 
-    /// The jobs of a long pass can change faster than a line comes.
-    @Test func anotherJobDoesNotStartTheWaitForTheLineAgain() async throws {
-        let passes = Passes(reading(job(.composers, 1, 3)))
-        let progress = LookupProgress(defaults: try makeDefaults())
-        progress.settle = .zero
-        progress.appear = .milliseconds(200)
-        progress.attach("a") { passes.reading }
-        for step in 0..<500 where progress.job == nil {
-            passes.reading = reading(job(step.isMultiple(of: 2) ? .works : .composers, 1, 3))
-            try await Task.sleep(for: .milliseconds(5))
+    @Test func aNewCandidateNeedsItsOwnFullWait() async throws {
+        let clock = StatusClock()
+        let passes = Passes(reading(job(.composers, 1, 3, .waiting(.wikidata))))
+        let progress = LookupProgress(defaults: try makeDefaults(), sleep: clock.sleep(for:))
+        defer {
+            progress.attach(nil) { nil }
+            clock.finish()
         }
-        #expect(progress.job != nil)
+        progress.attach("a") { passes.reading }
+        await clock.waitForSleep(1)
+        await clock.advance(by: .seconds(9))
+        passes.reading = reading(job(.works, 1, 3))
+        await clock.waitForSleep(2)
+        await clock.advance(by: .seconds(1))
+        #expect(progress.job == nil)
+        await clock.advance(by: .seconds(9))
+        #expect(progress.job?.kind == .works)
+        passes.reading = reading(job(.works, 2, 3, .waiting(.musicBrainz)))
+        await clock.waitForSleep(3)
+        await clock.advance(by: .seconds(9))
+        #expect(progress.job?.state == .running)
+        await clock.advance(by: .seconds(1))
+        #expect(progress.job?.state == .waiting(.musicBrainz))
+    }
+
+    @Test func runningJobsShareOneVisibleWaitAndPullShowsTheLiveCandidate() async throws {
+        let clock = StatusClock()
+        let passes = Passes(reading(job(.composers, 1, 3)))
+        let progress = LookupProgress(defaults: try makeDefaults(), sleep: clock.sleep(for:))
+        defer {
+            progress.attach(nil) { nil }
+            clock.finish()
+        }
+        progress.attach("a") { passes.reading }
+        await clock.waitForSleep(1)
+        await clock.advance(by: .seconds(9))
+        passes.reading = reading(job(.works, 1, 3))
+        await clock.advance(by: .seconds(1))
+        #expect(progress.job?.kind == .works)
+
+        passes.reading = reading(job(.covers, 1, 3, .waiting(.server)))
+        await clock.waitForSleep(2)
+        progress.showCurrent()
+        #expect(progress.job?.state == .waiting(.server))
+        await clock.advance(by: .seconds(10))
+        #expect(progress.job?.state == .waiting(.server))
+    }
+
+    @Test func aLookupCandidateDoesNotAgeInTheBackground() async throws {
+        let clock = StatusClock()
+        let passes = Passes(reading(job(.works, 1, 3, .waiting(.musicBrainz))))
+        let progress = LookupProgress(defaults: try makeDefaults(), sleep: clock.sleep(for:))
+        defer {
+            progress.attach(nil) { nil }
+            clock.finish()
+        }
+        progress.attach("a") { passes.reading }
+        await clock.waitForSleep(1)
+        await clock.advance(by: .seconds(9))
+        progress.enterBackground()
+        await clock.advance(by: .seconds(3600))
+        #expect(progress.job == nil)
+        progress.enterForeground()
+        await clock.waitForSleep(2)
+        passes.reading = reading(job(.works, 1, 3))
+        await clock.waitForSleep(3)
+        await clock.advance(by: .seconds(9))
+        #expect(progress.job == nil)
+        await clock.advance(by: .seconds(1))
+        #expect(progress.job?.state == .running)
     }
 
     @Test func aShortPauseDoesNotChangeTheLine() async throws {
@@ -382,7 +440,7 @@ struct LookupProgressTests {
         let enrichment = Enrichment(
             musicBrainz: stub.musicBrainz, wikidata: wikidata, cacheURL: EnrichmentTests.cacheURL())
         let pass = Task { await enrichment.enrich(EnrichmentTests.index) }
-        try await settle { asked.isOpen }
+        try await settle { asked.isOpen && enrichment.count?.done == 5 && enrichment.progress?.source == .wikidata }
         #expect(enrichment.count == LookupCount(done: 5, total: 5))
         #expect(enrichment.wikidataCount == LookupCount(done: 4, total: 5))
         #expect(enrichment.progress?.source == .wikidata)

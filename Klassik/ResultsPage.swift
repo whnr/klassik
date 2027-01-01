@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a genre line hands to the Results page: its term, and the conditions of the page that it was opened from.
-struct ResultsStart: Hashable {
+struct ResultsStart: Hashable, Sendable {
     var term: Search.Term
     var conditions: [Search.Condition] = []
 }
@@ -36,14 +36,15 @@ struct ResultsPage {
     /// people that the results show, as on Search.
     init(
         visit: ResultsVisit, found: Search.Results?, filters: SearchFilters, index: WorkIndex,
-        listener: (Search.Results) -> ListPage.Listener = { _ in .init() },
+        favourites: Search.Favourites = .init(), listener: (Search.Results) -> ListPage.Listener = { _ in .init() },
         isFavourite: (WorkIndex.Work) -> Bool = { _ in false }
     ) {
         title = visit.title
         // With no condition left and no text, the page lists every row, as search.html does on a Results page.
         filtered =
             visit.conditions.isEmpty
-            ? Search.Filtered(results: found ?? filters.everyResult) : filters.narrow(found, by: visit.conditions)
+            ? Search.Filtered(results: found ?? filters.everyResult)
+            : filters.narrow(found, by: visit.conditions, favourites: favourites)
         lines = filtered.lines(in: index, listener: listener(filtered.results), isFavourite: isFavourite)
         sentence =
             visit.conditions.isEmpty

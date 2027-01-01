@@ -19,8 +19,9 @@ struct ResultsPageView: View {
         let typed = !visit.findText.trimmingCharacters(in: .whitespaces).isEmpty
         let found = typed ? live.results : nil
         let order = model.recordingOrder
+        let favourites = order.favouriteMarks
         let page = ResultsPage(
-            visit: visit, found: found, filters: library.searchFilters, index: library.index,
+            visit: visit, found: found, filters: library.searchFilters, index: library.index, favourites: favourites,
             listener: { SearchResults.listener(for: $0, model: model) }, isFavourite: { order.isFavourite($0) })
         // While a search runs, the page keeps the last results, as Search does.
         let settled = !typed || live.isShowing(visit.findText)
@@ -35,7 +36,8 @@ struct ResultsPageView: View {
             }
         } filters: {
             FilterSheet(
-                conditions: $visit.conditions, joining: $joining, pool: library.searchFilters.pool(of: found),
+                conditions: $visit.conditions, joining: $joining,
+                pool: library.searchFilters.pool(of: found, conditions: visit.conditions, favourites: favourites),
                 results: page.count, done: {})
         }
         .task(id: Query(text: visit.findText, version: library.indexVersion)) {

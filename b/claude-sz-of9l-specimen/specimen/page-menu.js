@@ -182,26 +182,25 @@
           el("div", { class: "t-body" }, v),
         ),
       );
-    const section = (head, foot, rows) =>
+    const section = (head, rows) =>
       el(
         "section",
         { class: "section" },
         el("div", { class: "section-head t-footnote" }, head),
         el("div", { class: "list" }, ...rows),
-        foot ? el("p", { class: "section-foot t-footnote" }, foot) : null,
       );
     const grouping = workKey(item);
     // First what Klassik derives, marked "(derived)"; then one section for each track, titled by the track.
     const body = el(
       "div",
       {},
-      section(
-        "Grouping (derived by Klassik)",
-        "A recording holds the tracks of one work on one album, in disc and track order.",
-        [row(null, grouping.why), row("Work key (derived)", grouping.key), row("Album ID", item.album.id)],
-      ),
+      section("Grouping (derived by Klassik)", [
+        row(null, grouping.why),
+        row("Work key (derived)", grouping.key),
+        row("Album ID", item.album.id),
+      ]),
       ...item.songs.map((s) =>
-        section(s.title, null, [
+        section(s.title, [
           item.kind === "album" ? row("Own work key (derived)", trackKey(s, item.album.id).key) : null,
           ...tagRows(s).map(([k, v]) => row(k, v)),
         ]),
@@ -342,7 +341,7 @@
       if (e.key === "Escape") close();
     });
     nav.querySelector(".actions").append(button);
-    return { open, close };
+    return { open, close, showTags: () => tagsSection(item()).items[0].run() };
   }
 
   K.pageMenu = { attach, notesSteps };

@@ -3177,7 +3177,11 @@ def check_status_pill(context, base, failures):
         page.set_viewport_size({"width": width, "height": 852})
         for url in (
             *(f"{name}?{query}" for name in ("library.html", "chronology.html") for query, _, _ in PILL_STATES),
-            *(f"search.html?offline={cause}{lang}" for cause in ("network", "server", "stay") for lang in ("", "&lang=de")),
+            *(
+                f"search.html?offline={cause}{lang}"
+                for cause in ("network", "server", "stay")
+                for lang in ("", "&lang=de")
+            ),
         ):
             look(url)
             line = page.evaluate(ONE_LINE)

@@ -14,7 +14,7 @@ enum ListPageForm: String, Codable, CaseIterable, Sendable {
     }
 }
 
-enum ListPageSort: CaseIterable {
+enum ListPageSort: CaseIterable, Sendable {
     case az, best, heard, newest, year
 
     /// The sort of a Library row, where a page can take it, as the row link of library.js hands it. Other row sorts,

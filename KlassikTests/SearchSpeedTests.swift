@@ -129,13 +129,13 @@ struct SearchSpeedTests {
         let tags = filters.choices(in: .conductors, conditions: [], pool: filters.pool(of: nil)).prefix(20).map(\.term)
         let favourite = Search.Condition(terms: [Search.Term.favourites] + tags)
         let unheard = Search.Condition(terms: [Search.Term.neverHeard] + tags)
-        let cases: [(name: String, conditions: [Search.Condition])] = [
-            ("favourites", [Search.Condition(terms: [.favourites])]),
-            ("never heard", [Search.Condition(terms: [.neverHeard])]),
-            ("both, each or a conductor", [favourite, unheard]),
+        let cases: [(name: String, conditions: [Search.Condition], expectedRows: Int)] = [
+            ("favourites", [Search.Condition(terms: [.favourites])], 557),
+            ("never heard", [Search.Condition(terms: [.neverHeard])], 3854),
+            ("both, each or a conductor", [favourite, unheard], 1620),
         ]
         let found = Search(index: index).results(for: "s")
-        for (name, conditions) in cases {
+        for (name, conditions, expectedRows) in cases {
             var filtered = Search.Filtered()
             let narrow = Self.time { filtered = filters.narrow(found, by: conditions, favourites: marks) }
             var lines = 0
@@ -145,7 +145,11 @@ struct SearchSpeedTests {
             var choices: [Search.Choice] = []
             let sheet = Self.time { choices = filters.choices(in: .composers, conditions: conditions, pool: pool) }
             let counted = filters.count(conditions, in: pool)
+            #expect(lines == expectedRows, "\(name)")
             #expect(counted == lines, "\(name)")
+            var uncached = filtered
+            uncached.results.lineTemplates = nil
+            #expect(filtered.lines(in: index, listener: .init()) == uncached.lines(in: index, listener: .init()))
             #expect(!choices.isEmpty, "\(name)")
             for (part, time) in [("narrow", narrow), ("lines", draw), ("sheet pool", rows), ("sheet terms", sheet)] {
                 print("ITEM-FILTER-SPEED \(name): \(part) ms=\(String(format: "%.1f", time))")

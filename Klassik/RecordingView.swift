@@ -214,7 +214,8 @@ struct RecordingView: View {
                     .accessibilityIdentifier("up-next")
                     .accessibilityHint(
                         model.cannotPlay(next.recording)
-                            ? RowDimming.spoken : "")
+                            ? RowDimming.spoken : ""
+                    )
                     .pageRow()
                 }
             }

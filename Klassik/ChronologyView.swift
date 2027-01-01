@@ -83,7 +83,8 @@ private struct ChronologyPage: View {
         }
         .motion(
             .glide,
-            value: model.statusLine != nil && (waitsOffline || model.statusLine != .offline(model.displayedOffline)))
+            value: model.statusLine != nil && (waitsOffline || model.statusLine != .offline(model.displayedOffline))
+        )
         .background(Palette.backgroundPage)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

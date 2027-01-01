@@ -80,7 +80,7 @@ struct TabBackTransitionTests {
             previous: {
                 let picture = UIView(frame: root.bounds.offsetBy(dx: 40, dy: 0))
                 picture.backgroundColor = .blue
-                return picture
+                return .picture(picture)
             }, goBack: {})
         transition.update(distance: root.bounds.width * 0.3)
         let (left, right) = (root.bounds.width * 0.2, root.bounds.width - 1)
@@ -107,7 +107,7 @@ struct TabBackTransitionTests {
         transition.stage = stage
         transition.beginDrag(
             pageWidth: window.bounds.width, reduceMotion: false,
-            previous: { UIView(frame: window.bounds) }, goBack: {})
+            previous: { .picture(UIView(frame: window.bounds)) }, goBack: {})
         transition.update(distance: 150)
         let slide = try #require(stage.slide)
         #expect(bar.superview === slide)
@@ -118,7 +118,8 @@ struct TabBackTransitionTests {
     }
 
     /// A tab whose picture is old shows itself. The page below is then that page, never an empty view.
-    @Test func aDragWithoutAPictureShowsTheTabItself() async throws {
+    @Test(arguments: [true, false], [true, false])
+    func aDragWithoutAPictureShowsTheTabItself(completes: Bool, wasHidden: Bool) async throws {
         let window = try makeWindow()
         defer { window.isHidden = true }
         let root = try #require(window.rootViewController?.view)
@@ -126,6 +127,11 @@ struct TabBackTransitionTests {
         let leaving = try #require(stage.backPage)
         let below = UIView(frame: root.bounds)
         below.backgroundColor = .green
+        below.accessibilityElementsHidden = wasHidden
+        let liveBar = UIView()
+        liveBar.alpha = 0.8
+        below.addSubview(liveBar)
+        stage.bar = UIView()
         let transition = TabBackTransition()
         transition.stage = stage
         transition.beginDrag(
@@ -133,20 +139,23 @@ struct TabBackTransitionTests {
             previous: {
                 stage.next = below
                 stage.showSelectedTab()
-                return nil
+                return .liveHost(below, bar: liveBar)
             }, goBack: {})
         transition.update(distance: root.bounds.width * 0.3)
         #expect(below.window === window)
         #expect(below.transform == .identity, "A live host must keep its layout")
         #expect(below.accessibilityElementsHidden, "VoiceOver reads a page that can go")
+        #expect(liveBar.alpha == 0, "A second set of controls shows during the slide")
         // The navigator still selects the tab that leaves, so the end of a cancelled drag shows it again.
-        stage.next = leaving
-        transition.endDrag(distance: root.bounds.width * 0.3, velocity: 0, cancelled: true)
+        if !completes { stage.next = leaving }
+        transition.endDrag(distance: root.bounds.width * 0.7, velocity: 0, cancelled: !completes)
         try await waitForTheEnd(of: transition)
-        #expect(stage.backPage === leaving)
-        #expect(leaving.window === window, "The page did not come back")
+        let selected = completes ? below : leaving
+        #expect(stage.backPage === selected)
+        #expect(selected.window === window, "The selected page is missing")
         #expect(below.transform == .identity)
-        #expect(!below.accessibilityElementsHidden)
+        #expect(below.accessibilityElementsHidden == wasHidden)
+        #expect(liveBar.alpha == 0.8)
         #expect(stage.slide == nil)
     }
 
@@ -160,7 +169,8 @@ struct TabBackTransitionTests {
         let transition = TabBackTransition()
         transition.stage = stage
         transition.beginDrag(
-            pageWidth: window.bounds.width, reduceMotion: true, previous: { UIView(frame: window.bounds) }, goBack: {})
+            pageWidth: window.bounds.width, reduceMotion: true,
+            previous: { .picture(UIView(frame: window.bounds)) }, goBack: {})
         let distance = window.bounds.width * 0.7
         transition.endDrag(distance: distance, velocity: 0, cancelled: !completes)
         let slide = try #require(stage.slide)
@@ -186,7 +196,7 @@ struct TabBackTransitionTests {
             previous: {
                 let picture = UIView(frame: root.bounds)
                 picture.backgroundColor = .blue
-                return picture
+                return .picture(picture)
             }, goBack: {})
         let distance = root.bounds.width * 0.3
         transition.update(distance: distance)
@@ -265,7 +275,8 @@ struct TabBackTransitionTests {
         var backs = 0
         func begin(_ picture: UIView) {
             transition.beginDrag(
-                pageWidth: window.bounds.width, reduceMotion: false, previous: { picture }, goBack: { backs += 1 })
+                pageWidth: window.bounds.width, reduceMotion: false, previous: { .picture(picture) },
+                goBack: { backs += 1 })
         }
         begin(pictures[0])
         transition.endDrag(distance: window.bounds.width * 0.7, velocity: 500, cancelled: false)
@@ -308,7 +319,7 @@ struct TabBackTransitionTests {
             previous: {
                 let picture = UIView(frame: root.bounds)
                 picture.backgroundColor = .blue
-                return picture
+                return .picture(picture)
             }, goBack: {})
         transition.update(distance: 100)
         // Blue beside the page proves that this frame has the second Back.
@@ -403,7 +414,7 @@ struct TabBackTransitionTests {
         let picture = UIView()
         var swipe = Swipe()
         transition.beginDrag(
-            pageWidth: window.bounds.width, reduceMotion: false, previous: { picture },
+            pageWidth: window.bounds.width, reduceMotion: false, previous: { .picture(picture) },
             goBack: { swipe.backs += 1 })
         swipe.showedPicture = picture.window === window
         swipe.backsWhileDown = swipe.backs
@@ -419,7 +430,7 @@ struct TabBackTransitionTests {
         let transition = TabBackTransition()
         var isBack = false
         transition.beginDrag(
-            pageWidth: width, reduceMotion: false, previous: { UIView() }, goBack: { isBack = true })
+            pageWidth: width, reduceMotion: false, previous: { .picture(UIView()) }, goBack: { isBack = true })
         #expect(!isBack, "The tab changed under the finger")
         transition.endDrag(distance: distance, velocity: 0, cancelled: cancelled)
         #expect(!transition.isRunning)

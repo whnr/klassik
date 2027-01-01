@@ -26,6 +26,12 @@ struct BackSlideLook: Equatable {
     }
 }
 
+/// The page below the outgoing picture: a valid cached picture or the selected live host.
+enum BackSlideDestination {
+    case picture(UIView)
+    case liveHost(UIView?, bar: UIView?)
+}
+
 /// The two pages of a cross-tab Back, over the tab that shows. The page that leaves is whole, from the top edge of
 /// the screen to the bottom edge. The navigation bar stays above the pictures. The tab bar, timeline and mini
 /// player stay above the slide.
@@ -41,20 +47,31 @@ final class BackSlideView: UIView {
     private let shadow = UIView()
     private let dimming = UIView()
     private let reduceMotion: Bool
-    /// A picture of the previous tab, in this view. Without one, `below` is the live page of the tab.
     private let picture: UIView?
-    /// The page that comes into view.
-    private weak var below: UIView?
+    private weak var liveHost: UIView?
+    private var hostWasHidden = false
+    private weak var liveBar: UIView?
+    private var barAlpha: CGFloat = 1
 
     /// `returning` is a second picture of the page that leaves. Only a drag with Reduce Motion needs it.
     init(
-        leaving snapshot: UIView, returning: UIView? = nil, previous picture: UIView?, corner: CGFloat,
-        reduceMotion: Bool
+        leaving snapshot: UIView, returning: UIView? = nil, previous: BackSlideDestination, bar: UIView?,
+        corner: CGFloat, reduceMotion: Bool
     ) {
-        self.picture = picture
+        switch previous {
+        case .picture(let picture):
+            self.picture = picture
+        case .liveHost(let host, let destinationBar):
+            picture = nil
+            liveHost = host
+            hostWasHidden = host?.accessibilityElementsHidden ?? false
+            if bar != nil {
+                liveBar = destinationBar
+                barAlpha = destinationBar?.alpha ?? 1
+            }
+        }
         self.returning = returning
         self.reduceMotion = reduceMotion
-        below = picture
         super.init(frame: CGRect(origin: .zero, size: snapshot.bounds.size))
         accessibilityElementsHidden = true
         // A touch during the settling animation must reach the page below.
@@ -85,20 +102,19 @@ final class BackSlideView: UIView {
             returning.alpha = 0
             addSubview(returning)
         }
+        // A live destination can take VoiceOver focus only when the Back completes.
+        liveHost?.accessibilityElementsHidden = true
+        // The stationary picture holds the controls, so the live bar must not show through the slide.
+        liveBar?.alpha = 0
+        if let bar { addSubview(bar) }
         show(at: 0)
     }
 
     required init?(coder: NSCoder) { nil }
 
-    /// Takes the live page of a tab that already changed as the page below.
-    func reveal(_ livePage: UIView?) {
-        below = livePage
-        show(at: 0)
-    }
-
-    /// Only the page that stays can take the focus of VoiceOver. A live page below stays when the Back completes.
-    func focusBelow(_ stays: Bool) {
-        below?.accessibilityElementsHidden = !stays
+    func restoreLiveHost() {
+        liveHost?.accessibilityElementsHidden = hostWasHidden
+        liveHost = nil
     }
 
     func show(at distance: CGFloat) {
@@ -130,7 +146,8 @@ final class BackSlideView: UIView {
     func remove() {
         picture?.layer.removeAllAnimations()
         picture?.transform = .identity
-        focusBelow(true)
+        restoreLiveHost()
+        liveBar?.alpha = barAlpha
         picture?.removeFromSuperview()
         removeFromSuperview()
     }

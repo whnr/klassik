@@ -95,6 +95,7 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
                 pageWidth: view.bounds.width, reduceMotion: UIAccessibility.isReduceMotionEnabled,
                 previous: { pictureOrPage(of: target.tab, below: tab) },
                 goBack: { navigator.goBack(from: tab) })
+            transition.update(distance: pan.translation(in: view).x)
         case .changed:
             transition.update(distance: pan.translation(in: view).x)
         case .ended, .cancelled, .failed:
@@ -125,8 +126,8 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
     }
 
     /// The page below a Back swipe. A picture keeps the finger, the focus and the keyboard. When the page changed
-    /// after its picture, the tab itself shows and supplies a fresh picture.
-    private func pictureOrPage(of tab: AppTab, below top: AppTab) -> UIView? {
+    /// after its picture, the tab itself shows in its resting position.
+    private func pictureOrPage(of tab: AppTab, below top: AppTab) -> BackSlideDestination {
         if let model, let navigator,
             tab != .chronology || !model.chronology.opensAnew(playing: model.playingWork),
             let picture = pictures.picture(
@@ -134,12 +135,11 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
                 content: model.tabContent(of: tab, page: navigator.pages(in: tab).last)),
             picture.bounds.size == controller?.view.bounds.size
         {
-            return picture
+            return .picture(picture)
         }
         leaving = top
         show(tab)
-        controller?.view.layoutIfNeeded()
-        return pagePicture(afterUpdates: true)
+        return .liveHost(backPage, bar: backBar)
     }
 
     private func look(of model: AppModel) -> TabPictures.Look {
@@ -158,7 +158,7 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
         else { return }
         let tab = AppTab.allCases[index]
         pictures.keep(
-            pagePicture(afterUpdates: false), tab: tab, look: look(of: model),
+            pagePicture(), tab: tab, look: look(of: model),
             content: model.tabContent(of: tab, page: navigator.pages(in: tab).last))
     }
 
@@ -171,10 +171,10 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
     var backPage: UIView? { controller?.selectedViewController?.viewIfLoaded }
 
     /// The navigation bar is a sibling of the top controller's view. Its controls stay above the two pictures.
-    func pagePicture(afterUpdates: Bool) -> UIView? {
+    func pagePicture() -> UIView? {
         guard let host = backPage, host.window != nil, let stage = controller?.view,
             let page = navigationController(in: controller?.selectedViewController)?.topViewController?.view,
-            let picture = page.snapshotView(afterScreenUpdates: afterUpdates)
+            let picture = page.snapshotView(afterScreenUpdates: false)
         else { return nil }
         let whole = UIView(frame: stage.bounds)
         whole.backgroundColor = Palette.backgroundPage.uiColor
@@ -184,9 +184,12 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
         return whole
     }
 
+    var backBar: UIView? {
+        navigationController(in: controller?.selectedViewController)?.navigationBar
+    }
+
     func barPicture() -> UIView? {
-        guard let stage = controller?.view,
-            let bar = navigationController(in: controller?.selectedViewController)?.navigationBar,
+        guard let stage = controller?.view, let bar = backBar,
             bar.window != nil, !bar.isHidden,
             let picture = bar.snapshotView(afterScreenUpdates: false)
         else { return nil }
@@ -198,14 +201,10 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
         guard let controller, let stage = controller.view else { return }
         if let playerSheet, playerSheet.superview === stage {
             stage.insertSubview(slide, belowSubview: playerSheet)
+        } else if let chrome = controller.tabBarContainer {
+            stage.insertSubview(slide, belowSubview: chrome)
         } else {
-            var chrome: UIView = controller.tabBar
-            while let parent = chrome.superview, parent !== stage { chrome = parent }
-            if chrome.superview === stage {
-                stage.insertSubview(slide, belowSubview: chrome)
-            } else {
-                stage.addSubview(slide)
-            }
+            stage.addSubview(slide)
         }
     }
 

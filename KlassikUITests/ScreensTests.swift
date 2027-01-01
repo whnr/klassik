@@ -5851,6 +5851,22 @@ final class TimelineScreens: ScreensTestCase {
                     slide.brightness(before: 3, over: composers), slide.brightness(before: 45, over: composers) - 0.003,
                     "The page that leaves has no shadow")
             }
+            if side == "right", !dark {
+                XCTAssertTrue(eventually(timeout: 5) { tab(app, "Chronology").isSelected })
+                back(app)
+                let person = composer(app, "Felix Mendelssohn")
+                XCTAssertTrue(waitUntilStill(person))
+                person.tap()
+                let portrait = app.descendants(matching: .any)["composer-picture"]
+                XCTAssertTrue(portrait.waitUntilExists(timeout: 30))
+                XCTAssertTrue(waitUntilStill(portrait))
+                snap(app, "15l-back-portrait-rest")
+                openTab(app, "Chronology")
+                expectBackArrow(app, to: "Mendelssohn")
+                XCTAssertTrue(waitUntilStill(app.buttons["place-back"]))
+                let leaving = try XCTUnwrap(ScreenPixels(app))
+                _ = try heldBackSwipe(app, leaving: leaving, picture: "15l-back-portrait-half-way")
+            }
             app.terminate()
         }
     }
@@ -5860,6 +5876,28 @@ final class TimelineScreens: ScreensTestCase {
     @MainActor
     func testBackSwipeAfterAChangeShowsThePageBelow() throws {
         let app = try launchAndConnect(arguments: [backSlideArgument, "-offlineFavourites"])
+        makeChronologyPictureOld(in: app)
+        let library = try XCTUnwrap(ScreenPixels(app))
+        let slide = try heldBackSwipe(app, leaving: library, picture: "15n-back-after-a-change")
+        let below = CGRect(x: 40, y: 120, width: slide.offset - 60, height: 400)
+        XCTAssertGreaterThan(slide.pixels.contrast(in: below) ?? 0, 3, "The page below is empty")
+        // The finger lifts before the middle, so the page returns.
+        XCTAssertTrue(eventually(timeout: 5) { tab(app, "Library").isSelected }, "The cancelled swipe changed the tab")
+        XCTAssertTrue(app.buttons["library-composers"].waitUntilExists(timeout: 5))
+        app.terminate()
+
+        // A new launch makes the destination picture old again, also for the fast drag.
+        let fast = try launchAndConnect(arguments: [backSlideArgument, "-offlineFavourites"])
+        makeChronologyPictureOld(in: fast)
+        let number = backSlideNumber(fast)
+        swipeFromLeftEdge(fast, velocity: .fast)
+        XCTAssertTrue(tab(fast, "Chronology").waitForSelection(timeout: 10))
+        expectSlide(fast, after: number, following: true)
+        snap(fast, "15n-back-after-a-change-fast")
+    }
+
+    @MainActor
+    private func makeChronologyPictureOld(in app: XCUIApplication) {
         openTab(app, "Chronology")
         expectBackArrow(app, to: "Composers")
         openTab(app, "Library")
@@ -5872,13 +5910,6 @@ final class TimelineScreens: ScreensTestCase {
         back(app, times: 2)
         expectBackArrow(app, to: "Chronology")
         XCTAssertTrue(waitUntilStill(app.buttons["library-composers"]))
-        let library = try XCTUnwrap(ScreenPixels(app))
-        let slide = try heldBackSwipe(app, leaving: library, picture: "15n-back-after-a-change")
-        let below = CGRect(x: 40, y: 120, width: slide.offset - 60, height: 400)
-        XCTAssertGreaterThan(slide.pixels.contrast(in: below) ?? 0, 3, "The page below is empty")
-        // The page returns with its tab after the finger lifts before the middle.
-        XCTAssertTrue(eventually(timeout: 5) { tab(app, "Library").isSelected }, "The cancelled swipe changed the tab")
-        XCTAssertTrue(app.buttons["library-composers"].waitUntilExists(timeout: 5))
     }
 
     /// The screen while a finger holds a Back swipe.
@@ -5963,8 +5994,9 @@ final class TimelineScreens: ScreensTestCase {
             let look = "\(side)-\(dark ? "dark" : "light")"
             let app = try launchAndConnect(arguments: ["-\(timelineSideKey)", side] + (dark ? ["-darkRoom"] : []))
             openRecording(app)
-            let before = try XCTUnwrap(ScreenPixels(app))
             let width = app.frame.width
+            let start = app.screenshot()
+            let before = try XCTUnwrap(ScreenPixels(start, width: width))
             let sample = EntryScreens()
             let timer = Timer(timeInterval: 0.05, repeats: true) { _ in
                 MainActor.assumeIsolated {
@@ -5976,22 +6008,32 @@ final class TimelineScreens: ScreensTestCase {
             XCTAssertTrue(timeline(app).waitUntilExists(timeout: 10))
             timer.invalidate()
             pause(app)
-            let after = try XCTUnwrap(ScreenPixels(app))
-            let edge = CGRect(
-                x: side == "left" ? 0 : width - Measure.timeline, y: 180,
-                width: Measure.timeline, height: 300)
+            let end = app.screenshot()
+            let after = try XCTUnwrap(ScreenPixels(end, width: width))
+            let half = Measure.timeline / 2
+            let outer = CGRect(x: side == "left" ? 0 : width - half, y: 180, width: half, height: 300)
+            let inner = outer.offsetBy(dx: side == "left" ? half : -half, dy: 0)
             let frames = sample.screens.compactMap { shot -> (XCUIScreenshot, Double)? in
                 guard let pixels = ScreenPixels(shot, width: width) else { return nil }
-                let fromStart = pixels.differingShare(in: edge, from: before)
-                let fromEnd = pixels.differingShare(in: edge, from: after)
-                return (shot, min(fromStart, fromEnd))
+                // During horizontal entry the outer strip resembles its end and the inner strip its start.
+                let entered =
+                    pixels.differingShare(in: outer, from: before) - pixels.differingShare(in: outer, from: after)
+                let remaining =
+                    pixels.differingShare(in: inner, from: after) - pixels.differingShare(in: inner, from: before)
+                return (shot, min(entered, remaining))
             }
             let middle = try XCTUnwrap(frames.max { $0.1 < $1.1 }, "No timeline entry frame, \(look)")
-            XCTAssertGreaterThan(middle.1, 0.01, "No intermediate timeline pixels, \(look)")
-            let attachment = XCTAttachment(screenshot: middle.0)
-            attachment.name = "15o-timeline-entry-\(look)"
-            attachment.lifetime = .keepAlways
-            add(attachment)
+            XCTAssertGreaterThan(middle.1, 0.01, "No horizontal timeline entry, \(look)")
+            for (shot, name) in [
+                (start, "15o-timeline-entry-before-\(look)"),
+                (middle.0, "15o-timeline-entry-\(look)"),
+                (end, "15o-timeline-entry-after-\(look)"),
+            ] {
+                let attachment = XCTAttachment(screenshot: shot)
+                attachment.name = name
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
             app.terminate()
         }
     }

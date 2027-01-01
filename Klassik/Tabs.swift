@@ -374,9 +374,7 @@ private final class TabsController: UITabBarController {
             }
         }
         // UIKit nests the native bar inside a container. The player belongs below that whole container.
-        var chrome: UIView = tabBar
-        while let parent = chrome.superview, parent !== view { chrome = parent }
-        if chrome.superview === view {
+        if let chrome = tabBarContainer {
             // A view that is in its place stays there: a finger can hold the player during this pass.
             if view.subviews.last !== chrome { view.bringSubviewToFront(chrome) }
             if let playerSheet, view.subviews.dropLast().last !== playerSheet {
@@ -392,6 +390,15 @@ private final class TabsController: UITabBarController {
             reportedFrame = content
             Task { @MainActor in onLayout(content) }
         }
+    }
+}
+
+extension UITabBarController {
+    /// UIKit nests the bar inside a container that must stay above the page and player.
+    var tabBarContainer: UIView? {
+        var chrome: UIView = tabBar
+        while let parent = chrome.superview, parent !== view { chrome = parent }
+        return chrome.superview === view ? chrome : nil
     }
 }
 

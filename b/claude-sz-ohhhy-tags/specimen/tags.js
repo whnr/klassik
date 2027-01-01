@@ -71,11 +71,10 @@
   }
 
   // ---------- What the tracks share ----------
-  // A tag is shared when all tracks have it, or all but a few: at most a quarter of them, and at most three. A track
-  // that lacks a shared tag differs, and its row says in which tag. More exceptions than that are no exception: the tag
-  // then shows at each track.
+  // A value is shared when all tracks have it, or all but a few: at most a quarter of them, and at most three.
+  // Empty values and repeated rows stay with their tracks. Missing shared values are marked separately from different values.
   const FEW = 3;
-  const same = ([k, v]) => `${k}\n${v}`;
+  const same = ([k, v]) => JSON.stringify([k, v]);
 
   function compare(item) {
     const tracks = item.songs.map((song) => ({
@@ -86,25 +85,39 @@
       ],
     }));
     const seen = new Map();
-    for (const { rows } of tracks) for (const key of new Set(rows.map(same))) seen.set(key, (seen.get(key) || 0) + 1);
+    const repeated = new Set();
+    for (const { rows } of tracks) {
+      const unique = new Set();
+      for (const row of rows) {
+        const key = same(row);
+        if (unique.has(key)) repeated.add(key);
+        else seen.set(key, (seen.get(key) || 0) + 1);
+        unique.add(key);
+      }
+    }
     const few = Math.min(FEW, Math.floor(tracks.length / 4));
     const discs = new Set(item.songs.map((s) => s.discNumber));
     // The sections name the discs, so the disc is never a difference.
     const isShared = (row) =>
-      tracks.length > 1 && seen.get(same(row)) >= tracks.length - few && (row[0] !== "Disc" || discs.size === 1);
+      tracks.length > 1 &&
+      row[1] !== "" &&
+      !repeated.has(same(row)) &&
+      seen.get(same(row)) >= tracks.length - few &&
+      (row[0] !== "Disc" || discs.size === 1);
     const shared = new Map();
     for (const { rows } of tracks)
       for (const row of rows) if (isShared(row)) shared.set(same(row), { row, count: seen.get(same(row)) });
     for (const track of tracks) {
       const has = new Set(track.rows.map(same));
-      const lacks = [...shared].filter(([key]) => !has.has(key)).map(([, { row }]) => row[0]);
-      track.differs = [...new Set(lacks)];
+      const lacks = [...shared].filter(([key]) => !has.has(key)).map(([, { row }]) => row);
       track.own = track.rows.filter((row) => !shared.has(same(row)));
-      // A shared tag that the track does not have at all shows as None.
-      for (const name of track.differs) if (!track.rows.some(([k]) => k === name)) track.own.push([name, "None"]);
-      // What is odd about the track stands first.
-      const odd = ([k]) => track.differs.includes(k);
-      track.own = [...track.own.filter(odd), ...track.own.filter((row) => !odd(row))];
+      const absentNames = new Set(lacks.map(([k]) => k));
+      track.differs = [...new Set(track.own.filter(([k, v]) => v !== "" && absentNames.has(k)).map(([k]) => k))];
+      track.missing = [...new Set(lacks.filter(([k]) => !track.differs.includes(k)).map(([k]) => k))];
+      // The note identifies which shared value is absent, also when a tag has several values.
+      track.absent = lacks.map(([k, v]) => [k, v, "Missing from this track"]);
+      const odd = ([k]) => track.differs.includes(k) || track.missing.includes(k);
+      track.own = [...track.own.filter(odd), ...track.absent, ...track.own.filter((row) => !odd(row))];
     }
     return { tracks, shared: [...shared.values()], discs: [...discs] };
   }
@@ -144,7 +157,7 @@
     let toOpen = open;
     // One system disclosure for each track: number and title, and what is odd about it. All start closed.
     const disclosure = (track) => {
-      const content = () => (all ? track.rows : track.own).map(([k, v]) => value(k, v));
+      const content = () => (all ? track.rows : track.own).map(([k, v, note]) => value(k, v, note));
       let shown = [];
       const head = el(
         "button",
@@ -171,11 +184,17 @@
           "div",
           { class: "main" },
           el("div", { class: "t-body" }, K.numbered(title(track), String(track.song.track ?? ""), numbers)),
-          track.differs.length
+          track.differs.length || track.missing.length
             ? el(
                 "div",
                 { class: "t-footnote secondary" },
-                `${discs.length > 1 ? `Disc ${track.song.discNumber}. ` : ""}Differs in: ${track.differs.join(", ")}`,
+                [
+                  discs.length > 1 ? `Disc ${track.song.discNumber ?? "not tagged"}` : null,
+                  track.differs.length ? `Differs in: ${track.differs.join(", ")}` : null,
+                  track.missing.length ? `Missing: ${track.missing.join(", ")}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(". "),
               )
             : null,
         ),
@@ -191,14 +210,14 @@
       return head;
     };
 
-    const odd = tracks.filter((track) => track.differs.length);
+    const odd = tracks.filter((track) => track.differs.length || track.missing.length);
     return [
       section("Grouping (derived by Klassik)", [
         value(null, grouping.why),
         value("Work key (derived)", grouping.key),
         value("Album ID", item.album.id),
       ]),
-      odd.length ? section("Tracks That Differ", odd.map(disclosure), odd.length) : null,
+      odd.length ? section("Different or Missing Tags", odd.map(disclosure), odd.length) : null,
       shared.length && !all
         ? section(
             "Shared Tags",

@@ -108,7 +108,8 @@
   function openTags(item, replace = false) {
     const of = item.kind === "album" ? { album: item.album.id } : { recording: item.recording.id };
     const way = (K.embedded ? top : window).location;
-    const page = new URL(href("tags.html", { ...of, back: item.title }), location.href).href;
+    const page = new URL(href("tags.html", { ...of, back: item.title, preview: replace ? "1" : null }), location.href)
+      .href;
     if (replace) way.replace(page);
     else way.href = page;
   }

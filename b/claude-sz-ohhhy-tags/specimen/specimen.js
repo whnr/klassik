@@ -1521,7 +1521,7 @@ const K = (() => {
               if (!back?.fixed && tabs && K.way.back()) return;
               if (!back?.fixed && history.length > 1 && document.referrer) history.back();
               else {
-                const before = href(back ? back.href : "index.html");
+                const before = href(back ? back.href : "index.html", back?.params);
                 if (tabs && tab === "library") K.way.toRoot(before);
                 else store("way.kept", "library");
                 location.href = before;

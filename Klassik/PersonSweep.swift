@@ -276,10 +276,13 @@ final class PersonSweep {
         }
     }
 
-    /// Returns when the pass and its picture downloads have ended.
+    /// Returns when the pass and its picture downloads have ended. A cancelled caller does not wait for a pass that
+    /// started after its own.
     func finish() async {
         await stopping?.value
+        guard retired || !Task.isCancelled else { return }
         await task?.value
+        guard retired || !Task.isCancelled else { return }
         for worker in pictureWork.values { await worker.value }
     }
 
@@ -289,9 +292,10 @@ final class PersonSweep {
         await finish()
     }
 
-    /// Keep the prepared names so returning from expiry does not need to walk the work index.
+    /// Keeps the prepared names, so that the return does not need to walk the work index. A second expiry before the
+    /// return keeps them too. Without names, the return starts nothing.
     func expireBackgroundPass() {
-        let people = lastPeople
+        let people = lastPeople.isEmpty ? expiredPeople : lastPeople
         stop()
         expiredPeople = people
     }

@@ -93,9 +93,55 @@ struct PersonSweepTests {
         let sweep = PersonSweep(store: store, now: { Self.start })
         sweep.start([Self.bach])
         sweep.expireBackgroundPass()
+        // The next background run can expire before it starts a pass.
+        sweep.expireBackgroundPass()
         sweep.resumeAfterBackgroundExpiry()
         await sweep.finish()
         #expect(store.facts(of: Self.bach)?.born == 1685)
+    }
+
+    @Test func aReturnWithoutExpiryStartsNoPeoplePass() async throws {
+        let (store, stub) = try makeStore()
+        let sweep = PersonSweep(store: store, now: { Self.start })
+        sweep.start([Self.bach])
+        sweep.stop()
+        sweep.resumeAfterBackgroundExpiry()
+        #expect(!sweep.isRunning)
+        await sweep.finish()
+        #expect(stub.requests.isEmpty)
+    }
+
+    @Test func anExpiryBeforeAnyPassKeepsTheCounts() async throws {
+        let (store, _) = try makeStore()
+        let sweep = PersonSweep(store: store, now: { Self.start })
+        sweep.measure([Self.bach])
+        sweep.expireBackgroundPass()
+        sweep.resumeAfterBackgroundExpiry()
+        #expect(!sweep.isRunning)
+        #expect(sweep.counts[.composer]?.total == 1)
+    }
+
+    /// An expired background task ends while the pass that the return started still runs.
+    @Test(.timeLimit(.minutes(1))) func aCancelledWaitDoesNotWaitForTheNextPass() async throws {
+        let gate = Gate()
+        let (started, signal) = AsyncStream.makeStream(of: Void.self)
+        let (store, _) = try makeStore(fetch: { _ in
+            signal.yield()
+            await gate.wait()
+            return .init(data: Data(PersonStub.search([]).utf8), status: 200)
+        })
+        let sweep = PersonSweep(store: store, now: { Self.start })
+        sweep.start([Self.bach])
+        var requests = started.makeAsyncIterator()
+        _ = await requests.next()
+        sweep.expireBackgroundPass()
+        sweep.resumeAfterBackgroundExpiry()
+        let expired = Task { await sweep.finish() }
+        expired.cancel()
+        await expired.value
+        #expect(sweep.isRunning)
+        sweep.stop()
+        await sweep.finish()
     }
 
     @Test func aSlowComposerDoesNotHoldTheNextComposer() async throws {

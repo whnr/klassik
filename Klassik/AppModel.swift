@@ -722,6 +722,8 @@ final class AppModel {
         guard !Task.isCancelled else { return }
         sweepPeople()
         await sweep.finish()
+        // After an expiry, the articles can run again for the open app, and the ended task must not wait for them.
+        guard !Task.isCancelled else { return }
         await articles.finish()
     }
 

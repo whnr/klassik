@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a genre line hands to the Results page: its term, and the conditions of the page that it was opened from.
-struct ResultsStart: Hashable, Sendable {
+struct ResultsStart: Hashable {
     var term: Search.Term
     var conditions: [Search.Condition] = []
 }

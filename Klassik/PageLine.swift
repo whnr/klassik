@@ -1,14 +1,14 @@
 import Foundation
 
 /// A line keeps its identity and facts when a page changes form.
-struct PageLine: Identifiable, Equatable, Sendable {
-    enum Picture: Equatable, Sendable {
+struct PageLine: Identifiable, Equatable {
+    enum Picture: Equatable {
         case person(Person)
         case cover(Song?)
         case none
     }
 
-    enum Count: Equatable, Sendable {
+    enum Count: Equatable {
         case works(Int)
         case recordings(Int)
         case people(Int)
@@ -41,7 +41,7 @@ struct PageLine: Identifiable, Equatable, Sendable {
         }
     }
 
-    enum Destination: Equatable, Sendable {
+    enum Destination: Equatable {
         case composer(String)
         case performer(String)
         case work(String)

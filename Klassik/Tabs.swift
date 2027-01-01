@@ -449,9 +449,6 @@ enum TabRow {
 /// edge swipe back to that tab.
 struct TabStack<Root: View>: View {
     @Environment(AppNavigator.self) private var navigator
-    @Environment(AppModel.self) private var model
-    @Environment(\.tabBackTransition) private var backTransition
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let tab: AppTab
     @ViewBuilder let root: Root
 
@@ -461,8 +458,6 @@ struct TabStack<Root: View>: View {
     }
 
     var body: some View {
-        let target = navigator.backTarget(for: tab)
-        let next = navigator.nextPage(in: tab)
         NavigationStack(
             path: Binding(
                 get: { navigator.pages(in: tab) },
@@ -471,43 +466,7 @@ struct TabStack<Root: View>: View {
             root
                 .modifier(TabInsets())
                 .environment(\.isFrontPage, isFront(nil))
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Group {
-                            if target != nil || next != nil {
-                                let name = target?.page?.backTitle(in: model.library) ?? target?.tab.title ?? L("Back")
-                                Button {
-                                    guard target != nil else { return }
-                                    if let backTransition {
-                                        backTransition.perform(reduceMotion: reduceMotion) {
-                                            navigator.goBack(from: tab)
-                                        }
-                                    } else {
-                                        navigator.goBack(from: tab)
-                                    }
-                                } label: {
-                                    Image(systemName: "chevron.backward")
-                                        .fontWeight(.semibold)
-                                }
-                                // The disabled Back holds Forward at its place.
-                                .disabled(target == nil)
-                                .tint(.primary)
-                                .accessibilityLabel(name)
-                                .accessibilityIdentifier(target == nil ? "no-back" : "place-back")
-                            }
-                        }
-                        .transition(.identity)
-                        .transaction {
-                            $0.animation = nil
-                            $0.disablesAnimations = true
-                        }
-                    }
-                    if next != nil {
-                        // Each button has its own glass, as beside the system back button.
-                        ToolbarSpacer(.fixed, placement: .topBarLeading)
-                    }
-                    ForwardItem(tab: tab, next: next)
-                }
+                .modifier(PageWay(tab: tab, level: .root))
                 .navigationDestination(for: Page.self) { page in
                     // From the third page on, the back button can jump past the preceding page.
                     // A repeated copy of the first destination gets index 0 and shows no Back tip.
@@ -515,7 +474,7 @@ struct TabStack<Root: View>: View {
                     let deep = (navigator.pages(in: tab).firstIndex(of: page) ?? 0) >= 1
                     PageView(page: page)
                         .modifier(TabInsets())
-                        .modifier(PageForward(tab: tab))
+                        .modifier(PageWay(tab: tab, level: .pushed))
                         .toolbarTip(.back, beside: page.tipControl, when: front && deep)
                         .environment(\.isFrontPage, front)
                 }

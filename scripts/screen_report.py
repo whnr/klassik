@@ -165,6 +165,7 @@ SHARDS = {
             "testSwipeDownClosesTheChronologyWorks",
         },
         "places": {
+            "testBackKeepsItsLookWhenForwardComesAndGoes",
             "testTipsAtTheLargestTextInTheDark",
             "testTipsOfTheMusic",
             "testTipsOfThePages",

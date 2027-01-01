@@ -1,6 +1,6 @@
 # 0011. Composition dates from MusicBrainz and Wikidata
 
-Date: 2026-10-19. Scope by Flo; the rules below by code. Later decisions changed the lookup order and the timeline rules; the code holds them. The rules that facts of persons are fetched once and paced at 1.1 seconds are replaced by [0042](0042-wikidata-pass-in-the-background.md).
+Date: 2026-10-19. Scope by Flo; the rules below by code. Later decisions changed the lookup order and the timeline rules; the code holds them. The rule that facts of persons are fetched once is replaced by [0042](0042-wikidata-pass-in-the-background.md). Person requests follow the pace in [Wikimedia person requests](../wikimedia-requests.md). A composer's dates no longer come from MusicBrainz, and the lookup sends no request for them: they are facts of persons, from the Wikidata pass of 0042.
 
 ## Context
 

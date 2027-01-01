@@ -24,7 +24,9 @@
     finger, so that the name and the line are seen in one look.
   - On release the chart makes one motion to that composer: it slides sideways until their lane stands in the middle,
     and its years move and zoom until their life fits. A tap in All and the Chronology tab run the same motion.
-    Lanes never zoom. Axis, lines and dots take their place from the same camera in each frame.
+    The slide and the zoom are one: they start together, run on one curve and end together, so each mark goes to its
+    place on one straight line. Between two composers the lanes keep their distance; only the way from or to All zooms
+    them. Axis, lines and dots take their place from the same camera in each frame.
   - The works do not travel. They fade out where they are, then the next ones fade in at their final place. The two
     fades are one motion in place, which runs with the chart. So the works of two composers never show together.
   - Between composers no line or dot comes, goes or fades into another. Only its ink changes softly, between plain, dim
@@ -47,7 +49,7 @@
       .scroll {
         overflow: hidden;
       }
-      /* The status line stands closer to the head here: the chart brings its own room. */
+      /* The status pill stands closer to the head here: the chart brings its own room. */
       .chrono-lines .status-line {
         margin-top: var(--space-s);
         margin-bottom: 0;
@@ -356,12 +358,12 @@
         const rows = el("div", { class: "rows" });
         const chart = el("div", { class: "chart" }, eras, axis, lanes, rows);
         const pick = el("div", { class: "pick-label t-footnote" });
-        // The status line stands between the head and the chart: a sync that runs, else the lookups. The chart takes the
-        // room below it and grows when it goes. A pull starts no sync here.
-        const syncLine = LibrarySync.line();
-        const lines = el("div", { class: "chrono-lines" }, syncLine, K.progressLine() || "");
+        // The status pill stands between the head and the chart. The chart takes the room below it and grows when it goes.
+        // A pull starts no sync here.
+        const pill = LibrarySync.pill();
+        const lines = el("div", { class: "chrono-lines" }, pill);
         scroll.append(head, lines, chart);
-        LibrarySync.mount(scroll, syncLine, { pulls: false });
+        LibrarySync.mount(scroll, pill, { pulls: false });
         // The tip points at the line of the composer, in the overview at the first line, and leaves the chart free.
         K.tip("lines", {
           anchor: () =>
@@ -400,11 +402,12 @@
 
         // ---------- The camera: which part of the picture the window shows ----------
         // x0: the place of the first lane. pitch: from lane to lane. left, right: the edges of the lanes.
-        // t0: the year at the top edge. years: how many years fit the height.
+        // top: the place of the first year of the picture. year: from year to year. A number of years on the screen would
+        // divide, and the zoom would then stay behind the slide.
         // works: the fade of the rows. It runs from -1 through 0, where the rows of the next composer take over, to 1.
         let cam = null;
         const X = (i) => cam.x0 + i * cam.pitch;
-        const Y = (y) => ((y - cam.t0) / cam.years) * size.H;
+        const Y = (y) => cam.top + (y - first) * cam.year;
         const at = (node, x, y, more = "") => {
           node.style.transform = `translate(${x}px, ${y}px)${more}`;
         };
@@ -459,7 +462,7 @@
         const UNSEEN = 0.25;
         /** The most points that a mark in the window moves when a part of the camera changes by one. */
         function reach(part) {
-          if (part === "t0" || part === "years") return size.H / cam.years;
+          if (part === "year") return last - first;
           return part === "pitch" ? composers.length : 1;
         }
         function step(time) {
@@ -531,8 +534,8 @@
         /** The part of the camera that shows the life of a composer. */
         function life(c) {
           const { H, rh } = size;
-          const perYear = (H - rh * 2) / (died(c) - c.facts.born);
-          return { t0: c.facts.born - rh / 2 / perYear, years: H / perYear };
+          const year = (H - rh * 2) / (died(c) - c.facts.born);
+          return { top: rh / 2 - (c.facts.born - first) * year, year };
         }
         const pitch = () => (size.lanesRight - size.lanesLeft) / (2 * SIDE + 1);
         const focusX = () => (size.lanesLeft + size.lanesRight) / 2;
@@ -544,8 +547,8 @@
               pitch: across,
               left: 0,
               right: size.W,
-              t0: first,
-              years: last - first,
+              top: 0,
+              year: size.H / (last - first),
               works: 1,
             };
           }
@@ -611,8 +614,8 @@
           const { H, rh } = size;
           const y0 = focus.facts.born,
             y1 = died(focus),
-            { t0, years } = life(focus);
-          const Y = (y) => ((y - t0) / years) * H;
+            { top, year } = life(focus);
+          const Y = (y) => top + (y - first) * year;
           const span = H - rh * 1.5;
           const dated = [...focus.works]
             .filter((w) => w.year)
@@ -780,7 +783,7 @@
         function reachable(x) {
           const overview = state.level === "overview";
           const shown = composers.filter(
-            (c, i) => X(i) >= cam.left && X(i) <= cam.right && c.facts.born < cam.t0 + cam.years && died(c) > cam.t0,
+            (c, i) => X(i) >= cam.left && X(i) <= cam.right && Y(c.facts.born) < size.H && Y(died(c)) > 0,
           );
           const off = (c) => Math.abs(X(indexOf.get(c)) - (overview ? x : focusX()));
           const nearest = shown.toSorted((a, b) => off(a) - off(b))[0];

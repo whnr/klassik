@@ -88,6 +88,16 @@ struct PersonSweepTests {
         #expect(store.facts(of: Self.bach)?.born == 1685)
     }
 
+    @Test func thePeoplePassResumesAfterBackgroundExpiry() async throws {
+        let (store, _) = try makeStore()
+        let sweep = PersonSweep(store: store, now: { Self.start })
+        sweep.start([Self.bach])
+        sweep.expireBackgroundPass()
+        sweep.resumeAfterBackgroundExpiry()
+        await sweep.finish()
+        #expect(store.facts(of: Self.bach)?.born == 1685)
+    }
+
     @Test func aSlowComposerDoesNotHoldTheNextComposer() async throws {
         let gate = Gate()
         let bach = Self.bach.tag

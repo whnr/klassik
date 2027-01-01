@@ -406,6 +406,29 @@ struct WorkArticlesTests {
         #expect(articles.about(work) == .pending)
     }
 
+    @Test func theOpenWorkResumesAfterBackgroundExpiry() async throws {
+        let connection = Connection()
+        connection.reach = .nothing
+        let stub = Self.stub([Self.fifth], leads: Self.english)
+        let articles = makeArticles(stub, connection: connection)
+        let works = Self.library(2)
+        let work = try #require(works.first)
+        let other = try #require(works.last)
+        articles.start(works)
+        articles.pageOpened(other)
+        articles.pageClosed(other)
+        articles.pageOpened(work)
+        await articles.finish()
+        #expect(articles.about(work) == .pending)
+        articles.expireBackgroundPass()
+        connection.reach = .library
+        articles.resumeAfterBackgroundExpiry()
+        await articles.finish()
+        #expect(articles.entries[Self.id(0)]?.article?.text == "The Fifth is a symphony.")
+        #expect(articles.about(other) == .pending)
+        #expect(stub.requests.count { $0.contains("list=search") } == 1)
+    }
+
     // MARK: IDs
 
     /// MusicBrainz names the whole work of a movement after the page opened.

@@ -248,11 +248,15 @@ final class PersonSweep {
     }
 
     private var retired = false
+    @ObservationIgnored private var lastPeople: [Person] = []
+    @ObservationIgnored private var expiredPeople: [Person]?
 
     /// Counts the persons and starts a pass over them. A pass that runs already keeps going and takes in the persons
     /// that it does not know.
     func start(_ people: [Person]) {
         guard !retired else { return }
+        lastPeople = people
+        expiredPeople = nil
         measure(people)
         guard task == nil else {
             arriving += people.filter { given.insert($0).inserted }
@@ -285,8 +289,22 @@ final class PersonSweep {
         await finish()
     }
 
+    /// Keep the prepared names so returning from expiry does not need to walk the work index.
+    func expireBackgroundPass() {
+        let people = lastPeople
+        stop()
+        expiredPeople = people
+    }
+
+    func resumeAfterBackgroundExpiry() {
+        guard let people = expiredPeople else { return }
+        start(people)
+    }
+
     /// Stops the pass. The persons that it settled stay settled.
     func stop() {
+        lastPeople = []
+        expiredPeople = nil
         let pass = task
         let pictures = Array(pictureWork.values)
         let previous = stopping

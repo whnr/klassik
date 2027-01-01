@@ -60,6 +60,8 @@ final class WorkArticles {
     @ObservationIgnored private var queue: [String] = []
     /// The last works that the listener opened, the latest first. One without an ID can get one later.
     @ObservationIgnored private var opened: [WorkIndex.Work] = []
+    @ObservationIgnored private var visibleWork: WorkIndex.Work?
+    @ObservationIgnored private var expired = false
     /// The opened IDs whose rounds failed again and again. They stay open, but they do not go first.
     @ObservationIgnored private var postponed: Set<String> = []
     /// The IDs that the running round asks about.
@@ -157,6 +159,29 @@ final class WorkArticles {
         run()
     }
 
+    func pageOpened(_ work: WorkIndex.Work) {
+        visibleWork = work
+        prefer(work)
+    }
+
+    func pageClosed(_ work: WorkIndex.Work) {
+        if visibleWork?.id == work.id { visibleWork = nil }
+    }
+
+    /// The system took away the background time. Only the visible work needs an immediate request on return.
+    func expireBackgroundPass() {
+        let visible = visibleWork
+        stop()
+        visibleWork = visible
+        expired = true
+    }
+
+    func resumeAfterBackgroundExpiry() {
+        guard expired else { return }
+        expired = false
+        if let visibleWork { prefer(visibleWork) }
+    }
+
     /// The IDs that name the works changed: MusicBrainz answered, or the listener chose a match.
     func identitiesChanged() {
         guard !retired, !works.isEmpty || !opened.isEmpty else { return }
@@ -187,6 +212,8 @@ final class WorkArticles {
         works = []
         queue = []
         opened = []
+        visibleWork = nil
+        expired = false
         postponed = []
         failuresInARow = 0
         trace("stopped")

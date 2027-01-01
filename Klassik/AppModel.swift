@@ -250,7 +250,7 @@ final class AppModel {
             lookupConnectionChanged()
             return
         }
-        lookupConnectionChanged()
+        lookupConnectionChanged(start: .requested)
         synchronizeAfterReconnect()
         Task { await start() }
     }
@@ -283,7 +283,7 @@ final class AppModel {
         }
     }
 
-    private func lookupConnectionChanged() {
+    private func lookupConnectionChanged(start: Enrichment.Start = .automatic) {
         let offline = connection.dataMode == .offline
         guard offline != lookupConnectionWasOffline else { return }
         lookupConnectionWasOffline = offline
@@ -294,9 +294,14 @@ final class AppModel {
         }
         guard allowsLookups else { return }
         sweepPeople()
-        let index = library.index
-        let enrichment = enrichment
-        Task { await enrichment.enrich(index) }
+        let account = credentials
+        let generation = enrichment.generation
+        Task {
+            guard account == credentials, generation == enrichment.generation, allowsLookups,
+                connection.dataMode != .offline
+            else { return }
+            await enrichment.enrich(library.index, start: start)
+        }
     }
 
     /// Apart from the cover: a new library changes the work, and the players need no new cover for that.
@@ -609,7 +614,7 @@ final class AppModel {
         keepAlbumArt()
         await recordingOrder.refresh()
         // The listener can go back to the Classical Filter during the wait.
-        guard allowsLookups else { return }
+        guard credentials == self.credentials, allowsLookups else { return }
         await Self.enrich(library.index, enrichment: enrichment, sweep: sweep)
     }
 
@@ -655,7 +660,7 @@ final class AppModel {
     /// pass reads the names in the tags only, so it does not wait for MusicBrainz.
     static func enrich(_ index: WorkIndex, enrichment: Enrichment, sweep: PersonSweep) async {
         start(sweep, over: index)
-        await enrichment.enrich(index)
+        await enrichment.enrich(index, start: .automatic)
     }
 
     /// A change of the fallback language: the saved texts of people load again in the background. A change of the app
@@ -699,8 +704,12 @@ final class AppModel {
     func checkForChanges() async {
         guard library.hasLookedForCache, !needsOnboardingDecision, let client = allowedClient else { return }
         let before = library.syncedAt
+        let account = credentials
+        let generation = enrichment.generation
         await Self.checkForChanges(library: library, client: client)
-        guard library.syncedAt != before, allowsLookups else { return }
+        guard library.syncedAt != before, account == credentials, generation == enrichment.generation, allowsLookups else {
+            return
+        }
         keepAlbumArt()
         await Self.enrich(library.index, enrichment: enrichment, sweep: sweep)
     }
@@ -754,9 +763,12 @@ final class AppModel {
 
     private func backgroundSync() async -> Bool {
         if allowsLookups {
-            let index = library.index
-            let enrichment = enrichment
-            Task { await enrichment.enrich(index) }
+            let account = credentials
+            let generation = enrichment.generation
+            Task {
+                guard account == credentials, generation == enrichment.generation, allowsLookups else { return }
+                await enrichment.enrich(library.index)
+            }
         }
         // Let the work lookup start before checking whether background work remains.
         await Task.yield()
@@ -947,7 +959,12 @@ final class AppModel {
         if let decisions = file.decisions {
             decisions.restore(into: people, enrichment: enrichment)
             if allowsLookups {
-                Task { await Self.enrich(library.index, enrichment: enrichment, sweep: sweep) }
+                let account = credentials
+                let generation = enrichment.generation
+                Task {
+                    guard account == credentials, generation == enrichment.generation, allowsLookups else { return }
+                    await Self.enrich(library.index, enrichment: enrichment, sweep: sweep)
+                }
             }
         }
         openListenerFile()

@@ -131,7 +131,8 @@ struct WorkQueueTests {
 
     @Test func aListCanReplaceBothSearchAndFactsRequests() {
         let pass = Pass()
-        #expect(pass.queue.wantsList(of: Self.composer, needsIt: { _ in false }, searchCost: { _ in 2 }))
+        let wants = pass.queue.wantsList(of: Self.composer, needsIt: { _ in false }, searchCost: { _ in 2 })
+        #expect(wants)
         pass.addPage(of: 600)
         #expect(pass.wantsList())
     }

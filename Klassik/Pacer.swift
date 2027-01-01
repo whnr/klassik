@@ -13,7 +13,6 @@ actor Pacer {
     private let now: @Sendable () -> ContinuousClock.Instant
     private var next: ContinuousClock.Instant
     private var heldUntil: ContinuousClock.Instant
-    private var requestedHoldUntil: ContinuousClock.Instant
     private var throttlesInARow = 0
     /// Changes with each hold. Requests that ran together can all get the same throttle, and only the first counts.
     private var generation = 0
@@ -28,14 +27,6 @@ actor Pacer {
         self.now = now
         next = now()
         heldUntil = now()
-        requestedHoldUntil = now()
-    }
-
-    /// A new connection can have a different IP address. Keep the requested hold and the regular request spacing.
-    func connectionReturned() {
-        heldUntil = max(now(), requestedHoldUntil)
-        throttlesInARow = 0
-        generation += 1
     }
 
     /// The time until the service takes requests again.
@@ -50,15 +41,16 @@ actor Pacer {
             let sentIn = try await turn(onHold: onHold)
             let answer = try await fetch(request)
             guard isThrottle(answer) else {
-                if sentIn == generation { throttlesInARow = 0 }
+                if sentIn == generation, answer.isSuccess { throttlesInARow = 0 }
                 try Task.checkCancellation()
                 await onHold(hold)
+                try Task.checkCancellation()
                 return answer
             }
             holdBack(after: answer, sentIn: sentIn)
             await onHold(hold)
+            try Task.checkCancellation()
             guard hold <= Self.longestWait else {
-                throttlesInARow = 0
                 throw Web.Failure.http(answer.status)
             }
         }
@@ -70,6 +62,7 @@ actor Pacer {
             try Task.checkCancellation()
             if hold > Self.longestWait {
                 await onHold(hold)
+                try Task.checkCancellation()
                 throw Web.Failure.http(429)
             }
             // Another request can take the turn or start a hold during the sleep.
@@ -101,7 +94,6 @@ actor Pacer {
         // The header comes from the network, and `Duration.seconds` traps on a number that is not finite.
         let header = answer.retryAfter.flatMap { $0.isNaN ? nil : min($0, WikimediaPacer.longestHold) } ?? 0
         let time = now()
-        requestedHoldUntil = max(requestedHoldUntil, time + .seconds(max(0, header)))
         heldUntil = max(heldUntil, time + .seconds(max(header, backOff)))
     }
 }

@@ -45,13 +45,17 @@ enum Web {
 
     /// The sentence for a failed lookup. The passes ask again without the listener.
     static func lookupErrorText(_ error: Error) -> String {
-        let offline: Set<URLError.Code> = [
-            .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff,
-        ]
-        if let failure = error as? URLError, offline.contains(failure.code) {
+        if isConnectionFailure(error) {
             return L("The lookup needs an internet connection. Klassik tries again by itself.")
         }
         return L("The lookup service is unavailable. Klassik tries again by itself.")
+    }
+
+    static func isConnectionFailure(_ error: Error) -> Bool {
+        let offline: Set<URLError.Code> = [
+            .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff,
+        ]
+        return (error as? URLError).map { offline.contains($0.code) } ?? false
     }
 
     /// The host decides the User-Agent, so no source can send the wrong one.

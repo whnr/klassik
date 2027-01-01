@@ -1388,7 +1388,7 @@ class PlanTests(unittest.TestCase):
             [
                 "LanguageScreens",
                 "OnboardingScreens",
-                "PlacesScreens/testBackKeepsItsLookWhenForwardComesAndGoes",
+                "PlacesScreens/testBackKeepsItsLookWhileForwardStays",
                 "PlacesScreens/testTipsAtTheLargestTextInTheDark",
                 "PlacesScreens/testTipsOfTheMusic",
                 "PlacesScreens/testTipsOfThePages",

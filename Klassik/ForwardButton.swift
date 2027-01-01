@@ -5,6 +5,8 @@ import SwiftUI
 /// iOS animates the glass of a bar when its set of items changes. A button that arrives beside a resting Back grows
 /// out of the glass of Back, which scales and blurs Back. So the set must not change after Back has moved the page: a
 /// covered page already holds Forward to the page above it, and a page that leaves keeps what it had.
+///
+/// Known fault: Forward on one of two pages only still changes the set while the page slides, and Back blurs then.
 struct ForwardSlot<Page: Equatable>: Equatable {
     private var kept: Page?
     private var isCovered = false

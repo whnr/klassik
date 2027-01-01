@@ -118,6 +118,7 @@ final class Enrichment {
     @ObservationIgnored private var failuresInARow = 0
     /// Changes with each stop. A stopped pass starts no retry.
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var connectionWasLost = false
 
     init(
         musicBrainz: MusicBrainz = MusicBrainz(), wikidata: Wikidata = Wikidata(),
@@ -325,6 +326,19 @@ final class Enrichment {
         guard !retired else { return }
         let generation = generation
         isPassRunning = true
+        if connectionWasLost {
+            connectionWasLost = false
+            await musicBrainz.pacer.connectionReturned()
+            await wikidata.pacer.connectionReturned()
+        }
+        guard generation == self.generation, isConnectionGood() else {
+            isPassRunning = false
+            if let next = queued {
+                queued = nil
+                await pass(next)
+            }
+            return
+        }
         countedIndex = index
         recount()
         if queue.firstRows.isEmpty {
@@ -522,6 +536,7 @@ final class Enrichment {
 
     /// Cancel waits that belonged to a connection that is no longer available.
     func connectionLost() {
+        connectionWasLost = true
         passLookups?.cancel()
         queued = nil
         generation += 1

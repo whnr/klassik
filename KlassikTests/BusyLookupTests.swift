@@ -82,6 +82,8 @@ struct BusyLookupTests {
         }
         #expect(await pacer.hold == .seconds(120))
         #expect(clock.sleeps.count == 59)
+        await pacer.connectionReturned()
+        #expect(await pacer.hold == .seconds(1))
     }
 
     @Test func aShortGlobalRefusalHonorsRetryAfter() async throws {

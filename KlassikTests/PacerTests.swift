@@ -75,6 +75,8 @@ struct PacerTests {
         await #expect(throws: Web.Failure.http(429)) { try await send(pacer, service.fetch) }
         #expect(service.sent == 1)
         #expect(await pacer.hold == .seconds(120))
+        await pacer.connectionReturned()
+        #expect(await pacer.hold == .seconds(120))
     }
 
     /// The header comes from the network.

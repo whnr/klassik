@@ -13,6 +13,7 @@ actor Pacer {
     private let now: @Sendable () -> ContinuousClock.Instant
     private var next: ContinuousClock.Instant
     private var heldUntil: ContinuousClock.Instant
+    private var requestedHoldUntil: ContinuousClock.Instant
     private var throttlesInARow = 0
     /// Changes with each hold. Requests that ran together can all get the same throttle, and only the first counts.
     private var generation = 0
@@ -27,6 +28,14 @@ actor Pacer {
         self.now = now
         next = now()
         heldUntil = now()
+        requestedHoldUntil = now()
+    }
+
+    /// A new connection can have a different IP address. Keep the requested hold and the regular request spacing.
+    func connectionReturned() {
+        heldUntil = max(now(), requestedHoldUntil)
+        throttlesInARow = 0
+        generation += 1
     }
 
     /// The time until the service takes requests again.
@@ -91,6 +100,8 @@ actor Pacer {
         }
         // The header comes from the network, and `Duration.seconds` traps on a number that is not finite.
         let header = answer.retryAfter.flatMap { $0.isNaN ? nil : min($0, WikimediaPacer.longestHold) } ?? 0
-        heldUntil = max(heldUntil, now() + .seconds(max(header, backOff)))
+        let time = now()
+        requestedHoldUntil = max(requestedHoldUntil, time + .seconds(max(0, header)))
+        heldUntil = max(heldUntil, time + .seconds(max(header, backOff)))
     }
 }

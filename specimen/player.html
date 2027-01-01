@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Player</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=dbd360a27f8a452402266ef385b3a4152d555fe7" />
-    <link rel="stylesheet" href="specimen.css?v=dbd360a27f8a452402266ef385b3a4152d555fe7" />
-    <link rel="stylesheet" href="page-menu.css?v=dbd360a27f8a452402266ef385b3a4152d555fe7" />
-    <link rel="stylesheet" href="notes.css?v=dbd360a27f8a452402266ef385b3a4152d555fe7" />
-    <script src="specimen.js?v=dbd360a27f8a452402266ef385b3a4152d555fe7"></script>
-    <script src="page-menu.js?v=dbd360a27f8a452402266ef385b3a4152d555fe7"></script>
-    <script src="notes.js?v=dbd360a27f8a452402266ef385b3a4152d555fe7"></script>
+    <link rel="stylesheet" href="../tokens.css?v=594f5cc19eab69e2d9cc1e5943fb8c8ed6531ed6" />
+    <link rel="stylesheet" href="specimen.css?v=594f5cc19eab69e2d9cc1e5943fb8c8ed6531ed6" />
+    <link rel="stylesheet" href="page-menu.css?v=594f5cc19eab69e2d9cc1e5943fb8c8ed6531ed6" />
+    <link rel="stylesheet" href="notes.css?v=594f5cc19eab69e2d9cc1e5943fb8c8ed6531ed6" />
+    <script src="specimen.js?v=594f5cc19eab69e2d9cc1e5943fb8c8ed6531ed6"></script>
+    <script src="page-menu.js?v=594f5cc19eab69e2d9cc1e5943fb8c8ed6531ed6"></script>
+    <script src="notes.js?v=594f5cc19eab69e2d9cc1e5943fb8c8ed6531ed6"></script>
   </head>
   <body>
     <!--
@@ -349,6 +349,7 @@
             },
             also: (value) => (value ? { album: null, overlay: null } : {}),
           },
+          { label: "Tags", param: "tags", on: "open" },
           { label: "Cover full screen", param: "cover", on: "open" },
           { label: "Audio quality line", param: "quality", on: "on" },
           // ADR 0060: a play tap on a slow connection; switched off, the connection is fast again.
@@ -379,7 +380,8 @@
           back: { label: "Library", href: "index.html" },
           player: K.embedded,
         });
-        K.pageMenu.attach(nav, K.embedded ? "player" : item.kind, () => item);
+        const menu = K.pageMenu.attach(nav, K.embedded ? "player" : item.kind, () => item);
+        if (K.params.get("tags") === "open") menu.showTags();
         if (!K.embedded && item.kind === "recording") K.pageMenu.notesSteps(item)[K.params.get("notes")]?.();
         const body = el("div", { class: "page-body" });
         const wash = el("div", { class: "wash" });

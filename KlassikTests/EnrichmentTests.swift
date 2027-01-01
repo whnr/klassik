@@ -387,6 +387,25 @@ struct ComposerListTests {
         #expect((summary.works, summary.linked, summary.toConfirm.count, summary.dated) == (5, 4, 1, 4))
     }
 
+    @Test func moreListPagesCanReplaceIndividualSearchesAndFacts() async {
+        var bodies = MusicBrainzStub.recorded
+        for offset in stride(from: 0, to: 600, by: 100) {
+            bodies["work?artist=\(Self.chopin)&offset=\(offset)"] = """
+                {"work-count":700,"works":[]}
+                """
+        }
+        bodies["work?artist=\(Self.chopin)&offset=600"] = Self.page.replacingOccurrences(
+            of: "\"work-count\":9", with: "\"work-count\":700")
+        let stub = MusicBrainzStub(bodies)
+        let enrichment = Enrichment(
+            musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL())
+        await enrichment.enrich(Self.index)
+        #expect(enrichment.count == LookupCount(done: 5, total: 5))
+        #expect(enrichment.musicBrainzRequests == 8)
+        #expect(!stub.requests.contains { $0.hasPrefix("work/") })
+        #expect(!stub.requests.contains { $0.hasPrefix("work?\"") })
+    }
+
     @Test func aLargeCatalogueDoesNotSendCostlyPages() async {
         var bodies = MusicBrainzStub.recorded
         bodies["work?artist=\(Self.chopin)&offset=0"] = Self.page.replacingOccurrences(
@@ -515,6 +534,16 @@ struct ComposerListTests {
 
 @MainActor
 struct LookupStatusTextTests {
+    @Test func retryTextNamesTheServiceAndItsCondition() {
+        let until = Date(timeIntervalSince1970: 1000)
+        let busy = LookupStatus.retryText(source: .musicBrainz, failed: false, until: until)
+        let down = LookupStatus.retryText(source: .wikidata, failed: true, until: until)
+        #expect(busy.hasPrefix("MusicBrainz is busy. Klassik tries again at "))
+        #expect(down.hasPrefix("Wikidata is unavailable. Klassik tries again at "))
+        #expect(busy.contains(until.localized(date: .omitted, time: .standard)))
+        #expect(down.contains(until.localized(date: .omitted, time: .standard)))
+    }
+
     @Test func namesMusicBrainzEvenWithoutAComposer() {
         let text = LookupStatus.text(.init(done: 3, total: 9))
         #expect(text == "Checked 3 of 9 works in MusicBrainz.")

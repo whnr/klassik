@@ -39,8 +39,8 @@ struct WorkQueue {
     private var again: [WorkIndex.Work] = []
     private(set) var isLastRound = false
     private var lists: [String: List] = [:]
-    /// The open and all tagged works of each composer at the start of the pass.
-    private var sizes: [String: (open: Int, all: Int)] = [:]
+    /// All tagged works of each composer at the start of the pass.
+    private var sizes: [String: Int] = [:]
     /// How many requests a list may cost after its first page.
     private var budgets: [String: Int] = [:]
     private var failuresInARow = 0
@@ -57,7 +57,7 @@ struct WorkQueue {
             let tagged = composer.works.filter(\.isTagged)
             let open = tagged.filter(isOpen)
             order += open
-            sizes[composer.name] = (open.count, tagged.count)
+            sizes[composer.name] = tagged.count
         }
         again = []
         isLastRound = false
@@ -131,8 +131,6 @@ struct WorkQueue {
     /// True for the works that the listener opened or plays.
     func isUrgent(_ work: WorkIndex.Work) -> Bool { opened.contains(work.id) || playing == work.id }
 
-    func isFirst(_ work: WorkIndex.Work) -> Bool { isUrgent(work) || firstRows.contains(work.id) }
-
     /// Forgets the works, but not what plays, because the player does not say it again.
     mutating func clear() {
         let playing = playing
@@ -168,11 +166,17 @@ struct WorkQueue {
     /// True while pages of the composer's list are to be read. A list costs a request for each page, so it must
     /// replace as many lookups. A work that only the list can match counts all works of the composer: the others can
     /// be settled by an earlier pass whose list failed.
-    mutating func wantsList(of composer: String, needsIt: (WorkIndex.Work) -> Bool) -> Bool {
+    mutating func wantsList(
+        of composer: String, needsIt: (WorkIndex.Work) -> Bool, searchCost: (WorkIndex.Work) -> Int = { _ in 1 }
+    ) -> Bool {
         if lists[composer] == nil {
-            let size = sizes[composer] ?? (open: 0, all: 0)
-            let budget = first(of: composer, where: needsIt) == nil ? size.open : size.all
-            budgets[composer] = budget
+            let size = sizes[composer] ?? 0
+            let pending = waiting.values.filter { $0.composer == composer && searchCost($0) > 0 }
+            let budget = pending.contains(where: needsIt) ? size : pending.count
+            // An unlinked work can cost a search and a second request for its facts.
+            // Reserve requests for the first page and the composer ID.
+            let searchRequests = pending.reduce(0) { $0 + searchCost($1) }
+            budgets[composer] = max(budget, searchRequests - 2)
             lists[composer] = budget < 2 ? .unwanted : .reading(known: [:], offset: 0)
         }
         return if case .reading = list(of: composer) { true } else { false }

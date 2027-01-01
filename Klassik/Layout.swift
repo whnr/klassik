@@ -103,12 +103,8 @@ enum Layout {
     /// css: specimen.css .section-head | padding-bottom
     static let sectionHeadBottom = Space.inGroup.points
     /// The gap above a section footnote.
-    /// Two values: `space-xs` on every page; work.html adds a margin of `space-s` above its footnote.
     /// css: specimen.css .section-foot | padding-top
     static let footTop = Space.xs.points
-    /// The extra gap above the footnote under the recordings of a work page.
-    /// css: work.html "margin: var(--space-s) var(--pad-right) 0 var(--pad-left)" | margin-top
-    static let workFootTop = Space.s.points
 
     // MARK: Rows
 

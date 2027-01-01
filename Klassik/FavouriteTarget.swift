@@ -26,6 +26,11 @@ enum FavouriteTarget: Hashable, Sendable {
     }
 }
 
+extension WorkIndex.Album {
+    /// The star stands on the album of the first track. An album of several server albums has another `id`.
+    func isFavourite(starred: Set<String>) -> Bool { tracks.first?.albumId.map(starred.contains) == true }
+}
+
 extension WorkIndex.Recording {
     /// The favourite of a whole album. Nil when the server gave the album no ID, which a star needs.
     var albumTarget: FavouriteTarget? { isAlbum ? songs.first?.albumId.map(FavouriteTarget.album) : nil }

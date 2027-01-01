@@ -98,6 +98,15 @@ extension Enrichment {
             facts.composed == nil && !askedWikidata.contains(facts.id)
         }
 
+        mutating func applyDates(_ years: [String: Int], asked: [String]) {
+            for key in works.keys {
+                guard let facts = works[key], facts.composed == nil, let year = years[facts.id] else { continue }
+                works[key]?.composed = YearSpan(year)
+                works[key]?.source = .wikidata
+            }
+            askedWikidata.formUnion(asked)
+        }
+
         // MARK: Decisions
 
         mutating func accept(_ id: String, for key: String) {

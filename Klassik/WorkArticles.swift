@@ -60,6 +60,8 @@ final class WorkArticles {
     @ObservationIgnored private var queue: [String] = []
     /// The last works that the listener opened, the latest first. One without an ID can get one later.
     @ObservationIgnored private var opened: [WorkIndex.Work] = []
+    /// The opened IDs whose rounds failed again and again. They stay open, but they do not go first.
+    @ObservationIgnored private var postponed: Set<String> = []
     /// The IDs that the running round asks about.
     @ObservationIgnored private var batch: [String] = []
     @ObservationIgnored private var loading: Task<Void, Never>?
@@ -149,6 +151,9 @@ final class WorkArticles {
         opened.removeAll { $0.id == work.id }
         opened.insert(work, at: 0)
         opened = Array(opened.prefix(PersonFactsService.articleBatch))
+        let named = identity(work)
+        if case .certain(let id) = named { postponed.remove(id) }
+        trace("opened \(named), loaded \(isLoaded), running \(task != nil), waiting \(retry != nil)")
         run()
     }
 
@@ -182,7 +187,9 @@ final class WorkArticles {
         works = []
         queue = []
         opened = []
+        postponed = []
         failuresInARow = 0
+        trace("stopped")
     }
 
     func retire() async {
@@ -256,7 +263,9 @@ final class WorkArticles {
 
     private func run() {
         guard isLoaded, !retired, task == nil, retry == nil else { return }
-        task = Task(priority: .utility) { await pass() }
+        // The listener can look at the page of any round, also of one that started before. At a low priority, a busy
+        // device holds the few small requests back for a long time.
+        task = Task(priority: .userInitiated) { await pass() }
     }
 
     private func pass() async {
@@ -271,6 +280,7 @@ final class WorkArticles {
             let batch = nextBatch()
             guard !batch.isEmpty else { return }
             self.batch = batch
+            trace("round of \(batch.count)")
             // A change of the fallback language during the round must not mark its answer with the new languages.
             let languages = service.textLanguages()
             do {
@@ -279,21 +289,19 @@ final class WorkArticles {
                 for id in batch {
                     entries[id] = Entry(article: found[id], textKey: languages.key, due: due(found[id]))
                 }
+                postponed.subtract(batch)
                 failuresInARow = 0
+                trace("answer with \(found.count)")
                 isUnsaved = true
                 if savedAt.duration(to: .now) > Self.saveInterval { save() }
             } catch {
                 guard !Task.isCancelled else { return }
+                trace("failed: \(error)")
                 // The connection changed, and that is no failure. The next batch holds what it allows now.
                 guard allows(batch) else { continue }
                 failuresInARow += 1
                 // A batch that fails again and again must not hold up the others.
-                if failuresInARow > 1 {
-                    opened.removeAll {
-                        guard case .certain(let id) = identity($0) else { return false }
-                        return batch.contains(id)
-                    }
-                }
+                if failuresInARow > 1 { postponed.formUnion(batch) }
                 queue = queue.filter { !batch.contains($0) } + batch
                 retryLater()
                 return
@@ -309,8 +317,11 @@ final class WorkArticles {
         case .nothing: wanted = []
         case .openedWorks: wanted = openedIDs()
         case .library:
-            let first = openedIDs()
-            wanted = first + queue.filter { !first.contains($0) }
+            let opened = openedIDs()
+            let first = opened.filter { !postponed.contains($0) }
+            let others = queue.filter { !first.contains($0) }
+            // An opened work can be missing in the library of now.
+            wanted = first + others + opened.filter { !first.contains($0) && !others.contains($0) }
         }
         return Array(wanted.prefix(PersonFactsService.articleBatch))
     }
@@ -327,6 +338,16 @@ final class WorkArticles {
     private func willSend() throws {
         guard !retired else { throw CancellationError() }
         guard allows(batch) else { throw URLError(.notConnectedToInternet) }
+        trace("request")
+    }
+
+    /// The times tell a walk whether a request waits, failed or never went out.
+    private func trace(_ event: @autoclosure () -> String) {
+        #if DEBUG
+            guard let path = LaunchVariable.articleTrace.value, let file = fopen(path, "a") else { return }
+            fputs("\(Date.now.timeIntervalSince1970) \(event())\n", file)
+            fclose(file)
+        #endif
     }
 
     /// An article changes rarely. A work without one can get one sooner.

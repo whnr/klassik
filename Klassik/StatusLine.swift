@@ -251,7 +251,9 @@ private struct LookupDetailSheet: View {
                 Text("Wikidata")
                     .accessibilityIdentifier("lookup-wikidata")
             } footer: {
-                Text(waits(for: wikidata).joined(separator: " "))
+                Text(
+                    (waits(for: wikidata) + serviceWait(for: .wikidata) + peopleWait).joined(separator: " ")
+                )
             }
             .listRowBackground(Rectangle().fill(Palette.backgroundRow))
             Section {
@@ -265,7 +267,7 @@ private struct LookupDetailSheet: View {
                     ([
                         L("\(summary.dated) of \(summary.works) works have a composition year so far."),
                         L("Composition years come from MusicBrainz, missing ones from Wikidata."),
-                    ] + waits(for: musicBrainz)).joined(separator: " ")
+                    ] + waits(for: musicBrainz) + serviceWait(for: .musicBrainz)).joined(separator: " ")
                 )
             }
             .listRowBackground(Rectangle().fill(Palette.backgroundRow))
@@ -286,6 +288,16 @@ private struct LookupDetailSheet: View {
                 .background(Palette.backgroundElevated)
         }
         .systemSheet([.medium, .large])
+    }
+
+    private var peopleWait: [String] {
+        guard !model.offline.isOffline, case .paused(.slowDown(let until)) = model.sweep.state else { return [] }
+        return [L("Paused: Wikidata asked for a pause. Klassik tries again \(until.localizedRelative()).")]
+    }
+
+    private func serviceWait(for source: Enrichment.Source) -> [String] {
+        guard !model.offline.isOffline, let wait = model.enrichment.serviceWait(for: source) else { return [] }
+        return [wait]
     }
 
     private func waits(for jobs: [LookupJob]) -> [String] {

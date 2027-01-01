@@ -28,7 +28,8 @@ struct EnrichmentRetryTests {
         let connection = connection
         return Enrichment(
             musicBrainz: stub.musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL(),
-            isConnectionGood: { connection.isGood }, sleep: { await held.sleep($0) })
+            isConnectionGood: { connection.isGood }, sleep: { await held.sleep($0) },
+            now: { Date(timeIntervalSince1970: 0) })
     }
 
     /// A pass asks for a failed work once more after the others.
@@ -123,6 +124,200 @@ struct EnrichmentRetryTests {
         let sent = stub.requests.count
         await waiting?.value
         #expect(stub.requests.count == sent)
+    }
+
+    @Test func automaticReconnectionsKeepAServiceRetry() async throws {
+        failPasses(2, at: Self.summer)
+        let enrichment = makeEnrichment()
+        await enrichment.enrich(EnrichmentTests.index)
+        #expect(try await nextWait(of: enrichment) == 60)
+        #expect(enrichment.musicBrainzRetryAt == Date(timeIntervalSince1970: 60))
+        let waiting = enrichment.retry
+        let sent = stub.requests.count
+        for _ in 0..<4 {
+            connection.isGood = false
+            enrichment.connectionLost()
+            connection.isGood = true
+            await enrichment.enrich(EnrichmentTests.index, start: .automatic)
+            #expect(stub.requests.count == sent)
+        }
+        held.end()
+        await waiting?.value
+        #expect(try await nextWait(of: enrichment) == 120)
+        enrichment.stop()
+    }
+
+    @Test func aConnectionFailureWaitEndsOnReconnect() async throws {
+        let failures = Mutex(2)
+        let fetch = stub.fetch
+        let held = held
+        let connection = connection
+        let musicBrainz = MusicBrainz(
+            fetch: { request in
+                let fails = failures.withLock { count in
+                    guard count > 0 else { return false }
+                    count -= 1
+                    return true
+                }
+                if fails { throw URLError(.networkConnectionLost) }
+                return try await fetch(request)
+            }, pacer: Pacer(interval: 0))
+        let enrichment = Enrichment(
+            musicBrainz: musicBrainz, wikidata: stub.wikidata, cacheURL: EnrichmentTests.cacheURL(),
+            isConnectionGood: { connection.isGood }, sleep: { await held.sleep($0) })
+        await enrichment.enrich(EnrichmentTests.index)
+        #expect(try await nextWait(of: enrichment) == 60)
+        let waiting = enrichment.retry
+        connection.isGood = false
+        enrichment.connectionLost()
+        connection.isGood = true
+        await enrichment.enrich(EnrichmentTests.index, start: .automatic)
+        await waiting?.value
+        #expect(enrichment.hasAllDates)
+        #expect(enrichment.musicBrainzRetryAt == nil)
+    }
+
+    @Test func aListenerCanTryAgainAfterChoosingOnline() async throws {
+        failPasses(1, at: Self.summer)
+        let enrichment = makeEnrichment()
+        await enrichment.enrich(EnrichmentTests.index)
+        #expect(try await nextWait(of: enrichment) == 60)
+        let waiting = enrichment.retry
+        connection.isGood = false
+        enrichment.connectionLost()
+        connection.isGood = true
+        await enrichment.enrich(EnrichmentTests.index)
+        await waiting?.value
+        #expect(enrichment.hasAllDates)
+        #expect(enrichment.retry == nil)
+        #expect(enrichment.musicBrainzRetryAt == nil)
+    }
+
+    @Test func datesGoOnWhileMusicBrainzWaits() async {
+        let hold = HeldSleep()
+        let dateHold = HeldSleep()
+        let fetch = stub.fetch
+        let summer = Self.summer
+        let refused = Mutex(false)
+        let clock = SteppingClock()
+        let musicBrainz = MusicBrainz(
+            fetch: { request in
+                if Enrichment.stubKey(request.url!) == summer {
+                    let first = refused.withLock { value in
+                        guard !value else { return false }
+                        value = true
+                        return true
+                    }
+                    if first { return .init(data: Data(), status: 503, retryAfter: 30) }
+                }
+                return try await fetch(request)
+            },
+            pacer: Pacer(
+                interval: 0,
+                sleep: { duration in
+                    await hold.sleep(duration)
+                    clock.advance(duration)
+                }, now: { clock.now }))
+        let wikidata = Wikidata(
+            fetch: { request in
+                await dateHold.sleep(.seconds(1))
+                return try await fetch(request)
+            }, pacer: Pacer(interval: 0))
+        let index = WorkIndex(songs: [
+            EnrichmentTests.song(
+                "1", composer: "Frédéric Chopin", work: "Nocturne", workID: MusicBrainzStub.nocturne),
+            EnrichmentTests.song(
+                "2", composer: "Antonio Vivaldi", work: "Summer", workID: MusicBrainzStub.summerFirstMovement),
+        ])
+        let enrichment = Enrichment(
+            musicBrainz: musicBrainz, wikidata: wikidata, cacheURL: EnrichmentTests.cacheURL())
+        let nocturne = index.composers.flatMap(\.works).first { $0.title == "Nocturne" }!
+        enrichment.prefer(work: nocturne.id)
+        let pass = Task { await enrichment.enrich(index) }
+        #expect(await hold.next() == 30)
+        #expect(await dateHold.next() == 1)
+        #expect(enrichment.datesRunning)
+        dateHold.end()
+        let deadline = ContinuousClock.now + .seconds(2)
+        while enrichment.composed(nocturne) == nil, ContinuousClock.now < deadline {
+            await Task.yield()
+        }
+        #expect(enrichment.composed(nocturne)?.span == YearSpan(1832))
+        #expect(enrichment.count == LookupCount(done: 1, total: 2))
+        #expect(enrichment.wikidataCount == LookupCount(done: 1, total: 2))
+        hold.end()
+        await pass.value
+        #expect(enrichment.hasAllDates)
+    }
+
+    @Test func aListenerSharesTheRunningDateQuery() async throws {
+        let hold = HeldSleep()
+        let fetch = stub.fetch
+        let wikidata = Wikidata(
+            fetch: { request in
+                await hold.sleep(.seconds(1))
+                return try await fetch(request)
+            }, pacer: Pacer(interval: 0))
+        let index = WorkIndex(songs: [
+            EnrichmentTests.song(
+                "1", composer: "Frédéric Chopin", work: "Nocturne", workID: MusicBrainzStub.nocturne)
+        ])
+        let work = try #require(index.composers.first?.works.first)
+        let enrichment = Enrichment(
+            musicBrainz: stub.musicBrainz, wikidata: wikidata, cacheURL: EnrichmentTests.cacheURL())
+        let pass = Task { await enrichment.enrich(index) }
+        #expect(await hold.next() == 1)
+        let candidate = WorkCandidate(id: MusicBrainzStub.nocturne, title: work.title, score: 100)
+        let manual = Task { await enrichment.confirm(candidate, for: work) }
+        await Task.yield()
+        #expect(enrichment.datesRunning)
+        #expect(enrichment.wikidataRequests == 1)
+        hold.end()
+        await pass.value
+        await manual.value
+        #expect(enrichment.wikidataRequests == 1)
+        #expect(enrichment.composed(work)?.span == YearSpan(1832))
+        #expect(!enrichment.datesRunning)
+    }
+
+    @Test func refreshDiscardsTheOldDateAnswer() async throws {
+        let hold = HeldSleep()
+        let calls = Mutex(0)
+        let fetch = stub.fetch
+        let wikidata = Wikidata(
+            fetch: { request in
+                let first = calls.withLock { count in
+                    count += 1
+                    return count == 1
+                }
+                if first {
+                    await hold.sleep(.seconds(1))
+                    return try await fetch(request)
+                }
+                return .init(data: Data("{\"results\":{\"bindings\":[]}}".utf8), status: 200)
+            }, pacer: Pacer(interval: 0))
+        let index = WorkIndex(songs: [
+            EnrichmentTests.song(
+                "1", composer: "Frédéric Chopin", work: "Nocturne", workID: MusicBrainzStub.nocturne)
+        ])
+        let work = try #require(index.composers.first?.works.first)
+        let enrichment = Enrichment(
+            musicBrainz: stub.musicBrainz, wikidata: wikidata, cacheURL: EnrichmentTests.cacheURL())
+        let pass = Task { await enrichment.enrich(index) }
+        #expect(await hold.next() == 1)
+        let refresh = Task { await enrichment.lookUpAgain(work) }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while enrichment.musicBrainzRequests < 2, ContinuousClock.now < deadline {
+            await Task.yield()
+        }
+        #expect(enrichment.musicBrainzRequests == 2)
+        hold.end()
+        await refresh.value
+        await pass.value
+        #expect(enrichment.wikidataRequests == 2)
+        #expect(enrichment.composed(work) == nil)
+        #expect(enrichment.hasAllDates)
+        enrichment.stop()
     }
 
     @Test func signingOutEndsTheWait() async throws {

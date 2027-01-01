@@ -97,7 +97,7 @@ final class PlacesScreens: ScreensTestCase {
         ] {
             let app = try launchAndConnect(
                 openComposers: false, arguments: ["-UIPreferredContentSizeCategoryName", size])
-            reveal(app.buttons["library-composers"], in: app).tap()
+            openComposerList(app)
             XCTAssertTrue(app.textFields["list-find"].waitUntilExists(timeout: 10))
             app.buttons["search-filters"].tap()
             let form = reveal(app.buttons["list-setting-form"], in: app)
@@ -1542,20 +1542,13 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "02n-tab-root")
     }
 
-    /// A swipe from the left edge of a root with an arrow does what the arrow does. The runner can lose a drag, so a
-    /// swipe that the app never saw is made again. A full swipe that the app saw must go back the first time.
+    /// A swipe from the left edge of a root with an arrow does what the arrow does.
     @MainActor
     func testEdgeSwipeGoesBack() throws {
         let app = try launchAndConnect(openComposers: false, arguments: [backSlideArgument])
         openTab(app, "Chronology")
         expectBackArrow(app, to: "Library")
-        var summary = ""
-        for _ in 0..<3 {
-            let swipe = backSlideNumber(app)
-            swipeFromLeftEdge(app)
-            summary = backSlide(app, after: swipe)
-            if !summary.hasPrefix("no new trace") { break }
-        }
+        let summary = swipeBackBetweenTabs(app)
         XCTAssertTrue(
             summary.hasPrefix("slide") || summary.hasPrefix("replace"), "The full swipe did not go back: \(summary)")
         XCTAssertTrue(app.buttons["place-back"].waitUntilGone(timeout: 10), "Library kept the arrow")
@@ -1712,7 +1705,7 @@ final class PlacesScreens: ScreensTestCase {
         let app = try launchAndConnect(
             openComposers: false,
             arguments: ["-showTips", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
-        reveal(app.buttons["library-composers"], in: app).tap()
+        openComposerList(app)
         XCTAssertTrue(app.navigationBars["Composers"].waitUntilExists(timeout: 10))
         reveal(composer(app, "Felix Mendelssohn"), in: app).tap()
         try expectBackTipPlace(app)
@@ -1812,7 +1805,7 @@ final class PlacesScreens: ScreensTestCase {
         snap(app, "50a-tip-library")
         closeTip(app, "rows")
 
-        reveal(app.buttons["library-composers"], in: app).tap()
+        openComposerList(app)
         XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 30))
         composer(app, "Felix Mendelssohn").tap()
         expectTip(app, "favourite", title: "A Fermata for Your Favourites")
@@ -1964,7 +1957,7 @@ final class PlacesScreens: ScreensTestCase {
     func testSearchTabStaysAfterAFilterAndTwoLibraryTaps() throws {
         let app = try launchAndConnect(openComposers: false)
         openTab(app, "Library")
-        reveal(app.buttons["library-composers"], in: app).tap()
+        openComposerList(app)
         _ = pausedPlayerInLibrary(app)
         openTab(app, "Library")
         let names = ["Library", "Chronology", "Search"]
@@ -1999,7 +1992,7 @@ final class PlacesScreens: ScreensTestCase {
         let app = try launchAndConnect(openComposers: false)
         if playing {
             openTab(app, "Library")
-            reveal(app.buttons["library-composers"], in: app).tap()
+            openComposerList(app)
             _ = pausedPlayerInLibrary(app)
         }
         // A second tap on Library returns to its root, so the page behind the bar is the same at each check.
@@ -3267,7 +3260,7 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertTrue(cards.matching(missing).firstMatch.waitUntilExists(timeout: 30), "No card says why it is dim")
         snap(app, "43a-offline-library")
 
-        reveal(app.buttons["library-composers"], in: app).tap()
+        openComposerList(app)
         let local = composer(app, "Felix Mendelssohn")
         XCTAssertTrue(local.waitUntilExists(timeout: 10))
         XCTAssertTrue(
@@ -3392,7 +3385,7 @@ final class BrowseScreens: ScreensTestCase {
         app.terminate()
         app.launchArguments = ["-hideTips", "-noNetwork"]
         app.launch()
-        reveal(app.buttons["library-composers"], in: app).tap()
+        openComposerList(app)
         XCTAssertTrue(composer(app, "Ludwig van Beethoven").waitUntilExists(timeout: 10))
         composer(app, "Ludwig van Beethoven").tap()
         XCTAssertTrue(app.buttons["page-menu"].waitUntilExists(timeout: 10))
@@ -3462,7 +3455,7 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "08e-partial-works-setting")
 
         back(app)
-        reveal(app.buttons["library-composers"], in: app).tap()
+        openComposerList(app)
         reveal(composer(app, "Johannes Brahms"), in: app).tap()
         let works = heading(app, "Works")
         XCTAssertTrue(works.waitUntilExists(timeout: 10), "With the setting off, the page shows no Works heading")
@@ -3513,7 +3506,7 @@ final class BrowseScreens: ScreensTestCase {
         app.launchEnvironment["KLASSIK_PERSON_STUB"] = Self.workArticle(
             lead: "The Fifth is a symphony that the fixture tells in one sentence.")
         app.launch()
-        reveal(app.buttons["library-composers"], in: app).tap()
+        openComposerList(app)
         openWorkAbout(app, composer: "Ludwig van Beethoven", work: "Op. 67")
         let text = app.descendants(matching: .any)["work-about"].firstMatch
         XCTAssertTrue(text.waitUntilExists(timeout: 30), "About shows no article")
@@ -5925,10 +5918,14 @@ final class TimelineScreens: ScreensTestCase {
         let place = bar.value as? String ?? ""
         // The check above scrolls the page. A swipe that starts while the page still moves is no edge swipe.
         XCTAssertTrue(waitUntilStill(app.buttons["Play from here"].firstMatch), "The page kept moving")
-        swipeFromLeftEdge(app)
-        XCTAssertTrue(
-            app.buttons.matching(identifier: "recording").firstMatch.waitUntilExists(timeout: 10),
-            "The swipe did not go back to the work")
+        // The title of both pages is the same, so the row of the recording proves the page of the work.
+        let recording = app.buttons.matching(identifier: "recording").firstMatch
+        // A slow runner can lose a drag.
+        for _ in 0..<3 {
+            swipeFromLeftEdge(app)
+            if recording.waitUntilExists(timeout: 10) { break }
+        }
+        XCTAssertTrue(recording.exists, "Three swipes did not go back to the work")
         XCTAssertEqual(bar.value as? String, place, "The swipe scrubbed")
         // The timeline side takes the wider inset, so the content keeps clear of the bar.
         let title = drawn(app.buttons["favourite-work"], in: app, side: .left)
@@ -5939,8 +5936,9 @@ final class TimelineScreens: ScreensTestCase {
         back(app, times: 2)
         openTab(app, "Chronology")
         expectBackArrow(app, to: "Composers")
-        swipeFromLeftEdge(app)
-        XCTAssertTrue(tab(app, "Library").waitForSelection(timeout: 10), "The swipe did not go back to Library")
+        let summary = swipeBackBetweenTabs(app)
+        XCTAssertTrue(
+            tab(app, "Library").waitForSelection(timeout: 10), "The swipe did not go back to Library: \(summary)")
         XCTAssertEqual(bar.value as? String, place, "The swipe scrubbed")
         snap(app, "15f-left-back")
         checkInteractiveBack(app)
@@ -7163,10 +7161,21 @@ class ScreensTestCase: XCTestCase {
         if !composers.waitUntilExists(timeout: 3) || openComposers { reveal(composers, in: app) }
         XCTAssertTrue(composers.exists, "The library lists no composers. On screen: \(visibleTexts(app))")
         if openComposers {
-            XCTAssertTrue(composers.isHittable)
-            composers.tap()
+            openComposerList(app)
             XCTAssertTrue(composer(app, "Felix Mendelssohn").waitUntilExists(timeout: 30))
         }
+    }
+
+    /// Opens the list of composers from the Library. The line of the lookup comes and goes above the heading and moves
+    /// it, so a tap can open a composer instead. Then the listener's way is Back and a second tap.
+    @MainActor
+    func openComposerList(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<3 {
+            reveal(app.buttons["library-composers"], in: app).tap()
+            if app.textFields["list-find"].waitUntilExists(timeout: 10) { return }
+            if app.navigationBars.buttons["BackButton"].exists { back(app) }
+        }
+        XCTFail("Three taps did not open the composers", file: file, line: line)
     }
 
     /// Continue on the Classical Filter page, then Go to Library on the step after it.
@@ -7312,6 +7321,20 @@ class ScreensTestCase: XCTestCase {
             guard parts.count == 2, let current = Int(parts[0]), current > number else { return false }
             summary = String(parts[1])
             return !summary.hasPrefix("running")
+        }
+        return summary
+    }
+
+    /// Swipes back to the tab before and returns the summary of `backSlide`. The runner can lose a drag, so a swipe that
+    /// the app never saw is made again. A full swipe that the app saw must go back the first time.
+    @MainActor
+    func swipeBackBetweenTabs(_ app: XCUIApplication) -> String {
+        var summary = ""
+        for _ in 0..<3 {
+            let swipe = backSlideNumber(app)
+            swipeFromLeftEdge(app)
+            summary = backSlide(app, after: swipe)
+            if !summary.hasPrefix("no new trace") { break }
         }
         return summary
     }

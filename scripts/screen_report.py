@@ -96,7 +96,7 @@ UI_GROUPS = {
     "places-search": "places,browse",
     "browse-pages": "places,browse",
     "settings-timeline": "settings,timeline",
-    "onboarding-language": "language,onboarding,places,browse",
+    "onboarding-language": "language,onboarding,places,browse,timeline",
 }
 
 
@@ -168,6 +168,10 @@ SHARDS = {
             "testTipsAtTheLargestTextInTheDark",
             "testTipsOfTheMusic",
             "testTipsOfThePages",
+        },
+        "timeline": {
+            "testBackSwipeHalfWay",
+            "testTimelineEntry",
         },
     },
 }

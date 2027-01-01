@@ -23,6 +23,9 @@ struct LabConnectView: View {
                 Section {
                     Button("Connect") { model.connect() }
                 }
+                Section {
+                    NavigationLink("Opening a set") { LabSetsView() }
+                }
             }
             .navigationTitle("Klassik Playback Lab")
         }

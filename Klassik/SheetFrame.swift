@@ -50,7 +50,7 @@ struct SheetFrame<Content: View>: View {
     }
 }
 
-/// The system owns the bar, including its room for the grabber and its scroll edge.
+/// The system bar of every sheet. iOS gives it the room for the grabber and centres the title.
 struct SheetNavigation<Content: View>: View {
     let title: Text
     var count = ""
@@ -77,9 +77,18 @@ struct SheetNavigation<Content: View>: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done", action: done)
+                            // The plain tint is too light in the dark for the text of a filled button.
+                            .buttonStyle(.borderedProminent)
+                            .tint(Palette.accentFill)
+                            .foregroundStyle(Palette.onAccent)
                             .accessibilityIdentifier("\(identifier)-done")
                     }
                 }
+                // The stack has its own system ground, which would cover the ground of the sheet.
+                .containerBackground(Palette.backgroundElevated, for: .navigation)
+                // No row shows behind the title, or above a section header that is pinned under the bar.
+                .toolbarBackground(Palette.backgroundElevated, for: .navigationBar)
+                .toolbarBackgroundVisibility(.visible, for: .navigationBar)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("\(identifier)-sheet")

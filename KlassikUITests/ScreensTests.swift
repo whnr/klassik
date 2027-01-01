@@ -78,7 +78,7 @@ final class PlacesScreens: ScreensTestCase {
             NSPredicate(format: "label CONTAINS %@", "Frédéric Chopin")
         ).firstMatch
         XCTAssertTrue(term.waitUntilExists(timeout: 10))
-        XCTAssertTrue(sheetCount(app, "filter").label.hasSuffix("composer"))
+        expectSheetCount(app, "filter") { $0.hasSuffix("composer") }
         term.tap()
         app.buttons["filter-done"].tap()
         XCTAssertTrue(app.staticTexts["list-summary"].label.contains("filtered by"))
@@ -113,7 +113,7 @@ final class PlacesScreens: ScreensTestCase {
         app.buttons["search-filters"].tap()
         app.buttons["list-setting-form"].tap()
         XCTAssertTrue(app.buttons["Rich list"].isSelected)
-        XCTAssertTrue(sheetCount(app, "list-filter").label.hasSuffix("composers"))
+        expectSheetCount(app, "list-filter") { $0.hasSuffix("composers") }
         expectSheetBar(app, "list-filter")
         snap(app, "02r-composers-fresh-visit")
     }
@@ -187,7 +187,7 @@ final class PlacesScreens: ScreensTestCase {
         app.buttons["search-filters"].tap()
         app.buttons["list-setting-sort"].tap()
         app.buttons["Best known"].tap()
-        XCTAssertTrue(sheetCount(app, "list-filter").label.hasSuffix("performers"))
+        expectSheetCount(app, "list-filter") { $0.hasSuffix("performers") }
         app.buttons["list-filter-done"].tap()
         XCTAssertTrue(summary.label.contains("sorted by best known"), summary.label)
         snap(app, "02zd-performers-best-known")
@@ -239,7 +239,7 @@ final class PlacesScreens: ScreensTestCase {
         app.buttons["search-filters"].tap()
         app.buttons["list-setting-sort"].tap()
         app.buttons["A to Z"].tap()
-        XCTAssertTrue(sheetCount(app, "list-filter").label.hasSuffix("Albums"))
+        expectSheetCount(app, "list-filter") { $0.hasSuffix("Albums") }
         app.buttons["list-filter-done"].tap()
         XCTAssertTrue(summary.label.contains("sorted by title"), summary.label)
         let titles = covers.allElementsBoundByIndex.map(\.label)
@@ -452,7 +452,7 @@ final class PlacesScreens: ScreensTestCase {
         app.buttons["search-filters"].tap()
         app.buttons["list-setting-form"].tap()
         app.buttons["Grid"].tap()
-        XCTAssertTrue(sheetCount(app, "list-filter").label.hasSuffix("Recordings"))
+        expectSheetCount(app, "list-filter") { $0.hasSuffix("Recordings") }
         app.buttons["list-filter-done"].tap()
         let first = lines.element(boundBy: 0).frame
         let second = lines.element(boundBy: 1).frame
@@ -733,7 +733,7 @@ final class PlacesScreens: ScreensTestCase {
             .matching(NSPredicate(format: "label CONTAINS %@", "Johann Sebastian Bach")).firstMatch
         XCTAssertTrue(bach.waitUntilExists(timeout: 5))
         bach.tap()
-        XCTAssertEqual(sheetCount(app, "filter").label, "1\u{00A0}result")
+        expectSheetCount(app, "filter") { $0 == "1\u{00A0}result" }
         XCTAssertEqual(app.buttons["library-row-composers"].label, "Composers, Johann Sebastian Bach")
         expectSheetBar(app, "filter")
         snap(app, "02x-library-row-filter")
@@ -906,8 +906,10 @@ final class PlacesScreens: ScreensTestCase {
         func area() -> CGRect {
             let list = sheet.collectionViews.firstMatch
             let scroll = list.exists ? list.frame : sheet.scrollViews.firstMatch.frame
+            // The list reaches under the bar, and a drag that starts on the bar moves the sheet.
+            let top = max(scroll.minY, sheetBar(app, "edit").frame.maxY)
             let floor = min(scroll.maxY, app.frame.maxY - homeIndicator)
-            return CGRect(x: scroll.minX, y: scroll.minY, width: scroll.width, height: max(0, floor - scroll.minY))
+            return CGRect(x: scroll.minX, y: top, width: scroll.width, height: max(0, floor - top))
         }
         /// The frames of the named buttons that the sheet draws, all from one snapshot.
         func frames(of ids: [String]) -> [String: CGRect] {
@@ -2225,10 +2227,10 @@ final class BrowseScreens: ScreensTestCase {
         let conditions = app.buttons.matching(identifier: "filter-or")
         XCTAssertTrue(conditions.firstMatch.waitUntilExists(timeout: 5))
         XCTAssertEqual(conditions.count, 1)
-        XCTAssertNotEqual(count.label, "\(found)\u{00A0}results", "A condition left the count unchanged")
-        XCTAssertEqual(
-            count.label, promised == "1" ? "1\u{00A0}result" : "\(promised)\u{00A0}results",
-            "Romantic did not count the result rows that its tap leaves: \(romantic.label)")
+        let left = promised == "1" ? "1\u{00A0}result" : "\(promised)\u{00A0}results"
+        XCTAssertNotEqual(left, "\(found)\u{00A0}results", "Romantic narrows nothing")
+        // The sheet counts the result rows that the tap on Romantic leaves.
+        expectSheetCount(app, "filter") { $0 == left }
         let solo = terms.matching(NSPredicate(format: "label CONTAINS %@", "Solo")).firstMatch
         XCTAssertTrue(solo.waitUntilExists(timeout: 5))
         XCTAssertFalse(solo.isSelected, "A term not in use shows a check")
@@ -2887,7 +2889,7 @@ final class BrowseScreens: ScreensTestCase {
         undated.tap()
         let undatedWork = app.buttons.matching(identifier: "chronology-listed-work").firstMatch
         XCTAssertTrue(undatedWork.waitUntilExists(timeout: 10), "The single undated work did not open a list")
-        let title = sheetBar(app, "sheet").staticTexts.firstMatch
+        let title = sheetTitle(app, "sheet")
         expectSheetBar(app, "sheet")
         snap(app, "02f-chronology-undated")
         expectWorkActions(on: undatedWork, in: app, "02j-chronology-listed-actions")
@@ -3374,7 +3376,7 @@ final class BrowseScreens: ScreensTestCase {
         let namesake = app.buttons["person-match-Q12368917"]
         XCTAssertTrue(namesake.waitUntilExists(timeout: 10))
         XCTAssertTrue(app.buttons["person-match-Q255"].isSelected)
-        XCTAssertEqual(sheetCount(app, "person-match").label, "7 results")
+        expectSheetCount(app, "person-match") { $0 == "7 results" }
         expectSheetBar(app, "person-match")
         snap(app, "03n-composer-person-sheet")
         namesake.tap()
@@ -7612,17 +7614,44 @@ class ScreensTestCase: XCTestCase {
         sheetBar(app, identifier).staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[0-9].*")).firstMatch
     }
 
+    /// The bar names itself after its title. The first text of the bar can be the text of a button.
+    @MainActor
+    func sheetTitle(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        let bar = sheetBar(app, identifier)
+        return bar.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", bar.identifier)).firstMatch
+    }
+
+    /// The bar takes a new count after the sheet draws its rows, so the check waits for it.
+    @MainActor
+    func expectSheetCount(
+        _ app: XCUIApplication, _ identifier: String, file: StaticString = #filePath, line: UInt = #line,
+        _ matches: (String) -> Bool
+    ) {
+        let count = sheetCount(app, identifier)
+        var shown = "no count"
+        let met = eventually(timeout: 5) {
+            shown = count.exists ? count.label : "no count"
+            return matches(shown)
+        }
+        XCTAssertTrue(met, "The sheet shows \(shown)", file: file, line: line)
+    }
+
     /// The bar gives the title and Done room below the grabber, even when a subtitle is present.
     @MainActor
     func expectSheetBar(
         _ app: XCUIApplication, _ identifier: String, file: StaticString = #filePath, line: UInt = #line
     ) {
         let bar = sheetBar(app, identifier)
-        let title = bar.staticTexts.firstMatch
         let done = bar.buttons["\(identifier)-done"]
         let sheet = app.otherElements["\(identifier)-sheet"]
-        guard bar.exists, title.exists, done.exists, sheet.exists else {
-            XCTFail("The sheet has no system bar", file: file, line: line)
+        // The frames below come from separate reads, so the sheet must stand still first.
+        guard waitUntilStill(done), sheet.exists else {
+            XCTFail("The sheet has no system bar that stands still", file: file, line: line)
+            return
+        }
+        let title = sheetTitle(app, identifier)
+        guard title.waitUntilExists(timeout: 5) else {
+            XCTFail("The bar shows no title", file: file, line: line)
             return
         }
         let titleFrame = title.frame

@@ -8,6 +8,7 @@ struct Wikidata: Sendable {
     static let batchSize = 50
 
     var fetch = Web.network
+    var onHold: @Sendable (Duration) async -> Void = { _ in }
     var pacer = Pacer.wikidata
 
     /// The earliest P577 year of each MusicBrainz work ID that Wikidata has a date for.
@@ -24,7 +25,8 @@ struct Wikidata: Sendable {
         // A 503 without Retry-After is a failure of the service.
         let answer = try await pacer.send(
             Web.request(url, accept: "application/sparql-results+json"),
-            isThrottle: { $0.status == 429 || ($0.status == 503 && $0.retryAfter != nil) }, fetch: fetch)
+            isThrottle: { $0.status == 429 || ($0.status == 503 && $0.retryAfter != nil) },
+            fetch: fetch, onHold: onHold)
         return try Self.earliestYears(answer.body())
     }
 

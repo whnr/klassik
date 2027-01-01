@@ -21,6 +21,26 @@
         }
       }
     },
+    "%@ is busy. Klassik tries again at %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist ausgelastet. Klassik versucht es um %@ erneut."
+          }
+        }
+      }
+    },
+    "%@ is unavailable. Klassik tries again at %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist nicht erreichbar. Klassik versucht es um %@ erneut."
+          }
+        }
+      }
+    },
     "%@ kHz": {
       "localizations": {
         "de": {
@@ -1787,16 +1807,6 @@
         }
       }
     },
-    "A recording holds the tracks of one work on one album, in disc and track order.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine Aufnahme enthält die Titel eines Werks auf einem Album, in Disc- und Titelreihenfolge."
-          }
-        }
-      }
-    },
     "A to Z": {
       "localizations": {
         "de": {
@@ -3399,16 +3409,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Favourite recordings"
-          }
-        }
-      }
-    },
-    "Favourite recordings come first. Then the newest.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lieblingsaufnahmen stehen oben, dann die neuesten."
           }
         }
       }

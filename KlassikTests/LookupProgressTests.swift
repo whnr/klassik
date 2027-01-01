@@ -382,7 +382,7 @@ struct LookupProgressTests {
         let enrichment = Enrichment(
             musicBrainz: stub.musicBrainz, wikidata: wikidata, cacheURL: EnrichmentTests.cacheURL())
         let pass = Task { await enrichment.enrich(EnrichmentTests.index) }
-        try await settle { asked.isOpen }
+        try await settle { asked.isOpen && enrichment.count?.done == 5 && enrichment.progress?.source == .wikidata }
         #expect(enrichment.count == LookupCount(done: 5, total: 5))
         #expect(enrichment.wikidataCount == LookupCount(done: 4, total: 5))
         #expect(enrichment.progress?.source == .wikidata)

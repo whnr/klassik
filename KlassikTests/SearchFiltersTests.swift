@@ -206,8 +206,7 @@ struct SearchFiltersTests {
         #expect(filtered.results.albums.isEmpty)
         let dvorak = try #require(filtered.results.people.first)
         #expect(filtered.results.people.map(\.name) == [Self.dvorak])
-        #expect(dvorak.roles == [.init(label: "composer", count: 1, countsWorks: true)])
-        #expect(dvorak.recordings == 1)
+        #expect(dvorak.composes)
     }
 
     /// Without a text the conditions find tagged works, albums and the people of the recordings that pass.
@@ -219,21 +218,14 @@ struct SearchFiltersTests {
         #expect(filtered.results.albums.map(\.title) == ["Ballades", "Nocturnes"])
     }
 
-    /// Each person that the sheet lists as a term is a result of that term alone, with the counts of the person's
-    /// recordings that pass.
-    @Test func everyPersonTermFindsItsPersonWithoutText() throws {
+    /// Each person that the sheet lists as a term is a result of that term alone.
+    @Test func everyPersonTermFindsItsPersonWithoutText() {
         for scope in [Search.Scope.composers, .conductors, .performers] {
             for choice in Self.filters.choices(in: scope, conditions: [], pool: Self.everything) {
                 let filtered = Self.filters.narrow(nil, by: [Condition(terms: [choice.term])])
                 #expect(filtered.results.people.contains { $0.name == choice.term.name }, "\(choice.term.name)")
             }
         }
-        let dvorak = try #require(
-            Self.filters.narrow(nil, by: [Condition(terms: [Self.composer(Self.dvorak)])]).results.people.first {
-                $0.name == Self.dvorak
-            })
-        #expect(dvorak.roles == [.init(label: "composer", count: 2, countsWorks: true)])
-        #expect(dvorak.recordings == 3)
     }
 
     @Test func noConditionsLeaveTheResults() {

@@ -91,6 +91,7 @@ final class AppModel {
     private(set) var libraryRows: LibraryRows
     let chronology: ChronologyPlace
     @ObservationIgnored private var reconnectSync: Task<Void, Never>?
+    @ObservationIgnored private var lookupConnectionWasOffline = false
     /// The login of the sample server. Nil when the build holds none.
     let sampleServer: ServerCredentials?
     private let store: CredentialStore
@@ -165,7 +166,7 @@ final class AppModel {
         self.people = people
         let pictureStore = pictures
         sweep = PersonSweep(
-            store: people, isConnectionGood: { connection.suitsLongRuns },
+            store: people, isConnectionGood: { connection.dataMode != .offline && connection.suitsLongRuns },
             pictures: { portrait, old in
                 await PortraitLoader.keep(
                     portrait, replacing: old, screen: PortraitLoader.deviceScreen, store: pictureStore)
@@ -221,6 +222,7 @@ final class AppModel {
         followPlayingCover()
         followPlayingWork()
         followWorkIdentities()
+        lookupConnectionWasOffline = connection.dataMode == .offline
         connection.onAnswer = { [weak self] in self?.resumeDownloads() }
         connection.onChoice = { [weak self] in self?.offlineChoiceChanged() }
         connection.onPath = { [weak self] in self?.networkPathChanged() }
@@ -252,14 +254,17 @@ final class AppModel {
         albumCovers.networkAllowed = allowsLookups
         guard connection.allowsRequests else {
             reconnectSync?.cancel()
+            lookupConnectionChanged()
             return
         }
+        lookupConnectionChanged(start: .requested)
         synchronizeAfterReconnect()
         Task { await start() }
     }
 
     private func networkPathChanged() {
         tracks.networkPathChanged()
+        lookupConnectionChanged()
         guard connection.dataMode != .offline else { return }
         resumeDownloads()
         keepAlbumArt()
@@ -282,6 +287,27 @@ final class AppModel {
                 self.playback.lockScreen.coverChanged()
                 self.followPlayingCover()
             }
+        }
+    }
+
+    private func lookupConnectionChanged(start: Enrichment.Start = .automatic) {
+        let offline = connection.dataMode == .offline
+        guard offline != lookupConnectionWasOffline else { return }
+        lookupConnectionWasOffline = offline
+        if offline {
+            enrichment.connectionLost()
+            sweep.stop()
+            return
+        }
+        guard allowsLookups else { return }
+        sweepPeople()
+        let account = credentials
+        let generation = enrichment.generation
+        Task {
+            guard account == credentials, generation == enrichment.generation, allowsLookups,
+                connection.dataMode != .offline
+            else { return }
+            await enrichment.enrich(library.index, start: start)
         }
     }
 
@@ -610,7 +636,7 @@ final class AppModel {
         keepAlbumArt()
         await recordingOrder.refresh()
         // The listener can go back to the Classical Filter during the wait.
-        guard allowsLookups else { return }
+        guard credentials == self.credentials, allowsLookups else { return }
         await Self.enrich(library.index, enrichment: enrichment, sweep: sweep)
     }
 
@@ -656,7 +682,7 @@ final class AppModel {
     /// pass reads the names in the tags only, so it does not wait for MusicBrainz.
     static func enrich(_ index: WorkIndex, enrichment: Enrichment, sweep: PersonSweep) async {
         start(sweep, over: index)
-        await enrichment.enrich(index)
+        await enrichment.enrich(index, start: .automatic)
     }
 
     /// A change of the fallback language: the saved texts of people and works load again in the background. A change of
@@ -709,8 +735,13 @@ final class AppModel {
     func checkForChanges() async {
         guard library.hasLookedForCache, !needsOnboardingDecision, let client = allowedClient else { return }
         let before = library.syncedAt
+        let account = credentials
+        let generation = enrichment.generation
         await Self.checkForChanges(library: library, client: client)
-        guard library.syncedAt != before, allowsLookups else { return }
+        guard library.syncedAt != before, account == credentials, generation == enrichment.generation, allowsLookups
+        else {
+            return
+        }
         keepAlbumArt()
         await Self.enrich(library.index, enrichment: enrichment, sweep: sweep)
     }
@@ -764,9 +795,12 @@ final class AppModel {
 
     private func backgroundSync() async -> Bool {
         if allowsLookups {
-            let index = library.index
-            let enrichment = enrichment
-            Task { await enrichment.enrich(index) }
+            let account = credentials
+            let generation = enrichment.generation
+            Task {
+                guard account == credentials, generation == enrichment.generation, allowsLookups else { return }
+                await enrichment.enrich(library.index)
+            }
         }
         // Let the work lookup start before checking whether background work remains.
         await Task.yield()
@@ -816,7 +850,7 @@ final class AppModel {
             LookupJob(
                 kind: .workDates, count: enrichment.wikidataCount,
                 state: .works(
-                    isRunning: enrichment.progress?.source == .wikidata, hasFailed: enrichment.wikidataFailed,
+                    isRunning: enrichment.datesRunning, hasFailed: enrichment.wikidataFailed,
                     waitsFor: .workDates)),
             LookupJob(
                 kind: .covers, count: albumCovers.count,
@@ -959,7 +993,12 @@ final class AppModel {
         if let decisions = file.decisions {
             decisions.restore(into: people, enrichment: enrichment)
             if allowsLookups {
-                Task { await Self.enrich(library.index, enrichment: enrichment, sweep: sweep) }
+                let account = credentials
+                let generation = enrichment.generation
+                Task {
+                    guard account == credentials, generation == enrichment.generation, allowsLookups else { return }
+                    await Self.enrich(library.index, enrichment: enrichment, sweep: sweep)
+                }
             }
         }
         openListenerFile()

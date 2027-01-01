@@ -21,7 +21,6 @@ struct LibrarySectionView: View {
 
     var body: some View {
         content
-            .accessibilityHidden(select != nil)
             .background {
                 if isSelected { Rectangle().fill(Palette.tint.opacity(Layout.editSelectedTint)) }
             }
@@ -43,43 +42,7 @@ struct LibrarySectionView: View {
             if let title = section.title {
                 head(title)
             }
-            if let pick = section.pick {
-                DailyPickView(pick: pick)
-            } else if !section.links.isEmpty {
-                links
-                    .padding(.top, Layout.libraryLinksTop)
-            } else if let hint = section.hint {
-                Text(hint)
-                    .typeStyle(.subheadline)
-                    .foregroundStyle(Palette.textSecondary)
-                    .padding(.leading, edges.leading)
-                    .padding(.trailing, edges.trailing)
-                    .accessibilityIdentifier("library-iphone-hint")
-            } else if section.isTiles {
-                LazyVGrid(
-                    columns: Array(
-                        repeating: GridItem(.flexible(), spacing: Layout.libraryTileColumnGap, alignment: .top),
-                        count: LibraryStrip.tileColumns(textSize: textSize)),
-                    alignment: .leading, spacing: Layout.libraryTileRowGap
-                ) {
-                    ForEach(section.cards) { LibraryCardView(card: $0, look: section.look, width: nil) }
-                }
-                .padding(.leading, edges.leading)
-                .padding(.trailing, edges.trailing)
-                .padding(.bottom, Layout.libraryStripBottom)
-            } else {
-                // Every caption contributes to the strip height, including cards outside the viewport.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: Layout.libraryStripGap) {
-                        ForEach(section.cards) {
-                            LibraryCardView(card: $0, look: section.look, width: cardWidth)
-                        }
-                    }
-                    .padding(.leading, edges.leading)
-                    .padding(.trailing, edges.trailing)
-                    .padding(.bottom, Layout.libraryStripBottom)
-                }
-            }
+            items.accessibilityHidden(select != nil)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) {
@@ -89,33 +52,66 @@ struct LibrarySectionView: View {
         }
     }
 
-    @ViewBuilder
-    private func head(_ title: String) -> some View {
-        let text = Text(verbatim: title)
-            .typeStyle(Layout.sectionHeading)
-            .foregroundStyle(Palette.textPrimary)
-            .multilineTextAlignment(.leading)
-        if let page = section.titlePage {
-            Button {
-                navigator.open(page, in: navigator.selection)
-            } label: {
-                headLine(SectionHeading(linkTitle: title).label)
+    /// What stands under the title.
+    @ViewBuilder private var items: some View {
+        if let pick = section.pick {
+            DailyPickView(pick: pick)
+        } else if !section.links.isEmpty {
+            links
+                .padding(.top, Layout.libraryLinksTop)
+        } else if let hint = section.hint {
+            Text(hint)
+                .typeStyle(.subheadline)
+                .foregroundStyle(Palette.textSecondary)
+                .padding(.leading, edges.leading)
+                .padding(.trailing, edges.trailing)
+                .accessibilityIdentifier("library-iphone-hint")
+        } else if section.isTiles {
+            LazyVGrid(
+                columns: Array(
+                    repeating: GridItem(.flexible(), spacing: Layout.libraryTileColumnGap, alignment: .top),
+                    count: LibraryStrip.tileColumns(textSize: textSize)),
+                alignment: .leading, spacing: Layout.libraryTileRowGap
+            ) {
+                ForEach(section.cards) { LibraryCardView(card: $0, look: section.look, width: nil) }
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("library-\(section.kindName)")
+            .padding(.leading, edges.leading)
+            .padding(.trailing, edges.trailing)
+            .padding(.bottom, Layout.libraryStripBottom)
         } else {
-            headLine(text).accessibilityAddTraits(.isHeader)
+            // Every caption contributes to the strip height, including cards outside the viewport.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: Layout.libraryStripGap) {
+                    ForEach(section.cards) {
+                        LibraryCardView(card: $0, look: section.look, width: cardWidth)
+                    }
+                }
+                .padding(.leading, edges.leading)
+                .padding(.trailing, edges.trailing)
+                .padding(.bottom, Layout.libraryStripBottom)
+            }
         }
     }
 
-    private func headLine(_ content: some View) -> some View {
-        content
-            .padding(.top, Layout.libraryHeadTop)
-            .padding(.bottom, Layout.libraryHeadBottom)
-            .padding(.leading, edges.leading)
-            .padding(.trailing, edges.trailing)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect)
+    @ViewBuilder
+    private func head(_ title: String) -> some View {
+        let insets = EdgeInsets(
+            top: Layout.libraryHeadTop, leading: edges.leading, bottom: Layout.libraryHeadBottom,
+            trailing: edges.trailing)
+        if let page = section.titlePage {
+            SectionHeadingLink(
+                title: title, identifier: "library-\(section.kindName)", insets: insets,
+                action: select == nil ? { navigator.open(page, in: navigator.selection) } : nil)
+        } else {
+            Text(verbatim: title)
+                .typeStyle(Layout.sectionHeading)
+                .foregroundStyle(Palette.textPrimary)
+                .multilineTextAlignment(.leading)
+                .padding(insets)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityHidden(select != nil)
+        }
     }
 
     private var links: some View {

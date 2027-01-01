@@ -53,6 +53,7 @@ struct MusicBrainz: Sendable {
     static let base = URL(string: "https://musicbrainz.org/ws/2/")!
 
     var fetch = Web.network
+    var onHold: @Sendable (Duration) async -> Void = { _ in }
     var pacer = Pacer.musicBrainz
 
     /// The facts of a work. A movement walks up to its work: the facts then describe the whole work.
@@ -224,7 +225,7 @@ struct MusicBrainz: Sendable {
             queryItems: query + [URLQueryItem(name: "fmt", value: "json")])
         let answer = try await pacer.send(
             Web.request(url, accept: "application/json", timeout: 15),
-            isThrottle: { $0.status == 429 || $0.status == 503 }, fetch: fetch)
+            isThrottle: { $0.status == 429 || $0.status == 503 }, fetch: fetch, onHold: onHold)
         if answer.status == 400 || answer.status == 404 { return nil }
         return try answer.body()
     }

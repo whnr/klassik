@@ -12,6 +12,7 @@ enum Web {
         var status: Int
         /// The seconds of a Retry-After header.
         var retryAfter: Double?
+        var rateLimitZone: String?
 
         var isSuccess: Bool { (200..<300).contains(status) }
 
@@ -26,7 +27,9 @@ enum Web {
         let (data, response) = try await URLSession.shared.data(for: request)
         let http = response as? HTTPURLResponse
         let retryAfter = Web.retryAfter(http?.value(forHTTPHeaderField: "Retry-After"))
-        return Response(data: data, status: http?.statusCode ?? 0, retryAfter: retryAfter)
+        return Response(
+            data: data, status: http?.statusCode ?? 0, retryAfter: retryAfter,
+            rateLimitZone: http?.value(forHTTPHeaderField: "x-ratelimit-zone"))
     }
 
     /// Retry-After can be a number of seconds or an HTTP date.
@@ -42,13 +45,17 @@ enum Web {
 
     /// The sentence for a failed lookup. The passes ask again without the listener.
     static func lookupErrorText(_ error: Error) -> String {
-        let offline: Set<URLError.Code> = [
-            .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff,
-        ]
-        if let failure = error as? URLError, offline.contains(failure.code) {
+        if isConnectionFailure(error) {
             return L("The lookup needs an internet connection. Klassik tries again by itself.")
         }
         return L("The lookup service is unavailable. Klassik tries again by itself.")
+    }
+
+    static func isConnectionFailure(_ error: Error) -> Bool {
+        let offline: Set<URLError.Code> = [
+            .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff,
+        ]
+        return (error as? URLError).map { offline.contains($0.code) } ?? false
     }
 
     /// The host decides the User-Agent, so no source can send the wrong one.

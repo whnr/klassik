@@ -2,6 +2,13 @@ import SwiftUI
 
 /// The same source and whole-library count in each lookup label.
 enum LookupStatus {
+    static func retryText(source: Enrichment.Source, failed: Bool, until: Date) -> String {
+        let time = until.localized(date: .omitted, time: .standard)
+        return failed
+            ? L("\(source.title) is unavailable. Klassik tries again at \(time).")
+            : L("\(source.title) is busy. Klassik tries again at \(time).")
+    }
+
     static func text(_ progress: Enrichment.Progress) -> String {
         if progress.source == .wikidata {
             return L("Checked dates for \(progress.done) of \(progress.total) works in Wikidata.")
@@ -46,7 +53,14 @@ struct EnrichmentStatusView: View {
                             .accessibilityIdentifier("work-dates-progress")
                     }
                 }
-                if let error = enrichment.lastError {
+                let waits = enrichment.serviceWaits
+                if model.connection.dataMode == .offline {
+                    Label("Paused: no suitable connection", systemImage: "pause.circle")
+                        .foregroundStyle(Palette.textPrimary)
+                } else if !waits.isEmpty {
+                    Label(waits.joined(separator: "\n"), systemImage: "pause.circle")
+                        .foregroundStyle(Palette.textPrimary)
+                } else if let error = enrichment.lastError {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(Palette.textPrimary)
                 } else if enrichment.progress == nil {

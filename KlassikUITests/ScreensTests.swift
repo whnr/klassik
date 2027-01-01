@@ -7576,14 +7576,26 @@ class ScreensTestCase: XCTestCase {
         }
     }
 
+    /// The frame of an element and a picture that shows it there. A line that arrives above the element moves it
+    /// between two reads, so the frame must be the same before and after the picture.
+    @MainActor
+    func stillPicture(of element: XCUIElement, in app: XCUIApplication) -> (frame: CGRect, screen: ScreenPixels)? {
+        for _ in 0..<5 {
+            guard waitUntilStill(element, timeout: 5) else { continue }
+            let frame = element.frame
+            guard let screen = ScreenPixels(app) else { continue }
+            if element.exists, element.frame == frame { return (frame, screen) }
+        }
+        return nil
+    }
+
     /// The arrow is part of the text, so its placement must be read from the drawn ink.
     @MainActor
     func expectInlineDisclosure(_ heading: XCUIElement, in app: XCUIApplication) throws {
-        let ink = drawn(heading, in: app)
-        let height = min(ink.height, Layout.sectionHeading.size)
-        let lastLine = CGRect(
-            x: heading.frame.minX, y: ink.maxY - height, width: ink.maxX - heading.frame.minX, height: height)
-        let screen = try XCTUnwrap(ScreenPixels(app))
+        let (frame, screen) = try XCTUnwrap(stillPicture(of: heading, in: app), "The heading does not stand still")
+        let text = ink(in: frame, on: screen, of: app, side: .right) ?? frame
+        let height = min(text.height, Layout.sectionHeading.size)
+        let lastLine = CGRect(x: frame.minX, y: text.maxY - height, width: text.maxX - frame.minX, height: height)
         let groups = screen.inkGroups(in: lastLine, gap: 2)
         guard groups.count >= 2 else { return XCTFail("No disclosure at the end of the heading: \(groups)") }
         let arrow = groups[groups.count - 1]
@@ -7941,7 +7953,14 @@ class ScreensTestCase: XCTestCase {
     /// the screen; its top and bottom point are skipped, so a row hairline does not count.
     @MainActor
     func ink(in frame: CGRect, of app: XCUIApplication, side: PillEdge) -> CGRect? {
-        guard let screen = ScreenPixels(app), frame.width > 0, frame.height > 2 else { return nil }
+        guard let screen = ScreenPixels(app) else { return nil }
+        return ink(in: frame, on: screen, of: app, side: side)
+    }
+
+    /// The same bounds in a picture that the caller took.
+    @MainActor
+    func ink(in frame: CGRect, on screen: ScreenPixels, of app: XCUIApplication, side: PillEdge) -> CGRect? {
+        guard frame.width > 0, frame.height > 2 else { return nil }
         let local = frame.offsetBy(dx: -app.frame.minX, dy: -app.frame.minY)
         let allowed = screen.contentColumns(side: side)
         let columns = screen.pixels(local.minX...local.maxX).clamped(to: allowed)

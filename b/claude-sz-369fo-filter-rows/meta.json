@@ -1,7 +1,7 @@
 {
-  "sha": "3e51e63956559704a21924afa0a2a9eba0225c72",
+  "sha": "513e372412d8110c4fcee296419fe78de8300bdd",
   "branch": "claude-sz-369fo-filter-rows",
   "path": "claude-sz-369fo-filter-rows",
-  "subject": "[sz-369fo] Keep the filter rows with the index",
-  "ts": 1798825950
+  "subject": "[sz-369fo] Show one index under a filter",
+  "ts": 1798827801
 }

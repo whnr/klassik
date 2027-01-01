@@ -135,6 +135,9 @@ struct RootView: View {
                 if model.credentials != nil { PersonSweepBackground.schedule() }
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { PersonSweepBackground.resume(model) }
+        }
         .alert(
             "Favourites",
             isPresented: Binding(

@@ -717,9 +717,13 @@ final class AppModel {
     /// system takes the time away.
     func sweepPeopleInBackground() async {
         if library.index.albums.isEmpty { await readKeptLibrary() }
+        guard !Task.isCancelled else { return }
         await openLookups()
+        guard !Task.isCancelled else { return }
         sweepPeople()
         await sweep.finish()
+        // After an expiry, the articles can run again for the open app, and the ended task must not wait for them.
+        guard !Task.isCancelled else { return }
         await articles.finish()
     }
 

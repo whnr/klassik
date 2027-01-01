@@ -60,6 +60,9 @@ final class WorkArticles {
     @ObservationIgnored private var queue: [String] = []
     /// The last works that the listener opened, the latest first. One without an ID can get one later.
     @ObservationIgnored private var opened: [WorkIndex.Work] = []
+    @ObservationIgnored private var visibleWork: WorkIndex.Work?
+    /// The system took the background time away. Until the app returns or a new pass starts, no round starts.
+    @ObservationIgnored private var expired = false
     /// The opened IDs whose rounds failed again and again. They stay open, but they do not go first.
     @ObservationIgnored private var postponed: Set<String> = []
     /// The IDs that the running round asks about.
@@ -143,6 +146,7 @@ final class WorkArticles {
     /// Starts the pass over the works. A pass that runs takes the new order.
     func start(_ works: [WorkIndex.Work]) {
         self.works = works
+        expired = false
         refresh()
     }
 
@@ -155,6 +159,29 @@ final class WorkArticles {
         if case .certain(let id) = named { postponed.remove(id) }
         trace("opened \(named), loaded \(isLoaded), running \(task != nil), waiting \(retry != nil)")
         run()
+    }
+
+    func pageOpened(_ work: WorkIndex.Work) {
+        visibleWork = work
+        prefer(work)
+    }
+
+    func pageClosed(_ work: WorkIndex.Work) {
+        if visibleWork?.id == work.id { visibleWork = nil }
+    }
+
+    /// Keeps the works and their queue, so that the return does not need to walk the library. The wait for new IDs
+    /// goes on too, because the queue does not hold them yet.
+    func expireBackgroundPass() {
+        endRound()
+        expired = true
+        trace("expired")
+    }
+
+    func resumeAfterBackgroundExpiry() {
+        guard expired else { return }
+        expired = false
+        if let visibleWork { prefer(visibleWork) } else { run() }
     }
 
     /// The IDs that name the works changed: MusicBrainz answered, or the listener chose a match.
@@ -176,19 +203,25 @@ final class WorkArticles {
         await task?.value
     }
 
-    func stop() {
+    private func endRound() {
         save()
         task?.cancel()
         task = nil
         retry?.cancel()
         retry = nil
+        failuresInARow = 0
+    }
+
+    func stop() {
+        endRound()
         gatherer?.cancel()
         gatherer = nil
         works = []
         queue = []
         opened = []
+        visibleWork = nil
+        expired = false
         postponed = []
-        failuresInARow = 0
         trace("stopped")
     }
 
@@ -262,7 +295,7 @@ final class WorkArticles {
     }
 
     private func run() {
-        guard isLoaded, !retired, task == nil, retry == nil else { return }
+        guard isLoaded, !retired, !expired, task == nil, retry == nil else { return }
         // The listener can look at the page of any round, also of one that started before. At a low priority, a busy
         // device holds the few small requests back for a long time.
         task = Task(priority: .userInitiated) { await pass() }

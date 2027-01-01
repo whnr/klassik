@@ -22,6 +22,7 @@ A work whose ID MusicBrainz or the listener gives later waits up to one minute, 
 An opened work goes into the next round. On a metered connection and in Low Data Mode only opened works go out.
 The connection counts before each request of a round, not only before the round.
 After a failed round the pass waits one minute, doubling up to one hour. An opened work does not end this wait.
+After two failed rounds the opened works of the round go behind the others. They stay open on every connection.
 Only an item whose kind (P31) is a musical work gives an article, and the page must name that item.
 A search answer with more items than one page holds splits the round, so that no second item stays unseen.
 Articles fall due after 365 days, and works without an article after 90 days, each up to 10 days earlier or later.

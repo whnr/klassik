@@ -3577,7 +3577,12 @@ final class BrowseScreens: ScreensTestCase {
     private func expectAboutLine(_ app: XCUIApplication, _ text: String) {
         let line = app.staticTexts["work-about-line"]
         XCTAssertTrue(line.waitUntilExists(timeout: 10), "About shows no line")
-        XCTAssertTrue(eventually(timeout: 30) { line.label == text }, "About reads \(line.label)")
+        let reads = eventually(timeout: 30) { line.label == text }
+        if !reads {
+            let steps = (try? String(contentsOfFile: Self.articleTrace, encoding: .utf8)) ?? "none"
+            print("Steps of the article lookup until \(Date.now.timeIntervalSince1970):\n\(steps)")
+        }
+        XCTAssertTrue(reads, "About reads \(line.label)")
     }
 
     /// The empty Search page lists the recent searches, newest first. One search session is one entry; a tap
@@ -6975,10 +6980,16 @@ class ScreensTestCase: XCTestCase {
             "KLASSIK_PASSWORD": env["KLASSIK_PASSWORD"] ?? "",
             "KLASSIK_MUSICBRAINZ_STUB": works ?? Self.musicBrainz,
             "KLASSIK_PERSON_STUB": people ?? Self.people,
+            "KLASSIK_ARTICLE_TRACE": Self.articleTrace,
         ]
+        // A missing file is fine: only the app makes it.
+        try? FileManager.default.removeItem(atPath: Self.articleTrace)
         app.launch()
         return app
     }
+
+    /// The app writes the steps of the article lookup to this file, because its console does not reach the walk log.
+    static let articleTrace = NSTemporaryDirectory() + "work-articles.log"
 
     /// The tips that `Klassik/Tips.json` holds, by ID.
     static let tips = ["timeline", "favourite", "recordings", "note", "lines", "rows", "filters", "back"]

@@ -12,7 +12,7 @@ struct WorkArticlesTests {
         var reach = WorkArticles.Reach.library
     }
 
-    struct Item {
+    struct Item: Sendable {
         var qid: String
         var ids: [String]
         /// The article titles by language.
@@ -90,7 +90,7 @@ struct WorkArticlesTests {
         #expect(!stub.requests.contains { $0.contains("Work 0") })
     }
 
-    @Test(arguments: [
+    nonisolated private static let uncertain: [[Item]] = [
         [],
         // The item has no article.
         [Item(qid: "Q1", ids: [id(0)])],
@@ -98,7 +98,9 @@ struct WorkArticlesTests {
         [Item(qid: "Q1", ids: [id(0)], wiki: ["en": "One"]), Item(qid: "Q2", ids: [id(0)], wiki: ["en": "Two"])],
         // The item stands for another work.
         [Item(qid: "Q1", ids: [id(7)], wiki: ["en": "One"])],
-    ])
+    ]
+
+    @Test(arguments: Self.uncertain)
     func withoutACertainMatchThereIsNoArticle(items: [Item]) async throws {
         let stub = Self.stub(items, leads: ["en": ["One": "One.", "Two": "Two."]])
         let articles = makeArticles(stub)

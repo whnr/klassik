@@ -8119,6 +8119,7 @@ class ScreensTestCase: XCTestCase {
     ) -> XCUIElement {
         let row = app.descendants(matching: .any)["tab-row"].firstMatch
         let bar = app.sliders["position"].firstMatch
+        var frames: [CGRect] = []
         for _ in 0..<14 {
             if element.exists {
                 // A tap on a row under the tab row would open a tab or the player.
@@ -8127,6 +8128,7 @@ class ScreensTestCase: XCTestCase {
                 // has moved off screen, or that a lookup moves while it settles. Only an element whose frame lies
                 // on screen and has stopped moving is asked.
                 let frame = element.frame
+                frames.append(frame)
                 if frame.minY >= app.frame.minY, frame.maxY <= floor, !frame.isEmpty {
                     // On a slow runner the frame reads alone can use up the wait. A drag would then move a visible
                     // element off the page, so the next round looks again.
@@ -8147,7 +8149,39 @@ class ScreensTestCase: XCTestCase {
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: direction == .bottom ? upper : lower))
             from.press(forDuration: 0.05, thenDragTo: to)
         }
+        reportHitTest(of: element, in: app, frames: frames)
         return element
+    }
+
+    /// After Edit Library closes, iOS can give a Library heading no hit point although a tap opens its page. The log
+    /// tells whether the page moved, what lies at the point, and whether only the heading has no hit point.
+    @MainActor
+    private func reportHitTest(of element: XCUIElement, in app: XCUIApplication, frames: [CGRect]) {
+        guard element.exists, let root = try? app.snapshot() else { return }
+        let frame = element.frame
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        guard !frame.isEmpty, root.frame.contains(frame) else { return }
+        var lines = ["reveal ended with no hit at \(point): \(element.debugDescription)"]
+        lines.append("Frame before each drag: \(frames.map { String(describing: $0) }.joined(separator: ", "))")
+        for id in ["library-edit", "library-card", "tab-library"] {
+            let other = app.descendants(matching: .any)[id].firstMatch
+            // isHittable fails the test for an element off screen.
+            guard other.exists, root.frame.contains(other.frame), !other.frame.isEmpty else { continue }
+            lines.append("\(id) at \(other.frame): hittable \(other.isHittable)")
+        }
+        // The path names the window and the container of each element at the point.
+        var pending: [(node: any XCUIElementSnapshot, path: String)] = [(root, "0")]
+        while let next = pending.popLast() {
+            let node = next.node
+            if node.frame.contains(point) {
+                lines.append(
+                    "\(next.path) type \(node.elementType.rawValue) \(node.frame) '\(node.identifier)' '\(node.label)'")
+            }
+            for (index, child) in node.children.enumerated().reversed() {
+                pending.append((node: child, path: "\(next.path).\(index)"))
+            }
+        }
+        print(lines.joined(separator: "\n"))
     }
 
     /// XCTest can choose an invalid activation point while a list row moves. Send one tap after layout settles.

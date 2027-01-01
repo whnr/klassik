@@ -105,11 +105,15 @@ extension Search {
         fileprivate var people: [Int: String] = [:]
         /// The state of each row, or empty for a page without item terms.
         fileprivate var states: [ItemState] = []
+        /// A composer who also performs has two rows, as on Composers and on Performers, and is one result. Gives the
+        /// composer row of each such performer row.
+        fileprivate var twins: [Int: Int] = [:]
 
         init() {}
 
         fileprivate init(
-            rows: [[Int]], people: [Int: String] = [:], states: [ItemState] = [], every: Bool = false
+            rows: [[Int]], people: [Int: String] = [:], states: [ItemState] = [], twins: [Int: Int] = [:],
+            every: Bool = false
         ) {
             for (row, positions) in rows.enumerated() {
                 for position in positions { rowsOf[position, default: []].append(row) }
@@ -117,6 +121,7 @@ extension Search {
             positions = rows
             self.people = people
             self.states = states
+            self.twins = twins
             if !every { members = Set(rowsOf.keys) }
         }
 
@@ -126,6 +131,13 @@ extension Search {
             for position in positions { rows.formUnion(rowsOf[position] ?? []) }
             return rows
         }
+
+        /// The results of the rows that pass, in parts that share no row.
+        fileprivate func results(in parts: [Set<Int>]) -> Int {
+            let holds = { (row: Int) in parts.contains { $0.contains(row) } }
+            let doubled = twins.count(where: { holds($0.key) && holds($0.value) })
+            return parts.reduce(0) { $0 + $1.count } - doubled
+        }
     }
 }
 
@@ -133,13 +145,20 @@ extension Search {
 /// recording, counts the result rows that a tap on a term leaves, and narrows the results of a text. It does no text
 /// matching of its own: the pool of a text comes from the results of `Search`.
 struct SearchFilters: Sendable {
+    /// The facts of a `FilterItem`, worked out once because Search tests thousands of items on each key. Its
+    /// recordings are positions.
+    struct Item: Sendable {
+        var positions: [Int] = []
+        var performer: String?
+        var isHeard = false
+
+        func state(isFavourite: Bool) -> Search.ItemState { .init(isFavourite: isFavourite, isHeard: isHeard) }
+    }
+
     /// Invalidates cached Library rows when the prepared index changes.
     private(set) var revision = UUID()
     private var recordings: [WorkIndex.Recording] = []
     private var localPositions: Set<Int> = []
-    /// The heard recordings by position, and the heard albums by ID.
-    private var heardPositions: Set<Int> = []
-    private var heardAlbums: Set<String> = []
     /// The terms of each recording, by its position.
     private var recordingPositions: [String: Int] = [:]
     private var terms: [Set<Search.Term>] = []
@@ -150,16 +169,14 @@ struct SearchFilters: Sendable {
     private var postings: [Search.Term: [Int]] = [:]
     /// The terms of each scope, by name. A genre that every recording with a genre carries is not here.
     private var scopes: [Search.Scope: [Search.Term]] = [:]
-    private var workRecordings: [String: [Int]] = [:]
     /// The ID of each recording, and the work that it counts as on Genres: a tagged work, else the recording itself.
     private var recordingIDs: [String] = []
     private var genreWorks: [String] = []
-    private var albumRecordings: [String: [Int]] = [:]
-    private var personRecordings: [String: [Int]] = [:]
-    /// For each person and role label, the recordings that name the person in that role.
-    private var personRoles: [String: [String: [Int]]] = [:]
-    /// For each composer, the recordings of each of their works.
-    private var composerWorks: [String: [[Int]]] = [:]
+    /// The items of Search: works and albums by ID, people by name. One person can be a composer and a performer.
+    private var workItems: [String: Item] = [:]
+    private var albumItems: [String: Item] = [:]
+    private var composerItems: [String: Item] = [:]
+    private var performerItems: [String: Item] = [:]
     /// The tagged works by title, every person and every album, for conditions without a text.
     private var works: [WorkIndex.Work] = []
     private var people: [Search.Person] = []
@@ -176,16 +193,12 @@ struct SearchFilters: Sendable {
         let groups = index.composers + [WorkIndex.Composer(name: Song.unknownComposer, works: index.albumOnlyWorks)]
         for composer in groups {
             let composes = composer.name != Song.unknownComposer
-            var byWork: [[Int]] = []
             for work in composer.works {
-                var mine: [Int] = []
                 for recording in work.recordings {
                     let position = terms.count
                     positions[recording.id] = position
-                    mine.append(position)
                     recordingIDs.append(recording.id)
                     recordings.append(recording)
-                    if recording.isHeard { heardPositions.insert(position) }
                     genreWorks.append(work.isTagged ? work.id : recording.id)
                     var own = Set<Search.Term>()
                     // The picker lists subRoles only; the main roles reach a condition from the Roles page.
@@ -205,23 +218,13 @@ struct SearchFilters: Sendable {
                     if composes { own.insert(Search.Term(scope: .composers, name: composer.name)) }
                     for line in recording.principalNames {
                         let scope: Search.Scope = line.kind == .conductor ? .conductors : .performers
-                        for name in line.names {
-                            own.insert(Search.Term(scope: scope, name: name))
-                            personRecordings[name, default: []].append(position)
-                            personRoles[name, default: [:]][line.label, default: []].append(position)
-                        }
+                        for name in line.names { own.insert(Search.Term(scope: scope, name: name)) }
                     }
                     for term in own { postings[term, default: []].append(position) }
                     terms.append(own)
                 }
-                workRecordings[work.id] = mine
-                byWork.append(mine)
-                if composes { personRecordings[composer.name, default: []] += mine }
             }
-            if composes { composerWorks[composer.name] = byWork }
         }
-        // A person in two roles of one recording counts it once.
-        personRecordings = personRecordings.mapValues { Set($0).sorted() }
         // A genre that every recording with a genre carries filters nothing, such as Classical.
         let everywhere = Set(genreCounts.filter { $0.value == genreCarriers }.keys)
         scopes = Dictionary(
@@ -232,22 +235,30 @@ struct SearchFilters: Sendable {
                         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
                 )
             })
-        for album in index.albums {
-            let mine = Set(album.tracks.compactMap { positions[WorkIndex.recordingID(of: $0)] })
-            albumRecordings[album.id] = mine.sorted()
-            if album.isHeard { heardAlbums.insert(album.id) }
-        }
         recordingPositions = positions
         roleTags = index.roleTags
         works = index.composers.flatMap(\.works).filter(\.isTagged)
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         people = Search.people(in: index)
         albums = index.albums
-        everyRow = Search.Pool(
-            rows: works.map { workRecordings[$0.id] ?? [] } + people.map { recordings(of: $0) }
-                + albums.map { albumRecordings[$0.id] ?? [] },
-            people: Self.performers(people, from: works.count), every: true)
+        workItems = Self.items(works, id: \.id, at: positions)
+        albumItems = Self.items(albums, id: \.id, at: positions)
+        composerItems = Self.items(index.composers, id: \.name, at: positions)
+        performerItems = Self.items(index.performers, id: \.name, at: positions)
+        everyRow = rows(of: everyResult).pool(every: true)
         update(onThisIPhone: onThisIPhone)
+    }
+
+    private static func items<Source: FilterItem>(
+        _ sources: [Source], id: (Source) -> String, at positions: [String: Int]
+    ) -> [String: Item] {
+        var items: [String: Item] = [:]
+        for source in sources {
+            items[id(source)] = Item(
+                positions: source.recordingIDs.compactMap { positions[$0] }.sorted(), performer: source.performer,
+                isHeard: source.isHeard)
+        }
+        return items
     }
 
     /// Downloads and cache eviction change this term without rebuilding the tagged search index.
@@ -293,21 +304,53 @@ struct SearchFilters: Sendable {
     func pool(
         of results: Search.Results?, conditions: [Search.Condition] = [], favourites: Search.Favourites = .init()
     ) -> Search.Pool {
-        var pool = results.map(rows(of:)) ?? everyRow
-        guard conditions.askItem else { return pool }
-        let found = results ?? everyResult
-        // In the order of the rows.
-        pool.states = found.works.map { state(of: $0, favourites) }
-        pool.states += found.people.map { state(of: $0, favourites) }
-        pool.states += found.albums.map { state(of: $0, favourites) }
+        let asksItem = conditions.askItem
+        if results == nil && !asksItem { return everyRow }
+        let rows = self.rows(of: results ?? everyResult, favourites: favourites)
+        var pool = results == nil ? everyRow : rows.pool()
+        if asksItem { pool.states = rows.states }
         return pool
     }
 
-    private func rows(of results: Search.Results) -> Search.Pool {
-        let rows =
-            results.works.map { workRecordings[$0.id] ?? [] } + results.people.map(recordings(of:))
-            + results.albums.map { albumRecordings[$0.id] ?? [] }
-        return Search.Pool(rows: rows, people: Self.performers(results.people, from: results.works.count))
+    /// The items of some results, each a row. A result that the index lost has no recordings, so it never counts.
+    private struct Rows {
+        var items: [Item] = []
+        var states: [Search.ItemState] = []
+        var twins: [Int: Int] = [:]
+
+        mutating func add(_ item: Item?, isFavourite: Bool) {
+            let item = item ?? Item()
+            items.append(item)
+            states.append(item.state(isFavourite: isFavourite))
+        }
+
+        func pool(every: Bool = false) -> Search.Pool {
+            var people: [Int: String] = [:]
+            for (row, item) in items.enumerated() { people[row] = item.performer }
+            return Search.Pool(rows: items.map(\.positions), people: people, twins: twins, every: every)
+        }
+    }
+
+    private func rows(of results: Search.Results, favourites: Search.Favourites = .init()) -> Rows {
+        var rows = Rows()
+        for work in results.works {
+            rows.add(workItems[work.id], isFavourite: favourites.works.contains(work.id))
+        }
+        for person in results.people {
+            let isFavourite = favourites.people.contains(person.name)
+            guard person.composes else {
+                rows.add(performerItems[person.name], isFavourite: isFavourite)
+                continue
+            }
+            rows.add(composerItems[person.name], isFavourite: isFavourite)
+            guard let performer = performerItems[person.name] else { continue }
+            rows.twins[rows.items.count] = rows.items.count - 1
+            rows.add(performer, isFavourite: isFavourite)
+        }
+        for album in results.albums {
+            rows.add(albumItems[album.id], isFavourite: album.isFavourite(starred: favourites.albums))
+        }
+        return rows
     }
 
     /// The rows of a page that lists its own items, each by the IDs of its recordings. They bound the terms of the
@@ -318,27 +361,6 @@ struct SearchFilters: Sendable {
     ) -> Search.Pool {
         Search.Pool(rows: rows.map { $0.compactMap { recordingPositions[$0] } }, people: people, states: states)
     }
-
-    // MARK: The state of a result, by the rules of its list page: one heard recording makes it heard.
-
-    private func state(of work: WorkIndex.Work, _ favourites: Search.Favourites) -> Search.ItemState {
-        .init(isFavourite: favourites.works.contains(work.id), isHeard: isHeard(workRecordings[work.id] ?? []))
-    }
-
-    /// A composer is heard through their works only, not through a recording that they perform on.
-    private func state(of person: Search.Person, _ favourites: Search.Favourites) -> Search.ItemState {
-        .init(
-            isFavourite: favourites.people.contains(person.name),
-            isHeard: person.composes
-                ? (composerWorks[person.name] ?? []).contains(where: isHeard)
-                : isHeard(personRecordings[person.name] ?? []))
-    }
-
-    private func state(of album: WorkIndex.Album, _ favourites: Search.Favourites) -> Search.ItemState {
-        .init(isFavourite: album.isFavourite(starred: favourites.albums), isHeard: heardAlbums.contains(album.id))
-    }
-
-    private func isHeard(_ positions: [Int]) -> Bool { positions.contains { heardPositions.contains($0) } }
 
     /// The position of a recording, or nil for one that the index does not hold.
     func position(of recording: String) -> Int? { recordingPositions[recording] }
@@ -356,15 +378,6 @@ struct SearchFilters: Sendable {
         position(of: recording).map { passes(conditions, person: person, at: $0) } ?? false
     }
 
-    /// Search rows of people who do not compose: a composer row passes on the recording alone, as search.html does.
-    private static func performers(_ people: [Search.Person], from start: Int) -> [Int: String] {
-        var named: [Int: String] = [:]
-        for (offset, person) in people.enumerated() where !person.composes {
-            named[start + offset] = person.name
-        }
-        return named
-    }
-
     /// All conditions must pass on the same recording, including for a person or album card.
     func recordings(matching conditions: [Search.Condition]) -> Set<String> {
         Set(positions(matching: conditions).map { recordingIDs[$0] })
@@ -372,7 +385,7 @@ struct SearchFilters: Sendable {
 
     /// The rows of the pool that the conditions leave.
     func count(_ conditions: [Search.Condition], in pool: Search.Pool) -> Int {
-        slices(of: conditions, joining: nil, in: pool).reduce(0) { $0 + $1.count }
+        pool.results(in: slices(of: conditions, joining: nil, in: pool).map(\.rows))
     }
 
     /// The rows of one state with the conditions that are left for their recordings. Conditions without an item term
@@ -387,7 +400,7 @@ struct SearchFilters: Sendable {
         var remain: Set<Int>
         var others: Set<Int>
         /// The rows that pass.
-        var count = 0
+        var rows: Set<Int> = []
     }
 
     private func slices(of conditions: [Search.Condition], joining: Int?, in pool: Search.Pool) -> [Slice] {
@@ -404,26 +417,26 @@ struct SearchFilters: Sendable {
             if let open {
                 slice.others = remaining(own.enumerated().filter { $0.offset != open }.map(\.element), in: pool)
             }
-            slice.count = rows(of: slice.remain, in: pool, passing: own, state: state).count
+            slice.rows = rows(of: slice.remain, in: pool, passing: own, state: state)
             return slice
         }
     }
 
     /// The rows of a slice after a tap on a term that joins the open condition, or that starts a condition.
-    private func count(of slice: Slice, adding term: Search.Term, at posted: [Int], joining: Bool, in pool: Search.Pool)
-        -> Int
-    {
+    private func rows(
+        of slice: Slice, adding term: Search.Term, at posted: [Int], joining: Bool, in pool: Search.Pool
+    ) -> Set<Int> {
         guard joining else {
             let kept = Set(posted.filter { slice.remain.contains($0) })
             let narrowed = slice.conditions + [Search.Condition(terms: [term])]
-            return rows(of: kept, in: pool, passing: narrowed, state: slice.state).count
+            return rows(of: kept, in: pool, passing: narrowed, state: slice.state)
         }
-        guard let open = slice.open else { return slice.count }
+        guard let open = slice.open else { return slice.rows }
         let condition = slice.conditions[open]
         let added = posted.filter { slice.others.contains($0) && !passes($0, condition) }
         var widened = slice.conditions
         widened[open].terms.append(term)
-        return rows(of: slice.remain.union(added), in: pool, passing: widened, state: slice.state).count
+        return rows(of: slice.remain.union(added), in: pool, passing: widened, state: slice.state)
     }
 
     /// The rows of the recordings. With a role condition a performer row stays only when the person holds the role
@@ -434,9 +447,7 @@ struct SearchFilters: Sendable {
     ) -> Set<Int> {
         var rows = pool.rows(of: positions)
         if let state { rows = rows.filter { pool.states[$0] == state } }
-        guard !pool.people.isEmpty, conditions.contains(where: { $0.terms.contains { $0.scope == .roles } }) else {
-            return rows
-        }
+        guard !pool.people.isEmpty, conditions.askRole else { return rows }
         return rows.filter { row in
             guard let person = pool.people[row] else { return true }
             return pool.positions[row].contains { position in
@@ -454,7 +465,7 @@ struct SearchFilters: Sendable {
     ) -> [Search.Choice] {
         let joining = joining.flatMap { conditions.indices.contains($0) ? $0 : nil }
         let slices = self.slices(of: conditions, joining: joining, in: pool)
-        let left = slices.reduce(0) { $0 + $1.count }
+        let left = pool.results(in: slices.map(\.rows))
         // In "or" a term needs a recording that passes every other condition. As in filters.js, a condition with an
         // item term does not narrow this test.
         let available = joining.map { open in
@@ -474,9 +485,8 @@ struct SearchFilters: Sendable {
             let posted = postings(of: term)
             // Existing matches must not make an unrelated term available for "or".
             if let available, !posted.contains(where: { available.contains($0) }) { continue }
-            let count = slices.reduce(0) {
-                $0 + self.count(of: $1, adding: term, at: posted, joining: joining != nil, in: pool)
-            }
+            let count = pool.results(
+                in: slices.map { rows(of: $0, adding: term, at: posted, joining: joining != nil, in: pool) })
             let effect: Search.Choice.Effect = joining != nil ? .or : conditions.isEmpty ? .start : .and
             let choice = Search.Choice(term: term, effect: effect, count: count)
             if choice.count > 0 || choice.effect == .check { choices.append(choice) }
@@ -502,58 +512,31 @@ struct SearchFilters: Sendable {
         filtered.results.albumTracks = found.albumTracks
         filtered.results.workNicknames = found.workNicknames
         for work in found.works {
-            let passing = filter.passing(workRecordings[work.id] ?? []) { state(of: work, favourites) }
-            guard passing?.isEmpty != true else { continue }
+            guard let item = workItems[work.id] else { continue }
+            let matching = filter.matching(item, isFavourite: favourites.works.contains(work.id))
+            guard matching != 0 else { continue }
             filtered.results.works.append(work)
-            filtered.matching[work.id] = passing?.count
+            filtered.matching[work.id] = matching
         }
-        filtered.results.people = found.people.compactMap { found in
-            // A performer passes a role condition only where they hold the role themselves.
-            let passing = filter.passing(
-                personRecordings[found.name] ?? [], performer: found.composes ? nil : found.name
-            ) { state(of: found, favourites) }
-            guard let passing else { return found }
-            return person(found, passing: passing)
+        filtered.results.people = found.people.compactMap { person in
+            let isFavourite = favourites.people.contains(person.name)
+            if person.composes, let item = composerItems[person.name], filter.keeps(item, isFavourite: isFavourite) {
+                return person
+            }
+            // A composer whose works do not pass can still be a result as a performer, as on Performers.
+            guard let item = performerItems[person.name], filter.keeps(item, isFavourite: isFavourite) else {
+                return nil
+            }
+            var performer = person
+            performer.roles.removeAll(where: \.countsWorks)
+            return performer
         }
         filtered.results.albums = found.albums.filter { album in
-            let passing = filter.passing(albumRecordings[album.id] ?? []) { state(of: album, favourites) }
-            return passing?.isEmpty != true
+            albumItems[album.id].map {
+                filter.keeps($0, isFavourite: album.isFavourite(starred: favourites.albums))
+            } ?? false
         }
         return filtered
-    }
-
-    /// The recordings that `person(_:passing:)` counts for the person: their works and their recordings in each role.
-    private func recordings(of person: Search.Person) -> [Int] {
-        var mine = Set<Int>()
-        for role in person.roles {
-            if role.countsWorks {
-                mine.formUnion((composerWorks[person.name] ?? []).joined())
-            } else {
-                mine.formUnion(personRoles[person.name]?[role.label] ?? [])
-            }
-        }
-        return mine.sorted()
-    }
-
-    /// A person with the counts of each role over the recordings that pass, the biggest first. Nil when none pass.
-    private func person(_ person: Search.Person, passing: Set<Int>) -> Search.Person? {
-        var roles: [Search.Person.Role] = []
-        for role in person.roles {
-            var role = role
-            if role.countsWorks {
-                role.count = (composerWorks[person.name] ?? []).count(where: { $0.contains { passing.contains($0) } })
-            } else {
-                role.count = (personRoles[person.name]?[role.label] ?? []).count(where: { passing.contains($0) })
-            }
-            if role.count > 0 { roles.append(role) }
-        }
-        guard !roles.isEmpty else { return nil }
-        var narrowed = person
-        // The stable sort keeps the composer role first when two counts are equal, as `Search` orders them.
-        narrowed.roles = roles.enumerated().sorted { ($1.element.count, $0.offset) < ($0.element.count, $1.offset) }
-            .map(\.element)
-        narrowed.recordings = (personRecordings[person.name] ?? []).count(where: { passing.contains($0) })
-        return narrowed
     }
 
     private func remaining(_ conditions: [Search.Condition], in pool: Search.Pool) -> Set<Int> {

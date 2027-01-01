@@ -83,7 +83,7 @@ final class RecordingOrder {
     var favourites: LibraryPage.Favourites {
         let key = FavouritesKey(
             indexVersion: library.indexVersion, starredSongs: library.starredSongs, works: data.favouriteWorks,
-            albums: albums, artists: artists)
+            albums: albums, artists: artists.all)
         if let builtFavourites, builtFavourites.key == key { return builtFavourites.value }
         let value = LibraryPage.Favourites(
             composers: favouriteComposers, performers: favouritePerformers, albums: favouriteAlbums,
@@ -94,7 +94,7 @@ final class RecordingOrder {
 
     /// The favourite marks as Search reads them, without a walk over the index.
     var favouriteMarks: Search.Favourites {
-        .init(works: data.favouriteWorks, people: Set(artists.map(\.name)), albums: albums)
+        .init(works: data.favouriteWorks, people: artists.names, albums: albums)
     }
 
     var favouriteCount: Int {
@@ -118,7 +118,18 @@ final class RecordingOrder {
     private let file: ListenerFile
     private let server: (any FavouriteServer)?
     private var data: DeviceStore.Data { file.data }
-    private var artists: [Song.Artist] = []
+    /// The favourite people, and their names, which a page asks for each person that it shows.
+    private struct Artists: Equatable {
+        let all: [Song.Artist]
+        let names: Set<String>
+
+        init(_ all: [Song.Artist] = []) {
+            self.all = all
+            names = Set(all.map(\.name))
+        }
+    }
+
+    private var artists = Artists()
     private var albums: Set<String> = []
     /// A failure of the device file. Server failures never show here: they set `serverTrouble`.
     var error: String?
@@ -139,7 +150,7 @@ final class RecordingOrder {
         self.file = file
         self.server = server
         albums = data.favouriteAlbums
-        artists = data.favouriteArtists
+        artists = Artists(data.favouriteArtists)
         library.project(data.pendingFavourites)
     }
 
@@ -159,7 +170,7 @@ final class RecordingOrder {
     func isFavourite(_ album: WorkIndex.Album) -> Bool { album.isFavourite(starred: albums) }
 
     /// A composer or performer is a favourite when the server stars the artist of that name (ADR 0013).
-    func isFavourite(person name: String) -> Bool { artists.contains { $0.name == name } }
+    func isFavourite(person name: String) -> Bool { artists.names.contains(name) }
 
     /// The songs of a recording as the library holds them now.
     func target(of recording: WorkIndex.Recording, in work: WorkIndex.Work) -> FavouriteTarget {
@@ -168,7 +179,7 @@ final class RecordingOrder {
 
     /// The artist of a composer or performer. Nil without an ID from the server: a Wikidata ID cannot be starred.
     func target(person name: String) -> FavouriteTarget? {
-        let artist = library.index.artists[name] ?? artists.first { $0.name == name && !$0.id.isEmpty }
+        let artist = library.index.artists[name] ?? artists.all.first { $0.name == name && !$0.id.isEmpty }
         return artist.map(FavouriteTarget.artist)
     }
 
@@ -179,11 +190,11 @@ final class RecordingOrder {
             var byPerformer = false
             let isFavourite = library.isFavourite(recording)
             if !isFavourite {
-                let names = recording.performerNames.filter { name in artists.contains { $0.name == name } }
+                let names = recording.performerNames.filter { artists.names.contains($0) }
                 let ids = recording.songs.flatMap { $0.contributors ?? [] }
                     .filter { [.conductor, .performer].contains($0.typedRole) }
                     .map(\.artist.id)
-                let performer = artists.first { ids.contains($0.id) }?.name ?? names.first
+                let performer = artists.all.first { ids.contains($0.id) }?.name ?? names.first
                 if let performer {
                     reason = L("Favourite performer: \(performer)")
                     byPerformer = true
@@ -247,12 +258,12 @@ final class RecordingOrder {
         var changed = data
         // Stars from a read that the device could not write are only in memory.
         changed.favouriteAlbums = albums
-        changed.favouriteArtists = artists
+        changed.favouriteArtists = artists.all
         changed.mark(target, isSet: isSet)
         if let change { changed.queue(change) }
         guard save(changed) else { return nil }
         albums = changed.favouriteAlbums
-        artists = changed.favouriteArtists
+        artists = Artists(changed.favouriteArtists)
         guard change != nil else { return nil }
         return { [self] in await synchronize() }
     }
@@ -331,7 +342,7 @@ final class RecordingOrder {
             changed.favouriteArtists = stars.artist ?? []
             for change in data.pendingFavourites { changed.mark(change.target, isSet: change.isSet) }
             albums = changed.favouriteAlbums
-            artists = changed.favouriteArtists
+            artists = Artists(changed.favouriteArtists)
             if loadError == nil { save(changed, quietly: true) }
         } catch is SampleServer.Refusal {
             // The stars of the sample server come from other listeners. Those of this listener are on the device.

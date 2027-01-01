@@ -463,6 +463,7 @@ struct TabStack<Root: View>: View {
                     ToolbarItem(placement: .topBarLeading) {
                         Group {
                             if target != nil || next != nil {
+                                let name = target?.page?.backTitle(in: model.library) ?? target?.tab.title ?? L("Back")
                                 Button {
                                     guard target != nil else { return }
                                     if let backTransition {
@@ -479,8 +480,7 @@ struct TabStack<Root: View>: View {
                                 // The disabled Back holds Forward at its place.
                                 .disabled(target == nil)
                                 .tint(.primary)
-                                .accessibilityLabel(
-                                    target?.page?.backTitle(in: model.library) ?? target?.tab.title ?? L("Back"))
+                                .accessibilityLabel(name)
                                 .accessibilityIdentifier(target == nil ? "no-back" : "place-back")
                             }
                         }

@@ -5844,7 +5844,7 @@ final class TimelineScreens: ScreensTestCase {
             let rest = strip.offsetBy(dx: 0.3 * (slide.width - slide.offset), dy: 0)
             let shade = slideDimming * Double(1 - slide.offset / slide.width)
             let expected = Double(composers.ground(in: rest)) * (1 - shade)
-            XCTAssertEqual(Double(slide.pixels.ground(in: strip)), expected, accuracy: 30, "A third page shows, \(look)")
+            XCTAssertEqual(Double(slide.pixels.ground(in: strip)), expected, accuracy: 30, "Third page, \(look)")
             // The shadow takes about 1% of the brightness. The dark ground is too dark to show it.
             if !dark {
                 XCTAssertLessThan(

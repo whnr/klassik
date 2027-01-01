@@ -14,7 +14,7 @@ struct BusyLookupTests {
 
     /// The same random answers and the whole works pass, including its retry waits.
     /// Without the zone, Pacer uses the exponential client-throttle policy.
-    private func simulate(refused: UInt64, zone: String?) async throws -> Result {
+    private func simulate(refused: UInt64, zone: String?, expectedRequests: Int) async throws -> Result {
         let clock = SteppingClock()
         let seed = Mutex<UInt64>(42)
         let index = WorkIndex(
@@ -43,13 +43,17 @@ struct BusyLookupTests {
             wikidata: MusicBrainzStub().wikidata, cacheURL: EnrichmentTests.cacheURL(),
             sleep: { clock.advance($0) }, now: { clock.date })
         await enrichment.enrich(index)
-        for _ in 0..<300 {
-            if enrichment.hasAllDates { break }
+        // Every retry in this workload must send at least one request. The seed fixes the total request budget.
+        while !enrichment.hasAllDates {
+            let sent = enrichment.musicBrainzRequests
+            try #require(sent < expectedRequests)
             let retry = try #require(enrichment.retry)
             await retry.value
+            try #require(enrichment.musicBrainzRequests > sent)
         }
         #expect(enrichment.count == LookupCount(done: 200, total: 200))
         #expect(enrichment.hasAllDates)
+        #expect(enrichment.musicBrainzRequests == expectedRequests)
         let elapsed = start.duration(to: clock.now).components
         let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
         #expect(Double(enrichment.musicBrainzRequests - 1) <= seconds)
@@ -58,10 +62,10 @@ struct BusyLookupTests {
             requests: enrichment.musicBrainzRequests)
     }
 
-    @Test(arguments: [UInt64(40), 60, 85])
-    func aBusyServiceKeepsSettlingWorks(refused: UInt64) async throws {
-        let before = try await simulate(refused: refused, zone: nil)
-        let after = try await simulate(refused: refused, zone: "global")
+    @Test(arguments: [(UInt64(40), 355), (60, 513), (85, 1228)])
+    func aBusyServiceKeepsSettlingWorks(refused: UInt64, expectedRequests: Int) async throws {
+        let before = try await simulate(refused: refused, zone: nil, expectedRequests: expectedRequests)
+        let after = try await simulate(refused: refused, zone: "global", expectedRequests: expectedRequests)
         print(
             "\(refused)% refused: \(before.rate) -> \(after.rate) works/min; "
                 + "\(before.longestWait) -> \(after.longestWait)")

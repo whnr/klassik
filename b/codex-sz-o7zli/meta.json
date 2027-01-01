@@ -1,7 +1,7 @@
 {
-  "sha": "c88d8073004e9d301d96e18011533f94add63c86",
+  "sha": "bca837128769a5c1af4f725c45fe69053816c063",
   "branch": "codex-sz-o7zli",
   "path": "codex-sz-o7zli",
-  "subject": "[sz-o7zli] Preserve lookup waits and date batches",
-  "ts": 1798764955
+  "subject": "[sz-o7zli] Fix lookup formatting",
+  "ts": 1798765490
 }

@@ -100,6 +100,8 @@ struct SearchFilters: Sendable {
     /// The facts of a `FilterItem`, worked out once because Search tests thousands of items on each key. Its
     /// recordings are positions.
     struct Item: Sendable {
+        /// The place of the item in `works`, `people` or `albums`.
+        var place = 0
         var positions: [Int] = []
         var performer: String?
         var isHeard = false
@@ -110,6 +112,8 @@ struct SearchFilters: Sendable {
     }
 
     private let lineTemplates: Search.LineTemplates
+    /// The identity of the index. An update of the downloads keeps it, because no position moves.
+    private let index: UUID
 
     /// Invalidates cached Library rows when the prepared index changes.
     private(set) var revision = UUID()
@@ -132,7 +136,7 @@ struct SearchFilters: Sendable {
     /// The items of Search, a row each, with the state of each without a favourite mark.
     private var items: [Item] = []
     private var states: [Search.ItemState] = []
-    private var table = Search.RowTable(positions: [], people: [], recordings: 0)
+    private var table: Search.RowTable
     /// The rows of works and albums by ID. A person who composes has the composer row.
     private var workRows: [String: Int] = [:]
     private var albumRows: [String: Int] = [:]
@@ -147,6 +151,8 @@ struct SearchFilters: Sendable {
     init(index: WorkIndex, onThisIPhone: OnThisIPhone = .nothing) {
         let tagged = index.composers.flatMap(\.works).filter(\.isTagged)
         lineTemplates = Search.LineTemplates(works: tagged, index: index)
+        self.index = index.identity
+        table = Search.RowTable(index: index.identity, positions: [], people: [], recordings: 0)
         var positions: [String: Int] = [:]
         let spelling = Self.genreSpelling(index)
         var genreCarriers = 0
@@ -207,32 +213,32 @@ struct SearchFilters: Sendable {
     /// Gives each work, person and album of a search without a text its row. A composer who also performs has two.
     private mutating func addItems(of index: WorkIndex) {
         var results: [Int] = []
-        func add(_ source: some FilterItem, countingAs result: Int? = nil) -> Int {
+        func add(_ source: some FilterItem, at place: Int, countingAs result: Int? = nil) -> Int {
             let row = items.count
             items.append(
                 Item(
-                    positions: source.recordingIDs.compactMap { recordingPositions[$0] }.sorted(),
+                    place: place, positions: source.recordingIDs.compactMap { recordingPositions[$0] }.sorted(),
                     performer: source.performer, isHeard: source.isHeard))
             results.append(result ?? row)
             return row
         }
-        for work in works {
-            let row = add(work)
+        for (place, work) in works.enumerated() {
+            let row = add(work, at: place)
             workRows[work.id] = row
         }
-        for person in people {
-            let composer = index.composer(named: person.name).map { add($0) }
-            let performer = index.performer(named: person.name).map { add($0, countingAs: composer) }
+        for (place, person) in people.enumerated() {
+            let composer = index.composer(named: person.name).map { add($0, at: place) }
+            let performer = index.performer(named: person.name).map { add($0, at: place, countingAs: composer) }
             personRows[person.name] = composer ?? performer
             if let composer { items[composer].performerRow = performer }
         }
-        for album in albums {
-            let row = add(album)
+        for (place, album) in albums.enumerated() {
+            let row = add(album, at: place)
             albumRows[album.id] = row
         }
         states = items.map { $0.state(isFavourite: false) }
         table = Search.RowTable(
-            positions: items.map(\.positions), people: items.map(\.performer), results: results,
+            index: self.index, positions: items.map(\.positions), people: items.map(\.performer), results: results,
             recordings: terms.count)
         everyPlaces = places(of: everyResult)
     }
@@ -306,8 +312,9 @@ struct SearchFilters: Sendable {
             if let performer = items[row].performerRow { pool.states[performer].isFavourite = true }
         }
         guard !favourites.albums.isEmpty else { return pool }
-        for (place, album) in found.albums.enumerated() where album.isFavourite(starred: favourites.albums) {
-            if let row = rows[found.works.count + found.people.count + place] { pool.states[row].isFavourite = true }
+        for case let row? in rows.dropFirst(found.works.count + found.people.count) {
+            let isFavourite = albums[items[row].place].isFavourite(starred: favourites.albums)
+            if isFavourite { pool.states[row].isFavourite = true }
         }
         return pool
     }
@@ -324,10 +331,7 @@ struct SearchFilters: Sendable {
     private func places(of results: Search.Results) -> Search.Places {
         if let places = results.places, places.table === table { return places }
         var rows: [Int?] = results.works.map { workRows[$0.id] }
-        rows += results.people.map { person -> Int? in
-            guard let row = personRows[person.name] else { return nil }
-            return person.composes || items[row].performer != nil ? row : items[row].performerRow
-        }
+        rows += results.people.map { personRows[$0.name] }
         rows += results.albums.map { albumRows[$0.id] }
         return Search.Places(table: table, rows: rows)
     }
@@ -340,7 +344,7 @@ struct SearchFilters: Sendable {
     ) -> Search.Pool {
         Search.Pool(
             table: Search.RowTable(
-                positions: rows.map { $0.compactMap { recordingPositions[$0] } },
+                index: index, positions: rows.map { $0.compactMap { recordingPositions[$0] } },
                 people: rows.indices.map { people[$0] }, recordings: terms.count),
             states: states)
     }
@@ -383,7 +387,7 @@ struct SearchFilters: Sendable {
     }
 
     /// A sheet can draw once more with the pool of an index that left. Its positions say nothing here.
-    private func isCurrent(_ pool: Search.Pool) -> Bool { pool.table.rowsOf.count == terms.count }
+    private func isCurrent(_ pool: Search.Pool) -> Bool { pool.table.index == index }
 
     /// What the rows of one state must still meet. Conditions without an item term give one slice for all rows.
     private struct Slice {
@@ -545,6 +549,9 @@ struct SearchFilters: Sendable {
     /// The results that pass the conditions, by the same filter as the lines of a list page and the cards of a Library
     /// row. Nil results stand for no text: every tagged work, every person and every album then counts as found, as the
     /// filter sheet lists them.
+    ///
+    /// After a sync the search and the filters finish at different times, so `results` can come from another index.
+    /// They only say what the text found: every row, line and count comes from the index of this filter.
     func narrow(
         _ results: Search.Results?, by conditions: [Search.Condition], favourites: Search.Favourites = .init()
     ) -> Search.Filtered {
@@ -555,19 +562,19 @@ struct SearchFilters: Sendable {
         // A lookup of each result in the marks costs as much as the test itself.
         let marks = conditions.askFavourite ? favourites : Search.Favourites()
         var filtered = Search.Filtered()
-        filtered.results.lineTemplates = found.lineTemplates
+        filtered.results.lineTemplates = lineTemplates
         filtered.results.workTracks = found.workTracks
         filtered.results.albumTracks = found.albumTracks
         filtered.results.workNicknames = found.workNicknames
-        for (place, work) in found.works.enumerated() {
-            guard let row = rows[place] else { continue }
+        for case let row? in rows.prefix(found.works.count) {
+            let work = works[items[row].place]
             let matching = filter.matching(items[row], isFavourite: marks.works.contains(work.id))
             guard matching != 0 else { continue }
             filtered.results.works.append(work)
             if let matching { filtered.matching[work.id] = matching }
         }
-        for (place, person) in found.people.enumerated() {
-            guard var row = rows[found.works.count + place] else { continue }
+        for case var row? in rows.dropFirst(found.works.count).prefix(found.people.count) {
+            let person = people[items[row].place]
             let isFavourite = marks.people.contains(person.name)
             if items[row].performer == nil {
                 if filter.keeps(items[row], isFavourite: isFavourite) {
@@ -583,9 +590,8 @@ struct SearchFilters: Sendable {
             performer.roles.removeAll(where: \.countsWorks)
             filtered.results.people.append(performer)
         }
-        let firstAlbum = found.works.count + found.people.count
-        for (place, album) in found.albums.enumerated() {
-            guard let row = rows[firstAlbum + place] else { continue }
+        for case let row? in rows.dropFirst(found.works.count + found.people.count) {
+            let album = albums[items[row].place]
             let isFavourite = !marks.albums.isEmpty && album.isFavourite(starred: marks.albums)
             if filter.keeps(items[row], isFavourite: isFavourite) { filtered.results.albums.append(album) }
         }

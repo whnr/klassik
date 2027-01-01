@@ -4,6 +4,8 @@ extension Search {
     /// Rows with their recordings. The filter index builds one table for the results of Search, so a tap on a filter
     /// only says which of its rows a page shows. Every recording is a position in that index.
     final class RowTable: Sendable {
+        /// The identity of the `WorkIndex` that the positions count in.
+        let index: UUID
         /// The recordings of each row.
         let positions: [[Int]]
         /// The rows of each recording.
@@ -15,11 +17,12 @@ extension Search {
         let results: [Int]
 
         /// `recordings` is the number of recordings of the filter index.
-        init(positions: [[Int]], people: [String?], results: [Int]? = nil, recordings: Int) {
+        init(index: UUID, positions: [[Int]], people: [String?], results: [Int]? = nil, recordings: Int) {
             var rowsOf = [[Int]](repeating: [], count: recordings)
             for (row, positions) in positions.enumerated() {
                 for position in positions { rowsOf[position].append(row) }
             }
+            self.index = index
             self.positions = positions
             self.rowsOf = rowsOf
             self.people = people
@@ -43,7 +46,7 @@ extension Search {
         /// The state of each row, or empty for a page without item terms.
         var states: [ItemState] = []
 
-        init() { table = RowTable(positions: [], people: [], recordings: 0) }
+        init() { table = RowTable(index: UUID(), positions: [], people: [], recordings: 0) }
 
         init(table: RowTable, states: [ItemState] = []) {
             self.table = table

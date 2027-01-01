@@ -225,8 +225,122 @@ struct FilterReferenceTests {
         #expect(kept.works.count == results.works.count)
     }
 
-    /// A sync gives a new index while a page still holds results and a pool of the old one.
-    @Test func resultsAndAPoolOfAnotherIndexGiveNoWrongRow() {
+    /// A tag edit moves the recordings and keeps their number. A pool of the old index must then count nothing.
+    @Test func anIndexOfEqualSizeRefusesThePoolsOfAnother() throws {
+        let old = SearchFiltersTests.filters
+        let filters = SearchFilters(
+            index: WorkIndex(
+                songs: SearchFiltersTests.songs.map { song in
+                    guard song.composerName == SearchFiltersTests.bach else { return song }
+                    return SearchFiltersTests.song(
+                        song.id, album: song.id, composer: "Jan Dismas Zelenka", work: "Sonata \(song.id)",
+                        genres: ["Piano"], people: [("performer", "oboe", "Otto Rohrblatt")])
+                }))
+        #expect(filters.recordings(matching: []).count == old.recordings(matching: []).count)
+        let symphony = try #require(old.everyResult.works.first { $0.title == "Symphony No. 9" }?.recordings.first?.id)
+        let before = try #require(old.position(of: symphony))
+        let after = try #require(filters.position(of: symphony))
+        #expect(before != after)
+
+        let pools = [
+            old.pool(of: nil), old.pool(of: SearchFiltersTests.search.results(for: "dvorak")),
+            old.pool(rows: [[symphony]]),
+        ]
+        var downloaded = old
+        downloaded.update(onThisIPhone: OnThisIPhone(index: SearchFiltersTests.index, tracks: ["d9"]))
+        for pool in pools {
+            #expect(filters.count([], in: pool) == 0)
+            for scope in Search.Scope.allCases {
+                #expect(filters.choices(in: scope, conditions: [], pool: pool).isEmpty, "\(scope)")
+            }
+            // A download moves no recording, so the pool still counts.
+            #expect(downloaded.count([], in: pool) == old.count([], in: pool))
+            #expect(downloaded.count([], in: pool) > 0)
+        }
+    }
+
+    enum Edit: CaseIterable {
+        case role, recordingAdded, recordingRemoved
+    }
+
+    /// The library before and after an edit, each with its index, its search and its filters.
+    private struct Snapshot {
+        let index: WorkIndex
+        let search: Search
+        let filters: SearchFilters
+
+        init(_ edit: Edit? = nil) {
+            func nocturne(_ id: String, album: String, role: String) -> Song {
+                SearchFiltersTests.song(
+                    id, album: album, composer: SearchFiltersTests.chopin, work: "Nocturne No. 1",
+                    genres: ["Classical", "Piano"], people: [("performer", role, "Pia Nissimo")])
+            }
+            var songs = SearchFiltersTests.songs
+            switch edit {
+            case nil: break
+            case .role: songs = songs.map { $0.id == "c1" ? nocturne("c1", album: "Nocturnes", role: "celesta") : $0 }
+            case .recordingAdded: songs.append(nocturne("c3", album: "Recital", role: "piano"))
+            case .recordingRemoved: songs.removeAll { $0.id == "c2" }
+            }
+            index = WorkIndex(songs: songs)
+            search = Search(index: index)
+            filters = SearchFilters(index: index)
+        }
+    }
+
+    private static func lines(_ page: ResultsPage) -> [PageLine] {
+        page.lines.composers + page.lines.works + page.lines.albums + page.lines.performers
+    }
+
+    /// After a sync the search and the filters finish at different times. Until both are done, a filtered page shows
+    /// the rows, the lines and the counts of one index: that of the filters.
+    @Test(arguments: Edit.allCases)
+    func aFilteredPageShowsOneIndexWhileAnotherBuilds(edit: Edit) {
+        let old = Snapshot()
+        let new = Snapshot(edit)
+        let visit = ResultsVisit(start: .init(term: Term(scope: .genres, name: "Piano")))
+        for (text, edited) in [("n", true), ("chopin", false)] {
+            // The search is late, then the filters are late.
+            for (late, shown) in [(old, new), (new, old)] {
+                let found = late.search.results(for: text)
+                let whole = ResultsPage(
+                    visit: visit, found: shown.search.results(for: text), filters: shown.filters, index: shown.index)
+                if edited {
+                    let other = ResultsPage(visit: visit, found: found, filters: late.filters, index: late.index)
+                    #expect(whole.lines != other.lines, "The edit must change a line")
+                }
+                for results in [found, late.filters.placing(found), shown.filters.placing(found)] {
+                    let page = ResultsPage(visit: visit, found: results, filters: shown.filters, index: new.index)
+                    #expect(page.count > 0)
+                    for line in Self.lines(page) { #expect(Self.lines(whole).contains(line), "\(line.name)") }
+                    for work in page.filtered.results.works {
+                        let acted = page.filtered.results.work(work.id)
+                        #expect(acted?.recordings.map(\.id) == shown.index.work(work.id)?.recordings.map(\.id))
+                    }
+                    let pool = shown.filters.pool(of: results, conditions: visit.conditions)
+                    #expect(shown.filters.count(visit.conditions, in: pool) == page.count)
+                }
+            }
+        }
+    }
+
+    /// Without conditions the page shows the results of the text as one index gave them, until the next search ends.
+    @Test(arguments: Edit.allCases)
+    func aPageWithoutConditionsShowsTheIndexOfItsSearch(edit: Edit) {
+        let old = Snapshot()
+        let new = Snapshot(edit)
+        var visit = ResultsVisit(start: .init(term: Term(scope: .genres, name: "Piano")))
+        visit.conditions = []
+        let found = old.search.results(for: "n")
+        let page = ResultsPage(visit: visit, found: found, filters: new.filters, index: new.index)
+        var plain = found
+        plain.lineTemplates = nil
+        #expect(page.lines == Search.Filtered(results: plain).lines(in: old.index, listener: .init()))
+        #expect(page.count == found.rowCount)
+    }
+
+    /// The work that the new index lost leaves the filtered page, and its old pool counts nothing.
+    @Test func aSmallerIndexDropsTheRowsThatItLost() {
         let old = SearchFiltersTests.filters
         let filters = SearchFilters(index: WorkIndex(songs: Array(SearchFiltersTests.songs.dropFirst(2))))
         let condition = [Condition(terms: [Term(scope: .composers, name: SearchFiltersTests.dvorak)])]

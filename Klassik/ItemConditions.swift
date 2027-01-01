@@ -139,22 +139,26 @@ struct ItemFilter {
 
     /// `performer` names an item that stands for a performer: a role term asks what that person did. `state` is read
     /// only for a condition that asks for it.
-    func keeps(recordings: [String], performer: String? = nil, state: () -> Search.ItemState) -> Bool {
+    func keeps(
+        recordings: @autoclosure () -> [String], performer: String? = nil, state: () -> Search.ItemState
+    ) -> Bool {
         guard let rest = remainder(for: state) else { return true }
-        return recordings.contains { id in
+        guard !rest.passing.isEmpty else { return false }
+        return recordings().contains { id in
             filters.position(of: id).map { passes($0, rest, performer: performer) } ?? false
         }
     }
 
     func keeps(_ item: SearchFilters.Item, isFavourite: Bool) -> Bool {
         guard let rest = remainder(for: { item.state(isFavourite: isFavourite) }) else { return true }
+        guard !rest.passing.isEmpty else { return false }
         return item.positions.contains { passes($0, rest, performer: item.performer) }
     }
 
     /// How many recordings of the item pass. Nil when its state meets every condition: it then passes as a whole.
     func matching(_ item: SearchFilters.Item, isFavourite: Bool) -> Int? {
         remainder(for: { item.state(isFavourite: isFavourite) }).map { rest in
-            item.positions.count(where: { passes($0, rest, performer: item.performer) })
+            rest.passing.isEmpty ? 0 : item.positions.count(where: { passes($0, rest, performer: item.performer) })
         }
     }
 

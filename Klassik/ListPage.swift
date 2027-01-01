@@ -28,7 +28,7 @@ struct ListPageVisit {
 /// What a Library row title hands to its page, as the row link of library.js does: the row's conditions, its sort where the
 /// page offers it, the people of a random people row in the row's order, and the row's page form. A link tile hands
 /// nothing, so it opens the standard form.
-struct ListPageStart: Hashable {
+struct ListPageStart: Hashable, Sendable {
     var conditions: [Search.Condition] = []
     var sort: ListPageSort?
     var today: [String] = []

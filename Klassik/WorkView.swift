@@ -101,9 +101,10 @@ struct WorkView: View {
         }
         .onAppear {
             let lists = lists
-            model.articles.prefer(work)
+            model.articles.pageOpened(work)
             model.sweep.prefer(performers: (lists.recordings + lists.partial).flatMap(\.recording.performerNames))
         }
+        .onDisappear { model.articles.pageClosed(work) }
     }
 
     @ViewBuilder private var recordingsTab: some View {

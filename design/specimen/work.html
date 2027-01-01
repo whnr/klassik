@@ -202,15 +202,7 @@
         render();
 
         // Recordings and About, the tabs of the person page. About is the person page's bio card and Credits rows.
-        const recordingsTab = () => [
-          section,
-          partialSection,
-          el(
-            "p",
-            { class: "section-foot t-footnote", style: "margin: var(--space-s) var(--pad-right) 0 var(--pad-left)" },
-            "Favourite recordings come first. Then the newest.",
-          ),
-        ];
+        const recordingsTab = () => [section, partialSection];
         const mbid = work.recordings[0].songs[0].works?.[0]?.musicBrainzId;
         const about = M.about[work.id];
         const credit = (label, link, text) =>

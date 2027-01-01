@@ -35,7 +35,7 @@
     Filter, because all music of the sample server is classical, and opens the first composer.
   Connect:
   - The fields of the Server Connection page: Server Address, Username, Password. Sign In reads the library: one
-    footnote line counts the tracks read, as the sync line of the Library does. Then the Classical Filter opens.
+    footnote line counts the tracks read, as the status pill of the Library does. Then the Classical Filter opens.
   - A failed sign-in keeps every entry and shows the reason under the fields, in the system's words. ?state=failed.
   - The web cannot show password autofill: iOS offers the saved login of the server above the keyboard, and the
     fields fill at once. The specimen shows the fields filled, as autofill leaves them.
@@ -170,7 +170,7 @@
               }),
             );
           const status = el("span", { "aria-live": "polite" });
-          // The server tells no total, so the count only counts up, as on the sync line of the Library.
+          // The server tells no total, so the count only counts up, as on the status pill of the Library.
           const TOTAL = 25135;
           const read = () => {
             signIn.main.disabled = true;

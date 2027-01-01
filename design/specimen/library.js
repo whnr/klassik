@@ -701,6 +701,11 @@
         rows = list;
         paint(list);
       },
+      // Offline came or went: every card asks again whether it dims.
+      repaint() {
+        wraps.clear();
+        paint(rows);
+      },
       // Tints one row. With scroll, the row moves to the top of the page.
       select(id, { scroll = false } = {}) {
         state.selected = id;

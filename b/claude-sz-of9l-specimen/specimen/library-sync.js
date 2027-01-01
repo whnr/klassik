@@ -9,18 +9,25 @@
 //    words until the next sync.
 // 3. The first lookups, until they are done. A later pass runs without the pill.
 // With none of them the pill goes.
+// Every text is one line with its button on a 375 pt phone at the standard text size, and leaves room for a translation
+// that is a third longer. It says what happens now. The detail explains it. Only larger text sizes wrap.
+// A state shows only after it has lasted: offline five seconds, the first lookups ten. So the pill never shows one state
+// after another while the app opens. What the listener asked for shows at once: a pull and Stay Offline.
 // LibrarySync.pill() returns the pill. LibrarySync.mount(scroll, pill) adds the pull and the specimen states.
 // `?sync=` opens a review state: pull, tracks, rules, saving, done or failed; run plays a whole sync.
+// `?opening=` plays the start of the app in real time: drop loses the network for a moment and then starts the first
+// lookups, and offline finds no network.
 
 (() => {
   const TEXT = {
     tracks: (n) => `Syncing… ${n.toLocaleString("en")} tracks`,
-    rules: "Applying the classical filter…",
-    saving: "Saving the library on this iPhone…",
+    rules: "Finding classical music…",
+    saving: "Saving library…",
     done: "Synced just now.",
-    // The pill keeps its height for every error, so the system's text of the error stands in Server Connection.
-    failed: "Sync failed. Library unchanged.",
+    failed: "Sync failed.",
   };
+  // The detail says what a failed sync means. The system's text of the error stands in Server Connection.
+  const TROUBLE = "The last sync failed. The library on this iPhone is unchanged.";
   // Specimen only: the track count of the specimen server, as the Server Connection page counts it (18,204 classical
   // and 6,931 outside the filter). The server sends tracks in pages of 500 and tells no total, so the pill counts up.
   const TOTAL = 25135;
@@ -29,22 +36,25 @@
   // Points of pull, after the rubber band, at which the sync starts. iOS sets it; the specimen approximates it.
   const THRESHOLD = 80;
   const DONE_FOR = 5000;
+  // How long a state must last before it shows.
+  const OFFLINE_AFTER = 5000;
+  const LOOKUPS_AFTER = 10000;
   const SYNC = ["tracks", "rules", "saving"];
 
   /** Every text of the pill, for its height. */
   function room() {
-    const { WORDS, REASONS } = K.lookups;
+    const { WORDS, WAITS } = K.lookups;
     const offline = Object.entries(K.OFFLINE_LINE).map(([cause, line]) => `${line} ${K.offlineSwitch(cause)}`);
+    const waits = Object.values(WAITS).map(({ line }) => line);
     return [
-      ...[TEXT.tracks(TOTAL), TEXT.rules, TEXT.saving, TEXT.failed],
-      ...[WORDS.first, `${TEXT.done} ${WORDS.arrive}`].map((line) => `${line} Details`),
-      ...Object.values(REASONS).flatMap((why) => [`${why} Details`, `${TEXT.done} ${why} Details`]),
+      ...[TEXT.tracks(TOTAL), TEXT.rules, TEXT.saving],
+      ...[TEXT.done, TEXT.failed, WORDS, ...waits].map((line) => `${line} Details`),
       ...offline,
     ];
   }
   const pill = () => K.statusPill(room());
 
-  function mount(scroll, line, { pulls = true } = {}) {
+  function mount(scroll, line, { pulls = true, onOffline } = {}) {
     // The control opens as far as the page is pulled.
     const spin = K.el("div", { class: "lib-spin" }, K.spinner());
     if (pulls) scroll.prepend(K.el("div", { class: "lib-refresh" }, spin));
@@ -73,20 +83,13 @@
       if (cause) return pulls || lookups ? ["offline", "offline", ...K.offlineWords(cause)] : null;
       if (step === "tracks") return ["sync", "spinner", TEXT.tracks(value ?? 0)];
       if (SYNC.includes(step)) return ["sync", "spinner", TEXT[step]];
-      if (step === "failed") return ["result", null, TEXT.failed];
+      if (step === "failed") return ["result", null, TEXT.failed, " ", K.lookups.details(TROUBLE)];
       const details = [" ", K.lookups.details()];
-      // After a sync the lookups of the new music go on in the background.
-      if (step === "done")
-        return [
-          "result",
-          lookups?.why ? "waiting" : "spinner",
-          `${TEXT.done} ${lookups?.why ?? K.lookups.WORDS.arrive}`,
-          ...details,
-        ];
+      if (step === "done") return ["result", null, TEXT.done, ...details];
       if (!lookups) return null;
-      return lookups.why
-        ? ["waiting", "waiting", lookups.why, ...details]
-        : ["lookup", "spinner", K.lookups.WORDS.first, ...details];
+      return lookups.waits
+        ? ["waiting", "waiting", lookups.line, ...details]
+        : ["lookup", "spinner", lookups.line, ...details];
     }
 
     function show(next, value) {
@@ -210,7 +213,21 @@
     else if (state === "run") run();
     else show(state in states ? state : "idle");
     if (state === "pull") pull(THRESHOLD * 0.6);
-    if (K.params.get("detail") === "open") K.lookups.open();
+    if (K.params.get("detail") === "open") K.lookups.open(step === "failed" ? TROUBLE : null);
+    // Specimen only: the app opens. The page looks online until the state has lasted.
+    const opening = K.params.get("opening");
+    if (opening === "drop") settle(LOOKUPS_AFTER, "progress", "composers");
+    if (opening === "offline") settle(OFFLINE_AFTER, "offline", "network");
+    function settle(after, param, value) {
+      K.params.delete("offline");
+      K.params.delete("progress");
+      show("idle");
+      setTimeout(() => {
+        K.params.set(param, value);
+        if (param === "offline") onOffline?.();
+        if (step === "idle") show("idle");
+      }, after);
+    }
 
     const pullRows = [
       {
@@ -235,6 +252,11 @@
         label: "Sync",
         param: "sync",
         options: { "": "Idle", run: "A whole sync", ...states },
+      },
+      {
+        label: "App opens",
+        param: "opening",
+        options: { "": "Open already", drop: "Short drop", offline: "No network" },
       },
     ]);
 

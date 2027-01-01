@@ -673,13 +673,15 @@ const K = (() => {
     }
     return row;
   }
+  // Klassik counts as offline only after five seconds without a network or an answer, with no break. Until then nothing
+  // changes: no pill, no dimmed row. The first answer ends it at once. Stay Offline counts at once.
   // The words of the status pill while Klassik is offline, the same on Library, Chronology and Search: the cause, then
   // the switch; never an alert. The dimmed rows show what plays, so it says nothing more. Its button and the Stay
   // Offline switch of Server Connection are one setting.
   const OFFLINE_LINE = {
-    network: "This iPhone has no network.",
-    server: "The server does not answer.",
-    stay: "Offline, as you chose.",
+    network: "No network.",
+    server: "Server not answering.",
+    stay: "Offline.",
   };
   // The player's line, in the place of the times, when what plays runs out of music on this iPhone.
   const OFFLINE_STOP = {
@@ -720,7 +722,7 @@ const K = (() => {
   // ---------- The status pill ----------
   // One quiet ground under the title, as wide as the page: a mark, then the words. The page keeps one pill, and only
   // its words and its mark change. The words fade into the next ones, but a count that goes up does not fade.
-  // The pill never truncates. It grows to AX1 and no further, so that the page below keeps its room.
+  // At the standard text size every text is one line. The pill never truncates: larger text wraps. It grows to AX1 and no further, so that the page below keeps its room.
 
   // The system spinner: eight bars around a centre. iOS draws it; the specimen approximates it.
   const BARS = 8;

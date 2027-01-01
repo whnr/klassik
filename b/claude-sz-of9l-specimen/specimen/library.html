@@ -5,21 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Klassik specimen: Library</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c" />
-    <link rel="stylesheet" href="specimen.css?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c" />
-    <link rel="stylesheet" href="sheet.css?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c" />
-    <link rel="stylesheet" href="filters.css?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c" />
-    <link rel="stylesheet" href="library.css?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c" />
-    <link rel="stylesheet" href="library-edit.css?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c" />
-    <script src="specimen.js?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c"></script>
-    <script src="sheet.js?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c"></script>
-    <script src="filters.js?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c"></script>
-    <link rel="stylesheet" href="sheet-settings.css?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c" />
-    <script src="sheet-settings.js?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c"></script>
-    <script src="library.js?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c"></script>
-    <script src="library-edit.js?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c"></script>
-    <script src="library-sync.js?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c"></script>
-    <script src="progress-line.js?v=a1ee1f4e56471b57d89b73abdccbe770c779f56c"></script>
+    <link rel="stylesheet" href="../tokens.css?v=425a3028c455720c3433ee502165f96dac9d8344" />
+    <link rel="stylesheet" href="specimen.css?v=425a3028c455720c3433ee502165f96dac9d8344" />
+    <link rel="stylesheet" href="sheet.css?v=425a3028c455720c3433ee502165f96dac9d8344" />
+    <link rel="stylesheet" href="filters.css?v=425a3028c455720c3433ee502165f96dac9d8344" />
+    <link rel="stylesheet" href="library.css?v=425a3028c455720c3433ee502165f96dac9d8344" />
+    <link rel="stylesheet" href="library-edit.css?v=425a3028c455720c3433ee502165f96dac9d8344" />
+    <script src="specimen.js?v=425a3028c455720c3433ee502165f96dac9d8344"></script>
+    <script src="sheet.js?v=425a3028c455720c3433ee502165f96dac9d8344"></script>
+    <script src="filters.js?v=425a3028c455720c3433ee502165f96dac9d8344"></script>
+    <link rel="stylesheet" href="sheet-settings.css?v=425a3028c455720c3433ee502165f96dac9d8344" />
+    <script src="sheet-settings.js?v=425a3028c455720c3433ee502165f96dac9d8344"></script>
+    <script src="library.js?v=425a3028c455720c3433ee502165f96dac9d8344"></script>
+    <script src="library-edit.js?v=425a3028c455720c3433ee502165f96dac9d8344"></script>
+    <script src="library-sync.js?v=425a3028c455720c3433ee502165f96dac9d8344"></script>
+    <script src="progress-line.js?v=425a3028c455720c3433ee502165f96dac9d8344"></script>
   </head>
   <body>
     <!--
@@ -31,6 +31,7 @@
   Offline (ADR 0061, ?offline=network or server):
   - The status pill under the title names the cause and holds Stay Offline. No alert, no toast. It goes when the
     server answers. Go Online ends a chosen offline state.
+  - Klassik counts as offline only after five seconds without a network or an answer, with no break. Until then no pill shows and no card dims. Stay Offline counts at once.
   - Every row stays. A card dims when nothing inside it is on this iPhone: a composer with no recording there, a work,
     an album. It stays tappable. The Daily pick stays the pick of the day and can be dimmed.
   - Recently heard shows what the player shows: an album when the listener heard the album, else the recording. The row never breaks an album into its works. An album of several recordings counts as heard when more than half of them were.
@@ -54,15 +55,18 @@
   - The rows stay for the browser session, except with ?rows=. Reset rows in the specimen menu clears them.
   The pull to refresh:
   - A pull from the top of the tab starts the full sync. The system refresh control stands above the large title only while the finger pulls; the look and the threshold are those of iOS.
-  - One status pill stands under the large title, as wide as the page. It names the step that runs: Syncing… with the tracks read so far, Applying the classical filter…, Saving the library on this iPhone…
+  - One status pill stands under the large title, as wide as the page. It names the step that runs: Syncing… with the tracks read so far, Finding classical music…, Saving library…
   - The server tells no total, so the count only counts up. The pill shows no bar and no percentage.
-  - The control closes when the finger lifts, and the pill takes over. When the library is saved, it says Synced just now. and that dates and pictures arrive bit by bit, for five seconds. Then the first lookups have the pill again, or it goes.
+  - The control closes when the finger lifts, and the pill takes over. When the library is saved, it says Synced just now. for five seconds. Then the first lookups have the pill again, or it goes.
   - The pill never changes its place or its height: the mark and the words change inside it, and the words fade into the next ones. So a sync, the lookups and an offline state never move the rows.
-  - A failed sync says Sync failed. Library unchanged. It stays until the next sync. Server trouble stays quiet here, never an alert.
+  - A failed sync says Sync failed. Its detail says that the library is unchanged. The pill stays until the next sync. Server trouble stays quiet here, never an alert.
   - Only a pull shows a sync. A sync that starts on its own (at launch, on return to the app) stays quiet. A pull during such a sync shows its steps and starts no second one. A pull during the lookups starts a new sync.
-  - The words wrap. The pill grows to AX1 and no further, so that the rows below keep their room. The detail uses the full text size.
+  - Every text is one line with its button on a 375 pt phone at the standard text size, also in a language whose words are a third longer. It says what happens now. The detail holds every explanation.
+  - When the app opens or returns to the front, the pill waits until a state has lasted: offline five seconds, the first lookups ten. A state that ends sooner never shows, and the next one starts its own count. So the pill never shows one state after another while the app opens. Later the pill also waits five seconds before it changes between adding and waiting. A pull and Stay Offline show at once, because the listener asked for them.
+  - Only larger text wraps. The pill grows to AX1 and no further, so that the rows below keep their room. The detail uses the full text size.
   - VoiceOver reads the result of a sync. A three-finger swipe down starts the sync, as in every iOS list.
   - ?sync=pull, tracks, rules, saving, done or failed opens a review state, run plays a whole sync; ?size=AX5 shows it at the largest size. With ?progress=composers the lookups have the pill after the sync. The specimen menu has Pull, Pull with a failure and the state.
+  - ?opening=drop or offline plays the start of the app in real time: a short drop before the first lookups, or no network.
 -->
     <script>
       K.start(async () => {
@@ -137,7 +141,7 @@
           });
         }
         if (startEdit) openEdit({ row: "composers", links: "links" }[startEdit]);
-        LibrarySync.mount(scroll, pill);
+        LibrarySync.mount(scroll, pill, { onOffline: () => tab.repaint() });
         // Specimen only: the row lists, the edit sheet states and a reset for the kept rows.
         K.states([
           { label: "Rows", param: "rows", options: { "": "Kept rows", all: "Every kind" } },

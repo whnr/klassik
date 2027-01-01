@@ -1248,7 +1248,7 @@ h1[class] {
   height: 100%;
 }
 /* The status pill of Library, Chronology and Search: one quiet ground under the title, the mark on the left of the words.
-   It never truncates and wraps at every text size. */
+   One line at the standard text size. Larger text wraps and never truncates. */
 .status-line {
   position: relative;
   display: flex;

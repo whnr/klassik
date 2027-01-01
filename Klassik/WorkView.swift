@@ -1,10 +1,15 @@
 import SwiftUI
 
-/// The work cover and composer lead the playback capsules and recording list, as work.html draws them.
+/// The title and composer lead the playback capsule and the tabs Recordings and About, as work.html draws them.
 struct WorkView: View {
+    enum Tab: Hashable {
+        case recordings, about
+    }
+
     @Environment(AppModel.self) private var model
     let work: WorkIndex.Work
-    @State private var playBottom: CGFloat?
+    @State private var tab = Tab.recordings
+    @State private var tabsBottom: CGFloat?
 
     @AppStorage(Setting.separatesPartialWorks.rawValue) private var separatesPartial = true
 
@@ -51,12 +56,6 @@ struct WorkView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("play-work")
-                    .onGeometryChange(for: CGFloat.self) {
-                        $0.frame(in: .global).maxY
-                    } action: {
-                        playBottom = $0
-                    }
-                    .onDisappear { playBottom = nil }
                     .disabled(!playsThisWork && cannotPlay)
                     .accessibilityHint(cannotPlay ? RowDimming.spoken : "")
                 }
@@ -69,16 +68,23 @@ struct WorkView: View {
                 }
             }
 
-            let lists = lists
-            if !lists.recordings.isEmpty || lists.partial.isEmpty {
-                recordingsSection(
-                    "Recordings", rows: lists.recordings, footnote: lists.partial.isEmpty,
-                    tipRow: (lists.recordings + lists.partial).first?.id)
+            PageTabs(
+                tabs: [Tab.recordings, .about], title: { $0 == .recordings ? L("Recordings") : L("About") },
+                selection: $tab
+            )
+            .onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .global).maxY
+            } action: {
+                tabsBottom = $0
             }
-            if !lists.partial.isEmpty {
-                recordingsSection(
-                    "Partial recordings", rows: lists.partial, footnote: true,
-                    tipRow: (lists.recordings + lists.partial).first?.id)
+            .onDisappear { tabsBottom = nil }
+            .pageEdges(top: Layout.segmentedTop)
+            .listRowSeparator(.hidden)
+            .accessibilityIdentifier("work-tabs")
+
+            switch tab {
+            case .recordings: recordingsTab
+            case .about: WorkAbout(about: model.articles.about(work))
             }
         }
         .navigationTitle(work.title)
@@ -95,7 +101,19 @@ struct WorkView: View {
         }
         .onAppear {
             let lists = lists
+            model.articles.prefer(work)
             model.sweep.prefer(performers: (lists.recordings + lists.partial).flatMap(\.recording.performerNames))
+        }
+    }
+
+    @ViewBuilder private var recordingsTab: some View {
+        let lists = lists
+        let tipRow = (lists.recordings + lists.partial).first?.id
+        if !lists.recordings.isEmpty || lists.partial.isEmpty {
+            recordingsSection("Recordings", rows: lists.recordings, tipRow: tipRow)
+        }
+        if !lists.partial.isEmpty {
+            recordingsSection("Partial recordings", rows: lists.partial, tipRow: tipRow)
         }
     }
 
@@ -104,9 +122,9 @@ struct WorkView: View {
         return item.work.id == work.id && item.recording.id == recording.id
     }
 
-    /// The footnote closes the last list only, so it appears once. The tip stands at the first row of the page.
+    /// The tip stands at the first row of the page.
     @ViewBuilder private func recordingsSection(
-        _ title: String, rows: [RecordingOrder.Row], footnote: Bool, tipRow: RecordingOrder.Row.ID?
+        _ title: String, rows: [RecordingOrder.Row], tipRow: RecordingOrder.Row.ID?
     ) -> some View {
         let dimming = model.rowDimming
         Section {
@@ -122,7 +140,7 @@ struct WorkView: View {
                     )
                     .rowDimmed(dimming.dims(page))
                 }
-                .tip(row.id == tipRow ? .recording : nil, aboveLimit: playBottom)
+                .tip(row.id == tipRow ? .recording : nil, aboveLimit: tabsBottom)
                 // The row draws its own trailing control on the top edge (specimen `.row.top`).
                 .navigationLinkIndicatorVisibility(.hidden)
                 // Tint identifies the playing recording while the listener browses.
@@ -130,13 +148,6 @@ struct WorkView: View {
                 .itemActions(.recording(recording, of: work, order: model.recordingOrder))
                 .accessibilityIdentifier("recording")
                 .itemSeparator(first: row.id == rows.first?.id, last: row.id == rows.last?.id)
-            }
-            if footnote {
-                Text("Favourite recordings come first. Then the newest.")
-                    .typeStyle(Layout.footnote)
-                    .foregroundStyle(Palette.textSecondary)
-                    .listRowSeparator(.hidden)
-                    .pageEdges(top: Layout.workFootTop + Layout.footTop)
             }
         }
     }

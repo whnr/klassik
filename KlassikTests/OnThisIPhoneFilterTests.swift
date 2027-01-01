@@ -39,6 +39,22 @@ struct OnThisIPhoneFilterTests {
         #expect(filters.recordings(matching: [local]).isEmpty)
     }
 
+    @Test func localAndFavouriteTermsFollowChangesToTheKeptTracks() throws {
+        let index = SearchFiltersTests.index
+        let work = try #require(index.composers.flatMap(\.works).first { $0.title == "Nocturne No. 1" })
+        let marks = Search.Favourites(works: [work.id])
+        let conditions = [Search.Condition(terms: [.onThisIPhone]), .init(terms: [.favourites])]
+        var filters = SearchFilters(index: index)
+        #expect(filters.narrow(nil, by: conditions, favourites: marks).results.works.isEmpty)
+        filters.update(onThisIPhone: OnThisIPhone(index: index, tracks: ["d9", "c1"]))
+        let found = filters.narrow(nil, by: conditions, favourites: marks).results
+        #expect(found.works.map(\.id) == [work.id])
+        let pool = filters.pool(of: nil, conditions: conditions, favourites: marks)
+        #expect(filters.count(conditions, in: pool) == found.rowCount)
+        filters.update(onThisIPhone: OnThisIPhone(index: index, tracks: ["d9"]))
+        #expect(filters.narrow(nil, by: conditions, favourites: marks).results.works.isEmpty)
+    }
+
     @Test func localTermSurvivesStoredConditionsWithoutAKindWord() throws {
         let recent = RecentSearch(text: "", conditions: RecentSearch.terms(of: [.init(terms: [.onThisIPhone])]))
         let restored = try JSONDecoder().decode(RecentSearch.self, from: JSONEncoder().encode(recent))

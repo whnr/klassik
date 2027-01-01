@@ -81,6 +81,7 @@ final class AppModel {
     private var sweepRestart: Task<Void, Never>?
     let people: PersonFactsStore
     let sweep: PersonSweep
+    let articles: WorkArticles
     let swipes: SwipeSettings
     let tips: TipDesk
     @ObservationIgnored var requestDataReset: @MainActor () throws -> Void = { throw CancellationError() }
@@ -174,6 +175,9 @@ final class AppModel {
                 await pictureStore.loaded()
                 return PortraitLoader.isKept(portrait, store: pictureStore)
             })
+        articles = WorkArticles(
+            service: people.service, cacheURL: people.folder.appending(path: "work-articles/articles.json"),
+            identity: { enrichment.cache.identity(of: $0) }, reach: { WorkArticles.Reach(connection) })
         // UI tests start from the Welcome page.
         if resetsServer {
             PlaybackHistory.resetPendingQueues(in: defaults)
@@ -188,6 +192,7 @@ final class AppModel {
             pictures.clear()
             enrichment.clear()
             people.clear()
+            articles.clear()
             defaults.removeObject(forKey: Setting.legacyLibraryRows.rawValue)
             chronology.clear()
         }
@@ -209,18 +214,21 @@ final class AppModel {
             self?.moveNotes()
             self?.moveDownloads()
             self?.albumCovers.plan(covers)
+            self?.loadArticles()
         }
         let covers = albumCovers
         playback.lockScreen.coverImage = { song in await covers.playbackImage(for: song) }
         playback.lockScreen.coverKey = { song in covers.candidates(for: song).first }
         followPlayingCover()
         followPlayingWork()
+        followWorkIdentities()
         lookupConnectionWasOffline = connection.dataMode == .offline
         connection.onAnswer = { [weak self] in self?.resumeDownloads() }
         connection.onChoice = { [weak self] in self?.offlineChoiceChanged() }
         connection.onPath = { [weak self] in self?.networkPathChanged() }
         #if DEBUG
             if LaunchArgument.slowFirstAnswer.isSet() {
+                SubsonicClient.beginSlowFirstAnswer()
                 connection.report(URLError(.networkConnectionLost))
             }
             if LaunchArgument.noNetwork.isSet() {
@@ -313,6 +321,19 @@ final class AppModel {
             enrichment.preferPlayingWork(playingWork?.id)
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.followPlayingWork() }
+        }
+    }
+
+    /// A MusicBrainz answer or a choice of the listener can name the work of an article.
+    private func followWorkIdentities() {
+        withObservationTracking {
+            _ = enrichment.cache
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, !self.retired else { return }
+                self.articles.identitiesChanged()
+                self.followWorkIdentities()
+            }
         }
     }
 
@@ -483,6 +504,7 @@ final class AppModel {
     func leaveSampleServer() {
         guard credentials?.isSample == true, onboarding == .composer else { return }
         sweep.stop()
+        articles.stop()
         signOut()
     }
 
@@ -516,6 +538,7 @@ final class AppModel {
         startsLookups = false
         albumCovers.networkAllowed = false
         sweep.stop()
+        articles.stop()
         enrichment.stop()
     }
 
@@ -675,16 +698,24 @@ final class AppModel {
         await enrichment.enrich(index, start: .automatic)
     }
 
-    /// A change of the fallback language: the saved texts of people load again in the background. A change of the app
-    /// language restarts the app, and the first pass after the start finds the stale texts.
+    /// A change of the fallback language: the saved texts of people and works load again in the background. A change of
+    /// the app language restarts the app, and the first pass after the start finds the stale texts.
     func textLanguagesChanged() {
         sweepPeople()
     }
 
-    /// Starts the background pass over the persons of the library, or hands new persons to the pass that runs.
+    /// Starts the background passes over the persons and the work articles of the library, or hands new ones to the
+    /// passes that run.
     func sweepPeople() {
         guard allowsLookups else { return }
         Self.start(sweep, over: library.index)
+        loadArticles()
+    }
+
+    /// Starts the pass over the work articles, or gives the pass that runs the works of the library as it is now.
+    private func loadArticles() {
+        guard allowsLookups else { return }
+        articles.start(WorkArticles.works(of: library.index))
     }
 
     private static func start(_ sweep: PersonSweep, over index: WorkIndex) {
@@ -702,6 +733,7 @@ final class AppModel {
         await openLookups()
         sweepPeople()
         await sweep.finish()
+        await articles.finish()
     }
 
     /// Starts the pass that keeps the cover of every classical album disc on the device (ADR 0059). A full sync
@@ -917,11 +949,13 @@ final class AppModel {
         library.classicalChanged = nil
         tracks.loaded = nil
         sweep.stop()
+        articles.stop()
         enrichment.stop()
         albumCovers.networkAllowed = false
         await tracks.retire()
         await albumCovers.retire()
         await sweep.retire()
+        await articles.retire()
         await enrichment.retire()
         await people.retire()
         await library.retire()
@@ -988,6 +1022,8 @@ final class AppModel {
         }
         openListenerFile()
         Task { await recordingOrder.refresh() }
+        // The listener's matches give works a MusicBrainz ID.
+        loadArticles()
         return report
     }
 
@@ -1049,6 +1085,7 @@ final class AppModel {
         if account != lookups.account {
             pullSync.reset()
             sweep.forgetCounts()
+            articles.stop()
             enrichment.stop()
         }
         lookups.attach(account) { [weak self] in self?.lookupReading }

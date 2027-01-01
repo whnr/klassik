@@ -388,6 +388,12 @@ struct SubsonicClient: Sendable {
 
     #if DEBUG
         private static let firstAnswerDeadline = Mutex<ContinuousClock.Instant?>(nil)
+
+        static func beginSlowFirstAnswer() {
+            firstAnswerDeadline.withLock { deadline in
+                if deadline == nil { deadline = ContinuousClock().now.advanced(by: .seconds(4)) }
+            }
+        }
     #endif
 
     /// The only calls that the sample server gets, besides the addresses of covers and streams. The list names the
@@ -405,12 +411,7 @@ struct SubsonicClient: Sendable {
         if let timeout { request.timeoutInterval = timeout }
         do {
             #if DEBUG
-                if LaunchArgument.slowFirstAnswer.isSet() {
-                    let deadline = Self.firstAnswerDeadline.withLock { deadline in
-                        let first = deadline ?? ContinuousClock().now.advanced(by: .seconds(4))
-                        deadline = first
-                        return first
-                    }
+                if let deadline = Self.firstAnswerDeadline.withLock({ $0 }) {
                     try await Task.sleep(until: deadline, clock: .continuous)
                 }
             #endif

@@ -252,19 +252,16 @@ struct LibraryPage {
 
     private struct Item {
         var card: Card
-        var recordings: [String]
-        /// The name of a performer item: a role term asks what that person did.
-        var performer: String?
+        /// What the filter tests: the composer, album or other item of the card. The card of an album can stand for its
+        /// recordings without a composer only.
+        var source: any FilterItem
         /// The newest `created` of its tracks, or nil when the server gave none.
         var added: String?
-        /// Heard when more than half the movements of a recording have a server play count.
+        /// Whether a row of heard items holds it: heard when more than half the movements of a recording have a server
+        /// play count. The filter asks `source`.
         var isHeard = false
         /// The newest play of what the item stands for; nil when the server gave no date.
         var lastHeard: Date?
-        /// The album of a whole album card. Its own recordings decide whether it is heard, as on the Albums page.
-        var album: WorkIndex.Album?
-        /// The card stands for the recordings without a composer on its album, so a favourite among them marks it.
-        var isPart = false
     }
 
     /// The favourites as the cards of a row name them.
@@ -282,10 +279,10 @@ struct LibraryPage {
         }
 
         func state(of item: Item) -> Search.ItemState {
-            let hasFavouritePart = item.isPart && item.recordings.contains { uncredited.contains($0) }
-            return Search.ItemState(
-                isFavourite: cards.contains(item.card.id) || hasFavouritePart,
-                isHeard: item.album?.isHeard ?? item.isHeard)
+            // A favourite among the recordings without a composer marks the card that stands for them.
+            let part = item.source as? WorkIndex.UncreditedPart
+            let hasFavouritePart = part?.recordings.contains { uncredited.contains($0.id) } ?? false
+            return item.source.state(isFavourite: cards.contains(item.card.id) || hasFavouritePart)
         }
     }
 
@@ -357,7 +354,9 @@ struct LibraryPage {
         let filter = ItemFilter(row.searchConditions, filters: filters)
         let marks = Marks(favourites)
         return items.filter { item in
-            filter.keeps(recordings: item.recordings, performer: item.performer) { marks.state(of: item) }
+            filter.keeps(recordings: item.source.recordingIDs, performer: item.source.performer) {
+                marks.state(of: item)
+            }
         }
     }
 
@@ -379,10 +378,11 @@ struct LibraryPage {
     ) -> Search.Pool {
         let items = sourceItems(row, index: index, favourites: favourites, onThisIPhone: onThisIPhone)
         var people: [Int: String] = [:]
-        for (position, item) in items.enumerated() { people[position] = item.performer }
+        for (position, item) in items.enumerated() { people[position] = item.source.performer }
         let marks = row.searchConditions.askItem ? Marks(favourites) : nil
         return (filters ?? SearchFilters(index: index)).pool(
-            rows: items.map(\.recordings), people: people, states: marks.map { items.map($0.state(of:)) } ?? [])
+            rows: items.map(\.source.recordingIDs), people: people,
+            states: marks.map { items.map($0.state(of:)) } ?? [])
     }
 
     private static func limit(of row: LibraryRowSetup) -> Int {
@@ -434,8 +434,7 @@ struct LibraryPage {
             card: Card(
                 id: "composer|\(composer.name)", name: composer.name, fact: .works(composer.works.count),
                 picture: .composer(composer.name), page: .composer(composer.name)),
-            recordings: composer.works.flatMap(\.recordings).map(\.id),
-            added: nil, isHeard: heard.isHeard, lastHeard: heard.last)
+            source: composer, added: nil, isHeard: heard.isHeard, lastHeard: heard.last)
     }
 
     private static func performerItem(_ performer: WorkIndex.Performer) -> Item {
@@ -445,8 +444,7 @@ struct LibraryPage {
                 id: "performer|\(performer.name)", name: performer.name,
                 fact: .recordings(performer.entries.count), picture: .performer(performer.name),
                 page: .performer(performer.name)),
-            recordings: performer.entries.map { $0.recording.id }, performer: performer.name,
-            added: nil, isHeard: heard.isHeard, lastHeard: heard.last)
+            source: performer, added: nil, isHeard: heard.isHeard, lastHeard: heard.last)
     }
 
     private static func workItem(_ work: WorkIndex.Work) -> Item {
@@ -456,7 +454,7 @@ struct LibraryPage {
             card: Card(
                 id: "work|\(work.id)", name: work.title, fact: .text(work.composer),
                 picture: .cover(reference?.songs.first), page: .work(work.id)),
-            recordings: work.recordings.map(\.id), added: reference.flatMap(added(of:)), isHeard: heard.isHeard,
+            source: work, added: reference.flatMap(added(of:)), isHeard: heard.isHeard,
             lastHeard: heard.last)
     }
 
@@ -466,7 +464,7 @@ struct LibraryPage {
             card: Card(
                 id: "recording|\(recording.id)", name: work.title, fact: lead(of: recording),
                 picture: .cover(recording.songs.first), page: .recording(work: work.id, recording: recording.id)),
-            recordings: [recording.id], added: added(of: recording), isHeard: heard.isHeard, lastHeard: heard.last)
+            source: recording, added: added(of: recording), isHeard: heard.isHeard, lastHeard: heard.last)
     }
 
     private static func albumItem(_ album: WorkIndex.Album) -> Item {
@@ -475,8 +473,7 @@ struct LibraryPage {
             card: Card(
                 id: "album|\(album.id)", name: album.title, fact: lead(of: album.recording),
                 picture: .cover(album.tracks.first), page: .album(album.id)),
-            recordings: album.recordingIDs, added: album.added, isHeard: heard.isHeard, lastHeard: heard.last,
-            album: album)
+            source: album, added: album.added, isHeard: heard.isHeard, lastHeard: heard.last)
     }
 
     /// Recently heard shows what the player shows: the album when the listener heard the album, else the recording.
@@ -493,12 +490,13 @@ struct LibraryPage {
         var items: [Item] = []
         for album in index.albums {
             var item = albumItem(album)
-            let parts = item.recordings.compactMap { byID[$0] }
+            let ids = album.recordingIDs
+            let parts = ids.compactMap { byID[$0] }
             guard parts.count > 1, parts.filter(\.isHeard).count * 2 > parts.count else { continue }
             let heard = heardState(of: parts)
             item.isHeard = heard.isHeard
             item.lastHeard = heard.last
-            grouped.formUnion(item.recordings)
+            grouped.formUnion(ids)
             items.append(item)
         }
         return items
@@ -518,9 +516,7 @@ struct LibraryPage {
     private static func uncreditedItem(_ part: WorkIndex.UncreditedPart) -> Item {
         let heard = heardState(of: part.recordings)
         var item = albumItem(part.album)
-        item.album = nil
-        item.isPart = true
-        item.recordings = part.recordings.map(\.id)
+        item.source = part
         item.added = part.recordings.compactMap(added(of:)).max()
         item.isHeard = heard.isHeard
         item.lastHeard = heard.last

@@ -371,14 +371,9 @@ struct RecordingView: View {
     @ViewBuilder private func heading(of block: WorkIndex.Album.Block) -> some View {
         if let part = block.part {
             if let page = Page(albumPart: part, in: model.library) {
-                Button {
+                SectionHeadingLink(title: part.title, identifier: "album-work") {
                     navigator.open(page, in: navigator.selection)
-                } label: {
-                    SectionHeading(linkTitle: part.title).label
-                        .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("album-work")
             } else {
                 SectionHeading(part.title)
             }

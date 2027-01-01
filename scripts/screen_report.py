@@ -152,6 +152,7 @@ SHARDS = {
             "testSearch",
             "testSearchFilterChipBreaksAtLargeText",
             "testSearchFilters",
+            "testSearchFiltersByFavouritesAndNeverHeard",
             "testSearchRolesScope",
             "testSearchRowActions",
             "testSearchSections",

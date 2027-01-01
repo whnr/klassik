@@ -171,9 +171,7 @@ final class PlacesScreens: ScreensTestCase {
         app.buttons["edit-kind-performers"].tap()
         XCTAssertTrue(app.buttons["edit-back"].waitUntilExists(timeout: 5))
         app.buttons["edit-back"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
-        app.buttons["edit-done"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-performers")
 
         let performers = reveal(app.buttons["library-performers"], in: app, toward: .top)
         XCTAssertTrue(performers.exists && performers.isHittable, "No Performers row")
@@ -498,9 +496,7 @@ final class PlacesScreens: ScreensTestCase {
         app.buttons["edit-kind-recordings"].tap()
         XCTAssertTrue(app.buttons["edit-back"].waitUntilExists(timeout: 5))
         app.buttons["edit-back"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
-        app.buttons["edit-done"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-recordings")
         // A new row starts at the top, which the sheet dismissal can leave above the screen.
         let recordings = reveal(app.buttons["library-recordings"], in: app, toward: .top)
         XCTAssertTrue(recordings.exists && recordings.isHittable, "No Recordings row")
@@ -576,7 +572,7 @@ final class PlacesScreens: ScreensTestCase {
         let composers = app.buttons["library-composers"]
         XCTAssertTrue(composers.exists)
         XCTAssertEqual(composers.label, "Composers")
-        XCTAssertTrue(composers.images.allElementsBoundByIndex.isEmpty)
+        expectOneElement(composers)
         snap(app, "02-library")
         XCTAssertTrue(reveal(composers, in: app).isHittable)
         try expectInlineDisclosure(composers, in: app)
@@ -831,8 +827,7 @@ final class PlacesScreens: ScreensTestCase {
             predicate: NSPredicate(format: "label BEGINSWITH %@", "\(count - 1)"), object: rowCount)
         XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 5), .completed, "Delete left the line in the sheet")
 
-        done.tap()
-        XCTAssertTrue(done.waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-albums")
         XCTAssertTrue(app.navigationBars["Library"].exists)
         XCTAssertFalse(edit.isSelected, "Edit stays selected after Done")
 
@@ -841,6 +836,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(waitUntilStill(done, timeout: 10))
         edit.tap()
         XCTAssertTrue(done.waitUntilGone(timeout: 5), "A tap on the selected Edit leaves the sheet up")
+        expectHitPoint(ofHeading: "library-albums", in: app)
     }
 
     /// The settings of the link list check, uncheck and reorder its links, and the tab follows.
@@ -1055,9 +1051,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(bach.waitUntilExists(timeout: 5))
         bach.tap()
         app.buttons["filter-back"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
-        app.buttons["edit-done"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-composers")
 
         reveal(app.buttons["library-composers"], in: app, toward: .top).tap()
         let summary = app.staticTexts["list-summary"]
@@ -1099,9 +1093,7 @@ final class PlacesScreens: ScreensTestCase {
             app.buttons["library-row-composers"].label)
         snap(app, "02x-library-row-role-filter")
         app.buttons["filter-back"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
-        app.buttons["edit-done"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-composers")
 
         reveal(app.buttons["library-composers"], in: app, toward: .top).tap()
         let summary = app.staticTexts["list-summary"]
@@ -1153,9 +1145,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(eventually(timeout: 5) { row.label == "Composers, never heard" }, row.label)
         snap(app, "02x-library-row-never-heard-filter")
         app.buttons["filter-back"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilExists(timeout: 5))
-        app.buttons["edit-done"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-composers")
 
         reveal(app.buttons["library-composers"], in: app, toward: .top).tap()
         let summary = app.staticTexts["list-summary"]
@@ -1190,8 +1180,22 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(page.waitUntilExists(timeout: 5))
         XCTAssertTrue(page.label.contains("Grid"), page.label)
         snap(app, "02zm-library-row-page")
-        app.buttons["edit-done"].tap()
-        XCTAssertTrue(app.buttons["edit-done"].waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-composers")
+        // The heading loses its hit point in only some closings, so this walk closes the sheet four more times. The
+        // last round ends on the grid again.
+        for form in ["rich", "grid", "rich", "grid"] {
+            edit.tap()
+            XCTAssertTrue(waitUntilStill(app.buttons["edit-done"], timeout: 10))
+            app.buttons["library-row-composers"].tap()
+            XCTAssertTrue(page.waitUntilExists(timeout: 5), "The row settings show no Page line")
+            if !page.isHittable { app.otherElements["edit-sheet"].swipeUp() }
+            page.tap()
+            let choice = app.buttons["edit-choice-\(form)"]
+            XCTAssertTrue(choice.waitUntilExists(timeout: 5))
+            choice.tap()
+            XCTAssertTrue(page.waitUntilExists(timeout: 5))
+            closeLibraryEdit(app, edited: "library-composers")
+        }
 
         let faces = app.buttons.matching(identifier: "composer")
         reveal(app.buttons["library-composers"], in: app, toward: .top).tap()
@@ -2094,8 +2098,6 @@ final class BrowseScreens: ScreensTestCase {
         let local = app.buttons["filter-iphone"]
         for _ in 0..<4 where !local.isHittable { strip.swipeLeft() }
         XCTAssertTrue(local.isHittable)
-        XCTAssertFalse(app.buttons["filter-favourites"].exists, "Search offers a switch of the list pages")
-        XCTAssertFalse(app.buttons["filter-unheard"].exists, "Search offers a switch of the list pages")
         local.tap()
         XCTAssertTrue(local.isSelected)
         XCTAssertTrue(app.buttons.matching(identifier: "filter-or").firstMatch.exists)
@@ -2299,6 +2301,72 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertFalse(app.buttons["search-reset"].isEnabled, "The x pill is on with nothing to clear")
     }
 
+    /// Search offers the switches of a Library row. Each tests the result itself, and the count under the title is the
+    /// number of results. The test takes the star away again, because the fixture server keeps it for later tests.
+    @MainActor
+    func testSearchFiltersByFavouritesAndNeverHeard() throws {
+        let app = try launchAndConnect()
+        let starred = "Felix Mendelssohn"
+        let person = composer(app, starred)
+        XCTAssertTrue(waitUntilStill(person, timeout: 30))
+        pressForMenu(person, in: app, until: app.buttons["favourite-action"], "No menu on the composer")
+        if menuFavourite(app).label == "Favourite" {
+            menuFavourite(app).tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        }
+        XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists }, "The menu stays open")
+
+        openTab(app, "Search")
+        app.buttons["search-filters"].tap()
+        let done = app.buttons["filter-done"]
+        XCTAssertTrue(waitUntilStill(done, timeout: 10))
+        let strip = app.descendants(matching: .any)["filter-scopes"].firstMatch
+        let favourites = app.buttons["filter-favourites"]
+        XCTAssertTrue(favourites.waitUntilExists(timeout: 5), "Search has no Favourites switch")
+        for _ in 0..<4 where !favourites.isHittable { strip.swipeLeft() }
+        favourites.tap()
+        XCTAssertTrue(favourites.isSelected)
+        let count = app.staticTexts["filter-count"]
+        XCTAssertTrue(count.waitUntilExists(timeout: 10), "The sheet shows no count")
+        let counted = count.label
+        snap(app, "19y-search-favourites-filter")
+        done.tap()
+        XCTAssertTrue(done.waitUntilGone(timeout: 5))
+        let people = app.buttons.matching(identifier: "search-person")
+        XCTAssertTrue(
+            people.matching(NSPredicate(format: "label CONTAINS %@", starred)).firstMatch.waitUntilExists(timeout: 10),
+            "Search does not show the favourite composer")
+        let summary = app.staticTexts["search-summary"]
+        let shown = summary.label.replacingOccurrences(of: "\u{00A0}", with: " ")
+        let promised = counted.replacingOccurrences(of: "\u{00A0}", with: " ")
+        XCTAssertTrue(shown.hasPrefix(promised), "\(promised) in the sheet, \(shown) on the page")
+        snap(app, "19y-search-favourites")
+
+        app.buttons["search-filters"].tap()
+        XCTAssertTrue(waitUntilStill(done, timeout: 10))
+        for _ in 0..<4 where !favourites.isHittable { strip.swipeLeft() }
+        favourites.tap()
+        XCTAssertFalse(favourites.isSelected)
+        let unheard = app.buttons["filter-unheard"]
+        for _ in 0..<4 where !unheard.isHittable { strip.swipeLeft() }
+        unheard.tap()
+        XCTAssertTrue(unheard.isSelected)
+        XCTAssertTrue(app.buttons["filter-chip"].firstMatch.exists)
+        snap(app, "19z-search-never-heard-filter")
+        done.tap()
+        XCTAssertTrue(done.waitUntilGone(timeout: 5))
+        XCTAssertTrue(summary.waitUntilExists(timeout: 10))
+
+        openTab(app, "Library")
+        let marked = composer(app, starred)
+        XCTAssertTrue(waitUntilStill(marked, timeout: 10))
+        pressForMenu(marked, in: app, until: app.buttons["favourite-action"], "No menu on the composer")
+        XCTAssertEqual(menuFavourite(app).label, "Unfavourite")
+        menuFavourite(app).tap()
+        XCTAssertTrue(eventually(timeout: 5) { !app.buttons["favourite-action"].exists }, "The menu stays open")
+    }
+
     /// The Roles scope of the filter sheet comes after Performers and lists the tagged subRoles only. A role keeps the
     /// recordings on which a performer holds it, and a performer only where they hold it themselves.
     @MainActor
@@ -2428,8 +2496,7 @@ final class BrowseScreens: ScreensTestCase {
         app.buttons["edit-add"].tap()
         XCTAssertTrue(app.buttons["edit-back"].waitUntilExists(timeout: 5), "Add row does not open")
         snap(app, "02u-library-edit-add-dark")
-        done.tap()
-        XCTAssertTrue(done.waitUntilGone(timeout: 5))
+        closeLibraryEdit(app, edited: "library-composers")
 
         openTab(app, "Search")
         let field = app.textFields["search-field"]
@@ -3460,6 +3527,91 @@ final class BrowseScreens: ScreensTestCase {
         XCTAssertFalse(app.buttons["composed"].exists, "The composed date is a button")
         XCTAssertFalse(app.buttons["Confirm the MusicBrainz Work"].exists, "The work page has a Confirm button")
         snap(app, "04b-work-plain-date")
+    }
+
+    /// About of a work: not looked up yet, then the article that the next start finds.
+    @MainActor
+    func testWorkAbout() throws {
+        let app = try launchAndConnect(people: Self.workArticle(search: "{}"))
+        openWorkAbout(app, composer: "Ludwig van Beethoven", work: "Op. 67")
+        expectAboutLine(app, "Klassik has not looked this work up yet.")
+        snap(app, "04g-work-about-pending")
+
+        app.terminate()
+        app.launchArguments = ["-hideTips"]
+        app.launchEnvironment["KLASSIK_PERSON_STUB"] = Self.workArticle(
+            lead: "The Fifth is a symphony that the fixture tells in one sentence.")
+        app.launch()
+        reveal(app.buttons["library-composers"], in: app).tap()
+        openWorkAbout(app, composer: "Ludwig van Beethoven", work: "Op. 67")
+        let text = app.descendants(matching: .any)["work-about"].firstMatch
+        XCTAssertTrue(text.waitUntilExists(timeout: 30), "About shows no article")
+        let article = app.descendants(matching: .any)["credit-text"].firstMatch
+        XCTAssertEqual(article.label, "Text: Wikipedia, CC BY-SA 4.0. Article")
+        let match = app.descendants(matching: .any)["credit-match"].firstMatch
+        XCTAssertEqual(match.label, "Match: MusicBrainz, CC0. Work ID")
+        snap(app, "04h-work-about")
+        app.descendants(matching: .any)["work-tabs"].firstMatch.buttons["Recordings"].tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "recording").firstMatch.waitUntilExists(timeout: 5))
+        XCTAssertFalse(text.exists)
+    }
+
+    /// A long lead shows whole, and the credits follow it.
+    @MainActor
+    func testWorkAboutWithALongLead() throws {
+        let paragraph = String(repeating: "The fixture tells the story of the Fifth in many words. ", count: 14)
+        let lead = (1...4).map { "\($0). \(paragraph)" }.joined(separator: "\\n") + "The end."
+        let app = try launchAndConnect(people: Self.workArticle(lead: lead))
+        openWorkAbout(app, composer: "Ludwig van Beethoven", work: "Op. 67")
+        let text = app.descendants(matching: .any)["work-about"].firstMatch
+        XCTAssertTrue(text.waitUntilExists(timeout: 30), "About shows no article")
+        XCTAssertTrue(text.label.hasSuffix("The end."))
+        XCTAssertGreaterThan(text.frame.height, app.frame.height, "The lead is cut")
+        snap(app, "04i-work-about-long")
+        let match = app.descendants(matching: .any)["credit-match"].firstMatch
+        XCTAssertTrue(reveal(match, in: app).exists, "No credits follow the lead")
+        snap(app, "04j-work-about-long-end")
+    }
+
+    /// The Fifth has a MusicBrainz ID in its tags, and no item has it. The concerto has no ID in its tags.
+    @MainActor
+    func testWorkAboutWithoutAnArticle() throws {
+        let app = try launchAndConnect()
+        openWorkAbout(app, composer: "Ludwig van Beethoven", work: "Op. 67")
+        expectAboutLine(app, "Klassik found no Wikipedia article for this work.")
+        snap(app, "04k-work-about-no-article")
+        back(app, times: 2)
+        openWorkAbout(app, composer: "Wolfgang", work: "K. 467")
+        expectAboutLine(app, "The tags give this work no MusicBrainz ID, so Klassik finds no article.")
+        snap(app, "04l-work-about-no-id")
+    }
+
+    @MainActor
+    private func openWorkAbout(_ app: XCUIApplication, composer name: String, work title: String) {
+        let person = composer(app, name)
+        // A row below the screen exists only after a scroll.
+        _ = person.waitUntilExists(timeout: 10)
+        reveal(person, in: app).tap()
+        let work = app.buttons.matching(identifier: "work").matching(NSPredicate(format: "label CONTAINS %@", title))
+            .firstMatch
+        XCTAssertTrue(work.waitUntilExists(timeout: 10), "No work \(title)")
+        reveal(work, in: app).tap()
+        let tabs = app.descendants(matching: .any)["work-tabs"].firstMatch
+        XCTAssertTrue(tabs.waitUntilExists(timeout: 10), "The work page shows no tabs")
+        tabs.buttons["About"].tap()
+        XCTAssertTrue(tabs.buttons["About"].isSelected)
+    }
+
+    @MainActor
+    private func expectAboutLine(_ app: XCUIApplication, _ text: String) {
+        let line = app.staticTexts["work-about-line"]
+        XCTAssertTrue(line.waitUntilExists(timeout: 10), "About shows no line")
+        let reads = eventually(timeout: 30) { line.label == text }
+        if !reads {
+            let steps = (try? String(contentsOfFile: Self.articleTrace, encoding: .utf8)) ?? "none"
+            print("Steps of the article lookup until \(Date.now.timeIntervalSince1970):\n\(steps)")
+        }
+        XCTAssertTrue(reads, "About reads \(line.label)")
     }
 
     /// The empty Search page lists the recent searches, newest first. One search session is one entry; a tap
@@ -5118,7 +5270,7 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
         let work = app.buttons.matching(identifier: "album-work").firstMatch
         XCTAssertTrue(reveal(work, in: app).isHittable)
-        XCTAssertTrue(work.images.allElementsBoundByIndex.isEmpty, "The arrow is a separate accessibility element")
+        expectOneElement(work)
         try expectInlineDisclosure(work, in: app)
         // The heading is text, so it draws no accent colour; a control tint on the link would.
         XCTAssertNil(try accentInk(of: work, in: app), "The album work heading is not in text colour")
@@ -5131,7 +5283,7 @@ final class PlaybackScreens: ScreensTestCase {
         let overlayWork = app.descendants(matching: .any)["player-overlay"]
             .buttons.matching(identifier: "album-work").firstMatch
         XCTAssertTrue(reveal(overlayWork, in: app).isHittable)
-        XCTAssertTrue(overlayWork.images.allElementsBoundByIndex.isEmpty)
+        expectOneElement(overlayWork)
         XCTAssertEqual(overlayWork.label, title)
         try expectInlineDisclosure(overlayWork, in: app)
         XCTAssertNil(try accentInk(of: overlayWork, in: app), "The album work heading is not in text colour")
@@ -6723,6 +6875,29 @@ class ScreensTestCase: XCTestCase {
         return String(decoding: try! JSONEncoder().encode(performer + base), as: UTF8.self)
     }()
 
+    /// The people, and the answers for the article of the Fifth. A `search` of "{}" is no answer.
+    static func workArticle(
+        search: String = #"{"query":{"search":[{"title":"Q188709"}]}}"#, lead: String = ""
+    ) -> String {
+        let fifth = "6efdb083-5bff-465e-b07d-41925e877788"
+        let answers: [[String]] = [
+            ["P435=\(fifth)", search],
+            [
+                "ids=Q188709&props=claims|sitelinks",
+                #"{"entities":{"Q188709":{"claims":{"P435":[{"mainsnak":{"datavalue":{"value":"\#(fifth)"}}}],"#
+                    + #""P31":[{"mainsnak":{"datavalue":{"value":{"id":"Q105543609"}}}}]},"#
+                    + #""sitelinks":{"enwiki":{"title":"Symphony No. 5"}}}}}"#,
+            ],
+            [
+                "prop=extracts",
+                #"{"query":{"pages":{"1":{"title":"Symphony No. 5","extract":"\#(lead)","#
+                    + #""pageprops":{"wikibase_item":"Q188709"}}}}}"#,
+            ],
+        ]
+        let base = try! JSONDecoder().decode([[String]].self, from: Data(people.utf8))
+        return String(decoding: try! JSONEncoder().encode(answers + base), as: UTF8.self)
+    }
+
     func fixtureRequest(_ method: String, _ query: [URLQueryItem]) throws -> Data {
         try XCTUnwrap(fixtureAnswer(method, query, timeout: 30), "\(method) gave no answer")
     }
@@ -6834,10 +7009,16 @@ class ScreensTestCase: XCTestCase {
             "KLASSIK_PASSWORD": env["KLASSIK_PASSWORD"] ?? "",
             "KLASSIK_MUSICBRAINZ_STUB": works ?? Self.musicBrainz,
             "KLASSIK_PERSON_STUB": people ?? Self.people,
+            "KLASSIK_ARTICLE_TRACE": Self.articleTrace,
         ]
+        // A missing file is fine: only the app makes it.
+        try? FileManager.default.removeItem(atPath: Self.articleTrace)
         app.launch()
         return app
     }
+
+    /// The app writes the steps of the article lookup to this file, because its console does not reach the walk log.
+    static let articleTrace = NSTemporaryDirectory() + "work-articles.log"
 
     /// The tips that `Klassik/Tips.json` holds, by ID.
     static let tips = ["timeline", "favourite", "recordings", "note", "lines", "rows", "filters", "back"]
@@ -7406,6 +7587,22 @@ class ScreensTestCase: XCTestCase {
     func drawn(_ element: XCUIElement, in app: XCUIApplication, side: PillEdge = .right) -> CGRect {
         let frame = element.frame
         return ink(in: frame, of: app, side: side) ?? frame
+    }
+
+    /// A linked heading is its button and nothing else. XCTest lists the drawn text of a SwiftUI button below the
+    /// button, also when that text is hidden from accessibility. So that one text may stand there, with the words of
+    /// the button. An arrow, a second text or other words would be an element of their own.
+    @MainActor
+    func expectOneElement(_ heading: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let inner = heading.descendants(matching: .any).allElementsBoundByIndex
+        XCTAssertLessThanOrEqual(inner.count, 1, "The heading holds more than its text", file: file, line: line)
+        for element in inner {
+            XCTAssertEqual(element.elementType, .staticText, "Only text may stand here", file: file, line: line)
+            // The nonbreaking space before the arrow belongs to the drawn text only.
+            XCTAssertEqual(
+                element.label.trimmingCharacters(in: .whitespaces), heading.label,
+                "The heading draws other words than its button says", file: file, line: line)
+        }
     }
 
     /// The arrow is part of the text, so its placement must be read from the drawn ink.
@@ -7997,20 +8194,22 @@ class ScreensTestCase: XCTestCase {
             file: file, line: line)
     }
 
-    /// The work page against the specimen: title, meta line, Play, then the Recordings heading.
+    /// The work page against the specimen: title, meta line, Play, the tabs, then the Recordings heading.
     @MainActor
     func checkWorkPage(_ app: XCUIApplication) {
         // The work title is the favourite button, which hides its text from static-text queries.
         let titleElement = app.buttons["favourite-work"]
         let composerElement = app.buttons["work-composer"]
         let playElement = app.buttons["play-work"]
+        let tabsElement = app.descendants(matching: .any)["work-tabs"].firstMatch
         let headingElement = app.descendants(matching: .any)["section-heading"].firstMatch
-        for element in [titleElement, composerElement, playElement, headingElement] {
+        for element in [titleElement, composerElement, playElement, tabsElement, headingElement] {
             XCTAssertTrue(element.waitUntilExists(timeout: 10), "No \(element)")
         }
         let title = drawn(titleElement, in: app)
         let composer = drawn(composerElement, in: app)
         let play = drawn(playElement, in: app)
+        let tabs = drawn(tabsElement, in: app)
         let heading = drawn(headingElement, in: app)
         // The title cell holds the row insets of the page heading around the text.
         let titleCell = titleElement.frame
@@ -8021,6 +8220,7 @@ class ScreensTestCase: XCTestCase {
         expectPageEdges(title, in: app, "Work title")
         expectPageEdges(composer, in: app, "Composer line")
         expectPageEdges(play, in: app, trailing: true, "Play")
+        expectPageEdges(tabs, in: app, trailing: true, "Tabs")
         expectPageEdges(heading, in: app, "Recordings heading")
         expectGap(
             from: title, to: composer, Layout.metaTop, "Title to meta", upperText: Layout.pageTitle,
@@ -8030,7 +8230,8 @@ class ScreensTestCase: XCTestCase {
         let meta = date.exists && date.frame.maxY > composer.maxY ? drawn(date, in: app) : composer
         expectGap(
             from: meta, to: play, Layout.headBottom + Layout.buttonRowTop, "Meta to Play", upperText: Layout.metaLine)
-        expectGap(from: play, to: heading, Layout.sectionTop, "Play to Recordings", lowerText: Layout.sectionHeading)
+        expectGap(from: play, to: tabs, Layout.segmentedTop, "Play to tabs")
+        expectGap(from: tabs, to: heading, Layout.sectionTop, "Tabs to Recordings", lowerText: Layout.sectionHeading)
     }
 
     /// The hairline between two recording rows. It fails when the page has no pair, so the check cannot pass unrun.
@@ -8148,6 +8349,7 @@ class ScreensTestCase: XCTestCase {
     ) -> XCUIElement {
         let row = app.descendants(matching: .any)["tab-row"].firstMatch
         let bar = app.sliders["position"].firstMatch
+        var frames: [CGRect] = []
         for _ in 0..<14 {
             if element.exists {
                 // A tap on a row under the tab row would open a tab or the player.
@@ -8156,6 +8358,7 @@ class ScreensTestCase: XCTestCase {
                 // has moved off screen, or that a lookup moves while it settles. Only an element whose frame lies
                 // on screen and has stopped moving is asked.
                 let frame = element.frame
+                frames.append(frame)
                 if frame.minY >= app.frame.minY, frame.maxY <= floor, !frame.isEmpty {
                     // On a slow runner the frame reads alone can use up the wait. A drag would then move a visible
                     // element off the page, so the next round looks again.
@@ -8176,7 +8379,90 @@ class ScreensTestCase: XCTestCase {
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: direction == .bottom ? upper : lower))
             from.press(forDuration: 0.05, thenDragTo: to)
         }
+        reportHitTest(of: element, in: app, frames: frames)
         return element
+    }
+
+    /// Taps Done in Edit Library and checks the heading of the row that was edited or added.
+    @MainActor
+    func closeLibraryEdit(
+        _ app: XCUIApplication, edited heading: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let done = app.buttons["edit-done"]
+        XCTAssertTrue(done.waitUntilExists(timeout: 5), "Edit Library has no Done", file: file, line: line)
+        done.tap()
+        XCTAssertTrue(done.waitUntilGone(timeout: 5), "Done leaves the sheet up", file: file, line: line)
+        expectHitPoint(ofHeading: heading, in: app, file: file, line: line)
+    }
+
+    /// A Library heading in clear view must have a hit point. Without one a tap still works, but VoiceOver may not
+    /// reach the heading. Only the frame moves the page here, and the hit point is read once: a drag or a second read
+    /// could hide the fault.
+    @MainActor
+    func expectHitPoint(
+        ofHeading identifier: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let heading = app.buttons[identifier].firstMatch
+        let top = app.navigationBars.firstMatch.frame.maxY
+        let floor = app.descendants(matching: .any)["tab-row"].firstMatch.frame.minY
+        func isClear(_ frame: CGRect) -> Bool {
+            !frame.isEmpty && frame.minY >= top - 1 && frame.maxY <= floor
+        }
+        for _ in 0..<8 {
+            // The closing sheet can leave a new row so far above the screen that the list has not made it yet.
+            var isAbove = true
+            if heading.waitUntilExists(timeout: 2) {
+                guard waitUntilStill(heading, timeout: 3) else { continue }
+                let frame = heading.frame
+                if isClear(frame) { break }
+                isAbove = frame.minY < top
+            }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: isAbove ? 0.35 : 0.6))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: isAbove ? 0.6 : 0.35))
+            from.press(forDuration: 0.05, thenDragTo: to)
+        }
+        guard heading.exists else { return XCTFail("No heading \(identifier)", file: file, line: line) }
+        let frame = heading.frame
+        guard isClear(frame) else {
+            return XCTFail(
+                "\(identifier) at \(frame) is not in clear view from \(top) to \(floor)", file: file, line: line)
+        }
+        // XCTest offers no public read of the point: an element in clear view that is not hittable has {-1, -1}.
+        let isHittable = heading.isHittable
+        print("Hit point after Edit Library: \(identifier) at \(frame): \(isHittable ? "valid" : "{-1, -1}")")
+        guard !isHittable else { return }
+        reportHitTest(of: heading, in: app, frames: [frame])
+        XCTFail("\(identifier) at \(frame) has the hit point {-1, -1}", file: file, line: line)
+    }
+
+    /// The log tells whether the page moved, what lies at the point, and whether only this element has no hit point.
+    @MainActor
+    private func reportHitTest(of element: XCUIElement, in app: XCUIApplication, frames: [CGRect]) {
+        guard element.exists, let root = try? app.snapshot() else { return }
+        let frame = element.frame
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        guard !frame.isEmpty, root.frame.contains(frame) else { return }
+        var lines = ["No hit at \(point): \(element.debugDescription)"]
+        lines.append("Frame before each drag: \(frames.map { String(describing: $0) }.joined(separator: ", "))")
+        for id in ["library-edit", "library-card", "tab-library"] {
+            let other = app.descendants(matching: .any)[id].firstMatch
+            // isHittable fails the test for an element off screen.
+            guard other.exists, root.frame.contains(other.frame), !other.frame.isEmpty else { continue }
+            lines.append("\(id) at \(other.frame): hittable \(other.isHittable)")
+        }
+        // The path names the window and the container of each element at the point.
+        var pending: [(node: any XCUIElementSnapshot, path: String)] = [(root, "0")]
+        while let next = pending.popLast() {
+            let node = next.node
+            if node.frame.contains(point) {
+                lines.append(
+                    "\(next.path) type \(node.elementType.rawValue) \(node.frame) '\(node.identifier)' '\(node.label)'")
+            }
+            for (index, child) in node.children.enumerated().reversed() {
+                pending.append((node: child, path: "\(next.path).\(index)"))
+            }
+        }
+        print(lines.joined(separator: "\n"))
     }
 
     /// XCTest can choose an invalid activation point while a list row moves. Send one tap after layout settles.

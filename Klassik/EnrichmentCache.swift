@@ -1,4 +1,13 @@
 extension Enrichment {
+    /// The MusicBrainz work that a work is for sure.
+    enum Identity: Equatable, Sendable {
+        /// No tag and no listener gave an ID. A link that the lookup found by title is a guess.
+        case withoutID
+        /// The ID can be of a movement, and MusicBrainz has not named its whole work yet.
+        case pending
+        case certain(String)
+    }
+
     /// What the lookups found and what the listener decided, as the file keeps it.
     struct Cache: Codable, Sendable {
         /// Files without a version can hold works as unmatched that nobody looked up.
@@ -59,6 +68,16 @@ extension Enrichment {
 
         func facts(of work: WorkIndex.Work) -> WorkFacts? {
             musicBrainzID(of: work).flatMap { works[$0] }
+        }
+
+        func identity(of work: WorkIndex.Work) -> Identity {
+            switch link(of: work) {
+            case .found where !confirmed.contains(work.id), .candidates, .unmatched, .pending: return .withoutID
+            case .tagged(let id), .found(let id):
+                if let facts = works[id] { return .certain(facts.id.lowercased()) }
+                // MusicBrainz does not know the ID, so it cannot name another work.
+                return unknownIDs.contains(id) ? .certain(id.lowercased()) : .pending
+            }
         }
 
         func needsLookUp(_ work: WorkIndex.Work) -> Bool {

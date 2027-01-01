@@ -130,6 +130,7 @@ struct TabBackTransitionTests {
         below.accessibilityElementsHidden = wasHidden
         let liveBar = UIView()
         liveBar.alpha = 0.8
+        let originalAlpha = liveBar.alpha
         below.addSubview(liveBar)
         stage.bar = UIView()
         let transition = TabBackTransition()
@@ -155,7 +156,7 @@ struct TabBackTransitionTests {
         #expect(selected.window === window, "The selected page is missing")
         #expect(below.transform == .identity)
         #expect(below.accessibilityElementsHidden == wasHidden)
-        #expect(liveBar.alpha == 0.8)
+        #expect(liveBar.alpha == originalAlpha)
         #expect(stage.slide == nil)
     }
 

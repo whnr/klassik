@@ -39,7 +39,7 @@ struct SheetFrame<Content: View>: View {
                 .monospacedDigit()
                 .foregroundStyle(Palette.textSecondary)
                 .padding(.horizontal, Layout.frameHeadInset)
-                .padding(.bottom, Layout.frameCountBottom)
+                .padding(.bottom, 4)
                 .accessibilityIdentifier("\(identifier)-count")
                 .accessibilityHidden(count.isEmpty)
             if scrolls {
@@ -76,7 +76,7 @@ struct SheetFrame<Content: View>: View {
                     doneButton
                 }
             }
-            .padding(.top, Layout.frameHeadTop)
+            .padding(.top, 2)
             .padding(.horizontal, Layout.frameHeadInset)
         } else {
             HStack(spacing: 0) {
@@ -85,7 +85,7 @@ struct SheetFrame<Content: View>: View {
                 titleText.layoutPriority(1)
                 doneButton.frame(minWidth: hitTarget, maxWidth: .infinity, alignment: .trailing)
             }
-            .padding(.top, Layout.frameHeadTop)
+            .padding(.top, 2)
             .padding(.horizontal, Layout.frameHeadInset)
             .frame(minHeight: hitTarget)
         }
@@ -110,7 +110,7 @@ struct SheetFrame<Content: View>: View {
                         .frame(width: hitTarget, height: hitTarget)
                         .contentShape(Rectangle())
                 }
-                .padding(.leading, -Layout.frameBackMargin)
+                .padding(.leading, -12)
                 .accessibilityLabel("Back")
                 .accessibilityIdentifier("\(identifier)-back")
             }

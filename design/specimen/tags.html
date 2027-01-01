@@ -41,19 +41,19 @@
   <body>
     <!--
   - The page answers two questions first: why are these tracks together, and which track is odd. Grouping stands on top,
-    always open. Tracks That Differ follows only when a track differs.
+    always open. Different or Missing Tags follows when a track has an exception.
   - A tag that the tracks share stands once, under Shared Tags. The note under it counts the tracks when a few lack it.
   - Every track is one row with its number and its title, closed by default. It is the system disclosure of a list
     (DisclosureGroup): a tap anywhere on the row opens it in place, and several can be open.
-  - An open track shows only the tags that it does not share, so every raw value stands on the page once.
-  - A track that differs says in which tags, here and in its disc. Both rows open the same tags.
+  - An open track shows only the tags that it does not share, with a note for each missing shared value. Every raw value stays accessible.
+  - A track names the tags that differ or are missing, here and in its disc. Both rows open the same tags.
   - A recording on several discs has one section for each disc. A single track is open from the start.
   - The title is the movement name, as on the recording page. The raw title is in the open row.
   - ?recording= or ?album= picks the page, ?show= a sample, and ?track= opens one track of it.
 -->
     <script>
       K.start(() => {
-        const { el, href, params, M } = K;
+        const { el, params, M } = K;
         const PASSION = "0E6R5t8dsTf408V87Y7Lct";
         const recording = (album, work = null) => {
           const r = [...M.recordings.values()].find((one) => one.album.id === album && (!work || one.work === work));
@@ -88,7 +88,12 @@
         const { scroll } = K.page({
           tab: "library",
           title: "Tags",
-          back: { label: item.title, href: href("player.html", of) },
+          back: {
+            label: item.title,
+            href: "player.html",
+            params: of,
+            fixed: params.has("show") || params.has("preview"),
+          },
           grouped: true,
         });
         scroll.append(

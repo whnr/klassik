@@ -170,17 +170,8 @@ enum Layout {
     static let badgeOffset: CGFloat = -3
 
     // MARK: Sheets
-    // The specimen draws the head of every sheet as the system navigation bar. The heads of the app still set their own
-    // gaps. A gap that the specimen no longer draws cites its spacing token, and goes when the app takes the system bar.
 
-    /// The grabber at the top of every sheet.
-    /// css: ../tokens.css :root | --space-xs
-    static let sheetGrabberTop = Space.xs.points
-    /// css: specimen.css .sheet-grab | height
-    static let sheetGrabberHeight: CGFloat = 5
     /// The heading row of a sheet: its title and Done.
-    /// css: ../tokens.css :root | --space-s
-    static let sheetHeadTop = Space.s.points
     /// css: specimen.css .sheet-bar | padding-bottom
     static let sheetHeadBottom = Space.s.points
     /// css: specimen.css .sheet-bar | padding-left
@@ -200,13 +191,9 @@ enum Layout {
     static let frameGrabberWidth: CGFloat = 36
     /// css: specimen.css .sheet-grab | height
     static let frameGrabberHeight: CGFloat = 5
-    /// css: ../tokens.css :root | --space-s
-    static let frameGrabberTop = Space.s.points
     /// The one header line: back, title and Done. The outer columns share the width, so the title stays centred.
     /// css: specimen.css .sheet-bar | min-height
     static let frameHeadHeight = Measure.hitTarget
-    /// css: ../tokens.css :root | --space-xxs
-    static let frameHeadTop = Space.xxs.points
     /// css: specimen.css .sheet-bar | padding-left
     static let frameHeadInset = Space.l.points
     /// css: specimen.css .sheet-bar | padding-right
@@ -214,15 +201,10 @@ enum Layout {
     /// The back chevron sits one level deeper only.
     /// css: specimen.css .sheet-back | width
     static let frameBackWidth = Measure.hitTarget
-    /// css: ../tokens.css :root | --space-m
-    static let frameBackMargin = Space.m.points
     /// css: specimen.css .sheet-back svg | width
     static let frameBackIconWidth: CGFloat = 11
     /// css: specimen.css .sheet-back svg | height
     static let frameBackIconHeight: CGFloat = 18
-    /// The count line under the title.
-    /// css: ../tokens.css :root | --space-xs
-    static let frameCountBottom = Space.xs.points
     /// The one scroll area of the sheet.
     /// css: sheet.css .hsheet .hs-scroll | padding-left
     static let frameScrollInset = Space.l.points
@@ -239,10 +221,6 @@ enum Layout {
     // MARK: Filter sheet
 
     /// The heading of the sheet is the shared frame: title and Done on one line, the result count below.
-    /// css: ../tokens.css :root | --space-xxs
-    static let filterHeadTop = Space.xxs.points
-    /// css: ../tokens.css :root | --space-xs
-    static let filterHeadBottom = Space.xs.points
     /// css: specimen.css .sheet-bar | padding-left
     static let filterHeadInset = Space.l.points
     /// The kind control of the sheet: Genres, Composers, Conductors and Performers.

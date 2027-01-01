@@ -899,10 +899,18 @@ def check_tags(context, base, failures):
     page.goto(f"{base}tags.html?show=odd", wait_until="load")
     page.locator(".section").first.wait_for()
     heads = page.locator(".section-head").all_text_contents()
-    wanted = ["Grouping (derived by Klassik)", "Tracks That Differ(2)", "Shared Tags", "Disc 1(29)", "Disc 2(39)"]
+    wanted = [
+        "Grouping (derived by Klassik)",
+        "Different or Missing Tags(2)",
+        "Shared Tags",
+        "Disc 1(29)",
+        "Disc 2(39)",
+    ]
     rows = page.locator("button.row[aria-expanded]")
     if heads != wanted or rows.count() != 70 or page.locator("button.row[aria-expanded=true]").count():
         failures.append(f"tags: {heads} with {rows.count()} closed rows")
+    if "Missing: MusicBrainz work" not in rows.first.inner_text():
+        failures.append("tags: a missing work ID must be marked as missing")
     rows.first.tap()
     rest(page)
     names = page.locator(".tag-own .tag-name").all_text_contents()
@@ -914,6 +922,9 @@ def check_tags(context, base, failures):
         failures.append("tags: a second tap must close the track")
     page.goto(f"{base}player.html?tags=open", wait_until="load")
     page.wait_for_url("**/tags.html?recording=**")
+    page.locator(".nav .back").tap()
+    page.wait_for_url("**/player.html?**recording=**")
+    page.locator(".page-body").first.wait_for()
     page.goto(f"{base}player.html?album=3Is4qK0IBSlUYtEHMhh8YH", wait_until="load")
     page.locator(".nav .menu-button").tap()
     page.locator(".menu-item", has_text="Tags and Grouping").tap()

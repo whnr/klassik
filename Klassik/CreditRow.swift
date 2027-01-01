@@ -6,7 +6,7 @@ struct CreditRow: View {
     let credit: PersonCredit
 
     var body: some View {
-        if let url = PersonFactsService.trusted(credit.url) {
+        if let url = credit.link {
             Link(destination: url) { line(link: credit.linkLabel(url)) }
                 .accessibilityIdentifier("credit-\(credit.kind.rawValue)")
         } else {

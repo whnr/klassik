@@ -120,7 +120,8 @@ final class PersonFactsStore {
     /// The tags that a lookup runs for.
     private(set) var loading: Set<String> = []
 
-    private var service: PersonFactsService
+    /// Work articles go out through the same service, so they share its pace, its languages and its end.
+    private(set) var service: PersonFactsService
     private var retired = false
     private let file: JSONFileWriter
 
@@ -138,6 +139,9 @@ final class PersonFactsStore {
             return try await fetch(request)
         }
     }
+
+    /// The folder of the saved facts.
+    var folder: URL { file.url.deletingLastPathComponent() }
 
     // MARK: Reading
 

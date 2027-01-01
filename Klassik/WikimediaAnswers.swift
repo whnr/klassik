@@ -28,9 +28,19 @@ struct ActionAnswer: Decodable {
         struct Hit: Decodable { var title: String }
         struct Page: Decodable {
             @Lenient var imageinfo: [Lenient<CommonsPicture>]?
+            @Lenient var title: String?
+            /// The lead of a Wikipedia article as plain text.
+            @Lenient var extract: String?
+        }
+        /// Wikipedia answers under the real title of a page, and names the change.
+        struct Rename: Decodable {
+            var from: String
+            var to: String
         }
         @Lenient var search: [Lenient<Hit>]?
         @Lenient var pages: [String: Lenient<Page>]?
+        @Lenient var normalized: [Rename]?
+        @Lenient var redirects: [Rename]?
     }
     @Lenient var query: Query?
     @Lenient var entities: [String: Lenient<WikidataItem>]?
@@ -71,12 +81,14 @@ struct WikidataItem: Decodable {
         @Lenient var died: [Lenient<Statement<Time>>]?
         @Lenient var activeFrom: [Lenient<Statement<Time>>]?
         @Lenient var picture: [Lenient<Statement<String>>]?
+        @Lenient var musicBrainzWorks: [Lenient<Statement<String>>]?
 
         enum CodingKeys: String, CodingKey {
             case born = "P569"
             case died = "P570"
             case activeFrom = "P2031"
             case picture = "P18"
+            case musicBrainzWorks = "P435"
         }
     }
     struct Statement<Value: Decodable>: Decodable {
@@ -113,6 +125,12 @@ struct WikidataItem: Decodable {
 
     func wikipediaTitle(_ language: AppLanguage = .source) -> String? {
         sitelinks?["\(language.rawValue)wiki"]?.wrappedValue?.title
+    }
+
+    /// The MusicBrainz work IDs that the item stands for. A work with several versions in MusicBrainz has several.
+    var musicBrainzWorkIDs: [String] {
+        (claims?.musicBrainzWorks ?? []).compactMap(\.wrappedValue).filter { $0.rank != "deprecated" }
+            .compactMap { $0.mainsnak?.datavalue?.value.lowercased() }
     }
 
     /// The value of the preferred statement, else of the first that is not deprecated.

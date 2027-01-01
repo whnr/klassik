@@ -3114,6 +3114,7 @@ PILL_STATES = (
     ("sync=failed", "Sync failed. Details", None),
     ("progress=composers&offline=network", "No network. Stay Offline", "still"),
     ("sync=failed&progress=composers&offline=server", "Server not answering. Stay Offline", "still"),
+    ("progress=composers&offline=stay", "Offline. Go Online", "still"),
 )
 # The lines of the pill, and the share of its width that the longest text takes on one line.
 ONE_LINE = """() => {
@@ -3176,7 +3177,7 @@ def check_status_pill(context, base, failures):
         page.set_viewport_size({"width": width, "height": 852})
         for url in (
             *(f"{name}?{query}" for name in ("library.html", "chronology.html") for query, _, _ in PILL_STATES),
-            *(f"search.html?offline={cause}{lang}" for cause in ("network", "server") for lang in ("", "&lang=de")),
+            *(f"search.html?offline={cause}{lang}" for cause in ("network", "server", "stay") for lang in ("", "&lang=de")),
         ):
             look(url)
             line = page.evaluate(ONE_LINE)

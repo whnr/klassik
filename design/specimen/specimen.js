@@ -475,15 +475,18 @@ const K = (() => {
   }
 
   // ---------- Offline (ADR 0061): Klassik cannot reach the server. ----------
-  // ?offline=network or server picks the cause; Stay Offline holds the third cause on the device.
-  const CAUSES = ["network", "server"];
+  // ?offline=network, server or stay picks the cause. The Stay Offline button holds the third cause on the device.
+  const CAUSES = ["network", "server", "stay"];
   function offline() {
     if (store("offline.stay")) return "stay";
     return CAUSES.includes(params.get("offline")) ? params.get("offline") : null;
   }
   function stayOffline(on) {
     store("offline.stay", on || null);
-    location.reload();
+    const url = new URL(location.href);
+    if (on || url.searchParams.get("offline") !== "stay") return location.reload();
+    url.searchParams.delete("offline");
+    location.replace(url.href);
   }
   // Sample state: whole albums that are downloaded or cached, and single cached recordings of two more albums.
   // ?iphone=empty shows an iPhone with no music.

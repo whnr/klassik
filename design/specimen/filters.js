@@ -20,7 +20,7 @@ window.Filters = (() => {
   // ADR 0061: On this iPhone is one term with no kind word and no picker list. A button after the scopes adds it.
   const IPHONE = "iphone:On this iPhone";
   // Favourites and Never heard ask about the line itself (a composer, an album), not about one of its recordings.
-  // They join On this iPhone after the scopes where each line is one item of one kind: a list page and a Library row.
+  // They join On this iPhone after the scopes on Search, Results, list pages and Library rows.
   // A page passes them in `switches` and tests them with itemHit.
   const FAV = "fav:Favourites";
   const UNHEARD = "unheard:Never heard";

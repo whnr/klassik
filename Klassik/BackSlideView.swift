@@ -51,7 +51,7 @@ final class BackSlideView: UIView {
     private weak var liveHost: UIView?
     private var hostWasHidden = false
     private weak var liveBar: UIView?
-    private var barAlpha: CGFloat = 1
+    private var barMask: CALayer?
 
     /// `returning` is a second picture of the page that leaves. Only a drag with Reduce Motion needs it.
     init(
@@ -67,7 +67,7 @@ final class BackSlideView: UIView {
             hostWasHidden = host?.accessibilityElementsHidden ?? false
             if bar != nil {
                 liveBar = destinationBar
-                barAlpha = destinationBar?.alpha ?? 1
+                barMask = destinationBar?.layer.mask
             }
         }
         self.returning = returning
@@ -104,8 +104,8 @@ final class BackSlideView: UIView {
         }
         // A live destination can take VoiceOver focus only when the Back completes.
         liveHost?.accessibilityElementsHidden = true
-        // The stationary picture holds the controls, so the live bar must not show through the slide.
-        liveBar?.alpha = 0
+        // The stationary picture holds the controls. Keep the live bar in layout while hiding its drawing.
+        liveBar?.layer.mask = CALayer()
         if let bar { addSubview(bar) }
         show(at: 0)
     }
@@ -115,6 +115,11 @@ final class BackSlideView: UIView {
     func restoreLiveHost() {
         liveHost?.accessibilityElementsHidden = hostWasHidden
         liveHost = nil
+    }
+
+    func restoreLiveBar() {
+        liveBar?.layer.mask = barMask
+        liveBar = nil
     }
 
     func show(at distance: CGFloat) {
@@ -147,7 +152,7 @@ final class BackSlideView: UIView {
         picture?.layer.removeAllAnimations()
         picture?.transform = .identity
         restoreLiveHost()
-        liveBar?.alpha = barAlpha
+        restoreLiveBar()
         picture?.removeFromSuperview()
         removeFromSuperview()
     }

@@ -17,6 +17,8 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
     private var pictures = TabPictures()
     /// The tab of the page that a finger moves, while the controller already shows the tab below it.
     private var leaving: AppTab?
+    private weak var dragResponder: UIView?
+    private var dragTab: AppTab?
 
     init(in controller: UITabBarController) {
         self.controller = controller
@@ -91,10 +93,13 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
         case .began:
             let tab = navigator.selection
             guard let target = navigator.backTarget(for: tab) else { return }
+            let responder = firstResponder(in: backPage)
             transition.beginDrag(
                 pageWidth: view.bounds.width, reduceMotion: UIAccessibility.isReduceMotionEnabled,
                 previous: { pictureOrPage(of: target.tab, below: tab) },
                 goBack: { navigator.goBack(from: tab) })
+            dragResponder = responder
+            dragTab = tab
             transition.update(distance: pan.translation(in: view).x)
         case .changed:
             transition.update(distance: pan.translation(in: view).x)
@@ -140,6 +145,15 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
         leaving = top
         show(tab)
         return .liveHost(backPage, bar: backBar)
+    }
+
+    private func firstResponder(in view: UIView?) -> UIView? {
+        guard let view else { return nil }
+        if view.isFirstResponder { return view }
+        for child in view.subviews {
+            if let responder = firstResponder(in: child) { return responder }
+        }
+        return nil
     }
 
     private func look(of model: AppModel) -> TabPictures.Look {
@@ -213,5 +227,11 @@ final class TabBackGesture: NSObject, UIGestureRecognizerDelegate, TabBackStage 
         leaving = nil
         show(navigator.selection)
         controller?.view.layoutIfNeeded()
+        // A cancelled drag must return focus to the field that had the keyboard.
+        if navigator.selection == dragTab, let dragResponder, dragResponder.window != nil {
+            _ = dragResponder.becomeFirstResponder()
+        }
+        dragResponder = nil
+        dragTab = nil
     }
 }

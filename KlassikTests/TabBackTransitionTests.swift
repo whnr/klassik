@@ -128,9 +128,13 @@ struct TabBackTransitionTests {
         let below = UIView(frame: root.bounds)
         below.backgroundColor = .green
         below.accessibilityElementsHidden = wasHidden
-        let liveBar = UIView()
+        let liveBar = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 44))
         liveBar.alpha = 0.8
         let originalAlpha = liveBar.alpha
+        let originalMask = CALayer()
+        originalMask.frame = liveBar.bounds
+        originalMask.backgroundColor = UIColor.white.cgColor
+        liveBar.layer.mask = originalMask
         below.addSubview(liveBar)
         stage.bar = UIView()
         let transition = TabBackTransition()
@@ -146,7 +150,9 @@ struct TabBackTransitionTests {
         #expect(below.window === window)
         #expect(below.transform == .identity, "A live host must keep its layout")
         #expect(below.accessibilityElementsHidden, "VoiceOver reads a page that can go")
-        #expect(liveBar.alpha == 0, "A second set of controls shows during the slide")
+        #expect(liveBar.alpha == originalAlpha, "The bar stays in layout")
+        #expect(liveBar.layer.mask !== originalMask, "A second set of controls shows during the slide")
+        #expect(liveBar.layer.mask?.bounds.isEmpty == true)
         // The navigator still selects the tab that leaves, so the end of a cancelled drag shows it again.
         if !completes { stage.next = leaving }
         transition.endDrag(distance: root.bounds.width * 0.7, velocity: 0, cancelled: !completes)
@@ -157,6 +163,7 @@ struct TabBackTransitionTests {
         #expect(below.transform == .identity)
         #expect(below.accessibilityElementsHidden == wasHidden)
         #expect(liveBar.alpha == originalAlpha)
+        #expect(liveBar.layer.mask === originalMask)
         #expect(stage.slide == nil)
     }
 

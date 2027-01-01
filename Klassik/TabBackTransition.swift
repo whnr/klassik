@@ -139,12 +139,14 @@ final class TabBackTransition {
     private func end(_ ended: Int) {
         guard ended == slide, isRunning else { return }
         slide += 1
-        probe?.ended(completes: completes, in: view?.window ?? stage?.backPage?.window)
+        let window = view?.window ?? stage?.backPage?.window
         // A cancelled Back over the tab itself has to give the stage back to the page that leaves.
+        view?.restoreLiveBar()
         stage?.showSelectedTab()
         view?.remove()
         view = nil
         isRunning = false
+        probe?.ended(completes: completes, in: window)
         onCompletion?()
     }
 

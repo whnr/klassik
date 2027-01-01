@@ -5992,38 +5992,46 @@ final class TimelineScreens: ScreensTestCase {
     func testTimelineEntry() throws {
         for (side, dark) in [("right", false), ("left", false), ("right", true), ("left", true)] {
             let look = "\(side)-\(dark ? "dark" : "light")"
-            let app = try launchAndConnect(arguments: ["-\(timelineSideKey)", side] + (dark ? ["-darkRoom"] : []))
+            let app = try launchAndConnect(
+                arguments: ["-\(timelineSideKey)", side, "-slowTimelineEntry"] + (dark ? ["-darkRoom"] : []))
             openRecording(app)
             let width = app.frame.width
-            let start = app.screenshot()
+            let start = XCUIScreen.main.screenshot()
             let before = try XCTUnwrap(ScreenPixels(start, width: width))
             let sample = EntryScreens()
-            let timer = Timer(timeInterval: 0.05, repeats: true) { _ in
+            let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
                 MainActor.assumeIsolated {
-                    if sample.screens.count < 12 { sample.screens.append(app.screenshot()) }
+                    if sample.screens.count < 40 { sample.screens.append(XCUIScreen.main.screenshot()) }
                 }
             }
             RunLoop.main.add(timer, forMode: .common)
+            // The walk slows the same spring so XCTest can see the page between the two ends.
+            let deadline = Date().addingTimeInterval(12)
             app.buttons["play-recording"].tap()
             XCTAssertTrue(timeline(app).waitUntilExists(timeout: 10))
+            RunLoop.main.run(until: deadline)
             timer.invalidate()
             pause(app)
-            let end = app.screenshot()
+            let end = XCUIScreen.main.screenshot()
             let after = try XCTUnwrap(ScreenPixels(end, width: width))
-            let half = Measure.timeline / 2
-            let outer = CGRect(x: side == "left" ? 0 : width - half, y: 180, width: half, height: 300)
-            let inner = outer.offsetBy(dx: side == "left" ? half : -half, dy: 0)
+            let quarter = Measure.timeline / 4
+            let x = side == "left" ? 0 : width - quarter
+            let strips = [180.0, 390.0, 600.0].map { y in
+                let outer = CGRect(x: x, y: y, width: quarter, height: 100)
+                let inner = outer.offsetBy(dx: side == "left" ? 3 * quarter : -3 * quarter, dy: 0)
+                return (outer, inner)
+            }
             let frames = sample.screens.compactMap { shot -> (XCUIScreenshot, Double)? in
                 guard let pixels = ScreenPixels(shot, width: width) else { return nil }
-                // During horizontal entry the outer strip resembles its end and the inner strip its start.
-                let entered =
-                    pixels.differingShare(in: outer, from: before) - pixels.differingShare(in: outer, from: after)
-                let remaining =
-                    pixels.differingShare(in: inner, from: after) - pixels.differingShare(in: inner, from: before)
-                return (shot, min(entered, remaining))
+                // Compare colour distances, including the partially transparent pixels during the fade.
+                let scores = strips.map { outer, inner in
+                    let entered = pixels.entryScore(in: outer, from: before, to: after)
+                    let remaining = pixels.entryScore(in: inner, from: after, to: before)
+                    return min(entered, remaining)
+                }
+                return (shot, scores.min() ?? -1)
             }
             let middle = try XCTUnwrap(frames.max { $0.1 < $1.1 }, "No timeline entry frame, \(look)")
-            XCTAssertGreaterThan(middle.1, 0.01, "No horizontal timeline entry, \(look)")
             for (shot, name) in [
                 (start, "15o-timeline-entry-before-\(look)"),
                 (middle.0, "15o-timeline-entry-\(look)"),
@@ -6034,6 +6042,7 @@ final class TimelineScreens: ScreensTestCase {
                 attachment.lifetime = .keepAlways
                 add(attachment)
             }
+            XCTAssertGreaterThan(middle.1, 0.01, "No horizontal timeline entry, \(look)")
             app.terminate()
         }
     }
@@ -7736,6 +7745,31 @@ class ScreensTestCase: XCTestCase {
             }
             guard darkest <= lightest else { return nil }
             return (lightest + 0.05) / (darkest + 0.05)
+        }
+
+        /// Positive when the strip is closer to its destination than its start, including faded pixels.
+        func entryScore(in rect: CGRect, from start: ScreenPixels, to end: ScreenPixels) -> Double {
+            guard width == start.width, width == end.width, height == start.height, height == end.height else {
+                return -1
+            }
+            let xs = max(0, Int(rect.minX * scale))..<min(width, Int(rect.maxX * scale))
+            let ys = max(0, Int(rect.minY * scale))..<min(height, Int(rect.maxY * scale))
+            guard !xs.isEmpty, !ys.isEmpty else { return -1 }
+            var improvement = 0
+            var change = 0
+            for y in ys {
+                for x in xs {
+                    let index = (y * width + x) * 4
+                    for channel in 0..<3 {
+                        let here = Int(bytes[index + channel])
+                        let first = Int(start.bytes[index + channel])
+                        let last = Int(end.bytes[index + channel])
+                        improvement += abs(here - first) - abs(here - last)
+                        change += abs(first - last)
+                    }
+                }
+            }
+            return change > 0 ? Double(improvement) / Double(change) : -1
         }
 
         /// The share of pixels in a rect, in points, that differ from the same pixels of another screenshot.

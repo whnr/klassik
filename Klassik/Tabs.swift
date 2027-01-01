@@ -17,6 +17,7 @@ struct TabsView: View {
 
     /// The mini player comes from below, while the timeline enters from its edge.
     private static let rise = AnyTransition.offset(y: Layout.riseIn).combined(with: .opacity)
+    private static let entrySpeed = LaunchArgument.slowTimelineEntry.isSet() ? 0.05 : 1.0
 
     /// `first` is the page that the listener chose in Onboarding.
     init(opening first: Page? = nil) {
@@ -70,7 +71,9 @@ struct TabsView: View {
                             }
                             // Keyboard safe-area changes must not shorten the timeline above the native bar.
                             .frame(width: display.size.width, height: max(0, rowTop - insets.top))
-                            .motion(.glide, value: playing)
+                            .animation(
+                                Motion.glide.animation(reduceMotion: reduceMotion).speed(Self.entrySpeed),
+                                value: playing)
                             ZStack {
                                 if playing {
                                     HStack(spacing: 0) {
@@ -83,7 +86,9 @@ struct TabsView: View {
                                 }
                             }
                             .frame(width: display.size.width, height: rowHeight)
-                            .motion(.rise, value: playing)
+                            .animation(
+                                Motion.rise.animation(reduceMotion: reduceMotion).speed(Self.entrySpeed),
+                                value: playing)
                         }
                         .padding(.top, insets.top)
                     }

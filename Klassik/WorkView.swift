@@ -71,13 +71,11 @@ struct WorkView: View {
             let lists = lists
             if !lists.recordings.isEmpty || lists.partial.isEmpty {
                 recordingsSection(
-                    "Recordings", rows: lists.recordings, footnote: lists.partial.isEmpty,
-                    tipRow: (lists.recordings + lists.partial).first?.id)
+                    "Recordings", rows: lists.recordings, tipRow: (lists.recordings + lists.partial).first?.id)
             }
             if !lists.partial.isEmpty {
                 recordingsSection(
-                    "Partial recordings", rows: lists.partial, footnote: true,
-                    tipRow: (lists.recordings + lists.partial).first?.id)
+                    "Partial recordings", rows: lists.partial, tipRow: (lists.recordings + lists.partial).first?.id)
             }
         }
         .navigationTitle(work.title)
@@ -103,9 +101,9 @@ struct WorkView: View {
         return item.work.id == work.id && item.recording.id == recording.id
     }
 
-    /// The footnote closes the last list only, so it appears once. The tip stands at the first row of the page.
+    /// The tip stands at the first row of the page.
     @ViewBuilder private func recordingsSection(
-        _ title: String, rows: [RecordingOrder.Row], footnote: Bool, tipRow: RecordingOrder.Row.ID?
+        _ title: String, rows: [RecordingOrder.Row], tipRow: RecordingOrder.Row.ID?
     ) -> some View {
         let dimming = model.rowDimming
         Section {
@@ -129,13 +127,6 @@ struct WorkView: View {
                 .itemActions(.recording(recording, of: work, order: model.recordingOrder))
                 .accessibilityIdentifier("recording")
                 .itemSeparator(first: row.id == rows.first?.id, last: row.id == rows.last?.id)
-            }
-            if footnote {
-                Text("Favourite recordings come first. Then the newest.")
-                    .typeStyle(Layout.footnote)
-                    .foregroundStyle(Palette.textSecondary)
-                    .listRowSeparator(.hidden)
-                    .pageEdges(top: Layout.workFootTop + Layout.footTop)
             }
         }
     }

@@ -16,6 +16,7 @@ Rules for coding agents in this repository.
 - SwiftUI system components: `List`, `Form`, `NavigationStack`, swipe actions, `Menu`. Style by hand only when no system component does the job.
 - The specimen (`design/specimen/`) is the only design source: its pages and their comments. Other files point to it and state no design rule.
 - Before you write code, read the specimen pages of each area that you change in full. Read the HTML, its JavaScript and CSS, every comment, and the shared parts that they use. Check the gestures and behaviour of your change against them. List the files that you read on the bead.
+- A text of the specimen goes into the app only when a listener needs it to act or to understand the music. The review names each new visible sentence of a PR and what the listener needs it for.
 - Layout numbers come from `Klassik/Layout.swift` and `Klassik/Tokens.swift`, never from a literal in a view.
 - iOS 27 or later, Swift 6, iPhone only.
 - OpenSubsonic standard fields only. No server-specific features.

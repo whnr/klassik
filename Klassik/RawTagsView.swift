@@ -16,8 +16,6 @@ struct RawTagsView: View {
                     .ink()
             } header: {
                 Text("Grouping (derived by Klassik)")
-            } footer: {
-                Text("A recording holds the tracks of one work on one album, in disc and track order.")
             }
 
             ForEach(recording.songs) { song in

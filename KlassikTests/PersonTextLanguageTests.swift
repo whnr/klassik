@@ -17,7 +17,7 @@ struct PersonTextLanguageTests {
         }
     }
 
-    static let german = TextLanguages(app: .german, fallback: .english)
+    nonisolated static let german = TextLanguages(app: .german, fallback: .english)
 
     /// An item with English and German texts. `wiki` names the editions that have an article.
     static func entity(descriptions: [String: String], wiki: [String: String]) -> String {

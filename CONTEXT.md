@@ -114,7 +114,7 @@ The pages a listener opened in one tab, in order. Back leaves the top page, and 
 _Avoid_: History, trail, breadcrumbs
 
 **Work page**:
-The page of one work: its composer and its recordings, each with its own cover. The work page has no cover of its own.
+The page of one work: its composer, then the Recordings and About tabs. Each recording has its own cover, and the work page has none. About holds the lead of the Wikipedia article that the MusicBrainz work ID names.
 _Avoid_: Work screen
 
 **Recording page**:

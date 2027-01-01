@@ -37,7 +37,10 @@ enum PersonSweepBackground {
         register(
             on: SystemScheduler(),
             run: { if let model = session.model { await model.sweepPeopleInBackground() } },
-            stop: { session.model?.sweep.stop() },
+            stop: {
+                session.model?.sweep.stop()
+                session.model?.articles.stop()
+            },
             shouldSchedule: { session.model?.credentials != nil }
         )
     }

@@ -68,6 +68,17 @@ enum JSONFile {
     }
 }
 
+extension URL {
+    /// Keeps the folder out of the device backup, for files that a server can supply again.
+    func excludeFromBackup() {
+        var folder = self
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        // A failure only makes the backup larger.
+        try? folder.setResourceValues(values)
+    }
+}
+
 /// Writes one JSON file off the main thread. Each step waits for the one before, so an older value never replaces a
 /// newer one, and a removed file does not come back.
 @MainActor

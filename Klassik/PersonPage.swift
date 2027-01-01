@@ -144,13 +144,7 @@ struct PersonAbout<Tags: View>: View {
                 }
             }
             if !facts.credits.isEmpty {
-                Section {
-                    SectionHeading("Credits")
-                    ForEach(facts.credits, id: \.self) { credit in
-                        CreditRow(credit: credit)
-                            .itemSeparator(first: credit == facts.credits.first, last: credit == facts.credits.last)
-                    }
-                }
+                CreditsSection(credits: facts.credits)
             }
         } else {
             Section {

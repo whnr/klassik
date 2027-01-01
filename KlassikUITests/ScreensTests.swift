@@ -3436,6 +3436,86 @@ final class BrowseScreens: ScreensTestCase {
         snap(app, "04b-work-plain-date")
     }
 
+    /// About of a work: not looked up yet, then the article that the next start finds.
+    @MainActor
+    func testWorkAbout() throws {
+        let app = try launchAndConnect(people: Self.workArticle(search: "{}"))
+        openWorkAbout(app, composer: "Ludwig van Beethoven", work: "Op. 67")
+        expectAboutLine(app, "Klassik has not looked this work up yet.")
+        snap(app, "04g-work-about-pending")
+
+        app.terminate()
+        app.launchArguments = ["-hideTips"]
+        app.launchEnvironment["KLASSIK_PERSON_STUB"] = Self.workArticle(
+            lead: "The Fifth is a symphony that the fixture tells in one sentence.")
+        app.launch()
+        reveal(app.buttons["library-composers"], in: app).tap()
+        openWorkAbout(app, composer: "Ludwig van Beethoven", work: "Op. 67")
+        let text = app.descendants(matching: .any)["work-about"].firstMatch
+        XCTAssertTrue(text.waitUntilExists(timeout: 30), "About shows no article")
+        let article = app.descendants(matching: .any)["credit-text"].firstMatch
+        XCTAssertEqual(article.label, "Text: Wikipedia, CC BY-SA 4.0. Article")
+        let match = app.descendants(matching: .any)["credit-match"].firstMatch
+        XCTAssertEqual(match.label, "Match: MusicBrainz, CC0. Work ID")
+        snap(app, "04h-work-about")
+        app.descendants(matching: .any)["work-tabs"].firstMatch.buttons["Recordings"].tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "recording").firstMatch.waitUntilExists(timeout: 5))
+        XCTAssertFalse(text.exists)
+    }
+
+    /// A long lead shows whole, and the credits follow it.
+    @MainActor
+    func testWorkAboutWithALongLead() throws {
+        let paragraph = String(repeating: "The fixture tells the story of the Fifth in many words. ", count: 14)
+        let lead = (1...4).map { "\($0). \(paragraph)" }.joined(separator: "\\n") + "The end."
+        let app = try launchAndConnect(people: Self.workArticle(lead: lead))
+        openWorkAbout(app, composer: "Ludwig van Beethoven", work: "Op. 67")
+        let text = app.descendants(matching: .any)["work-about"].firstMatch
+        XCTAssertTrue(text.waitUntilExists(timeout: 30), "About shows no article")
+        XCTAssertTrue(text.label.hasSuffix("The end."))
+        XCTAssertGreaterThan(text.frame.height, app.frame.height, "The lead is cut")
+        snap(app, "04i-work-about-long")
+        let match = app.descendants(matching: .any)["credit-match"].firstMatch
+        XCTAssertTrue(reveal(match, in: app).exists, "No credits follow the lead")
+        snap(app, "04j-work-about-long-end")
+    }
+
+    /// The Fifth has a MusicBrainz ID in its tags, and no item has it. The concerto has no ID in its tags.
+    @MainActor
+    func testWorkAboutWithoutAnArticle() throws {
+        let app = try launchAndConnect()
+        openWorkAbout(app, composer: "Ludwig van Beethoven", work: "Op. 67")
+        expectAboutLine(app, "Klassik found no Wikipedia article for this work.")
+        snap(app, "04k-work-about-no-article")
+        back(app, times: 2)
+        openWorkAbout(app, composer: "Wolfgang", work: "K. 467")
+        expectAboutLine(app, "The tags give this work no MusicBrainz ID, so Klassik finds no article.")
+        snap(app, "04l-work-about-no-id")
+    }
+
+    @MainActor
+    private func openWorkAbout(_ app: XCUIApplication, composer name: String, work title: String) {
+        let person = composer(app, name)
+        // A row below the screen exists only after a scroll.
+        _ = person.waitUntilExists(timeout: 10)
+        reveal(person, in: app).tap()
+        let work = app.buttons.matching(identifier: "work").matching(NSPredicate(format: "label CONTAINS %@", title))
+            .firstMatch
+        XCTAssertTrue(work.waitUntilExists(timeout: 10), "No work \(title)")
+        reveal(work, in: app).tap()
+        let tabs = app.descendants(matching: .any)["work-tabs"].firstMatch
+        XCTAssertTrue(tabs.waitUntilExists(timeout: 10), "The work page shows no tabs")
+        tabs.buttons["About"].tap()
+        XCTAssertTrue(tabs.buttons["About"].isSelected)
+    }
+
+    @MainActor
+    private func expectAboutLine(_ app: XCUIApplication, _ text: String) {
+        let line = app.staticTexts["work-about-line"]
+        XCTAssertTrue(line.waitUntilExists(timeout: 10), "About shows no line")
+        XCTAssertTrue(eventually(timeout: 30) { line.label == text }, "About reads \(line.label)")
+    }
+
     /// The empty Search page lists the recent searches, newest first. One search session is one entry; a tap
     /// restores the search, and Clear empties the list.
     @MainActor
@@ -6697,6 +6777,29 @@ class ScreensTestCase: XCTestCase {
         return String(decoding: try! JSONEncoder().encode(performer + base), as: UTF8.self)
     }()
 
+    /// The people, and the answers for the article of the Fifth. A `search` of "{}" is no answer.
+    static func workArticle(
+        search: String = #"{"query":{"search":[{"title":"Q188709"}]}}"#, lead: String = ""
+    ) -> String {
+        let fifth = "6efdb083-5bff-465e-b07d-41925e877788"
+        let answers: [[String]] = [
+            ["P435=\(fifth)", search],
+            [
+                "ids=Q188709&props=claims|sitelinks",
+                #"{"entities":{"Q188709":{"claims":{"P435":[{"mainsnak":{"datavalue":{"value":"\#(fifth)"}}}],"#
+                    + #""P31":[{"mainsnak":{"datavalue":{"value":{"id":"Q105543609"}}}}]},"#
+                    + #""sitelinks":{"enwiki":{"title":"Symphony No. 5"}}}}}"#,
+            ],
+            [
+                "prop=extracts",
+                #"{"query":{"pages":{"1":{"title":"Symphony No. 5","extract":"\#(lead)","#
+                    + #""pageprops":{"wikibase_item":"Q188709"}}}}}"#,
+            ],
+        ]
+        let base = try! JSONDecoder().decode([[String]].self, from: Data(people.utf8))
+        return String(decoding: try! JSONEncoder().encode(answers + base), as: UTF8.self)
+    }
+
     func fixtureRequest(_ method: String, _ query: [URLQueryItem]) throws -> Data {
         try XCTUnwrap(fixtureAnswer(method, query, timeout: 30), "\(method) gave no answer")
     }
@@ -7987,20 +8090,22 @@ class ScreensTestCase: XCTestCase {
             file: file, line: line)
     }
 
-    /// The work page against the specimen: title, meta line, Play, then the Recordings heading.
+    /// The work page against the specimen: title, meta line, Play, the tabs, then the Recordings heading.
     @MainActor
     func checkWorkPage(_ app: XCUIApplication) {
         // The work title is the favourite button, which hides its text from static-text queries.
         let titleElement = app.buttons["favourite-work"]
         let composerElement = app.buttons["work-composer"]
         let playElement = app.buttons["play-work"]
+        let tabsElement = app.descendants(matching: .any)["work-tabs"].firstMatch
         let headingElement = app.descendants(matching: .any)["section-heading"].firstMatch
-        for element in [titleElement, composerElement, playElement, headingElement] {
+        for element in [titleElement, composerElement, playElement, tabsElement, headingElement] {
             XCTAssertTrue(element.waitUntilExists(timeout: 10), "No \(element)")
         }
         let title = drawn(titleElement, in: app)
         let composer = drawn(composerElement, in: app)
         let play = drawn(playElement, in: app)
+        let tabs = drawn(tabsElement, in: app)
         let heading = drawn(headingElement, in: app)
         // The title cell holds the row insets of the page heading around the text.
         let titleCell = titleElement.frame
@@ -8011,6 +8116,7 @@ class ScreensTestCase: XCTestCase {
         expectPageEdges(title, in: app, "Work title")
         expectPageEdges(composer, in: app, "Composer line")
         expectPageEdges(play, in: app, trailing: true, "Play")
+        expectPageEdges(tabs, in: app, trailing: true, "Tabs")
         expectPageEdges(heading, in: app, "Recordings heading")
         expectGap(
             from: title, to: composer, Layout.metaTop, "Title to meta", upperText: Layout.pageTitle,
@@ -8020,7 +8126,8 @@ class ScreensTestCase: XCTestCase {
         let meta = date.exists && date.frame.maxY > composer.maxY ? drawn(date, in: app) : composer
         expectGap(
             from: meta, to: play, Layout.headBottom + Layout.buttonRowTop, "Meta to Play", upperText: Layout.metaLine)
-        expectGap(from: play, to: heading, Layout.sectionTop, "Play to Recordings", lowerText: Layout.sectionHeading)
+        expectGap(from: play, to: tabs, Layout.segmentedTop, "Play to tabs")
+        expectGap(from: tabs, to: heading, Layout.sectionTop, "Tabs to Recordings", lowerText: Layout.sectionHeading)
     }
 
     /// The hairline between two recording rows. It fails when the page has no pair, so the check cannot pass unrun.

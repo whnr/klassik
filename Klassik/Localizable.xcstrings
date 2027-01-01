@@ -3959,6 +3959,26 @@
         }
       }
     },
+    "Klassik found no Wikipedia article for this work.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik hat keinen Wikipedia-Artikel zu diesem Werk gefunden."
+          }
+        }
+      }
+    },
+    "Klassik has not looked this work up yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassik hat dieses Werk noch nicht abgefragt."
+          }
+        }
+      }
+    },
     "Klassik keeps playing from the library on this iPhone. Changes wait until the server answers.": {
       "localizations": {
         "de": {
@@ -4255,6 +4275,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mach die Bibliothek zu deiner"
+          }
+        }
+      }
+    },
+    "Match": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuordnung"
           }
         }
       }
@@ -6727,6 +6757,16 @@
         }
       }
     },
+    "The tags give this work no MusicBrainz ID, so Klassik finds no article.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Tags geben diesem Werk keine MusicBrainz-ID. Deshalb findet Klassik keinen Artikel."
+          }
+        }
+      }
+    },
     "The timeline runs along the edge while you listen. Tap a movement to play it, or drag to find a moment.": {
       "localizations": {
         "de": {
@@ -7389,6 +7429,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Werk"
+          }
+        }
+      }
+    },
+    "Work ID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werk-ID"
           }
         }
       }

@@ -1,7 +1,7 @@
 {
-  "sha": "c64a6678e224a0ff03236fad27e1400835010eb9",
+  "sha": "c88d8073004e9d301d96e18011533f94add63c86",
   "branch": "codex-sz-o7zli",
   "path": "codex-sz-o7zli",
-  "subject": "[sz-o7zli] Clear old holds on reconnect",
-  "ts": 1798763066
+  "subject": "[sz-o7zli] Preserve lookup waits and date batches",
+  "ts": 1798764955
 }

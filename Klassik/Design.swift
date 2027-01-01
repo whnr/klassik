@@ -235,22 +235,73 @@ struct InkLabel: View {
 /// its own above a header and pins the header while the page scrolls, and the specimen has neither.
 struct SectionHeading: View {
     @Environment(\.isPageList) private var isPageList
-    let title: String
+    private let title: Text
+    private let kind: Kind
+
+    private enum Kind {
+        case plain, link
+    }
 
     init(_ title: String) {
-        self.title = title
+        self.title = Text(LocalizedStringKey(title))
+        kind = .plain
+    }
+
+    init(linkTitle: String) {
+        let trailingSpaces = linkTitle.reversed().prefix(while: \.isWhitespace).count
+        title = Text(verbatim: String(linkTitle.dropLast(trailingSpaces)))
+        kind = .link
     }
 
     var body: some View {
-        Text(LocalizedStringKey(title))
-            .typeStyle(Layout.sectionHeading)
-            .foregroundStyle(Palette.textPrimary)
-            .textCase(nil)
-            .multilineTextAlignment(.leading)
-            .keepsEveryLine()
-            .frame(maxWidth: .infinity, alignment: .leading)
+        label
             .accessibilityIdentifier("section-heading")
             .pageSectionHeader(isPageList)
+    }
+
+    /// The Library supplies its own insets. Both pages use the same text and inline disclosure.
+    var label: some View {
+        Label(title: title, kind: kind)
+    }
+
+    private struct Label: View {
+        let title: Text
+        let kind: Kind
+        @ScaledMetric(relativeTo: Layout.sectionHeading.textStyle) private var headingSize = Layout.sectionHeading.size
+        @ScaledMetric(relativeTo: TypeStyle.footnote.textStyle) private var arrowSize = TypeStyle.footnote.size
+
+        var body: some View {
+            text
+                .typeStyle(Layout.sectionHeading)
+                .foregroundStyle(Palette.textPrimary)
+                .textCase(nil)
+                .multilineTextAlignment(.leading)
+                .keepsEveryLine()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel(title)
+        }
+
+        private var text: Text {
+            switch kind {
+            case .plain: title
+            case .link: linkedText
+            }
+        }
+
+        private var linkedText: Text {
+            let headingFont =
+                Layout.sectionHeading.face.flatMap { UIFont(name: $0, size: headingSize) }
+                ?? .systemFont(ofSize: headingSize, weight: .medium)
+            let arrowFont = UIFont.systemFont(ofSize: arrowSize)
+            // An inline attachment shares the text baseline. Align the centres of their cap heights.
+            let arrow = DisclosureArrow.inline(size: arrowSize)
+                .baselineOffset((headingFont.capHeight - arrowFont.capHeight) / 2)
+            // The nonbreaking space keeps the arrow with the last word. Its advance follows the specimen gap.
+            let space = "\u{00A0}"
+            let advance = (space as NSString).size(withAttributes: [.font: headingFont]).width
+            let gap = Text(verbatim: space).tracking(headingSize * Layout.sectionHeadingArrowGap - advance)
+            return Text("\(title)\(gap)\(arrow)")
+        }
     }
 }
 

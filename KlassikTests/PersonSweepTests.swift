@@ -1075,7 +1075,7 @@ private final class Gate: @unchecked Sendable {
     }
 }
 
-/// Wikimedia's throttle signals: 429, 503 with Retry-After, and the maxlag error (ADR 0042).
+/// Wikimedia's throttle signals: 429, 503 with Retry-After, and the maxlag error.
 struct WikimediaPacingTests {
     private final class Script: @unchecked Sendable {
         private let lock = NSLock()

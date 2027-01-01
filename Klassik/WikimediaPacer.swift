@@ -1,6 +1,6 @@
 import Foundation
 
-/// Paces the person requests to Wikimedia sites by Wikimedia's rules (ADR 0042). It spaces requests to 200 a
+/// Paces the person requests to Wikimedia sites by Wikimedia's rules. It spaces requests to 200 a
 /// minute, the limit for a client with a compliant User-Agent. After a throttle it holds every request back.
 actor WikimediaPacer {
     static let shared = WikimediaPacer()

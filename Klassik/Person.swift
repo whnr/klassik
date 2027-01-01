@@ -8,7 +8,7 @@ struct Person: Hashable, Sendable {
     static func composer(_ tag: String) -> Person { Person(kind: .composer, tag: tag) }
     static func performer(_ tag: String) -> Person { Person(kind: .performer, tag: tag) }
 
-    /// The key of the person in the saved state of the background pass, such as "composer:Bach" (ADR 0042).
+    /// The key of the person in the saved state of the background pass, such as "composer:Bach".
     var key: String { "\(kind.rawValue):\(tag)" }
 }
 

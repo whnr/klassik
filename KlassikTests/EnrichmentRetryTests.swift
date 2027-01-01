@@ -4,7 +4,7 @@ import Testing
 
 @testable import Klassik
 
-/// The works pass goes on by itself after a failure, with the growing wait of ADR 0042.
+/// The works pass goes on by itself after a failure, with a growing wait.
 /// The time limit cancels a wait for a sleep that never comes, so that such a test fails and does not hang.
 @Suite(.timeLimit(.minutes(1)))
 @MainActor

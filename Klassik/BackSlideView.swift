@@ -27,8 +27,8 @@ struct BackSlideLook: Equatable {
 }
 
 /// The two pages of a cross-tab Back, over the tab that shows. The page that leaves is whole, from the top edge of
-/// the screen to the bottom edge. The bars, the timeline and the mini player lie above this view and stay, as the
-/// tab bar does in a system pop.
+/// the screen to the bottom edge. The navigation bar stays above the pictures. The tab bar, timeline and mini
+/// player stay above the slide.
 final class BackSlideView: UIView {
     /// The shadow around the page that leaves, from the same picture as the look.
     private static let shadowRadius: CGFloat = 10
@@ -45,8 +45,6 @@ final class BackSlideView: UIView {
     private let picture: UIView?
     /// The page that comes into view.
     private weak var below: UIView?
-    /// The place of a live page. A layout pass during the slide can move a view that has a transform.
-    private var belowCenter: CGPoint?
 
     /// `returning` is a second picture of the page that leaves. Only a drag with Reduce Motion needs it.
     init(
@@ -61,7 +59,11 @@ final class BackSlideView: UIView {
         accessibilityElementsHidden = true
         // A touch during the settling animation must reach the page below.
         isUserInteractionEnabled = false
-        if let picture { addSubview(picture) }
+        if let picture {
+            backgroundColor = Palette.backgroundPage.uiColor
+            picture.frame = bounds
+            addSubview(picture)
+        }
         dimming.frame = bounds
         dimming.backgroundColor = .black.withAlphaComponent(BackSlideLook.dimming)
         addSubview(dimming)
@@ -71,6 +73,7 @@ final class BackSlideView: UIView {
         shadow.layer.shadowRadius = Self.shadowRadius
         shadow.layer.shadowOffset = .zero
         shadow.layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: corner).cgPath
+        snapshot.frame = bounds
         snapshot.layer.cornerRadius = corner
         snapshot.layer.cornerCurve = .continuous
         snapshot.layer.masksToBounds = true
@@ -78,6 +81,7 @@ final class BackSlideView: UIView {
         page.addSubview(snapshot)
         addSubview(page)
         if let returning {
+            returning.frame = bounds
             returning.alpha = 0
             addSubview(returning)
         }
@@ -89,7 +93,6 @@ final class BackSlideView: UIView {
     /// Takes the live page of a tab that already changed as the page below.
     func reveal(_ livePage: UIView?) {
         below = livePage
-        belowCenter = livePage?.center
         show(at: 0)
     }
 
@@ -101,7 +104,8 @@ final class BackSlideView: UIView {
     func show(at distance: CGFloat) {
         let look = BackSlideLook(distance: distance, width: bounds.width, reduceMotion: reduceMotion)
         page.transform = CGAffineTransform(translationX: look.page, y: 0)
-        below?.transform = CGAffineTransform(translationX: look.below, y: 0)
+        // UIKit still lays out a live host. Only a picture can move independently of that layout.
+        picture?.transform = CGAffineTransform(translationX: look.below, y: 0)
         dimming.alpha = look.shade
         shadow.alpha = look.shade
     }
@@ -124,9 +128,8 @@ final class BackSlideView: UIView {
 
     /// Leaves the page below as it was: the live page is in use, and the picture serves a later Back.
     func remove() {
-        below?.layer.removeAllAnimations()
-        below?.transform = .identity
-        if let belowCenter { below?.center = belowCenter }
+        picture?.layer.removeAllAnimations()
+        picture?.transform = .identity
         focusBelow(true)
         picture?.removeFromSuperview()
         removeFromSuperview()

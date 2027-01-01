@@ -7,8 +7,15 @@ struct ForwardItem: ToolbarContent {
     let next: Page?
 
     var body: some ToolbarContent {
-        if let next {
-            ToolbarItem(placement: .topBarLeading) { ForwardButton(tab: tab, page: next) }
+        ToolbarItem(placement: .topBarLeading) {
+            Group {
+                if let next { ForwardButton(tab: tab, page: next) }
+            }
+            .transition(.identity)
+            .transaction {
+                $0.animation = nil
+                $0.disablesAnimations = true
+            }
         }
     }
 }

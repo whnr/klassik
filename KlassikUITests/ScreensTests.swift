@@ -5798,7 +5798,7 @@ final class TimelineScreens: ScreensTestCase {
     /// system pop, which is the measure of the look.
     @MainActor
     func testBackSwipeHalfWay() throws {
-        for (side, dark) in [("right", false), ("left", true)] {
+        for (side, dark) in [("right", false), ("left", false), ("right", true), ("left", true)] {
             let look = "half-way-\(side)-\(dark ? "dark" : "light")"
             let app = try launchAndConnect(
                 arguments: ["-\(timelineSideKey)", side, backSlideArgument] + (dark ? ["-darkRoom"] : []))
@@ -5839,6 +5839,12 @@ final class TimelineScreens: ScreensTestCase {
                 XCTAssertGreaterThanOrEqual(edge, slide.offset - 1, "The page passes the finger at \(y), \(look)")
                 XCTAssertLessThan(edge, slide.offset + 75, "The page that leaves is cut at \(y), \(look)")
             }
+            // The left strip must be the same dimmed page, even beside a timeline on the left.
+            let strip = CGRect(x: 12, y: 140, width: 14, height: 300)
+            let rest = strip.offsetBy(dx: 0.3 * (slide.width - slide.offset), dy: 0)
+            let shade = slideDimming * Double(1 - slide.offset / slide.width)
+            let expected = Double(composers.ground(in: rest)) * (1 - shade)
+            XCTAssertEqual(Double(slide.pixels.ground(in: strip)), expected, accuracy: 30, "A third page shows, \(look)")
             // The shadow takes about 1% of the brightness. The dark ground is too dark to show it.
             if !dark {
                 XCTAssertLessThan(
@@ -5948,6 +5954,51 @@ final class TimelineScreens: ScreensTestCase {
             add(attachment)
         }
         return try XCTUnwrap(held, "No picture of three edge swipes shows the page beside the finger: \(picture)")
+    }
+
+    /// The first playback enters the timeline from its chosen edge in either look.
+    @MainActor
+    func testTimelineEntry() throws {
+        for (side, dark) in [("right", false), ("left", false), ("right", true), ("left", true)] {
+            let look = "\(side)-\(dark ? "dark" : "light")"
+            let app = try launchAndConnect(arguments: ["-\(timelineSideKey)", side] + (dark ? ["-darkRoom"] : []))
+            openRecording(app)
+            let before = try XCTUnwrap(ScreenPixels(app))
+            let width = app.frame.width
+            let sample = EntryScreens()
+            let timer = Timer(timeInterval: 0.05, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    if sample.screens.count < 12 { sample.screens.append(app.screenshot()) }
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            app.buttons["play-recording"].tap()
+            XCTAssertTrue(timeline(app).waitUntilExists(timeout: 10))
+            timer.invalidate()
+            pause(app)
+            let after = try XCTUnwrap(ScreenPixels(app))
+            let edge = CGRect(
+                x: side == "left" ? 0 : width - Measure.timeline, y: 180,
+                width: Measure.timeline, height: 300)
+            let frames = sample.screens.compactMap { shot -> (XCUIScreenshot, Double)? in
+                guard let pixels = ScreenPixels(shot, width: width) else { return nil }
+                let fromStart = pixels.differingShare(in: edge, from: before)
+                let fromEnd = pixels.differingShare(in: edge, from: after)
+                return (shot, min(fromStart, fromEnd))
+            }
+            let middle = try XCTUnwrap(frames.max { $0.1 < $1.1 }, "No timeline entry frame, \(look)")
+            XCTAssertGreaterThan(middle.1, 0.01, "No intermediate timeline pixels, \(look)")
+            let attachment = XCTAttachment(screenshot: middle.0)
+            attachment.name = "15o-timeline-entry-\(look)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            app.terminate()
+        }
+    }
+
+    /// The timer reads and writes these frames on the main actor.
+    private final class EntryScreens: @unchecked Sendable {
+        var screens: [XCUIScreenshot] = []
     }
 
     /// The listener picks the edge in Settings.

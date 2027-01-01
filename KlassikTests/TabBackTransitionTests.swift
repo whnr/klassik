@@ -10,6 +10,7 @@ private final class Stage: TabBackStage {
     var backPage: UIView?
     /// The page of the previous tab, which `showSelectedTab` puts on screen.
     var next: UIView?
+    var bar: UIView?
     var screenCorner: CGFloat = 0
 
     init(in root: UIView, page: UIView) {
@@ -19,6 +20,8 @@ private final class Stage: TabBackStage {
     }
 
     func cover(with view: UIView) { root.addSubview(view) }
+
+    func barPicture() -> UIView? { bar }
 
     func showSelectedTab() {
         guard let next else { return }
@@ -75,7 +78,7 @@ struct TabBackTransitionTests {
         transition.beginDrag(
             pageWidth: root.bounds.width, reduceMotion: false,
             previous: {
-                let picture = UIView(frame: root.bounds)
+                let picture = UIView(frame: root.bounds.offsetBy(dx: 40, dy: 0))
                 picture.backgroundColor = .blue
                 return picture
             }, goBack: {})
@@ -84,11 +87,33 @@ struct TabBackTransitionTests {
         try await wait(for: .blue, at: CGPoint(x: left, y: root.bounds.midY), in: window)
         for y in [0, root.bounds.midY, root.bounds.maxY - 1] {
             let below = CGPoint(x: left, y: y)
+            #expect(colour(at: CGPoint(x: 1, y: y), in: window) == .blue, "A third page shows at line \(y)")
             #expect(colour(at: below, in: window) == .blue, "The page below is not at line \(y)")
             let blue = try #require(rgb(at: below, in: window)?[2])
             #expect(blue < 245, "The page below is not dimmed at line \(y): \(blue)")
             #expect(colour(at: CGPoint(x: right, y: y), in: window) == .red, "The page is cut at line \(y)")
         }
+        transition.endDrag(distance: 0, velocity: 0, cancelled: true)
+    }
+
+    @Test func theNavigationBarStaysAtItsPlace() async throws {
+        let window = try makeWindow()
+        defer { window.isHidden = true }
+        let stage = try await drawnStage(in: window)
+        let bar = UIView(frame: CGRect(x: 0, y: 60, width: window.bounds.width, height: 44))
+        stage.bar = bar
+        let frame = bar.frame
+        let transition = TabBackTransition()
+        transition.stage = stage
+        transition.beginDrag(
+            pageWidth: window.bounds.width, reduceMotion: false,
+            previous: { UIView(frame: window.bounds) }, goBack: {})
+        transition.update(distance: 150)
+        let slide = try #require(stage.slide)
+        #expect(bar.superview === slide)
+        #expect(bar.frame == frame)
+        #expect(bar.transform == .identity)
+        #expect(slide.page.transform.tx == 150)
         transition.endDrag(distance: 0, velocity: 0, cancelled: true)
     }
 
@@ -112,7 +137,7 @@ struct TabBackTransitionTests {
             }, goBack: {})
         transition.update(distance: root.bounds.width * 0.3)
         #expect(below.window === window)
-        #expect(below.transform.tx < 0, "The page below does not move")
+        #expect(below.transform == .identity, "A live host must keep its layout")
         #expect(below.accessibilityElementsHidden, "VoiceOver reads a page that can go")
         // The navigator still selects the tab that leaves, so the end of a cancelled drag shows it again.
         stage.next = leaving

@@ -5,12 +5,23 @@ import UIKit
 protocol TabBackStage: AnyObject {
     /// The whole page of the tab that shows, without the bars. Nil while no tab is on screen.
     var backPage: UIView? { get }
+    func pagePicture(afterUpdates: Bool) -> UIView?
+    func barPicture() -> UIView?
     /// Puts a view over that page and below the player and the bars.
     func cover(with view: UIView)
     /// Shows the tab that the navigator selects now. The page of that tab can then move in this turn.
     func showSelectedTab()
     /// The corner radius of the display. The page that moves has the same corners.
     var screenCorner: CGFloat { get }
+}
+
+extension TabBackStage {
+    func pagePicture(afterUpdates: Bool) -> UIView? {
+        guard let page = backPage, page.window != nil else { return nil }
+        return page.snapshotView(afterScreenUpdates: afterUpdates)
+    }
+
+    func barPicture() -> UIView? { nil }
 }
 
 /// Slides the page of a tab away on a cross-tab Back. The tab changes only when the finger lifts: a tab change
@@ -41,10 +52,12 @@ final class TabBackTransition {
         self.goBack = goBack
         if let snapshot = pageSnapshot() {
             let returning = reduceMotion ? pageSnapshot() : nil
+            let bar = stage?.barPicture()
             let picture = previous()
             let view = BackSlideView(
                 leaving: snapshot, returning: returning, previous: picture, corner: stage?.screenCorner ?? 0,
                 reduceMotion: reduceMotion)
+            if let bar { view.addSubview(bar) }
             if picture == nil {
                 view.reveal(stage?.backPage)
                 view.focusBelow(false)
@@ -68,8 +81,7 @@ final class TabBackTransition {
 
     /// The last drawn frame of the page alone: a page that a Back before this one still moves is no part of it.
     private func pageSnapshot() -> UIView? {
-        guard let page = stage?.backPage, page.window != nil else { return nil }
-        return page.snapshotView(afterScreenUpdates: false)
+        stage?.pagePicture(afterUpdates: false)
     }
 
     private func start(_ view: BackSlideView, _ reduceMotion: Bool) {
@@ -149,11 +161,14 @@ final class TabBackTransition {
             probe?.replaced(in: stage?.backPage?.window)
             return
         }
-        let view = BackSlideView(
-            leaving: snapshot, previous: nil, corner: stage?.screenCorner ?? 0, reduceMotion: reduceMotion)
+        let bar = stage?.barPicture()
         withoutAnimation(action)
         stage?.showSelectedTab()
-        view.reveal(stage?.backPage)
+        let picture = stage?.pagePicture(afterUpdates: true)
+        let view = BackSlideView(
+            leaving: snapshot, previous: picture, corner: stage?.screenCorner ?? 0, reduceMotion: reduceMotion)
+        if let bar { view.addSubview(bar) }
+        if picture == nil { view.reveal(stage?.backPage) }
         start(view, reduceMotion)
         if reduceMotion { view.clearShade() }
         // The animation starts from the last committed place, so the page below must stand at its start by then.

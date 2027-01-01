@@ -15,7 +15,7 @@ struct TabsView: View {
     @ScaledMetric(relativeTo: .body) private var tipRoom = TipStage.standardRoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The mini player and the timeline come from below, as the next item in the player does.
+    /// The mini player comes from below, while the timeline enters from its edge.
     private static let rise = AnyTransition.offset(y: Layout.riseIn).combined(with: .opacity)
 
     /// `first` is the page that the listener chose in Onboarding.
@@ -57,24 +57,36 @@ struct TabsView: View {
                     let corners = display.concentricCornerRadii(in: CGRect(origin: .zero, size: display.size))
                     let inset = MiniPlayer.coverInset(in: display, side: side, bottom: gap, height: rowHeight)
                     ZStack(alignment: .top) {
-                        if playing {
-                            VStack(spacing: 0) {
-                                TimelineBarView(side: side)
-                                HStack(spacing: 0) {
-                                    if side == .right { Spacer(minLength: 0) }
-                                    MiniPlayer(side: side, height: rowHeight, edgeInset: pillInset)
-                                    if side == .left { Spacer(minLength: 0) }
+                        VStack(spacing: 0) {
+                            ZStack {
+                                if playing {
+                                    TimelineBarView(side: side)
+                                        .transition(
+                                            reduceMotion
+                                                ? .opacity
+                                                : .offset(x: side == .left ? -Measure.timeline : Measure.timeline)
+                                                    .combined(with: .opacity))
                                 }
-                                .frame(height: rowHeight)
-                                .accessibilityElement(children: .contain)
                             }
                             // Keyboard safe-area changes must not shorten the timeline above the native bar.
-                            .frame(height: max(0, rowTop + rowHeight - insets.top))
-                            .padding(.top, insets.top)
-                            .transition(reduceMotion ? .opacity : Self.rise)
+                            .frame(width: display.size.width, height: max(0, rowTop - insets.top))
+                            .motion(.glide, value: playing)
+                            ZStack {
+                                if playing {
+                                    HStack(spacing: 0) {
+                                        if side == .right { Spacer(minLength: 0) }
+                                        MiniPlayer(side: side, height: rowHeight, edgeInset: pillInset)
+                                        if side == .left { Spacer(minLength: 0) }
+                                    }
+                                    .accessibilityElement(children: .contain)
+                                    .transition(reduceMotion ? .opacity : Self.rise)
+                                }
+                            }
+                            .frame(width: display.size.width, height: rowHeight)
+                            .motion(.rise, value: playing)
                         }
+                        .padding(.top, insets.top)
                     }
-                    .motion(.rise, value: playing)
                     .onChange(of: corners?.topLeading ?? 0, initial: true) { _, value in screenCorner = value }
                     .onChange(of: inset, initial: true) { _, value in pillInset = value }
                     .onChange(of: stage, initial: true) { _, stage in model.tips.stage = stage }
@@ -448,35 +460,34 @@ struct TabStack<Root: View>: View {
                 .modifier(TabInsets())
                 .environment(\.isFrontPage, isFront(nil))
                 .toolbar {
-                    if let target {
-                        ToolbarItem(placement: .topBarLeading) {
-                            let name = target.page?.backTitle(in: model.library) ?? target.tab.title
-                            Button {
-                                if let backTransition {
-                                    backTransition.perform(reduceMotion: reduceMotion) {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Group {
+                            if target != nil || next != nil {
+                                Button {
+                                    guard target != nil else { return }
+                                    if let backTransition {
+                                        backTransition.perform(reduceMotion: reduceMotion) {
+                                            navigator.goBack(from: tab)
+                                        }
+                                    } else {
                                         navigator.goBack(from: tab)
                                     }
-                                } else {
-                                    navigator.goBack(from: tab)
+                                } label: {
+                                    Image(systemName: "chevron.backward")
+                                        .fontWeight(.semibold)
                                 }
-                            } label: {
-                                // The system back button of iOS 27 draws the chevron only. The label keeps the name.
-                                Image(systemName: "chevron.backward")
-                                    .fontWeight(.semibold)
+                                // The disabled Back holds Forward at its place.
+                                .disabled(target == nil)
+                                .tint(.primary)
+                                .accessibilityLabel(
+                                    target?.page?.backTitle(in: model.library) ?? target?.tab.title ?? L("Back"))
+                                .accessibilityIdentifier(target == nil ? "no-back" : "place-back")
                             }
-                            // The system back button draws in the primary colour, not in the tint of the app.
-                            .tint(.primary)
-                            .accessibilityLabel(name)
-                            .accessibilityIdentifier("place-back")
                         }
-                    } else if next != nil {
-                        // It keeps Forward at its place on every page, so one tap too many on Back does nothing.
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button("Back", systemImage: "chevron.backward") {}
-                                .labelStyle(.iconOnly)
-                                .fontWeight(.semibold)
-                                .disabled(true)
-                                .accessibilityIdentifier("no-back")
+                        .transition(.identity)
+                        .transaction {
+                            $0.animation = nil
+                            $0.disablesAnimations = true
                         }
                     }
                     if next != nil {

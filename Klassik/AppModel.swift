@@ -69,7 +69,7 @@ final class AppModel {
             listener: listener.file.data,
             now: TabPictures.Now(
                 item: playback.item?.id, movement: playback.movement, playingWork: playingWork?.id,
-                chronology: chronology.left, status: statusLine, offline: offline, onThisIPhone: onThisIPhone))
+                chronology: chronology.left, status: statusLine, offline: displayedOffline, onThisIPhone: onThisIPhone))
     }
     /// The work of the audible track, also inside an album of several composers.
     var playingWork: WorkIndex.Work? { library.index.work(playing: playback.item, song: playback.coverSong) }
@@ -227,6 +227,10 @@ final class AppModel {
         connection.onChoice = { [weak self] in self?.offlineChoiceChanged() }
         connection.onPath = { [weak self] in self?.networkPathChanged() }
         #if DEBUG
+            if LaunchArgument.slowFirstAnswer.isSet() {
+                SubsonicClient.beginSlowFirstAnswer()
+                connection.report(URLError(.networkConnectionLost))
+            }
             if LaunchArgument.noNetwork.isSet() {
                 connection.networkChanged(to: ServerConnection.Network(satisfied: false))
             } else if LaunchArgument.meteredNetwork.isSet() {
@@ -601,7 +605,16 @@ final class AppModel {
     }
 
     /// Offline or not, and why (ADR 0061).
-    var offline: OfflineState { connection.offline }
+    var displayedOffline: OfflineState { connection.displayedOffline }
+    var immediateOffline: OfflineState { connection.immediateOffline }
+
+    func cannotPlay(_ recording: WorkIndex.Recording) -> Bool {
+        immediateOffline.isOffline && !onThisIPhone.hasAny(recording)
+    }
+
+    func cannotStartQueue(with recording: WorkIndex.Recording) -> Bool {
+        playback.item == nil && cannotPlay(recording)
+    }
 
     /// Shows the cached library at once, then checks the server and syncs again.
     /// Then looks up the works on MusicBrainz and the persons on Wikidata, side by side.
@@ -776,25 +789,29 @@ final class AppModel {
 
     /// The pull names the foreground steps, then briefly describes any background work.
     private func pull() async {
-        if offline.isOffline {
-            pullSync.reset()
-            guard let client else { return }
-            do {
-                try await client.probe()
-                serverReached = true
-                lastCheck = .now
-                // The line goes with this answer, so what waited for it goes to the server now. The answer itself
-                // resumes the downloads.
-                if connection.allowsRequests { synchronizeAfterReconnect() }
-            } catch {
-                serverReached = false
-                record(error)
-            }
-            return
-        }
         await pullSync.pull(
-            library: library, sync: { await self.fullSync() }, background: { await self.backgroundSync() },
-            offline: { self.offline.isOffline })
+            library: library,
+            sync: {
+                if self.immediateOffline.isOffline {
+                    guard let client = self.client else { throw URLError(.notConnectedToInternet) }
+                    do {
+                        try await client.probe()
+                        self.serverReached = true
+                        self.lastCheck = .now
+                    } catch {
+                        self.serverReached = false
+                        self.record(error)
+                        throw error
+                    }
+                    if let reason = self.immediateOffline.line {
+                        throw PullSync.Blocked(reason: reason)
+                    }
+                    self.synchronizeAfterReconnect()
+                }
+                guard self.allowedClient != nil else { throw URLError(.notConnectedToInternet) }
+                await self.fullSync()
+            },
+            background: { await self.backgroundSync() })
     }
 
     private func backgroundSync() async -> Bool {
@@ -808,7 +825,9 @@ final class AppModel {
         }
         // Let the work lookup start before checking whether background work remains.
         await Task.yield()
-        return albumCovers.isFetching || sweepRestart != nil || sweep.isRunning || enrichment.isBusy
+        let isRunning = albumCovers.isFetching || sweepRestart != nil || sweep.isRunning || enrichment.isBusy
+        if isRunning { lookups.showCurrent() }
+        return isRunning
     }
 
     /// What the Library tab has to show.
@@ -824,7 +843,7 @@ final class AppModel {
 
     /// The pill names the read, but offline it has the cause and the choice. The page then names the read.
     var showsLibraryReadStatus: Bool {
-        libraryState == .missing || (libraryState == .reading && (offline.isOffline || statusLine == nil))
+        libraryState == .missing || (libraryState == .reading && (displayedOffline.isOffline || statusLine == nil))
     }
 
     /// The line under the title of Library and Chronology. A sync that starts on its own stays quiet, except the one
@@ -833,7 +852,7 @@ final class AppModel {
         let isFirstRead = pullSync.phase == .idle && libraryState == .reading
         return StatusLineContent.of(
             sync: isFirstRead ? .syncing : pullSync.phase, step: library.syncStep, received: library.received,
-            lookup: pullSync.phase == .done(background: true) ? lookupReading?.current : lookups.job, offline: offline)
+            lookup: lookups.job, offline: displayedOffline)
     }
 
     /// How far the passes are. Nil without a library.
@@ -863,7 +882,7 @@ final class AppModel {
                     isUnanswered: albumCovers.isUnanswered),
                 owesMore: !albumCovers.isChecked),
         ])
-        return reading.paused(by: offline)
+        return reading.paused(by: immediateOffline)
     }
 
     func check() async {

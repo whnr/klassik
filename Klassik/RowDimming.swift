@@ -41,7 +41,7 @@ struct RowDimming {
 
 extension AppModel {
     var rowDimming: RowDimming {
-        RowDimming(offline: offline, onThisIPhone: onThisIPhone, index: library.index)
+        RowDimming(offline: displayedOffline, onThisIPhone: onThisIPhone, index: library.index)
     }
 }
 

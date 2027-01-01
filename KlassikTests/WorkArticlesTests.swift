@@ -382,6 +382,13 @@ struct WorkArticlesTests {
         #expect(WorkArticles.Reach(connection) == .openedWorks)
         connection.networkChanged(to: .cellular)
         #expect(WorkArticles.Reach(connection) == .openedWorks)
+        connection.networkChanged(to: .none)
+        #expect(connection.displayedOffline == .online)
+        #expect(WorkArticles.Reach(connection) == .nothing)
+        connection.networkChanged(to: .wifi)
+        connection.report(URLError(.timedOut))
+        #expect(connection.immediateOffline == .offline(.serverDoesNotAnswer))
+        #expect(WorkArticles.Reach(connection) == .library)
         connection.staysOffline = true
         #expect(WorkArticles.Reach(connection) == .nothing)
     }
@@ -641,6 +648,7 @@ struct WorkArticlesTests {
     @Test func anOpenedWorkDoesNotWaitAtALowPriority() async throws {
         let priorities = Priorities()
         var service = Self.stub([Self.fifth], leads: Self.english).service
+        service.textLanguages = { TextLanguages(app: .english, fallback: nil) }
         let fetch = service.fetch
         service.fetch = { request in
             // The base priority, because the wait of this test raises the current one.

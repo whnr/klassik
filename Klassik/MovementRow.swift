@@ -22,6 +22,7 @@ struct MovementRow: View {
     let isOpen: Bool
     /// Offline, the recording of the movement is not on this iPhone.
     let isDimmed: Bool
+    let isUnavailable: Bool
     let toggle: () -> Void
     let play: () -> Void
     let touch: () -> Void
@@ -41,6 +42,9 @@ struct MovementRow: View {
                 HStack {
                     head.rowInkDimmed(isDimmed)
                     playButton
+                }
+                if isUnavailable && !isDimmed && !isCurrent {
+                    OfflinePlaybackReason()
                 }
                 if opens && isOpen {
                     if hasNames {
@@ -109,8 +113,8 @@ struct MovementRow: View {
         .buttonStyle(.borderless)
         .accessibilityLabel(LocalizedStringKey(action.word("Play from here")))
         .accessibilityIdentifier(isCurrent ? "movement-slot" : "play-movement")
-        .disabled(isDimmed && !isCurrent)
-        .accessibilityHint(isDimmed ? RowDimming.spoken : "")
+        .disabled(isUnavailable && !isCurrent)
+        .accessibilityHint(isUnavailable ? RowDimming.spoken : "")
     }
 
     /// The playing row: its title, the names that differ, the playback bar with the note marks and the controls.

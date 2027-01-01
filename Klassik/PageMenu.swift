@@ -185,15 +185,29 @@ struct PageMenuTarget {
 
     @MainActor func menu(_ model: AppModel, play: PageMenu.Item? = nil, notes: Bool = false) -> PageMenu {
         let tracks = model.tracks
-        let needsServer = model.client == nil || model.offline.isOffline
+        let needsServer = model.client == nil || model.immediateOffline.isOffline
         let onThisIPhone = model.onThisIPhone.isWhole(item.recording)
         let download = PageMenu.download(
             of: item.recording, parts: album?.parts.map(\.recordingID) ?? [], downloads: tracks.downloads,
             progress: tracks.progress, failures: tracks.failures,
             localBytes: needsServer && onThisIPhone ? tracks.completeBytes(of: item.recording) : nil)
-        return PageMenu(
+        var play = play
+        if needsServer, !model.onThisIPhone.hasAny(item.recording),
+            model.playback.recording?.id != item.recording.id
+        {
+            play?.isDisabled = true
+            play?.subtitle = RowDimming.spoken
+        }
+        var menu = PageMenu(
             kind: kind, download: download, needsServer: needsServer, onThisIPhone: onThisIPhone,
             play: play, notes: notes)
+        if kind != .player, model.cannotStartQueue(with: item.recording) {
+            for index in menu.sections[0].indices where menu.sections[0][index].action != .play {
+                menu.sections[0][index].isDisabled = true
+                menu.sections[0][index].subtitle = RowDimming.spoken
+            }
+        }
+        return menu
     }
 
     /// Each action changes the state at once; the server work runs in the background.

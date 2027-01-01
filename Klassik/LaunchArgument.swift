@@ -13,6 +13,8 @@ enum LaunchArgument: String, CaseIterable, Sendable {
     /// Keeps the rules of the Back tip, as a listener meets them.
     case tipRules = "-tipRules"
     case traceBackSlide = "-traceBackSlide"
+    /// Slows playback chrome motion so the walk can capture its intermediate frames.
+    case slowTimelineEntry = "-slowTimelineEntry"
     /// Keeps the Undo of a deleted note.
     case holdUndo = "-holdUndo"
     /// Holds a scrub at the share of the bar height that follows.
@@ -25,6 +27,8 @@ enum LaunchArgument: String, CaseIterable, Sendable {
     /// A device on a metered connection, on which the people lookup waits.
     case meteredNetwork = "-meteredNetwork"
     case slowMusic = "-slowMusic"
+    /// A startup request fails before the first slow answer from the server.
+    case slowFirstAnswer = "-slowFirstAnswer"
     /// No star reaches the server.
     case offlineFavourites = "-offlineFavourites"
 

@@ -28,7 +28,7 @@ struct ServerConnectionTests {
             #expect(connection.allowsRequests)
             connection.staysOffline = true
             #expect(connection.dataMode == .offline)
-            #expect(connection.offline == .offline(.chosen))
+            #expect(connection.immediateOffline == .offline(.chosen))
             #expect(!connection.allowsRequests)
         }
     }
@@ -38,6 +38,7 @@ struct ServerConnectionTests {
         ServerConnection(defaults: defaults).staysOffline = true
         let restarted = ServerConnection(defaults: defaults)
         #expect(restarted.staysOffline)
+        #expect(restarted.displayedOffline == .offline(.chosen))
         #expect(!restarted.allowsRequests)
     }
 
@@ -45,7 +46,7 @@ struct ServerConnectionTests {
     @Test func aServerThatDoesNotAnswerStopsReadAheadOnly() throws {
         let connection = ServerConnection(defaults: try makeDefaults())
         connection.report(URLError(.timedOut))
-        #expect(connection.offline == .offline(.serverDoesNotAnswer))
+        #expect(connection.immediateOffline == .offline(.serverDoesNotAnswer))
         #expect(connection.dataMode == .normal)
         #expect(connection.readAheadMode == .offline)
         connection.report()

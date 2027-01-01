@@ -15,6 +15,11 @@ final class PullSync {
         case failed(String)
     }
 
+    struct Blocked: LocalizedError {
+        let reason: String
+        var errorDescription: String? { reason }
+    }
+
     private(set) var phase = Phase.idle
 
     /// Keep the result readable without waiting for background work to finish.
@@ -52,8 +57,7 @@ final class PullSync {
     /// Runs the sync for a pull and returns when the library is saved. The background work continues after the line
     /// closes.
     func pull(
-        library: Library, sync: @MainActor () async -> Void, background: @MainActor () async -> Bool,
-        offline: @MainActor () -> Bool = { false }
+        library: Library, sync: @MainActor () async throws -> Void, background: @MainActor () async -> Bool
     ) async {
         closing?.cancel()
         generation += 1
@@ -69,7 +73,13 @@ final class PullSync {
             self.phase = .idle
         }
         phase = .syncing
-        await sync()
+        do {
+            try await sync()
+        } catch {
+            guard !Task.isCancelled, generation == current else { return }
+            fail(error.localizedDescription)
+            return
+        }
         guard !Task.isCancelled, generation == current else { return }
         // A sync that started on its own runs already. The pull shows its steps and starts no second one.
         while library.isSyncing {
@@ -77,12 +87,7 @@ final class PullSync {
             guard !Task.isCancelled, generation == current else { return }
         }
         if let error = library.syncFailure {
-            guard !offline() else {
-                phase = .idle
-                return
-            }
-            phase = .failed(error)
-            announce(Self.lines(phase, step: nil, received: 0).joined(separator: " "))
+            fail(error)
             return
         }
         let isRunning = await background()
@@ -90,6 +95,11 @@ final class PullSync {
         phase = .done(background: isRunning)
         announce(Self.lines(phase, step: nil, received: 0).joined(separator: " "))
         closing = Task { await close() }
+    }
+
+    private func fail(_ error: String) {
+        phase = .failed(error)
+        announce(Self.lines(phase, step: nil, received: 0).joined(separator: " "))
     }
 
     func reset() {

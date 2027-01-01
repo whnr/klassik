@@ -155,8 +155,8 @@ extension LookupJob.Wait {
 /// is done. A later pass, such as the one after a sync, runs without the line.
 @MainActor @Observable
 final class LookupProgress {
-    /// Another job, a pause or the end of the work must last this long before the line changes, so that nothing blinks.
-    nonisolated static let settleTime = Duration.seconds(1)
+    /// A different visible state must last this long before the line changes, so that nothing blinks.
+    nonisolated static let settleTime = Duration.seconds(10)
     /// Work must last this long before a line comes. The line moves the page, so a short pass would move it down and up
     /// again under the finger of the listener.
     nonisolated static let appearTime = Duration.seconds(10)
@@ -170,25 +170,31 @@ final class LookupProgress {
 
     @ObservationIgnored private(set) var account: String?
     private let defaults: UserDefaults
+    private let sleep: @MainActor (Duration) async throws -> Void
+    @ObservationIgnored private var isInBackground = false
     @ObservationIgnored private var read: (@MainActor () -> LookupReading?)?
     /// Changes with the account, so that an older observation ends.
     @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var pending: (look: Look?, task: Task<Void, Never>)?
+    @ObservationIgnored private var pending: (look: LookupJob.State?, task: Task<Void, Never>)?
 
-    /// What must stay the same for a new count to show at once.
-    private struct Look: Equatable {
-        var kind: LookupJob.Kind
-        var state: LookupJob.State
-
-        init?(_ job: LookupJob?) {
-            guard let job else { return nil }
-            kind = job.kind
-            state = job.state
-        }
+    init(
+        defaults: UserDefaults = .standard,
+        sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
+        self.defaults = defaults
+        self.sleep = sleep
     }
 
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    func enterBackground() {
+        isInBackground = true
+        pending?.task.cancel()
+        pending = nil
+    }
+
+    func enterForeground() {
+        guard isInBackground else { return }
+        isInBackground = false
+        take(read?()?.current)
     }
 
     /// Follows the passes of an account. `read` gives nil while there is no library. Signing out forgets that
@@ -231,24 +237,38 @@ final class LookupProgress {
         }
     }
 
+    /// The sync result already shows the background state, so it need not wait to appear again.
+    func showCurrent() {
+        guard isUnfinished else { return }
+        pending?.task.cancel()
+        pending = nil
+        job = read?()?.current
+    }
+
     private func take(_ next: LookupJob?) {
-        let look = Look(next)
-        if look == Look(job) {
+        guard !isInBackground else { return }
+        let look = next?.state
+        if look == job?.state {
             pending?.task.cancel()
             pending = nil
             if job != next { job = next }
             return
         }
-        // Before the first line, a change of the job is still the same wait: the line shows the job of its end.
-        if let pending, pending.look == look || job == nil { return }
+        if let pending, pending.look == look { return }
         pending?.task.cancel()
         let wait = job == nil ? appear : settle
+        let sleep = sleep
         let task = Task { [weak self] in
-            do { try await Task.sleep(for: wait) } catch { return }
+            do { try await sleep(wait) } catch { return }
             guard !Task.isCancelled, let self else { return }
             pending = nil
-            // The counts can have moved on during the wait.
-            job = read?()?.current
+            // Observation can arrive after this task wakes. A new look needs its own full wait.
+            let latest = read?()?.current
+            if latest?.state == look {
+                job = latest
+            } else {
+                take(latest)
+            }
         }
         pending = (look, task)
     }

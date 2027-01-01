@@ -2,6 +2,7 @@ import AVFoundation
 import KlassikEngine
 import MediaPlayer
 import Observation
+import SwiftUI
 import os
 
 /// Owns the server and the queue. A view says what to play and reads the state; it never passes a client
@@ -45,17 +46,19 @@ final class PlaybackSession {
     var isPaused: Bool { !playback.shouldPlay }
     /// The quiet line replaces the times during a slow connection or an offline stop.
     var slowLine: String? {
+        if immediateOffline.isOffline, rejectedStart { return RowDimming.spoken }
         guard offlineStopped, let item, let movement else { return waitingLine }
         // A queue edit can put local music after the stop, and then the line is wrong.
-        return nextLocal(in: [item] + upNext, from: movement) == nil ? offline.stopLine : waitingLine
+        return nextLocal(in: [item] + upNext, from: movement) == nil ? immediateOffline.stopLine : waitingLine
     }
+    private var rejectedStart = false
     private var waitingLine: String?
     private var offlineStopped = false
     /// The engine took the current track. Offline, that track plays on even when its recording is not whole.
     private var currentStarted = false
     /// The library and search read the same connection.
     let connection: ServerConnection
-    private var offline: OfflineState { connection.offline }
+    private var immediateOffline: OfflineState { connection.immediateOffline }
     private(set) var queueEnded = false
     private(set) var error: String?
     /// AppModel gives it the covers of the songs.
@@ -221,6 +224,7 @@ final class PlaybackSession {
     private func dataModeChanged(from old: DataMode) {
         let mode = connection.dataMode
         store.networkAllowed = mode != .offline
+        if mode != .offline { rejectedStart = false }
         guard mode != old else { return }
         if mode == .offline || old == .offline { queueChanged() }
         readAhead.update()
@@ -315,6 +319,7 @@ final class PlaybackSession {
     /// queue. Any other item replaces the queue.
     func play(_ item: QueueItem, from movement: Int, at position: Double = 0) {
         if let playing = self.item, playing.recording.id == item.recording.id {
+            guard permitsStart([playing], from: movement) else { return }
             start(playing, from: movement, offset: position, preserveListen: true)
         } else {
             play(queue: [item], from: movement, at: position)
@@ -323,7 +328,7 @@ final class PlaybackSession {
 
     /// Replaces the queue. The first item plays, the others wait.
     func play(queue items: [QueueItem], from movement: Int = 0, at position: Double = 0) {
-        guard let first = items.first, server != nil else { return }
+        guard let first = items.first, server != nil, permitsStart(items, from: movement) else { return }
         upNext = Array(items.dropFirst())
         start(first, from: movement, offset: position)
     }
@@ -352,6 +357,7 @@ final class PlaybackSession {
     func playQueued(_ id: QueueItem.ID) {
         guard server != nil, let index = upNext.firstIndex(where: { $0.id == id }) else { return }
         let item = upNext[index]
+        guard permitsStart(Array(upNext.dropFirst(index)), from: 0) else { return }
         upNext.removeFirst(index + 1)
         start(item, from: 0)
     }
@@ -375,7 +381,7 @@ final class PlaybackSession {
             let songs = Array(engineSongs.prefix(engineBase)) + playableRun([item] + upNext, from: current)
             if engine.replace(songs.map(\.playbackTrack)) {
                 engineSongs = songs
-            } else if offline.isOffline, engine.isRunning, !store.isOffline(item.recording.songs[current]) {
+            } else if immediateOffline.isOffline, engine.isRunning, !store.isOffline(item.recording.songs[current]) {
                 // The server cannot send this track again, so its arrived audio plays on. The shorter list makes its
                 // end load the next music.
                 engineSongs = Array(songs.prefix(engineBase + current + 1))
@@ -420,6 +426,7 @@ final class PlaybackSession {
     /// player stays paused.
     func seek(movement index: Int, to seconds: Double) {
         guard let item, item.recording.songs.indices.contains(index) else { return }
+        if index != movement, !permitsStart([item], from: index) { return }
         start(item, from: index, offset: seconds, paused: !playback.wantsPlayback, preserveListen: true)
     }
 
@@ -428,11 +435,13 @@ final class PlaybackSession {
     }
 
     func pause() {
+        rejectedStart = false
         handle(.pause)
     }
 
     func resume() {
         guard item != nil else { return }
+        rejectedStart = false
         handle(.resume)
     }
 
@@ -666,13 +675,27 @@ final class PlaybackSession {
 
     /// Offline, the tracks that do not play, because their recording is not whole on this iPhone (ADR 0061).
     private func missing(_ item: QueueItem) -> Set<String> {
-        offline.isOffline ? OnThisIPhone.missingTracks(of: item.recording, in: store.offline) : []
+        immediateOffline.isOffline ? OnThisIPhone.missingTracks(of: item.recording, in: store.offline) : []
     }
 
     /// A track that already started can load again from its complete file, for example after a seek.
     private func canPlay(_ item: QueueItem, _ movement: Int, started: Bool) -> Bool {
         let song = item.recording.songs[movement]
         return !missing(item).contains(song.id) || (started && store.isOffline(song))
+    }
+
+    /// A rejected explicit start must leave the audible queue intact.
+    private func permitsStart(_ items: [QueueItem], from movement: Int) -> Bool {
+        guard immediateOffline.isOffline, item != nil, nextLocal(in: items, from: movement) == nil else { return true }
+        if let first = items.first, first.id == item?.id, movement == self.movement,
+            currentStarted, first.recording.songs.indices.contains(movement),
+            store.isOffline(first.recording.songs[movement])
+        {
+            return true
+        }
+        rejectedStart = true
+        AccessibilityNotification.Announcement(RowDimming.spoken).post()
+        return false
     }
 
     /// The first movement that plays, from a movement of the first item on.
@@ -737,7 +760,9 @@ final class PlaybackSession {
     private func playbackFailed(_ failure: PlaybackFailure?, trouble: ServerTrouble? = nil) {
         if let trouble { connection.reportPlayback(trouble) }
         savePosition()
-        if offline.isOffline, let item, let checkpoint, !store.isOffline(item.recording.songs[checkpoint.movement]) {
+        if immediateOffline.isOffline, let item, let checkpoint,
+            !store.isOffline(item.recording.songs[checkpoint.movement])
+        {
             start(item, from: checkpoint.movement, offset: checkpoint.elapsed, preserveListen: true)
             return
         }
@@ -761,6 +786,7 @@ final class PlaybackSession {
         recordingCompleted = false
         error = nil
         offlineStopped = false
+        rejectedStart = false
         currentStarted = false
         queueEnded = false
         position = 0

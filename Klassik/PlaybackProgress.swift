@@ -43,7 +43,10 @@ struct PlaybackProgress: View {
         ZStack {
             Text(SlowConnectionLine.startText).hidden()
             Text(SlowConnectionLine.resumeText).hidden()
-            if let offlineLine { Text(offlineLine).hidden() }
+            if let offlineLine {
+                Text(offlineLine).hidden()
+                Text(verbatim: RowDimming.spoken).hidden()
+            }
             times(elapsed, of: duration)
                 .opacity(line == nil ? 1 : 0)
                 .accessibilityHidden(line != nil)
@@ -86,7 +89,8 @@ private struct PositionBar: View {
         let shown = min(scrub.shown(elapsed: elapsed), duration)
         VStack(alignment: .leading, spacing: lineGap) {
             bar(shown)
-            PlaybackProgress.under(shown, of: duration, line: player.slowLine, offlineLine: model.offline.stopLine)
+            PlaybackProgress.under(
+                shown, of: duration, line: player.slowLine, offlineLine: model.immediateOffline.stopLine)
             if let quality = player.qualityLine {
                 Text(quality)
                     .typeStyle(.caption1)

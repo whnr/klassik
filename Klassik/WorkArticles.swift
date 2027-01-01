@@ -404,9 +404,11 @@ final class WorkArticles {
 extension WorkArticles.Reach {
     /// The pass over the library pauses on a metered connection and in Low Data Mode (ADR 0042).
     @MainActor init(_ connection: ServerConnection) {
-        if connection.dataMode == .offline {
+        switch connection.immediateOffline {
+        case .offline(.chosen), .offline(.noNetwork):
             self = .nothing
-        } else {
+        case .online, .offline(.serverDoesNotAnswer):
+            // Wikimedia can answer when the music server cannot.
             self = connection.suitsLongRuns && !connection.network.constrained ? .library : .openedWorks
         }
     }

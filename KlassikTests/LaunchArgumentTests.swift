@@ -14,7 +14,7 @@ struct LaunchArgumentTests {
         #expect(
             Set(LaunchVariable.allCases.map(\.rawValue)) == [
                 "KLASSIK_SERVER_URL", "KLASSIK_USERNAME", "KLASSIK_PASSWORD", "KLASSIK_MUSICBRAINZ_STUB",
-                "KLASSIK_PERSON_STUB",
+                "KLASSIK_PERSON_STUB", "KLASSIK_ARTICLE_TRACE",
             ])
     }
 

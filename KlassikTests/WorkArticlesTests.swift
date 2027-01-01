@@ -12,6 +12,11 @@ struct WorkArticlesTests {
         var reach = WorkArticles.Reach.library
     }
 
+    /// The priorities of the requests, in their order.
+    @MainActor private final class Priorities {
+        var seen: [TaskPriority] = []
+    }
+
     /// The IDs of the works. A test changes them.
     @MainActor private final class Identities {
         var known: [String: Enrichment.Identity] = [:]
@@ -531,6 +536,51 @@ struct WorkArticlesTests {
         await retry.value
         await articles.finish()
         #expect(articles.entries.count == 4)
+    }
+
+    /// On a metered connection nothing else asks for an opened work, so it must stay in the work list after any
+    /// number of failures.
+    @Test func anOpenedWorkStaysOpenAfterManyFailuresOnAMeteredConnection() async throws {
+        let connection = Connection()
+        connection.reach = .openedWorks
+        let stub = Self.stub([Self.fifth], leads: Self.english)
+        let held = HeldSleep()
+        let articles = makeArticles(stub, connection: connection, sleep: { await held.sleep($0) })
+        let work = try #require(Self.library(1).first)
+        stub.fail(["list=search"])
+        articles.prefer(work)
+        await articles.finish()
+        let first = try #require(articles.retry)
+        #expect(await held.next() == 60)
+        held.end()
+        await first.value
+        await articles.finish()
+        let second = try #require(articles.retry)
+        #expect(await held.next() == 120)
+        #expect(articles.about(work) == .pending)
+        stub.fail([])
+        held.end()
+        await second.value
+        await articles.finish()
+        #expect(articles.entries[Self.id(0)]?.article?.text == "The Fifth is a symphony.")
+    }
+
+    /// The listener looks at the page of an opened work. A busy device holds back requests of a low priority.
+    @Test func anOpenedWorkDoesNotWaitAtALowPriority() async throws {
+        let priorities = Priorities()
+        var service = Self.stub([Self.fifth], leads: Self.english).service
+        let fetch = service.fetch
+        service.fetch = { request in
+            // The base priority, because the wait of this test raises the current one.
+            let priority = Task.basePriority ?? .background
+            await MainActor.run { priorities.seen.append(priority) }
+            return try await fetch(request)
+        }
+        let articles = makeArticles(service: service)
+        articles.prefer(try #require(Self.library(1).first))
+        await articles.finish()
+        let high = TaskPriority.userInitiated
+        #expect(priorities.seen == [high, high, high])
     }
 
     /// An error of the Action API comes with status 200.

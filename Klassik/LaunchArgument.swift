@@ -51,6 +51,8 @@ enum LaunchVariable: String, CaseIterable, Sendable {
     case musicBrainzStub = "KLASSIK_MUSICBRAINZ_STUB"
     /// The answers of Wikidata, Wikipedia and Commons about people.
     case personStub = "KLASSIK_PERSON_STUB"
+    /// The file for the steps of the work article lookup.
+    case articleTrace = "KLASSIK_ARTICLE_TRACE"
 
     var value: String? { ProcessInfo.processInfo.environment[rawValue] }
 }

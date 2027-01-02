@@ -38,6 +38,18 @@ struct HeardTests {
         #expect(Self.recording(plays: [nil], played: ["not a date"]).lastHeard == nil)
     }
 
+    @Test func playedDatesKeepTheServerParsingRules() {
+        let stamps = [
+            "2026-05-02T08:30:00Z", "2026-05-02T08:30:00.123456789Z", "2026-05-02T08:30:00.5+01:00",
+            "2026-05-02T08:30:00.Z", "invalid", "2026-05-02T08:30:00.123.45Z",
+        ]
+        for stamp in stamps {
+            let song = Song(id: "a", title: "A", played: stamp)
+            let expected = try? Date(stamp.replacing(/\.\d+/, with: ""), strategy: .iso8601)
+            #expect(song.lastPlayed == expected)
+        }
+    }
+
     @Test func songDecodesPlayedFromTheServer() throws {
         let json = Data(
             #"{"id":"a","title":"T","playCount":2,"played":"2026-05-02T08:30:00.5Z"}"#.utf8)

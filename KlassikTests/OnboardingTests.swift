@@ -136,6 +136,7 @@ struct OnboardingTests {
         defer { phone.clear() }
         let model = phone.launch()
         #expect(model.onboarding == .welcome)
+        #expect(!model.canDeleteDataFromWelcome)
 
         let login = try makeLogin()
         #expect(await model.signIn(login) == nil)

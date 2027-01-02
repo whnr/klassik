@@ -274,31 +274,29 @@ private struct LookupDetailSheet: View {
     var body: some View {
         let jobs = model.lookupReading?.jobs ?? []
         // The list uses the colours of a sheet.
-        List {
-            ForEach(detail.sources, id: \.self) { source in
-                let group = jobs.filter { source.jobs.contains($0.kind) }
-                Section {
-                    ForEach(group) { LookupJobRow(job: $0) }
-                } header: {
-                    switch source {
-                    case .wikidata:
-                        Text("Wikidata").accessibilityIdentifier("lookup-wikidata")
-                    case .musicBrainz:
-                        Text("MusicBrainz").accessibilityIdentifier("lookup-musicbrainz")
-                    case .server:
-                        Text("Your Server").accessibilityIdentifier("lookup-server")
+        SheetNavigation(title: Text("In the Background"), done: { dismiss() }) {
+            List {
+                ForEach(detail.sources, id: \.self) { source in
+                    let group = jobs.filter { source.jobs.contains($0.kind) }
+                    Section {
+                        ForEach(group) { LookupJobRow(job: $0) }
+                    } header: {
+                        switch source {
+                        case .wikidata:
+                            Text("Wikidata").accessibilityIdentifier("lookup-wikidata")
+                        case .musicBrainz:
+                            Text("MusicBrainz").accessibilityIdentifier("lookup-musicbrainz")
+                        case .server:
+                            Text("Your Server").accessibilityIdentifier("lookup-server")
+                        }
+                    } footer: {
+                        Text(footer(for: source, jobs: group))
                     }
-                } footer: {
-                    Text(footer(for: source, jobs: group))
+                    .listRowBackground(Rectangle().fill(Palette.backgroundRow))
                 }
-                .listRowBackground(Rectangle().fill(Palette.backgroundRow))
             }
-        }
-        .scrollContentBackground(.hidden)
-        .contentMargins(.top, 0, for: .scrollContent)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            SheetHead(title: L("In the Background"), done: { dismiss() })
-                .background(Palette.backgroundElevated)
+            .scrollContentBackground(.hidden)
+            .contentMargins(.top, 0, for: .scrollContent)
         }
         .systemSheet([.medium, .large])
     }

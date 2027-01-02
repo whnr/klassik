@@ -440,6 +440,9 @@ final class AppModel {
         if !ended { record(URLError(.timedOut)) }
     }
 
+    /// Welcome can remove the data of all accounts only while nobody is signed in.
+    var canDeleteDataFromWelcome: Bool { credentials == nil && store.hasStoredAccounts }
+
     /// The step of Onboarding that the listener comes to, also after a restart. Nil: the app.
     var onboarding: OnboardingStep? {
         if credentials == nil { return .welcome }

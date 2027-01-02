@@ -134,12 +134,23 @@ private struct WelcomeView: View {
                     .accessibilityIdentifier("welcome-guide")
             }
 
-            StepSection {
+            StepSection(bottomPadding: model.canDeleteDataFromWelcome ? 0 : Layout.stepActionsBottom) {
                 StepActions(
                     title: "Connect to Your Server", identifier: "welcome-connect", action: connect, other: sample
                 ) { status }
                 .disabled(isOpeningSample)
                 .signOutConfirmation(isPresented: $confirmsSignOut, server: model.credentials?.url) { openSample() }
+            }
+            if model.canDeleteDataFromWelcome {
+                StepSection {
+                    StepActionGroup {
+                        DeleteAllDataButton(appearance: .step)
+                    } foot: {
+                        Text("This iPhone still holds a library from before.")
+                            .accessibilityIdentifier("welcome-stored-data")
+                    }
+                    .disabled(isOpeningSample)
+                }
             }
         }
         // The page shows the name of the app. The next page names this one on its back button.
@@ -248,11 +259,12 @@ private struct FirstComposerView: View {
 
 /// The section of a step whose way forward ends the page.
 struct StepSection<Row: View>: View {
+    var bottomPadding: CGFloat = Layout.stepActionsBottom
     @ViewBuilder let row: Row
 
     var body: some View {
         Section {
-            row.padding(.bottom, Layout.stepActionsBottom)
+            row.padding(.bottom, bottomPadding)
         }
         .listSectionSpacing(0)
     }
@@ -278,9 +290,32 @@ struct StepActions<Foot: View>: View {
     @ViewBuilder let foot: Foot
 
     var body: some View {
-        VStack(spacing: Layout.stepActionsGap) {
+        StepActionGroup {
             button(StepChoice(title: title, identifier: identifier, action: action), filled: role == .forward)
             if let other { button(other, filled: false) }
+        } foot: {
+            foot
+        }
+    }
+
+    private func button(_ choice: StepChoice, filled: Bool) -> some View {
+        Button(action: choice.action) {
+            CapsuleLabel(
+                title: choice.title, systemImage: nil, filled: filled, verticalPadding: Layout.stepButtonPadding)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(choice.identifier)
+    }
+}
+
+/// The actions and their footnote keep the same spacing on each onboarding step.
+private struct StepActionGroup<Actions: View, Foot: View>: View {
+    @ViewBuilder let actions: Actions
+    @ViewBuilder let foot: Foot
+
+    var body: some View {
+        VStack(spacing: Layout.stepActionsGap) {
+            actions
             foot
                 .typeStyle(Layout.footnote)
                 .foregroundStyle(Palette.textSecondary)
@@ -292,15 +327,6 @@ struct StepActions<Foot: View>: View {
         .listRowInsets(EdgeInsets(top: Layout.stepActionsTop, leading: 0, bottom: 0, trailing: 0))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
-    }
-
-    private func button(_ choice: StepChoice, filled: Bool) -> some View {
-        Button(action: choice.action) {
-            CapsuleLabel(
-                title: choice.title, systemImage: nil, filled: filled, verticalPadding: Layout.stepButtonPadding)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(choice.identifier)
     }
 }
 

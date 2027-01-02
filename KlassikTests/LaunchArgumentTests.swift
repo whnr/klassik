@@ -10,6 +10,7 @@ struct LaunchArgumentTests {
                 "-resetServer", "-walkSignIn", "-hideTips", "-showTips", "-tipRules", "-traceBackSlide",
                 "-slowTimelineEntry", "-holdUndo", "-pinScrub", "-darkRoom", "-darkPicture", "-holdLookups",
                 "-noNetwork", "-meteredNetwork", "-slowMusic", "-offlineFavourites", "-slowFirstAnswer",
+                "-foregroundDownloads",
             ])
         #expect(
             Set(LaunchVariable.allCases.map(\.rawValue)) == [

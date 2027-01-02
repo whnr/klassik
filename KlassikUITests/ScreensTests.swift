@@ -3256,7 +3256,7 @@ final class BrowseScreens: ScreensTestCase {
     /// Offline, with only the Mendelssohn concerto on this iPhone, every other row dims and says why.
     @MainActor
     func testOfflineRowsDim() throws {
-        let app = try launchAndConnect()
+        let app = try launchAndConnect(arguments: ["-foregroundDownloads"])
         composer(app, "Felix Mendelssohn").tap()
         let localWork = app.buttons.matching(identifier: "work").firstMatch
         XCTAssertTrue(localWork.waitUntilExists(timeout: 10))

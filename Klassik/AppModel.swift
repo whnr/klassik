@@ -107,6 +107,9 @@ final class AppModel {
 
     private static func makeTrackStore() -> TrackStore {
         #if DEBUG
+            if LaunchArgument.foregroundDownloads.isSet() {
+                return TrackStore()
+            }
             if LaunchArgument.slowMusic.isSet() {
                 return TrackStore(
                     transport: SlowMusic.transport, background: backgroundLoad,

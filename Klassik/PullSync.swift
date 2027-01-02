@@ -34,7 +34,7 @@ final class PullSync {
     @ObservationIgnored private var generation = 0
 
     static var backgroundMessage: String {
-        L("You can listen now. Dates and pictures arrive bit by bit.")
+        L("Adding dates and pictures…")
     }
 
     /// The texts of the line, one for each row. The catalog holds each whole text, so a language can order it.
@@ -44,13 +44,13 @@ final class PullSync {
         case .syncing:
             switch step {
             case nil, .reading?: [L("Syncing… \(received) tracks")]
-            case .applyingFilter?: [L("Applying the classical filter…")]
-            case .saving?: [L("Saving the library on this iPhone…")]
+            case .applyingFilter?: [L("Finding classical music…")]
+            case .saving?: [L("Saving library…")]
             }
-        case .done(let background):
-            [L("Synced just now.")] + (background ? [L("Dates and pictures arrive bit by bit.")] : [])
-        case .failed(let error):
-            [L("Sync failed: \(error)"), L("The library on this iPhone stays as it was.")]
+        case .done:
+            [L("Synced just now.")]
+        case .failed:
+            [L("Sync failed."), L("The last sync failed. The library on this iPhone is unchanged.")]
         }
     }
 

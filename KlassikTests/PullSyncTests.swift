@@ -29,8 +29,8 @@ struct PullSyncTests {
     @Test func eachStepHasItsOwnLine() {
         #expect(PullSync.lines(.idle, step: nil, received: 0).isEmpty)
         #expect(PullSync.lines(.syncing, step: .reading, received: 1500) == ["Syncing… 1,500 tracks"])
-        #expect(PullSync.lines(.syncing, step: .applyingFilter, received: 9) == ["Applying the classical filter…"])
-        #expect(PullSync.lines(.syncing, step: .saving, received: 9) == ["Saving the library on this iPhone…"])
+        #expect(PullSync.lines(.syncing, step: .applyingFilter, received: 9) == ["Finding classical music…"])
+        #expect(PullSync.lines(.syncing, step: .saving, received: 9) == ["Saving library…"])
     }
 
     @Test func anUnreachablePullReportsFailure() async throws {
@@ -56,11 +56,11 @@ struct PullSyncTests {
             Issue.record("Expected a failed pull")
             return
         }
-        #expect(connection.immediateOffline.line == "The server does not answer.")
+        #expect(connection.immediateOffline.line == "Server not answering.")
         #expect(announced == [PullSync.lines(pull.phase, step: nil, received: 0).joined(separator: " ")])
     }
 
-    @Test func aFailedProbeShowsTheResultBeforeTheOfflineLine() async throws {
+    @Test func aFailedProbeKeepsTheOfflineLine() async throws {
         let library = try makeLibrary()
         let pull = PullSync()
         var announced: [String] = []
@@ -73,17 +73,16 @@ struct PullSyncTests {
         #expect(pull.phase == failure)
         let lines = PullSync.lines(failure, step: nil, received: 0)
         #expect(announced == [lines.joined(separator: " ")])
-        for offline in [OfflineState.online, .offline(.noNetwork)] {
-            let content = StatusLineContent.of(sync: failure, step: nil, received: 0, lookup: nil, offline: offline)
-            #expect(content == .sync(lines, isRunning: false, isSpoken: true))
-        }
+        let online = StatusLineContent.of(sync: failure, step: nil, received: 0, lookup: nil, offline: .online)
+        let offline = StatusLineContent.of(
+            sync: failure, step: nil, received: 0, lookup: nil, offline: .offline(.noNetwork))
+        #expect(online == .result(failed: true))
+        #expect(offline == .offline(.offline(.noNetwork)))
     }
 
     @Test func theDoneLineDescribesBackgroundWorkWithoutNamingAPass() {
         #expect(PullSync.lines(.done(background: false), step: nil, received: 0) == ["Synced just now."])
-        #expect(
-            PullSync.lines(.done(background: true), step: nil, received: 0)
-                == ["Synced just now.", "Dates and pictures arrive bit by bit."])
+        #expect(PullSync.lines(.done(background: true), step: nil, received: 0) == ["Synced just now."])
     }
 
     @Test func aFailedSyncStaysAndSaysTheLibraryIsKept() async throws {
@@ -105,7 +104,7 @@ struct PullSyncTests {
         }
         #expect(!error.isEmpty)
         let lines = PullSync.lines(pull.phase, step: nil, received: 0)
-        #expect(lines.last == "The library on this iPhone stays as it was.")
+        #expect(lines.last == "The last sync failed. The library on this iPhone is unchanged.")
         // VoiceOver hears the failed line once, with both of its lines.
         #expect(announced == [lines.joined(separator: " ")])
         #expect(library.syncStep == nil)
@@ -188,10 +187,7 @@ struct PullSyncTests {
         await settle { pull.phase == .idle }
         #expect(pull.phase == .idle)
         #expect(!finished)
-        #expect(
-            announced == [
-                "Synced just now. Dates and pictures arrive bit by bit."
-            ])
+        #expect(announced == ["Synced just now."])
         gate.isOpen = true
         await work.value
         #expect(finished)

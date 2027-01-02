@@ -34,9 +34,9 @@ enum OfflineState: Equatable, Sendable {
     var line: String? {
         switch self {
         case .online: nil
-        case .offline(.noNetwork): L("This iPhone has no network.")
-        case .offline(.serverDoesNotAnswer): L("The server does not answer.")
-        case .offline(.chosen): L("Offline, as you chose.")
+        case .offline(.noNetwork): L("No network.")
+        case .offline(.serverDoesNotAnswer): L("Server not answering.")
+        case .offline(.chosen): L("Offline.")
         }
     }
 

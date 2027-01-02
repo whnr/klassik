@@ -710,7 +710,7 @@ enum Layout {
     // MARK: Status line
 
     /// The line under the title of Library and Chronology, for a sync and for the lookups.
-    /// css: progress-line.js "progress-line t-footnote secondary status-line" | class
+    /// css: specimen.js "status-line t-footnote secondary" | class
     static let statusLine = TypeStyle.footnote
     /// The gap from the mark to the words.
     /// css: specimen.css .status-line | gap
@@ -720,12 +720,12 @@ enum Layout {
     /// The spinner and the pause mark follow the footnote size.
     /// css: specimen.css .status-mark | width | 1.2em
     static let statusMarkEm: CGFloat = 1.2
-    /// The quiet ground is as wide as the words.
-    /// css: variants/line-ground.css :root[data-lineground] .status-line | padding-top
+    /// The quiet ground is as wide as the page.
+    /// css: specimen.css .status-line | padding-top
     static let statusVertical = Space.s.points
-    /// css: variants/line-ground.css :root[data-lineground] .status-line | padding-left
+    /// css: specimen.css .status-line | padding-left
     static let statusHorizontal = Space.m.points
-    /// css: variants/line-ground.css :root[data-lineground] .status-line | border-top-left-radius
+    /// css: specimen.css .status-line | border-top-left-radius
     static let statusCorner = Radius.l
     /// The Chronology sets the line closer to its head, and the chart brings the room below it.
     /// css: chronology.html .chrono-lines .status-line | margin-top
@@ -899,7 +899,7 @@ enum Layout {
     /// css: work.html "meta t-subheadline" | class
     static let metaLine = TypeStyle.subheadline
     /// A section footnote.
-    /// css: work.html "section-foot t-footnote" | class
+    /// css: specimen.js "section-foot t-footnote" | class
     static let footnote = TypeStyle.footnote
     /// The label of a capsule button.
     /// css: work.html "capsule filled t-headline" | class

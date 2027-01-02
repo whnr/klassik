@@ -366,6 +366,20 @@ public final class TrackTransfer: NSObject, @unchecked Sendable {
         return Snapshot(available: available, expected: expected, complete: complete)
     }
 
+    #if DEBUG
+        /// A failed measurement needs the range state before cleanup removes the chunks.
+        var rangeDiagnostics: String {
+            condition.withLock {
+                let ranges = chunks.values.sorted { $0.start < $1.start }.map { chunk in
+                    "\(chunk.start)..<\(chunk.start + chunk.length) "
+                        + "accepted=\(chunk.accepted) received=\(chunk.data.count) done=\(chunk.done)"
+                }
+                return "ranges=\(ranges), refused=\(rangesRefused), delivered=\(delivered), "
+                    + "failure=\(String(describing: failure))"
+            }
+        }
+    #endif
+
     public var hasCompleteFile: Bool { condition.withLock { published } }
 
     /// Call with the transfer lock held. A received rolling resource still lacks discarded file bytes.

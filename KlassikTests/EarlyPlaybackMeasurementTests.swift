@@ -173,6 +173,9 @@ struct EarlyPlaybackMeasurementTests {
                 "waits=\(timeline.waits.map { $0.wait })",
             ]
             print("throughput matrix: ratio=\(ratio), no sound, " + diagnostics.joined(separator: ", "))
+            #if DEBUG
+                print("throughput matrix: ratio=\(ratio), \(transfer.rangeDiagnostics)")
+            #endif
             await cleanUp()
             Issue.record("ratio \(ratio): no sound, failures \(timeline.failures)")
             return true

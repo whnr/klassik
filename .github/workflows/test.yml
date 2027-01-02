@@ -513,6 +513,7 @@ jobs:
           grep -h 'throughput matrix' "$out/measure.log" >> "$GITHUB_STEP_SUMMARY" || true
           grep -E 'FILTER-SPEED' "$out/filter-release.log" >> "$GITHUB_STEP_SUMMARY" || true
           if grep -q '^measure=failed' "$out/results.txt"; then
+            cp "$RUNNER_TEMP/fixture/navidrome.log" "$out/navidrome.log" || true
             echo "::error::The measurement tests failed. The run stays green so the nightly screens baseline holds."
           fi
       - uses: actions/upload-artifact@v7

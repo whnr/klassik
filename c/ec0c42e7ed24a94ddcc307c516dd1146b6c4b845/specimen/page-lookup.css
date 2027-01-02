@@ -1,0 +1,53 @@
+.page-lookup {
+  overflow-wrap: anywhere;
+}
+.page-lookup-redacted {
+  display: grid;
+  margin-top: var(--space-s);
+}
+.page-lookup-redacted span {
+  display: block;
+  height: calc(var(--type-body-line-height) * 1em);
+  padding-block: var(--space-xs);
+  background: var(--color-fill-standard);
+  background-clip: content-box;
+  border-radius: var(--radius-s);
+}
+.page-lookup-redacted span:last-child {
+  width: 65%;
+}
+.lookup-article .bio {
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+/* Reserve the facts line against the known answer. The person title stays anchored to the picture. */
+.lookup-facts {
+  display: grid;
+}
+.lookup-facts > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.lookup-facts-room {
+  visibility: hidden;
+}
+/* The placeholder uses one neutral colour and the room's text colours. */
+.pending-portrait {
+  background: var(--color-background-grouped);
+}
+.pending-portrait-line {
+  position: absolute;
+  inset: calc(var(--chrome-top) + var(--size-hitTarget)) var(--pad-right) var(--fade) var(--pad-left);
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+.pending-portrait-line .page-lookup {
+  color: var(--color-text-primary);
+}
+.lookup-facts .page-lookup {
+  color: inherit;
+}
+.hero.pending-portrait .meta {
+  color: var(--color-text-primary);
+}

@@ -219,7 +219,8 @@ final class Library {
         let build = searchBuild ?? Self.buildSearch(index)
         searchBuild = build
         let search = await build.value
-        return await Task.detached(priority: .userInitiated) { search.results(for: text) }.value
+        let filters = searchFilters
+        return await Task.detached(priority: .userInitiated) { filters.placing(search.results(for: text)) }.value
     }
 
     private static func buildSearch(_ index: WorkIndex) -> Task<Search, Never> {

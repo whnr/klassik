@@ -13,6 +13,9 @@ struct LabPlayerView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink("Opening a set") { LabSetsView() }
+                }
                 Section("Test case") {
                     Picker("Case", selection: $player.selected) {
                         ForEach(cases) { item in

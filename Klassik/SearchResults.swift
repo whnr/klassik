@@ -43,15 +43,13 @@ struct SearchResults: View {
             ?? Search.Filtered(results: results, matching: matching).lines(
                 in: model.library.index, listener: Self.listener(for: results, model: model),
                 isFavourite: { order.isFavourite($0) })
-        let works = Dictionary(results.works.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let albums = Dictionary(results.albums.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         sentence(lines)
         if filtered != nil && lines.total == 0 {
             SearchNoMatch()
         }
         section("Composers", lines.composers) { _ in SearchRow() }
-        section("Works", lines.works) { SearchRow(work: $0.destination.work.flatMap { works[$0] }) }
-        section("Albums", lines.albums) { SearchRow(album: $0.destination.album.flatMap { albums[$0] }) }
+        section("Works", lines.works) { SearchRow(work: $0.destination.work.flatMap { results.work($0) }) }
+        section("Albums", lines.albums) { SearchRow(album: $0.destination.album.flatMap { results.album($0) }) }
         section("Performers", lines.performers) { _ in SearchRow() }
     }
 

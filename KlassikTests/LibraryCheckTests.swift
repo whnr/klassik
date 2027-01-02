@@ -53,7 +53,9 @@ private final class CheckServerProtocol: URLProtocol {
         case "search3" where host.hasPrefix("plays"):
             let heard = Self.songRequests(from: host) >= 3
             let play = heard ? #", "playCount":1,"played":"1970-01-01T00:16:40Z""# : ""
-            body = #""searchResult3":{"song":[{"id":"a-1","title":"Movement 1","album":"a","albumId":"a","genre":"Classical","displayComposer":"Fixture","works":[{"name":"Work"}]\#(play)}]}"#
+            let tags = #""genre":"Classical","displayComposer":"Fixture","works":[{"name":"Work"}]"#
+            let track = #""id":"a-1","title":"Movement 1","album":"a","albumId":"a""#
+            body = #""searchResult3":{"song":[{\#(track),\#(tags)\#(play)}]}"#
         default:
             body = #""searchResult3":{"song":[{"id":"a-1","title":"Movement 1","album":"a","albumId":"a"}]}"#
         }
@@ -105,15 +107,20 @@ struct LibraryCheckTests {
         library.projectedPlays = history.projectedPlays
         library.confirmPlays = history.confirmPlays
         history.onPlay = { [weak library] id in library?.localPlay(id) }
+        history.playContext = { [weak library] id in library?.playContext(id) ?? (nil, nil) }
         await library.sync(with: server)
         try await settle { library.hasSearchFilters }
         let first = try #require(library.index.listRecordings.first)
         let item = QueueItem(work: first.work, recording: first.recording)
         #expect(!first.recording.isHeard)
         await offline.setFailure(true)
+        library.filter = ClassicalFilter([[.genre("Classical")], [.hasWork]])
         history.hear(item: item, movement: 0, position: 240, duration: 600, enabled: true)
         #expect(library.index.listRecordings.first?.recording.isHeard == true)
         let never = [Search.Condition(terms: [.neverHeard])]
+        #expect(library.searchFilters.narrow(nil, by: never).results.works.isEmpty)
+        await library.filterSettled()
+        #expect(library.index.listRecordings.first?.recording.isHeard == true)
         #expect(library.searchFilters.narrow(nil, by: never).results.works.isEmpty)
         await history.flush()
         await offline.setFailure(false)

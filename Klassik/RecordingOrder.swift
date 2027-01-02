@@ -71,6 +71,7 @@ final class RecordingOrder {
     /// What the favourites come from. Every read compares it, so a view that reads them follows each part.
     private struct FavouritesKey: Equatable {
         var indexVersion: Int
+        var playVersion: Int
         var starredSongs: Set<String>
         var works: Set<String>
         var albums: Set<String>
@@ -82,7 +83,8 @@ final class RecordingOrder {
     /// Every favourite for Library. Library reads them on each draw, so they are built once for each change.
     var favourites: LibraryPage.Favourites {
         let key = FavouritesKey(
-            indexVersion: library.indexVersion, starredSongs: library.starredSongs, works: data.favouriteWorks,
+            indexVersion: library.indexVersion, playVersion: library.playVersion,
+            starredSongs: library.starredSongs, works: data.favouriteWorks,
             albums: albums, artists: artists.all)
         if let builtFavourites, builtFavourites.key == key { return builtFavourites.value }
         let value = LibraryPage.Favourites(

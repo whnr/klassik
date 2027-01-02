@@ -16,6 +16,8 @@ final class Library {
 
     /// Counts rebuilds of the index. A play changes its listening data without changing search positions.
     private(set) var indexVersion = 0
+    private(set) var playVersion = 0
+    @ObservationIgnored private var latestServerPlay: Date?
     /// The songs with a star: the server's stars with the changes that wait over them. A star change sets only this
     /// and `songs`, because a rebuild of the index holds the main actor under the tap (ADR 0052). The songs inside
     /// the index keep the stars of the last rebuild, so favourite state reads this set.
@@ -191,7 +193,7 @@ final class Library {
         otherAlbumCache = nil
         searchBuild = Self.buildSearch(self.index)
         filtersBuild?.cancel()
-        if let filters { show(filters) } else { buildFilters() }
+        if let filters { show(filters) } else { buildFilters(index) }
         classicalChanged?(covers ?? CoverPlan(classical: classical, library: songs))
     }
 
@@ -234,9 +236,8 @@ final class Library {
     /// A build that a newer index overtakes keeps its result out of `searchFilters`. The build has the priority of a
     /// tap, because the open sheet and the Library page wait for its terms: a busy device can hold up utility work
     /// for many seconds.
-    private func buildFilters() {
+    private func buildFilters(_ index: WorkIndex) {
         builtSearchFilters = false
-        let index = index
         let version = indexVersion
         filtersBuild = Task { [weak self] in
             let built = await Task.detached(priority: .userInitiated) { SearchFilters(index: index) }.value
@@ -328,6 +329,7 @@ final class Library {
         owner = (cache.server, cache.username)
         // An older cache lacks fields that a sync fills, so it syncs even when the server did not change.
         marker = cache.isCurrent ? cache.marker : nil
+        confirmPlays?(cache.songs)
         show(cache.songs, syncedAt: cache.syncedAt)
     }
 
@@ -438,12 +440,27 @@ final class Library {
         }
     }
 
+    func playContext(_ id: String) -> (song: Song?, latest: Date?) {
+        (songs.first { $0.id == id }, latestServerPlay)
+    }
+
     func localPlay(_ id: String) {
-        guard let song = songs.first(where: { $0.id == id }),
-            index.album(song.albumKey) != nil, let changed = projectedPlays?([song]).first
-        else { return }
-        index.updatePlay(changed)
-        searchFilters.updatePlay(changed, in: index)
+        guard let song = playContext(id).song, index.album(song.albumKey) != nil else { return }
+        let changed = projectedPlays?([song]).first
+        index.updatePlay(changed ?? song)
+        searchFilters.updatePlay(changed ?? song, in: index)
+        playVersion += 1
+        if changed == nil {
+            // A write can finish after the sync has read it. Keep the event until the cache is durable.
+            let write = cacheWrite
+            let generation = generation
+            Task { [weak self] in
+                await write?.value
+                guard let self, self.generation == generation, self.cacheWrite == write, self.syncError == nil
+                else { return }
+                self.confirmPlays?([song])
+            }
+        }
     }
 
     /// Follows a star or unstar of the server, so the index changes without a new sync.
@@ -509,6 +526,7 @@ final class Library {
         cacheFile.remove { self.syncError = $0.localizedDescription }
         filterBuild?.cancel()
         songs = []
+        latestServerPlay = nil
         starredSongs = []
         albumCount = 0
         albumTags = nil
@@ -544,6 +562,7 @@ final class Library {
             }
         }
         self.songs = songs
+        latestServerPlay = songs.compactMap(\.lastPlayed).max()
         albumCount = Set(songs.lazy.map(\.albumKey)).count
         starredSongs = Self.starred(songs)
         self.syncedAt = syncedAt

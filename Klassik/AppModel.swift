@@ -204,6 +204,7 @@ final class AppModel {
         library.projectedPlays = { [weak playback] songs in playback?.projectedPlays(over: songs) ?? [] }
         library.confirmPlays = { [weak playback] songs in playback?.confirmPlays(in: songs) }
         playback.onPlay = { [weak library] id in library?.localPlay(id) }
+        playback.playContext = { [weak library] id in library?.playContext(id) ?? (nil, nil) }
         updateServer()
         tips.isHeld = { [weak self] in self?.isScrubbing == true || SystemPresentation.isUp }
         tips.isOtherPresentationUp = { SystemPresentation.isOtherUp }

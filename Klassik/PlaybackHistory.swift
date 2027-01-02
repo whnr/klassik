@@ -28,11 +28,14 @@ final class PlaybackHistory {
         var started: Date?
     }
 
-    private struct Scrobble: Codable {
+    private struct Scrobble: Codable, Equatable {
         var token = UUID()
         var song: String
         var started: Date
         var sent: Bool?
+        var observedCount: Int?
+        var expectedCount: Int?
+        var displayed: Date?
     }
 
     /// Where a queue on the device stands, when the server keeps none.
@@ -70,6 +73,7 @@ final class PlaybackHistory {
     private var queuedTokens: Set<UUID> = []
     private var listen: Listen?
     var onPlay: ((String) -> Void)?
+    var playContext: ((String) -> (song: Song?, latest: Date?))?
     var onTrouble: ((ServerTrouble?) -> Void)?
     /// Why listening data waits on the device. Nil when the last write of each kind reached the server.
     private(set) var trouble: ServerTrouble? {
@@ -326,10 +330,19 @@ final class PlaybackHistory {
         if submit { sample.submitted = true }
         listen = sample
         if submit, let started = sample.started {
-            let id = item.recording.songs[movement].id
-            pending.append(Scrobble(song: id, started: started))
+            let song = item.recording.songs[movement]
+            let context = playContext?(song.id)
+            let count = (context?.song ?? song).playCount ?? 0
+            let latest = max(
+                context?.latest ?? song.lastPlayed ?? .distantPast,
+                pending.map { $0.displayed ?? $0.started }.max() ?? .distantPast)
+            // The local order follows the threshold, even if the server clock is ahead.
+            // Send the original start time to the server.
+            let displayed = max(now(), latest.addingTimeInterval(0.002))
+            pending.append(
+                Scrobble(song: song.id, started: started, observedCount: count, displayed: displayed))
             persistScrobbles()
-            onPlay?(id)
+            onPlay?(song.id)
             retryScrobbles()
         }
     }
@@ -351,36 +364,52 @@ final class PlaybackHistory {
     /// Keep a submitted play until the library has read it. The write acknowledgement alone says nothing about
     /// a snapshot that was already on its way.
     func confirmPlays(in songs: [Song]) {
-        guard pending.contains(where: { $0.sent == true }) else { return }
-        let dates = Dictionary(songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let before = pending.count
+        guard !pending.isEmpty else { return }
+        let snapshot = Dictionary(songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let before = pending
         pending.removeAll { event in
-            guard event.sent == true, let song = dates[event.song] else { return false }
+            guard let song = snapshot[event.song] else { return false }
             return Self.includes(event, in: song)
         }
-        if pending.count != before { persistScrobbles() }
+        for position in pending.indices where pending[position].sent != true {
+            guard let count = snapshot[pending[position].song]?.playCount,
+                count > (pending[position].observedCount ?? 0)
+            else { continue }
+            pending[position].observedCount = count
+        }
+        if pending != before { persistScrobbles() }
     }
 
     private static func includes(_ event: Scrobble, in song: Song) -> Bool {
-        guard (song.playCount ?? 0) > 0, let stamp = song.played, let played = BackupCoding.date(stamp) else {
-            return false
+        guard let count = song.playCount, count > 0 else { return false }
+        if let expected = event.expectedCount {
+            guard count >= expected else { return false }
+            if event.sent == true { return true }
+            // A write with no response needs evidence of its own timestamp as well as an increased count.
+            guard let played = song.lastPlayed else { return false }
+            let scale = song.played?.contains(".") == true ? 1000.0 : 1.0
+            let received = (played.timeIntervalSince1970 * scale).rounded()
+            let submitted = floor(event.started.timeIntervalSince1970 * scale)
+            return received == submitted
         }
-        // Scrobble sends milliseconds. A server that sends whole seconds can confirm only to that precision.
-        let scale = stamp.contains(".") ? 1000.0 : 1.0
-        return (played.timeIntervalSince1970 * scale).rounded() >= floor(event.started.timeIntervalSince1970 * scale)
+        // Events from older builds have no count watermark.
+        guard event.sent == true, let played = song.lastPlayed else { return false }
+        return played >= Date(timeIntervalSince1970: floor(event.started.timeIntervalSince1970))
     }
 
-    /// Project only events newer than the server value. The server count already includes its own plays.
+    /// Add each play that the server snapshot has yet to confirm.
     func projectedPlays(over songs: [Song]) -> [Song] {
         guard !pending.isEmpty else { return [] }
         let events = Dictionary(grouping: pending, by: \.song)
         return songs.compactMap { song in
             guard let own = events[song.id] else { return nil }
             let newer = own.filter { !Self.includes($0, in: song) }
-            guard let newest = newer.map(\.started).max() else { return nil }
+            guard let newest = newer.map({ $0.displayed ?? $0.started }).max() else { return nil }
             var changed = song
             changed.playCount = (song.playCount ?? 0) + newer.count
-            if newest > (song.lastPlayed ?? .distantPast) { changed.played = newest.formatted(.iso8601) }
+            if newest > (song.lastPlayed ?? .distantPast) {
+                changed.played = Date.ISO8601FormatStyle(includingFractionalSeconds: true).format(newest)
+            }
             return changed
         }
     }
@@ -389,15 +418,15 @@ final class PlaybackHistory {
     func retryScrobbles() {
         enqueue(.scrobble) { [self] in
             var failure: (any Error)?
+            var waiting = Set<String>()
             for event in pending where event.sent != true {
                 guard !retired, !Task.isCancelled else { return }
+                // A later play of this movement needs the count of its earlier submission.
+                guard !waiting.contains(event.song) else { continue }
                 do {
-                    try await server.scrobble(id: event.song, time: event.started)
-                    if let position = pending.firstIndex(where: { $0.token == event.token }) {
-                        pending[position].sent = true
-                    }
-                    persistScrobbles()
+                    try await submit(event)
                 } catch {
+                    waiting.insert(event.song)
                     failure = error
                 }
             }
@@ -405,7 +434,41 @@ final class PlaybackHistory {
         }
     }
 
-    /// OpenSubsonic has no submission receipt. A lost response can cause a duplicate on retry.
+    private func submit(_ event: Scrobble) async throws {
+        guard pending.contains(where: { $0.token == event.token && $0.sent != true }) else { return }
+        var count = max(event.observedCount ?? 0, playContext?(event.song)?.song?.playCount ?? 0)
+        if event.expectedCount != nil || event.observedCount == nil {
+            // An earlier attempt may have reached the server. An old event lacks its original count.
+            if let song = try await server.song(event.song) {
+                if Self.includes(event, in: song) {
+                    markSent(event.token)
+                    return
+                }
+                count = max(count, song.playCount ?? 0)
+            }
+        }
+        guard !retired, !Task.isCancelled,
+            let position = pending.firstIndex(where: { $0.token == event.token && $0.sent != true })
+        else { return }
+        let acknowledged = pending.filter { $0.song == event.song && $0.sent == true }
+            .compactMap(\.expectedCount).max() ?? 0
+        pending[position].expectedCount = max(count, acknowledged) + 1
+        persistScrobbles()
+        try await server.scrobble(id: event.song, time: event.started)
+        markSent(event.token)
+    }
+
+    private func markSent(_ token: UUID) {
+        guard !retired, let position = pending.firstIndex(where: { $0.token == token }) else { return }
+        pending[position].sent = true
+        let event = pending[position]
+        persistScrobbles()
+        if let song = playContext?(event.song)?.song, Self.includes(event, in: song) {
+            onPlay?(event.song)
+        }
+    }
+
+    /// OpenSubsonic has no submission receipt. A write that is still in flight at the next read can be ambiguous.
     private func enqueue(_ kind: Write, _ operation: @escaping @MainActor () async throws -> Void) {
         guard !retired else { return }
         let previous = writes

@@ -199,11 +199,16 @@ struct LibraryPage {
                 ))
         }
         guard !candidates.isEmpty else { return nil }
-        // A fixed order, so that the seed alone decides.
-        candidates.sort { $0.key < $1.key }
-        var generator = SeededGenerator(seed: dayKey)
         let retained = stored?["day"] == dayKey ? candidates.first { $0.key == stored?["identity"] } : nil
-        let chosen = retained ?? candidates[Int(generator.next() % UInt64(candidates.count))]
+        let chosen: (key: String, pick: () -> Pick)
+        if let retained {
+            chosen = retained
+        } else {
+            // A fixed order, so that the seed alone decides.
+            candidates.sort { $0.key < $1.key }
+            var generator = SeededGenerator(seed: dayKey)
+            chosen = candidates[Int(generator.next() % UInt64(candidates.count))]
+        }
         defaults?.set(["day": dayKey, "identity": chosen.key], forKey: Setting.dailyPick.rawValue)
         return Section(
             id: row.id, kindName: row.kind.rawValue, title: nil, titlePage: nil, pick: chosen.pick())
@@ -294,8 +299,9 @@ struct LibraryPage {
             row, index: index, favourites: favourites, filters: filters, onThisIPhone: onThisIPhone)
         let measures = row.kind == .composers ? people.composers : people.performers
         let scores = row.sort == .best ? BestKnown.scores(measures) : [:]
-        let ordered = order(items, by: row.sort, seed: "\(dayKey)|\(row.id)", scores: scores)
-        let cards = Array(ordered.prefix(Self.limit(of: row))).map(\.card)
+        let limit = Self.limit(of: row)
+        let ordered = order(items, by: row.sort, seed: "\(dayKey)|\(row.id)", scores: scores, limit: limit)
+        let cards = Array(ordered.prefix(limit)).map(\.card)
         return Section(
             id: row.id, kindName: row.kind.rawValue, title: title(of: row),
             titlePage: titlePage(of: row, today: cards.map(\.name)),
@@ -389,44 +395,50 @@ struct LibraryPage {
         row.form.counts.contains(row.count) ? row.count : 9
     }
 
-    private static func order(_ items: [Item], by sort: LibrarySort, seed: String, scores: [String: Double]) -> [Item] {
+    private static func order(
+        _ items: [Item], by sort: LibrarySort, seed: String, scores: [String: Double], limit: Int
+    ) -> [Item] {
+        let precedes: (Item, Item) -> Bool
         switch sort {
         case .random:
             var generator = SeededGenerator(seed: seed)
             return items.shuffled(using: &generator)
         case .newest:
-            // A stable sort: items without a date keep their order, after the dated ones.
-            return items.enumerated().sorted {
-                switch ($0.element.added, $1.element.added) {
-                case (let a?, let b?): a != b ? a > b : $0.offset < $1.offset
-                case (nil, _?): false
+            precedes = { first, second in
+                switch (first.added, second.added) {
+                case (let a?, let b?): a > b
                 case (_?, nil): true
-                case (nil, nil): $0.offset < $1.offset
+                default: false
                 }
-            }.map(\.element)
+            }
         case .heard:
-            // A stable sort: a heard item without a date keeps its order, after the dated ones.
-            return items.enumerated().sorted {
-                switch ($0.element.lastHeard, $1.element.lastHeard) {
-                case (let a?, let b?): a != b ? a > b : $0.offset < $1.offset
-                case (nil, _?): false
+            precedes = { first, second in
+                switch (first.lastHeard, second.lastHeard) {
+                case (let a?, let b?): a > b
                 case (_?, nil): true
-                case (nil, nil): $0.offset < $1.offset
+                default: false
                 }
-            }.map(\.element)
+            }
         case .best:
-            return items.sorted {
-                let a = scores[$0.card.name]
-                let b = scores[$1.card.name]
+            precedes = { first, second in
+                let a = scores[first.card.name]
+                let b = scores[second.card.name]
                 if a != b { return (a ?? -1) > (b ?? -1) }
-                return $0.card.name.localizedStandardCompare($1.card.name) == .orderedAscending
+                return first.card.name.localizedStandardCompare(second.card.name) == .orderedAscending
             }
         case .az:
-            return items.sorted { $0.card.name.localizedStandardCompare($1.card.name) == .orderedAscending }
+            precedes = { $0.card.name.localizedStandardCompare($1.card.name) == .orderedAscending }
         }
+        // A strip needs only its first cards. Equal items keep their source order.
+        var leading: [Item] = []
+        for item in items {
+            let position = leading.firstIndex { precedes(item, $0) } ?? leading.count
+            guard position < limit else { continue }
+            leading.insert(item, at: position)
+            if leading.count > limit { leading.removeLast() }
+        }
+        return leading
     }
-
-    // MARK: Items
 
     private static func composerItem(_ composer: WorkIndex.Composer) -> Item {
         let heard = heardState(of: composer.works.flatMap(\.recordings))

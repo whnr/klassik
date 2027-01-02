@@ -15,6 +15,7 @@ actor InMemoryServer: ServerPort {
     var scrobbles: [String] = []
     var scrobbleTimes: [Date] = []
     var scrobbleFailure = false
+    private var losesScrobbleResponse = false
     var refusedSongs: Set<String> = []
     var scrobbleAttempts: [String] = []
     var scrobbleGate: CheckedContinuation<Void, Never>?
@@ -53,7 +54,22 @@ actor InMemoryServer: ServerPort {
         if failure { throw URLError(.notConnectedToInternet) }
         scrobbles.append(id)
         scrobbleTimes.append(time)
+        if losesScrobbleResponse {
+            losesScrobbleResponse = false
+            throw URLError(.networkConnectionLost)
+        }
     }
+
+    func song(_ id: String) throws -> Song? {
+        if failure { throw URLError(.notConnectedToInternet) }
+        let plays = zip(scrobbles, scrobbleTimes).filter { $0.0 == id }
+        guard let last = plays.last else { return nil }
+        return Song(
+            id: id, title: id, playCount: plays.count,
+            played: Date.ISO8601FormatStyle(includingFractionalSeconds: true).format(last.1))
+    }
+
+    func loseNextScrobbleResponse() { losesScrobbleResponse = true }
 
     func setQueue(_ queue: ServerPlayQueue?) { self.queue = queue }
     func refuseSongs(_ ids: Set<String>) { refusedSongs = ids }

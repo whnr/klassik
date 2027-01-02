@@ -274,6 +274,8 @@ struct SearchSpeedTests {
         #expect(!starred.isEmpty)
 
         let raw = ListPage.recordings(in: index)
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         for onlyUnheard in [false, true] {
             let items = raw.filter { !onlyUnheard || !$0.recording.isHeard }
             var dates: [Date?] = []
@@ -281,7 +283,7 @@ struct SearchSpeedTests {
                 dates = items.map { item in
                     guard item.recording.isHeard else { return nil }
                     return item.recording.songs.compactMap { song in
-                        song.played.flatMap { try? Date($0.replacing(/\.\d+/, with: ""), strategy: .iso8601) }
+                        song.played.flatMap { formatter.date(from: $0) }
                     }.max()
                 }
             }
@@ -290,7 +292,14 @@ struct SearchSpeedTests {
             let build = Self.time {
                 built = items.map { $0.recording.isHeard ? $0.recording.lastHeard : nil }
             }
-            #expect(built == dates)
+            #expect(
+                zip(built, dates).allSatisfy { actual, expected in
+                    switch (actual, expected) {
+                    case (let actual?, let expected?): abs(actual.timeIntervalSince(expected)) < 0.001
+                    case (nil, nil): true
+                    default: false
+                    }
+                })
             Self.report("kept recording order, never heard=\(onlyUnheard)", [("date lookup in the build", build)])
             var order: [Int] = []
             let compare = Self.time {

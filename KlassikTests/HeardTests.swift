@@ -38,16 +38,19 @@ struct HeardTests {
         #expect(Self.recording(plays: [nil], played: ["not a date"]).lastHeard == nil)
     }
 
-    @Test func playedDatesKeepTheServerParsingRules() {
+    @Test func playedDatesKeepSubsecondOrder() throws {
+        let start = try #require(ISO8601DateFormatter().date(from: "2026-05-02T08:30:00Z"))
         let stamps = [
-            "2026-05-02T08:30:00Z", "2026-05-02T08:30:00.123456789Z", "2026-05-02T08:30:00.5+01:00",
-            "2026-05-02T08:30:00.Z", "invalid", "2026-05-02T08:30:00.123.45Z",
+            ("2026-05-02T08:30:00Z", 0.0),
+            ("2026-05-02T08:30:00.123456789Z", 0.123456789),
+            ("2026-05-02T09:30:00.5+01:00", 0.5),
         ]
-        for stamp in stamps {
+        for (stamp, offset) in stamps {
             let song = Song(id: "a", title: "A", played: stamp)
-            let expected = try? Date(stamp.replacing(/\.\d+/, with: ""), strategy: .iso8601)
-            #expect(song.lastPlayed == expected)
+            let date = try #require(song.lastPlayed)
+            #expect(abs(date.timeIntervalSince(start) - offset) < 0.001)
         }
+        #expect(Song(id: "a", title: "A", played: "invalid").lastPlayed == nil)
     }
 
     @Test func songDecodesPlayedFromTheServer() throws {

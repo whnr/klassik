@@ -1,20 +1,13 @@
 import Foundation
 
 extension Song {
-    /// `played` as a date. The server sends nanoseconds; a second is exact enough for "last heard".
+    /// Keep subsecond order for plays that occur close together.
     var lastPlayed: Date? {
         guard let played else { return nil }
-        guard let dot = played.firstIndex(of: ".") else {
-            return try? Date(played, strategy: .iso8601)
+        if played.contains(".") {
+            return try? Date(played, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
         }
-        // The server's usual nanosecond timestamp needs no regular expression.
-        if played.last == "Z" {
-            let fraction = played[played.index(after: dot)..<played.index(before: played.endIndex)]
-            if !fraction.isEmpty, fraction.utf8.allSatisfy({ (48...57).contains($0) }) {
-                return try? Date(String(played[..<dot]) + "Z", strategy: .iso8601)
-            }
-        }
-        return try? Date(played.replacing(/\.\d+/, with: ""), strategy: .iso8601)
+        return try? Date(played, strategy: .iso8601)
     }
 }
 

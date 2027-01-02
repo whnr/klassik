@@ -19,7 +19,7 @@ struct PlaybackHistoryTests {
     }
 
     @Test func localPlaySurvivesOfflineAndAnOlderSnapshot() async throws {
-        let server = InMemoryServer()
+        let server = InMemoryServer(listeningDataKey: SubsonicClient.listeningDataKeyPrefix + UUID().uuidString)
         let defaults = try defaults()
         let item = item("first", count: 1)
         let song = item.recording.songs[0]
@@ -47,6 +47,90 @@ struct PlaybackHistoryTests {
         relaunched.retryScrobbles()
         await relaunched.flush()
         #expect(await server.scrobbles == [song.id])
+    }
+
+    @Test func replaysReconcileOneAtATimeWithAServerClockAhead() async throws {
+        let server = InMemoryServer()
+        let defaults = try defaults()
+        let item = item("first", count: 1)
+        var song = item.recording.songs[0]
+        song.playCount = 5
+        song.played = "1970-01-01T01:00:00Z"
+        var clock = Date(timeIntervalSince1970: 1000)
+        let history = PlaybackHistory(server: server, defaults: defaults, now: { clock })
+        history.playContext = { _ in (song, song.lastPlayed) }
+        await server.setFailure(true)
+        history.hear(item: item, movement: 0, position: 240, duration: 600, enabled: true)
+        history.endListening()
+        clock.addTimeInterval(0.1)
+        history.hear(item: item, movement: 0, position: 240, duration: 600, enabled: true)
+        #expect(history.projectedPlays(over: [song]).first?.playCount == 7)
+        let newest = try #require(history.projectedPlays(over: [song]).first?.lastPlayed)
+        let serverDate = try #require(song.lastPlayed)
+        #expect(newest > serverDate)
+        await history.flush()
+        await server.setFailure(false)
+        history.retryScrobbles()
+        await history.flush()
+
+        let relaunched = PlaybackHistory(server: server, defaults: defaults)
+        #expect(relaunched.projectedPlays(over: [song]).first?.playCount == 7)
+        song.playCount = 6
+        #expect(relaunched.projectedPlays(over: [song]).first?.playCount == 7)
+        relaunched.confirmPlays(in: [song])
+        #expect(relaunched.projectedPlays(over: [song]).first?.playCount == 7)
+        song.playCount = 7
+        relaunched.confirmPlays(in: [song])
+        #expect(relaunched.projectedPlays(over: [song]).isEmpty)
+        song.playCount = 5
+        #expect(relaunched.projectedPlays(over: [song]).isEmpty)
+        #expect(await server.scrobbles.count == 2)
+    }
+
+    @Test func aLostScrobbleResponseDoesNotSendThePlayAgainAfterRelaunch() async throws {
+        let server = InMemoryServer()
+        let defaults = try defaults()
+        let item = item("first", count: 1)
+        let song = item.recording.songs[0]
+        let date = Date(timeIntervalSince1970: 1000)
+        let history = PlaybackHistory(server: server, defaults: defaults, now: { date })
+        await server.loseNextScrobbleResponse()
+        history.hear(item: item, movement: 0, position: 240, duration: 600, enabled: true)
+        await history.flush()
+        #expect(await server.scrobbles == [song.id])
+        let relaunched = PlaybackHistory(server: server, defaults: defaults)
+        relaunched.retryScrobbles()
+        await relaunched.flush()
+        #expect(await server.scrobbles == [song.id])
+        let received = try #require(try await server.song(song.id))
+        #expect(relaunched.projectedPlays(over: [received]).isEmpty)
+        relaunched.confirmPlays(in: [received])
+        #expect(relaunched.projectedPlays(over: [song]).isEmpty)
+    }
+
+    @Test func aReplayWaitsForAnUncertainWriteOfTheSameMovement() async throws {
+        let server = InMemoryServer()
+        let defaults = try defaults()
+        let item = item("first", count: 1)
+        let song = item.recording.songs[0]
+        var clock = Date(timeIntervalSince1970: 1000)
+        let history = PlaybackHistory(server: server, defaults: defaults, now: { clock })
+        await server.loseNextScrobbleResponse()
+        history.hear(item: item, movement: 0, position: 240, duration: 600, enabled: true)
+        history.endListening()
+        clock.addTimeInterval(0.1)
+        history.hear(item: item, movement: 0, position: 240, duration: 600, enabled: true)
+        await history.flush()
+        #expect(await server.scrobbles == [song.id, song.id])
+        var snapshot = song
+        snapshot.playCount = 1
+        snapshot.played = "1970-01-01T00:16:40Z"
+        #expect(history.projectedPlays(over: [snapshot]).first?.playCount == 2)
+        history.confirmPlays(in: [snapshot])
+        #expect(history.projectedPlays(over: [snapshot]).first?.playCount == 2)
+        snapshot.playCount = 2
+        history.confirmPlays(in: [snapshot])
+        #expect(history.projectedPlays(over: [snapshot]).isEmpty)
     }
 
     @Test func savesAndRestoresItemBoundariesAndMilliseconds() async throws {
@@ -623,12 +707,13 @@ struct PlaybackHistoryTests {
         await relaunched.flush()
         let expected = ((overflow + 1)..<(limit + overflow)).map { "song-\($0)" } + ["new-0"]
         #expect(await server.scrobbles == expected)
-        relaunched.confirmPlays(in: expected.map { id in
-            var song = Song(id: id, title: id)
-            song.played = Date.distantFuture.formatted(.iso8601)
-            song.playCount = 1
-            return song
-        })
+        relaunched.confirmPlays(
+            in: expected.map { id in
+                var song = Song(id: id, title: id)
+                song.played = Date.distantFuture.formatted(.iso8601)
+                song.playCount = 1
+                return song
+            })
         #expect(try savedSongs().isEmpty)
     }
 

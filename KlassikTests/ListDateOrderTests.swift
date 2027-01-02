@@ -81,6 +81,22 @@ struct ListDateOrderTests {
         #expect(index.listHeardRecordingOrder.map { index.listRecordings[$0].recording.id } == after)
         #expect(index.album(played.albumKey)?.isHeard == true)
         #expect(index.work(WorkIndex.workKey(played))?.isHeard == true)
+        #expect(index.performer(named: "Pia Nissimo")?.isHeard == true)
+        #expect(index.composer(named: played.composerName)?.isHeard == true)
+    }
+
+    @Test func twoPlaysInTheSameSecondFollowTheirOrder() {
+        var index = WorkIndex(songs: songs)
+        var first = songs[4]
+        first.playCount = 2
+        first.played = "2027-01-02T12:00:00.100Z"
+        index.updatePlay(first)
+        var second = songs[5]
+        second.playCount = 1
+        second.played = "2027-01-02T12:00:00.200Z"
+        index.updatePlay(second)
+        let order = index.listHeardRecordingOrder.map { index.listRecordings[$0].recording.id }
+        #expect(Array(order.prefix(2)) == [WorkIndex.recordingID(of: second), WorkIndex.recordingID(of: first)])
     }
 
     @Test func albumFilterFactsFollowReplacementTracks() throws {

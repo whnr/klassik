@@ -8,6 +8,7 @@ protocol ServerPort: Sendable {
     func getPlayQueue() async throws -> ServerPlayQueue?
     func savePlayQueue(ids: [String], current: String?, position: Int64) async throws
     func scrobble(id: String, time: Date) async throws
+    func song(_ id: String) async throws -> Song?
 
     /// The address of the original file of a track. A transcoded stream loses the MP3 gapless header.
     func streamURL(songID: String) -> URL
@@ -19,4 +20,8 @@ extension ServerPort {
 
 extension SubsonicClient: ServerPort {
     var keepsQueue: Bool { !credentials.isSample }
+
+    func song(_ id: String) async throws -> Song? {
+        try await get("getSong", [URLQueryItem(name: "id", value: id)]).song
+    }
 }

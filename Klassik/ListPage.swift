@@ -458,7 +458,8 @@ extension ListPage.Content {
     static func recordings(
         index: WorkIndex, listener: ListPage.Listener, sort: ListPageSort, finder: inout ListPage.Finder
     ) -> Self {
-        let all = sort == .heard
+        let all =
+            sort == .heard
             ? index.listHeardRecordingOrder.map { index.listRecordings[$0] } : index.listRecordings
         finder.timing?(.source)
         let recordings = all.filter { item in

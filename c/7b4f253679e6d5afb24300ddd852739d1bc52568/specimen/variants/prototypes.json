@@ -1,7 +1,0 @@
-{
-  "lineground": {
-    "label": "Quiet background of the sync and lookup line",
-    "css": "line-ground.css",
-    "pages": ["library", "chronology"]
-  }
-}

@@ -763,7 +763,14 @@ input::placeholder {
   text-align: center;
   overflow-wrap: anywhere;
 }
+/* The system navigation bar colours its subtitle. These greys match the iOS sheet. */
 .sheet-count {
+  color: #898787;
+}
+[data-theme="dark"] .sheet-count {
+  color: #9c9aa0;
+}
+[data-contrast="high"] .sheet-count {
   color: var(--color-text-secondary);
 }
 .sheet-count:empty {

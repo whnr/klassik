@@ -119,6 +119,17 @@ struct SearchSpeedTests {
         return songs
     }
 
+    /// The songs of the list pages. In `itemSongs`, each composer has a heard album, so Never heard leaves the
+    /// composers page empty and its times say nothing. Here nobody heard one composer in ten.
+    static func pageSongs() -> [Song] {
+        var songs = itemSongs()
+        for position in songs.indices {
+            let composer = position / 8 % 3000 / 10
+            if composer % 10 == 0 { songs[position].playCount = nil }
+        }
+        return songs
+    }
+
     static func report(_ name: String, _ parts: [(String, Double)]) {
         for (part, time) in parts {
             print("ITEM-FILTER-SPEED \(name): \(part) ms=\(String(format: "%.1f", time))")
@@ -228,10 +239,12 @@ struct SearchSpeedTests {
             Self.report(name, [("sheet terms with a find text", typed), ("sheet terms or", either)])
             print("ITEM-FILTER-SPEED \(name): found=\(found.rowCount) rows=\(lines.total) songs=\(songs.count)")
         }
+        let pages = WorkIndex(songs: Self.pageSongs())
+        let pageFilters = SearchFilters(index: pages)
         for kind in [ListPageKind.composers, .performers, .albums, .recordings] {
             Self.timeTap(
                 ListPageVisit(kind: kind, conditions: cases[1].conditions, sort: .az),
-                named: "list page \(kind), never heard", index: index, filters: filters, listener: { .init() })
+                named: "list page \(kind), never heard", index: pages, filters: pageFilters, listener: { .init() })
         }
     }
 
@@ -286,14 +299,14 @@ struct SearchSpeedTests {
         func stamp(_ seconds: Int) -> String {
             start.addingTimeInterval(Double(seconds)).formatted(.iso8601).replacing("Z", with: ".123456789Z")
         }
-        var songs = itemSongs()
+        var songs = pageSongs()
         for position in songs.indices {
             let album = position / 8
             // 1237 and 4000 share no factor, so no two albums get the same place.
             let place = album * 1237 % 4000
             songs[position].genres = [.init(name: "Classical")]
             songs[position].created = stamp(place * 60)
-            if album % 3 == 0 { songs[position].played = stamp(place * 3600 + position % 8 * 240) }
+            if songs[position].playCount != nil { songs[position].played = stamp(place * 3600 + position % 8 * 240) }
             if album % 10 == 0 { songs[position].starred = stamp(place * 60) }
         }
         return songs

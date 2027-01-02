@@ -631,6 +631,23 @@ struct LibraryPageTests {
         }
     }
 
+    @Test(arguments: [LibraryRowKind.albums, .added, .recordings, .heard, .favourites, .iphone])
+    func randomNonPeopleRowsOpenInThePageSort(kind: LibraryRowKind) throws {
+        let index = Self.heardIndex([3, 7])
+        let source = kind == .albums || kind == .added ? Self.index : index
+        let favourites = LibraryPage.Favourites(composers: source.composers)
+        let section = try #require(
+            Self.page(rows: [row(kind) { $0.sort = .random }], favourites: favourites, index: source).sections.first)
+        let expected: Page =
+            switch kind {
+            case .albums, .added: .albums()
+            case .recordings, .heard: .recordings()
+            case .iphone: .recordings(ListPageStart(conditions: [.init(terms: [.onThisIPhone])]))
+            default: .favourites()
+            }
+        #expect(section.titlePage == expected)
+    }
+
     @Test func aFavouritesRowTitleHandsItsConditionsAndSortButNoToday() throws {
         let index = Self.index
         let favourites = LibraryPage.Favourites(composers: Array(index.composers.prefix(3)))

@@ -729,29 +729,78 @@ input::placeholder {
     opacity: 1;
   }
 }
-.sheet .grabber {
+/* The head of every sheet: the system navigation bar of a sheet on iOS 27. The numbers are those of a system sheet
+   (Files): the buttons start 16 points under the top edge and 16 points from the side, they are 44 points tall, and the
+   title stands in the middle of their height. iOS draws the grabber over the bar, so it moves nothing.
+   A count is the subtitle of the bar. It stands under the title inside the same height, so a count that comes or goes
+   moves nothing below. Done is the prominent button of the bar. The system bar does not grow with Dynamic Type, so the
+   script gives the bar the standard text size. */
+.sheet-grab {
+  position: absolute;
+  z-index: 3;
+  top: 5px;
+  left: 50%;
   width: 36px;
   height: 5px;
+  margin-left: -18px;
   border-radius: 3px;
-  background: var(--color-fill-standard);
-  margin: var(--space-xs) auto 0;
+  background: var(--color-text-tertiary);
+  opacity: 0.5;
 }
-.sheet .sheet-head {
-  display: flex;
+/* The outer columns have equal width, so the title stays centred. */
+.sheet-bar {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(var(--size-hitTarget), 1fr) minmax(0, auto) minmax(var(--size-hitTarget), 1fr);
   align-items: center;
   gap: var(--space-s);
-  padding: var(--space-s) var(--space-l);
+  min-height: var(--size-hitTarget);
+  padding: var(--space-l) var(--space-l) var(--space-s);
 }
-.sheet .sheet-head h2 {
-  flex: 1;
+.sheet-heading {
+  grid-column: 2;
+  min-width: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
-/* Accessibility text gives the title its own line, as the shared sheet frame does. */
-:root[data-type-size^="AX"] .sheet .sheet-head {
-  flex-wrap: wrap;
-  justify-content: flex-end;
+/* The system navigation bar colours its subtitle. These greys match the iOS sheet. */
+.sheet-count {
+  color: #898787;
 }
-:root[data-type-size^="AX"] .sheet .sheet-head h2 {
-  flex-basis: 100%;
+[data-theme="dark"] .sheet-count {
+  color: #9c9aa0;
+}
+[data-contrast="high"] .sheet-count {
+  color: var(--color-text-secondary);
+}
+.sheet-count:empty {
+  display: none;
+}
+.sheet-back {
+  grid-column: 1;
+  justify-self: start;
+  display: grid;
+  place-items: center;
+  width: var(--size-hitTarget);
+  height: var(--size-hitTarget);
+  border-radius: var(--radius-full);
+  color: var(--color-text-primary);
+}
+.sheet-back[hidden] {
+  display: none;
+}
+.sheet-back svg {
+  width: 11px;
+  height: 18px;
+}
+.sheet-done {
+  grid-column: 3;
+  justify-self: end;
+  min-height: var(--size-hitTarget);
+  padding: 0 var(--space-l);
+  border-radius: var(--radius-full);
+  background: var(--color-accent-fill, var(--color-tint));
+  color: var(--color-on-accent, #fff);
 }
 .sheet .sheet-body {
   overflow-y: auto;
@@ -810,6 +859,10 @@ input::placeholder {
 .picture-full-close svg {
   width: 20px;
   height: 20px;
+}
+/* The bar sets the room above the first section. */
+.sheet .section:first-child {
+  margin-top: var(--space-s);
 }
 .sheet .section {
   margin-right: var(--space-l);
@@ -990,7 +1043,7 @@ h1[class] {
   cursor: default;
 }
 
-/* The progress bar of a running lookup (ADR 0042). */
+/* The progress bar of a running lookup. */
 .bar {
   display: block;
   width: 100%;
@@ -1030,6 +1083,18 @@ h1[class] {
   border-radius: var(--radius-full);
 }
 
+/* MOCK: the arrow of a system disclosure in a list. It has the label colour of iOS, not a colour of the palette. */
+.set-arrow {
+  flex: none;
+  transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+}
+.set-arrow .chevron {
+  display: block;
+  color: light-dark(#000, #fff);
+}
+[aria-expanded="true"] > .set-arrow {
+  transform: rotate(90deg);
+}
 /* Settings and its pages keep inset grouped lists. K.page({ grouped: true }) marks them. */
 :root.grouped .app,
 :root.grouped .scroll {
@@ -1125,59 +1190,6 @@ h1[class] {
 .check {
   width: 14px;
   height: 12px;
-}
-/* The SwiftUI slider: the accent up to the thumb, a quiet track after it, a white capsule thumb, a dot per step. */
-.slider {
-  --fill: 50%;
-  display: block;
-  width: calc(100% - 2 * var(--space-l));
-  height: 28px;
-  margin: 0 var(--space-l);
-  appearance: none;
-  background: transparent;
-}
-.slider::-webkit-slider-runnable-track {
-  height: 6px;
-  border-radius: var(--radius-full);
-  background: linear-gradient(to right, var(--color-tint) var(--fill), var(--color-fill-standard) var(--fill));
-}
-.slider::-webkit-slider-thumb {
-  appearance: none;
-  width: 38px;
-  height: 24px;
-  margin-top: -9px;
-  border-radius: var(--radius-full);
-  background: #fff;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
-}
-.slider::-moz-range-track {
-  height: 6px;
-  border-radius: var(--radius-full);
-  background: var(--color-fill-standard);
-}
-.slider::-moz-range-progress {
-  height: 6px;
-  border-radius: var(--radius-full);
-  background: var(--color-tint);
-}
-.slider::-moz-range-thumb {
-  width: 38px;
-  height: 24px;
-  border: 0;
-  border-radius: var(--radius-full);
-  background: #fff;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
-}
-.slider-dots {
-  display: flex;
-  justify-content: space-between;
-  margin: 0 calc(var(--space-l) + 19px) var(--space-s);
-}
-.slider-dots > span {
-  width: 4px;
-  height: 4px;
-  border-radius: var(--radius-full);
-  background: var(--color-fill-standard);
 }
 /* The SwiftUI stepper: one quiet capsule with a minus and a plus, a hairline between them. */
 .stepper {
@@ -1285,7 +1297,7 @@ h1[class] {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* The quiet offline line under the title of Library and Search: footnote text, the cause, then the switch. */
+/* The quiet offline line of a sheet: what the sheet cannot load, without a ground and without a switch. */
 .offline-line {
   display: flex;
   gap: var(--space-s);
@@ -1300,16 +1312,16 @@ h1[class] {
   width: 100%;
   height: 100%;
 }
-.offline-line button {
-  font: inherit;
-}
-/* The status line of Library and Chronology: the sync line and the lookup line, one style in one place. It stands under
-   the title at the left edge, the mark on the left of the words. It never truncates and wraps at every text size. */
+/* The status pill of Library, Chronology and Search: one quiet ground under the title, the mark on the left of the words.
+   One line at the standard text size. Larger text wraps and never truncates. */
 .status-line {
   position: relative;
   display: flex;
   gap: var(--space-s);
   margin: 0 var(--pad-right) var(--space-m) var(--pad-left);
+  padding: var(--space-s) var(--space-m);
+  border-radius: var(--radius-l);
+  background: var(--color-fill-quiet);
   text-align: left;
   transition: opacity var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
 }
@@ -1319,17 +1331,33 @@ h1[class] {
 .status-line.closing {
   opacity: 0;
 }
-/* One line at a time: the lookup line stands back while the sync line shows. */
-.lib-sync:not([hidden]) ~ .progress-line {
-  display: none;
-}
-.status-words {
+/* The words lie over the room that the tallest words take, so the pill keeps its height. */
+.status-text {
+  flex: 1;
   min-width: 0;
+  display: grid;
   hyphens: auto;
   overflow-wrap: anywhere;
 }
-.lib-sync .status-words span {
-  display: block;
+.status-text > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.status-room {
+  visibility: hidden;
+}
+.status-gone {
+  pointer-events: none;
+}
+.status-line button,
+.offline-line button {
+  font: inherit;
+}
+/* A tap anywhere on the pill opens the detail, and VoiceOver reads the pill as one button. */
+.status-details::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 /* The mark is as tall as the first line of the words. */
 .status-mark {
@@ -1338,9 +1366,6 @@ h1[class] {
   height: calc(var(--type-footnote-line-height) * 1em);
   display: grid;
   place-items: center;
-}
-.status-mark[hidden] {
-  display: none;
 }
 .status-mark svg {
   width: 1.2em;
@@ -1357,14 +1382,6 @@ h1[class] {
   to {
     transform: rotate(360deg);
   }
-}
-/* The lookup line is one button. Its touch area is that of a system button. */
-.progress-line::after {
-  content: "";
-  position: absolute;
-  inset: 50% 0 auto;
-  height: var(--size-hitTarget);
-  transform: translateY(-50%);
 }
 .capsule:disabled {
   background: var(--color-fill-quiet);

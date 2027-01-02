@@ -1,7 +1,18 @@
 {
-  "lineground": {
-    "label": "Quiet background of the sync and lookup line",
-    "css": "line-ground.css",
-    "pages": ["library", "chronology"]
+  "offlinelook": {
+    "label": "Offline look",
+    "options": {
+      "": "Pill",
+      "line": "Quiet line"
+    },
+    "pages": ["search"]
+  },
+  "tagrows": {
+    "label": "Open track shows",
+    "options": {
+      "": "Only its own tags",
+      "all": "All its tags"
+    },
+    "pages": ["tags"]
   }
 }

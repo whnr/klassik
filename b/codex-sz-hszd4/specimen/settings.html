@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Settings</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=008c5249879b59cf1b438d49babb603375c676ae" />
-    <link rel="stylesheet" href="specimen.css?v=008c5249879b59cf1b438d49babb603375c676ae" />
-    <script src="specimen.js?v=008c5249879b59cf1b438d49babb603375c676ae"></script>
+    <link rel="stylesheet" href="../tokens.css?v=5b9318a197dfd1f19f7a6a4a5834167c19bfb49c" />
+    <link rel="stylesheet" href="specimen.css?v=5b9318a197dfd1f19f7a6a4a5834167c19bfb49c" />
+    <script src="specimen.js?v=5b9318a197dfd1f19f7a6a4a5834167c19bfb49c"></script>
   </head>
   <body>
     <script>
@@ -25,7 +25,7 @@
           url.searchParams.set(name, value);
           location.href = url.href;
         };
-        const { group, toggle, link, menu, slider, button } = form;
+        const { group, toggle, link, menu, button } = form;
         scroll.append(
           el("div", { class: "page-head" }, el("h1", { class: "t-largeTitle" }, "Settings")),
           group(
@@ -66,11 +66,8 @@
                 K.params.get("accent") || "claret",
                 (accent) => reload("accent", accent),
               ),
-              // The app shows the strength above a 0–5× slider in 0.5 steps.
-              slider("Player Tint", { min: 0, max: 5, step: 0.5, value: 3, format: (v) => `${v}×` }),
             ],
-            "The accent marks links, controls and what plays. Player Tint is a temporary comparison of the cover " +
-              "tint strength.",
+            "The accent marks links, controls and what plays.",
           ),
           group("Advanced settings", [
             link("Data Enrichment", "lookup.html", "3 to confirm"),

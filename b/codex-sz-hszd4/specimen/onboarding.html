@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Onboarding</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=008c5249879b59cf1b438d49babb603375c676ae" />
-    <link rel="stylesheet" href="specimen.css?v=008c5249879b59cf1b438d49babb603375c676ae" />
-    <link rel="stylesheet" href="filters.css?v=008c5249879b59cf1b438d49babb603375c676ae" />
-    <link rel="stylesheet" href="classical-filter.css?v=008c5249879b59cf1b438d49babb603375c676ae" />
-    <link rel="stylesheet" href="library.css?v=008c5249879b59cf1b438d49babb603375c676ae" />
-    <script src="specimen.js?v=008c5249879b59cf1b438d49babb603375c676ae"></script>
-    <script src="filters.js?v=008c5249879b59cf1b438d49babb603375c676ae"></script>
-    <script src="classical-filter.js?v=008c5249879b59cf1b438d49babb603375c676ae"></script>
-    <script src="library.js?v=008c5249879b59cf1b438d49babb603375c676ae"></script>
+    <link rel="stylesheet" href="../tokens.css?v=5b9318a197dfd1f19f7a6a4a5834167c19bfb49c" />
+    <link rel="stylesheet" href="specimen.css?v=5b9318a197dfd1f19f7a6a4a5834167c19bfb49c" />
+    <link rel="stylesheet" href="filters.css?v=5b9318a197dfd1f19f7a6a4a5834167c19bfb49c" />
+    <link rel="stylesheet" href="classical-filter.css?v=5b9318a197dfd1f19f7a6a4a5834167c19bfb49c" />
+    <link rel="stylesheet" href="library.css?v=5b9318a197dfd1f19f7a6a4a5834167c19bfb49c" />
+    <script src="specimen.js?v=5b9318a197dfd1f19f7a6a4a5834167c19bfb49c"></script>
+    <script src="filters.js?v=5b9318a197dfd1f19f7a6a4a5834167c19bfb49c"></script>
+    <script src="classical-filter.js?v=5b9318a197dfd1f19f7a6a4a5834167c19bfb49c"></script>
+    <script src="library.js?v=5b9318a197dfd1f19f7a6a4a5834167c19bfb49c"></script>
   </head>
   <body>
     <!--
@@ -33,9 +33,12 @@
     the tagging guide, then Connect to Your Server and Try the Sample Server.
   - Try the Sample Server shows only when the build holds the login of the sample server. It skips the Classical
     Filter, because all music of the sample server is classical, and opens the first composer.
+  - When signed out, Delete All Data shows below the other choices if Klassik data remains on this iPhone.
+    ?welcomeData=stored shows this state. ?confirm=delete opens the confirmation.
+  - Use the standard iOS confirmation dialog at the button. A tap outside cancels. Confirmation returns to empty Welcome.
   Connect:
   - The fields of the Server Connection page: Server Address, Username, Password. Sign In reads the library: one
-    footnote line counts the tracks read, as the sync line of the Library does. Then the Classical Filter opens.
+    footnote line counts the tracks read, as the status pill of the Library does. Then the Classical Filter opens.
   - A failed sign-in keeps every entry and shows the reason under the fields, in the system's words. ?state=failed.
   - The web cannot show password autofill: iOS offers the saved login of the server above the keyboard, and the
     fields fill at once. The specimen shows the fields filled, as autofill leaves them.
@@ -78,6 +81,34 @@
       .ob-field::placeholder {
         color: var(--color-text-tertiary);
       }
+      /* MOCK: iOS draws the confirmation dialog at its source button. */
+      .ob-confirm {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        width: calc(100% - 2 * var(--space-l));
+        max-width: none;
+        left: var(--space-l);
+        border: 0;
+        border-radius: var(--radius-l);
+        color: var(--color-text-primary);
+        padding: var(--space-l);
+        background: var(--color-background-elevated);
+        text-align: center;
+        overflow: auto;
+        overscroll-behavior: contain;
+      }
+      .ob-confirm::backdrop {
+        background: transparent;
+      }
+      .ob-confirm p {
+        margin: var(--space-s) 0 var(--space-l);
+        white-space: pre-line;
+      }
+      .ob-confirm .capsule {
+        width: 100%;
+        padding-block: var(--space-s);
+      }
       .ob-first {
         margin-top: var(--space-xl);
       }
@@ -116,6 +147,21 @@
 
         if (step === "welcome") {
           const { scroll } = K.page({ title: "Welcome", tabs: false, grouped: true });
+          const stored = K.params.get("welcomeData") === "stored" || K.params.get("confirm") === "delete";
+          K.states([
+            {
+              label: "Data on this iPhone",
+              param: "welcomeData",
+              on: "stored",
+              also: () => ({ confirm: null }),
+            },
+            {
+              label: "Delete confirmation",
+              param: "confirm",
+              on: "delete",
+              also: (value) => (value ? { welcomeData: "stored" } : {}),
+            },
+          ]);
           const guide = el(
             "a",
             {
@@ -146,6 +192,74 @@
               foot: "The sample server holds free recordings. Your queue, favourites and plays stay on this iPhone.",
             }).box,
           );
+          if (stored) {
+            const dialog = el(
+              "dialog",
+              { class: "ob-confirm glass", "aria-labelledby": "delete-title", "aria-describedby": "delete-message" },
+              el(
+                "h2",
+                { id: "delete-title", class: "t-headline", tabindex: "-1", autofocus: true },
+                "Delete All Data?",
+              ),
+              el(
+                "p",
+                { id: "delete-message", class: "t-footnote secondary" },
+                "This deletes all Klassik data for every account on this iPhone, including:\n" +
+                  "12 notes\n3 unsent plays\n\n" +
+                  "Your server and exported files stay unchanged. " +
+                  "Your library and the favourites on your server come back when you sign in again.",
+              ),
+              el(
+                "button",
+                {
+                  class: "capsule t-headline destructive",
+                  type: "button",
+                  onclick: () => {
+                    K.params.delete("welcomeData");
+                    location.replace(to("welcome"));
+                  },
+                },
+                "Delete All Data",
+              ),
+            );
+            const action = stepActions({
+              other: {
+                label: "Delete All Data",
+                onclick: () => {
+                  action.other.scrollIntoView({ block: "end" });
+                  const source = action.other.getBoundingClientRect();
+                  dialog.style.bottom = `${window.innerHeight - source.top}px`;
+                  dialog.style.maxHeight = `${source.top - scroll.getBoundingClientRect().top}px`;
+                  dialog.showModal();
+                },
+              },
+              foot: "This iPhone still holds a library from before.",
+            });
+            action.other.classList.add("destructive");
+            scroll.append(action.box);
+            document.body.append(dialog);
+            // The anchored iOS dialog dismisses on a tap beside it.
+            dialog.addEventListener("click", (event) => {
+              if (event.target !== dialog) return;
+              const bounds = dialog.getBoundingClientRect();
+              if (
+                event.clientX < bounds.left ||
+                event.clientX > bounds.right ||
+                event.clientY < bounds.top ||
+                event.clientY > bounds.bottom
+              )
+                dialog.close();
+            });
+            dialog.addEventListener("close", () => {
+              K.params.set("welcomeData", "stored");
+              K.params.delete("confirm");
+              const url = new URL(location.href);
+              url.searchParams.set("welcomeData", "stored");
+              url.searchParams.delete("confirm");
+              history.replaceState(history.state, "", url);
+            });
+            if (K.params.get("confirm") === "delete") action.other.click();
+          }
         }
 
         if (step === "connect") {
@@ -170,7 +284,7 @@
               }),
             );
           const status = el("span", { "aria-live": "polite" });
-          // The server tells no total, so the count only counts up, as on the sync line of the Library.
+          // The server tells no total, so the count only counts up, as on the status pill of the Library.
           const TOTAL = 25135;
           const read = () => {
             signIn.main.disabled = true;

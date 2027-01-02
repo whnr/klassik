@@ -729,29 +729,78 @@ input::placeholder {
     opacity: 1;
   }
 }
-.sheet .grabber {
+/* The head of every sheet: the system navigation bar of a sheet on iOS 27. The numbers are those of a system sheet
+   (Files): the buttons start 16 points under the top edge and 16 points from the side, they are 44 points tall, and the
+   title stands in the middle of their height. iOS draws the grabber over the bar, so it moves nothing.
+   A count is the subtitle of the bar. It stands under the title inside the same height, so a count that comes or goes
+   moves nothing below. Done is the prominent button of the bar. The system bar does not grow with Dynamic Type, so the
+   script gives the bar the standard text size. */
+.sheet-grab {
+  position: absolute;
+  z-index: 3;
+  top: 5px;
+  left: 50%;
   width: 36px;
   height: 5px;
+  margin-left: -18px;
   border-radius: 3px;
-  background: var(--color-fill-standard);
-  margin: var(--space-xs) auto 0;
+  background: var(--color-text-tertiary);
+  opacity: 0.5;
 }
-.sheet .sheet-head {
-  display: flex;
+/* The outer columns have equal width, so the title stays centred. */
+.sheet-bar {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(var(--size-hitTarget), 1fr) minmax(0, auto) minmax(var(--size-hitTarget), 1fr);
   align-items: center;
   gap: var(--space-s);
-  padding: var(--space-s) var(--space-l);
+  min-height: var(--size-hitTarget);
+  padding: var(--space-l) var(--space-l) var(--space-s);
 }
-.sheet .sheet-head h2 {
-  flex: 1;
+.sheet-heading {
+  grid-column: 2;
+  min-width: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
-/* Accessibility text gives the title its own line, as the shared sheet frame does. */
-:root[data-type-size^="AX"] .sheet .sheet-head {
-  flex-wrap: wrap;
-  justify-content: flex-end;
+/* The system navigation bar colours its subtitle. These greys match the iOS sheet. */
+.sheet-count {
+  color: #898787;
 }
-:root[data-type-size^="AX"] .sheet .sheet-head h2 {
-  flex-basis: 100%;
+[data-theme="dark"] .sheet-count {
+  color: #9c9aa0;
+}
+[data-contrast="high"] .sheet-count {
+  color: var(--color-text-secondary);
+}
+.sheet-count:empty {
+  display: none;
+}
+.sheet-back {
+  grid-column: 1;
+  justify-self: start;
+  display: grid;
+  place-items: center;
+  width: var(--size-hitTarget);
+  height: var(--size-hitTarget);
+  border-radius: var(--radius-full);
+  color: var(--color-text-primary);
+}
+.sheet-back[hidden] {
+  display: none;
+}
+.sheet-back svg {
+  width: 11px;
+  height: 18px;
+}
+.sheet-done {
+  grid-column: 3;
+  justify-self: end;
+  min-height: var(--size-hitTarget);
+  padding: 0 var(--space-l);
+  border-radius: var(--radius-full);
+  background: var(--color-accent-fill, var(--color-tint));
+  color: var(--color-on-accent, #fff);
 }
 .sheet .sheet-body {
   overflow-y: auto;
@@ -810,6 +859,10 @@ input::placeholder {
 .picture-full-close svg {
   width: 20px;
   height: 20px;
+}
+/* The bar sets the room above the first section. */
+.sheet .section:first-child {
+  margin-top: var(--space-s);
 }
 .sheet .section {
   margin-right: var(--space-l);
@@ -1030,6 +1083,18 @@ h1[class] {
   border-radius: var(--radius-full);
 }
 
+/* MOCK: the arrow of a system disclosure in a list. It has the label colour of iOS, not a colour of the palette. */
+.set-arrow {
+  flex: none;
+  transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+}
+.set-arrow .chevron {
+  display: block;
+  color: light-dark(#000, #fff);
+}
+[aria-expanded="true"] > .set-arrow {
+  transform: rotate(90deg);
+}
 /* Settings and its pages keep inset grouped lists. K.page({ grouped: true }) marks them. */
 :root.grouped .app,
 :root.grouped .scroll {

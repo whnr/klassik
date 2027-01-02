@@ -1,7 +1,18 @@
 {
   "offlinelook": {
     "label": "Offline look",
-    "options": { "": "Pill", "line": "Quiet line" },
+    "options": {
+      "": "Pill",
+      "line": "Quiet line"
+    },
     "pages": ["search"]
+  },
+  "tagrows": {
+    "label": "Open track shows",
+    "options": {
+      "": "Only its own tags",
+      "all": "All its tags"
+    },
+    "pages": ["tags"]
   }
 }

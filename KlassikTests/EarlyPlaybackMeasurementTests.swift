@@ -162,6 +162,17 @@ struct EarlyPlaybackMeasurementTests {
             try await Task.sleep(for: .milliseconds(20))
         }
         guard let heard = tap.heard, let ready = timeline.sounds.first else {
+            let snapshot = transfer.snapshot
+            let diagnostics = [
+                "target=\(target)s", "elapsed=\(Self.seconds(requested.duration(to: .now)))s",
+                "bytes=\(snapshot.available)/\(data.count)", "complete=\(snapshot.complete)",
+                "throughput=\(String(describing: transfer.throughput))",
+                "decoded=\(String(describing: engine.decodedSeconds))",
+                "playable=\(String(describing: engine.bufferedSeconds))",
+                "heard=\(tap.heard != nil)", "ready=\(!timeline.sounds.isEmpty)",
+                "waits=\(timeline.waits.map { $0.wait })",
+            ]
+            print("throughput matrix: ratio=\(ratio), no sound, " + diagnostics.joined(separator: ", "))
             await cleanUp()
             Issue.record("ratio \(ratio): no sound, failures \(timeline.failures)")
             return true

@@ -1875,7 +1875,11 @@ final class PlacesScreens: ScreensTestCase {
         // The server keeps the queue, so the next launch opens the Library with a paused player. A test movement lasts
         // seconds, and a queue that ends would take the timeline away. In the background the app saves the queue.
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
+        let reachedBackground = app.wait(for: .runningBackground, timeout: 10)
+        let state = reachedBackground ? .runningBackground : app.state
+        XCTAssertTrue(
+            reachedBackground || state == .runningBackgroundSuspended,
+            "After Home, app state: \(state)")
         launchWithTips(app, only: ["timeline", "note"])
         expectTip(app, "timeline", title: "The Music at Your Fingertips")
         XCTAssertLessThan(

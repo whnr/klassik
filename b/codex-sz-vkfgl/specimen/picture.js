@@ -132,13 +132,9 @@
     watched = head;
     const pic = document.querySelector(".hero .pic");
     if (!pic) return;
-    darken(head);
     const img = pic.querySelector("img");
-    if (!img) {
-      // No pixels yet: the scrim that reads on any picture.
-      solid(head);
-      return;
-    }
+    if (!img) return;
+    darken(head);
     // Measure a fresh copy: the shown image may come from a cache entry fetched without CORS.
     const copy = new Image();
     copy.crossOrigin = "anonymous";

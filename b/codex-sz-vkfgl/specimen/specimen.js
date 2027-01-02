@@ -30,6 +30,7 @@ const K = (() => {
     "iphone",
     "tips",
     "progress",
+    "welcomeData",
   ];
   const SIZES = [
     "xSmall",
@@ -1419,6 +1420,9 @@ const K = (() => {
       document.head.append(el("link", { rel: "stylesheet", href: "overlay.css?v=" + STAMP }));
       await script("overlay.js");
       await script("way.js");
+      // The menu of Back has the look of the page menu, which the pages with a page menu load themselves.
+      if (!document.querySelector('link[href^="page-menu.css"]'))
+        document.head.append(el("link", { rel: "stylesheet", href: "page-menu.css?v=" + STAMP }));
     }
     // The decided drawn views load on every page: the timeline shape, the player page and the person picture.
     document.head.append(el("link", { rel: "stylesheet", href: "timeline.css?v=" + STAMP }));
@@ -1453,6 +1457,7 @@ const K = (() => {
             if (leavingPlayer && tab === id) return;
             const current = new URL(location.href);
             current.searchParams.delete("overlay");
+            current.searchParams.delete("way");
             store("stack." + tab, current.href);
             if (tab === id && !leavingPlayer) K.way.toRoot(href(roots[id]));
             else store("way.kept", id);
@@ -1490,6 +1495,10 @@ const K = (() => {
     );
   }
 
+  /** The first page of a tab. The Results page is Search on the Library stack, so it is none. */
+  const isFirstPage = () =>
+    ["index", "library", "chronology", "search"].includes(document.documentElement.dataset.page) && !params.has("term");
+
   function page({
     tab = "library",
     title = "",
@@ -1508,7 +1517,11 @@ const K = (() => {
     if (!["index.html", "chronology.html", "search.html", ""].includes(filename)) tab = params.get("tab") || tab;
     params.set("tab", tab);
     const app = el("div", { class: "app" + (plain ? " plain" : "") });
-    const backLabel = embedded ? null : params.get("back") || back?.label;
+    // On a first page, the Back and Forward state of the specimen menu decides whether a page is behind.
+    const first = isFirstPage();
+    const posed = first && params.get("way");
+    const from = params.get("back") || back?.label || (posed ? "Chronology" : null);
+    const backLabel = embedded || (posed && posed !== "behind") ? null : from;
     // The accessibility label keeps the destination name.
     const nav = el(
       "header",
@@ -1521,7 +1534,7 @@ const K = (() => {
               if (!back?.fixed && tabs && K.way.back()) return;
               if (!back?.fixed && history.length > 1 && document.referrer) history.back();
               else {
-                const before = href(back ? back.href : "index.html");
+                const before = href(back ? back.href : "index.html", back?.params);
                 if (tabs && tab === "library") K.way.toRoot(before);
                 else store("way.kept", "library");
                 location.href = before;
@@ -1566,7 +1579,7 @@ const K = (() => {
     if (tabs) {
       chrome.tabbar = tabbar(tab);
       document.body.append(chrome.tabbar);
-      K.way.mount(nav, tab);
+      K.way.mount(nav, tab, first);
     }
     buildPlayingChrome();
     return { app, nav, scroll };
@@ -1868,14 +1881,33 @@ const K = (() => {
   }
 
   // ---------- Sheet ----------
+  /** The one head of every sheet: the grabber, then the system bar with Back, the title, its count and Done. */
+  function sheetHead({ onBack, onDone, doneLabel = "Done", backLabel = "Back" }) {
+    const back = el("button", {
+      class: "sheet-back glass",
+      "aria-label": backLabel,
+      hidden: true,
+      html: ICON.back,
+      onclick: onBack,
+    });
+    const title = el("h2", { class: "t-headline" });
+    const count = el("div", { class: "sheet-count t-footnote" });
+    const done = el("button", { class: "sheet-done t-headline", onclick: onDone }, doneLabel);
+    const heading = el("div", { class: "sheet-heading" }, title, count);
+    const parts = [
+      el("div", { class: "sheet-grab", "aria-hidden": "true" }),
+      el("div", { class: "sheet-bar", "data-type-size": "large" }, back, heading, done),
+    ];
+    return { parts, back, title, count, done };
+  }
   function sheet(title, body) {
     const scrim = el("div", { class: "scrim" });
-    const done = el("button", { class: "t-body tint", onclick: () => close() }, "Done");
+    const head = sheetHead({ onDone: () => close() });
+    head.title.textContent = title;
     const box = el(
       "div",
       { class: "sheet", role: "dialog", "aria-label": title },
-      el("div", { class: "grabber" }),
-      el("div", { class: "sheet-head" }, el("h2", { class: "t-headline" }, title), done),
+      ...head.parts,
       el("div", { class: "sheet-body" }, body),
     );
     const close = () => {
@@ -2077,6 +2109,7 @@ const K = (() => {
     slowStart,
     toast,
     page,
+    isFirstPage,
     form,
     stepActions,
     el,
@@ -2087,6 +2120,7 @@ const K = (() => {
     fermata,
     time,
     sheet,
+    sheetHead,
     cover,
     coverImage,
     coverColour,

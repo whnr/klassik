@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Sheet frame</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1" />
-    <link rel="stylesheet" href="specimen.css?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1" />
-    <link rel="stylesheet" href="sheet.css?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1" />
-    <script src="specimen.js?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1"></script>
-    <script src="sheet.js?v=1a0b5d3c22ff2ce7eb601aa0b3f5c115b92059d1"></script>
+    <link rel="stylesheet" href="../tokens.css?v=d1ae95be3a4a6a6c212344ee3a77a0dfc334c610" />
+    <link rel="stylesheet" href="specimen.css?v=d1ae95be3a4a6a6c212344ee3a77a0dfc334c610" />
+    <link rel="stylesheet" href="sheet.css?v=d1ae95be3a4a6a6c212344ee3a77a0dfc334c610" />
+    <script src="specimen.js?v=d1ae95be3a4a6a6c212344ee3a77a0dfc334c610"></script>
+    <script src="sheet.js?v=d1ae95be3a4a6a6c212344ee3a77a0dfc334c610"></script>
     <style>
       .demo-seg {
         display: flex;
@@ -173,10 +173,12 @@
               rule(
                 "iOS dims the page behind the sheet. Only the Library edit sheet keeps its page live, with no dimming.",
               ),
-              rule("The header is one line: the title in the centre and Done on the right."),
-              rule("A back chevron on the left shows only one level deeper. Back and Done never sit side by side."),
+              rule(
+                "The head is the system bar of a sheet: the title in the centre, Done on the right, 16 points from the edges.",
+              ),
+              rule("A back chevron on the left shows only one level deeper. Back and Done stand at opposite edges."),
               rule("The sheet has no Cancel. A change applies at once. Done closes the sheet."),
-              rule("A footnote line under the title holds a count, such as 12 results."),
+              rule("A count, such as 12 results, is the subtitle of the bar."),
               rule("The sheet has one scroll area. A part may stick under the header inside it."),
             ),
           ),

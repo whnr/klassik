@@ -17,6 +17,8 @@
     <script src="filters.js"></script>
     <script src="library.js"></script>
     <script src="page-lines.js"></script>
+    <script src="library-sync.js"></script>
+    <script src="progress-line.js"></script>
   </head>
   <body>
     <!--
@@ -374,6 +376,7 @@
         // Search is a tab, yet it keeps a back arrow to the page it was opened from (Flo, round 8).
         const title = resultsPage ? Filters.label(term) : text("Search");
         document.title = title;
+        if (!resultsPage && K.params.has("find")) query = K.params.get("find");
         const { scroll } = K.page({
           tab: resultsPage ? "library" : "search",
           title,
@@ -501,7 +504,14 @@
           K.params.get("offlinelook") === "line" && K.offline()
             ? K.offlineHint(...K.offlineWords(K.offline(), text))
             : K.offlinePill(text);
-        if (!resultsPage) scroll.append(offlineLook() || "", summary);
+        if (!resultsPage) {
+          if (K.params.has("statusplace")) {
+            const pill = LibrarySync.pill();
+            scroll.append(pill);
+            LibrarySync.mount(scroll, pill, { pulls: false, text });
+          } else scroll.append(offlineLook() || "");
+          scroll.append(summary);
+        }
         scroll.append(resultsBox);
 
         // The sentence names a section of one result in the singular: "1 Composer".
@@ -832,6 +842,15 @@
 
         // Specimen only: the review states and a reset for the search state.
         K.states([
+          {
+            label: "Search example",
+            param: "find",
+            options: { "": "None", Beethoven: "Beethoven" },
+            set: (value) => {
+              K.store("search3.q", value || null);
+              return { find: value };
+            },
+          },
           {
             label: "Filters",
             param: "filters",

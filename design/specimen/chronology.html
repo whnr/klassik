@@ -358,7 +358,7 @@
         const rows = el("div", { class: "rows" });
         const chart = el("div", { class: "chart" }, eras, axis, lanes, rows);
         const pick = el("div", { class: "pick-label t-footnote" });
-        // The status pill stands between the head and the chart. The chart takes the room below it and grows when it goes.
+        // As today, the status pill stands between the head and the chart. The alternatives keep the chart fixed.
         // A pull starts no sync here.
         const pill = LibrarySync.pill();
         const lines = el("div", { class: "chrono-lines" }, pill);
@@ -856,7 +856,10 @@
         }
 
         addEventListener("resize", draw);
-        new ResizeObserver(draw).observe(lines);
+        const resize = new ResizeObserver(draw);
+        resize.observe(lines);
+        const statusBar = nav.querySelector(".status-navigation");
+        if (statusBar) resize.observe(statusBar);
         K.onFavourites(refresh);
         let played = playingWork();
         K.onPlay(() => {

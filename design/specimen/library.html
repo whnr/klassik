@@ -58,7 +58,10 @@
   - One status pill stands under the large title, as wide as the page. It names the step that runs: Syncing… with the tracks read so far, Finding classical music…, Saving library…
   - The server tells no total, so the count only counts up. The pill shows no bar and no percentage.
   - The control closes when the finger lifts, and the pill takes over. When the library is saved, it says Synced just now. for five seconds. Then the first lookups have the pill again, or it goes.
-  - The pill never changes its place or its height: the mark and the words change inside it, and the words fade into the next ones. So a sync, the lookups and an offline state never move the rows.
+  - The pill never changes its place or its height while visible: the mark and the words change inside it.
+  - Under review: A draws the pill in the bottom safe-area bar, above the mini player or the tabs.
+    B draws the navigation subtitle with the action in the toolbar. Neither moves a row as the status changes.
+    As today draws the pill in the list for comparison. The specimen menu plays its arrival and departure.
   - A failed sync says Sync failed. Its detail says that the library is unchanged. The pill stays until the next sync. Server trouble stays quiet here, never an alert.
   - Only a pull shows a sync. A sync that starts on its own (at launch, on return to the app) stays quiet. A pull during such a sync shows its steps and starts no second one. A pull during the lookups starts a new sync.
   - Every text is one line with its button on a 375 pt phone at the standard text size, also in a language whose words are a third longer. It says what happens now. The detail holds every explanation.

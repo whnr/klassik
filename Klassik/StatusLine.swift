@@ -303,7 +303,8 @@ private struct LookupDetailSheet: View {
             words += serviceWait(for: .wikidata) + peopleWait
         case .musicBrainz:
             let summary = model.enrichment.summary(of: model.library.index)
-            words += serviceWait(for: .musicBrainz) + [
+            words += serviceWait(for: .musicBrainz)
+            words += [
                 L("\(summary.dated) of \(summary.works) works have a composition year so far."),
                 L("Composition years come from MusicBrainz, missing ones from Wikidata."),
             ]

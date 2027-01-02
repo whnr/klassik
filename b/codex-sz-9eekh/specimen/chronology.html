@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Chronology</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=5963c18aae5459df3a2aa944c123f6528ebb9d72" />
-    <link rel="stylesheet" href="specimen.css?v=5963c18aae5459df3a2aa944c123f6528ebb9d72" />
-    <script src="specimen.js?v=5963c18aae5459df3a2aa944c123f6528ebb9d72"></script>
-    <script src="library-sync.js?v=5963c18aae5459df3a2aa944c123f6528ebb9d72"></script>
-    <script src="progress-line.js?v=5963c18aae5459df3a2aa944c123f6528ebb9d72"></script>
+    <link rel="stylesheet" href="../tokens.css?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87" />
+    <link rel="stylesheet" href="specimen.css?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87" />
+    <script src="specimen.js?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87"></script>
+    <script src="library-sync.js?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87"></script>
+    <script src="progress-line.js?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87"></script>
   </head>
   <body>
     <!--
@@ -514,7 +514,11 @@
           line.textContent = text;
           head.style.height = tallest + "px";
           const top = lines.offsetTop + lines.offsetHeight + css("--space-s");
-          const mini = document.querySelector(".mini") || document.querySelector(".tabbar");
+          // Under review, A: the chart ends above the pill, also without a status. No work lies under the pill then.
+          const mini =
+            K.params.get("statusplace") === "a"
+              ? pill
+              : document.querySelector(".mini") || document.querySelector(".tabbar");
           const bottom =
             (mini ? mini.getBoundingClientRect().top : innerHeight) -
             scroll.getBoundingClientRect().top -
@@ -690,7 +694,7 @@
         // ---------- Moving ----------
         function title() {
           const overview = state.level === "overview";
-          nav.querySelector(".actions button").textContent = overview ? "Composer" : "All";
+          nav.querySelector(".actions button:last-child").textContent = overview ? "Composer" : "All";
           head.firstChild.replaceChildren(
             overview
               ? "All composers"
@@ -858,8 +862,7 @@
         addEventListener("resize", draw);
         const resize = new ResizeObserver(draw);
         resize.observe(lines);
-        const statusBar = nav.querySelector(".status-navigation");
-        if (statusBar) resize.observe(statusBar);
+        resize.observe(pill);
         K.onFavourites(refresh);
         let played = playingWork();
         K.onPlay(() => {

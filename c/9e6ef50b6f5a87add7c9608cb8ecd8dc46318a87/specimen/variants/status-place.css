@@ -1,0 +1,61 @@
+/* A: the bottom safe-area bar lies over the page, above the mini player or the tabs. It belongs to the page, so the open
+   player covers it. */
+[data-statusplace="a"] .status-line.status-placement {
+  position: fixed;
+  z-index: 24;
+  left: var(--pad-left);
+  right: var(--pad-right);
+  margin: 0;
+  background: var(--color-background-elevated);
+}
+[data-statusplace="a"] .scroll {
+  padding-bottom: calc(var(--bottom-space, 180px) + var(--status-space, 0px));
+}
+
+/* B: the navigation subtitle, a plain line without a ground and without a mark. The toolbar holds its button. */
+[data-statusplace="b"] .status-line.status-placement {
+  padding: 0;
+  background: none;
+}
+[data-statusplace="b"] .status-placement :is(.status-mark, .status-words button, .status-gone button) {
+  display: none;
+}
+/* Search and Chronology: the title and its subtitle stand in the bar. */
+.status-title {
+  position: absolute;
+  top: var(--chrome-top);
+  left: 0;
+  right: 0;
+  height: var(--size-hitTarget);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+  --subtitle-size: var(--type-footnote-size);
+}
+/* The bar of Chronology has two buttons, so the title takes the room between the buttons, as iOS does. */
+[data-page="chronology"] .status-title {
+  position: static;
+  flex: 1;
+  min-width: 0;
+}
+.status-title .status-line.status-placement {
+  margin: 0;
+  font-size: var(--subtitle-size);
+  text-align: center;
+}
+.status-title .status-room {
+  display: none;
+}
+.status-toolbar-action {
+  transition: opacity var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
+}
+:root:has(.status-line.closing) .status-toolbar-action {
+  opacity: 0;
+}
+/* The line keeps its room while the status comes, changes and leaves. */
+:is([data-statusplace="a"], [data-statusplace="b"]) .status-placement[hidden] {
+  display: flex;
+  visibility: hidden;
+}

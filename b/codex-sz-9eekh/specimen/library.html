@@ -5,21 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Klassik specimen: Library</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=5963c18aae5459df3a2aa944c123f6528ebb9d72" />
-    <link rel="stylesheet" href="specimen.css?v=5963c18aae5459df3a2aa944c123f6528ebb9d72" />
-    <link rel="stylesheet" href="sheet.css?v=5963c18aae5459df3a2aa944c123f6528ebb9d72" />
-    <link rel="stylesheet" href="filters.css?v=5963c18aae5459df3a2aa944c123f6528ebb9d72" />
-    <link rel="stylesheet" href="library.css?v=5963c18aae5459df3a2aa944c123f6528ebb9d72" />
-    <link rel="stylesheet" href="library-edit.css?v=5963c18aae5459df3a2aa944c123f6528ebb9d72" />
-    <script src="specimen.js?v=5963c18aae5459df3a2aa944c123f6528ebb9d72"></script>
-    <script src="sheet.js?v=5963c18aae5459df3a2aa944c123f6528ebb9d72"></script>
-    <script src="filters.js?v=5963c18aae5459df3a2aa944c123f6528ebb9d72"></script>
-    <link rel="stylesheet" href="sheet-settings.css?v=5963c18aae5459df3a2aa944c123f6528ebb9d72" />
-    <script src="sheet-settings.js?v=5963c18aae5459df3a2aa944c123f6528ebb9d72"></script>
-    <script src="library.js?v=5963c18aae5459df3a2aa944c123f6528ebb9d72"></script>
-    <script src="library-edit.js?v=5963c18aae5459df3a2aa944c123f6528ebb9d72"></script>
-    <script src="library-sync.js?v=5963c18aae5459df3a2aa944c123f6528ebb9d72"></script>
-    <script src="progress-line.js?v=5963c18aae5459df3a2aa944c123f6528ebb9d72"></script>
+    <link rel="stylesheet" href="../tokens.css?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87" />
+    <link rel="stylesheet" href="specimen.css?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87" />
+    <link rel="stylesheet" href="sheet.css?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87" />
+    <link rel="stylesheet" href="filters.css?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87" />
+    <link rel="stylesheet" href="library.css?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87" />
+    <link rel="stylesheet" href="library-edit.css?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87" />
+    <script src="specimen.js?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87"></script>
+    <script src="sheet.js?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87"></script>
+    <script src="filters.js?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87"></script>
+    <link rel="stylesheet" href="sheet-settings.css?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87" />
+    <script src="sheet-settings.js?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87"></script>
+    <script src="library.js?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87"></script>
+    <script src="library-edit.js?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87"></script>
+    <script src="library-sync.js?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87"></script>
+    <script src="progress-line.js?v=9e6ef50b6f5a87add7c9608cb8ecd8dc46318a87"></script>
   </head>
   <body>
     <!--
@@ -59,9 +59,12 @@
   - The server tells no total, so the count only counts up. The pill shows no bar and no percentage.
   - The control closes when the finger lifts, and the pill takes over. When the library is saved, it says Synced just now. for five seconds. Then the first lookups have the pill again, or it goes.
   - The pill never changes its place or its height while visible: the mark and the words change inside it.
-  - Under review: A draws the pill in the bottom safe-area bar, above the mini player or the tabs.
-    B draws the navigation subtitle with the action in the toolbar. Neither moves a row as the status changes.
-    As today draws the pill in the list for comparison. The specimen menu plays its arrival and departure.
+  - Under review: A draws the pill in the bottom safe-area bar, above the mini player or the tabs. The page keeps the
+    same room at its end with and without the pill, and the chart of Chronology ends above that room.
+    B draws the navigation subtitle: under the large title of Library, and under the title in the bar of Search and
+    Chronology. Its button stands in the toolbar. The line under the large title keeps its room while it is empty.
+    Neither moves a row as the status changes. As today draws the pill in the page. All three show every status on
+    every tab, for the comparison. The specimen menu plays its arrival and departure.
   - A failed sync says Sync failed. Its detail says that the library is unchanged. The pill stays until the next sync. Server trouble stays quiet here, never an alert.
   - Only a pull shows a sync. A sync that starts on its own (at launch, on return to the app) stays quiet. A pull during such a sync shows its steps and starts no second one. A pull during the lookups starts a new sync.
   - Every text is one line with its button on a 375 pt phone at the standard text size, also in a language whose words are a third longer. It says what happens now. The detail holds every explanation.

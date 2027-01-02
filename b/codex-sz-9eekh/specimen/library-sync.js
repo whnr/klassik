@@ -74,20 +74,24 @@
       requestAnimationFrame(position);
     }
     if (choice !== "b") return () => {};
-    const nav = scroll.parentElement.querySelector(".nav");
-    const title = { library: "Library", search: "Search", chronology: "Chronology" }[root.dataset.page];
     line.classList.add("status-placement");
-    const bar = K.el("div", { class: "status-navigation" }, K.el("div", { class: "t-headline" }, title), line);
-    nav.append(bar);
-    new ResizeObserver(() => root.style.setProperty("--status-space", `${bar.offsetHeight}px`)).observe(bar);
+    const nav = scroll.parentElement.querySelector(".nav");
+    const actions = nav.querySelector(".actions");
+    // Library has a large title, and its subtitle stands under it in the page. The other tabs have the title in the bar.
+    const title = { search: "Search", chronology: "Chronology" }[root.dataset.page];
+    if (title)
+      actions.before(
+        K.el(
+          "div",
+          { class: "status-title", "data-type-size": "large" },
+          K.el("div", { class: "t-headline" }, title),
+          line,
+        ),
+      );
+    // A system bar does not grow with Dynamic Type.
+    actions.dataset.typeSize = "large";
     const action = K.el("button", { class: "status-toolbar-action t-footnote", type: "button" });
-    nav.querySelector(".actions").prepend(action);
-    const capAction = () => {
-      if (line.dataset.typeSize) action.dataset.typeSize = line.dataset.typeSize;
-      else delete action.dataset.typeSize;
-    };
-    new MutationObserver(capAction).observe(line, { attributeFilter: ["data-type-size"] });
-    capAction();
+    actions.prepend(action);
     return () => {
       const button = line.querySelector(".status-words button");
       action.hidden = line.hidden || !button;

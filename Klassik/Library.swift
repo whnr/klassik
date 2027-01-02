@@ -298,9 +298,16 @@ final class Library {
         chosenFilter = storedFilter()
     }
 
+    /// Sign-out keeps the filter and onboarding steps, even when no composer lookup succeeded.
+    var hasStoredFilters: Bool { !Self.filterKeys(in: defaults).isEmpty }
+
+    nonisolated private static func filterKeys(in defaults: UserDefaults) -> [String] {
+        defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(Setting.classicalFilter.rawValue) }
+    }
+
     /// Forgets the filter of every server and user, and how far each came in Onboarding: those keys start the same.
     nonisolated static func removeFilters(from defaults: UserDefaults) {
-        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Setting.classicalFilter.rawValue) {
+        for key in filterKeys(in: defaults) {
             defaults.removeObject(forKey: key)
         }
     }

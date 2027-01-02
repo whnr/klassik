@@ -440,9 +440,10 @@ final class AppModel {
         if !ended { record(URLError(.timedOut)) }
     }
 
-    /// Welcome can remove the data of all accounts only while nobody is signed in. A sign-out in an older build
-    /// left no list of accounts, but it kept the composers, which every launch reads anyway.
-    var canDeleteDataFromWelcome: Bool { credentials == nil && (store.hasStoredAccounts || people.hasComposers) }
+    /// Welcome can remove the data of all accounts only while nobody is signed in.
+    var canDeleteDataFromWelcome: Bool {
+        credentials == nil && (store.hasStoredAccounts || people.hasComposers || library.hasStoredFilters)
+    }
 
     /// The step of Onboarding that the listener comes to, also after a restart. Nil: the app.
     var onboarding: OnboardingStep? {

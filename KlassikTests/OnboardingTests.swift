@@ -161,6 +161,18 @@ struct OnboardingTests {
         #expect(!phone.launch().canDeleteDataFromWelcome)
     }
 
+    @Test func welcomeOffersDeletionWhenOnlyOldFilterSettingsRemain() throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let login = try makeLogin()
+        phone.defaults.set(true, forKey: Setting.classicalFilterSet.key(of: login))
+
+        #expect(!phone.store.hasStoredAccounts)
+        let model = phone.launch()
+        #expect(model.onboarding == .welcome)
+        #expect(model.canDeleteDataFromWelcome)
+    }
+
     @Test func aFreshInstallGoesFromWelcomeToTheApp() async throws {
         let phone = try Phone()
         defer { phone.clear() }

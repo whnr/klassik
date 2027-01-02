@@ -436,7 +436,8 @@ final class PlaybackHistory {
 
     private func submit(_ event: Scrobble) async throws {
         guard pending.contains(where: { $0.token == event.token && $0.sent != true }) else { return }
-        var count = max(event.observedCount ?? 0, playContext?(event.song)?.song?.playCount ?? 0)
+        let context = playContext?(event.song)
+        var count = max(event.observedCount ?? 0, context?.song?.playCount ?? 0)
         if event.expectedCount != nil || event.observedCount == nil {
             // An earlier attempt may have reached the server. An old event lacks its original count.
             if let song = try await server.song(event.song) {
@@ -464,7 +465,8 @@ final class PlaybackHistory {
         pending[position].sent = true
         let event = pending[position]
         persistScrobbles()
-        if let song = playContext?(event.song)?.song, Self.includes(event, in: song) {
+        let context = playContext?(event.song)
+        if let song = context?.song, Self.includes(event, in: song) {
             onPlay?(event.song)
         }
     }

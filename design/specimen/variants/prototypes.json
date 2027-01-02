@@ -1,4 +1,14 @@
 {
+  "statusplace": {
+    "label": "Status place",
+    "css": "status-place.css",
+    "options": {
+      "today": "As today",
+      "a": "A · Above the tabs",
+      "b": "B · Under the title"
+    },
+    "pages": ["library", "search", "chronology"]
+  },
   "offlinelook": {
     "label": "Offline look",
     "options": {

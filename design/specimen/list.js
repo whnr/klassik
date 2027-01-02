@@ -410,7 +410,7 @@ K.start(async () => {
     if (rest.length) groups.set(todays.length ? text("All others") : pageTitle, rest);
     const sections =
       groups.size === 1
-        ? [el("div", { class: "section" }, el("div", { class: "list" }, ...lines([...groups.values()][0])))]
+        ? [el("div", { class: "section" }, el("div", { class: "list" }, ...lines(shown)))]
         : [...groups].map(([title, members]) => section(title, members));
     results.replaceChildren(...sections);
     // A page with two sections or more names them in its sentence.

@@ -54,7 +54,55 @@
   }
   const pill = () => K.statusPill(room());
 
-  function mount(scroll, line, { pulls = true, onOffline } = {}) {
+  // Under review: use the same pill and its actions in the system bar or navigation subtitle.
+  function place(scroll, line) {
+    const choice = K.params.get("statusplace");
+    const root = document.documentElement;
+    if (choice === "a") {
+      line.classList.add("status-placement");
+      document.body.append(line);
+      const position = () => {
+        const bars = [...document.querySelectorAll(".edge-pill, .mini, .tabbar")].filter((bar) => bar.offsetHeight);
+        const top = Math.min(...bars.map((bar) => bar.getBoundingClientRect().top));
+        const gap = parseFloat(getComputedStyle(root).getPropertyValue("--space-s"));
+        line.style.bottom = `${innerHeight - top + gap}px`;
+        root.style.setProperty("--status-space", `${line.offsetHeight + gap}px`);
+      };
+      new ResizeObserver(position).observe(line);
+      addEventListener("resize", position);
+      K.onPlay(() => requestAnimationFrame(position));
+      requestAnimationFrame(position);
+    }
+    if (choice !== "b") return () => {};
+    line.classList.add("status-placement");
+    const nav = scroll.parentElement.querySelector(".nav");
+    const actions = nav.querySelector(".actions");
+    // Library has a large title, and its subtitle stands under it in the page. The other tabs have the title in the bar.
+    const title = { search: "Search", chronology: "Chronology" }[root.dataset.page];
+    if (title)
+      actions.before(
+        K.el(
+          "div",
+          { class: "status-title", "data-type-size": "large" },
+          K.el("div", { class: "t-headline" }, title),
+          line,
+        ),
+      );
+    // A system bar does not grow with Dynamic Type.
+    actions.dataset.typeSize = "large";
+    const action = K.el("button", { class: "status-toolbar-action t-footnote", type: "button" });
+    actions.prepend(action);
+    return () => {
+      const button = line.querySelector(".status-words button");
+      action.hidden = line.hidden || !button;
+      action.textContent = button?.textContent || "";
+      action.onclick = () => button?.click();
+    };
+  }
+
+  function mount(scroll, line, { pulls = true, onOffline, text = (value) => value } = {}) {
+    const comparison = K.params.has("statusplace");
+    const syncAction = place(scroll, line);
     // The control opens as far as the page is pulled.
     const spin = K.el("div", { class: "lib-spin" }, K.spinner());
     if (pulls) scroll.prepend(K.el("div", { class: "lib-refresh" }, spin));
@@ -80,7 +128,7 @@
       const cause = K.offline();
       const lookups = K.lookups.now();
       // Chronology shows only what is on this iPhone, so offline it needs the pill only while the first lookups wait.
-      if (cause) return pulls || lookups ? ["offline", "offline", ...K.offlineWords(cause)] : null;
+      if (cause) return pulls || lookups || comparison ? ["offline", "offline", ...K.offlineWords(cause, text)] : null;
       if (step === "tracks") return ["sync", "spinner", TEXT.tracks(value ?? 0)];
       if (SYNC.includes(step)) return ["sync", "spinner", TEXT[step]];
       if (step === "failed") return ["result", null, TEXT.failed, " ", K.lookups.details(TROUBLE)];
@@ -98,13 +146,54 @@
       line.classList.remove("closing");
       if (next !== "pull") pull(0);
       const words = content(value);
+      render(words);
+    }
+
+    function render(words) {
+      const wasHidden = line.hidden;
       if (words) line.say(...words);
       line.hidden = !words;
+      syncAction();
+      if (comparison && wasHidden && words) line.animate({ opacity: [0, 1] }, K.motion("inPlace"));
+    }
+
+    // Specimen only: a short sequence shows the arrival, change and departure of the status.
+    let demo = 0;
+    function playPlacement() {
+      const menu = document.querySelector("#specimen-menu");
+      if (menu?.matches(":popover-open")) menu.hidePopover();
+      clearTimeout(timer);
+      clearTimeout(closing);
+      line.classList.remove("closing");
+      step = "idle";
+      const current = ++demo;
+      const stages = [
+        null,
+        ["lookup", "spinner", K.lookups.WORDS, " ", K.lookups.details()],
+        ["sync", "spinner", TEXT.tracks(6500)],
+        ["result", null, TEXT.failed, " ", K.lookups.details(TROUBLE)],
+        null,
+      ];
+      stages.forEach((words, index) => {
+        setTimeout(() => {
+          if (current === demo) {
+            if (words || line.hidden) render(words);
+            else {
+              line.classList.add("closing");
+              closing = setTimeout(() => {
+                line.classList.remove("closing");
+                if (current === demo) render(null);
+              }, K.motion("inPlace").duration);
+            }
+          }
+        }, index * 1600);
+      });
     }
 
     // A pull runs the whole sync. Specimen only: the steps take made-up times.
     function run({ fails = false } = {}) {
       if (busy()) return;
+      demo++;
       clearTimeout(timer);
       let received = 0;
       show("tracks", received);
@@ -245,7 +334,38 @@
         },
       },
     ];
+    const statusChoice = {
+      label: "Status",
+      options: {
+        "": "No status",
+        lookup: "Lookups",
+        sync: "Sync",
+        done: "Synced",
+        failed: "Sync failed",
+        offline: "Offline",
+      },
+      get: () => {
+        if (line.hidden) return "";
+        if (K.offline()) return "offline";
+        if (step === "failed" || step === "done") return step;
+        if (SYNC.includes(step)) return "sync";
+        return K.lookups.now() ? "lookup" : "";
+      },
+      set: (value) => {
+        K.store("offline.stay", null);
+        return {
+          progress: value === "lookup" ? "composers" : null,
+          sync: { sync: "tracks", done: "done", failed: "failed" }[value] ?? null,
+          offline: value === "offline" ? "network" : null,
+          opening: null,
+          detail: null,
+          statusdemo: null,
+        };
+      },
+    };
     K.states([
+      ...(comparison ? [statusChoice] : []),
+      { label: "Play status coming and going", run: playPlacement },
       ...K.lookups.STATES,
       ...(pulls ? pullRows : []),
       {
@@ -259,6 +379,8 @@
         options: { "": "Open already", drop: "Short drop", offline: "No network" },
       },
     ]);
+
+    if (K.params.get("statusdemo") === "run") playPlacement();
 
     const api = {
       run,

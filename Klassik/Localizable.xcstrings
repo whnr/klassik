@@ -6897,6 +6897,16 @@
         }
       }
     },
+    "This iPhone still holds a library from before.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem iPhone ist noch eine Bibliothek von früher gespeichert."
+          }
+        }
+      }
+    },
     "This is a full backup. Restore it in Settings.": {
       "localizations": {
         "de": {

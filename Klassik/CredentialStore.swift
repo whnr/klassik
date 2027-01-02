@@ -70,6 +70,9 @@ struct CredentialStore {
         if let data = try? JSONEncoder().encode(accounts) { defaults.set(data, forKey: Setting.accounts.rawValue) }
     }
 
+    /// Sign-out keeps the known accounts, and Delete All Data removes their preference domain.
+    var hasStoredAccounts: Bool { defaults.data(forKey: Setting.accounts.rawValue) != nil }
+
     func forgetAccounts() { defaults.removeObject(forKey: Setting.accounts.rawValue) }
 
     /// The login as this iPhone knows its account. A known account keeps the address of its first sign-in, because the

@@ -303,65 +303,12 @@ struct NavigatorTests {
         #expect(navigator.nextPage(in: .library) == "work")
     }
 
-    /// The bar of a page must hold the same buttons before and after Back uncovers it.
-    @Test func backChangesNoButtonOfThePageBelow() {
-        let navigator = Navigator<String>()
-        navigator.setPages(["composer", "work", "composer"], in: .library)
-        var slots = [ForwardSlot<String>](repeating: ForwardSlot(), count: 3)
-        func shown(_ depth: Int) -> String? {
-            slots[depth].page(
-                at: depth, in: navigator.pages(in: .library), ahead: navigator.nextPage(in: .library))
-        }
-        for depth in 0..<3 { slots[depth].cover() }
-        let covered = (0..<3).map { shown($0) }
-        #expect(covered == ["composer", "work", "composer"])
-        for depth in [2, 1, 0] {
-            let before = shown(depth)
-            navigator.back()
-            #expect(shown(depth) == before)
-            slots[depth].rest(before: navigator.nextPage(in: .library))
-            #expect(shown(depth) == before)
-        }
-    }
-
-    /// A page under a new one changes no button while its bar still shows.
-    @Test func aNewPageChangesNoButtonOfThePageBelowBeforeItCoversIt() {
-        let navigator = Navigator<String>()
-        navigator.setPages(["composer"], in: .library)
-        var slot = ForwardSlot<String>()
-        slot.rest(before: nil)
-        func shown() -> String? {
-            slot.page(at: 1, in: navigator.pages(in: .library), ahead: navigator.nextPage(in: .library))
-        }
-        navigator.open("work", in: .library)
-        #expect(shown() == nil)
-        slot.cover()
-        #expect(shown() == "work")
-        navigator.back()
-        slot.rest(before: navigator.nextPage(in: .library))
-        navigator.goForward(in: .library)
-        #expect(shown() == "work")
-    }
-
-    /// Back makes the page that it leaves the next one. The bar of that page must not offer the page itself.
-    @Test func thePageThatBackLeavesShowsNoForwardToItself() {
-        let navigator = Navigator<String>()
-        navigator.open("work", in: .library)
-        var slot = ForwardSlot<String>()
-        slot.rest(before: nil)
-        navigator.back()
-        #expect(navigator.nextPage(in: .library) == "work")
-        #expect(slot.page(at: 1, in: navigator.pages(in: .library), ahead: "work") == nil)
-    }
-
     /// Connect closes itself, and Forward must not bring it back.
     @Test func aPageThatClosesItselfLeavesNoForwardBelow() {
         let navigator = Navigator<String>()
-        var slot = ForwardSlot<String>()
         navigator.open("connect", in: .library)
-        slot.cover()
         navigator.close("connect", in: .library)
-        #expect(slot.page(at: 0, in: navigator.pages(in: .library), ahead: navigator.nextPage(in: .library)) == nil)
+        #expect(navigator.nextPage(in: .library) == nil)
     }
 
     @Test func aChangeOfTheTabKeepsForward() {

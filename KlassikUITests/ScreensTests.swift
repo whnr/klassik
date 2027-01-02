@@ -1358,8 +1358,8 @@ final class PlacesScreens: ScreensTestCase {
         for name in ["Library", "Chronology", "Search"] {
             XCTAssertTrue(tab(app, name).exists, "No tab \(name)")
         }
-        // At launch, Library has no tab behind it and no back arrow.
-        XCTAssertFalse(app.buttons["place-back"].exists)
+        expectDimmedWay(app)
+        snap(app, "02za-way-root-light")
 
         openTab(app, "Chronology")
         expectBackArrow(app, to: "Library")
@@ -1394,7 +1394,7 @@ final class PlacesScreens: ScreensTestCase {
         expectBackArrow(app, to: "Chopin")
         // Search focuses its field on arrival, and a drag that starts while the keyboard rises can be lost.
         swipeBack(app, to: "Frédéric Chopin")
-        XCTAssertFalse(app.buttons["place-back"].exists)
+        XCTAssertTrue(app.navigationBars.buttons["BackButton"].exists)
     }
 
     /// Back leaves a work, and Forward opens it again, also after a visit to another tab. Another page ends that.
@@ -1409,7 +1409,8 @@ final class PlacesScreens: ScreensTestCase {
         work.tap()
         XCTAssertTrue(app.buttons["work-composer"].waitUntilExists(timeout: 10))
         let title = app.navigationBars.firstMatch.identifier
-        XCTAssertFalse(forward.exists, "An opened page shows Forward")
+        expectDimmedForward(app)
+        snap(app, "02zb-way-pushed-dimmed")
 
         back(app)
         XCTAssertTrue(app.navigationBars["Felix Mendelssohn"].waitUntilExists(timeout: 10))
@@ -1438,7 +1439,7 @@ final class PlacesScreens: ScreensTestCase {
         forward.tap()
         XCTAssertTrue(app.buttons["work-composer"].waitUntilExists(timeout: 10), "Forward did not open the work")
         XCTAssertEqual(app.navigationBars.firstMatch.identifier, title)
-        XCTAssertTrue(forward.waitUntilGone(timeout: 5), "Forward stays without a page ahead")
+        expectDimmedForward(app)
 
         back(app)
         expectForward(app, to: title, "The second Back shows no Forward")
@@ -1446,9 +1447,13 @@ final class PlacesScreens: ScreensTestCase {
         expectForward(app, to: "Felix Mendelssohn", "Back to the list shows no Forward")
         composer(app, "Frédéric Chopin").tap()
         XCTAssertTrue(app.navigationBars["Frédéric Chopin"].waitUntilExists(timeout: 10))
-        XCTAssertTrue(forward.waitUntilGone(timeout: 5), "Another page kept Forward")
+        expectDimmedForward(app)
         back(app)
         expectForward(app, to: "Frédéric Chopin", "Forward kept the pages from before the other page")
+
+        let dark = try launchAndConnect(openComposers: false, arguments: ["-darkRoom"])
+        expectDimmedWay(dark)
+        snap(dark, "02zc-way-root-dark")
     }
 
     /// The ways back that the system draws, a swipe and a hold on Back, keep the pages for Forward in their order. Each
@@ -1470,6 +1475,16 @@ final class PlacesScreens: ScreensTestCase {
         let heading = app.buttons["favourite-composer"]
         XCTAssertTrue(waitUntilStill(heading))
         let top = heading.frame.minY
+        expectDimmedForward(app)
+        let systemBack = app.navigationBars.buttons["BackButton"].firstMatch
+        XCTAssertTrue(systemBack.exists)
+        let description = app.staticTexts["composer-description"]
+        XCTAssertTrue(description.exists)
+        for button in [systemBack, forward] {
+            XCTAssertFalse(button.frame.intersects(heading.frame), "A glass disc covers the name")
+            XCTAssertFalse(button.frame.intersects(description.frame), "A glass disc covers the description")
+        }
+        snap(app, "02zd-way-person-picture")
         let work = app.buttons.matching(identifier: "work").firstMatch
         XCTAssertTrue(work.waitUntilExists(timeout: 10))
         work.tap()
@@ -1486,7 +1501,7 @@ final class PlacesScreens: ScreensTestCase {
         expectForward(app, to: title, "Forward lost the work after the swipes")
         forward.tap()
         XCTAssertTrue(app.navigationBars[title].waitUntilExists(timeout: 10), "Forward did not open the work")
-        XCTAssertTrue(forward.waitUntilGone(timeout: 5), "Forward stays without a page ahead")
+        expectDimmedForward(app)
 
         // The menu of Back jumps over the composer.
         jumpWithBackMenu(app)
@@ -1544,8 +1559,25 @@ final class PlacesScreens: ScreensTestCase {
     @MainActor
     private func expectForward(_ app: XCUIApplication, to name: String, _ message: String) {
         let forward = app.buttons["page-forward"].firstMatch
-        XCTAssertTrue(eventually(timeout: 10) { forward.exists && forward.label == "Forward, \(name)" }, message)
+        XCTAssertTrue(
+            eventually(timeout: 10) { forward.exists && forward.isEnabled && forward.label == "Forward, \(name)" },
+            message)
         XCTAssertTrue(waitUntilStill(forward), message)
+    }
+
+    @MainActor
+    private func expectDimmedForward(_ app: XCUIApplication) {
+        let forward = app.buttons["page-forward"].firstMatch
+        XCTAssertTrue(eventually(timeout: 10) { forward.exists && !forward.isEnabled && forward.label == "Forward" })
+        XCTAssertTrue(waitUntilStill(forward))
+    }
+
+    @MainActor
+    private func expectDimmedWay(_ app: XCUIApplication) {
+        let back = app.buttons["no-back"]
+        XCTAssertTrue(eventually(timeout: 10) { back.exists && !back.isEnabled && back.label == "Back" })
+        XCTAssertTrue(waitUntilStill(back))
+        expectDimmedForward(app)
     }
 
     @MainActor
@@ -1570,7 +1602,7 @@ final class PlacesScreens: ScreensTestCase {
         let summary = swipeBackBetweenTabs(app)
         XCTAssertTrue(
             summary.hasPrefix("slide") || summary.hasPrefix("replace"), "The full swipe did not go back: \(summary)")
-        XCTAssertTrue(app.buttons["place-back"].waitUntilGone(timeout: 10), "Library kept the arrow")
+        expectDimmedWay(app)
         XCTAssertTrue(tab(app, "Library").isSelected)
         XCTAssertTrue(app.buttons["library-composers"].exists)
     }

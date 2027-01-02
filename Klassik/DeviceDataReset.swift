@@ -62,7 +62,7 @@ struct DeviceDataReset {
         let deletePasswords = deletePasswords
         let support = support
         let caches = caches
-        for cookie in cookies.cookies ?? [] { cookies.deleteCookie(cookie) }
+        await Self.deleteCookies(in: cookies)
         let urlCache = urlCache
         let removalError = await Task.detached(priority: .utility) { () -> (any Error)? in
             urlCache.removeAllCachedResponses()
@@ -98,6 +98,17 @@ struct DeviceDataReset {
         if let removalError { throw removalError }
         guard preferencesRemoved else { throw CocoaError(.fileWriteUnknown) }
         try remove(marker)
+    }
+
+    /// The cookie storage blocks its caller until its own thread answers, so the main thread stays out of it. The
+    /// caller's wait would raise the priority of a task, but not of this queue.
+    private static func deleteCookies(in cookies: HTTPCookieStorage) async {
+        await withCheckedContinuation { (deleted: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global(qos: .utility).async {
+                for cookie in cookies.cookies ?? [] { cookies.deleteCookie(cookie) }
+                deleted.resume()
+            }
+        }
     }
 
     private static func contents(of folder: URL) throws -> [URL] {

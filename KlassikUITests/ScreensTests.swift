@@ -5510,9 +5510,11 @@ final class PlaybackScreens: ScreensTestCase {
         snap(app, "05z-tags-recording-closed")
         // The second track opens first, because the rows of an open first track move it down.
         tapVisible(second, in: app)
-        XCTAssertTrue(name.waitUntilExists(timeout: 10), "The track does not open")
-        XCTAssertEqual(second.value as? String, "Expanded")
+        XCTAssertTrue(eventually(timeout: 10) { second.value as? String == "Expanded" }, "The track does not open")
         XCTAssertEqual(first.value as? String, "Collapsed", "A tap opened two tracks")
+        // The list creates the tag rows only when they come near the screen.
+        reveal(name, in: app)
+        XCTAssertTrue(name.waitUntilExists(timeout: 10), "The open track shows no movement name")
         snap(app, "05z-tags-recording-one-open")
         reveal(first, in: app, toward: .top)
         tapVisible(first, in: app)
@@ -9101,6 +9103,8 @@ final class OnboardingScreens: ScreensTestCase {
         XCTAssertEqual(app.staticTexts["page-heading"].label, "Klassik")
         XCTAssertFalse(app.tabBars["tab-row"].exists, "Welcome shows the tab bar")
         XCTAssertTrue(app.buttons["welcome-sample"].exists, "The walk build holds no login of the sample server")
+        XCTAssertFalse(app.buttons["delete-all-data"].exists)
+        XCTAssertFalse(app.staticTexts["welcome-stored-data"].exists)
         snap(app, "00a-welcome")
         welcome.tap()
 
@@ -9236,6 +9240,70 @@ final class OnboardingScreens: ScreensTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(app.tabBars["tab-row"].waitUntilExists(timeout: 30), "Onboarding shows again")
+    }
+
+    /// The retained library can be deleted from Welcome after signing out.
+    @MainActor
+    func testDeleteAllDataFromWelcome() throws {
+        let app = try launchAndConnect(openComposers: false)
+        openSettings(app)
+        reveal(app.buttons["server-connection"], in: app).tap()
+        reveal(app.buttons["sign-out"], in: app).tap()
+        let signOut = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", "Sign Out of ", "sign-out")
+        ).firstMatch
+        XCTAssertTrue(signOut.waitUntilExists(timeout: 5))
+        signOut.tap()
+
+        let welcome = app.buttons["welcome-connect"]
+        let source = app.buttons["delete-all-data"]
+        let help = app.staticTexts["welcome-stored-data"]
+        XCTAssertTrue(welcome.waitUntilExists(timeout: 30))
+        XCTAssertTrue(waitUntilStill(welcome))
+        reveal(help, in: app)
+        XCTAssertTrue(source.exists && help.exists)
+        snap(app, "00-delete-welcome-stored")
+
+        app.terminate()
+        let ordinary = ["-hideTips"] + Self.settledLookups
+        app.launchArguments =
+            ordinary + [
+                "-darkRoom", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+            ]
+        app.launch()
+        reveal(source, in: app)
+        snap(app, "00-delete-welcome-stored-ax5-dark")
+        reveal(help, in: app)
+        snap(app, "00-delete-welcome-help-ax5-dark")
+
+        app.terminate()
+        app.launchArguments = ordinary
+        app.launch()
+        XCTAssertTrue(welcome.waitUntilExists(timeout: 30))
+        XCTAssertTrue(waitUntilStill(welcome))
+        let connectFrame = welcome.frame
+        reveal(source, in: app).tap()
+        let confirm = app.buttons.matching(
+            NSPredicate(format: "label == %@ AND identifier != %@", "Delete All Data", "delete-all-data")
+        ).firstMatch
+        XCTAssertTrue(confirm.waitUntilExists(timeout: 5))
+        snap(app, "00-delete-welcome-confirm")
+        XCTAssertTrue(app.staticTexts["Delete All Data?"].firstMatch.exists)
+        XCTAssertTrue(confirm.isHittable && confirm.isEnabled)
+        confirm.tap()
+        XCTAssertTrue(welcome.waitUntilExists(timeout: 30))
+        XCTAssertTrue(waitUntilStill(welcome))
+        XCTAssertFalse(source.exists)
+        XCTAssertFalse(help.exists)
+        // Without the section below, iOS can round the lower edge of the button to the next screen pixel.
+        let frame = welcome.frame
+        XCTAssertEqual(frame.minX, connectFrame.minX, accuracy: 0.5, "Connect moved sideways")
+        XCTAssertEqual(frame.minY, connectFrame.minY, accuracy: 0.5, "Connect moved up or down")
+        XCTAssertEqual(frame.width, connectFrame.width, accuracy: 0.5, "Connect changed its width")
+        XCTAssertEqual(frame.height, connectFrame.height, accuracy: 0.5, "Connect changed its height")
+        snap(app, "00-delete-welcome-after")
+        welcome.tap()
+        XCTAssertTrue(app.buttons["connect"].waitUntilExists(timeout: 10))
     }
 
     /// The same account after a sign-out takes the steps of a new installation. The listener skips the first composer,

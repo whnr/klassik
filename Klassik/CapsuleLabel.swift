@@ -7,6 +7,13 @@ struct CapsuleLabel: View {
     let systemImage: String?
     let filled: Bool
     var verticalPadding: CGFloat = 0
+    var role: ButtonRole? = nil
+
+    private var ink: AnyShapeStyle {
+        if !isEnabled { return AnyShapeStyle(Palette.textTertiary) }
+        if role == .destructive { return AnyShapeStyle(Color(uiColor: .systemRed)) }
+        return AnyShapeStyle(filled ? Palette.onAccent : Palette.tint)
+    }
 
     var body: some View {
         HStack(spacing: Layout.capsuleGap) {
@@ -19,7 +26,7 @@ struct CapsuleLabel: View {
         }
         .typeStyle(Layout.capsuleLabel)
         .multilineTextAlignment(.center)
-        .foregroundStyle(isEnabled ? (filled ? Palette.onAccent : Palette.tint) : Palette.textTertiary)
+        .foregroundStyle(ink)
         .padding(.horizontal, Layout.capsuleInset)
         .padding(.vertical, verticalPadding)
         .frame(maxWidth: .infinity, minHeight: Layout.capsuleHeight)

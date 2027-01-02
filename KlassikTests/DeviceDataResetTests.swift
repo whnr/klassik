@@ -72,6 +72,31 @@ struct DeviceDataResetTests {
         return QueueItem(work: work, recording: recording)
     }
 
+    @Test func retainedAccountsDisappearOnlyWithDeviceReset() async throws {
+        let phone = try Phone()
+        defer { phone.clean() }
+        let reset = phone.reset
+        let store = CredentialStore(defaults: phone.defaults, service: phone.service)
+        #expect(!store.hasStoredAccounts)
+
+        for name in ["first", "second"] {
+            let login = try login(name)
+            try store.save(login)
+            let listener = DeviceStore(
+                server: login.url, username: login.username,
+                folder: reset.support.appending(path: DeviceStore.folder.lastPathComponent))
+            try listener.save(DeviceStore.Data(favouriteWorks: ["work"]))
+            store.clear()
+            #expect(store.load() == nil)
+            #expect(store.hasStoredAccounts)
+        }
+
+        try reset.begin()
+        try await reset.finish()
+        #expect(!store.hasStoredAccounts)
+        try phone.expectEmpty()
+    }
+
     @Test func resetRemovesEveryAccountAndEveryStore() async throws {
         let phone = try Phone()
         defer { phone.clean() }

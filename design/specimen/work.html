@@ -24,6 +24,7 @@
   - The background pass fetches the text with the other outside data. The page does not wait for it:
     opening About requests the next permitted turn. The status occupies the place of the lead,
     and Credits come below it with the answer, so nothing on the page moves.
+  - While the lead is loading, show the lookup words and static redacted lines at the body text line height.
   - Without an article, About says so in one line. The text shows whole: a long lead makes the page longer.
   - ?work=Igor Stravinsky|The Rite of Spring shows a long lead; ?work=Ralph Vaughan Williams|Fantasia on Greensleeves
     has no MusicBrainz ID; the Vivaldi concertos have one that links no article.
@@ -50,11 +51,11 @@
             param: "work",
             options: {
               "": "Symphony No. 5, Beethoven",
-              "Igor Stravinsky|The Rite of Spring": "The Rite of Spring: a long lead",
+              "Igor Stravinsky|The Rite of Spring": "The Rite of Spring: long article",
               "Ralph Vaughan Williams|Fantasia on Greensleeves": "Greensleeves: no MusicBrainz ID",
               'Antonio Vivaldi|Violin Concerto in E major, Op. 8 No. 1, RV 269 "Spring"': "Spring: no article",
             },
-            also: (value) => (value ? { tab: "about" } : {}),
+            also: (value) => (value ? { tab: "about", about: null } : {}),
           },
           { label: "Tab", param: "tab", options: { "": "Recordings", about: "About" } },
           {

@@ -104,9 +104,8 @@ struct SearchSpeedTests {
         }
     }
 
-    /// What one key costs on the main actor: a broad text with Favourites, Never heard and a joined tag. A third of
-    /// the albums is heard, every tenth item is a favourite, and most composers also conduct.
-    @Test func timesTheItemTermsOnALargeLibrary() {
+    /// A third of the albums is heard, and most composers also conduct.
+    static func itemSongs() -> [Song] {
         var songs = Self.songs()
         for position in songs.indices {
             let album = position / 8
@@ -117,6 +116,68 @@ struct SearchSpeedTests {
                     .init(role: "conductor", artist: Song.Artist(id: name, name: name)))
             }
         }
+        return songs
+    }
+
+    /// The songs of the list pages. In `itemSongs`, each composer has a heard album, so Never heard leaves the
+    /// composers page empty and its times say nothing. Here nobody heard one composer in ten.
+    static func pageSongs() -> [Song] {
+        var songs = itemSongs()
+        for position in songs.indices {
+            let composer = position / 8 % 3000 / 10
+            if composer % 10 == 0 { songs[position].playCount = nil }
+        }
+        return songs
+    }
+
+    static func report(_ name: String, _ parts: [(String, Double)]) {
+        for (part, time) in parts {
+            print("ITEM-FILTER-SPEED \(name): \(part) ms=\(String(format: "%.1f", time))")
+        }
+    }
+
+    /// Every part of one tap on the filter sheet of a list page: the listener, the page, and the counts of the sheet.
+    static func timeTap(
+        _ visit: ListPageVisit, named name: String, index: WorkIndex, filters: SearchFilters,
+        listener: () -> ListPage.Listener
+    ) {
+        var known = ListPage.Listener()
+        let listen = time { known = listener() }
+        var page = ListPage(index: index, listener: known, visit: visit, date: .now, searchFilters: filters)
+        let clock = ContinuousClock()
+        var parts: [ListPage.TimingPart: [Double]] = [:]
+        let draw = time {
+            var start = clock.now
+            page = ListPage(
+                index: index, listener: known, visit: visit, date: .now, searchFilters: filters,
+                timing: { part in
+                    let end = clock.now
+                    parts[part, default: []].append(milliseconds(start.duration(to: end)))
+                    start = end
+                })
+        }
+        var pool = Search.Pool()
+        // The sheet builds a table of the rows that find keeps, before conditions.
+        let rows = time {
+            pool = filters.pool(rows: page.findRows, people: page.findPeople, states: page.findStates)
+        }
+        let sheet = time {
+            _ = filters.choices(in: .composers, conditions: visit.conditions, pool: pool)
+        }
+        #expect(page.count > 0, "\(name)")
+        #expect(filters.count(visit.conditions, in: pool) == page.count, "\(name)")
+        report(name, [("listener", listen), ("page", draw), ("sheet pool", rows), ("sheet terms", sheet)])
+        for part in ListPage.TimingPart.allCases {
+            let samples = parts[part, default: []].sorted()
+            if !samples.isEmpty { report(name, [("page \(part.rawValue)", samples[samples.count / 2])]) }
+        }
+        report(name, [("tap, all parts", listen + draw + rows + sheet)])
+    }
+
+    /// What one key costs on the main actor: a broad text with Favourites, Never heard and a joined tag. Every tenth
+    /// item is a favourite.
+    @Test func timesTheItemTermsOnALargeLibrary() {
+        let songs = Self.itemSongs()
         let index = WorkIndex(songs: songs)
         let filters = SearchFilters(index: index)
         let every = filters.everyResult
@@ -134,27 +195,244 @@ struct SearchSpeedTests {
             ("never heard", [Search.Condition(terms: [.neverHeard])], 3854),
             ("both, each or a conductor", [favourite, unheard], 1620),
         ]
-        let found = Search(index: index).results(for: "s")
+        let looked = Search(index: index).results(for: "s")
+        // The app places the results off the main actor, with the search.
+        let found = filters.placing(looked)
+        Self.report("any", [("places, off the main actor", Self.time { _ = filters.placing(looked) })])
         for (name, conditions, expectedRows) in cases {
             var filtered = Search.Filtered()
             let narrow = Self.time { filtered = filters.narrow(found, by: conditions, favourites: marks) }
-            var lines = 0
-            let draw = Self.time { lines = filtered.lines(in: index, listener: .init()).total }
+            var lines = Search.Lines()
+            let draw = Self.time { lines = filtered.lines(in: index, listener: .init()) }
             var pool = Search.Pool()
             let rows = Self.time { pool = filters.pool(of: found, conditions: conditions, favourites: marks) }
             var choices: [Search.Choice] = []
             let sheet = Self.time { choices = filters.choices(in: .composers, conditions: conditions, pool: pool) }
-            let counted = filters.count(conditions, in: pool)
-            #expect(lines == expectedRows, "\(name)")
-            #expect(counted == lines, "\(name)")
-            var uncached = filtered
-            uncached.results.lineTemplates = nil
-            #expect(filtered.lines(in: index, listener: .init()) == uncached.lines(in: index, listener: .init()))
+            #expect(lines.total == expectedRows, "\(name)")
+            #expect(filters.count(conditions, in: pool) == expectedRows, "\(name)")
             #expect(!choices.isEmpty, "\(name)")
-            for (part, time) in [("narrow", narrow), ("lines", draw), ("sheet pool", rows), ("sheet terms", sheet)] {
-                print("ITEM-FILTER-SPEED \(name): \(part) ms=\(String(format: "%.1f", time))")
+            // Lines and places that the index keeps change no result.
+            var plain = filters.narrow(looked, by: conditions, favourites: marks)
+            plain.results.lineTemplates = nil
+            #expect(lines == plain.lines(in: index, listener: .init()), "\(name)")
+            for choice in choices.prefix(5) + choices.suffix(5) {
+                let after = filters.narrow(
+                    found, by: conditions + [Search.Condition(terms: [choice.term])], favourites: marks)
+                #expect(choice.count == after.results.rowCount, "\(choice.term.name) after \(name)")
             }
-            print("ITEM-FILTER-SPEED \(name): found=\(found.rowCount) rows=\(lines) songs=\(songs.count)")
+            Self.report(
+                name,
+                [
+                    ("narrow", narrow), ("lines", draw), ("sheet pool", rows), ("sheet terms", sheet),
+                    ("tap, all four", narrow + draw + rows + sheet),
+                ])
+            for scope in Search.Scope.allCases where scope != .composers {
+                let time = Self.time { _ = filters.choices(in: scope, conditions: conditions, pool: pool) }
+                Self.report(name, [("sheet terms \(scope)", time)])
+            }
+            let typed = Self.time {
+                _ = filters.choices(in: .composers, conditions: conditions, narrowing: "ba", pool: pool)
+            }
+            let either = Self.time {
+                _ = filters.choices(in: .composers, conditions: conditions, joining: 0, pool: pool)
+            }
+            Self.report(name, [("sheet terms with a find text", typed), ("sheet terms or", either)])
+            print("ITEM-FILTER-SPEED \(name): found=\(found.rowCount) rows=\(lines.total) songs=\(songs.count)")
         }
+        let pages = WorkIndex(songs: Self.pageSongs())
+        let pageFilters = SearchFilters(index: pages)
+        for kind in [ListPageKind.composers, .performers, .albums, .recordings] {
+            Self.timeTap(
+                ListPageVisit(kind: kind, conditions: cases[1].conditions, sort: .az),
+                named: "list page \(kind), never heard", index: pages, filters: pageFilters, listener: { .init() })
+        }
+    }
+
+    /// The taps of a listener with person facts, stars and favourites, also in the sorts that read dates. Without a
+    /// condition, Last heard puts the played recordings before the others.
+    @Test @MainActor func timesTheListTapsOfAListenerOnALargeLibrary() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let listening = try await Listening(songs: Self.datedSongs(), root: root)
+        let index = listening.library.index
+        let filters = listening.library.searchFilters
+
+        let added = Set(index.albums.compactMap(\.added))
+        #expect(added.count == 4000)
+        #expect(index.albums.count == 4000)
+        let recordings = ListPage.recordings(in: index).map(\.recording)
+        let played = recordings.filter(\.isHeard).compactMap(\.lastHeard)
+        #expect(played.count > 1000)
+        #expect(Set(played).count == played.count)
+        let known = listening.listener(of: .composers).people.values.filter {
+            $0.isFavourite && $0.years != nil && $0.measures?.pageViews != nil
+        }
+        #expect(!known.isEmpty)
+        let albums = listening.listener(of: .albums).albums
+        #expect(!albums.isEmpty)
+        let starred = recordings.filter(listening.listener(of: .recordings).isFavouriteRecording)
+        #expect(!starred.isEmpty)
+
+        let raw = ListPage.recordings(in: index)
+        for onlyUnheard in [false, true] {
+            let items = raw.filter { !onlyUnheard || !$0.recording.isHeard }
+            var dates: [Date?] = []
+            let lookup = Self.time {
+                dates = items.map { item in
+                    guard item.recording.isHeard else { return nil }
+                    return item.recording.songs.compactMap { song in
+                        song.played.flatMap { try? Date($0.replacing(/\.\d+/, with: ""), strategy: .iso8601) }
+                    }.max()
+                }
+            }
+            // The index build reads each date once, and after a sync it holds the main actor.
+            var built: [Date?] = []
+            let build = Self.time {
+                built = items.map { $0.recording.isHeard ? $0.recording.lastHeard : nil }
+            }
+            #expect(built == dates)
+            Self.report("kept recording order, never heard=\(onlyUnheard)", [("date lookup in the build", build)])
+            var order: [Int] = []
+            let compare = Self.time {
+                order = items.indices.sorted {
+                    if dates[$0] != dates[$1] { return (dates[$0] ?? .distantPast) > (dates[$1] ?? .distantPast) }
+                    let title = items[$0].work.title.localizedStandardCompare(items[$1].work.title)
+                    return title == .orderedSame
+                        ? items[$0].recording.id < items[$1].recording.id : title == .orderedAscending
+                }
+            }
+            let kept = index.listHeardRecordingOrder.map { index.listRecordings[$0] }
+                .filter { !onlyUnheard || !$0.recording.isHeard }
+            #expect(kept.map(\.recording.id) == order.map { items[$0].recording.id })
+            Self.report(
+                "legacy recording order, never heard=\(onlyUnheard)", [("date lookup", lookup), ("compare", compare)])
+        }
+
+        let unheard = [Search.Condition(terms: [.neverHeard])]
+        let cases: [(kind: ListPageKind, sort: ListPageSort, conditions: [Search.Condition])] = [
+            (.composers, .az, unheard), (.performers, .az, unheard), (.albums, .az, unheard),
+            (.recordings, .az, unheard), (.albums, .newest, unheard), (.albums, .newest, []),
+            (.recordings, .heard, unheard), (.recordings, .heard, []),
+        ]
+        for (kind, sort, conditions) in cases {
+            let visit = ListPageVisit(kind: kind, conditions: conditions, sort: sort)
+            // A visit takes another sort when the page does not offer this one.
+            #expect(visit.sort == sort)
+            let filter = conditions.isEmpty ? "no filter" : "never heard"
+            Self.timeTap(
+                visit, named: "listener's list page \(kind) by \(sort), \(filter)", index: index, filters: filters,
+                listener: { listening.listener(of: kind) })
+        }
+        let favourites = Self.time { _ = listening.listener(of: .favourites) }
+        Self.report("listener's list page favourites", [("listener", favourites)])
+    }
+
+    /// Each album has its own added date, and each heard album its own play date. Neither follows the order of the
+    /// albums. The times have the form of the server, with nanoseconds.
+    static func datedSongs() -> [Song] {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        func stamp(_ seconds: Int) -> String {
+            start.addingTimeInterval(Double(seconds)).formatted(.iso8601).replacing("Z", with: ".123456789Z")
+        }
+        var songs = pageSongs()
+        for position in songs.indices {
+            let album = position / 8
+            // 1237 and 4000 share no factor, so no two albums get the same place.
+            let place = album * 1237 % 4000
+            songs[position].genres = [.init(name: "Classical")]
+            songs[position].created = stamp(place * 60)
+            if songs[position].playCount != nil { songs[position].played = stamp(place * 3600 + position % 8 * 240) }
+            if album % 10 == 0 { songs[position].starred = stamp(place * 60) }
+        }
+        return songs
+    }
+}
+
+/// The stores of a signed-in listener. Every tenth person, album and work is a favourite, and each person has facts.
+@MainActor
+private struct Listening {
+    let library: Library
+    let order: RecordingOrder
+    let facts: PersonFactsStore
+
+    init(songs: [Song], root: URL) async throws {
+        let credentials = ServerCredentials(
+            url: URL(string: "https://music.example.org")!, username: "listener", password: "fixture")
+        let cache = root.appending(path: "library.json")
+        try LibraryCache(server: credentials.url, username: credentials.username, syncedAt: .now, songs: songs)
+            .write(to: cache)
+        let library = Library(cacheURL: cache, defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
+        await library.load(for: credentials)
+        // The library builds more off the main actor after a load. Work on another core would change the times.
+        var waits = 0
+        while !library.hasSearchFilters, waits < 3000 {
+            waits += 1
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(library.hasSearchFilters)
+        _ = await library.results(for: "symphony")
+        await library.filterSettled()
+
+        func tenth<Value>(_ values: [Value]) -> [Value] {
+            values.enumerated().filter { $0.offset % 10 == 0 }.map(\.element)
+        }
+        let index = library.index
+        let composers = index.composers.map(\.name)
+        let performers = index.performers.map(\.name)
+        var marks = DeviceStore.Data()
+        marks.favouriteWorks = Set(tenth(index.composers.flatMap(\.works).map(\.id)))
+        marks.favouriteAlbums = Set(tenth(index.albums.compactMap { $0.tracks.first?.albumId }))
+        marks.favouriteArtists = Set(tenth(composers) + tenth(performers)).map { Song.Artist(id: $0, name: $0) }
+        let file = ListenerFile(store: nil)
+        try file.save(marks)
+
+        var cached = PersonFactsStore.Cache()
+        for (number, name) in Set(composers + performers).enumerated() {
+            let item = "Q\(number + 1)"
+            cached.people[item] = PersonFacts(
+                qid: item, name: name, description: "musician", born: 1700 + number % 200, died: 1760 + number % 200,
+                bio: "\(name) was a musician.", sitelinkCount: 1 + number % 90, pageViews: 100 + number * 7)
+            cached.composers[name] = .person(item)
+            cached.performers[name] = .person(item)
+        }
+        let saved = root.appending(path: "person-facts.json")
+        try JSONFile.write(cached, to: saved)
+        self.library = library
+        order = RecordingOrder(library: library, file: file)
+        facts = PersonFactsStore(cacheURL: saved)
+    }
+
+    /// The same calls as `ListPageView.listener`, which a test cannot reach. Change both together.
+    func listener(of kind: ListPageKind) -> ListPage.Listener {
+        switch kind {
+        case .albums: return ListPage.Listener(albums: Set(order.favouriteAlbums.map(\.id)))
+        case .genres, .roles: return ListPage.Listener()
+        case .recordings:
+            let starred = library.starredSongs
+            return ListPage.Listener(isFavouriteRecording: { $0.isFavourite(starred: starred) })
+        case .favourites:
+            let starred = library.starredSongs
+            return ListPage.Listener(
+                people: people(.composer), albums: Set(order.favouriteAlbums.map(\.id)),
+                isFavouriteRecording: { $0.isFavourite(starred: starred) }, performers: people(.performer),
+                works: Set(order.favouriteWorks.map(\.id)))
+        case .composers: return ListPage.Listener(people: people(.composer))
+        case .performers: return ListPage.Listener(people: people(.performer))
+        }
+    }
+
+    private func people(_ kind: Person.Kind) -> [String: ListPage.Listener.Person] {
+        let index = library.index
+        let everyone = kind == .performer ? ListPage.performers(in: index) : ListPage.composers(in: index)
+        return Dictionary(
+            everyone.map {
+                let found = facts.facts(of: Person(kind: kind, tag: $0.name))
+                return (
+                    $0.name,
+                    ListPage.Listener.Person(
+                        years: found?.years, isFavourite: order.isFavourite(person: $0.name),
+                        measures: .init(sitelinks: found?.sitelinkCount, pageViews: found?.pageViews))
+                )
+            }, uniquingKeysWith: { first, _ in first })
     }
 }

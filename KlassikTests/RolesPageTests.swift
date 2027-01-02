@@ -204,6 +204,18 @@ struct RolesPageTests {
         #expect(Self.filters.count(piano, in: Self.filters.pool(of: nil)) == rows)
     }
 
+    /// Moore already keeps Winterreise through the piano. "Or baritone" still adds Fischer-Dieskau from that recording.
+    @Test func aRoleJoinedWithOrAddsThePerformerOfARecordingThatAlreadyPasses() {
+        let pool = Self.filters.pool(of: nil)
+        let piano = [Condition(terms: [Self.role("piano")])]
+        let choices = Self.filters.choices(in: .roles, conditions: piano, joining: 0, pool: pool)
+        #expect(SearchFiltersTests.summary(choices) == ["piano check 9", "soprano or 13", "baritone or 10"])
+        let either = [Condition(terms: [Self.role("piano"), Self.role("baritone")])]
+        let tapped = Self.filters.narrow(nil, by: either).results
+        #expect(tapped.rowCount == 10)
+        #expect(tapped.people.contains { $0.name == "Dietrich Fischer-Dieskau" })
+    }
+
     @Test func theRolesScopeListsSubRolesOnlyInTheirSpelling() {
         let choices = Self.filters.choices(in: .roles, conditions: [], pool: Self.filters.pool(of: nil))
         #expect(Set(choices.map(\.term.name)) == ["baritone", "piano", "soprano"])

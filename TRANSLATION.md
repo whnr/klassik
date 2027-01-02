@@ -44,6 +44,7 @@ The catalog keys have no comments. Before a third language or an outside transla
 | cover | Cover | "Albumcover" for "album art" |
 | credit (source of a picture or text) | Nachweis | |
 | daily pick | Tipp des Tages | |
+| disc | CD | The tag name "Disc" stays |
 | download | Download; herunterladen | |
 | favourite | Favorit | "Lieblings-" before a noun: "Lieblingsalben". For works: "Favorisierte Werke" |
 | fermata | Fermate | |

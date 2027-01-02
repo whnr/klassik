@@ -107,6 +107,9 @@ final class AppModel {
 
     private static func makeTrackStore() -> TrackStore {
         #if DEBUG
+            if LaunchArgument.foregroundDownloads.isSet() {
+                return TrackStore()
+            }
             if LaunchArgument.slowMusic.isSet() {
                 return TrackStore(
                     transport: SlowMusic.transport, background: backgroundLoad,
@@ -438,6 +441,11 @@ final class AppModel {
             check: { await self.check() }, order: order,
             listening: { await playback.synchronizeListeningData() })
         if !ended { record(URLError(.timedOut)) }
+    }
+
+    /// Welcome can remove the data of all accounts only while nobody is signed in.
+    var canDeleteDataFromWelcome: Bool {
+        credentials == nil && (store.hasStoredAccounts || people.hasComposers || library.hasStoredFilters)
     }
 
     /// The step of Onboarding that the listener comes to, also after a restart. Nil: the app.

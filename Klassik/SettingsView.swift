@@ -20,7 +20,6 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(Setting.timelineSide.rawValue) private var timelineSide = TimelineSide.standard
     @AppStorage(Setting.separatesPartialWorks.rawValue) private var separatesPartial = true
-    @State private var deleteError: String?
 
     var body: some View {
         @Bindable var player = model.playback
@@ -115,7 +114,7 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("local-storage")
                 BackupRows()
-                DeleteAllDataButton(failure: $deleteError)
+                DeleteAllDataButton()
             } footer: {
                 Text(
                     "Favourite works, listening notes, recent searches and waiting changes stay on this iPhone, even after you sign out."
@@ -182,15 +181,6 @@ struct SettingsView: View {
             }
         }
         .pageTitle(L("Settings"))
-        // The count or reset marker can fail before the deletion starts.
-        .alert(
-            "Could Not Delete All Data",
-            isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })
-        ) {
-            Button("OK") { deleteError = nil }
-        } message: {
-            Text(deleteError ?? "")
-        }
     }
 
     private var accent: Binding<AccentFamily> {
@@ -213,37 +203,6 @@ struct SettingsView: View {
         case .running(let done, let total): return L("People \(done) of \(total)")
         case .paused: return L("Paused")
         case .idle, .upToDate: return ""
-        }
-    }
-}
-
-/// The confirmation hangs on the row, so iOS points its popover at the button.
-private struct DeleteAllDataButton: View {
-    @Environment(AppModel.self) private var model
-    @Binding var failure: String?
-    @State private var loss = DeviceDataReset.Loss()
-    @State private var confirms = false
-
-    var body: some View {
-        Button("Delete All Data", role: .destructive) {
-            loss = DeviceDataReset().loss()
-            confirms = true
-        }
-        .accessibilityIdentifier("delete-all-data")
-        .confirmationDialog("Delete All Data?", isPresented: $confirms, titleVisibility: .visible) {
-            Button("Delete All Data", role: .destructive) {
-                do { try model.requestDataReset() } catch { failure = error.localizedDescription }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(
-                L("This deletes all Klassik data for every account on this iPhone, including:")
-                    + "\n" + L("\(loss.notes) notes")
-                    + "\n" + L("\(loss.plays) unsent plays")
-                    + (loss.incomplete ? "\n" + L("Some notes or plays could not be counted.") : "")
-                    + "\n\n" + L("Your server and exported files stay unchanged.")
-                    + " " + L("Your library and the favourites on your server come back when you sign in again.")
-            )
         }
     }
 }

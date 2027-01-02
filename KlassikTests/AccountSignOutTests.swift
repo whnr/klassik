@@ -65,6 +65,7 @@ struct AccountSignOutTests {
                 cacheURL: root.appending(path: "people.json")))
         defer { model.sweep.stop() }
         await model.start()
+        #expect(!model.canDeleteDataFromWelcome)
 
         let pictureKey = "portrait-\(suite)"
         let coverKey = CoverArt.storeKey(album: "disc", credentials: first)
@@ -85,6 +86,7 @@ struct AccountSignOutTests {
         await model.albumArt.loaded()
 
         #expect(model.credentials == nil)
+        #expect(model.canDeleteDataFromWelcome)
         #expect(store.load() == nil)
         #expect(model.library.songs.isEmpty)
         #expect(model.library.starredSongs.isEmpty)

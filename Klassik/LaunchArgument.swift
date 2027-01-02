@@ -27,6 +27,8 @@ enum LaunchArgument: String, CaseIterable, Sendable {
     /// A device on a metered connection, on which the people lookup waits.
     case meteredNetwork = "-meteredNetwork"
     case slowMusic = "-slowMusic"
+    /// Prepares local music for walks that need no system background session.
+    case foregroundDownloads = "-foregroundDownloads"
     /// A startup request fails before the first slow answer from the server.
     case slowFirstAnswer = "-slowFirstAnswer"
     /// No star reaches the server.

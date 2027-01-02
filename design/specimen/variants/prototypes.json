@@ -1,4 +1,11 @@
 {
+  "firstpage": {
+    "label": "First page with nowhere to go",
+    "options": {
+      "": "Both dimmed",
+      "none": "No buttons"
+    }
+  },
   "offlinelook": {
     "label": "Offline look",
     "options": {
@@ -7,13 +14,12 @@
     },
     "pages": ["search"]
   },
-  "pageLookup": {
-    "label": "Page lookup",
+  "tagrows": {
+    "label": "Open track shows",
     "options": {
-      "a": "Proposal A",
-      "b": "Proposal B",
-      "c": "Proposal C"
+      "": "Only its own tags",
+      "all": "All its tags"
     },
-    "pages": ["work", "person"]
+    "pages": ["tags"]
   }
 }

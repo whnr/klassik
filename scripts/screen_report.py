@@ -112,7 +112,9 @@ SHARDS = {
             "testMovementNumbersOfAShortWork",
             "testQueue",
             "testRecording",
-            "testSeekPopupAtTimelineEdgesAndMiddle",
+            "testTagsAtALargeTextInTheDark",
+            "testTagsFoldTheTracks",
+            "testTagsOfASingleTrackAreOpen",
             "testWorkPlayUsesTheContentInsetsOnEitherSide",
             "testNextEndsAtTheLastMovement",
             "testNotesFileDialogs",
@@ -133,6 +135,7 @@ SHARDS = {
             "testPlayOnTheWorkPage",
             "testPlayWholeAlbumOnTheRecordingPage",
             "testPlayingRowNamesLinkFromTheOverlay",
+            "testSeekPopupAtTimelineEdgesAndMiddle",
             "testSlowConnectionLine",
             "testStopClosesThePlayer",
         }

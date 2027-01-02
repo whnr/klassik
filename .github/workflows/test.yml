@@ -453,7 +453,7 @@ jobs:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.measure)
     continue-on-error: true
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -479,6 +479,30 @@ jobs:
           KLASSIK_PHASE: measure
           KLASSIK_UI: "false"
         run: scripts/screens.sh "$RUNNER_TEMP/measure"
+      - name: Install XcodeGen for optimized measurements
+        if: always()
+        run: scripts/install-xcodegen.sh
+      - name: Measure filters with optimization
+        if: always()
+        run: |
+          set -o pipefail
+          out="$RUNNER_TEMP/measure"
+          mkdir -p "$out"
+          xcodegen generate
+          udid=$(scripts/simulator.sh)
+          destination="platform=iOS Simulator,id=$udid,arch=arm64"
+          # The unit tests call stubs that the app compiles only with DEBUG. Only the Debug configuration sets it: a
+          # condition on this command line would also replace SWIFT_PACKAGE, which Yams needs.
+          xcodebuild build-for-testing -project Klassik.xcodeproj -scheme Klassik -configuration Debug \
+            -derivedDataPath build/MeasureData -destination "$destination" \
+            ENABLE_TESTABILITY=YES SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule CODE_SIGN_IDENTITY=- \
+            COMPILER_INDEX_STORE_ENABLE=NO ENABLE_PREVIEWS=NO ENABLE_DEBUG_DYLIB=NO \
+            | tee "$out/filter-release-build.log"
+          plans=(build/MeasureData/Build/Products/*.xctestrun)
+          xcodebuild test-without-building -xctestrun "${plans[0]}" -destination "$destination" \
+            -only-testing:KlassikTests/SearchSpeedTests \
+            -parallel-testing-enabled NO -collect-test-diagnostics never \
+            -resultBundlePath "$out/filter-release.xcresult" | tee "$out/filter-release.log"
       - name: Results and time of each phase
         if: always()
         run: |
@@ -487,6 +511,7 @@ jobs:
           cat "$out/timings.txt" >> "$GITHUB_STEP_SUMMARY" || true
           cat "$out/"*-retries.txt >> "$GITHUB_STEP_SUMMARY" || true
           grep -h 'throughput matrix' "$out/measure.log" >> "$GITHUB_STEP_SUMMARY" || true
+          grep -E 'FILTER-SPEED' "$out/filter-release.log" >> "$GITHUB_STEP_SUMMARY" || true
           if grep -q '^measure=failed' "$out/results.txt"; then
             echo "::error::The measurement tests failed. The run stays green so the nightly screens baseline holds."
           fi

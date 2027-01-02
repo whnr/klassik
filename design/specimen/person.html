@@ -22,9 +22,10 @@
   - A tap on the picture opens it whole, with its credit, in the picture viewer that also shows a cover full screen:
     one overlay, one animation and one ground for every picture. ?picture=open opens it on load.
   - Each fact shows once. About holds every credit.
-  - The lookup line replaces missing facts at their place. Keep known pictures and tags.
+  - The lookup line replaces missing facts at their place. Short facts use words alone. Keep known pictures and tags.
   - When a picture URL is known, reserve its frame until the pixels arrive. The picture never pushes the title down.
-    Its lookup line stands in that frame, and the known dates stay.
+    Use one neutral palette colour and loading words in that frame. Keep known dates.
+    The picture arrives with inPlace motion.
   - MOCK: a set is the system disclosure of a list (DisclosureGroup). iOS draws its arrow, the inset of its works and its
     motion. The page copies the arrow and the inset; its motion is no design rule. A tap on the title opens the set, a
     second tap closes it. ?set=open opens the first set on load.
@@ -190,7 +191,8 @@
             param: "personLookup",
             live: () => {
               const position = scroll.scrollTop;
-              draw();
+              const loadingPicture = !!scroll.querySelector(".pending-portrait");
+              draw(loadingPicture);
               scroll.scrollTop = position;
             },
             options: {
@@ -266,7 +268,7 @@
 
         // A new match keeps the open tab.
         let tab = null;
-        function draw() {
+        function draw(loadingPicture = false) {
           scroll.replaceChildren();
           app.classList.remove("has-pic", "no-pic");
           const facts = factsOf(chosen());
@@ -275,7 +277,7 @@
 
           // Every P18 picture shows, cropped to fill the frame.
           const pic = facts.picture;
-          const hero = el("div", { class: "hero" });
+          const hero = el("div", { class: "hero" + (lookup === "portrait" && pic ? " pending-portrait" : "") });
           scroll.append(hero);
           if (pic) {
             const box = el(
@@ -294,17 +296,15 @@
                     ],
                   }),
               },
-              lookup === "portrait"
-                ? el("span", { class: "pending-portrait", "aria-hidden": "true" })
-                : el("img", { src: pic.url, alt: "", crossorigin: "anonymous" }),
-              el("div", { class: "blur" }),
+              lookup === "portrait" ? null : el("img", { src: pic.url, alt: "", crossorigin: "anonymous" }),
+              lookup === "portrait" ? null : el("div", { class: "blur" }),
             );
             hero.append(box);
             if (lookup === "portrait") {
               box.disabled = true;
-              hero.append(
-                el("div", { class: "pending-portrait-line" }, K.pageLookup.line("Loading picture…", true, 0)),
-              );
+              hero.append(el("div", { class: "pending-portrait-line" }, K.pageLookup.line("Loading picture…")));
+            } else if (loadingPicture) {
+              box.animate({ opacity: [0, 1] }, K.motion("inPlace"));
             }
             app.classList.add("has-pic");
             // The review state opens once; a hero drawn again for another match opens nothing.
@@ -350,12 +350,12 @@
             el(
               "div",
               { class: "meta t-subheadline secondary" },
-              lookup || K.params.has("pageLookup")
+              lookup
                 ? el(
                     "div",
                     {},
                     el("div", {}, desc || (composer ? "Composer" : [...roles].join(", "))),
-                    K.pageLookup.factSlot(years || "", lookupText, lookup === "pending"),
+                    K.pageLookup.factSlot(years || "", lookupText),
                   )
                 : line,
             ),

@@ -40,6 +40,15 @@
         return {};
       },
     },
+    {
+      label: "Back and Forward",
+      param: "way",
+      options: K.isFirstPage()
+        ? { "": "As you tap", none: "Nothing behind or ahead", ahead: "A page ahead", behind: "A page behind" }
+        : { "": "As you tap", none: "No page ahead", ahead: "A page ahead" },
+      // Only a page with a tab bar has Forward.
+      disabled: () => !K.chrome.tabbar,
+    },
     { label: "Player open", param: "overlay", on: "open" },
     // ADR 0061: the offline cause. Stay Offline is a setting of the device, so it lives in the session.
     {

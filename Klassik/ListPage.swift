@@ -95,6 +95,8 @@ struct ListPage {
         var line: (Listener) -> PageLine
     }
 
+    enum TimingPart: String, CaseIterable { case setup, source, filter, order, lines, sections, summary }
+
     let kind: ListPageKind
     let traits: ListPageKind.Traits
     var empty: Empty?
@@ -124,16 +126,18 @@ struct ListPage {
         }
     }
 
-    static func composers(in index: WorkIndex) -> [Person] {
-        index.composers.map { composer in
+    static func composers(in index: WorkIndex, sort: ListPageSort? = nil) -> [Person] {
+        let composers = sort == .az ? index.listComposerOrder.map { index.composers[$0] } : index.composers
+        return composers.map { composer in
             Person(name: composer.name, recordings: composer.works.flatMap(\.recordings), item: composer) {
                 PageLine.composer(composer, listener: $0)
             }
         }
     }
 
-    static func performers(in index: WorkIndex) -> [Person] {
-        index.performers.map { performer in
+    static func performers(in index: WorkIndex, sort: ListPageSort? = nil) -> [Person] {
+        let performers = sort == .az ? index.listPerformerOrder.map { index.performers[$0] } : index.performers
+        return performers.map { performer in
             Person(name: performer.name, recordings: performer.entries.map(\.recording), item: performer) {
                 PageLine.performer(performer, listener: $0)
             }
@@ -147,23 +151,25 @@ struct ListPage {
 
     init(
         index: WorkIndex, listener: Listener, visit: ListPageVisit, date: Date,
-        searchFilters: SearchFilters? = nil, isSyncing: Bool = false
+        searchFilters: SearchFilters? = nil, isSyncing: Bool = false, timing: ((TimingPart) -> Void)? = nil
     ) {
         kind = visit.kind
         traits = kind.traits
         let sort = traits.sorts.contains(visit.sort) ? visit.sort : traits.sorts.first ?? .az
         var finder = Finder(
-            visit, filters: visit.conditions.isEmpty ? nil : searchFilters ?? SearchFilters(index: index))
+            visit, filters: visit.conditions.isEmpty ? nil : searchFilters ?? SearchFilters(index: index),
+            timing: timing)
+        timing?(.setup)
         let content: Content =
             switch kind {
             case .composers:
                 .people(
-                    Self.composers(in: index), index: index, listener: listener, visit: visit, sort: sort,
-                    finder: &finder)
+                    Self.composers(in: index, sort: sort), index: index, listener: listener, visit: visit,
+                    sort: sort, finder: &finder)
             case .performers:
                 .people(
-                    Self.performers(in: index), index: index, listener: listener, visit: visit, sort: sort,
-                    finder: &finder)
+                    Self.performers(in: index, sort: sort), index: index, listener: listener, visit: visit,
+                    sort: sort, finder: &finder)
             case .albums: .albums(index: index, listener: listener, sort: sort, finder: &finder)
             case .recordings: .recordings(index: index, listener: listener, sort: sort, finder: &finder)
             case .favourites: .favourites(index: index, listener: listener, sort: sort, finder: &finder)
@@ -173,6 +179,7 @@ struct ListPage {
                     conditions: visit.conditions, finder: &finder)
             case .roles: .roles(index: index, conditions: visit.conditions, finder: &finder)
             }
+        timing?(.sections)
         findRows = finder.rows
         findPeople = finder.people
         findStates = finder.states
@@ -196,6 +203,7 @@ struct ListPage {
         if visit.conditions.contains(where: { $0.terms == [.onThisIPhone] }) {
             sentence = L("\(sentence); on this iPhone")
         }
+        timing?(.summary)
     }
 
     /// The conditions as one phrase: list.js conditionsLine names a kind again only where it changes within a
@@ -236,20 +244,10 @@ struct ListPage {
     }
 
     /// Every sort is one flat list. Best known and Last heard put people without a value last, by sort name.
-    fileprivate static func people(
+    static func people(
         _ people: [Person], by sort: ListPageSort, in index: WorkIndex, listener: Listener
     ) -> [Person] {
-        let songs = index.albums.flatMap(\.tracks)
-        var sortNames: [String: String] = [:]
-        for contributor in songs.flatMap({ $0.contributors ?? [] }) {
-            if let sort = contributor.artist.sortName, !sort.isEmpty {
-                let name = contributor.artist.name
-                sortNames[name] = min(sortNames[name] ?? sort, sort)
-            }
-        }
-        func sortName(_ name: String) -> String {
-            sortNames[name] ?? "\(name.split(separator: " ").last.map(String.init) ?? name) \(name)"
-        }
+        let sortNames = nameSortKeys(in: index)
         let scores = BestKnown.scores(listener.people.compactMapValues(\.measures))
         let heard = Dictionary(
             uniqueKeysWithValues: people.map { person in
@@ -264,15 +262,34 @@ struct ListPage {
                 let b = heard[$1.name] ?? nil
                 if a != b { return (a ?? .distantPast) > (b ?? .distantPast) }
             }
-            let a = sortName($0.name)
-            let b = sortName($1.name)
-            return a == b ? $0.name < $1.name : a.localizedStandardCompare(b) == .orderedAscending
+            return namePrecedes($0.name, $1.name, keys: sortNames)
         }
+    }
+
+    static func nameSortKeys(in index: WorkIndex) -> [String: String] {
+        let songs = index.albums.flatMap(\.tracks)
+        var sortNames: [String: String] = [:]
+        for contributor in songs.flatMap({ $0.contributors ?? [] }) {
+            if let sort = contributor.artist.sortName, !sort.isEmpty {
+                let name = contributor.artist.name
+                sortNames[name] = min(sortNames[name] ?? sort, sort)
+            }
+        }
+        return sortNames
+    }
+
+    static func namePrecedes(_ lhs: String, _ rhs: String, keys: [String: String]) -> Bool {
+        func sortName(_ name: String) -> String {
+            keys[name] ?? "\(name.split(separator: " ").last.map(String.init) ?? name) \(name)"
+        }
+        let a = sortName(lhs)
+        let b = sortName(rhs)
+        return a == b ? lhs < rhs : a.localizedStandardCompare(b) == .orderedAscending
     }
 
     /// Every sort is one flat list. Newest added, Year and Last heard put the newest first; an album without the date
     /// of its sort follows the dated ones, A to Z, as list.js mediaOrder does.
-    fileprivate static func albums(_ albums: [WorkIndex.Album], by sort: ListPageSort) -> [WorkIndex.Album] {
+    static func albums(_ albums: [WorkIndex.Album], by sort: ListPageSort) -> [WorkIndex.Album] {
         /// The newer of two values decides; nil when neither has one or both are equal.
         func newer<Value: Comparable>(_ a: Value?, _ b: Value?) -> Bool? {
             switch (a, b) {
@@ -300,7 +317,7 @@ struct ListPage {
 
     /// Last heard puts the newest play first; a recording never heard follows, A to Z by work, as list.js mediaOrder
     /// does. A to Z sorts by work title.
-    fileprivate static func recordings(
+    static func recordings(
         _ recordings: [(work: WorkIndex.Work, recording: WorkIndex.Recording)], by sort: ListPageSort
     ) -> [(work: WorkIndex.Work, recording: WorkIndex.Recording)] {
         // Each play date is read once per recording, not once per comparison.
@@ -328,8 +345,10 @@ extension ListPage {
         private let namesOnly: Bool
         private let asksItem: Bool
         private let itemFilter: ItemFilter?
+        let timing: ((TimingPart) -> Void)?
 
-        init(_ visit: ListPageVisit, filters: SearchFilters?) {
+        init(_ visit: ListPageVisit, filters: SearchFilters?, timing: ((TimingPart) -> Void)?) {
+            self.timing = timing
             tokens = Search.words(of: visit.findText)
             self.filters = filters
             // Find reads the text that the form shows, as list.js does: a rich line and a cover cell show the name and
@@ -345,7 +364,8 @@ extension ListPage {
             _ item: any FilterItem, name: String, isFavourite: () -> Bool, line: () -> PageLine
         ) -> Bool {
             let facts = tokens.isEmpty || namesOnly ? [] : line().facts
-            guard Search.matches(tokens, Search.words(of: ([name] + facts).joined(separator: " "))) else {
+            guard tokens.isEmpty || Search.matches(tokens, Search.words(of: ([name] + facts).joined(separator: " ")))
+            else {
                 return false
             }
             let recordings = item.recordingIDs
@@ -391,6 +411,8 @@ extension ListPage.Content {
         if !today.isEmpty { sections.append(.init(id: .today, title: "Today", lines: today)) }
         if !rest.isEmpty { sections.append(.init(id: .all, title: "All others", lines: rest, form: form)) }
         if sections.count == 1 {
+            // Without a Today heading, the sentence describes the order of every line.
+            sections[0].lines = lines
             sections[0].title = nil
         } else {
             counts = sections.map { Count(label: $0.countLabel, section: $0.id) }
@@ -401,35 +423,45 @@ extension ListPage.Content {
         _ everyone: [ListPage.Person], index: WorkIndex, listener: ListPage.Listener, visit: ListPageVisit,
         sort: ListPageSort, finder: inout ListPage.Finder
     ) -> Self {
+        finder.timing?(.source)
         let people = everyone.filter { person in
             finder.keeps(
                 person.item, name: person.name,
                 isFavourite: { listener.people[person.name]?.isFavourite == true }, line: { person.line(listener) })
         }
-        return Self(
-            lines: ListPage.people(people, by: sort, in: index, listener: listener).map { $0.line(listener) },
-            today: visit.today, isLibraryEmpty: everyone.isEmpty)
+        finder.timing?(.filter)
+        let ordered = sort == .az ? people : ListPage.people(people, by: sort, in: index, listener: listener)
+        finder.timing?(.order)
+        let lines = ordered.map { $0.line(listener) }
+        finder.timing?(.lines)
+        return Self(lines: lines, today: visit.today, isLibraryEmpty: everyone.isEmpty)
     }
 
     static func albums(
         index: WorkIndex, listener: ListPage.Listener, sort: ListPageSort, finder: inout ListPage.Finder
     ) -> Self {
-        let albums = index.albums.filter { album in
+        let all = sort == .newest ? index.listNewestAlbumOrder.map { index.albums[$0] } : index.albums
+        finder.timing?(.source)
+        let albums = all.filter { album in
             finder.keeps(
                 album, name: album.title, isFavourite: { listener.albums.contains(album.id) },
                 line: { PageLine.album(album) })
         }
-        return Self(
-            lines: ListPage.albums(albums, by: sort).map {
-                PageLine.album($0, isFavourite: listener.albums.contains($0.id))
-            },
-            isLibraryEmpty: index.albums.isEmpty)
+        finder.timing?(.filter)
+        let ordered = sort == .az || sort == .newest ? albums : ListPage.albums(albums, by: sort)
+        finder.timing?(.order)
+        let lines = ordered.map { PageLine.album($0, isFavourite: listener.albums.contains($0.id)) }
+        finder.timing?(.lines)
+        return Self(lines: lines, isLibraryEmpty: index.albums.isEmpty)
     }
 
     static func recordings(
         index: WorkIndex, listener: ListPage.Listener, sort: ListPageSort, finder: inout ListPage.Finder
     ) -> Self {
-        let all = ListPage.recordings(in: index)
+        let all =
+            sort == .heard
+            ? index.listHeardRecordingOrder.map { index.listRecordings[$0] } : index.listRecordings
+        finder.timing?(.source)
         let recordings = all.filter { item in
             finder.keeps(
                 item.recording, name: item.work.title,
@@ -437,12 +469,14 @@ extension ListPage.Content {
                 // Facts do not depend on the favourite state, which the page asks once for each shown line.
                 line: { PageLine.recording(item.recording, work: item.work) })
         }
-        return Self(
-            lines: ListPage.recordings(recordings, by: sort).map {
-                PageLine.recording(
-                    $0.recording, work: $0.work, isFavourite: listener.isFavouriteRecording($0.recording))
-            },
-            isLibraryEmpty: all.isEmpty)
+        finder.timing?(.filter)
+        finder.timing?(.order)
+        let lines = recordings.map {
+            PageLine.recording(
+                $0.recording, work: $0.work, isFavourite: listener.isFavouriteRecording($0.recording))
+        }
+        finder.timing?(.lines)
+        return Self(lines: lines, isLibraryEmpty: all.isEmpty)
     }
 
     /// A genre line shows its name and count, so find reads the name only. Conditions narrow every count, and a genre

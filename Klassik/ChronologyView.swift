@@ -220,7 +220,7 @@ private struct ListedWorksSheet: View {
     let open: (WorkIndex.Work) -> Void
 
     var body: some View {
-        NavigationStack {
+        SheetNavigation(title: Text(verbatim: listed.title), done: { dismiss() }) {
             // This drawer holds works, so it follows the plain page list at every detent.
             PageList {
                 ForEach(listed.works) { work in
@@ -244,12 +244,6 @@ private struct ListedWorksSheet: View {
                 }
             }
             .environment(\.pageHeading, "")
-            // The specimen sheet head replaces the bar: a leading title and a plain Done.
-            .toolbar(.hidden, for: .navigationBar)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                SheetHead(title: listed.title, done: { dismiss() })
-                    .background(Palette.backgroundElevated)
-            }
         }
         .systemSheet([.medium, .large])
     }

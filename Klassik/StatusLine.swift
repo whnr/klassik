@@ -6,19 +6,15 @@ enum StatusLineContent: Equatable {
     /// `isSpoken` is false while the count goes up, because VoiceOver does not read each count.
     case sync([String], isRunning: Bool, isSpoken: Bool)
     case lookup(LookupJob)
-    case syncedWithBackground(LookupJob?)
+    case result(failed: Bool)
     case offline(OfflineState)
 
     @MainActor static func of(
         sync phase: PullSync.Phase, step: Library.SyncStep?, received: Int, lookup: LookupJob?, offline: OfflineState
     ) -> StatusLineContent? {
-        if case .failed = phase {
-            return .sync(PullSync.lines(phase, step: step, received: received), isRunning: false, isSpoken: true)
-        }
         if offline.isOffline { return .offline(offline) }
-        if phase == .done(background: true) {
-            return .syncedWithBackground(lookup)
-        }
+        if case .failed = phase { return .result(failed: true) }
+        if case .done = phase { return .result(failed: false) }
         let lines = PullSync.lines(phase, step: step, received: received)
         guard lines.isEmpty else {
             return .sync(lines, isRunning: phase == .syncing, isSpoken: phase != .syncing)
@@ -28,7 +24,7 @@ enum StatusLineContent: Equatable {
 
     var opensDetail: Bool {
         switch self {
-        case .lookup, .syncedWithBackground: true
+        case .lookup, .result: true
         case .sync, .offline: false
         }
     }
@@ -37,7 +33,7 @@ enum StatusLineContent: Equatable {
         switch self {
         case .sync(_, let isRunning, _): isRunning ? .spinner : nil
         case .lookup(let job): Self.mark(for: job)
-        case .syncedWithBackground(let job): job.flatMap { Self.mark(for: $0) }
+        case .result: nil
         case .offline: .offline
         }
     }
@@ -53,13 +49,10 @@ enum StatusLineContent: Equatable {
     @MainActor var detailMessage: String {
         switch self {
         case .lookup(let job):
-            if case .waiting(let wait) = job.state { return wait.reason }
+            if case .waiting(let wait) = job.state { return wait.line }
             return PullSync.backgroundMessage
-        case .syncedWithBackground(let job):
-            if let job, case .waiting(let wait) = job.state {
-                return L("Synced just now.") + " " + wait.reason
-            }
-            return PullSync.lines(.done(background: true), step: nil, received: 0).joined(separator: " ")
+        case .result(let failed):
+            return failed ? L("Sync failed.") : L("Synced just now.")
         default: return ""
         }
     }
@@ -68,7 +61,7 @@ enum StatusLineContent: Equatable {
         switch self {
         case .sync(_, let running, _): running ? .syncing : .result
         case .lookup(let job): job.isWaiting ? .waiting : .lookup
-        case .syncedWithBackground: .result
+        case .result: .result
         case .offline: .offline
         }
     }
@@ -76,24 +69,49 @@ enum StatusLineContent: Equatable {
     // Measure real alternatives at the available width so the row stays still as the words change.
     @MainActor static var reserve: [String] {
         let waits: [LookupJob.Wait] = [.metered, .wikidata, .musicBrainz, .workDates, .lowData, .server]
-        let synced = L("Synced just now.")
         let details = " " + L("Details")
         var texts = [
             PullSync.backgroundMessage + details,
-            PullSync.lines(.done(background: true), step: nil, received: 0).joined(separator: " ") + details,
-            L("Sync failed. Library unchanged."),
-            PullSync.lines(.syncing, step: .reading, received: Int.max).joined(separator: " "),
+            L("Synced just now.") + details,
+            L("Sync failed.") + details,
+            PullSync.lines(.syncing, step: .reading, received: 0).joined(separator: " "),
             PullSync.lines(.syncing, step: .applyingFilter, received: 0).joined(separator: " "),
             PullSync.lines(.syncing, step: .saving, received: 0).joined(separator: " "),
         ]
         for wait in waits {
-            texts += [wait.reason + details, synced + " " + wait.reason + details]
+            texts.append(wait.line + details)
         }
         for cause in [OfflineState.Cause.noNetwork, .serverDoesNotAnswer, .chosen] {
             let offline = OfflineState.offline(cause)
             texts.append((offline.line ?? "") + " " + offline.action)
         }
-        return texts
+        return Array(Set(texts)).sorted()
+    }
+
+    enum Source: CaseIterable, Hashable {
+        case wikidata, musicBrainz, server
+
+        var jobs: [LookupJob.Kind] {
+            switch self {
+            case .wikidata: [.composers, .performers, .workDates]
+            case .musicBrainz: [.works]
+            case .server: [.covers]
+            }
+        }
+    }
+
+    /// The source that needs an explanation stands first: the server after a failed sync, else what the lookups wait for.
+    func sources(lookup: LookupJob?) -> [Source] {
+        let first: Source?
+        if self == .result(failed: true) {
+            first = .server
+        } else if let lookup, lookup.isWaiting {
+            first = Source.allCases.first { $0.jobs.contains(lookup.kind) }
+        } else {
+            first = nil
+        }
+        guard let first else { return Source.allCases }
+        return [first] + Source.allCases.filter { $0 != first }
     }
 
     enum Appearance: Hashable { case syncing, result, waiting, lookup, offline }
@@ -106,7 +124,7 @@ struct StatusLine: View {
     var showsOffline = true
     @Environment(AppModel.self) private var model
     @Environment(\.colorSchemeContrast) private var contrast
-    @State private var showsDetail = false
+    @State private var detail: LookupDetail?
 
     var body: some View {
         let content = model.statusLine
@@ -115,21 +133,15 @@ struct StatusLine: View {
             if visible, let content {
                 StatusGround(
                     mark: content.mark, appearance: content.appearance,
-                    openDetail: content.opensDetail ? { showsDetail = true } : nil,
+                    openDetail: content.opensDetail
+                        ? { detail = LookupDetail(content: content, lookup: model.lookups.job) } : nil,
                     spaceFor: StatusLineContent.reserve
                 ) {
                     switch content {
-                    case .sync(let lines, let running, let isSpoken):
-                        let failed = !running && lines.count > 1
-                        VStack(alignment: .leading, spacing: Layout.statusGap) {
-                            Text(verbatim: failed ? L("Sync failed. Library unchanged.") : lines.joined(separator: " "))
-                                .accessibilityLabel(lines.joined(separator: " "))
-                                .accessibilityHidden(!isSpoken)
-                            if failed, model.displayedOffline.isOffline {
-                                OfflineChoiceText(offline: model.displayedOffline)
-                            }
-                        }
-                    case .lookup, .syncedWithBackground:
+                    case .sync(let lines, _, let isSpoken):
+                        Text(verbatim: lines.joined(separator: " "))
+                            .accessibilityHidden(!isSpoken)
+                    case .lookup, .result:
                         Text(detailWords(content.detailMessage))
                             .contentTransition(.opacity)
                     case .offline(let offline):
@@ -145,7 +157,7 @@ struct StatusLine: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .motion(.inPlace, value: visible)
-        .sheet(isPresented: $showsDetail) { LookupDetailSheet() }
+        .sheet(item: $detail) { LookupDetailSheet(detail: $0) }
     }
 
     private func detailWords(_ words: String) -> AttributedString {
@@ -240,62 +252,73 @@ private struct StatusSpinner: View {
     }
 }
 
+/// What the pill said at the tap. The open sheet keeps its order of sources while the pill goes on.
+private struct LookupDetail: Identifiable {
+    let id = UUID()
+    let syncFailed: Bool
+    let sources: [StatusLineContent.Source]
+
+    init(content: StatusLineContent, lookup: LookupJob?) {
+        syncFailed = content == .result(failed: true)
+        sources = content.sources(lookup: lookup)
+    }
+}
+
 /// The jobs of the first pass, each with done and total, and what the waiting ones wait for.
 private struct LookupDetailSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
+    let detail: LookupDetail
+
     var body: some View {
-        let reading = model.lookupReading
-        // Not `GroupedPageList`: its ground and rows have the colours of a page, not of a sheet.
-        List {
-            let jobs = reading?.jobs ?? []
-            let wikidata = jobs.filter { [.composers, .performers, .workDates].contains($0.kind) }
-            let musicBrainz = jobs.filter { $0.kind == .works }
-            let covers = jobs.filter { $0.kind == .covers }
-            Section {
-                ForEach(wikidata) { LookupJobRow(job: $0) }
-            } header: {
-                Text("Wikidata")
-                    .accessibilityIdentifier("lookup-wikidata")
-            } footer: {
-                Text(
-                    (waits(for: wikidata) + serviceWait(for: .wikidata) + peopleWait).joined(separator: " ")
-                )
+        let jobs = model.lookupReading?.jobs ?? []
+        // The list uses the colours of a sheet.
+        SheetNavigation(title: Text("In the Background"), done: { dismiss() }) {
+            List {
+                ForEach(detail.sources, id: \.self) { source in
+                    let group = jobs.filter { source.jobs.contains($0.kind) }
+                    Section {
+                        ForEach(group) { LookupJobRow(job: $0) }
+                    } header: {
+                        switch source {
+                        case .wikidata:
+                            Text("Wikidata").accessibilityIdentifier("lookup-wikidata")
+                        case .musicBrainz:
+                            Text("MusicBrainz").accessibilityIdentifier("lookup-musicbrainz")
+                        case .server:
+                            Text("Your Server").accessibilityIdentifier("lookup-server")
+                        }
+                    } footer: {
+                        Text(footer(for: source, jobs: group))
+                    }
+                    .listRowBackground(Rectangle().fill(Palette.backgroundRow))
+                }
             }
-            .listRowBackground(Rectangle().fill(Palette.backgroundRow))
-            Section {
-                ForEach(musicBrainz) { LookupJobRow(job: $0) }
-            } header: {
-                Text("MusicBrainz")
-                    .accessibilityIdentifier("lookup-musicbrainz")
-            } footer: {
-                let summary = model.enrichment.summary(of: model.library.index)
-                Text(
-                    ([
-                        L("\(summary.dated) of \(summary.works) works have a composition year so far."),
-                        L("Composition years come from MusicBrainz, missing ones from Wikidata."),
-                    ] + waits(for: musicBrainz) + serviceWait(for: .musicBrainz)).joined(separator: " ")
-                )
-            }
-            .listRowBackground(Rectangle().fill(Palette.backgroundRow))
-            Section {
-                ForEach(covers) { LookupJobRow(job: $0) }
-            } header: {
-                Text("Your Server")
-                    .accessibilityIdentifier("lookup-server")
-            } footer: {
-                Text(waits(for: covers).joined(separator: " "))
-            }
-            .listRowBackground(Rectangle().fill(Palette.backgroundRow))
-        }
-        .scrollContentBackground(.hidden)
-        .contentMargins(.top, 0, for: .scrollContent)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            SheetHead(title: L("In the Background"), done: { dismiss() })
-                .background(Palette.backgroundElevated)
+            .scrollContentBackground(.hidden)
+            .contentMargins(.top, 0, for: .scrollContent)
         }
         .systemSheet([.medium, .large])
+    }
+
+    private func footer(for source: StatusLineContent.Source, jobs: [LookupJob]) -> String {
+        var words = waits(for: jobs)
+        switch source {
+        case .wikidata:
+            words += serviceWait(for: .wikidata) + peopleWait
+        case .musicBrainz:
+            let summary = model.enrichment.summary(of: model.library.index)
+            words += serviceWait(for: .musicBrainz)
+            words += [
+                L("\(summary.dated) of \(summary.works) works have a composition year so far."),
+                L("Composition years come from MusicBrainz, missing ones from Wikidata."),
+            ]
+        case .server:
+            if detail.syncFailed {
+                words.append(L("The last sync failed. The library on this iPhone is unchanged."))
+            }
+        }
+        return words.joined(separator: " ")
     }
 
     private var peopleWait: [String] {
@@ -310,7 +333,9 @@ private struct LookupDetailSheet: View {
     }
 
     private func waits(for jobs: [LookupJob]) -> [String] {
-        LookupReading(jobs: jobs).waits.map(\.reason)
+        LookupReading(jobs: jobs).waits.map(\.reason).reduce(into: []) { words, reason in
+            if !words.contains(reason) { words.append(reason) }
+        }
     }
 }
 

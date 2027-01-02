@@ -59,8 +59,9 @@ at once.
 It checks the way of a Chronology drag on a narrow and a wide phone: equal ways to the left and to the right pick
 equally many composers from any start, the last composer on each side comes well before the edge of the screen, and the
 label stands over the picked line.
-It checks the forward button: it shows after Back, survives a change of tab, goes when another page opens, and stands
-beside a dimmed Back on the first page.
+It checks the forward button: it stands beside Back on every page, dimmed without a page ahead. It brings the page that
+Back left, survives a change of tab, and dims when another page opens. It checks the states of both buttons in the
+specimen menu and the menu of Back.
 It checks the timeline: a vertical brush of less than 24 pt plays the movement as a tap does, and a longer drag scrubs.
 It measures -apple-system text in Liberation Sans (fonts.conf) on Linux, and fails when that font is missing.
 It cannot judge looks or Safari.
@@ -104,9 +105,8 @@ PAGES = (
     "library.html?progress=composers&size=AX5",
     "work.html",
     "work.html?tab=about",
-    "work.html?tab=about&about=pending&pageLookup=a",
-    "work.html?tab=about&about=pending&pageLookup=b&size=AX5",
-    "work.html?tab=about&about=pending&pageLookup=c&size=AX5",
+    "work.html?tab=about&about=pending",
+    "work.html?tab=about&about=pending&size=AX5",
     "work.html?tab=about&about=service",
     "work.html?tab=about&about=offline",
     "work.html?tab=about&about=stay",
@@ -124,12 +124,17 @@ PAGES = (
     "player.html?playing=rite&overlay=open&size=AX5",
     "player.html?playing=recording&overlay=open&note=create",
     "player.html?playing=recording&overlay=open&note=edit",
+    "tags.html?show=passion",
+    "tags.html?show=odd&track=10",
+    "tags.html?show=odd&tagrows=all&track=10&size=AX5",
+    "tags.html?show=single",
+    "tags.html?show=untagged",
     "player.html?cover=open",
     "player.html?playing=recording&overlay=open&cover=open",
     "person.html?name=Ludwig%20van%20Beethoven&picture=open",
-    "person.html?personLookup=pending&pageLookup=a",
-    "person.html?personLookup=pending&pageLookup=b&size=AX5",
-    "person.html?personLookup=pending&pageLookup=c&size=AX5",
+    "person.html?personLookup=pending",
+    "person.html?personLookup=pending&size=AX5",
+    "person.html?personLookup=ready",
     "person.html?personLookup=portrait",
     "person.html?personLookup=service",
     "person.html?personLookup=offline",
@@ -639,8 +644,6 @@ ISLAND = """() => {
 
 def check_menu(context, base, failures):
     """The island and its cog stand on top; the menu holds prototypes, a divider and the states, all in the URL."""
-    from playwright.sync_api import TimeoutError as PlaywrightTimeout
-
     page = context.new_page()
     page.goto(f"{base}index.html", wait_until="load")
     page.wait_for_selector(".specimen-cog")
@@ -696,23 +699,26 @@ def check_menu(context, base, failures):
     link = page.locator(".scroll a[href*='person.html']").first.get_attribute("href")
     if "sample=on" not in link:
         failures.append(f"menu: links must carry the prototype on: {link}")
-    # A live state draws the picture again. Its scrim is measured again, and the name stays in place.
-    page.goto(f"{base}person.html?personLookup=pending&pageLookup=a&theme=light", wait_until="load")
-    measured = "document.querySelector('.person-head')?.dataset.theme === 'dark' && !!document.querySelector('.hero')"
-    measured += ".style.getPropertyValue('--scrim-a')"
-    page.wait_for_function(measured)
+    # The placeholder keeps the name and picture frame in place, without a scrim.
+    page.goto(f"{base}person.html?personLookup=pending&theme=light", wait_until="load")
+    page.wait_for_selector(".person-head")
     top = page.locator("h1").bounding_box()["y"]
+    height = page.locator(".hero .pic").bounding_box()["height"]
     for state in ("portrait", "ready"):
         open_menu(page)
         page.locator("#specimen-menu").get_by_label("Person lookup", exact=True).select_option(state)
         page.wait_for_url(f"**personLookup={state}**")
         page.evaluate("document.querySelector('#specimen-menu').hidePopover()")
-        try:
-            page.wait_for_function(measured, timeout=3000)
-        except PlaywrightTimeout:
-            failures.append(f"menu: the person state {state} must set the scrim again")
+        page.wait_for_timeout(200)
+        if state == "portrait":
+            if page.locator(".hero .pic").evaluate("(pic) => getComputedStyle(pic, '::after').content") != "none":
+                failures.append("menu: the picture placeholder must have no scrim")
+            if "1770–1827" not in page.locator(".person-head").inner_text():
+                failures.append("menu: the known dates must stay while the picture loads")
         if abs(page.locator("h1").bounding_box()["y"] - top) > 1:
             failures.append(f"menu: the person state {state} must not move the name")
+        if abs(page.locator(".hero .pic").bounding_box()["height"] - height) > 1:
+            failures.append(f"menu: the person state {state} must not resize the picture")
     page.goto(f"{base}list.html", wait_until="load")
     page.wait_for_selector(".specimen-cog")
     open_menu(page)
@@ -889,6 +895,73 @@ def check_notes_file(context, base, failures):
         sheet.locator(".row").nth(index).tap()
         expect_title(title)
         done()
+    page.close()
+
+
+SHEET_HEAD = """() => {
+    const at = e => e.getBoundingClientRect(), sheet = document.querySelector(':is(.sheet, .hsheet).on');
+    const box = at(sheet), middle = e => at(e).top + at(e).height / 2 - box.top;
+    const done = sheet.querySelector('.sheet-done'), grab = at(sheet.querySelector('.sheet-grab'));
+    return [at(done).top - box.top, at(done).height, box.right - at(done).right, middle(done),
+        middle(sheet.querySelector('.sheet-heading')), grab.top - box.top, grab.height].map(Math.round);
+}"""
+
+
+def check_sheet_heads(context, base, failures):
+    """Every sheet has the head of a system sheet, also when its content is taller than the sheet or the text large."""
+    for url in (
+        "library.html?edit=1",
+        "library.html?edit=row&size=AX5",
+        "player.html?notes=imported",
+        "library.html?progress=paused&detail=open",
+        "library.html?progress=paused&detail=open&size=AX5",
+    ):
+        page = context.new_page()
+        page.goto(base + url, wait_until="load")
+        page.locator(":is(.sheet, .hsheet).on").wait_for()
+        rest(page)
+        head = page.evaluate(SHEET_HEAD)
+        if head != [16, 44, 16, 38, 38, 5, 5]:
+            failures.append(f"sheet head {url}: top, height, side, two middles, grabber are {head}")
+        page.close()
+
+
+def check_tags(context, base, failures):
+    """The tracks start closed, the odd ones stand on top, and a tap opens the tags that a track does not share."""
+    page = context.new_page()
+    page.goto(f"{base}tags.html?show=odd", wait_until="load")
+    page.locator(".section").first.wait_for()
+    heads = page.locator(".section-head").all_text_contents()
+    wanted = [
+        "Grouping (derived by Klassik)",
+        "Different or Missing Tags(2)",
+        "Shared Tags",
+        "Disc 1(29)",
+        "Disc 2(39)",
+    ]
+    rows = page.locator("button.row[aria-expanded]")
+    if heads != wanted or rows.count() != 70 or page.locator("button.row[aria-expanded=true]").count():
+        failures.append(f"tags: {heads} with {rows.count()} closed rows")
+    if "Missing: MusicBrainz work" not in rows.first.inner_text():
+        failures.append("tags: a missing work ID must be marked as missing")
+    rows.first.tap()
+    rest(page)
+    names = page.locator(".tag-own .tag-name").all_text_contents()
+    if "Own work key (derived)" not in names or "MusicBrainz work" not in names or "Album" in names:
+        failures.append(f"tags: the odd track shows {names}")
+    rows.first.tap()
+    rest(page)
+    if page.locator(".tag-own").count():
+        failures.append("tags: a second tap must close the track")
+    page.goto(f"{base}player.html?tags=open", wait_until="load")
+    page.wait_for_url("**/tags.html?recording=**")
+    page.locator(".nav .back").tap()
+    page.wait_for_url("**/player.html?**recording=**")
+    page.locator(".page-body").first.wait_for()
+    page.goto(f"{base}player.html?album=3Is4qK0IBSlUYtEHMhh8YH", wait_until="load")
+    page.locator(".nav .menu-button").tap()
+    page.locator(".menu-item", has_text="Tags and Grouping").tap()
+    page.wait_for_url("**/tags.html?**album=3Is4qK0IBSlUYtEHMhh8YH**")
     page.close()
 
 
@@ -3163,6 +3236,29 @@ ONE_LINE = """() => {
 }"""
 
 
+def check_opening(browser, base, failures):
+    """While the app opens, no pill shows and no card dims until the state has lasted. Then one state shows.
+    The clock of the page stands still while the page loads, and only run_for moves it. So a slow load takes nothing
+    from the wait."""
+    dimmed = "() => document.querySelectorAll('.lib-row .off').length"
+    for opening, text, lasts in (("offline", "No network. Stay Offline", 5000), ("drop", FIRST, 10000)):
+        # A page clock holds for its whole context, so each opening gets its own.
+        stopped = browser.new_context(**PHONE)
+        fixture_images(stopped)
+        page = stopped.new_page()
+        page.clock.install(time=LIBRARY_DAY)
+        page.clock.pause_at(LIBRARY_DAY + datetime.timedelta(seconds=1))
+        page.goto(f"{base}library.html?opening={opening}", wait_until="load")
+        page.wait_for_selector(".lib-card")
+        page.clock.run_for(lasts - 100)
+        early, dim = page.evaluate(PILL), page.evaluate(dimmed)
+        page.clock.run_for(200)
+        pill = page.evaluate(PILL)
+        if early["count"] or dim or pill.get("text") != text or bool(page.evaluate(dimmed)) != (opening == "offline"):
+            failures.append(f"status pill opening={opening}: {early} with {dim} dimmed cards, then {pill}")
+        stopped.close()
+
+
 def check_status_pill(context, base, failures):
     """One pill says what Klassik does or waits for. Only its words and its mark change, never its place or its height.
     A tap anywhere on it opens the jobs under their sources."""
@@ -3220,19 +3316,7 @@ def check_status_pill(context, base, failures):
             if line["lines"] != 1 or ("lang=de" not in url and line["share"] * 4 / 3 > 1):
                 failures.append(f"status pill {url} at {width} pt: not one line with room for a translation: {line}")
     page.set_viewport_size(PHONE["viewport"])
-    # While the app opens, no pill shows and no card dims until the state has lasted. Then one state shows.
-    dimmed = "() => document.querySelectorAll('.lib-row .off').length"
-    for opening, text, before, after in (
-        ("offline", "No network. Stay Offline", 3500, 2000),
-        ("drop", FIRST, 8500, 2000),
-    ):
-        look(f"library.html?opening={opening}")
-        page.wait_for_timeout(before)
-        early, dim = page.evaluate(PILL), page.evaluate(dimmed)
-        page.wait_for_timeout(after)
-        pill = page.evaluate(PILL)
-        if early["count"] or dim or pill.get("text") != text or bool(page.evaluate(dimmed)) != (opening == "offline"):
-            failures.append(f"status pill opening={opening}: {early} with {dim} dimmed cards, then {pill}")
+    check_opening(context.browser, base, failures)
     # Offline, Search has the pill of Library. Chronology needs it only while the first lookups wait.
     offline = look("library.html?offline=network")
     search = look("search.html?offline=network")
@@ -3308,16 +3392,19 @@ def check_timeline_scrub(context, base, failures):
 
 
 def check_forward(context, base, failures):
-    """After Back the pages come again in order. Another page ends that, a change of tab does not."""
+    """Forward always stands beside Back. After Back the pages come again in order, until another page opens."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
     page = context.new_page()
-    label = "() => document.querySelector('.nav .forward')?.getAttribute('aria-label') ?? null"
+    label = """() => {
+        const button = document.querySelector('.nav .back + .forward');
+        return button && (button.disabled ? 'dimmed' : button.getAttribute('aria-label'));
+    }"""
 
     def expect(step, file, forward):
         page.wait_for_function(
-            "([file, forward]) => location.pathname.endsWith(file) && document.querySelector('.tabbar') &&"
-            " (document.querySelector('.nav .forward')?.getAttribute('aria-label') ?? null) === forward",
+            f"([file, forward]) => location.pathname.endsWith(file) && document.querySelector('.tabbar') &&"
+            f" ({label})() === forward",
             arg=[file, forward],
             timeout=5000,
         )
@@ -3335,11 +3422,14 @@ def check_forward(context, base, failures):
     beethoven, work = "Forward, Ludwig van Beethoven", "Forward, Symphony No. 5 in C minor, Op. 67"
     try:
         page.goto(f"{base}index.html", wait_until="load")
-        expect("a first page has none", "index.html", None)
+        expect("a first page has nothing ahead", "index.html", "dimmed")
+        if not back.is_disabled():
+            failures.append("forward: Back must show dimmed on the first page of a new way")
+        start = ahead.bounding_box()
         row("Work page")
-        expect("an opened page has none", "work.html", None)
+        expect("nor has an opened page", "work.html", "dimmed")
         page.locator(".scroll a[href*='person.html']", has_text="Beethoven").first.click()
-        expect("nor has the page after it", "person.html", None)
+        expect("nor the page after it", "person.html", "dimmed")
         back.click()
         expect("Back keeps the page", "work.html", beethoven)
         back.click()
@@ -3347,8 +3437,10 @@ def check_forward(context, base, failures):
         if not back.is_disabled():
             failures.append("forward: Back must show dimmed on the first page")
         first = ahead.bounding_box()
+        if first != start:
+            failures.append(f"forward: the button moved from {start} to {first}")
         tab("Search")
-        expect("another tab has its own way", "search.html", None)
+        expect("another tab has its own way", "search.html", "dimmed")
         tab("Library")
         expect("the first tab kept its way", "index.html", work)
         ahead.click()
@@ -3356,7 +3448,7 @@ def check_forward(context, base, failures):
         if ahead.bounding_box() != first:
             failures.append(f"forward: the button moved from {first} to {ahead.bounding_box()}")
         ahead.click()
-        expect("and one more", "person.html", None)
+        expect("and one more", "person.html", "dimmed")
         tab("Library")
         expect("a tap on the current tab keeps the pages", "index.html", work)
         ahead.click()
@@ -3364,11 +3456,59 @@ def check_forward(context, base, failures):
         back.click()
         expect("Back after that", "index.html", work)
         row("Kurt Masur")
-        expect("another page ends it", "person.html", None)
+        expect("another page ends it", "person.html", "dimmed")
         back.click()
         expect("only the new page is ahead", "index.html", "Forward, Kurt Masur")
         page.reload()
         expect("a reload changes nothing", "index.html", "Forward, Kurt Masur")
+
+        # Touch and hold on Back lists the pages behind, the nearest first, and keeps the pages that the jump leaves.
+        row("Work page")
+        expect("a page to hold Back on", "work.html", "dimmed")
+        page.locator(".scroll a[href*='person.html']", has_text="Beethoven").first.click()
+        expect("with two pages behind", "person.html", "dimmed")
+        back.click(delay=700)
+        items = page.locator(".menu-panel .menu-item")
+        if items.all_inner_texts() != ["Symphony No. 5 in C minor, Op. 67", "Specimen"]:
+            failures.append(f"forward: the menu of Back lists {items.all_inner_texts()}")
+        items.last.click()
+        expect("the menu of Back goes to the page", "index.html", work)
+
+        # Each state of the specimen menu opens by its link, and taps go on from it.
+        both, back_only, ahead_only, neither = (False, False), (False, True), (True, False), (True, True)
+        for path, state in (
+            ("work.html?way=ahead", both),
+            ("work.html?way=none", back_only),
+            ("person.html?way=none&size=AX5&theme=dark", back_only),
+            ("library.html?way=none", neither),
+            ("library.html?way=ahead", ahead_only),
+            ("library.html?way=behind", back_only),
+            ("chronology.html?way=none", neither),
+            ("search.html?way=none", neither),
+        ):
+            page.goto(f"{base}{path}", wait_until="load")
+            page.wait_for_selector(".nav .forward")
+            if (back.is_disabled(), ahead.is_disabled()) != state:
+                failures.append(f"forward: {path} must dim Back, Forward: {state}")
+            if state[0] and page.evaluate("() => K.way.depth()"):
+                failures.append(f"forward: {path} must have no page behind it")
+        page.goto(f"{base}library.html?way=none&firstpage=none", wait_until="load")
+        page.wait_for_selector(".tabbar")
+        if back.count() or ahead.count():
+            failures.append("forward: the prototype shows buttons on a first page with nowhere to go")
+        page.goto(f"{base}work.html?way=ahead", wait_until="load")
+        page.wait_for_selector(".nav .forward")
+        ahead.click()
+        expect("Forward goes on from a state", "person.html", "dimmed")
+        back.click()
+        expect("and Back returns", "work.html", beethoven)
+        page.locator(".scroll a[href*='player.html']").first.click()
+        expect("another page ends the state", "player.html", "dimmed")
+        back.click()
+        page.wait_for_function("() => location.pathname.endsWith('work.html')")
+        page.wait_for_selector(".nav .forward:not([disabled])")
+        if ahead.get_attribute("aria-label") == beethoven:
+            failures.append("forward: the state puts its page ahead again after a tap")
     except PlaywrightTimeout:
         failures.append(f"forward: at {page.url} the button reads {page.evaluate(label)}")
     page.close()
@@ -3428,6 +3568,10 @@ def main(argv):
             print("page menu", flush=True)
             check_page_menu(context, base, failures)
             check_notes_file(context, base, failures)
+        if "tags.html" in tips_names:
+            print("tags and sheet heads", flush=True)
+            check_tags(context, base, failures)
+            check_sheet_heads(context, base, failures)
         if "work.html" in names:
             print("work capsules", flush=True)
             check_work_capsules(context, base, failures)

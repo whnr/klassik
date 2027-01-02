@@ -16,6 +16,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 import zipfile
 from collections import Counter
 from functools import cached_property
@@ -53,6 +54,9 @@ UIKIT_GRAVITY_HIERARCHY = re.compile(
 )
 # Each warning list in ci-summary.json keeps this many entries. The counts stay whole.
 WARNING_LIST_LIMIT = 50
+# The waits for a job without a conclusion add up to one minute.
+JOB_REREADS = 6
+JOB_WAIT_SECONDS = 10
 
 
 def clean(line):
@@ -389,6 +393,17 @@ def baseline_warnings(client, run, workflow_id, seen=None):
     return combine(found)
 
 
+def finished_jobs(client, run_id):
+    """The jobs of the run. GitHub can list a job as running for some seconds after the next job starts."""
+    for reread in range(JOB_REREADS + 1):
+        if reread:
+            time.sleep(JOB_WAIT_SECONDS)
+        jobs = client.pages(f"actions/runs/{run_id}/jobs?per_page=100", "jobs")
+        if all(job["conclusion"] is not None for job in jobs if SELF not in job["name"]):
+            break
+    return jobs
+
+
 def collect(client, run_id):
     run = client.json(f"actions/runs/{run_id}")
     report = {
@@ -401,7 +416,7 @@ def collect(client, run_id):
         "walk": [],
         "errors": [],
     }
-    jobs = client.pages(f"actions/runs/{run_id}/jobs?per_page=100", "jobs")
+    jobs = finished_jobs(client, run_id)
     if not jobs:
         # Zero jobs would otherwise give zero warnings and a passing gate.
         report["errors"].append(f"No jobs read for run {run_id}")

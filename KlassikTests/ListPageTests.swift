@@ -279,7 +279,7 @@ struct ListPageTests {
             let page = ListPage(index: index, listener: listener, visit: visit, date: date, searchFilters: filters)
             let first = today.compactMap { name in expected.first { $0.name == name } }
             let rest = expected.filter { !today.contains($0.name) }
-            let sections = [first, rest].filter { !$0.isEmpty }
+            let sections = rest.isEmpty && !first.isEmpty ? [expected] : [first, rest].filter { !$0.isEmpty }
             #expect(page.sections.map(\.lines) == sections)
             #expect(page.sections.map(\.headingCount) == sections.map(\.count))
             let titles: [String?] = sections.count == 2 ? ["Today", "All others"] : sections.map { _ in nil }
@@ -541,9 +541,8 @@ struct ListPageTests {
         }
         let pool = WorkIndex(songs: songs)
         let listener = ListPage.Listener(people: [names[1]: .init(measures: .init(sitelinks: 10, pageViews: 10))])
-        func order(_ sort: ListPageSort) -> [[String]] {
-            var visit = ListPageVisit(kind: kind)
-            visit.sort = sort
+        func order(_ sort: ListPageSort, today: [String] = []) -> [[String]] {
+            let visit = ListPageVisit(kind: kind, today: today, sort: sort)
             return ListPage(index: pool, listener: listener, visit: visit, date: date).sections.map {
                 $0.lines.map(\.name)
             }
@@ -551,16 +550,20 @@ struct ListPageTests {
         #expect(order(.az) == [names])
         #expect(order(.best) == [[names[1], names[0], names[2]]])
         #expect(order(.heard) == [[names[2], names[0], names[1]]])
+        let today = Array(names.reversed())
+        #expect(order(.az, today: today) == [names])
+        #expect(order(.best, today: today) == [[names[1], names[0], names[2]]])
+        #expect(order(.heard, today: today) == [[names[2], names[0], names[1]]])
     }
 
-    @Test func performerTodayKeepsTheRowOrderCountsOnceAndLeavesNoDuplicateBelow() {
+    @Test func performerTodayUsesPageSortAloneAndRowOrderWithAllOthers() {
         var visit = ListPageVisit(kind: .performers)
         visit.today = ["Bert Test", "Bert Test", "Gone", "Anna Probe"]
         let page = ListPage(index: performerIndex, listener: .init(), visit: visit, date: date)
-        // Today holds everyone, so the one group needs no heading.
+        // A single section has no heading, so its order follows the sentence.
         #expect(page.sections.map(\.title) == [nil])
         #expect(page.sections.map(\.id) == [.today])
-        #expect(page.sections.first?.lines.map(\.name) == ["Bert Test", "Anna Probe"])
+        #expect(page.sections.first?.lines.map(\.name) == ["Anna Probe", "Bert Test"])
         #expect(page.count == 2)
         visit.today = ["Bert Test"]
         let split = ListPage(index: performerIndex, listener: .init(), visit: visit, date: date)

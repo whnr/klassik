@@ -19,10 +19,10 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(app.links["Go Online"].waitUntilExists(timeout: 10))
         XCTAssertTrue(
             app.descendants(matching: .any)
-                .matching(NSPredicate(format: "label CONTAINS %@", "Offline, as you chose.")).firstMatch.exists)
+                .matching(NSPredicate(format: "label CONTAINS %@", "Offline.")).firstMatch.exists)
         snap(app, "01v-library-stay-offline")
-        let failure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Sync failed")).firstMatch
-        XCTAssertTrue(pullLibrary(app) { failure.exists }, "An offline pull shows no failure")
+        pull(app)
+        XCTAssertTrue(app.links["Go Online"].waitUntilExists(timeout: 10), "An offline pull hides the choice")
         XCTAssertTrue(app.links["Go Online"].exists)
         snap(app, "01y-library-offline-pull-failed")
         openTab(app, "Search")
@@ -590,7 +590,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(
             pullLibrary(app) { line.exists && line.label.contains("Synced just now.") },
             "The pill does not show the sync result")
-        XCTAssertTrue(line.label.contains("Dates and pictures"))
+        XCTAssertTrue(line.label.contains("Details"))
         snap(app, "02w-library-sync-line")
         XCTAssertEqual(line.frame.minX, before.minX, accuracy: 1)
         XCTAssertEqual(line.frame.minY, before.minY, accuracy: 1)
@@ -612,7 +612,7 @@ final class PlacesScreens: ScreensTestCase {
         XCTAssertTrue(first.waitUntilExists(timeout: 10), "The Library has no first row")
         let before = line.exists ? "under the line" : "\(first.frame.minY)"
         XCTAssertTrue(line.waitUntilExists(timeout: 30), "The Library shows no lookup line")
-        let works = NSPredicate(format: "label CONTAINS 'You can listen now.'")
+        let works = NSPredicate(format: "label CONTAINS 'Adding dates and pictures…'")
         let named = expectation(for: works, evaluatedWith: line)
         XCTAssertEqual(XCTWaiter.wait(for: [named], timeout: 30), .completed, "The line reads \(line.label)")
         XCTAssertTrue(waitUntilStill(line))

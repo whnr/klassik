@@ -135,15 +135,25 @@ extension LookupJob {
 }
 
 extension LookupJob.Wait {
+    var line: String {
+        switch self {
+        case .metered: L("Waiting for Wi-Fi.")
+        case .wikidata, .workDates: L("Waiting for Wikidata.")
+        case .musicBrainz: L("Waiting for MusicBrainz.")
+        case .lowData: L("Paused in Low Data Mode.")
+        case .server: L("Waiting for your server.")
+        case .offline(let cause): OfflineState.offline(cause).line ?? ""
+        }
+    }
+
     /// The sentence under the detail.
     var reason: String {
         switch self {
-        case .metered: L("Composer and performer info waits for unmetered data.")
-        case .wikidata: L("Wikidata asked for a pause.")
-        case .musicBrainz: L("Works wait for MusicBrainz.")
-        case .workDates: L("Work dates wait for Wikidata.")
-        case .lowData: L("Covers wait in Low Data Mode.")
-        case .server: L("Covers wait for the server.")
+        case .metered: L("Composer and performer info waits for Wi-Fi or other unmetered data.")
+        case .wikidata, .workDates: L("Wikidata asked for a pause. Klassik goes on by itself.")
+        case .musicBrainz: L("MusicBrainz does not answer. Klassik tries again by itself.")
+        case .lowData: L("Album covers wait until Low Data Mode is off.")
+        case .server: L("The server sends no covers now. Klassik tries again by itself.")
         case .offline(let cause): OfflineState.offline(cause).line ?? ""
         }
     }

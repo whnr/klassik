@@ -1,4 +1,11 @@
 {
+  "firstpage": {
+    "label": "First page with nowhere to go",
+    "options": {
+      "": "Both dimmed",
+      "none": "No buttons"
+    }
+  },
   "offlinelook": {
     "label": "Offline look",
     "options": {

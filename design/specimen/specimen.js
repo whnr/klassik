@@ -1420,6 +1420,9 @@ const K = (() => {
       document.head.append(el("link", { rel: "stylesheet", href: "overlay.css?v=" + STAMP }));
       await script("overlay.js");
       await script("way.js");
+      // The menu of Back has the look of the page menu, which the pages with a page menu load themselves.
+      if (!document.querySelector('link[href^="page-menu.css"]'))
+        document.head.append(el("link", { rel: "stylesheet", href: "page-menu.css?v=" + STAMP }));
     }
     // The decided drawn views load on every page: the timeline shape, the player page and the person picture.
     document.head.append(el("link", { rel: "stylesheet", href: "timeline.css?v=" + STAMP }));
@@ -1454,6 +1457,7 @@ const K = (() => {
             if (leavingPlayer && tab === id) return;
             const current = new URL(location.href);
             current.searchParams.delete("overlay");
+            current.searchParams.delete("way");
             store("stack." + tab, current.href);
             if (tab === id && !leavingPlayer) K.way.toRoot(href(roots[id]));
             else store("way.kept", id);
@@ -1491,6 +1495,10 @@ const K = (() => {
     );
   }
 
+  /** The first page of a tab. The Results page is Search on the Library stack, so it is none. */
+  const isFirstPage = () =>
+    ["index", "library", "chronology", "search"].includes(document.documentElement.dataset.page) && !params.has("term");
+
   function page({
     tab = "library",
     title = "",
@@ -1509,7 +1517,11 @@ const K = (() => {
     if (!["index.html", "chronology.html", "search.html", ""].includes(filename)) tab = params.get("tab") || tab;
     params.set("tab", tab);
     const app = el("div", { class: "app" + (plain ? " plain" : "") });
-    const backLabel = embedded ? null : params.get("back") || back?.label;
+    // On a first page, the Back and Forward state of the specimen menu decides whether a page is behind.
+    const first = isFirstPage();
+    const posed = first && params.get("way");
+    const from = params.get("back") || back?.label || (posed ? "Chronology" : null);
+    const backLabel = embedded || (posed && posed !== "behind") ? null : from;
     // The accessibility label keeps the destination name.
     const nav = el(
       "header",
@@ -1567,7 +1579,7 @@ const K = (() => {
     if (tabs) {
       chrome.tabbar = tabbar(tab);
       document.body.append(chrome.tabbar);
-      K.way.mount(nav, tab);
+      K.way.mount(nav, tab, first);
     }
     buildPlayingChrome();
     return { app, nav, scroll };
@@ -2097,6 +2109,7 @@ const K = (() => {
     slowStart,
     toast,
     page,
+    isFirstPage,
     form,
     stepActions,
     el,

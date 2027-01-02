@@ -1023,7 +1023,7 @@ h1[class] {
   padding: 0;
   color: var(--color-text-primary);
 }
-/* Forward is the back button turned round, and stands beside it (Safari). */
+/* Forward is the back button turned round, and always stands beside it (Safari). */
 .nav .forward {
   flex: none;
   display: grid;
@@ -1038,7 +1038,8 @@ h1[class] {
   height: 21px;
   transform: scaleX(-1);
 }
-.nav .back.dimmed {
+/* The button that has no page to go to. */
+.nav .dimmed {
   color: var(--color-text-tertiary);
   cursor: default;
 }

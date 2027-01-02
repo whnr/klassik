@@ -1043,6 +1043,42 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(report["errors"], [])
         client.log.assert_not_called()
 
+    def collect_unfinished(self, *conclusions):
+        """Collects a run whose job `test` has one of the conclusions at each read, without a real wait."""
+        client = Mock()
+        client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
+        reads = [
+            [
+                {"id": 1, "name": "test", "conclusion": conclusion, "steps": []},
+                {"id": 2, "name": "ci-summary / new-warnings-vs-main", "conclusion": None},
+            ]
+            for conclusion in conclusions
+        ]
+        client.pages.side_effect = [*reads, []]
+        client.log.return_value = "2027-01-02T04:58:16Z done"
+        with patch.object(ci.time, "sleep") as sleep:
+            _, report = ci.collect(client, 42)
+        return client, report, [call.args[0] for call in sleep.call_args_list]
+
+    def test_job_that_github_still_shows_as_running_is_read_again(self):
+        client, report, waits = self.collect_unfinished(None, "success")
+        self.assertEqual(report["jobs"][0]["result"], "success")
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(waits, [ci.JOB_WAIT_SECONDS])
+        client.log.assert_called_once_with(1)
+
+    def test_job_that_never_ends_fails_after_one_minute(self):
+        client, report, waits = self.collect_unfinished(*[None] * (ci.JOB_REREADS + 1))
+        self.assertIsNone(report["jobs"][0]["result"])
+        self.assertEqual(report["errors"], ["Cannot read job test: Job test is not complete"])
+        self.assertEqual(sum(waits), 60)
+        client.log.assert_not_called()
+
+    def test_finished_jobs_are_read_once_without_a_wait(self):
+        _, report, waits = self.collect_unfinished("success")
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(waits, [])
+
     def test_zero_jobs_read_is_a_report_error(self):
         client = Mock()
         client.json.return_value = {"head_sha": "abc", "run_attempt": 1}
@@ -1110,6 +1146,15 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("rm -rf build/DerivedData", baseline)
         self.assertIn("rm -rf build/DerivedData", head)
         self.assertNotIn("actions/cache", head)
+
+    def test_optimized_measurement_keeps_the_conditions_of_each_package(self):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        text = (root / ".github/workflows/test.yml").read_text()
+        step = text.split("- name: Measure filters with optimization\n")[1].split("- name: ")[0]
+        self.assertIn("-configuration Debug", step)
+        self.assertIn("ENABLE_TESTABILITY=YES SWIFT_OPTIMIZATION_LEVEL=-O", step)
+        # A value on the command line replaces the conditions of every package. Yams needs its own SWIFT_PACKAGE.
+        self.assertNotIn("SWIFT_ACTIVE_COMPILATION_CONDITIONS=", step)
 
     def test_summary_upload_runs_after_a_failed_warning_check(self):
         root = pathlib.Path(__file__).resolve().parent.parent

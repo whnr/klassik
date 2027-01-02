@@ -18,6 +18,7 @@ The gate needs proof from the GitHub record of every earlier attempt: the job is
 The report records manual run attempts separately.
 A GitHub annotation with no source file whose text starts `Failed to restore:` or `Failed to save:` comes from actions/cache. The gate ignores it. A compiler line or a log line with that text still counts.
 The report lists at most 50 warnings per list. Each count stays whole.
+GitHub can list a finished job as running for some seconds. The report then reads the job list again, for one minute at most. A job that still has no conclusion fails the gate.
 A completed job with an empty log, and a run that reads zero jobs, fail the gate.
 
 The `new-warnings-vs-main` check compares PR warnings with the latest green main run of the same workflow.

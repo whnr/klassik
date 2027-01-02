@@ -491,11 +491,11 @@ jobs:
           xcodegen generate
           udid=$(scripts/simulator.sh)
           destination="platform=iOS Simulator,id=$udid,arch=arm64"
-          # The unit tests call stubs that the app compiles only with DEBUG. The filters have no DEBUG code.
-          xcodebuild build-for-testing -project Klassik.xcodeproj -scheme Klassik -configuration Release \
+          # The unit tests call stubs that the app compiles only with DEBUG. Only the Debug configuration sets it: a
+          # condition on this command line would also replace SWIFT_PACKAGE, which Yams needs.
+          xcodebuild build-for-testing -project Klassik.xcodeproj -scheme Klassik -configuration Debug \
             -derivedDataPath build/MeasureData -destination "$destination" \
-            ENABLE_TESTABILITY=YES SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG \
-            CODE_SIGN_IDENTITY=- \
+            ENABLE_TESTABILITY=YES SWIFT_OPTIMIZATION_LEVEL=-O CODE_SIGN_IDENTITY=- \
             COMPILER_INDEX_STORE_ENABLE=NO ENABLE_PREVIEWS=NO ENABLE_DEBUG_DYLIB=NO \
             | tee "$out/filter-release-build.log"
           plans=(build/MeasureData/Build/Products/*.xctestrun)

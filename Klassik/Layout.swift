@@ -169,16 +169,6 @@ enum Layout {
     /// css: find-row.css .badge | top
     static let badgeOffset: CGFloat = -3
 
-    // MARK: Sheets
-
-    /// The heading row of a sheet: its title and Done.
-    /// css: specimen.css .sheet-bar | padding-bottom
-    static let sheetHeadBottom = Space.s.points
-    /// css: specimen.css .sheet-bar | padding-left
-    static let sheetHeadInset = Space.l.points
-    /// css: specimen.css .sheet-bar | gap
-    static let sheetHeadGap = Space.s.points
-
     // MARK: Sheet frame
 
     /// The frame that the edit sheet and the filter sheet share: half the screen height, one detent.
@@ -187,24 +177,6 @@ enum Layout {
     /// The accessibility text sizes need room for the head and the lines at the same time.
     /// css: sheet.css :root[data-type-size^="AX"] .hsheet:not(.drawn) | height | 85%
     static let frameHeightRatioAccessibility: CGFloat = 0.85
-    /// css: specimen.css .sheet-grab | width
-    static let frameGrabberWidth: CGFloat = 36
-    /// css: specimen.css .sheet-grab | height
-    static let frameGrabberHeight: CGFloat = 5
-    /// The one header line: back, title and Done. The outer columns share the width, so the title stays centred.
-    /// css: specimen.css .sheet-bar | min-height
-    static let frameHeadHeight = Measure.hitTarget
-    /// css: specimen.css .sheet-bar | padding-left
-    static let frameHeadInset = Space.l.points
-    /// css: specimen.css .sheet-bar | padding-right
-    static let frameHeadTrailing = Space.l.points
-    /// The back chevron sits one level deeper only.
-    /// css: specimen.css .sheet-back | width
-    static let frameBackWidth = Measure.hitTarget
-    /// css: specimen.css .sheet-back svg | width
-    static let frameBackIconWidth: CGFloat = 11
-    /// css: specimen.css .sheet-back svg | height
-    static let frameBackIconHeight: CGFloat = 18
     /// The one scroll area of the sheet.
     /// css: sheet.css .hsheet .hs-scroll | padding-left
     static let frameScrollInset = Space.l.points
@@ -220,9 +192,6 @@ enum Layout {
 
     // MARK: Filter sheet
 
-    /// The heading of the sheet is the shared frame: title and Done on one line, the result count below.
-    /// css: specimen.css .sheet-bar | padding-left
-    static let filterHeadInset = Space.l.points
     /// The kind control of the sheet: Genres, Composers, Conductors and Performers.
     /// The kind control sticks under the header, which gives it its space.
     /// css: filters.css .seg | margin-top

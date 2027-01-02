@@ -203,7 +203,7 @@ struct SheetHead: View {
                 .buttonStyle(.borderless)
                 .accessibilityIdentifier("sheet-done")
         }
-        .padding(.top, Layout.sheetGrabberTop + Layout.sheetGrabberHeight + Layout.sheetHeadTop)
+        .padding(.top, 17)
         .padding(.bottom, Layout.sheetHeadBottom)
         .padding(.horizontal, Layout.sheetHeadInset)
     }

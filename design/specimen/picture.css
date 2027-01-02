@@ -26,7 +26,7 @@
     transparent calc(var(--text-right, 100%) + var(--space-l) + 64px)
   );
 }
-:root[data-page="person"] .hero:not(.pending-portrait) .pic::after {
+:root[data-page="person"] .hero .pic::after {
   content: "";
   position: absolute;
   inset: auto 0 0 0;
@@ -40,6 +40,9 @@
   );
   -webkit-mask-image: var(--side-mask);
   mask-image: var(--side-mask);
+}
+:root[data-page="person"] .hero.pending-portrait .pic::after {
+  content: none;
 }
 :root[data-page="person"] .hero .person-head {
   padding-bottom: var(--space-m);

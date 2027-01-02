@@ -382,6 +382,13 @@ struct WorkArticlesTests {
         #expect(WorkArticles.Reach(connection) == .openedWorks)
         connection.networkChanged(to: .cellular)
         #expect(WorkArticles.Reach(connection) == .openedWorks)
+        connection.networkChanged(to: .none)
+        #expect(connection.displayedOffline == .online)
+        #expect(WorkArticles.Reach(connection) == .nothing)
+        connection.networkChanged(to: .wifi)
+        connection.report(URLError(.timedOut))
+        #expect(connection.immediateOffline == .offline(.serverDoesNotAnswer))
+        #expect(WorkArticles.Reach(connection) == .library)
         connection.staysOffline = true
         #expect(WorkArticles.Reach(connection) == .nothing)
     }
@@ -404,6 +411,78 @@ struct WorkArticlesTests {
         #expect(stub.requests.count == 1)
         #expect(articles.retry == nil)
         #expect(articles.about(work) == .pending)
+    }
+
+    @Test func theOpenWorkResumesAfterBackgroundExpiry() async throws {
+        let connection = Connection()
+        connection.reach = .nothing
+        let stub = Self.stub([Self.fifth], leads: Self.english)
+        let articles = makeArticles(stub, connection: connection)
+        let works = Self.library(2)
+        let work = try #require(works.first)
+        let other = try #require(works.last)
+        articles.start(works)
+        articles.pageOpened(other)
+        articles.pageClosed(other)
+        articles.pageOpened(work)
+        await articles.finish()
+        #expect(articles.about(work) == .pending)
+        articles.expireBackgroundPass()
+        connection.reach = .library
+        articles.resumeAfterBackgroundExpiry()
+        await articles.finish()
+        #expect(articles.entries[Self.id(0)]?.article?.text == "The Fifth is a symphony.")
+        #expect(articles.about(other) == .withoutArticle)
+        #expect(stub.requests.count { $0.contains("list=search") } == 1)
+    }
+
+    /// Nothing starts a round before the return. Then the visible work goes first, and the others follow.
+    @Test func theArticlePassResumesAfterBackgroundExpiry() async throws {
+        let connection = Connection()
+        connection.reach = .nothing
+        let stub = Self.stub([])
+        let articles = makeArticles(stub, connection: connection)
+        let works = Self.library(45)
+        articles.start(works)
+        articles.pageOpened(try #require(works.last))
+        await articles.finish()
+        articles.expireBackgroundPass()
+        connection.reach = .library
+        articles.identitiesChanged()
+        await articles.finish()
+        #expect(stub.requests.isEmpty)
+        articles.resumeAfterBackgroundExpiry()
+        await articles.finish()
+        #expect(stub.requests.first?.contains(Self.id(44)) == true)
+        #expect(articles.entries.count == 45)
+    }
+
+    @Test func theArticlePassResumesWithoutAnOpenWork() async throws {
+        let connection = Connection()
+        connection.reach = .nothing
+        let articles = makeArticles(Self.stub([]), connection: connection)
+        articles.start(Self.library(3))
+        await articles.finish()
+        articles.expireBackgroundPass()
+        connection.reach = .library
+        articles.resumeAfterBackgroundExpiry()
+        await articles.finish()
+        #expect(articles.entries.count == 3)
+    }
+
+    @Test func aReturnWithoutExpiryStartsNoArticlePass() async throws {
+        let connection = Connection()
+        connection.reach = .nothing
+        let stub = Self.stub([])
+        let articles = makeArticles(stub, connection: connection)
+        let works = Self.library(2)
+        articles.start(works)
+        articles.pageOpened(try #require(works.first))
+        await articles.finish()
+        connection.reach = .library
+        articles.resumeAfterBackgroundExpiry()
+        await articles.finish()
+        #expect(stub.requests.isEmpty)
     }
 
     // MARK: IDs
@@ -569,6 +648,7 @@ struct WorkArticlesTests {
     @Test func anOpenedWorkDoesNotWaitAtALowPriority() async throws {
         let priorities = Priorities()
         var service = Self.stub([Self.fifth], leads: Self.english).service
+        service.textLanguages = { TextLanguages(app: .english, fallback: nil) }
         let fetch = service.fetch
         service.fetch = { request in
             // The base priority, because the wait of this test raises the current one.

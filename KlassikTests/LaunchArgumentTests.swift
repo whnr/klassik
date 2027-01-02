@@ -7,9 +7,10 @@ struct LaunchArgumentTests {
     @Test func theNamesOfTheWalkStay() {
         #expect(
             Set(LaunchArgument.allCases.map(\.rawValue)) == [
-                "-resetServer", "-walkSignIn", "-hideTips", "-showTips", "-tipRules", "-traceBackSlide", "-holdUndo",
-                "-pinScrub", "-darkRoom", "-darkPicture", "-holdLookups", "-noNetwork",
-                "-meteredNetwork", "-slowMusic", "-offlineFavourites", "-barProbe",
+                "-resetServer", "-walkSignIn", "-hideTips", "-showTips", "-tipRules", "-traceBackSlide",
+                "-slowTimelineEntry", "-holdUndo", "-pinScrub", "-darkRoom", "-darkPicture", "-holdLookups",
+                "-noNetwork", "-meteredNetwork", "-slowMusic", "-offlineFavourites", "-slowFirstAnswer",
+                "-barProbe",
             ])
         #expect(
             Set(LaunchVariable.allCases.map(\.rawValue)) == [

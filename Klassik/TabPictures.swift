@@ -92,7 +92,11 @@ struct TabPictures {
 
     /// Takes the picture from the last drawn frame of `page`, so the page must still be on screen.
     mutating func take(of page: UIView, tab: AppTab, look: Look, content: Content) {
-        pictures[tab] = page.snapshotView(afterScreenUpdates: false).map { ($0, look, content) }
+        keep(page.snapshotView(afterScreenUpdates: false), tab: tab, look: look, content: content)
+    }
+
+    mutating func keep(_ picture: UIView?, tab: AppTab, look: Look, content: Content) {
+        pictures[tab] = picture.map { ($0, look, content) }
     }
 
     func picture(of tab: AppTab, look: Look, content: Content) -> UIView? {

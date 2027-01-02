@@ -1,5 +1,6 @@
 import Foundation
 import KlassikEngine
+import Synchronization
 
 #if canImport(CryptoKit)
     import CryptoKit
@@ -385,6 +386,16 @@ struct SubsonicClient: Sendable {
         return try await request(endpoint, query, timeout: timeout, retry: retry)
     }
 
+    #if DEBUG
+        private static let firstAnswerDeadline = Mutex<ContinuousClock.Instant?>(nil)
+
+        static func beginSlowFirstAnswer() {
+            firstAnswerDeadline.withLock { deadline in
+                if deadline == nil { deadline = ContinuousClock().now.advanced(by: .seconds(4)) }
+            }
+        }
+    #endif
+
     /// The only calls that the sample server gets, besides the addresses of covers and streams. The list names the
     /// reads and not the writes, so that a new call stays on this iPhone until someone adds it here.
     private static let sampleCalls: Set = [
@@ -399,6 +410,11 @@ struct SubsonicClient: Sendable {
         var request = URLRequest(url: url(endpoint, query))
         if let timeout { request.timeoutInterval = timeout }
         do {
+            #if DEBUG
+                if let deadline = Self.firstAnswerDeadline.withLock({ $0 }) {
+                    try await Task.sleep(until: deadline, clock: .continuous)
+                }
+            #endif
             let (data, response) = try await session.data(for: request)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 throw SubsonicError.http(status: http.statusCode)

@@ -17,10 +17,11 @@ struct BarProbeItems: ViewModifier {
     @Environment(AppNavigator.self) private var navigator
     let tab: AppTab
     let isRoot: Bool
+    /// The page that the slot of the app names, so a candidate differs from the app in its items only.
+    let next: Page?
 
     func body(content: Content) -> some View {
         if BarProbe.drawsItems {
-            let next = navigator.nextPage(in: tab)
             let showsForward = BarProbe.keepsForward || next != nil
             let showsBack = isRoot && (navigator.backTarget(for: tab) != nil || showsForward)
             let placement: ToolbarItemPlacement = BarProbe.current == .trailing ? .topBarTrailing : .topBarLeading

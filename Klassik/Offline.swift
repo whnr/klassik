@@ -1,7 +1,7 @@
 import Foundation
 
-/// Whether Klassik can reach the server, and the cause when it cannot (ADR 0061). Every view and the player read
-/// this one value.
+/// Whether Klassik can reach the server, and the cause when it cannot (ADR 0061). ServerConnection provides
+/// the immediate state for playback and the settled state for views.
 enum OfflineState: Equatable, Sendable {
     case online
     case offline(Cause)

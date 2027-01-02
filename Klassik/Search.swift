@@ -25,6 +25,15 @@ struct Search: Sendable {
         var composes: Bool { roles.contains(where: \.countsWorks) }
     }
 
+    /// The reason a text found a result. The search prepares the localized line off the main actor.
+    struct MatchNote: Equatable, Sendable {
+        let tag: String
+        let text: String
+
+        static func track(_ tag: String) -> MatchNote { MatchNote(tag: tag, text: L("Track: \(tag)")) }
+        static func nickname(_ tag: String) -> MatchNote { MatchNote(tag: tag, text: L("Nickname: \(tag)")) }
+    }
+
     /// The results of the text, by kind: composers, works, albums, then performers. A recording shows
     /// only inside its work.
     struct Results: Sendable {
@@ -33,10 +42,12 @@ struct Search: Sendable {
         var albums: [WorkIndex.Album] = []
         /// The track title that found a work or an album whose own words do not match, by the ID of the result.
         /// The row shows it, so the listener sees why the result is there.
-        var workTracks: [String: String] = [:]
-        var albumTracks: [String: String] = [:]
+        var workTracks: [String: MatchNote] = [:]
+        var albumTracks: [String: MatchNote] = [:]
         /// The nickname that found a work whose title, composer and set do not match, by work ID.
-        var workNicknames: [String: String] = [:]
+        var workNicknames: [String: MatchNote] = [:]
+        /// The fixed lines of the index that gave these results, also while a new index is building.
+        var lineTemplates: LineTemplates? = nil
 
         var composers: [Person] { people.filter(\.composes) }
         var performers: [Person] { people.filter { !$0.composes } }
@@ -109,10 +120,13 @@ struct Search: Sendable {
     private let works: [WorkEntry]
     private let people: [Entry<Person>]
     private let albums: [Tracked<WorkIndex.Album>]
+    private let lineTemplates: LineTemplates
 
     init(index: WorkIndex) {
         // An untagged work stands for an album. The Albums section holds it.
-        works = index.composers.flatMap(\.works).filter(\.isTagged).map { work in
+        let tagged = index.composers.flatMap(\.works).filter(\.isTagged)
+        lineTemplates = LineTemplates(works: tagged, albums: index.albums)
+        works = tagged.map { work in
             let composer = work.composer == Song.unknownComposer ? "" : work.composer
             // A track title can name the work where the WORK tag does not, such as "Für Elise" for WoO 59.
             // A nickname names the work as its title does, so it joins the own words.
@@ -184,17 +198,17 @@ struct Search: Sendable {
         guard !tokens.isEmpty else { return Results() }
         // A title that starts with the text comes first, then a title that holds every word, then a match on the
         // composer or the set, then a match that needs a track title.
-        var results = Results()
+        var results = Results(lineTemplates: lineTemplates)
         var ranked: [(work: WorkIndex.Work, rank: Int)] = []
         for entry in works {
             guard let track = entry.tracked.match(tokens) else { continue }
             let work = entry.tracked.item
             if track.isEmpty {
                 ranked.append((work, Self.rank(of: entry, for: tokens)))
-                if let nickname = entry.nickname(for: tokens) { results.workNicknames[work.id] = nickname }
+                if let nickname = entry.nickname(for: tokens) { results.workNicknames[work.id] = .nickname(nickname) }
             } else {
                 ranked.append((work, 3))
-                results.workTracks[work.id] = track
+                results.workTracks[work.id] = .track(track)
             }
         }
         results.works = ranked.sorted { lhs, rhs in
@@ -207,7 +221,7 @@ struct Search: Sendable {
         for entry in albums {
             guard let track = entry.match(tokens) else { continue }
             results.albums.append(entry.item)
-            if !track.isEmpty { results.albumTracks[entry.item.id] = track }
+            if !track.isEmpty { results.albumTracks[entry.item.id] = .track(track) }
         }
         return results
     }
@@ -253,6 +267,18 @@ struct Search: Sendable {
 }
 
 extension Search {
+    /// The fixed facts of the work and album lines. A new filter only changes which lines show and their marks.
+    struct LineTemplates: Sendable {
+        let works: [String: PageLine]
+        let albums: [String: PageLine]
+
+        init(works: [WorkIndex.Work], albums: [WorkIndex.Album]) {
+            self.works = Dictionary(works.map { ($0.id, PageLine.work($0)) }, uniquingKeysWith: { first, _ in first })
+            self.albums = Dictionary(
+                albums.map { ($0.id, PageLine.album($0)) }, uniquingKeysWith: { first, _ in first })
+        }
+    }
+
     /// The page lines of each section, in Search's order. Each line is the line of its list page.
     struct Lines: Equatable {
         var composers: [PageLine] = []
@@ -296,25 +322,25 @@ extension Search.Filtered {
     func lines(
         in index: WorkIndex, listener: ListPage.Listener, isFavourite: (WorkIndex.Work) -> Bool = { _ in false }
     ) -> Search.Lines {
-        let composers = Dictionary(index.composers.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        let performers = Dictionary(index.performers.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let templates = results.lineTemplates
         return Search.Lines(
-            composers: results.composers.compactMap { composers[$0.name] }.map {
+            composers: results.composers.compactMap { index.composer(named: $0.name) }.map {
                 PageLine.composer($0, listener: listener)
             },
             works: results.works.map { work in
-                let nickname = results.workNicknames[work.id].map { L("Nickname: \($0)") }
-                return PageLine.work(
-                    work, isFavourite: isFavourite(work),
-                    count: matching[work.id].map { .matching($0, of: work.recordings.count) },
-                    note: nickname ?? results.workTracks[work.id].map { L("Track: \($0)") })
-            },
-            albums: results.albums.map { album in
-                var line = PageLine.album(album, isFavourite: listener.albums.contains(album.id))
-                line.note = results.albumTracks[album.id].map { L("Track: \($0)") }
+                var line = templates?.works[work.id] ?? PageLine.work(work)
+                line.isFavourite = isFavourite(work)
+                if let count = matching[work.id] { line.count = .matching(count, of: work.recordings.count) }
+                line.note = (results.workNicknames[work.id] ?? results.workTracks[work.id])?.text
                 return line
             },
-            performers: results.performers.compactMap { performers[$0.name] }.map {
+            albums: results.albums.map { album in
+                var line = templates?.albums[album.id] ?? PageLine.album(album)
+                line.isFavourite = listener.albums.contains(album.id)
+                line.note = results.albumTracks[album.id]?.text
+                return line
+            },
+            performers: results.performers.compactMap { index.performer(named: $0.name) }.map {
                 PageLine.performer($0, listener: listener)
             })
     }

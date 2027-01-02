@@ -15,6 +15,13 @@ struct ItemMenu {
         return item.recording.isAlbum ? .album : .recording
     }
 
+    @MainActor func actionItem(_ model: AppModel) -> QueueItem {
+        guard kind == .work, model.immediateOffline.isOffline,
+            let recording = model.recordingOrder.reference(of: item.work, onThisIPhone: model.onThisIPhone)
+        else { return item }
+        return QueueItem(work: item.work, recording: recording)
+    }
+
     /// The menu of a work. Its queue actions take the reference recording.
     @MainActor static func work(_ work: WorkIndex.Work?, order: RecordingOrder) -> ItemMenu? {
         work.flatMap { work in
@@ -44,9 +51,10 @@ struct ItemMenuItems: View {
     let menu: ItemMenu
 
     var body: some View {
-        let target = PageMenuTarget(kind: menu.kind, item: menu.item, album: album)
+        let item = menu.actionItem(model)
+        let target = PageMenuTarget(kind: menu.kind, item: item, album: album)
         let player = model.playback
-        let isPlaying = player.recording?.id == menu.item.recording.id
+        let isPlaying = player.recording?.id == item.recording.id
         let play = PageMenu.play(isPlaying: isPlaying, isPaused: player.isPaused)
         PageMenuItems(menu: target.menu(model, play: play)) {
             target.run($0, model: model, navigator: navigator)
@@ -94,7 +102,10 @@ private struct ItemActions: ViewModifier {
     /// False where the line carries its own menu, because a list row runs only the first context menu in it.
     let contextMenu: Bool
 
-    private var item: QueueItem { menu.item }
+    private var item: QueueItem { menu.actionItem(model) }
+    private var cannotStartQueue: Bool {
+        model.cannotStartQueue(with: item.recording)
+    }
 
     @ViewBuilder func body(content: Content) -> some View {
         if swipes {
@@ -125,9 +136,13 @@ private struct ItemActions: ViewModifier {
         case .playNext:
             Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { playNext() }
                 .tint(Palette.swipePlayNext.color)
+                .disabled(cannotStartQueue)
+                .accessibilityHint(cannotStartQueue ? RowDimming.spoken : "")
         case .addToQueue:
             Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { addToQueue() }
                 .tint(Palette.swipeAddToQueue.color)
+                .disabled(cannotStartQueue)
+                .accessibilityHint(cannotStartQueue ? RowDimming.spoken : "")
         case .download:
             if menu.downloads { downloadButton.tint(Palette.swipeDownload.color) }
         case .favourite:

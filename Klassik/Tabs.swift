@@ -15,8 +15,9 @@ struct TabsView: View {
     @ScaledMetric(relativeTo: .body) private var tipRoom = TipStage.standardRoom
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The mini player and the timeline come from below, as the next item in the player does.
+    /// The mini player comes from below, while the timeline enters from its edge.
     private static let rise = AnyTransition.offset(y: Layout.riseIn).combined(with: .opacity)
+    private static let entrySpeed = LaunchArgument.slowTimelineEntry.isSet() ? 0.05 : 1.0
 
     /// `first` is the page that the listener chose in Onboarding.
     init(opening first: Page? = nil) {
@@ -57,24 +58,40 @@ struct TabsView: View {
                     let corners = display.concentricCornerRadii(in: CGRect(origin: .zero, size: display.size))
                     let inset = MiniPlayer.coverInset(in: display, side: side, bottom: gap, height: rowHeight)
                     ZStack(alignment: .top) {
-                        if playing {
-                            VStack(spacing: 0) {
-                                TimelineBarView(side: side)
-                                HStack(spacing: 0) {
-                                    if side == .right { Spacer(minLength: 0) }
-                                    MiniPlayer(side: side, height: rowHeight, edgeInset: pillInset)
-                                    if side == .left { Spacer(minLength: 0) }
+                        VStack(spacing: 0) {
+                            ZStack {
+                                if playing {
+                                    TimelineBarView(side: side)
+                                        .transition(
+                                            reduceMotion
+                                                ? .opacity
+                                                : .offset(x: side == .left ? -Measure.timeline : Measure.timeline)
+                                                    .combined(with: .opacity))
                                 }
-                                .frame(height: rowHeight)
-                                .accessibilityElement(children: .contain)
                             }
                             // Keyboard safe-area changes must not shorten the timeline above the native bar.
-                            .frame(height: max(0, rowTop + rowHeight - insets.top))
-                            .padding(.top, insets.top)
-                            .transition(reduceMotion ? .opacity : Self.rise)
+                            .frame(width: display.size.width, height: max(0, rowTop - insets.top))
+                            .animation(
+                                Motion.glide.animation(reduceMotion: reduceMotion).speed(Self.entrySpeed),
+                                value: playing)
+                            ZStack {
+                                if playing {
+                                    HStack(spacing: 0) {
+                                        if side == .right { Spacer(minLength: 0) }
+                                        MiniPlayer(side: side, height: rowHeight, edgeInset: pillInset)
+                                        if side == .left { Spacer(minLength: 0) }
+                                    }
+                                    .accessibilityElement(children: .contain)
+                                    .transition(reduceMotion ? .opacity : Self.rise)
+                                }
+                            }
+                            .frame(width: display.size.width, height: rowHeight)
+                            .animation(
+                                Motion.rise.animation(reduceMotion: reduceMotion).speed(Self.entrySpeed),
+                                value: playing)
                         }
+                        .padding(.top, insets.top)
                     }
-                    .motion(.rise, value: playing)
                     .onChange(of: corners?.topLeading ?? 0, initial: true) { _, value in screenCorner = value }
                     .onChange(of: inset, initial: true) { _, value in pillInset = value }
                     .onChange(of: stage, initial: true) { _, stage in model.tips.stage = stage }
@@ -362,9 +379,7 @@ private final class TabsController: UITabBarController {
             }
         }
         // UIKit nests the native bar inside a container. The player belongs below that whole container.
-        var chrome: UIView = tabBar
-        while let parent = chrome.superview, parent !== view { chrome = parent }
-        if chrome.superview === view {
+        if let chrome = tabBarContainer {
             // A view that is in its place stays there: a finger can hold the player during this pass.
             if view.subviews.last !== chrome { view.bringSubviewToFront(chrome) }
             if let playerSheet, view.subviews.dropLast().last !== playerSheet {
@@ -380,6 +395,15 @@ private final class TabsController: UITabBarController {
             reportedFrame = content
             Task { @MainActor in onLayout(content) }
         }
+    }
+}
+
+extension UITabBarController {
+    /// UIKit nests the bar inside a container that must stay above the page and player.
+    var tabBarContainer: UIView? {
+        var chrome: UIView = tabBar
+        while let parent = chrome.superview, parent !== view { chrome = parent }
+        return chrome.superview === view ? chrome : nil
     }
 }
 
@@ -425,9 +449,6 @@ enum TabRow {
 /// edge swipe back to that tab.
 struct TabStack<Root: View>: View {
     @Environment(AppNavigator.self) private var navigator
-    @Environment(AppModel.self) private var model
-    @Environment(\.tabBackTransition) private var backTransition
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let tab: AppTab
     @ViewBuilder let root: Root
 
@@ -437,8 +458,6 @@ struct TabStack<Root: View>: View {
     }
 
     var body: some View {
-        let target = navigator.backTarget(for: tab)
-        let next = navigator.nextPage(in: tab)
         NavigationStack(
             path: Binding(
                 get: { navigator.pages(in: tab) },
@@ -447,45 +466,7 @@ struct TabStack<Root: View>: View {
             root
                 .modifier(TabInsets())
                 .environment(\.isFrontPage, isFront(nil))
-                .toolbar {
-                    if let target, !BarProbe.drawsItems {
-                        ToolbarItem(placement: .topBarLeading) {
-                            let name = target.page?.backTitle(in: model.library) ?? target.tab.title
-                            Button {
-                                if let backTransition {
-                                    backTransition.perform(reduceMotion: reduceMotion) {
-                                        navigator.goBack(from: tab)
-                                    }
-                                } else {
-                                    navigator.goBack(from: tab)
-                                }
-                            } label: {
-                                // The system back button of iOS 27 draws the chevron only. The label keeps the name.
-                                Image(systemName: "chevron.backward")
-                                    .fontWeight(.semibold)
-                            }
-                            // The system back button draws in the primary colour, not in the tint of the app.
-                            .tint(.primary)
-                            .accessibilityLabel(name)
-                            .accessibilityIdentifier("place-back")
-                        }
-                    } else if next != nil, !BarProbe.drawsItems {
-                        // It keeps Forward at its place on every page, so one tap too many on Back does nothing.
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button("Back", systemImage: "chevron.backward") {}
-                                .labelStyle(.iconOnly)
-                                .fontWeight(.semibold)
-                                .disabled(true)
-                                .accessibilityIdentifier("no-back")
-                        }
-                    }
-                    if next != nil, !BarProbe.drawsItems {
-                        // Each button has its own glass, as beside the system back button.
-                        ToolbarSpacer(.fixed, placement: .topBarLeading)
-                    }
-                    ForwardItem(tab: tab, next: next)
-                }
-                .modifier(BarProbeItems(tab: tab, isRoot: true))
+                .modifier(PageWay(tab: tab, level: .root))
                 .navigationDestination(for: Page.self) { page in
                     // From the third page on, the back button can jump past the preceding page.
                     // A repeated copy of the first destination gets index 0 and shows no Back tip.
@@ -493,8 +474,7 @@ struct TabStack<Root: View>: View {
                     let deep = (navigator.pages(in: tab).firstIndex(of: page) ?? 0) >= 1
                     PageView(page: page)
                         .modifier(TabInsets())
-                        .modifier(PageForward(tab: tab))
-                        .modifier(BarProbeItems(tab: tab, isRoot: false))
+                        .modifier(PageWay(tab: tab, level: .pushed))
                         .toolbarTip(.back, beside: page.tipControl, when: front && deep)
                         .environment(\.isFrontPage, front)
                 }

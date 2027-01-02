@@ -155,6 +155,8 @@ struct SearchFilters: Sendable {
         func state(isFavourite: Bool) -> Search.ItemState { .init(isFavourite: isFavourite, isHeard: isHeard) }
     }
 
+    private let lineTemplates: Search.LineTemplates
+
     /// Invalidates cached Library rows when the prepared index changes.
     private(set) var revision = UUID()
     private var recordings: [WorkIndex.Recording] = []
@@ -185,6 +187,8 @@ struct SearchFilters: Sendable {
     private var everyRow = Search.Pool()
 
     init(index: WorkIndex, onThisIPhone: OnThisIPhone = .nothing) {
+        let tagged = index.composers.flatMap(\.works).filter(\.isTagged)
+        lineTemplates = Search.LineTemplates(works: tagged, albums: index.albums)
         var positions: [String: Int] = [:]
         let spelling = Self.genreSpelling(index)
         var genreCarriers = 0
@@ -237,8 +241,7 @@ struct SearchFilters: Sendable {
             })
         recordingPositions = positions
         roleTags = index.roleTags
-        works = index.composers.flatMap(\.works).filter(\.isTagged)
-            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        works = tagged.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         people = Search.people(in: index)
         albums = index.albums
         workItems = Self.items(works, id: \.id, at: positions)
@@ -282,7 +285,9 @@ struct SearchFilters: Sendable {
     }
 
     /// Every result row of a search without a text and without conditions: the Results page with no condition left.
-    var everyResult: Search.Results { Search.Results(works: works, people: people, albums: albums) }
+    var everyResult: Search.Results {
+        Search.Results(works: works, people: people, albums: albums, lineTemplates: lineTemplates)
+    }
 
     /// The genres of the recordings that pass the conditions, A to Z. A genre counts its works; a recording without
     /// a work tag counts as one work. `recordings` are the IDs of the recordings that carry the genre, before the
@@ -391,8 +396,8 @@ struct SearchFilters: Sendable {
     /// The rows of one state with the conditions that are left for their recordings. Conditions without an item term
     /// give one slice for all rows.
     private struct Slice {
-        /// Nil holds the rows of every state.
-        var state: Search.ItemState?
+        /// Nil holds the rows of every state. States with the same remaining conditions share the recording pass.
+        var states: Set<Search.ItemState>?
         var conditions: [Search.Condition]
         /// The open condition, or nil when the state already meets it and a term joined with "or" changes nothing.
         var open: Int?
@@ -403,21 +408,33 @@ struct SearchFilters: Sendable {
         var rows: Set<Int> = []
     }
 
+    private struct Remainder: Hashable {
+        var conditions: [Search.Condition]
+        var open: Int?
+    }
+
     private func slices(of conditions: [Search.Condition], joining: Int?, in pool: Search.Pool) -> [Slice] {
-        let states: [Search.ItemState?] =
-            conditions.askItem && !pool.states.isEmpty ? Set(pool.states).map { $0 } : [nil]
-        return states.map { state in
-            let rest: [(position: Int, condition: Search.Condition)] =
-                state.map { conditions.remaining(for: $0) }
-                ?? conditions.enumerated().map { (position: $0.offset, condition: $0.element) }
-            let own = rest.map(\.condition)
-            let open = joining.flatMap { joining in rest.firstIndex { $0.position == joining } }
+        var groups: [Remainder: Set<Search.ItemState>] = [:]
+        let asksState = conditions.askItem && !pool.states.isEmpty
+        if asksState {
+            for state in Set(pool.states) {
+                let rest = conditions.remaining(for: state)
+                let open = joining.flatMap { joining in rest.firstIndex { $0.position == joining } }
+                let key = Remainder(conditions: rest.map(\.condition), open: open)
+                groups[key, default: []].insert(state)
+            }
+        } else {
+            groups[Remainder(conditions: conditions, open: joining)] = []
+        }
+        return groups.map { rest, states in
+            let own = rest.conditions
             var slice = Slice(
-                state: state, conditions: own, open: open, remain: remaining(own, in: pool), others: [])
-            if let open {
+                states: asksState ? states : nil, conditions: own, open: rest.open,
+                remain: remaining(own, in: pool), others: [])
+            if let open = rest.open {
                 slice.others = remaining(own.enumerated().filter { $0.offset != open }.map(\.element), in: pool)
             }
-            slice.rows = rows(of: slice.remain, in: pool, passing: own, state: state)
+            slice.rows = rows(of: slice.remain, in: pool, passing: own, states: slice.states)
             return slice
         }
     }
@@ -427,26 +444,27 @@ struct SearchFilters: Sendable {
         of slice: Slice, adding term: Search.Term, at posted: [Int], joining: Bool, in pool: Search.Pool
     ) -> Set<Int> {
         guard joining else {
+            guard !slice.remain.isEmpty else { return [] }
             let kept = Set(posted.filter { slice.remain.contains($0) })
             let narrowed = slice.conditions + [Search.Condition(terms: [term])]
-            return rows(of: kept, in: pool, passing: narrowed, state: slice.state)
+            return rows(of: kept, in: pool, passing: narrowed, states: slice.states)
         }
         guard let open = slice.open else { return slice.rows }
         let condition = slice.conditions[open]
         let added = posted.filter { slice.others.contains($0) && !passes($0, condition) }
         var widened = slice.conditions
         widened[open].terms.append(term)
-        return rows(of: slice.remain.union(added), in: pool, passing: widened, state: slice.state)
+        return rows(of: slice.remain.union(added), in: pool, passing: widened, states: slice.states)
     }
 
     /// The rows of the recordings. With a role condition a performer row stays only when the person holds the role
-    /// on a recording that passes. `state` keeps the rows of that state only.
+    /// on a recording that passes. `states` keeps the rows of the given states only.
     private func rows(
         of positions: Set<Int>, in pool: Search.Pool, passing conditions: [Search.Condition],
-        state: Search.ItemState? = nil
+        states: Set<Search.ItemState>? = nil
     ) -> Set<Int> {
         var rows = pool.rows(of: positions)
-        if let state { rows = rows.filter { pool.states[$0] == state } }
+        if let states { rows = rows.filter { states.contains(pool.states[$0]) } }
         guard !pool.people.isEmpty, conditions.askRole else { return rows }
         return rows.filter { row in
             guard let person = pool.people[row] else { return true }
@@ -508,6 +526,7 @@ struct SearchFilters: Sendable {
         let filter = ItemFilter(conditions, filters: self)
         let found = results ?? everyResult
         var filtered = Search.Filtered()
+        filtered.results.lineTemplates = found.lineTemplates
         filtered.results.workTracks = found.workTracks
         filtered.results.albumTracks = found.albumTracks
         filtered.results.workNicknames = found.workNicknames
@@ -540,10 +559,11 @@ struct SearchFilters: Sendable {
     }
 
     private func remaining(_ conditions: [Search.Condition], in pool: Search.Pool) -> Set<Int> {
+        guard let first = conditions.first else { return pool.members ?? Set(terms.indices) }
+        guard !conditions.contains(where: { $0.terms.isEmpty }) else { return [] }
         if let members = pool.members {
             return members.filter { position in conditions.allSatisfy { passes(position, $0) } }
         }
-        guard let first = conditions.first else { return Set(terms.indices) }
         // Every passing recording carries a term of the first condition, so its postings are the candidates.
         let candidates = Set(first.terms.flatMap(postings(of:)))
         return candidates.filter { position in conditions.dropFirst().allSatisfy { passes(position, $0) } }

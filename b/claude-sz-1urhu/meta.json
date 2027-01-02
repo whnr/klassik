@@ -1,7 +1,7 @@
 {
-  "sha": "6340f4a741aee759ae093e98803a4d5bf23e9f3d",
+  "sha": "63b71ba514743913e281cf89e9e633719306222a",
   "branch": "claude-sz-1urhu",
   "path": "claude-sz-1urhu",
-  "subject": "[sz-1urhu] Offer deletion of older data on Welcome",
-  "ts": 1798885844
+  "subject": "[sz-1urhu] Detect old filter data on Welcome",
+  "ts": 1798892244
 }

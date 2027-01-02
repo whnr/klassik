@@ -411,6 +411,8 @@ extension ListPage.Content {
         if !today.isEmpty { sections.append(.init(id: .today, title: "Today", lines: today)) }
         if !rest.isEmpty { sections.append(.init(id: .all, title: "All others", lines: rest, form: form)) }
         if sections.count == 1 {
+            // Without a Today heading, the sentence describes the order of every line.
+            sections[0].lines = lines
             sections[0].title = nil
         } else {
             counts = sections.map { Count(label: $0.countLabel, section: $0.id) }

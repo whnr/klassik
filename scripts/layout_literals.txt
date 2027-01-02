@@ -28,7 +28,3 @@ Klassik/TipViews.swift | private static let widthBesideTimeline: CGFloat = 320 |
 Klassik/BackSlideView.swift | static let belowShare: CGFloat = 0.3 | The way of the page below, measured in a system push. The specimen draws no moving pages.
 Klassik/BackSlideView.swift | static let dimming: CGFloat = 0.1 | The dimming of the page below, measured in a system push. The specimen draws no moving pages.
 Klassik/BackSlideView.swift | private static let shadowRadius: CGFloat = 10 | The soft edge shadow of the page in a Back, measured in a system push. The specimen draws no moving pages.
-Klassik/Design.swift | .padding(.top, 17) | The app sheet head has its own gap until it takes the system bar.
-Klassik/SheetFrame.swift | .padding(.bottom, 4) | The app count line has its own gap until it takes the system bar.
-Klassik/SheetFrame.swift | .padding(.top, 2) | The app sheet head has its own gap until it takes the system bar.
-Klassik/SheetFrame.swift | .padding(.leading, -12) | The app Back button has its own inset until it takes the system bar.

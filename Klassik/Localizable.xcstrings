@@ -1327,6 +1327,16 @@
         }
       }
     },
+    "%lld of %lld tracks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld Titeln"
+          }
+        }
+      }
+    },
     "%lld of %lld works have a composition year so far.": {
       "localizations": {
         "de": {
@@ -1817,12 +1827,12 @@
         }
       }
     },
-    "A whole album played as one work. Each track below shows its own work key.": {
+    "A whole album played as one work.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein ganzes Album, als ein Werk gespielt. Jeder Titel unten zeigt seinen eigenen Werkschlüssel."
+            "value": "Ein ganzes Album, als ein Werk gespielt."
           }
         }
       }
@@ -2979,6 +2989,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diagnose"
+          }
+        }
+      }
+    },
+    "Different or Missing Tags": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abweichende oder fehlende Tags"
+          }
+        }
+      }
+    },
+    "Differs in: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weicht ab: %@"
+          }
+        }
+      }
+    },
+    "Disc %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CD %lld"
+          }
+        }
+      }
+    },
+    "Disc None": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne CD-Nummer"
+          }
+        }
+      }
+    },
+    "Disc not tagged": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CD-Nummer fehlt"
           }
         }
       }
@@ -4263,12 +4323,32 @@
         }
       }
     },
+    "Missing from this track": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlt in diesem Titel"
+          }
+        }
+      }
+    },
     "Missing or wrong data? Fix it in MusicBrainz, then look up again.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Daten fehlen oder sind falsch? Korrigiere sie in MusicBrainz und frage dann erneut ab."
+          }
+        }
+      }
+    },
+    "Missing: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlt: %@"
           }
         }
       }
@@ -6029,6 +6109,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mehrere Komponisten heißen „%@“, und deine Werke sagen nicht, welcher es ist."
+          }
+        }
+      }
+    },
+    "Shared Tags": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemeinsame Tags"
           }
         }
       }

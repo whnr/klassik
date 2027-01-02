@@ -5454,6 +5454,129 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(app.buttons["play-recording"].exists, "Back from the tags did not reach the page")
     }
 
+    /// The first row of a track on the Tags page. An odd track has two, and the first stands above the shared tags.
+    @MainActor
+    private func tagTrack(_ app: XCUIApplication, _ number: Int, odd: Bool = false) -> XCUIElement {
+        let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(number). "))
+        let marks = NSPredicate(format: "label CONTAINS 'Differs in: ' OR label CONTAINS 'Missing: '")
+        return (odd ? rows.matching(marks) : rows).firstMatch
+    }
+
+    /// Opens the Tags page from the menu of the page on the screen.
+    @MainActor
+    private func openTags(_ app: XCUIApplication) {
+        pageMenuItem(app, "Tags and Grouping").tap()
+        XCTAssertTrue(app.navigationBars["Tags"].waitUntilExists(timeout: 10), "The menu did not open the tags")
+        XCTAssertTrue(app.staticTexts["Work key (derived)"].waitUntilExists(timeout: 5), "No grouping stands on top")
+    }
+
+    /// The Tags page of an album names its odd tracks first and counts the tracks of a shared tag. On a recording every
+    /// track is closed, several open at once, and each closes alone.
+    @MainActor
+    func testTagsFoldTheTracks() throws {
+        let app = try launchAndConnect()
+        openClassicalAlbums(app)
+        let album = app.buttons.matching(identifier: "album")
+            .matching(NSPredicate(format: "label CONTAINS 'Bach: Magnificat'")).firstMatch
+        reveal(album, in: app).tap()
+        XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
+        openTags(app)
+        XCTAssertTrue(app.staticTexts["Different or Missing Tags (3)"].exists, "The odd tracks do not stand on top")
+        let odd = tagTrack(app, 13, odd: true)
+        XCTAssertTrue(odd.exists, "The odd track is not listed")
+        XCTAssertTrue(odd.label.contains("Work"), "The row does not name the differing tag: \(odd.label)")
+        XCTAssertEqual(odd.value as? String, "Collapsed")
+        snap(app, "05z-tags-album")
+        tapVisible(odd, in: app)
+        XCTAssertTrue(
+            reveal(app.staticTexts["Missing from this track"].firstMatch, in: app).exists,
+            "The odd track does not show the shared value that it lacks")
+        snap(app, "05z-tags-album-odd-open")
+        XCTAssertTrue(
+            reveal(app.staticTexts["12 of 15 tracks"].firstMatch, in: app).exists, "No shared tag counts its tracks")
+        snap(app, "05z-tags-album-shared")
+        back(app)
+
+        let work = app.buttons.matching(identifier: "album-work")
+            .matching(NSPredicate(format: "label CONTAINS 'Magnificat'")).firstMatch
+        XCTAssertTrue(work.waitUntilExists(timeout: 10), "Back from the tags did not reach the album")
+        reveal(work, in: app).tap()
+        XCTAssertTrue(app.buttons["favourite-recording"].waitUntilExists(timeout: 10))
+        openTags(app)
+        let first = tagTrack(app, 1)
+        let second = tagTrack(app, 2)
+        let name = app.staticTexts["Movement name"]
+        XCTAssertTrue(reveal(second, in: app).exists, "The page does not list its tracks")
+        XCTAssertEqual(first.value as? String, "Collapsed")
+        XCTAssertEqual(second.value as? String, "Collapsed")
+        XCTAssertFalse(name.exists, "A closed track shows its tags")
+        snap(app, "05z-tags-recording-closed")
+        // The second track opens first, because the rows of an open first track move it down.
+        tapVisible(second, in: app)
+        XCTAssertTrue(eventually(timeout: 10) { second.value as? String == "Expanded" }, "The track does not open")
+        XCTAssertEqual(first.value as? String, "Collapsed", "A tap opened two tracks")
+        // The list creates the tag rows only when they come near the screen.
+        reveal(name, in: app)
+        XCTAssertTrue(name.waitUntilExists(timeout: 10), "The open track shows no movement name")
+        snap(app, "05z-tags-recording-one-open")
+        reveal(first, in: app, toward: .top)
+        tapVisible(first, in: app)
+        XCTAssertTrue(eventually(timeout: 10) { first.value as? String == "Expanded" }, "The first track stays closed")
+        XCTAssertTrue(reveal(second, in: app).exists)
+        XCTAssertEqual(second.value as? String, "Expanded", "The second track closed when the first one opened")
+        snap(app, "05z-tags-recording-two-open")
+        reveal(first, in: app, toward: .top)
+        tapVisible(first, in: app)
+        XCTAssertTrue(eventually(timeout: 10) { first.value as? String == "Collapsed" }, "The track does not close")
+        XCTAssertEqual(second.value as? String, "Expanded", "The second track closed with the first one")
+        snap(app, "05z-tags-recording-first-closed")
+        back(app)
+        XCTAssertTrue(
+            app.buttons["play-recording"].waitUntilExists(timeout: 10), "Back from the tags did not reach the recording"
+        )
+    }
+
+    /// A page with one track opens that track, and no tag stands above it.
+    @MainActor
+    func testTagsOfASingleTrackAreOpen() throws {
+        let app = try launchAndConnect()
+        composer(app, "Frédéric Chopin").tap()
+        let work = app.buttons.matching(identifier: "work")
+            .matching(NSPredicate(format: "label CONTAINS 'Nocturne No. 20'")).firstMatch
+        XCTAssertTrue(app.buttons.matching(identifier: "work").firstMatch.waitUntilExists(timeout: 10))
+        reveal(work, in: app).tap()
+        let recording = app.buttons.matching(identifier: "recording").firstMatch
+        XCTAssertTrue(recording.waitUntilExists(timeout: 10))
+        tapVisible(recording, in: app)
+        XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
+        openTags(app)
+        XCTAssertFalse(app.staticTexts["Shared Tags"].exists, "A single track shares its tags with no other")
+        XCTAssertTrue(app.staticTexts["Title"].waitUntilExists(timeout: 10), "The only track is closed")
+        XCTAssertEqual(tagTrack(app, 4).value as? String, "Expanded")
+        snap(app, "05z-tags-single")
+    }
+
+    /// Long values wrap at a large text, and the tracks open as at the default size.
+    @MainActor
+    func testTagsAtALargeTextInTheDark() throws {
+        let app = try launchAndConnect(
+            arguments: [
+                "-darkRoom", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL",
+            ])
+        reveal(composer(app, "Felix Mendelssohn"), in: app).tap()
+        for id in ["work", "recording"] {
+            let row = app.buttons.matching(identifier: id).firstMatch
+            XCTAssertTrue(row.waitUntilExists(timeout: 10), "No \(id) row")
+            tapVisible(row, in: app)
+        }
+        XCTAssertTrue(app.buttons["play-recording"].waitUntilExists(timeout: 10))
+        openTags(app)
+        snap(app, "05z-tags-large-dark")
+        tapVisible(reveal(tagTrack(app, 1), in: app), in: app)
+        XCTAssertTrue(reveal(app.staticTexts["Movement name"].firstMatch, in: app).exists, "The track does not open")
+        snap(app, "05z-tags-large-dark-open")
+    }
+
     /// Export Notes of the recording page opens the share sheet with the notes file. Import Notes opens the system
     /// dialog that picks a file.
     @MainActor
@@ -5606,8 +5729,9 @@ final class PlaybackScreens: ScreensTestCase {
         XCTAssertTrue(app.navigationBars["Tags"].waitUntilExists(timeout: 10))
         XCTAssertTrue(
             app.staticTexts["Work key (derived)"].waitUntilExists(timeout: 5), "The derived work key is not marked")
-        // The Tags sheet is a lazy list: a row exists only near the screen. Scroll to a movement row first, so the
-        // negative check below cannot pass on a list with no rows.
+        // The Tags page is a lazy list, and its tracks are closed: a tag of a track exists only after a tap. Open a track
+        // first, so the negative check below cannot pass on a list with no movement rows.
+        tapVisible(reveal(tagTrack(app, 1), in: app), in: app)
         XCTAssertTrue(reveal(app.staticTexts["Movement name"].firstMatch, in: app).exists, "The Tags show no movement")
         let builtText = NSPredicate(format: "label MATCHES '.*\\\\(\\\\d+ of \\\\d+\\\\).*'")
         let built = app.staticTexts.matching(builtText).firstMatch

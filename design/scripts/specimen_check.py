@@ -3203,6 +3203,29 @@ ONE_LINE = """() => {
 }"""
 
 
+def check_opening(browser, base, failures):
+    """While the app opens, no pill shows and no card dims until the state has lasted. Then one state shows.
+    The clock of the page stands still while the page loads, and only run_for moves it. So a slow load takes nothing
+    from the wait."""
+    dimmed = "() => document.querySelectorAll('.lib-row .off').length"
+    for opening, text, lasts in (("offline", "No network. Stay Offline", 5000), ("drop", FIRST, 10000)):
+        # A page clock holds for its whole context, so each opening gets its own.
+        stopped = browser.new_context(**PHONE)
+        fixture_images(stopped)
+        page = stopped.new_page()
+        page.clock.install(time=LIBRARY_DAY)
+        page.clock.pause_at(LIBRARY_DAY + datetime.timedelta(seconds=1))
+        page.goto(f"{base}library.html?opening={opening}", wait_until="load")
+        page.wait_for_selector(".lib-card")
+        page.clock.run_for(lasts - 100)
+        early, dim = page.evaluate(PILL), page.evaluate(dimmed)
+        page.clock.run_for(200)
+        pill = page.evaluate(PILL)
+        if early["count"] or dim or pill.get("text") != text or bool(page.evaluate(dimmed)) != (opening == "offline"):
+            failures.append(f"status pill opening={opening}: {early} with {dim} dimmed cards, then {pill}")
+        stopped.close()
+
+
 def check_status_pill(context, base, failures):
     """One pill says what Klassik does or waits for. Only its words and its mark change, never its place or its height.
     A tap anywhere on it opens the jobs under their sources."""
@@ -3260,19 +3283,7 @@ def check_status_pill(context, base, failures):
             if line["lines"] != 1 or ("lang=de" not in url and line["share"] * 4 / 3 > 1):
                 failures.append(f"status pill {url} at {width} pt: not one line with room for a translation: {line}")
     page.set_viewport_size(PHONE["viewport"])
-    # While the app opens, no pill shows and no card dims until the state has lasted. Then one state shows.
-    dimmed = "() => document.querySelectorAll('.lib-row .off').length"
-    for opening, text, before, after in (
-        ("offline", "No network. Stay Offline", 3500, 2000),
-        ("drop", FIRST, 8500, 2000),
-    ):
-        look(f"library.html?opening={opening}")
-        page.wait_for_timeout(before)
-        early, dim = page.evaluate(PILL), page.evaluate(dimmed)
-        page.wait_for_timeout(after)
-        pill = page.evaluate(PILL)
-        if early["count"] or dim or pill.get("text") != text or bool(page.evaluate(dimmed)) != (opening == "offline"):
-            failures.append(f"status pill opening={opening}: {early} with {dim} dimmed cards, then {pill}")
+    check_opening(context.browser, base, failures)
     # Offline, Search has the pill of Library. Chronology needs it only while the first lookups wait.
     offline = look("library.html?offline=network")
     search = look("search.html?offline=network")

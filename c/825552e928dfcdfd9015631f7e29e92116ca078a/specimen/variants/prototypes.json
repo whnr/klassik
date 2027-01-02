@@ -1,7 +1,0 @@
-{
-  "offlinelook": {
-    "label": "Offline look",
-    "options": { "": "Pill", "line": "Quiet line" },
-    "pages": ["search"]
-  }
-}

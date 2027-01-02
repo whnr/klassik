@@ -44,6 +44,10 @@
   transform-origin: top right;
   animation: menu-in var(--motion-transition-inPlace-duration) var(--motion-transition-inPlace-easing);
 }
+/* The menu of Back hangs under the other end of the bar. */
+.menu-panel.leading {
+  transform-origin: top left;
+}
 @keyframes menu-in {
   from {
     opacity: 0;

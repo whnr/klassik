@@ -1,7 +1,7 @@
 {
-  "sha": "1850e3133295bfc8a71da5c5e4ba1acc3100aa15",
+  "sha": "140ddeb4c9193e74d374bcb9566c9e2b10e2e8cd",
   "branch": "codex-sz-lwt1g",
   "path": "codex-sz-lwt1g",
-  "subject": "[sz-lwt1g] Fix reconciliation line break",
-  "ts": 1798902728
+  "subject": "[sz-lwt1g] Fix play context optional chaining",
+  "ts": 1798906132
 }

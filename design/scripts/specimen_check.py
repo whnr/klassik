@@ -59,8 +59,9 @@ at once.
 It checks the way of a Chronology drag on a narrow and a wide phone: equal ways to the left and to the right pick
 equally many composers from any start, the last composer on each side comes well before the edge of the screen, and the
 label stands over the picked line.
-It checks the forward button: it shows after Back, survives a change of tab, goes when another page opens, and stands
-beside a dimmed Back on the first page.
+It checks the forward button: it stands beside Back on every page, dimmed without a page ahead. It brings the page that
+Back left, survives a change of tab, and dims when another page opens. It checks the states of both buttons in the
+specimen menu and the menu of Back.
 It checks the timeline: a vertical brush of less than 24 pt plays the movement as a tap does, and a longer drag scrubs.
 It measures -apple-system text in Liberation Sans (fonts.conf) on Linux, and fails when that font is missing.
 It cannot judge looks or Safari.
@@ -3359,16 +3360,19 @@ def check_timeline_scrub(context, base, failures):
 
 
 def check_forward(context, base, failures):
-    """After Back the pages come again in order. Another page ends that, a change of tab does not."""
+    """Forward always stands beside Back. After Back the pages come again in order, until another page opens."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
     page = context.new_page()
-    label = "() => document.querySelector('.nav .forward')?.getAttribute('aria-label') ?? null"
+    label = """() => {
+        const button = document.querySelector('.nav .back + .forward');
+        return button && (button.disabled ? 'dimmed' : button.getAttribute('aria-label'));
+    }"""
 
     def expect(step, file, forward):
         page.wait_for_function(
-            "([file, forward]) => location.pathname.endsWith(file) && document.querySelector('.tabbar') &&"
-            " (document.querySelector('.nav .forward')?.getAttribute('aria-label') ?? null) === forward",
+            f"([file, forward]) => location.pathname.endsWith(file) && document.querySelector('.tabbar') &&"
+            f" ({label})() === forward",
             arg=[file, forward],
             timeout=5000,
         )
@@ -3386,11 +3390,14 @@ def check_forward(context, base, failures):
     beethoven, work = "Forward, Ludwig van Beethoven", "Forward, Symphony No. 5 in C minor, Op. 67"
     try:
         page.goto(f"{base}index.html", wait_until="load")
-        expect("a first page has none", "index.html", None)
+        expect("a first page has nothing ahead", "index.html", "dimmed")
+        if not back.is_disabled():
+            failures.append("forward: Back must show dimmed on the first page of a new way")
+        start = ahead.bounding_box()
         row("Work page")
-        expect("an opened page has none", "work.html", None)
+        expect("nor has an opened page", "work.html", "dimmed")
         page.locator(".scroll a[href*='person.html']", has_text="Beethoven").first.click()
-        expect("nor has the page after it", "person.html", None)
+        expect("nor the page after it", "person.html", "dimmed")
         back.click()
         expect("Back keeps the page", "work.html", beethoven)
         back.click()
@@ -3398,8 +3405,10 @@ def check_forward(context, base, failures):
         if not back.is_disabled():
             failures.append("forward: Back must show dimmed on the first page")
         first = ahead.bounding_box()
+        if first != start:
+            failures.append(f"forward: the button moved from {start} to {first}")
         tab("Search")
-        expect("another tab has its own way", "search.html", None)
+        expect("another tab has its own way", "search.html", "dimmed")
         tab("Library")
         expect("the first tab kept its way", "index.html", work)
         ahead.click()
@@ -3407,7 +3416,7 @@ def check_forward(context, base, failures):
         if ahead.bounding_box() != first:
             failures.append(f"forward: the button moved from {first} to {ahead.bounding_box()}")
         ahead.click()
-        expect("and one more", "person.html", None)
+        expect("and one more", "person.html", "dimmed")
         tab("Library")
         expect("a tap on the current tab keeps the pages", "index.html", work)
         ahead.click()
@@ -3415,11 +3424,59 @@ def check_forward(context, base, failures):
         back.click()
         expect("Back after that", "index.html", work)
         row("Kurt Masur")
-        expect("another page ends it", "person.html", None)
+        expect("another page ends it", "person.html", "dimmed")
         back.click()
         expect("only the new page is ahead", "index.html", "Forward, Kurt Masur")
         page.reload()
         expect("a reload changes nothing", "index.html", "Forward, Kurt Masur")
+
+        # Touch and hold on Back lists the pages behind, the nearest first, and keeps the pages that the jump leaves.
+        row("Work page")
+        expect("a page to hold Back on", "work.html", "dimmed")
+        page.locator(".scroll a[href*='person.html']", has_text="Beethoven").first.click()
+        expect("with two pages behind", "person.html", "dimmed")
+        back.click(delay=700)
+        items = page.locator(".menu-panel .menu-item")
+        if items.all_inner_texts() != ["Symphony No. 5 in C minor, Op. 67", "Specimen"]:
+            failures.append(f"forward: the menu of Back lists {items.all_inner_texts()}")
+        items.last.click()
+        expect("the menu of Back goes to the page", "index.html", work)
+
+        # Each state of the specimen menu opens by its link, and taps go on from it.
+        both, back_only, ahead_only, neither = (False, False), (False, True), (True, False), (True, True)
+        for path, state in (
+            ("work.html?way=ahead", both),
+            ("work.html?way=none", back_only),
+            ("person.html?way=none&size=AX5&theme=dark", back_only),
+            ("library.html?way=none", neither),
+            ("library.html?way=ahead", ahead_only),
+            ("library.html?way=behind", back_only),
+            ("chronology.html?way=none", neither),
+            ("search.html?way=none", neither),
+        ):
+            page.goto(f"{base}{path}", wait_until="load")
+            page.wait_for_selector(".nav .forward")
+            if (back.is_disabled(), ahead.is_disabled()) != state:
+                failures.append(f"forward: {path} must dim Back, Forward: {state}")
+            if state[0] and page.evaluate("() => K.way.depth()"):
+                failures.append(f"forward: {path} must have no page behind it")
+        page.goto(f"{base}library.html?way=none&firstpage=none", wait_until="load")
+        page.wait_for_selector(".tabbar")
+        if back.count() or ahead.count():
+            failures.append("forward: the prototype shows buttons on a first page with nowhere to go")
+        page.goto(f"{base}work.html?way=ahead", wait_until="load")
+        page.wait_for_selector(".nav .forward")
+        ahead.click()
+        expect("Forward goes on from a state", "person.html", "dimmed")
+        back.click()
+        expect("and Back returns", "work.html", beethoven)
+        page.locator(".scroll a[href*='player.html']").first.click()
+        expect("another page ends the state", "player.html", "dimmed")
+        back.click()
+        page.wait_for_function("() => location.pathname.endsWith('work.html')")
+        page.wait_for_selector(".nav .forward:not([disabled])")
+        if ahead.get_attribute("aria-label") == beethoven:
+            failures.append("forward: the state puts its page ahead again after a tap")
     except PlaywrightTimeout:
         failures.append(f"forward: at {page.url} the button reads {page.evaluate(label)}")
     page.close()

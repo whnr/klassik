@@ -1,7 +1,7 @@
 {
-  "sha": "e9222c3df028932b007b733325736ae4b8f1828d",
+  "sha": "be66292bcaa10be70f42f84fb3787e9edb73adec",
   "branch": "codex-sz-qbtbe",
   "path": "codex-sz-qbtbe",
-  "subject": "[sz-qbtbe] Report nightly failure state",
-  "ts": 1798899553
+  "subject": "[sz-qbtbe] Report failed range state",
+  "ts": 1798904383
 }

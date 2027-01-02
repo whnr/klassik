@@ -19,16 +19,14 @@ data on my phone. [...] But well respect low data mode."
 - Local Storage shows one bar like the iPhone storage page. Each store has a colour and a share of the bar: Music,
   Downloads, Pictures and Album Art. A list under the bar gives the size of each store. The footnote gives the
   total and the free space of the device.
-- Each cache has its own limit and its own Clear button. The music limit keeps its default of 2 GB. Pictures and
-  album art have no limit by default. One step past 50 GB is No Limit.
-- When a cache is over its limit, the files used longest ago go first.
+- Only the music cache has a limit and a Clear button. Its default is 2 GB. One step past 50 GB is No Limit.
+- When the music cache is over its limit, the files used longest ago go first.
 - Klassik keeps one copy of the art of each album, at the size of the page cover. Every view scales it down.
-- After a sync, a pass keeps the art of every album of the library, classical albums first. It stops when the
-  album art cache is full. It does not use a Low Data Mode connection.
+- After a sync, a pass keeps the art of every album of the library, classical albums first. It does not use a Low Data Mode connection.
 - Signing out removes the album art with the music cache and the downloads. The pictures belong to no account and
   stay.
 
 ## Consequences
 
 - Album art shows without the server once the pass has run.
-- A large library can keep some hundred MB of album art. The listener sees it in the bar and can set a limit.
+- A large library can keep some hundred MB of album art. The listener sees its size in the bar.

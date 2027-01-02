@@ -318,6 +318,8 @@
         }
         let item =
           pageItem() || K.resolveItem(["recording", "640qawSbxRzx7BX6z3M2wM", "Symphony No. 5 in C minor, Op. 67"]);
+        // ?tags=open goes on to the Tags page of what the page shows, as its menu does.
+        if (K.params.get("tags") === "open") return K.pageMenu.openTags(item, true);
         // Specimen only: what the page shows and its review states.
         K.states([
           {
@@ -380,8 +382,7 @@
           back: { label: "Library", href: "index.html" },
           player: K.embedded,
         });
-        const menu = K.pageMenu.attach(nav, K.embedded ? "player" : item.kind, () => item);
-        if (K.params.get("tags") === "open") menu.showTags();
+        K.pageMenu.attach(nav, K.embedded ? "player" : item.kind, () => item);
         if (!K.embedded && item.kind === "recording") K.pageMenu.notesSteps(item)[K.params.get("notes")]?.();
         const body = el("div", { class: "page-body" });
         const wash = el("div", { class: "wash" });

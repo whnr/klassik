@@ -312,6 +312,10 @@ struct WorkIndex: Sendable {
     /// By title. Every album of the tracks that built the index.
     private(set) var albums: [Album] = []
     private var albumPositions: [String: Int] = [:]
+    /// Full list pages filter these orders without sorting the kept items again.
+    private(set) var listComposerOrder: [Int] = []
+    private(set) var listPerformerOrder: [Int] = []
+    private(set) var listRecordings: [(work: Work, recording: Recording)] = []
     /// Tells this index from every other one, also from one with as many recordings: positions count in one index only.
     let identity = UUID()
 
@@ -445,6 +449,15 @@ struct WorkIndex: Sendable {
         performers = entries.map { Performer(name: $0.key, entries: $0.value, roles: roles[$0.key] ?? []) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         for (position, performer) in performers.enumerated() { performerPositions[performer.id] = position }
+        try checkpoint()
+        let keys = ListPage.nameSortKeys(in: self)
+        listComposerOrder = composers.indices.sorted {
+            ListPage.namePrecedes(composers[$0].name, composers[$1].name, keys: keys)
+        }
+        listPerformerOrder = performers.indices.sorted {
+            ListPage.namePrecedes(performers[$0].name, performers[$1].name, keys: keys)
+        }
+        listRecordings = ListPage.recordings(ListPage.recordings(in: self), by: .az)
     }
 
     /// The tagged roles of every person in one pass, so a people page never walks the library per person. Counts

@@ -202,9 +202,9 @@ The User-Agent is made twice (`MusicBrainz.swift:66`, `PersonFacts.swift:264`), 
 
 **Smell.** The seam is right, but it has the name of one adapter. The pictures send the MusicBrainz User-Agent to Wikimedia.
 
-**Effect.** ADR 0042 asks for a User-Agent with "bot" on the person requests to Commons. The picture downloads do not send it. A reader cannot tell which rules hold for which server.
+**Effect.** [Wikimedia person requests](../wikimedia-requests.md) specifies a User-Agent with "bot" on person requests to Commons. The picture downloads do not send it. A reader cannot tell which rules hold for which server.
 
-**Proposal.** A small web module: fetch, status check, failure, User-Agent. Each source keeps its own pace, as ADRs 0011 and 0042 say. Person facts decode into types.
+**Proposal.** A small web module: fetch, status check, failure, User-Agent. Each source keeps its own pace, as ADR 0011 and [Wikimedia person requests](../wikimedia-requests.md) describe. Person facts decode into types.
 
 **Bead 11:** Klassik: one web request module for facts and pictures
 
@@ -295,7 +295,7 @@ These rules hold in most of the code but are not written. The formatter and the 
 ## Looked at and left out
 
 - **Work that exists.** Engine texts and plurals are in PR 498. Restore of notes is in PR 497. Compiler warnings and the split of the UI tests have open beads.
-- **Two pacers for Wikimedia.** ADR 0042 asks for them.
+- **Two pacers for Wikimedia.** Person and work requests have separate limits in [Wikimedia person requests](../wikimedia-requests.md).
 - **The Lab copies the credential store and a small server client.** It is a separate test app. A shared module would tie its releases to the app.
 - **Each test file builds its own songs.** The builders differ on purpose, and a new field of `Song` breaks none of them.
 - **Image decoding repeats its options five times** (`CoverArt.swift`, `PortraitLoader.swift`). The sizes and the caching differ, and no copy is wrong.

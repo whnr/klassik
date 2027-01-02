@@ -514,7 +514,11 @@
           line.textContent = text;
           head.style.height = tallest + "px";
           const top = lines.offsetTop + lines.offsetHeight + css("--space-s");
-          const mini = document.querySelector(".mini") || document.querySelector(".tabbar");
+          // Under review, A: the chart ends above the pill, also without a status. No work lies under the pill then.
+          const mini =
+            K.params.get("statusplace") === "a"
+              ? pill
+              : document.querySelector(".mini") || document.querySelector(".tabbar");
           const bottom =
             (mini ? mini.getBoundingClientRect().top : innerHeight) -
             scroll.getBoundingClientRect().top -
@@ -690,7 +694,7 @@
         // ---------- Moving ----------
         function title() {
           const overview = state.level === "overview";
-          nav.querySelector(".actions button").textContent = overview ? "Composer" : "All";
+          nav.querySelector(".actions button:last-child").textContent = overview ? "Composer" : "All";
           head.firstChild.replaceChildren(
             overview
               ? "All composers"
@@ -858,8 +862,7 @@
         addEventListener("resize", draw);
         const resize = new ResizeObserver(draw);
         resize.observe(lines);
-        const statusBar = nav.querySelector(".status-navigation");
-        if (statusBar) resize.observe(statusBar);
+        resize.observe(pill);
         K.onFavourites(refresh);
         let played = playingWork();
         K.onPlay(() => {

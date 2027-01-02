@@ -160,6 +160,7 @@ private struct TagLine: View {
     private var line: some View {
         LabeledContent {
             Text(verbatim: value)
+                .foregroundStyle(Palette.textSecondary)
                 .keepsEveryLine()
                 .textSelection(.enabled)
         } label: {

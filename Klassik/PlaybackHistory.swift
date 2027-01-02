@@ -450,7 +450,8 @@ final class PlaybackHistory {
         guard !retired, !Task.isCancelled,
             let position = pending.firstIndex(where: { $0.token == event.token && $0.sent != true })
         else { return }
-        let acknowledged = pending.filter { $0.song == event.song && $0.sent == true }
+        let acknowledged =
+            pending.filter { $0.song == event.song && $0.sent == true }
             .compactMap(\.expectedCount).max() ?? 0
         pending[position].expectedCount = max(count, acknowledged) + 1
         persistScrobbles()

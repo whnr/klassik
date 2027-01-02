@@ -16,14 +16,17 @@
     return [...probe.getImageData(0, 0, 1, 1).data.slice(0, 3)];
   }
 
-  // A failed measurement leaves the scrim nearly solid: unreadable text is the worse failure.
-  function fallback(head, why) {
+  // Without a measurement the scrim is nearly solid: unreadable text is the worse failure.
+  function solid(head) {
     const hero = document.querySelector(".hero");
     hero.style.setProperty("--scrim-a", "0.9");
     hero.style.setProperty(
       "--scrim-rgb",
       rgbOf(getComputedStyle(head).getPropertyValue("--color-background-page")).join(" "),
     );
+  }
+  function fallback(head, why) {
+    solid(head);
     tag(`scrim 90%, not measured: ${why}`);
   }
 
@@ -121,33 +124,38 @@
     head.dataset.contrast = document.documentElement.dataset.contrast;
   }
 
-  const wait = setInterval(() => {
-    const img = document.querySelector(".hero .pic img"),
-      head = document.querySelector(".hero .person-head");
-    if (!head) return;
-    if (!img) {
-      clearInterval(wait);
-      return;
-    }
-    clearInterval(wait);
+  // A page state draws the hero again while the page is open, so each new name block gets its own measurement.
+  let watched = null;
+  function watch() {
+    const head = document.querySelector(".hero .person-head");
+    if (!head || head === watched) return;
+    watched = head;
+    const pic = document.querySelector(".hero .pic");
+    if (!pic) return;
+    const img = pic.querySelector("img");
+    if (!img) return;
     darken(head);
     // Measure a fresh copy: the shown image may come from a cache entry fetched without CORS.
     const copy = new Image();
     copy.crossOrigin = "anonymous";
     let ready = false;
     const run = () => {
-      if (ready) measure(img, copy, head);
+      if (ready && head.isConnected) measure(img, copy, head);
     };
     copy.onload = () => {
       ready = true;
       run();
     };
-    copy.onerror = () => fallback(head, "load");
+    copy.onerror = () => {
+      if (head.isConnected) fallback(head, "load");
+    };
     copy.src = img.src + (img.src.includes("?") ? "&" : "?") + "measure=1";
     new ResizeObserver(run).observe(head);
     new MutationObserver(() => {
       darken(head);
       run();
     }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-contrast", "data-theme"] });
-  }, 50);
+  }
+  new MutationObserver(watch).observe(document.documentElement, { childList: true, subtree: true });
+  watch();
 })();

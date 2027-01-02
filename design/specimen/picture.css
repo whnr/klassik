@@ -41,12 +41,15 @@
   -webkit-mask-image: var(--side-mask);
   mask-image: var(--side-mask);
 }
+:root[data-page="person"] .hero.pending-portrait .pic::after {
+  content: none;
+}
 :root[data-page="person"] .hero .person-head {
   padding-bottom: var(--space-m);
   color: var(--color-text-primary);
 }
 /* Both lines in paper colour: grey secondary text would need a near-black scrim to reach 4.5:1 on any picture. */
-:root[data-page="person"] .has-pic .hero .person-head :is(h1, .meta) {
+:root[data-page="person"] .has-pic .hero:not(.pending-portrait) .person-head :is(h1, .meta) {
   color: #faf3e5;
 }
 :root[data-page="person"] .has-pic .hero + * {

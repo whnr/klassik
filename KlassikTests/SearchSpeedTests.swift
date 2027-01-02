@@ -183,12 +183,21 @@ struct SearchSpeedTests {
             report(name, [("sheet terms with a find text", typed), ("sheet terms or", either)])
             print("ITEM-FILTER-SPEED \(name): found=\(found.rowCount) rows=\(lines.total) songs=\(songs.count)")
         }
-        // A list page builds all its lines at each tap, and its sheet builds a table of its own rows.
+        // The sheet builds a table of the rows that find keeps, before conditions.
         for kind in [ListPageKind.composers, .performers, .albums, .recordings] {
             let visit = ListPageVisit(kind: kind, conditions: cases[1].conditions, sort: .az)
             var page = ListPage(index: index, listener: .init(), visit: visit, date: .now, searchFilters: filters)
+            let clock = ContinuousClock()
+            var parts: [ListPage.TimingPart: [Double]] = [:]
             let draw = Self.time {
-                page = ListPage(index: index, listener: .init(), visit: visit, date: .now, searchFilters: filters)
+                var start = clock.now
+                page = ListPage(
+                    index: index, listener: .init(), visit: visit, date: .now, searchFilters: filters,
+                    timing: { part in
+                        let end = clock.now
+                        parts[part, default: []].append(Self.milliseconds(start.duration(to: end)))
+                        start = end
+                    })
             }
             var pool = Search.Pool()
             let rows = Self.time {
@@ -198,7 +207,13 @@ struct SearchSpeedTests {
                 _ = filters.choices(in: .composers, conditions: visit.conditions, pool: pool)
             }
             #expect(filters.count(visit.conditions, in: pool) == page.count, "\(kind)")
-            report("list page \(kind), never heard", [("page", draw), ("sheet pool", rows), ("sheet terms", sheet)])
+            let name = "list page \(kind), never heard"
+            report(name, [("page", draw), ("sheet pool", rows), ("sheet terms", sheet)])
+            for part in ListPage.TimingPart.allCases {
+                let samples = parts[part, default: []].sorted()
+                if !samples.isEmpty { report(name, [("page \(part.rawValue)", samples[samples.count / 2])]) }
+            }
+            report(name, [("tap, all parts", draw + rows + sheet)])
         }
     }
 }

@@ -404,6 +404,8 @@ struct SearchFilters: Sendable {
         /// For each slice, whether a further term can keep a recording: one that passes, or for "or" one that passes
         /// without the open condition.
         var candidates: [[Bool]] = []
+        /// Whether any slice accepts the recording, before the count visits its rows.
+        var anyCandidate: [Bool]
         /// The slice of each row, or nil for a row that the page does not show.
         var sliceOf: [Int?]
         /// Whether each result stays.
@@ -415,6 +417,7 @@ struct SearchFilters: Sendable {
         let table = pool.table
         let rows = table.positions.indices
         var split = Split(
+            anyCandidate: [Bool](repeating: false, count: terms.count),
             sliceOf: [Int?](repeating: nil, count: rows.count), kept: [Bool](repeating: false, count: rows.count))
         var passing: [[Bool]] = []
         let asksState = conditions.askItem && !pool.states.isEmpty
@@ -437,7 +440,15 @@ struct SearchFilters: Sendable {
                 let remain = flags(matching: slice.conditions)
                 split.slices.append(slice)
                 passing.append(remain)
-                split.candidates.append(joining == nil ? remain : candidates(joining: slice))
+                let candidate = joining == nil ? remain : candidates(joining: slice)
+                split.candidates.append(candidate)
+                if split.slices.count == 1 {
+                    split.anyCandidate = candidate
+                } else {
+                    for position in candidate.indices where candidate[position] {
+                        split.anyCandidate[position] = true
+                    }
+                }
             }
             split.sliceOf[row] = place
             let slice = split.slices[place]
@@ -478,7 +489,7 @@ struct SearchFilters: Sendable {
             return conditions
         }
         var count = joining ? split.left : 0
-        for position in posted {
+        for position in posted where split.anyCandidate[position] {
             for row in table.rowsOf[position] {
                 guard let place = split.sliceOf[row], split.candidates[place][position] else { continue }
                 let result = table.results[row]

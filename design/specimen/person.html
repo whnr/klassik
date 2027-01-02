@@ -43,6 +43,17 @@
       :root:not([data-page="tokens"]) .set-work + .set-work::before {
         left: 24px;
       }
+      /* MOCK: the arrow has the label colour of iOS, not a colour of the palette. */
+      .set-arrow {
+        transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+      }
+      .set-arrow .chevron {
+        display: block;
+        color: light-dark(#000, #fff);
+      }
+      [aria-expanded="true"] > .set-arrow {
+        transform: rotate(90deg);
+      }
       /* The fade starts above the name, so the name always reads on the fading bottom of the picture. */
       .hero {
         position: relative;

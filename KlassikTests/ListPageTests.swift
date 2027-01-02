@@ -240,6 +240,56 @@ struct ListPageTests {
         #expect(page.sections.first?.lines.map(\.name) == ["Second Person", "First Person"])
     }
 
+    @Test(arguments: [ListPageKind.composers, .performers, .albums, .recordings])
+    func filteringInIndexOrderMatchesFilteringThenSorting(kind: ListPageKind) {
+        var songs = SearchTests.songs
+        songs[0].playCount = 1
+        songs[0].played = "2026-01-01T12:00:00Z"
+        songs[4].contributors?[0].artist.sortName = "AAA"
+        let index = WorkIndex(songs: songs)
+        let filters = SearchFilters(index: index)
+        let listener = ListPage.Listener(
+            people: [SearchTests.kubelik: .init(years: "1914–1996", isFavourite: true)],
+            albums: ["Nocturnes"], isFavouriteRecording: { $0.album == "Nocturnes" })
+        let conditions = [Search.Condition(terms: [.neverHeard])]
+        for sort in kind.traits.sorts {
+            let expected: [PageLine]
+            switch kind {
+            case .composers, .performers:
+                let all = kind == .composers ? ListPage.composers(in: index) : ListPage.performers(in: index)
+                expected = ListPage.people(
+                    all.filter { !$0.item.isHeard }, by: sort, in: index, listener: listener
+                ).map { $0.line(listener) }
+            case .albums:
+                expected = ListPage.albums(index.albums.filter { !$0.isHeard }, by: sort).map {
+                    PageLine.album($0, isFavourite: listener.albums.contains($0.id))
+                }
+            case .recordings:
+                expected = ListPage.recordings(
+                    ListPage.recordings(in: index).filter { !$0.recording.isHeard }, by: sort
+                ).map {
+                    PageLine.recording(
+                        $0.recording, work: $0.work, isFavourite: listener.isFavouriteRecording($0.recording))
+                }
+            default: return
+            }
+            // The first two people in reverse order stand in Today. The rest keep the page's sort.
+            let today = kind.isPeople ? expected.prefix(2).reversed().map(\.name) : []
+            let visit = ListPageVisit(kind: kind, conditions: conditions, today: today, sort: sort)
+            let page = ListPage(index: index, listener: listener, visit: visit, date: date, searchFilters: filters)
+            let first = today.compactMap { name in expected.first { $0.name == name } }
+            let rest = expected.filter { !today.contains($0.name) }
+            let sections = [first, rest].filter { !$0.isEmpty }
+            #expect(page.sections.map(\.lines) == sections)
+            #expect(page.sections.map(\.headingCount) == sections.map(\.count))
+            let titles: [String?] = sections.count == 2 ? ["Today", "All others"] : sections.map { _ in nil }
+            #expect(page.sections.map(\.title) == titles)
+            #expect(page.count == expected.count)
+            let pool = filters.pool(rows: page.findRows, people: page.findPeople, states: page.findStates)
+            #expect(filters.count(conditions, in: pool) == expected.count)
+        }
+    }
+
     @Test func offeredFormsKeepEachPagesFixedDefault() {
         #expect(ListPageKind.composers.traits.forms == [.rich, .compact, .grid])
         #expect(ListPageKind.performers.traits.forms == [.rich, .compact, .grid])

@@ -145,6 +145,9 @@ final class PersonFactsStore {
 
     // MARK: Reading
 
+    /// Whether a library was here: only the lookups of a library and the choices of its listener add a composer.
+    var hasComposers: Bool { !cache.composers.isEmpty }
+
     func bestKnown(in index: WorkIndex) -> BestKnown.People {
         func measures(_ facts: PersonFacts?) -> BestKnown.Measures {
             .init(sitelinks: facts?.sitelinkCount, pageViews: facts?.pageViews)

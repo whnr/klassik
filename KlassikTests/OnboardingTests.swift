@@ -131,6 +131,48 @@ struct OnboardingTests {
         #expect(model.tips.tip(at: .libraryEdit) != nil)
     }
 
+    /// A sign-out in an older build left the composers, but no list of accounts.
+    @Test func welcomeOffersDeletionOfDataFromBeforeTheAccountList() async throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        var facts = PersonFactsStore.Cache()
+        facts.composers["Ludwig van Beethoven"] = .person("Q255")
+        try JSONFile.write(facts, to: phone.root.appending(path: "people.json"))
+        #expect(!phone.store.hasStoredAccounts)
+        let model = phone.launch()
+        #expect(model.onboarding == .welcome)
+        #expect(model.canDeleteDataFromWelcome)
+
+        let login = try makeLogin()
+        #expect(await model.signIn(login) == nil)
+        #expect(!model.canDeleteDataFromWelcome)
+        model.signOut()
+        #expect(model.canDeleteDataFromWelcome)
+
+        let reset = DeviceDataReset(
+            support: phone.root, caches: phone.root.appending(path: "caches"),
+            temporary: phone.root.appending(path: "temporary"), documents: phone.root.appending(path: "documents"),
+            defaults: phone.defaults, domain: phone.suite, deletePasswords: {},
+            cookies: try #require(URLSessionConfiguration.ephemeral.httpCookieStorage),
+            urlCache: URLCache(memoryCapacity: 0, diskCapacity: 0))
+        try reset.begin()
+        await model.retire()
+        try await reset.finish()
+        #expect(!phone.launch().canDeleteDataFromWelcome)
+    }
+
+    @Test func welcomeOffersDeletionWhenOnlyOldFilterSettingsRemain() throws {
+        let phone = try Phone()
+        defer { phone.clear() }
+        let login = try makeLogin()
+        phone.defaults.set(true, forKey: Setting.classicalFilterSet.key(of: login))
+
+        #expect(!phone.store.hasStoredAccounts)
+        let model = phone.launch()
+        #expect(model.onboarding == .welcome)
+        #expect(model.canDeleteDataFromWelcome)
+    }
+
     @Test func aFreshInstallGoesFromWelcomeToTheApp() async throws {
         let phone = try Phone()
         defer { phone.clear() }

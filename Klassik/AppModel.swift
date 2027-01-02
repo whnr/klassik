@@ -441,7 +441,9 @@ final class AppModel {
     }
 
     /// Welcome can remove the data of all accounts only while nobody is signed in.
-    var canDeleteDataFromWelcome: Bool { credentials == nil && store.hasStoredAccounts }
+    var canDeleteDataFromWelcome: Bool {
+        credentials == nil && (store.hasStoredAccounts || people.hasComposers || library.hasStoredFilters)
+    }
 
     /// The step of Onboarding that the listener comes to, also after a restart. Nil: the app.
     var onboarding: OnboardingStep? {

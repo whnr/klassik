@@ -325,6 +325,16 @@ struct SearchSpeedTests {
         }
         let favourites = Self.time { _ = listening.listener(of: .favourites) }
         Self.report("listener's list page favourites", [("listener", favourites)])
+        let heardRecording = try #require(index.listRecordings.first { $0.recording.isHeard })
+        var song = try #require(heardRecording.recording.songs.first)
+        song.playCount = (song.playCount ?? 0) + 1
+        song.played = "2027-01-02T12:00:00Z"
+        let library = listening.library
+        library.projectedPlays = { _ in [song] }
+        let singlePlay = Self.milliseconds(ContinuousClock().measure { library.localPlay(song.id) })
+        let first = try #require(library.index.listHeardRecordingOrder.first)
+        #expect(library.index.listRecordings[first].recording.id == heardRecording.recording.id)
+        Self.report("single local play", [("update index and filters", singlePlay)])
     }
 
     /// Each album has its own added date, and each heard album its own play date. Neither follows the order of the

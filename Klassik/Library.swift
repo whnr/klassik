@@ -11,7 +11,10 @@ final class Library {
     /// The covers follow the classical part of the library (ADR 0059).
     @ObservationIgnored var classicalChanged: (@MainActor (CoverPlan) -> Void)?
     private(set) var index = WorkIndex()
-    /// Counts the changes of the index, so a search can follow a rebuild.
+    @ObservationIgnored var projectedPlays: (([Song]) -> [Song])?
+    @ObservationIgnored var confirmPlays: (([Song]) -> Void)?
+
+    /// Counts rebuilds of the index. A play changes its listening data without changing search positions.
     private(set) var indexVersion = 0
     /// The songs with a star: the server's stars with the changes that wait over them. A star change sets only this
     /// and `songs`, because a rebuild of the index holds the main actor under the tap (ADR 0052). The songs inside
@@ -181,11 +184,12 @@ final class Library {
         let old = (songs: self.classical, index: self.index, filters: searchFilters)
         self.classical = classical
         self.index = index
+        for song in projectedPlays?(classical) ?? [] { self.index.updatePlay(song) }
         // Freeing a large index takes time too, so it happens off the main actor.
         Task.detached(priority: .utility) { withExtendedLifetime(old) {} }
         indexVersion += 1
         otherAlbumCache = nil
-        searchBuild = Self.buildSearch(index)
+        searchBuild = Self.buildSearch(self.index)
         filtersBuild?.cancel()
         if let filters { show(filters) } else { buildFilters() }
         classicalChanged?(covers ?? CoverPlan(classical: classical, library: songs))
@@ -244,6 +248,7 @@ final class Library {
     /// Shows the search terms of the current index.
     private func show(_ filters: SearchFilters) {
         var current = filters
+        for song in projectedPlays?(classical) ?? [] { current.updatePlay(song, in: index) }
         current.update(onThisIPhone: onThisIPhone)
         searchFilters = current
         builtSearchFilters = true
@@ -425,11 +430,20 @@ final class Library {
             syncStep = .saving
             save(cache)
             await cacheWrite?.value
+            if generation == self.generation, syncError == nil { confirmPlays?(songs) }
         } catch {
             guard generation == self.generation else { return }
             syncFailure = error.localizedDescription
             syncError = error.localizedDescription
         }
+    }
+
+    func localPlay(_ id: String) {
+        guard let song = songs.first(where: { $0.id == id }),
+            index.album(song.albumKey) != nil, let changed = projectedPlays?([song]).first
+        else { return }
+        index.updatePlay(changed)
+        searchFilters.updatePlay(changed, in: index)
     }
 
     /// Follows a star or unstar of the server, so the index changes without a new sync.

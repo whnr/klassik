@@ -32,6 +32,7 @@ final class PlaybackHistory {
         var token = UUID()
         var song: String
         var started: Date
+        var sent: Bool?
     }
 
     /// Where a queue on the device stands, when the server keeps none.
@@ -50,7 +51,7 @@ final class PlaybackHistory {
         var ids: [String] { items.flatMap(\.recording.songs).map(\.id) }
     }
 
-    /// Keep the newest 1,000 plays; discard the oldest events when offline storage fills.
+    /// Keep 1,000 plays. Give unsent events priority when storage fills.
     static let scrobbleLimit = 1000
 
     private var retired = false
@@ -68,6 +69,7 @@ final class PlaybackHistory {
     private var sending: [UUID: Task<Void, Never>] = [:]
     private var queuedTokens: Set<UUID> = []
     private var listen: Listen?
+    var onPlay: ((String) -> Void)?
     var onTrouble: ((ServerTrouble?) -> Void)?
     /// Why listening data waits on the device. Nil when the last write of each kind reached the server.
     private(set) var trouble: ServerTrouble? {
@@ -146,7 +148,7 @@ final class PlaybackHistory {
             if let data = defaults.data(forKey: key),
                 let plays = try? JSONDecoder().decode([Scrobble].self, from: data)
             {
-                count += plays.count
+                count += plays.filter { $0.sent != true }.count
             } else {
                 // The dialog reports that the unreadable file or setting cannot be counted.
                 incomplete = true
@@ -327,6 +329,7 @@ final class PlaybackHistory {
             let id = item.recording.songs[movement].id
             pending.append(Scrobble(song: id, started: started))
             persistScrobbles()
+            onPlay?(id)
             retryScrobbles()
         }
     }
@@ -339,19 +342,60 @@ final class PlaybackHistory {
 
     private func persistScrobbles() {
         guard !retired else { return }
-        if pending.count > Self.scrobbleLimit { pending.removeFirst(pending.count - Self.scrobbleLimit) }
+        while pending.count > Self.scrobbleLimit {
+            pending.remove(at: pending.firstIndex { $0.sent == true } ?? 0)
+        }
         if let data = try? JSONEncoder().encode(pending) { defaults.set(data, forKey: scrobblesKey) }
+    }
+
+    /// Keep a submitted play until the library has read it. The write acknowledgement alone says nothing about
+    /// a snapshot that was already on its way.
+    func confirmPlays(in songs: [Song]) {
+        guard pending.contains(where: { $0.sent == true }) else { return }
+        let dates = Dictionary(songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let before = pending.count
+        pending.removeAll { event in
+            guard event.sent == true, let song = dates[event.song] else { return false }
+            return Self.includes(event, in: song)
+        }
+        if pending.count != before { persistScrobbles() }
+    }
+
+    private static func includes(_ event: Scrobble, in song: Song) -> Bool {
+        guard (song.playCount ?? 0) > 0, let stamp = song.played, let played = BackupCoding.date(stamp) else {
+            return false
+        }
+        // Scrobble sends milliseconds. A server that sends whole seconds can confirm only to that precision.
+        let scale = stamp.contains(".") ? 1000.0 : 1.0
+        return (played.timeIntervalSince1970 * scale).rounded() >= floor(event.started.timeIntervalSince1970 * scale)
+    }
+
+    /// Project only events newer than the server value. The server count already includes its own plays.
+    func projectedPlays(over songs: [Song]) -> [Song] {
+        guard !pending.isEmpty else { return [] }
+        let events = Dictionary(grouping: pending, by: \.song)
+        return songs.compactMap { song in
+            guard let own = events[song.id] else { return nil }
+            let newer = own.filter { !Self.includes($0, in: song) }
+            guard let newest = newer.map(\.started).max() else { return nil }
+            var changed = song
+            changed.playCount = (song.playCount ?? 0) + newer.count
+            if newest > (song.lastPlayed ?? .distantPast) { changed.played = newest.formatted(.iso8601) }
+            return changed
+        }
     }
 
     /// Plays are events: two listens to the same movement must remain two submissions.
     func retryScrobbles() {
         enqueue(.scrobble) { [self] in
             var failure: (any Error)?
-            for event in pending {
+            for event in pending where event.sent != true {
                 guard !retired, !Task.isCancelled else { return }
                 do {
                     try await server.scrobble(id: event.song, time: event.started)
-                    pending.removeAll { $0.token == event.token }
+                    if let position = pending.firstIndex(where: { $0.token == event.token }) {
+                        pending[position].sent = true
+                    }
                     persistScrobbles()
                 } catch {
                     failure = error

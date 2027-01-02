@@ -19,8 +19,16 @@ extension Song {
 }
 
 extension WorkIndex.Recording {
-    /// Heard when more than half the movements have a server play count. The server counts a play only when the
-    /// listener heard the track, so Scrobbles off leaves no new plays and this keeps showing the server state.
+    mutating func updatePlay(_ song: Song) {
+        guard let position = songs.firstIndex(where: { $0.id == song.id }) else { return }
+        var changed = songs[position]
+        changed.playCount = song.playCount
+        changed.played = song.played
+        songs[position] = changed
+    }
+
+    /// Heard when more than half the movements have a play count. The index includes local plays that wait for
+    /// the server snapshot. Scrobbles off leaves no new plays.
     var isHeard: Bool {
         let played = songs.filter { ($0.playCount ?? 0) > 0 }.count
         return played * 2 > songs.count

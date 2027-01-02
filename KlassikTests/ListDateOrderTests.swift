@@ -62,6 +62,27 @@ struct ListDateOrderTests {
         #expect(page.sections.first?.lines.first?.name == "Nocturne No. 1")
     }
 
+    @Test func localPlayMovesOnlyItsRecordingAndLeavesNeverHeard() {
+        var index = WorkIndex(songs: songs)
+        var played = songs[5]
+        played.playCount = 1
+        played.played = "2027-01-02T12:00:00Z"
+        let id = WorkIndex.recordingID(of: played)
+        let before = index.listHeardRecordingOrder.map { index.listRecordings[$0].recording.id }
+        index.updatePlay(played)
+        let after = index.listHeardRecordingOrder.map { index.listRecordings[$0].recording.id }
+        #expect(after == [id] + before.filter { $0 != id })
+        let visit = ListPageVisit(kind: .recordings, conditions: [.init(terms: [.neverHeard])])
+        let page = ListPage(index: index, listener: .init(), visit: visit, date: .now)
+        #expect(!page.sections.flatMap(\.lines).contains { $0.name == "Nocturne No. 1" })
+        played.playCount = 2
+        played.played = "2027-01-02T13:00:00Z"
+        index.updatePlay(played)
+        #expect(index.listHeardRecordingOrder.map { index.listRecordings[$0].recording.id } == after)
+        #expect(index.album(played.albumKey)?.isHeard == true)
+        #expect(index.work(WorkIndex.workKey(played))?.isHeard == true)
+    }
+
     @Test func albumFilterFactsFollowReplacementTracks() throws {
         let index = WorkIndex(songs: songs)
         var album = try #require(index.album("Dvořák Symphonies"))

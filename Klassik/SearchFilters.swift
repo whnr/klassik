@@ -243,6 +243,38 @@ struct SearchFilters: Sendable {
         everyPlaces = places(of: everyResult)
     }
 
+    /// Play data changes no search term or row position.
+    mutating func updatePlay(_ song: Song, in index: WorkIndex) {
+        revision = UUID()
+        guard self.index == index.identity else { return }
+        let workID = WorkIndex.workKey(song)
+        let work = index.work(workID)
+        if let work, let row = workRows[workID] {
+            works[items[row].place] = work
+            setHeard(work.isHeard, at: row)
+        }
+        let composerName = work?.composer ?? song.composerName
+        if let composer = index.composer(named: composerName), let row = personRows[composer.name] {
+            setHeard(composer.isHeard, at: row)
+        }
+        if let position = recordingPositions[WorkIndex.recordingID(of: song)] {
+            recordings[position].updatePlay(song)
+            for name in recordings[position].listedPerformers {
+                guard let performer = index.performer(named: name), let row = personRows[name] else { continue }
+                setHeard(performer.isHeard, at: items[row].performerRow ?? row)
+            }
+        }
+        if let album = index.album(song.albumKey), let row = albumRows[album.id] {
+            albums[items[row].place] = album
+            setHeard(album.isHeard, at: row)
+        }
+    }
+
+    private mutating func setHeard(_ heard: Bool, at row: Int) {
+        items[row].isHeard = heard
+        states[row].isHeard = heard
+    }
+
     /// Downloads and cache eviction change this term without rebuilding the tagged search index.
     mutating func update(onThisIPhone: OnThisIPhone) {
         let local = recordings.indices.filter { onThisIPhone.isWhole(recordings[$0]) }

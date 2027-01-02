@@ -217,6 +217,8 @@ struct WorkIndex: Sendable {
     private(set) var listPerformerOrder: [Int] = []
     private(set) var listNewestAlbumOrder: [Int] = []
     private(set) var listHeardRecordingOrder: [Int] = []
+    private var listRecordingPositions: [String: Int] = [:]
+    private var listHeardDates: [Date] = []
     private(set) var listRecordings: [(work: Work, recording: Recording)] = []
     /// Tells this index from every other one, also from one with as many recordings: positions count in one index only.
     let identity = UUID()
@@ -370,12 +372,75 @@ struct WorkIndex: Sendable {
             default: false
             }
         }
-        let heard = listRecordings.map { item in
-            item.recording.isHeard ? item.recording.lastHeard : nil
+        listRecordingPositions = Dictionary(
+            listRecordings.enumerated().map { ($0.element.recording.id, $0.offset) },
+            uniquingKeysWith: { first, _ in first })
+        listHeardDates = listRecordings.map { Self.heardDate($0.recording) }
+        listHeardRecordingOrder = listRecordings.indices.sorted { listHeardDates[$0] > listHeardDates[$1] }
+    }
+
+    private static func heardDate(_ recording: Recording) -> Date {
+        (recording.isHeard ? recording.lastHeard : nil) ?? .distantPast
+    }
+
+    /// Update the copies of one movement and move only its recording in the kept order.
+    mutating func updatePlay(_ song: Song) {
+        let workID = Self.workKey(song)
+        let recordingID = Self.recordingID(of: song)
+        if let position = workPositions[workID] {
+            var work = composers[position.composer].works[position.work]
+            guard let recording = work.recordings.firstIndex(where: { $0.id == recordingID }) else { return }
+            work.recordings[recording].updatePlay(song)
+            composers[position.composer].works[position.work] = work
+            updatePlayCopies(of: work)
+            if let place = listRecordingPositions[recordingID] {
+                moveHeardRecording(at: place)
+            }
+        } else if let work = albumOnlyWorks.firstIndex(where: { $0.id == workID }),
+            let recording = albumOnlyWorks[work].recordings.firstIndex(where: { $0.id == recordingID })
+        {
+            albumOnlyWorks[work].recordings[recording].updatePlay(song)
+            updatePlayCopies(of: albumOnlyWorks[work])
         }
-        listHeardRecordingOrder = listRecordings.indices.sorted {
-            (heard[$0] ?? .distantPast) > (heard[$1] ?? .distantPast)
+        if let position = albumPositions[song.albumKey] {
+            albums[position].recording.updatePlay(song)
+            let recording = albums[position].recording
+            albums[position].work.recordings = [recording]
         }
+    }
+
+    private mutating func updatePlayCopies(of work: Work) {
+        for recording in work.recordings {
+            if let place = listRecordingPositions[recording.id] {
+                listRecordings[place] = (work, recording)
+            }
+            for name in recording.listedPerformers {
+                guard let place = performerPositions[name],
+                    let entry = performers[place].entries.firstIndex(where: { $0.id == recording.id })
+                else { continue }
+                performers[place].entries[entry] = Performer.Entry(work: work, recording: recording)
+            }
+        }
+    }
+
+    private mutating func moveHeardRecording(at place: Int) {
+        let date = Self.heardDate(listRecordings[place].recording)
+        guard date != listHeardDates[place], let old = listHeardRecordingOrder.firstIndex(of: place) else { return }
+        listHeardDates[place] = date
+        listHeardRecordingOrder.remove(at: old)
+        // Binary search keeps the A to Z positions of equal dates, including those without a date.
+        var left = 0
+        var right = listHeardRecordingOrder.count
+        while left < right {
+            let middle = (left + right) / 2
+            let other = listHeardRecordingOrder[middle]
+            if listHeardDates[other] > date || (listHeardDates[other] == date && other < place) {
+                left = middle + 1
+            } else {
+                right = middle
+            }
+        }
+        listHeardRecordingOrder.insert(place, at: left)
     }
 
     /// The tagged roles of every person in one pass, so a people page never walks the library per person. Counts

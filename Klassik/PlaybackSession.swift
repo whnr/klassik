@@ -143,6 +143,10 @@ final class PlaybackSession {
                 guard let self, self.history === currentHistory else { return }
                 self.listeningTrouble = trouble
             }
+            history?.onPlay = { [weak self, weak currentHistory] id in
+                guard let self, self.history === currentHistory else { return }
+                self.onPlay?(id)
+            }
             history?.retryScrobbles()
             lockScreen.clear()
         }
@@ -241,6 +245,16 @@ final class PlaybackSession {
     }
 
     // MARK: Server history
+
+    @ObservationIgnored var onPlay: ((String) -> Void)?
+
+    func projectedPlays(over songs: [Song]) -> [Song] {
+        history?.projectedPlays(over: songs) ?? []
+    }
+
+    func confirmPlays(in songs: [Song]) {
+        history?.confirmPlays(in: songs)
+    }
 
     var hasPendingQueue: Bool { history?.hasPendingQueue == true }
 

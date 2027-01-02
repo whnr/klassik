@@ -18,6 +18,37 @@ struct PlaybackHistoryTests {
         try #require(UserDefaults(suiteName: UUID().uuidString))
     }
 
+    @Test func localPlaySurvivesOfflineAndAnOlderSnapshot() async throws {
+        let server = InMemoryServer()
+        let defaults = try defaults()
+        let item = item("first", count: 1)
+        let song = item.recording.songs[0]
+        let date = Date(timeIntervalSince1970: 1000)
+        let history = PlaybackHistory(server: server, defaults: defaults, now: { date })
+        await server.setFailure(true)
+        history.hear(item: item, movement: 0, position: 239, duration: 600, enabled: true)
+        #expect(history.projectedPlays(over: [song]).isEmpty)
+        history.hear(item: item, movement: 0, position: 240, duration: 600, enabled: true)
+        #expect(history.projectedPlays(over: [song]).first?.playCount == 1)
+        await history.flush()
+        #expect(await server.scrobbles.isEmpty)
+        await server.setFailure(false)
+        history.retryScrobbles()
+        await history.flush()
+        let relaunched = PlaybackHistory(server: server, defaults: defaults)
+        #expect(relaunched.projectedPlays(over: [song]).first?.lastPlayed == date)
+        #expect(PlaybackHistory.unsentPlayCount(in: defaults).count == 0)
+        var received = song
+        received.playCount = 1
+        received.played = date.formatted(.iso8601)
+        relaunched.confirmPlays(in: [received])
+        #expect(relaunched.projectedPlays(over: [received]).isEmpty)
+        #expect(relaunched.projectedPlays(over: [song]).isEmpty)
+        relaunched.retryScrobbles()
+        await relaunched.flush()
+        #expect(await server.scrobbles == [song.id])
+    }
+
     @Test func savesAndRestoresItemBoundariesAndMilliseconds() async throws {
         let server = InMemoryServer()
         let defaults = try defaults()
@@ -592,6 +623,12 @@ struct PlaybackHistoryTests {
         await relaunched.flush()
         let expected = ((overflow + 1)..<(limit + overflow)).map { "song-\($0)" } + ["new-0"]
         #expect(await server.scrobbles == expected)
+        relaunched.confirmPlays(in: expected.map { id in
+            var song = Song(id: id, title: id)
+            song.played = Date.distantFuture.formatted(.iso8601)
+            song.playCount = 1
+            return song
+        })
         #expect(try savedSongs().isEmpty)
     }
 

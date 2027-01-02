@@ -50,6 +50,10 @@ private final class CheckServerProtocol: URLProtocol {
             body = #""scanStatus":{"scanning":false,"lastScan":"2026-10-\#(day)T01:29:20Z"}"#
         case "search3" where host.hasPrefix("empty"):
             body = #""searchResult3":{}"#
+        case "search3" where host.hasPrefix("plays"):
+            let heard = Self.songRequests(from: host) >= 3
+            let play = heard ? #", "playCount":1,"played":"1970-01-01T00:16:40Z""# : ""
+            body = #""searchResult3":{"song":[{"id":"a-1","title":"Movement 1","album":"a","albumId":"a","genre":"Classical","displayComposer":"Fixture","works":[{"name":"Work"}]\#(play)}]}"#
         default:
             body = #""searchResult3":{"song":[{"id":"a-1","title":"Movement 1","album":"a","albumId":"a"}]}"#
         }
@@ -90,6 +94,38 @@ struct LibraryCheckTests {
             try await Task.sleep(for: .milliseconds(10))
             waits += 1
         }
+    }
+
+    @Test func localPlayFollowsTheLibraryThroughSync() async throws {
+        let server = client("plays-\(UUID().uuidString).test")
+        let library = try makeLibrary()
+        let offline = InMemoryServer(listeningDataKey: server.listeningDataKey)
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let history = PlaybackHistory(server: offline, defaults: defaults, now: { Date(timeIntervalSince1970: 1000) })
+        library.projectedPlays = history.projectedPlays
+        library.confirmPlays = history.confirmPlays
+        history.onPlay = { [weak library] id in library?.localPlay(id) }
+        await library.sync(with: server)
+        try await settle { library.hasSearchFilters }
+        let first = try #require(library.index.listRecordings.first)
+        let item = QueueItem(work: first.work, recording: first.recording)
+        #expect(!first.recording.isHeard)
+        await offline.setFailure(true)
+        history.hear(item: item, movement: 0, position: 240, duration: 600, enabled: true)
+        #expect(library.index.listRecordings.first?.recording.isHeard == true)
+        let never = [Search.Condition(terms: [.neverHeard])]
+        #expect(library.searchFilters.narrow(nil, by: never).results.works.isEmpty)
+        await history.flush()
+        await offline.setFailure(false)
+        history.retryScrobbles()
+        await history.flush()
+        await library.sync(with: server)
+        #expect(library.index.listRecordings.first?.recording.songs.first?.playCount == 1)
+        #expect(library.songs.first?.playCount == nil)
+        await library.sync(with: server)
+        #expect(library.index.listRecordings.first?.recording.songs.first?.playCount == 1)
+        #expect(library.songs.first?.playCount == 1)
+        #expect(history.projectedPlays(over: library.songs).isEmpty)
     }
 
     /// After a sign out, the library is empty until the first sync of the next account ends. The filter sheet must

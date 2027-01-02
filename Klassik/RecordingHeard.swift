@@ -4,6 +4,16 @@ extension Song {
     /// `played` as a date. The server sends nanoseconds; a second is exact enough for "last heard".
     var lastPlayed: Date? {
         guard let played else { return nil }
+        guard let dot = played.firstIndex(of: ".") else {
+            return try? Date(played, strategy: .iso8601)
+        }
+        // The server's usual nanosecond timestamp needs no regular expression.
+        if played.last == "Z" {
+            let fraction = played[played.index(after: dot)..<played.index(before: played.endIndex)]
+            if !fraction.isEmpty, fraction.utf8.allSatisfy({ (48...57).contains($0) }) {
+                return try? Date(String(played[..<dot]) + "Z", strategy: .iso8601)
+            }
+        }
         return try? Date(played.replacing(/\.\d+/, with: ""), strategy: .iso8601)
     }
 }
@@ -24,14 +34,6 @@ extension WorkIndex.Album {
     /// The newest play of its heard recordings. Its own tracks give the recordings, so no page looks an album up in
     /// the index.
     var lastHeard: Date? {
-        heardRecordings.compactMap { $0.compactMap(\.lastPlayed).max() }.max()
-    }
-
-    /// Heard when one of its recordings is, as a composer is.
-    var isHeard: Bool { !heardRecordings.isEmpty }
-
-    private var heardRecordings: [[Song]] {
-        Dictionary(grouping: tracks, by: WorkIndex.workKey).values
-            .filter { songs in songs.filter { ($0.playCount ?? 0) > 0 }.count * 2 > songs.count }
+        Self.heardRecordings(of: tracks).compactMap { $0.compactMap(\.lastPlayed).max() }.max()
     }
 }

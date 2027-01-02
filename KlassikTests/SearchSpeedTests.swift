@@ -273,6 +273,34 @@ struct SearchSpeedTests {
         let starred = recordings.filter(listening.listener(of: .recordings).isFavouriteRecording)
         #expect(!starred.isEmpty)
 
+        let raw = ListPage.recordings(in: index)
+        for onlyUnheard in [false, true] {
+            let items = raw.filter { !onlyUnheard || !$0.recording.isHeard }
+            var dates: [Date?] = []
+            let lookup = Self.time {
+                dates = items.map { item in
+                    guard item.recording.isHeard else { return nil }
+                    return item.recording.songs.compactMap { song in
+                        song.played.flatMap { try? Date($0.replacing(/\.\d+/, with: ""), strategy: .iso8601) }
+                    }.max()
+                }
+            }
+            var order: [Int] = []
+            let compare = Self.time {
+                order = items.indices.sorted {
+                    if dates[$0] != dates[$1] { return (dates[$0] ?? .distantPast) > (dates[$1] ?? .distantPast) }
+                    let title = items[$0].work.title.localizedStandardCompare(items[$1].work.title)
+                    return title == .orderedSame
+                        ? items[$0].recording.id < items[$1].recording.id : title == .orderedAscending
+                }
+            }
+            let kept = index.listHeardRecordingOrder.map { index.listRecordings[$0] }
+                .filter { !onlyUnheard || !$0.recording.isHeard }
+            #expect(kept.map(\.recording.id) == order.map { items[$0].recording.id })
+            Self.report(
+                "legacy recording order, never heard=\(onlyUnheard)", [("date lookup", lookup), ("compare", compare)])
+        }
+
         let unheard = [Search.Condition(terms: [.neverHeard])]
         let cases: [(kind: ListPageKind, sort: ListPageSort, conditions: [Search.Condition])] = [
             (.composers, .az, unheard), (.performers, .az, unheard), (.albums, .az, unheard),

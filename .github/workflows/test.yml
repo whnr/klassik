@@ -495,7 +495,7 @@ jobs:
           # condition on this command line would also replace SWIFT_PACKAGE, which Yams needs.
           xcodebuild build-for-testing -project Klassik.xcodeproj -scheme Klassik -configuration Debug \
             -derivedDataPath build/MeasureData -destination "$destination" \
-            ENABLE_TESTABILITY=YES SWIFT_OPTIMIZATION_LEVEL=-O CODE_SIGN_IDENTITY=- \
+            ENABLE_TESTABILITY=YES SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule CODE_SIGN_IDENTITY=- \
             COMPILER_INDEX_STORE_ENABLE=NO ENABLE_PREVIEWS=NO ENABLE_DEBUG_DYLIB=NO \
             | tee "$out/filter-release-build.log"
           plans=(build/MeasureData/Build/Products/*.xctestrun)

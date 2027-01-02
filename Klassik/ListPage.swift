@@ -440,14 +440,15 @@ extension ListPage.Content {
     static func albums(
         index: WorkIndex, listener: ListPage.Listener, sort: ListPageSort, finder: inout ListPage.Finder
     ) -> Self {
+        let all = sort == .newest ? index.listNewestAlbumOrder.map { index.albums[$0] } : index.albums
         finder.timing?(.source)
-        let albums = index.albums.filter { album in
+        let albums = all.filter { album in
             finder.keeps(
                 album, name: album.title, isFavourite: { listener.albums.contains(album.id) },
                 line: { PageLine.album(album) })
         }
         finder.timing?(.filter)
-        let ordered = sort == .az ? albums : ListPage.albums(albums, by: sort)
+        let ordered = sort == .az || sort == .newest ? albums : ListPage.albums(albums, by: sort)
         finder.timing?(.order)
         let lines = ordered.map { PageLine.album($0, isFavourite: listener.albums.contains($0.id)) }
         finder.timing?(.lines)
@@ -457,7 +458,8 @@ extension ListPage.Content {
     static func recordings(
         index: WorkIndex, listener: ListPage.Listener, sort: ListPageSort, finder: inout ListPage.Finder
     ) -> Self {
-        let all = sort == .az ? index.listRecordings : ListPage.recordings(in: index)
+        let all = sort == .heard
+            ? index.listHeardRecordingOrder.map { index.listRecordings[$0] } : index.listRecordings
         finder.timing?(.source)
         let recordings = all.filter { item in
             finder.keeps(
@@ -467,9 +469,8 @@ extension ListPage.Content {
                 line: { PageLine.recording(item.recording, work: item.work) })
         }
         finder.timing?(.filter)
-        let ordered = sort == .az ? recordings : ListPage.recordings(recordings, by: sort)
         finder.timing?(.order)
-        let lines = ordered.map {
+        let lines = recordings.map {
             PageLine.recording(
                 $0.recording, work: $0.work, isFavourite: listener.isFavouriteRecording($0.recording))
         }

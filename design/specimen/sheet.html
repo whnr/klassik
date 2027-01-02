@@ -173,10 +173,12 @@
               rule(
                 "iOS dims the page behind the sheet. Only the Library edit sheet keeps its page live, with no dimming.",
               ),
-              rule("The header is one line: the title in the centre and Done on the right."),
-              rule("A back chevron on the left shows only one level deeper. Back and Done never sit side by side."),
+              rule(
+                "The head is the system bar of a sheet: the title in the centre, Done on the right, 16 points from the edges.",
+              ),
+              rule("A back chevron on the left shows only one level deeper. Back and Done stand at opposite edges."),
               rule("The sheet has no Cancel. A change applies at once. Done closes the sheet."),
-              rule("A footnote line under the title holds a count, such as 12 results."),
+              rule("A count, such as 12 results, is the subtitle of the bar."),
               rule("The sheet has one scroll area. A part may stick under the header inside it."),
             ),
           ),

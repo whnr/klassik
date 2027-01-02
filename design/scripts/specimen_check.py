@@ -117,6 +117,11 @@ PAGES = (
     "player.html?playing=rite&overlay=open&size=AX5",
     "player.html?playing=recording&overlay=open&note=create",
     "player.html?playing=recording&overlay=open&note=edit",
+    "tags.html?show=passion",
+    "tags.html?show=odd&track=10",
+    "tags.html?show=odd&tagrows=all&track=10&size=AX5",
+    "tags.html?show=single",
+    "tags.html?show=untagged",
     "player.html?cover=open",
     "player.html?playing=recording&overlay=open&cover=open",
     "person.html?name=Ludwig%20van%20Beethoven&picture=open",
@@ -857,6 +862,73 @@ def check_notes_file(context, base, failures):
         sheet.locator(".row").nth(index).tap()
         expect_title(title)
         done()
+    page.close()
+
+
+SHEET_HEAD = """() => {
+    const at = e => e.getBoundingClientRect(), sheet = document.querySelector(':is(.sheet, .hsheet).on');
+    const box = at(sheet), middle = e => at(e).top + at(e).height / 2 - box.top;
+    const done = sheet.querySelector('.sheet-done'), grab = at(sheet.querySelector('.sheet-grab'));
+    return [at(done).top - box.top, at(done).height, box.right - at(done).right, middle(done),
+        middle(sheet.querySelector('.sheet-heading')), grab.top - box.top, grab.height].map(Math.round);
+}"""
+
+
+def check_sheet_heads(context, base, failures):
+    """Every sheet has the head of a system sheet, also when its content is taller than the sheet or the text large."""
+    for url in (
+        "library.html?edit=1",
+        "library.html?edit=row&size=AX5",
+        "player.html?notes=imported",
+        "library.html?progress=paused&detail=open",
+        "library.html?progress=paused&detail=open&size=AX5",
+    ):
+        page = context.new_page()
+        page.goto(base + url, wait_until="load")
+        page.locator(":is(.sheet, .hsheet).on").wait_for()
+        rest(page)
+        head = page.evaluate(SHEET_HEAD)
+        if head != [16, 44, 16, 38, 38, 5, 5]:
+            failures.append(f"sheet head {url}: top, height, side, two middles, grabber are {head}")
+        page.close()
+
+
+def check_tags(context, base, failures):
+    """The tracks start closed, the odd ones stand on top, and a tap opens the tags that a track does not share."""
+    page = context.new_page()
+    page.goto(f"{base}tags.html?show=odd", wait_until="load")
+    page.locator(".section").first.wait_for()
+    heads = page.locator(".section-head").all_text_contents()
+    wanted = [
+        "Grouping (derived by Klassik)",
+        "Different or Missing Tags(2)",
+        "Shared Tags",
+        "Disc 1(29)",
+        "Disc 2(39)",
+    ]
+    rows = page.locator("button.row[aria-expanded]")
+    if heads != wanted or rows.count() != 70 or page.locator("button.row[aria-expanded=true]").count():
+        failures.append(f"tags: {heads} with {rows.count()} closed rows")
+    if "Missing: MusicBrainz work" not in rows.first.inner_text():
+        failures.append("tags: a missing work ID must be marked as missing")
+    rows.first.tap()
+    rest(page)
+    names = page.locator(".tag-own .tag-name").all_text_contents()
+    if "Own work key (derived)" not in names or "MusicBrainz work" not in names or "Album" in names:
+        failures.append(f"tags: the odd track shows {names}")
+    rows.first.tap()
+    rest(page)
+    if page.locator(".tag-own").count():
+        failures.append("tags: a second tap must close the track")
+    page.goto(f"{base}player.html?tags=open", wait_until="load")
+    page.wait_for_url("**/tags.html?recording=**")
+    page.locator(".nav .back").tap()
+    page.wait_for_url("**/player.html?**recording=**")
+    page.locator(".page-body").first.wait_for()
+    page.goto(f"{base}player.html?album=3Is4qK0IBSlUYtEHMhh8YH", wait_until="load")
+    page.locator(".nav .menu-button").tap()
+    page.locator(".menu-item", has_text="Tags and Grouping").tap()
+    page.wait_for_url("**/tags.html?**album=3Is4qK0IBSlUYtEHMhh8YH**")
     page.close()
 
 
@@ -3396,6 +3468,10 @@ def main(argv):
             print("page menu", flush=True)
             check_page_menu(context, base, failures)
             check_notes_file(context, base, failures)
+        if "tags.html" in tips_names:
+            print("tags and sheet heads", flush=True)
+            check_tags(context, base, failures)
+            check_sheet_heads(context, base, failures)
         if "work.html" in names:
             print("work capsules", flush=True)
             check_work_capsules(context, base, failures)

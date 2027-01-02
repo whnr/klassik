@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Player</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=81ee7ea80e157be508f3c89205010ce65adaa781" />
-    <link rel="stylesheet" href="specimen.css?v=81ee7ea80e157be508f3c89205010ce65adaa781" />
-    <link rel="stylesheet" href="page-menu.css?v=81ee7ea80e157be508f3c89205010ce65adaa781" />
-    <link rel="stylesheet" href="notes.css?v=81ee7ea80e157be508f3c89205010ce65adaa781" />
-    <script src="specimen.js?v=81ee7ea80e157be508f3c89205010ce65adaa781"></script>
-    <script src="page-menu.js?v=81ee7ea80e157be508f3c89205010ce65adaa781"></script>
-    <script src="notes.js?v=81ee7ea80e157be508f3c89205010ce65adaa781"></script>
+    <link rel="stylesheet" href="../tokens.css?v=5a9951f6c833a38bf11c4bc528910fce66b1921d" />
+    <link rel="stylesheet" href="specimen.css?v=5a9951f6c833a38bf11c4bc528910fce66b1921d" />
+    <link rel="stylesheet" href="page-menu.css?v=5a9951f6c833a38bf11c4bc528910fce66b1921d" />
+    <link rel="stylesheet" href="notes.css?v=5a9951f6c833a38bf11c4bc528910fce66b1921d" />
+    <script src="specimen.js?v=5a9951f6c833a38bf11c4bc528910fce66b1921d"></script>
+    <script src="page-menu.js?v=5a9951f6c833a38bf11c4bc528910fce66b1921d"></script>
+    <script src="notes.js?v=5a9951f6c833a38bf11c4bc528910fce66b1921d"></script>
   </head>
   <body>
     <!--
@@ -318,6 +318,8 @@
         }
         let item =
           pageItem() || K.resolveItem(["recording", "640qawSbxRzx7BX6z3M2wM", "Symphony No. 5 in C minor, Op. 67"]);
+        // ?tags=open goes on to the Tags page of what the page shows, as its menu does.
+        if (K.params.get("tags") === "open") return K.pageMenu.openTags(item, true);
         // Specimen only: what the page shows and its review states.
         K.states([
           {
@@ -380,8 +382,7 @@
           back: { label: "Library", href: "index.html" },
           player: K.embedded,
         });
-        const menu = K.pageMenu.attach(nav, K.embedded ? "player" : item.kind, () => item);
-        if (K.params.get("tags") === "open") menu.showTags();
+        K.pageMenu.attach(nav, K.embedded ? "player" : item.kind, () => item);
         if (!K.embedded && item.kind === "recording") K.pageMenu.notesSteps(item)[K.params.get("notes")]?.();
         const body = el("div", { class: "page-body" });
         const wash = el("div", { class: "wash" });

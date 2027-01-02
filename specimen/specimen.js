@@ -1522,7 +1522,7 @@ const K = (() => {
               if (!back?.fixed && tabs && K.way.back()) return;
               if (!back?.fixed && history.length > 1 && document.referrer) history.back();
               else {
-                const before = href(back ? back.href : "index.html");
+                const before = href(back ? back.href : "index.html", back?.params);
                 if (tabs && tab === "library") K.way.toRoot(before);
                 else store("way.kept", "library");
                 location.href = before;
@@ -1869,14 +1869,33 @@ const K = (() => {
   }
 
   // ---------- Sheet ----------
+  /** The one head of every sheet: the grabber, then the system bar with Back, the title, its count and Done. */
+  function sheetHead({ onBack, onDone, doneLabel = "Done", backLabel = "Back" }) {
+    const back = el("button", {
+      class: "sheet-back glass",
+      "aria-label": backLabel,
+      hidden: true,
+      html: ICON.back,
+      onclick: onBack,
+    });
+    const title = el("h2", { class: "t-headline" });
+    const count = el("div", { class: "sheet-count t-footnote" });
+    const done = el("button", { class: "sheet-done t-headline", onclick: onDone }, doneLabel);
+    const heading = el("div", { class: "sheet-heading" }, title, count);
+    const parts = [
+      el("div", { class: "sheet-grab", "aria-hidden": "true" }),
+      el("div", { class: "sheet-bar", "data-type-size": "large" }, back, heading, done),
+    ];
+    return { parts, back, title, count, done };
+  }
   function sheet(title, body) {
     const scrim = el("div", { class: "scrim" });
-    const done = el("button", { class: "t-body tint", onclick: () => close() }, "Done");
+    const head = sheetHead({ onDone: () => close() });
+    head.title.textContent = title;
     const box = el(
       "div",
       { class: "sheet", role: "dialog", "aria-label": title },
-      el("div", { class: "grabber" }),
-      el("div", { class: "sheet-head" }, el("h2", { class: "t-headline" }, title), done),
+      ...head.parts,
       el("div", { class: "sheet-body" }, body),
     );
     const close = () => {
@@ -2088,6 +2107,7 @@ const K = (() => {
     fermata,
     time,
     sheet,
+    sheetHead,
     cover,
     coverImage,
     coverColour,

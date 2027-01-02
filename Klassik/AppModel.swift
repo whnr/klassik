@@ -203,6 +203,11 @@ final class AppModel {
         // An account of an older build is not in the list yet.
         if let credentials { store.remember(credentials) }
         serverInfo = savedServerInfo()
+        let playback = playback
+        library.projectedPlays = { [weak playback] songs in playback?.projectedPlays(over: songs) ?? [] }
+        library.confirmPlays = { [weak playback] songs in playback?.confirmPlays(in: songs) }
+        playback.onPlay = { [weak library] id in library?.localPlay(id) }
+        playback.playContext = { [weak library] id in library?.playContext(id) ?? (nil, nil) }
         updateServer()
         tips.isHeld = { [weak self] in self?.isScrubbing == true || SystemPresentation.isUp }
         tips.isOtherPresentationUp = { SystemPresentation.isOtherUp }
@@ -342,8 +347,10 @@ final class AppModel {
 
     /// The value is built once for each change of the index or of the complete tracks, not once for each row.
     private func followOnThisIPhone() {
+        let index = library.index
         onThisIPhone = withObservationTracking {
-            OnThisIPhone(index: library.index, tracks: tracks.offline)
+            _ = library.indexVersion
+            return OnThisIPhone(index: index, tracks: tracks.offline)
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.followOnThisIPhone() }
         }

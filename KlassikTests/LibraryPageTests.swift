@@ -379,6 +379,26 @@ struct LibraryPageTests {
         #expect(page.sections.first?.title == L("Recently heard"))
     }
 
+    @Test func recentlyHeardMovesAfterALocalPlay() throws {
+        var index = Self.heardIndex([3, 7])
+        let item = try #require(index.listRecordings.first { $0.recording.songs.first?.id == "n0" })
+        var song = try #require(item.recording.songs.first)
+        song.playCount = 1
+        song.played = "2027-01-02T12:00:00Z"
+        index.updatePlay(song)
+        let page = Self.page(rows: [row(.heard)], index: index)
+        let cards = try #require(page.sections.first?.cards)
+        #expect(cards.map(\.name) == ["Never work 0", "Heard work 7", "Heard work 3"])
+    }
+
+    @Test func recentlyHeardKeepsOnlyTheNewestCards() throws {
+        let index = Self.heardIndex(Array(1...20))
+        let page = Self.page(rows: [row(.heard)], index: index)
+        let cards = try #require(page.sections.first?.cards)
+        #expect(cards.count == 9)
+        #expect(cards.map(\.name) == (12...20).reversed().map { "Heard work \($0)" })
+    }
+
     @Test func recentlyHeardKeepsComposerlessTracksOnTheirAlbum() throws {
         let song = Self.song(
             "u", composer: "", work: "Lost Piece", album: "Mystery", playCount: 1,

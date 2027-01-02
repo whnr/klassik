@@ -885,6 +885,20 @@ struct RecordingOrderTests {
         #expect(order.favouriteCount == 1)
     }
 
+    @Test func aFavouriteRecordingFollowsALocalPlay() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = try await library([song("a", starred: true)], root: root)
+        let order = RecordingOrder(library: library, store: store(root), server: FavouriteFixture())
+        #expect(order.favourites.recordings.first?.recording.isHeard == false)
+        var played = try #require(library.songs.first)
+        played.playCount = 1
+        played.played = "2027-01-02T12:00:00Z"
+        library.projectedPlays = { _ in [played] }
+        library.localPlay(played.id)
+        #expect(order.favourites.recordings.first?.recording.isHeard == true)
+    }
+
     /// Library reads its favourites on each draw. Reads without a change share one build, and each kind of change
     /// makes a new one.
     @Test func libraryFavouritesAreBuiltOnceForEachChange() async throws {

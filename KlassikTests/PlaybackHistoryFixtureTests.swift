@@ -30,12 +30,15 @@ struct PlaybackHistoryFixtureTests {
         relaunched.retryScrobbles()
         await relaunched.flush()
         #expect(relaunched.trouble == nil)
-        let after = try await client.get("getSong", [URLQueryItem(name: "id", value: song.id)]).song?.playCount
-        #expect(after == before + 1)
+        let after = try #require(try await client.song(song.id))
+        #expect(after.playCount == before + 1)
+        #expect(relaunched.projectedPlays(over: [after]).isEmpty)
+        relaunched.confirmPlays(in: [after])
+        #expect(relaunched.projectedPlays(over: [song]).isEmpty)
         relaunched.retryScrobbles()
         await relaunched.flush()
-        let repeated = try await client.get("getSong", [URLQueryItem(name: "id", value: song.id)]).song?.playCount
-        #expect(repeated == after)
+        let repeated = try await client.song(song.id)?.playCount
+        #expect(repeated == after.playCount)
     }
 
     @Test func queueAndScrobbleRoundTripThroughNavidrome() async throws {

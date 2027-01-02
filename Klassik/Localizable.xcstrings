@@ -1917,6 +1917,16 @@
         }
       }
     },
+    "Adding dates and pictures…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergänze Jahre und Bilder …"
+          }
+        }
+      }
+    },
     "Advanced settings": {
       "localizations": {
         "de": {
@@ -1963,6 +1973,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Albumcover"
+          }
+        }
+      }
+    },
+    "Album covers wait until Low Data Mode is off.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Albumcover warten, bis der Datensparmodus aus ist."
           }
         }
       }
@@ -2083,16 +2103,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "App"
-          }
-        }
-      }
-    },
-    "Applying the classical filter…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wende den Klassik-Filter an …"
           }
         }
       }
@@ -2607,12 +2617,12 @@
         }
       }
     },
-    "Composer and performer info waits for unmetered data.": {
+    "Composer and performer info waits for Wi-Fi or other unmetered data.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Infos zu Personen warten auf eine Verbindung ohne Datenlimit."
+            "value": "Infos zu Komponisten und Interpreten warten auf WLAN oder andere Verbindungen ohne Datenlimit."
           }
         }
       }
@@ -2847,32 +2857,6 @@
         }
       }
     },
-    "Covers wait for the server.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cover warten auf den Server."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Covers wait for the server."
-          }
-        }
-      }
-    },
-    "Covers wait in Low Data Mode.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Albumcover warten im Datensparmodus."
-          }
-        }
-      }
-    },
     "Covers, newest first": {
       "localizations": {
         "de": {
@@ -2929,16 +2913,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Daten und Quellen"
-          }
-        }
-      }
-    },
-    "Dates and pictures arrive bit by bit.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jahreszahlen und Bilder kommen nach und nach dazu."
           }
         }
       }
@@ -3579,6 +3553,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finde, was du im Sinn hast"
+          }
+        }
+      }
+    },
+    "Finding classical music…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche klassische Musik …"
           }
         }
       }
@@ -4409,6 +4393,16 @@
         }
       }
     },
+    "MusicBrainz does not answer. Klassik tries again by itself.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MusicBrainz antwortet nicht. Klassik versucht es von selbst erneut."
+          }
+        }
+      }
+    },
     "Name in your tags": {
       "localizations": {
         "de": {
@@ -4671,6 +4665,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Treffer"
+          }
+        }
+      }
+    },
+    "No network.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Netz."
           }
         }
       }
@@ -4981,16 +4985,6 @@
         }
       }
     },
-    "Offline, as you chose.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Offline, wie gewählt."
-          }
-        }
-      }
-    },
     "Offline, as you chose. The rest of the queue is not on this iPhone.": {
       "localizations": {
         "de": {
@@ -5003,6 +4997,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Offline, as you chose. The rest of the queue is not on this iPhone."
+          }
+        }
+      }
+    },
+    "Offline.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline."
           }
         }
       }
@@ -5229,6 +5233,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pausiert"
+          }
+        }
+      }
+    },
+    "Paused in Low Data Mode.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert im Datensparmodus."
           }
         }
       }
@@ -5879,12 +5893,12 @@
         }
       }
     },
-    "Saving the library on this iPhone…": {
+    "Saving library…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speichere die Bibliothek auf diesem iPhone …"
+            "value": "Speichere Bibliothek …"
           }
         }
       }
@@ -5985,6 +5999,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Serververbindung"
+          }
+        }
+      }
+    },
+    "Server not answering.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server antwortet nicht."
           }
         }
       }
@@ -6369,12 +6393,12 @@
         }
       }
     },
-    "Sync failed. Library unchanged.": {
+    "Sync failed.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchronisierung fehlgeschlagen. Bibliothek unverändert."
+            "value": "Synchronisierung fehlgeschlagen."
           }
         }
       }
@@ -6569,12 +6593,12 @@
         }
       }
     },
-    "The library on this iPhone stays as it was.": {
+    "The last sync failed. The library on this iPhone is unchanged.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Bibliothek auf diesem iPhone bleibt, wie sie war."
+            "value": "Die letzte Synchronisierung ist fehlgeschlagen. Die Bibliothek auf diesem iPhone ist unverändert."
           }
         }
       }
@@ -6681,16 +6705,6 @@
         }
       }
     },
-    "The server does not answer.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Server antwortet nicht."
-          }
-        }
-      }
-    },
     "The server does not answer. The rest of the queue is not on this iPhone.": {
       "localizations": {
         "de": {
@@ -6713,6 +6727,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Server hat keine Musik. Scanne deine Dateien auf dem Server und versuche es dann erneut."
+          }
+        }
+      }
+    },
+    "The server sends no covers now. Klassik tries again by itself.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server sendet gerade keine Cover. Klassik versucht es von selbst erneut."
           }
         }
       }
@@ -6883,16 +6907,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieses iPhone hat jetzt kein Netz für Musik."
-          }
-        }
-      }
-    },
-    "This iPhone has no network.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dieses iPhone hat kein Netz."
           }
         }
       }
@@ -7267,6 +7281,46 @@
         }
       }
     },
+    "Waiting for MusicBrainz.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warte auf MusicBrainz."
+          }
+        }
+      }
+    },
+    "Waiting for Wi-Fi.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warte auf WLAN."
+          }
+        }
+      }
+    },
+    "Waiting for Wikidata.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warte auf Wikidata."
+          }
+        }
+      }
+    },
+    "Waiting for your server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warte auf deinen Server."
+          }
+        }
+      }
+    },
     "Waiting, %lld of %lld": {
       "localizations": {
         "de": {
@@ -7363,12 +7417,12 @@
         }
       }
     },
-    "Wikidata asked for a pause.": {
+    "Wikidata asked for a pause. Klassik goes on by itself.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wikidata hat um eine Pause gebeten."
+            "value": "Wikidata hat um eine Pause gebeten. Klassik macht von selbst weiter."
           }
         }
       }
@@ -7453,16 +7507,6 @@
         }
       }
     },
-    "Work dates wait for Wikidata.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jahreszahlen warten auf Wikidata."
-          }
-        }
-      }
-    },
     "Work key (derived)": {
       "localizations": {
         "de": {
@@ -7523,22 +7567,6 @@
         }
       }
     },
-    "Works wait for MusicBrainz.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Werke warten auf MusicBrainz."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Works wait for MusicBrainz."
-          }
-        }
-      }
-    },
     "Works with a WORK Tag": {
       "localizations": {
         "de": {
@@ -7575,16 +7603,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ja"
-          }
-        }
-      }
-    },
-    "You can listen now. Dates and pictures arrive bit by bit.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Du kannst schon hören. Jahreszahlen und Bilder kommen nach und nach dazu."
           }
         }
       }

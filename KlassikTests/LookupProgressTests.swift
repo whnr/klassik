@@ -50,14 +50,20 @@ struct LookupProgressTests {
 
     @Test(
         arguments: [
-            (.composers, .metered), (.performers, .metered), (.composers, .wikidata), (.performers, .wikidata),
-            (.works, .musicBrainz), (.workDates, .workDates), (.covers, .lowData), (.covers, .server),
-        ] as [(LookupJob.Kind, LookupJob.Wait)])
-    func aWaitingJobNamesItsReason(kind: LookupJob.Kind, wait: LookupJob.Wait) throws {
+            (.composers, .metered, "Waiting for Wi-Fi."),
+            (.performers, .metered, "Waiting for Wi-Fi."),
+            (.composers, .wikidata, "Waiting for Wikidata."),
+            (.performers, .wikidata, "Waiting for Wikidata."),
+            (.works, .musicBrainz, "Waiting for MusicBrainz."),
+            (.workDates, .workDates, "Waiting for Wikidata."),
+            (.covers, .lowData, "Paused in Low Data Mode."),
+            (.covers, .server, "Waiting for your server."),
+        ] as [(LookupJob.Kind, LookupJob.Wait, String)])
+    func aWaitingJobNamesItsSource(kind: LookupJob.Kind, wait: LookupJob.Wait, line: String) throws {
         let current = try #require(reading(job(kind, 34, 112, .waiting(wait))).current)
         let content = StatusLineContent.lookup(current)
         #expect(content.mark == .pause)
-        #expect(content.detailMessage == wait.reason)
+        #expect(content.detailMessage == line)
         #expect(!wait.reason.isEmpty)
     }
 
@@ -271,13 +277,11 @@ struct LookupProgressTests {
         #expect(line(.idle, nil) == nil)
         #expect(line(.idle, lookup) == .lookup(lookup))
         #expect(line(.syncing, lookup) == .sync(["Syncing… 500 tracks"], isRunning: true, isSpoken: false))
-        #expect(line(.done(background: true), lookup) == .syncedWithBackground(lookup))
-        #expect(line(.done(background: true), nil) == .syncedWithBackground(nil))
-        #expect(line(.done(background: false), nil) == .sync(["Synced just now."], isRunning: false, isSpoken: true))
-        guard case .sync(_, isRunning: false, isSpoken: true)? = line(.failed("No answer."), lookup) else {
-            Issue.record("A failed sync must keep the line, without a spinner")
-            return
-        }
+        #expect(line(.done(background: true), lookup) == .result(failed: false))
+        #expect(line(.done(background: true), nil) == .result(failed: false))
+        #expect(line(.done(background: false), nil) == .result(failed: false))
+        #expect(line(.failed("No answer."), lookup) == .result(failed: true))
+        #expect(line(.failed("No answer."), lookup, offline: .offline(.chosen)) == .offline(.offline(.chosen)))
         #expect(line(.idle, lookup, offline: .offline(.chosen)) == .offline(.offline(.chosen)))
         #expect(line(.syncing, lookup, offline: .offline(.noNetwork)) == .offline(.offline(.noNetwork)))
     }
@@ -287,22 +291,37 @@ struct LookupProgressTests {
         let waiting = job(.workDates, 1, 2, .waiting(.workDates))
         #expect(StatusLineContent.lookup(running).mark == .spinner)
         #expect(StatusLineContent.lookup(job(.workDates, 1, 2, .idle)).mark == nil)
-        #expect(
-            StatusLineContent.lookup(running).detailMessage
-                == "You can listen now. Dates and pictures arrive bit by bit.")
-        #expect(StatusLineContent.syncedWithBackground(nil).mark == nil)
-        #expect(StatusLineContent.syncedWithBackground(waiting).mark == .pause)
-        #expect(StatusLineContent.lookup(waiting).detailMessage == "Work dates wait for Wikidata.")
+        #expect(StatusLineContent.lookup(running).detailMessage == "Adding dates and pictures…")
+        #expect(StatusLineContent.result(failed: false).mark == nil)
+        #expect(StatusLineContent.result(failed: true).mark == nil)
+        #expect(StatusLineContent.result(failed: false).detailMessage == "Synced just now.")
+        #expect(StatusLineContent.result(failed: true).detailMessage == "Sync failed.")
+        #expect(StatusLineContent.result(failed: false).opensDetail)
+        #expect(StatusLineContent.result(failed: true).opensDetail)
+        #expect(StatusLineContent.lookup(waiting).detailMessage == "Waiting for Wikidata.")
     }
 
     @Test func theReserveIncludesTheSyncStatesEvenAfterTheFirstPass() {
         let reserve = StatusLineContent.reserve
-        let longestCount = PullSync.lines(.syncing, step: .reading, received: Int.max)
-        #expect(reserve.contains(longestCount[0]))
-        #expect(reserve.contains("Synced just now. Dates and pictures arrive bit by bit. Details"))
-        #expect(reserve.contains("Saving the library on this iPhone…"))
-        #expect(reserve.contains("Work dates wait for Wikidata. Details"))
-        #expect(reserve.contains("Offline, as you chose. Go Online"))
+        let count = PullSync.lines(.syncing, step: .reading, received: 0)
+        #expect(reserve.contains(count[0]))
+        #expect(reserve.contains("Synced just now. Details"))
+        #expect(reserve.contains("Saving library…"))
+        #expect(reserve.contains("Waiting for Wikidata. Details"))
+        #expect(reserve.contains("Offline. Go Online"))
+    }
+
+    @Test func theSourceThatNeedsAnExplanationComesFirst() {
+        let running = job(.works, 1, 2, .running)
+        let works = job(.works, 1, 2, .waiting(.musicBrainz))
+        let covers = job(.covers, 1, 2, .waiting(.lowData))
+        let synced = StatusLineContent.result(failed: false)
+        #expect(StatusLineContent.lookup(running).sources(lookup: running) == [.wikidata, .musicBrainz, .server])
+        #expect(StatusLineContent.lookup(works).sources(lookup: works) == [.musicBrainz, .wikidata, .server])
+        #expect(StatusLineContent.lookup(covers).sources(lookup: covers) == [.server, .wikidata, .musicBrainz])
+        #expect(StatusLineContent.result(failed: true).sources(lookup: works) == [.server, .wikidata, .musicBrainz])
+        #expect(synced.sources(lookup: nil) == [.wikidata, .musicBrainz, .server])
+        #expect(synced.sources(lookup: works) == [.musicBrainz, .wikidata, .server])
     }
 
     @Test func theProgressRowsNameWhatWasChecked() {

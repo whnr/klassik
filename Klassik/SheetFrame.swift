@@ -71,6 +71,7 @@ struct SheetNavigation<Content: View>: View {
                             Button(action: back) {
                                 Image(systemName: "chevron.backward")
                             }
+                            .tint(Palette.textPrimary)
                             .accessibilityLabel("Back")
                             .accessibilityIdentifier("\(identifier)-back")
                         }
@@ -80,7 +81,6 @@ struct SheetNavigation<Content: View>: View {
                             // The plain tint is too light in the dark for the text of a filled button.
                             .buttonStyle(.borderedProminent)
                             .tint(Palette.accentFill)
-                            .foregroundStyle(Palette.onAccent)
                             .accessibilityIdentifier("\(identifier)-done")
                     }
                 }

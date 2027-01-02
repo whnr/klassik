@@ -38,9 +38,9 @@
     Back returns to the page that opened it. ?term=genre:Piano opens it; ?conds= adds the conditions of that page.
   - Offline (ADR 0061), one quiet line under the find row names the cause and holds Stay Offline. Every result stays;
     a line with nothing on this iPhone dims and VoiceOver adds "Not on this iPhone".
-  - The Filters sheet ends its scope strip with On this iPhone, after Roles and a hairline. It is a switch, not a
-    scope: a tap adds the term as a chip, joined with "or" to a marked condition, else with "and". The button shows
-    a check while the term is in use; a second tap removes it. The sentence reads "on this iPhone".
+  - The shared Filters sheet ends its scope strip with On this iPhone, Favourites and Never heard, after Roles
+    and a hairline. A tap adds a chip, joined with "or" to a marked condition, else with "and". The button shows
+    a check while the term is in use; a second tap removes it. Favourites and Never heard test each result itself.
   - ?lang=de shows Search and the Results page in German. ?filters=roles opens the sheet on the Roles scope.
 -->
     <style>
@@ -111,6 +111,10 @@
         "Nickname:": "Beiname:",
         Favourite: "Favorit",
         "Not a favourite": "Kein Favorit",
+        Favourites: "Favoriten",
+        favourites: "Favoriten",
+        "Never heard": "Nie gehört",
+        "never heard": "nie gehört",
         born: "geboren",
         "Track:": "Titel:",
         "No work, name or album matches.": "Kein Werk, Name oder Album passt.",
@@ -153,7 +157,7 @@
         await Library.load();
         const { el, href, ICON, M } = K;
         // The matching, the term index and the filter sheet parts are in filters.js, shared with the Library edit sheet.
-        const { ONE, label, kindOf, words, queryTokens, matches, passes, line: filterLine } = Filters;
+        const { ONE, label, kindOf, words, queryTokens, matches, line: filterLine } = Filters;
         const { recs } = Filters.index();
         const FUNNEL = FindRow.FUNNEL;
         const locale = K.params.get("lang") === "de" ? "de" : "en";
@@ -262,6 +266,7 @@
           scope: () => found(),
           text,
           formatNumber: number,
+          switches: [Filters.IPHONE, Filters.FAV, Filters.UNHEARD],
           onChange: () => {
             save();
             update();
@@ -282,8 +287,19 @@
           save();
           K.store("search.session", null);
         }
-        // Specimen only: ?filters=example opens the sheet on three conditions and the performers of the third, with a chip that breaks across lines.
+        // Specimen only: show the switches and the chip of a selected switch.
+        const switchState = {
+          switches: [],
+          iphone: [Filters.IPHONE],
+          favourites: [Filters.FAV],
+          unheard: [Filters.UNHEARD],
+        }[K.params.get("filters")];
+        if (switchState) {
+          fx.conds = [...(resultsPage ? [[term]] : []), ...switchState.map((t) => [t])];
+          open = true;
+        }
         if (K.params.get("filters") === "roles") open = true;
+        // Three conditions, the performers of the third, and a chip that breaks across lines.
         if (K.params.get("filters") === "example") {
           fx.conds = EXAMPLE.map((c) => [...c]);
           // The marked condition lists enough performers to scroll the picker up to the header.
@@ -332,22 +348,27 @@
           const tokens = queryTokens(query);
           const hit = (x) => !tokens.length || why(x, tokens) !== null;
           poolList = [
-            ...works.filter(hit).map((x) => ({ recs: x.w.recordings })),
+            ...works.filter(hit).map((x) => ({ item: items.work.get(x.w.id), recs: x.w.recordings })),
             ...[...people.values()]
               .filter((p) => !tokens.length || matches(tokens, p.hay))
-              .map((p) => ({ recs: [...p.recs], person: p.roles.has("composer") ? null : p.name })),
-            ...albums.filter(hit).map((x) => ({ recs: x.a.recordings })),
+              .map((p) => ({
+                item: personItem(p, p.roles.has("composer") ? "composer" : "performer"),
+                recs: [...p.recs],
+                person: p.roles.has("composer") ? null : p.name,
+              })),
+            ...albums.filter(hit).map((x) => ({ item: items.album.get(x.a.id), recs: x.a.recordings })),
           ];
           poolKey = query;
           return poolList;
         }
         // The number of results that the conditions leave: the rows of the page and of the footnote.
-        const count = (list) => {
-          const ok = new Set(recs.filter((x) => passes(x, list)).map((x) => x.r));
-          return pools().filter((p) =>
-            p.person ? Filters.personHit(p.person, p.recs, list) : p.recs.some((r) => ok.has(r)),
+        const matching = (item, recordings, list, person = null) =>
+          recordings.filter((r) =>
+            Filters.itemHit(item, list, (rest) =>
+              person ? Filters.personHit(person, [r], rest) : Filters.hit([r], rest),
+            ),
           ).length;
-        };
+        const count = (list) => pools().filter((p) => matching(p.item, p.recs, list, p.person)).length;
 
         // ---------- Page, field and tab bar ----------
         // Search is a tab, yet it keeps a back arrow to the page it was opened from (Flo, round 8).
@@ -515,7 +536,6 @@
           };
         const noteOf = (track, nickname) =>
           nickname ? `${text("Nickname:")} ${nickname}` : track ? `${text("Track:")} ${track}` : null;
-        let ok = new Set();
         function results() {
           const tokens = queryTokens(query);
           if (!resultsPage && !tokens.length && !fx.conds.length) {
@@ -581,7 +601,6 @@
               ),
             ];
           }
-          ok = new Set(recs.filter((x) => passes(x, fx.conds)).map((x) => x.r));
           const out = [];
           // A title that starts with the text comes first, then a title that holds it, then a match on the composer or
           // the set, then a match that needs a track title.
@@ -601,7 +620,7 @@
             .map((x) => ({
               ...x,
               nickname: nicknameOf(x, tokens),
-              n: x.w.recordings.filter((r) => ok.has(r)).length,
+              n: matching(items.work.get(x.w.id), x.w.recordings, fx.conds),
               score: rank(x),
             }));
           const shown = wl
@@ -633,9 +652,12 @@
               .filter((p) => !tokens.length || matches(tokens, p.hay))
               .map((p) => ({
                 p,
-                n: [...p.recs].filter(
-                  (r) => ok.has(r) && (p.roles.has("composer") || Filters.personHit(p.name, [r], fx.conds)),
-                ).length,
+                n: matching(
+                  personItem(p, p.roles.has("composer") ? "composer" : "performer"),
+                  [...p.recs],
+                  fx.conds,
+                  p.roles.has("composer") ? null : p.name,
+                ),
               }))
               .filter((x) => x.n > 0)
               .sort((a, b) => b.n - a.n || a.p.name.localeCompare(b.p.name));
@@ -668,7 +690,7 @@
           const al = albums
             .map((x) => ({ ...x, track: tokens.length ? why(x, tokens) : "" }))
             .filter((x) => x.track !== null)
-            .map((x) => ({ ...x, n: x.a.recordings.filter((r) => ok.has(r)).length }))
+            .map((x) => ({ ...x, n: matching(items.album.get(x.a.id), x.a.recordings, fx.conds) }))
             .filter((x) => x.n > 0)
             .sort((a, b) => a.a.name.localeCompare(b.a.name));
           if (al.length)
@@ -768,8 +790,10 @@
                   .map((t, i) =>
                     t === Filters.IPHONE
                       ? text("on this iPhone")
-                      : (i === 0 || kindOf(t) !== kindOf(c[i - 1]) ? text(ONE[kindOf(t)]) + text(" is ") : "") +
-                        label(t),
+                      : Filters.SAY[t]
+                        ? text(Filters.SAY[t])
+                        : (i === 0 || kindOf(t) !== kindOf(c[i - 1]) ? text(ONE[kindOf(t)]) + text(" is ") : "") +
+                          label(t),
                   )
                   .join(text(" or ")),
               )
@@ -806,7 +830,15 @@
           {
             label: "Filters",
             param: "filters",
-            options: { "": "Closed", example: "Example conditions", roles: "Roles scope" },
+            options: {
+              "": "Closed",
+              example: "Example conditions",
+              roles: "Roles scope",
+              switches: "Three switches",
+              iphone: "On this iPhone on",
+              favourites: "Favourites on",
+              unheard: "Never heard on",
+            },
             // The reload restores a saved open sheet, so Closed clears it.
             set: (value) => {
               if (!value) K.store("search3.open", null);
@@ -832,7 +864,16 @@
         ]);
 
         update();
-        if (open) requestAnimationFrame(() => setOpen(true));
+        if (open)
+          requestAnimationFrame(() => {
+            setOpen(true);
+            if (switchState)
+              requestAnimationFrame(() => {
+                const strip = frame.box.querySelector(".scope-strip .seg");
+                const selected = strip.querySelector('.toggle-term[aria-pressed="true"]');
+                strip.scrollLeft = selected ? selected.offsetLeft - strip.offsetLeft : strip.scrollWidth;
+              });
+          });
         K.layoutChrome();
         follow();
       });

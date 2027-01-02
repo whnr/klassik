@@ -102,23 +102,28 @@ struct PageLine: Identifiable, Equatable, Sendable {
     }
 
     static func composer(_ composer: WorkIndex.Composer, listener: ListPage.Listener = .init()) -> PageLine {
-        let person = listener.people[composer.name]
-        return PageLine(
+        let line = PageLine(
             id: "composer|\(composer.name)", picture: .person(.composer(composer.name)), name: composer.name,
-            facts: [person?.years].compactMap { $0?.replacing(" ", with: "\u{00A0}", maxReplacements: 1) },
-            count: .works(composer.works.count),
-            isFavourite: person?.isFavourite == true, destination: .composer(composer.name))
+            count: .works(composer.works.count), destination: .composer(composer.name))
+        return line.adding(listener.people[composer.name])
     }
 
     /// The app's own role words read as names in the facts, "Composer, Conductor". Tagged roles keep their spelling.
     static func performer(_ performer: WorkIndex.Performer, listener: ListPage.Listener = .init()) -> PageLine {
-        let person = listener.people[performer.name]
-        return PageLine(
+        let line = PageLine(
             id: "performer|\(performer.name)", picture: .person(.performer(performer.name)), name: performer.name,
-            facts: [person?.years].compactMap { $0?.replacing(" ", with: "\u{00A0}", maxReplacements: 1) }
-                + performer.roles.map { $0.isAppWord ? Roles.word($0.label) : $0.label },
-            count: .recordings(Set(performer.entries.map(\.id)).count),
-            isFavourite: person?.isFavourite == true, destination: .performer(performer.name))
+            facts: performer.roles.map { $0.isAppWord ? Roles.word($0.label) : $0.label },
+            count: .recordings(Set(performer.entries.map(\.id)).count), destination: .performer(performer.name))
+        return line.adding(listener.people[performer.name])
+    }
+
+    /// The line of a person with what the listener data adds: the years, before the roles, and the favourite mark.
+    func adding(_ person: ListPage.Listener.Person?) -> PageLine {
+        guard let person else { return self }
+        var line = self
+        line.facts = [person.years].compactMap { $0?.replacing(" ", with: "\u{00A0}", maxReplacements: 1) } + line.facts
+        line.isFavourite = person.isFavourite
+        return line
     }
 
     /// An album reads its lead performer, then its year.

@@ -312,6 +312,8 @@ struct WorkIndex: Sendable {
     /// By title. Every album of the tracks that built the index.
     private(set) var albums: [Album] = []
     private var albumPositions: [String: Int] = [:]
+    /// Tells this index from every other one, also from one with as many recordings: positions count in one index only.
+    let identity = UUID()
 
     init() {}
 

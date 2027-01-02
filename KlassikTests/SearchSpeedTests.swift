@@ -285,6 +285,13 @@ struct SearchSpeedTests {
                     }.max()
                 }
             }
+            // The index build reads each date once, and after a sync it holds the main actor.
+            var built: [Date?] = []
+            let build = Self.time {
+                built = items.map { $0.recording.isHeard ? $0.recording.lastHeard : nil }
+            }
+            #expect(built == dates)
+            Self.report("kept recording order, never heard=\(onlyUnheard)", [("date lookup in the build", build)])
             var order: [Int] = []
             let compare = Self.time {
                 order = items.indices.sorted {

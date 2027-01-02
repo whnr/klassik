@@ -360,6 +360,7 @@ struct WorkIndex: Sendable {
             ListPage.namePrecedes(performers[$0].name, performers[$1].name, keys: keys)
         }
         listRecordings = ListPage.recordings(ListPage.recordings(in: self), by: .az)
+        try checkpoint()
         // Both sorts keep A to Z for ties. Swift's stable sort preserves that order without locale comparisons.
         let added = albums.map(\.added)
         listNewestAlbumOrder = albums.indices.sorted {

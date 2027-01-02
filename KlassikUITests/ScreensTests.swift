@@ -9096,7 +9096,12 @@ final class OnboardingScreens: ScreensTestCase {
         XCTAssertTrue(waitUntilStill(welcome))
         XCTAssertFalse(source.exists)
         XCTAssertFalse(help.exists)
-        XCTAssertEqual(welcome.frame, connectFrame)
+        // Without the section below, iOS can round the lower edge of the button to the next screen pixel.
+        let frame = welcome.frame
+        XCTAssertEqual(frame.minX, connectFrame.minX, accuracy: 0.5, "Connect moved sideways")
+        XCTAssertEqual(frame.minY, connectFrame.minY, accuracy: 0.5, "Connect moved up or down")
+        XCTAssertEqual(frame.width, connectFrame.width, accuracy: 0.5, "Connect changed its width")
+        XCTAssertEqual(frame.height, connectFrame.height, accuracy: 0.5, "Connect changed its height")
         snap(app, "00-delete-welcome-after")
         welcome.tap()
         XCTAssertTrue(app.buttons["connect"].waitUntilExists(timeout: 10))

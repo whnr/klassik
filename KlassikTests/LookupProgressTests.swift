@@ -311,13 +311,17 @@ struct LookupProgressTests {
         #expect(reserve.contains("Offline. Go Online"))
     }
 
-    @Test func theSourceNamedByTheLineComesFirst() {
-        let works = StatusLineContent.lookup(job(.works, 1, 2, .waiting(.musicBrainz)))
-        let covers = StatusLineContent.lookup(job(.covers, 1, 2, .waiting(.lowData)))
-        #expect(works.sources == [.musicBrainz, .wikidata, .server])
-        #expect(covers.sources == [.server, .wikidata, .musicBrainz])
-        #expect(StatusLineContent.result(failed: true).sources == [.server, .wikidata, .musicBrainz])
-        #expect(StatusLineContent.result(failed: false).sources == [.wikidata, .musicBrainz, .server])
+    @Test func theSourceThatNeedsAnExplanationComesFirst() {
+        let running = job(.works, 1, 2, .running)
+        let works = job(.works, 1, 2, .waiting(.musicBrainz))
+        let covers = job(.covers, 1, 2, .waiting(.lowData))
+        let synced = StatusLineContent.result(failed: false)
+        #expect(StatusLineContent.lookup(running).sources(lookup: running) == [.wikidata, .musicBrainz, .server])
+        #expect(StatusLineContent.lookup(works).sources(lookup: works) == [.musicBrainz, .wikidata, .server])
+        #expect(StatusLineContent.lookup(covers).sources(lookup: covers) == [.server, .wikidata, .musicBrainz])
+        #expect(StatusLineContent.result(failed: true).sources(lookup: works) == [.server, .wikidata, .musicBrainz])
+        #expect(synced.sources(lookup: nil) == [.wikidata, .musicBrainz, .server])
+        #expect(synced.sources(lookup: works) == [.musicBrainz, .wikidata, .server])
     }
 
     @Test func theProgressRowsNameWhatWasChecked() {

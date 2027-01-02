@@ -22,8 +22,11 @@ final class PlacesScreens: ScreensTestCase {
                 .matching(NSPredicate(format: "label CONTAINS %@", "Offline.")).firstMatch.exists)
         snap(app, "01v-library-stay-offline")
         pull(app)
-        XCTAssertTrue(app.links["Go Online"].waitUntilExists(timeout: 10), "An offline pull hides the choice")
-        XCTAssertTrue(app.links["Go Online"].exists)
+        // The pill of a sync or its result is a button. The offline pill is not.
+        XCTAssertFalse(
+            eventually(timeout: 3) { app.buttons["lookup-line"].exists },
+            "An offline pull shows another status")
+        XCTAssertTrue(app.links["Go Online"].exists, "An offline pull hides the choice")
         snap(app, "01y-library-offline-pull-failed")
         openTab(app, "Search")
         XCTAssertTrue(app.links["Go Online"].waitUntilExists(timeout: 10))

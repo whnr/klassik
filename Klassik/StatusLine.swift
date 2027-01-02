@@ -100,13 +100,15 @@ enum StatusLineContent: Equatable {
         }
     }
 
-    var sources: [Source] {
+    /// The source that needs an explanation stands first: the server after a failed sync, else what the lookups wait for.
+    func sources(lookup: LookupJob?) -> [Source] {
         let first: Source?
-        switch self {
-        case .result(failed: true): first = .server
-        case .lookup(let job) where job.isWaiting:
-            first = Source.allCases.first { $0.jobs.contains(job.kind) }
-        default: first = nil
+        if self == .result(failed: true) {
+            first = .server
+        } else if let lookup, lookup.isWaiting {
+            first = Source.allCases.first { $0.jobs.contains(lookup.kind) }
+        } else {
+            first = nil
         }
         guard let first else { return Source.allCases }
         return [first] + Source.allCases.filter { $0 != first }
@@ -122,8 +124,7 @@ struct StatusLine: View {
     var showsOffline = true
     @Environment(AppModel.self) private var model
     @Environment(\.colorSchemeContrast) private var contrast
-    @State private var showsDetail = false
-    @State private var detailContent: StatusLineContent?
+    @State private var detail: LookupDetail?
 
     var body: some View {
         let content = model.statusLine
@@ -132,7 +133,8 @@ struct StatusLine: View {
             if visible, let content {
                 StatusGround(
                     mark: content.mark, appearance: content.appearance,
-                    openDetail: content.opensDetail ? { openDetail(content) } : nil,
+                    openDetail: content.opensDetail
+                        ? { detail = LookupDetail(content: content, lookup: model.lookups.job) } : nil,
                     spaceFor: StatusLineContent.reserve
                 ) {
                     switch content {
@@ -155,14 +157,7 @@ struct StatusLine: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .motion(.inPlace, value: visible)
-        .sheet(isPresented: $showsDetail) {
-            if let detailContent { LookupDetailSheet(content: detailContent) }
-        }
-    }
-
-    private func openDetail(_ content: StatusLineContent) {
-        detailContent = content
-        showsDetail = true
+        .sheet(item: $detail) { LookupDetailSheet(detail: $0) }
     }
 
     private func detailWords(_ words: String) -> AttributedString {
@@ -257,18 +252,30 @@ private struct StatusSpinner: View {
     }
 }
 
+/// What the pill said at the tap. The open sheet keeps its order of sources while the pill goes on.
+private struct LookupDetail: Identifiable {
+    let id = UUID()
+    let syncFailed: Bool
+    let sources: [StatusLineContent.Source]
+
+    init(content: StatusLineContent, lookup: LookupJob?) {
+        syncFailed = content == .result(failed: true)
+        sources = content.sources(lookup: lookup)
+    }
+}
+
 /// The jobs of the first pass, each with done and total, and what the waiting ones wait for.
 private struct LookupDetailSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
-    let content: StatusLineContent
+    let detail: LookupDetail
 
     var body: some View {
         let jobs = model.lookupReading?.jobs ?? []
         // The list uses the colours of a sheet.
         List {
-            ForEach(content.sources, id: \.self) { source in
+            ForEach(detail.sources, id: \.self) { source in
                 let group = jobs.filter { source.jobs.contains($0.kind) }
                 Section {
                     ForEach(group) { LookupJobRow(job: $0) }
@@ -309,8 +316,8 @@ private struct LookupDetailSheet: View {
                 L("Composition years come from MusicBrainz, missing ones from Wikidata."),
             ]
         case .server:
-            if content == .result(failed: true) {
-                words.insert(L("The last sync failed. The library on this iPhone is unchanged."), at: 0)
+            if detail.syncFailed {
+                words.append(L("The last sync failed. The library on this iPhone is unchanged."))
             }
         }
         return words.joined(separator: " ")

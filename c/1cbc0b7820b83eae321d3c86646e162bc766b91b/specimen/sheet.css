@@ -1,0 +1,66 @@
+/* The shared sheet frame of the Library edit sheet and the Search filter sheet.
+   Half height at standard text sizes; accessibility sizes need a taller frame. The live page stays visible above it.
+   The shared sheet head, then one scroll area.
+   iOS dims the page behind it and blocks it. The Library edit sheet is live: its tab must stay visible and tappable,
+   because the tab shows the edit. iOS then does not dim, and draws a faint shadow around the sheet.
+   The shared sheet rule holds the ground, the inset and the corners. */
+.hsheet {
+  position: fixed;
+  z-index: 61;
+  /* A percent of the fixed box is the screen height. The app cites it as frameHeightRatio. */
+  height: 50%;
+  display: flex;
+  flex-direction: column;
+  transform: translateY(105%);
+  transition: transform var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
+}
+.hsheet:focus {
+  outline: none;
+}
+.hsheet.on {
+  transform: none;
+}
+/* The system shadow, drawn as the simulator shows it. The app sets none, and no public API changes it. */
+.hsheet:is(.live, .drawn) {
+  box-shadow: 0 0 8px rgb(0 0 0 / 0.08);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hsheet {
+    transform: none;
+    opacity: 0;
+    transition: opacity var(--motion-transition-rise-duration) var(--motion-transition-rise-easing);
+  }
+  .hsheet:is(.on, .drawn) {
+    opacity: 1;
+  }
+}
+/* The sheet page draws the frame in the flow, so both levels show at once.
+   A fixed height stands in for the half screen, because a percent of the flow has no base. */
+.hsheet.drawn {
+  position: relative;
+  inset: auto;
+  transform: none;
+  height: 360px;
+}
+.hsheet .hs-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--space-l) var(--space-xxl);
+}
+/* A part that sticks under the header scrolls inside the one scroll area. */
+.hsheet .hs-stick {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: var(--space-xs) 0 var(--space-xxs);
+  background: var(--color-background-elevated);
+  /* The shadow covers the line above the stick edge, so no scrolled text shows there. */
+  box-shadow: 0 -2px 0 var(--color-background-elevated);
+}
+
+/* Accessibility text needs room for the selector and terms at the same time. */
+:root[data-type-size^="AX"] .hsheet:not(.drawn) {
+  height: 85%;
+}

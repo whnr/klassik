@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Work page</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=69ca7710585d2e2c39f1c7abb01df74290287162" />
-    <link rel="stylesheet" href="specimen.css?v=69ca7710585d2e2c39f1c7abb01df74290287162" />
-    <link rel="stylesheet" href="page-menu.css?v=69ca7710585d2e2c39f1c7abb01df74290287162" />
-    <script src="specimen.js?v=69ca7710585d2e2c39f1c7abb01df74290287162"></script>
-    <script src="page-menu.js?v=69ca7710585d2e2c39f1c7abb01df74290287162"></script>
+    <link rel="stylesheet" href="../tokens.css?v=825552e928dfcdfd9015631f7e29e92116ca078a" />
+    <link rel="stylesheet" href="specimen.css?v=825552e928dfcdfd9015631f7e29e92116ca078a" />
+    <link rel="stylesheet" href="page-menu.css?v=825552e928dfcdfd9015631f7e29e92116ca078a" />
+    <script src="specimen.js?v=825552e928dfcdfd9015631f7e29e92116ca078a"></script>
+    <script src="page-menu.js?v=825552e928dfcdfd9015631f7e29e92116ca078a"></script>
   </head>
   <body>
     <!--
@@ -204,15 +204,7 @@
         render();
 
         // Recordings and About, the tabs of the person page. About is the person page's bio card and Credits rows.
-        const recordingsTab = () => [
-          section,
-          partialSection,
-          el(
-            "p",
-            { class: "section-foot t-footnote", style: "margin: var(--space-s) var(--pad-right) 0 var(--pad-left)" },
-            "Favourite recordings come first. Then the newest.",
-          ),
-        ];
+        const recordingsTab = () => [section, partialSection];
         const mbid = work.recordings[0].songs[0].works?.[0]?.musicBrainzId;
         const about = M.about[work.id];
         const credit = (label, link, text) =>

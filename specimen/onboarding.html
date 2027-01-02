@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Onboarding</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=69ca7710585d2e2c39f1c7abb01df74290287162" />
-    <link rel="stylesheet" href="specimen.css?v=69ca7710585d2e2c39f1c7abb01df74290287162" />
-    <link rel="stylesheet" href="filters.css?v=69ca7710585d2e2c39f1c7abb01df74290287162" />
-    <link rel="stylesheet" href="classical-filter.css?v=69ca7710585d2e2c39f1c7abb01df74290287162" />
-    <link rel="stylesheet" href="library.css?v=69ca7710585d2e2c39f1c7abb01df74290287162" />
-    <script src="specimen.js?v=69ca7710585d2e2c39f1c7abb01df74290287162"></script>
-    <script src="filters.js?v=69ca7710585d2e2c39f1c7abb01df74290287162"></script>
-    <script src="classical-filter.js?v=69ca7710585d2e2c39f1c7abb01df74290287162"></script>
-    <script src="library.js?v=69ca7710585d2e2c39f1c7abb01df74290287162"></script>
+    <link rel="stylesheet" href="../tokens.css?v=825552e928dfcdfd9015631f7e29e92116ca078a" />
+    <link rel="stylesheet" href="specimen.css?v=825552e928dfcdfd9015631f7e29e92116ca078a" />
+    <link rel="stylesheet" href="filters.css?v=825552e928dfcdfd9015631f7e29e92116ca078a" />
+    <link rel="stylesheet" href="classical-filter.css?v=825552e928dfcdfd9015631f7e29e92116ca078a" />
+    <link rel="stylesheet" href="library.css?v=825552e928dfcdfd9015631f7e29e92116ca078a" />
+    <script src="specimen.js?v=825552e928dfcdfd9015631f7e29e92116ca078a"></script>
+    <script src="filters.js?v=825552e928dfcdfd9015631f7e29e92116ca078a"></script>
+    <script src="classical-filter.js?v=825552e928dfcdfd9015631f7e29e92116ca078a"></script>
+    <script src="library.js?v=825552e928dfcdfd9015631f7e29e92116ca078a"></script>
   </head>
   <body>
     <!--
@@ -35,7 +35,7 @@
     Filter, because all music of the sample server is classical, and opens the first composer.
   Connect:
   - The fields of the Server Connection page: Server Address, Username, Password. Sign In reads the library: one
-    footnote line counts the tracks read, as the sync line of the Library does. Then the Classical Filter opens.
+    footnote line counts the tracks read, as the status pill of the Library does. Then the Classical Filter opens.
   - A failed sign-in keeps every entry and shows the reason under the fields, in the system's words. ?state=failed.
   - The web cannot show password autofill: iOS offers the saved login of the server above the keyboard, and the
     fields fill at once. The specimen shows the fields filled, as autofill leaves them.
@@ -170,7 +170,7 @@
               }),
             );
           const status = el("span", { "aria-live": "polite" });
-          // The server tells no total, so the count only counts up, as on the sync line of the Library.
+          // The server tells no total, so the count only counts up, as on the status pill of the Library.
           const TOTAL = 25135;
           const read = () => {
             signIn.main.disabled = true;

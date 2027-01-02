@@ -86,6 +86,8 @@ const K = (() => {
   }
 
   const ICON = {
+    waiting:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 8.5v7M14.5 8.5v7"/></svg>',
     offline:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.3a9.5 9.5 0 0 1 13 0M8.6 15.5a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/><path d="M4 3.5l16 17"/></svg>',
     back: '<svg viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2 2.5 10.5 11 19"/></svg>',
@@ -473,15 +475,18 @@ const K = (() => {
   }
 
   // ---------- Offline (ADR 0061): Klassik cannot reach the server. ----------
-  // ?offline=network or server picks the cause; Stay Offline holds the third cause on the device.
-  const CAUSES = ["network", "server"];
+  // ?offline=network, server or stay picks the cause. The Stay Offline button holds the third cause on the device.
+  const CAUSES = ["network", "server", "stay"];
   function offline() {
     if (store("offline.stay")) return "stay";
     return CAUSES.includes(params.get("offline")) ? params.get("offline") : null;
   }
   function stayOffline(on) {
     store("offline.stay", on || null);
-    location.reload();
+    const url = new URL(location.href);
+    if (on || url.searchParams.get("offline") !== "stay") return location.reload();
+    url.searchParams.delete("offline");
+    location.replace(url.href);
   }
   // Sample state: whole albums that are downloaded or cached, and single cached recordings of two more albums.
   // ?iphone=empty shows an iPhone with no music.
@@ -671,13 +676,15 @@ const K = (() => {
     }
     return row;
   }
-  // The quiet line of Library and Search. It names the cause and holds the switch; never an alert. The dimmed
-  // rows show what plays, so the line says nothing more. Its button and the Stay Offline switch of Server
-  // Connection are one setting.
+  // Klassik counts as offline only after five seconds without a network or an answer, with no break. Until then nothing
+  // changes: no pill, no dimmed row. The first answer ends it at once. Stay Offline counts at once.
+  // The words of the status pill while Klassik is offline, the same on Library, Chronology and Search: the cause, then
+  // the switch; never an alert. The dimmed rows show what plays, so it says nothing more. Its button and the Stay
+  // Offline switch of Server Connection are one setting.
   const OFFLINE_LINE = {
-    network: "This iPhone has no network.",
-    server: "The server does not answer.",
-    stay: "Offline, as you chose.",
+    network: "No network.",
+    server: "Server not answering.",
+    stay: "Offline.",
   };
   // The player's line, in the place of the times, when what plays runs out of music on this iPhone.
   const OFFLINE_STOP = {
@@ -685,20 +692,27 @@ const K = (() => {
     server: "The server does not answer. The rest of the queue is not on this iPhone.",
     stay: "Offline, as you chose. The rest of the queue is not on this iPhone.",
   };
-  function offlineLine(text = (value) => value) {
-    const cause = offline();
-    if (!cause) return null;
-    return offlineHint(
+  const offlineSwitch = (cause) => (cause === "stay" ? "Go Online" : "Stay Offline");
+  function offlineWords(cause, text = (value) => value) {
+    return [
       text(OFFLINE_LINE[cause]),
       " ",
       el(
         "button",
-        { class: "tint", onclick: () => stayOffline(cause !== "stay") },
-        text(cause === "stay" ? "Go Online" : "Stay Offline"),
+        { class: "tint", type: "button", onclick: () => stayOffline(cause !== "stay") },
+        text(offlineSwitch(cause)),
       ),
-    );
+    ];
   }
-  // The same quiet line with other words, for a sheet that cannot load something.
+  /** The pill of a page that has no other status than offline. */
+  function offlinePill(text) {
+    const cause = offline();
+    if (!cause) return null;
+    const pill = statusPill();
+    pill.say("offline", "offline", ...offlineWords(cause, text));
+    return pill;
+  }
+  // A quiet line without a ground and without a switch, for a sheet that cannot load something.
   function offlineHint(...words) {
     return el(
       "p",
@@ -706,6 +720,71 @@ const K = (() => {
       el("span", { class: "offline-icon", "aria-hidden": "true", html: ICON.offline }),
       el("span", {}, ...words),
     );
+  }
+
+  // ---------- The status pill ----------
+  // One quiet ground under the title, as wide as the page: a mark, then the words. The page keeps one pill, and only
+  // its words and its mark change. The words fade into the next ones, but a count that goes up does not fade.
+  // At the standard text size every text is one line. The pill never truncates: larger text wraps. It grows to AX1 and no further, so that the page below keeps its room.
+
+  // The system spinner: eight bars around a centre. iOS draws it; the specimen approximates it.
+  const BARS = 8;
+  function spinner() {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 28 28");
+    svg.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < BARS; i++) {
+      const bar = document.createElementNS(ns, "rect");
+      for (const [k, v] of Object.entries({ x: 12.6, y: 1.5, width: 2.8, height: 7.5, rx: 1.4 }))
+        bar.setAttribute(k, v);
+      bar.setAttribute("transform", `rotate(${(360 / BARS) * i} 14 14)`);
+      // Turning, each bar trails the one ahead of it.
+      bar.style.setProperty("--trail", String(1 - i * 0.1));
+      svg.append(bar);
+    }
+    return svg;
+  }
+
+  function capStatus(node) {
+    if (accessibilitySize()) node.dataset.typeSize = "AX1";
+    else delete node.dataset.typeSize;
+  }
+
+  /** The pill. `room` lists every text that it can show, so that it is as tall as the tallest one from the start.
+      `say(kind, mark, ...words)` changes it in place; the mark is spinner, waiting, offline or null. */
+  function statusPill(room = []) {
+    const mark = el("span", { class: "status-mark", "aria-hidden": "true" });
+    // VoiceOver reads the new words of a kind; it does not read each count.
+    const words = el("span", { class: "status-words", role: "status" });
+    const text = el(
+      "span",
+      { class: "status-text" },
+      ...room.map((line) => el("span", { class: "status-room", "aria-hidden": "true" }, line)),
+      words,
+    );
+    const node = el("div", { class: "status-line t-footnote secondary", "data-id": "status-line" }, mark, text);
+    capStatus(node);
+    let shown = null;
+    let sign = null;
+    node.say = (kind, next, ...content) => {
+      if (shown && shown !== kind && !node.hidden) {
+        const gone = el("span", { class: "status-gone", "aria-hidden": "true" });
+        gone.append(...words.childNodes);
+        text.append(gone);
+        leaveInPlace(gone);
+        words.animate({ opacity: [0, 1] }, motion("inPlace"));
+      }
+      shown = kind;
+      words.replaceChildren(...content);
+      if (sign === next) return;
+      sign = next;
+      mark.classList.toggle("turning", next === "spinner");
+      mark.replaceChildren();
+      if (next === "spinner") mark.append(spinner());
+      else if (next) mark.innerHTML = ICON[next];
+    };
+    return node;
   }
 
   // ---------- Playback: a pretend queue that ticks, so the timeline and the player move. ----------
@@ -1060,7 +1139,8 @@ const K = (() => {
     grip.addEventListener("pointercancel", end);
   }
 
-  // Runs rows between nothing and their full height. Reduce Motion only fades them. A run that turns round starts from
+  // MOCK: rows that open in place. iOS draws the real motion of a list, so this one is no design rule.
+  // It runs rows between nothing and their full height. Reduce Motion only fades them. A run that turns round starts from
   // where the rows are, and the promise of the run that it replaces never resolves.
   function foldRows(nodes, folds) {
     const pose = (node) => {
@@ -1303,6 +1383,7 @@ const K = (() => {
     else root.dataset.accent = accent;
     root.dataset.contrast = setting("contrast", "normal") === "high" ? "high" : "normal";
     root.dataset.typeSize = setting("size", "large");
+    document.querySelectorAll(".status-line").forEach(capStatus);
     root.dataset.side = setting("side", "right");
   }
 
@@ -1846,7 +1927,7 @@ const K = (() => {
   }
 
   // The controls of an inset grouped page, drawn as SwiftUI draws them in a Form: a menu picker with
-  // the value in the accent, a switch, a slider with step dots, a stepper, a link row and a destructive button.
+  // the value in the accent, a switch, a stepper, a link row and a destructive button.
   const form = {
     group: (head, rows, foot) =>
       el(
@@ -1920,33 +2001,6 @@ const K = (() => {
         document.addEventListener("pointerdown", outside, true);
       });
       return row;
-    },
-    // The value stands on the label line; the track runs under it with a dot for each step.
-    slider: (label, { min, max, step, value, format }) => {
-      const shown = el("span", { class: "trail" }, format(value));
-      const input = el("input", {
-        class: "slider",
-        type: "range",
-        min: String(min),
-        max: String(max),
-        step: String(step),
-        value: String(value),
-        "aria-label": label,
-      });
-      const fill = () => {
-        input.style.setProperty("--fill", `${((input.value - min) / (max - min)) * 100}%`);
-        shown.textContent = format(Number(input.value));
-      };
-      input.addEventListener("input", fill);
-      fill();
-      const dots = Math.round((max - min) / step) + 1;
-      return el(
-        "div",
-        { class: "row-block slider-block" },
-        el("div", { class: "row" }, el("span", { class: "main" }, label), shown),
-        input,
-        el("div", { class: "slider-dots", "aria-hidden": "true" }, ...Array.from({ length: dots }, () => el("span"))),
-      );
     },
     stepper: (label, value) =>
       el(
@@ -2070,8 +2124,13 @@ const K = (() => {
     swipe,
     SWIPE_EDGES,
     recordingsOf,
-    offlineLine,
+    OFFLINE_LINE,
+    offlineSwitch,
+    offlineWords,
+    offlinePill,
     offlineHint,
+    statusPill,
+    spinner,
     OFFLINE_STOP,
     songOn,
     completeness,

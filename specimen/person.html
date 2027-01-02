@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Person</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="../tokens.css?v=69ca7710585d2e2c39f1c7abb01df74290287162" />
-    <link rel="stylesheet" href="specimen.css?v=69ca7710585d2e2c39f1c7abb01df74290287162" />
-    <link rel="stylesheet" href="sheet.css?v=69ca7710585d2e2c39f1c7abb01df74290287162" />
-    <link rel="stylesheet" href="sheet-settings.css?v=69ca7710585d2e2c39f1c7abb01df74290287162" />
-    <link rel="stylesheet" href="page-menu.css?v=69ca7710585d2e2c39f1c7abb01df74290287162" />
-    <script src="specimen.js?v=69ca7710585d2e2c39f1c7abb01df74290287162"></script>
-    <script src="sheet.js?v=69ca7710585d2e2c39f1c7abb01df74290287162"></script>
-    <script src="page-menu.js?v=69ca7710585d2e2c39f1c7abb01df74290287162"></script>
+    <link rel="stylesheet" href="../tokens.css?v=825552e928dfcdfd9015631f7e29e92116ca078a" />
+    <link rel="stylesheet" href="specimen.css?v=825552e928dfcdfd9015631f7e29e92116ca078a" />
+    <link rel="stylesheet" href="sheet.css?v=825552e928dfcdfd9015631f7e29e92116ca078a" />
+    <link rel="stylesheet" href="sheet-settings.css?v=825552e928dfcdfd9015631f7e29e92116ca078a" />
+    <link rel="stylesheet" href="page-menu.css?v=825552e928dfcdfd9015631f7e29e92116ca078a" />
+    <script src="specimen.js?v=825552e928dfcdfd9015631f7e29e92116ca078a"></script>
+    <script src="sheet.js?v=825552e928dfcdfd9015631f7e29e92116ca078a"></script>
+    <script src="page-menu.js?v=825552e928dfcdfd9015631f7e29e92116ca078a"></script>
   </head>
   <body>
     <!--
@@ -20,6 +20,10 @@
   - A tap on the picture opens it whole, with its credit, in the picture viewer that also shows a cover full screen:
     one overlay, one animation and one ground for every picture. ?picture=open opens it on load.
   - Each fact shows once. About holds every credit.
+  - MOCK: a set is the system disclosure of a list (DisclosureGroup). iOS draws its arrow, the inset of its works and its
+    motion. The page copies the arrow and the inset; its motion is no design rule. A tap on the title opens the set, a
+    second tap closes it. ?set=open opens the first set on load.
+  - The system arrow keeps its colour beside a set that dims.
   - Offline (ADR 0061), a work, a set or an album with nothing on this iPhone dims and stays tappable.
   - When the tags do not decide which person a name is, the page asks the listener. Klassik never splits a tag.
   - The page menu holds Choose Another Person, on composer and performer pages alike.
@@ -32,6 +36,24 @@
     It goes, and the names come, when the network returns. A silent server and Stay Offline do not stop the search.
 -->
     <style>
+      /* MOCK: iOS indents the works of an open set by 24 pt, so they start 40 pt from the edge of the screen. */
+      :root:not([data-page="tokens"]) .section .row.set-work {
+        padding-left: 24px;
+      }
+      :root:not([data-page="tokens"]) .set-work + .set-work::before {
+        left: 24px;
+      }
+      /* MOCK: the arrow has the label colour of iOS, not a colour of the palette. */
+      .set-arrow {
+        transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing);
+      }
+      .set-arrow .chevron {
+        display: block;
+        color: light-dark(#000, #fff);
+      }
+      [aria-expanded="true"] > .set-arrow {
+        transform: rotate(90deg);
+      }
       /* The fade starts above the name, so the name always reads on the fading bottom of the picture. */
       .hero {
         position: relative;
@@ -149,9 +171,15 @@
           {
             label: "Person",
             param: "name",
-            options: { "": "Ludwig van Beethoven", "Karl Böhm": "Karl Böhm", "Kurt Bauer": "Kurt Bauer: wrong match" },
-            also: () => ({ match: null, picture: null }),
+            options: {
+              "": "Ludwig van Beethoven",
+              "Frédéric Chopin": "Frédéric Chopin: sets",
+              "Karl Böhm": "Karl Böhm",
+              "Kurt Bauer": "Kurt Bauer: wrong match",
+            },
+            also: () => ({ match: null, picture: null, set: null }),
           },
+          { label: "First set open", param: "set", on: "open" },
           { label: "Choose Person open", param: "match", on: "open" },
           { label: "Picture full screen", param: "picture", on: "open" },
         ]);
@@ -338,14 +366,13 @@
           const picked = new Set();
           const openSets = new Set();
           // ADR 0061: offline, a work with no recording on this iPhone dims.
-          const workRow = (w, inset) => K.swipe(K.dim(workRowNode(w, inset), w.recordings), K.SWIPE_EDGES.work);
-          function workRowNode(w, inset) {
+          const workRow = (w, inSet) => K.swipe(K.dim(workRowNode(w, inSet), w.recordings), K.SWIPE_EDGES.work);
+          function workRowNode(w, inSet) {
             return el(
               "a",
               {
-                class: "row",
+                class: inSet ? "row set-work" : "row",
                 href: href("work.html", { work: w.id, back: name }),
-                style: inset ? "padding-left: calc(var(--space-l) * 2)" : null,
               },
               el(
                 "div",
@@ -383,20 +410,16 @@
               const members = list.filter((x) => x.grouping === w.grouping);
               const open = openSets.has(w.grouping);
               let shown = open ? members.map((m) => workRow(m, true)) : [];
-              const chevron = el("span", {
-                class: "chevron-box",
-                html: K.ICON.chevron,
-                style: `transform: rotate(${open ? 90 : 0}deg); transition: transform var(--motion-transition-open-duration) var(--motion-transition-open-easing)`,
-              });
               const head = K.dim(
                 el(
                   "button",
                   {
                     class: "row",
+                    "aria-expanded": String(open),
                     onclick: () => {
                       const opening = !openSets.has(w.grouping);
                       opening ? openSets.add(w.grouping) : openSets.delete(w.grouping);
-                      chevron.style.transform = `rotate(${opening ? 90 : 0}deg)`;
+                      head.setAttribute("aria-expanded", String(opening));
                       if (opening) {
                         shown = members.map((m) => workRow(m, true));
                         head.after(...shown);
@@ -415,7 +438,7 @@
                     el("div", { class: "t-body" }, w.grouping),
                     el("div", { class: "t-footnote secondary" }, `${members.length} works`),
                   ),
-                  chevron,
+                  el("span", { class: "set-arrow", html: K.ICON.chevron }),
                 ),
                 members.flatMap((m) => m.recordings),
               );
@@ -600,6 +623,11 @@
           render();
         }
         draw();
+        if (K.params.get("set") === "open") {
+          const set = scroll.querySelector(".set-arrow")?.closest("button");
+          set?.click();
+          set?.scrollIntoView({ block: "center" });
+        }
         // ?match=open opens Choose Person on load, for review.
         if (K.params.get("match") === "open") chooser();
       });

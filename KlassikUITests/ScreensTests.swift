@@ -9067,9 +9067,10 @@ final class OnboardingScreens: ScreensTestCase {
 
         app.terminate()
         let ordinary = ["-hideTips"] + Self.settledLookups
-        app.launchArguments = ordinary + [
-            "-darkRoom", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
-        ]
+        app.launchArguments =
+            ordinary + [
+                "-darkRoom", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+            ]
         app.launch()
         reveal(source, in: app)
         snap(app, "00-delete-welcome-stored-ax5-dark")
